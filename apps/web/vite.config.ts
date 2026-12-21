@@ -4,8 +4,10 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { readDevEngine } from "../../scripts/dev-engine.ts";
 
-// Vite stands in for the desktop shell only during local development.
-const origin = "http://localhost:5173";
+// Vite stands in for the desktop shell only during local development. Port 5173, unless the UI
+// dev harness was given another (`pnpm dev:ui --port 5180`, so two can run side by side).
+const port = Number(process.env.MYTHRA_DEV_UI_PORT) || 5173;
+const origin = `http://localhost:${port}`;
 async function devTicket() {
   const info = EngineJson.parse(await readDevEngine());
   const host = `127.0.0.1:${info.port}`;
@@ -29,7 +31,7 @@ async function devTicket() {
 }
 
 export default defineConfig({
-  server: { host: "localhost", port: 5173, strictPort: true },
+  server: { host: "localhost", port, strictPort: true },
   plugins: [
     react(),
     tailwind(),
@@ -44,7 +46,7 @@ export default defineConfig({
           if (
             !local ||
             req.method !== "POST" ||
-            req.headers.host !== "localhost:5173" ||
+            req.headers.host !== `localhost:${port}` ||
             req.headers.origin !== origin
           ) {
             res.writeHead(403).end();

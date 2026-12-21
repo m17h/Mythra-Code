@@ -6,9 +6,9 @@
     },
     "args": {
       "threadId": "thr_01JFX0THREAD0000000000001",
-      "mode": "squash",
+      "mode": "merge",
       "target": "main",
-      "previewId": "lpv_1"
+      "previewId": "lp1_3f9a1c2e7b4d5a60c1d2e3f4a5b6c7d8"
     }
   },
   "result": {
@@ -18,7 +18,7 @@
     "watermark": "inst-7f3a.1042",
     "revs": {},
     "result": {
-      "landId": "lnd_1"
+      "landId": "lnd_01JFX0LAND0000000000001"
     }
   }
 }

@@ -147,7 +147,7 @@ async function configValue(git: Git, cwd: string, key: string): Promise<string> 
 
 // quirk: GIT-018
 // A commit needs an identity: the user's when it's complete, else a command-local one.
-async function identityEnv(git: Git, cwd: string): Promise<Env> {
+export async function identityEnv(git: Git, cwd: string): Promise<Env> {
   const [name, email] = await Promise.all([
     configValue(git, cwd, "user.name"),
     configValue(git, cwd, "user.email"),

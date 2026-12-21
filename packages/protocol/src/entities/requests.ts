@@ -152,6 +152,8 @@ export const NoticeKind = z.enum([
   /** Undo this turn (decisions/0010): the item carries `undo`. */
   "undo",
   "redo",
+  /** Land (decisions/0010): it stopped, landed, or opened a pull request. */
+  "land",
 ]);
 
 const itemBase = {

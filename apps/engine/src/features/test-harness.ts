@@ -43,6 +43,8 @@ export interface HarnessOptions {
   launcher?: Launcher;
   /** The voice key's store (a fresh in-memory one otherwise), and what a key change calls. */
   voice?: { backend?: SecretBackend; keyChanged?: () => Promise<void> };
+  /** Land's runners: a fake `gh` (the real `git` and `gh` from PATH otherwise). */
+  land?: Partial<engine.LandTools>;
 }
 
 /** A provider session the engine opened or resumed, as the adapter received it. */
@@ -158,6 +160,7 @@ export class FeatureHarness {
       exec: { isAlive: async () => false, killTree: async () => {} },
       features: this.features,
       ...(this.#o.agentTools ? { agentTools: this.#o.agentTools } : {}),
+      ...(this.#o.land ? { land: this.#o.land } : {}),
       onError: (message, err) => this.errors.push({ message, err }),
     });
   }

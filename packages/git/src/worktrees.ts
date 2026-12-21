@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { GitError } from "./errors.ts";
+import { mergedInto } from "./merged.ts";
 import { parseWorktreeList, type WorktreeRecord } from "./parse.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
 import { locateRepo, readBranch, readHead, readStatus, resolveCommit } from "./repo.ts";
@@ -71,6 +72,11 @@ export interface RemoveWorktreeOptions {
    * folder and `keepBranch` (never deleted, even when forced), so kept work stays reachable.
    */
   unmerged?: "refuse" | "keepBranch";
+  /**
+   * Where the caller expects the branch's work to be (`refs/heads/main`, or a commit): commits no
+   * other branch holds still count as merged when they're on it by a squash or rebase (merged.ts).
+   */
+  mergedInto?: string;
 }
 
 export interface RemoveResult {
@@ -259,8 +265,13 @@ export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promis
   const tips = [...new Set([tip, entry.prunable ? null : entry.head].filter((t) => t !== null))];
 
   const keepUnmerged = o.unmerged === "keepBranch";
-  const count =
+  let count =
     !o.force || keepUnmerged ? await unmergedCount(git, repo, tips, marker.base, branch) : 0;
+  if (count > 0 && o.mergedInto !== undefined) {
+    const into = o.mergedInto;
+    const how = await Promise.all(tips.map((tip) => mergedInto(git, repo, { tip, target: into })));
+    if (how.every((h) => h !== null)) count = 0;
+  }
   const unmerged = `${count} commit(s) on ${branch} aren't on any other branch`;
   if (!o.force) {
     if (!entry.prunable && (await readStatus(git, entry.path)).length > 0) {

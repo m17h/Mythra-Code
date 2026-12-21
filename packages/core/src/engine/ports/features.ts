@@ -32,7 +32,7 @@ import type {
   TurnEndHooks,
   WorktreeSetupResult,
 } from "./calls.ts";
-import type { GitPort } from "./git.ts";
+import type { GitPort, LandTools } from "./git.ts";
 import type { AgentConfigPort, AgentToolsPort, ProviderPort, SessionContext } from "./provider.ts";
 
 /**
@@ -122,6 +122,12 @@ export interface ChecksPort extends FeaturePort, TurnEndHooks {
    * tree) and release the lease; the turn waits for that release. Called again while it waits.
    */
   supersede?(e: { checkRunId: CheckRunId; threadId: ThreadId }): void;
+  /**
+   * Land (M4.8): every approved check, now, in the thread's checkout, whose Git-op lease Land
+   * holds (so the runs take no lease of their own). Resolves with each run's name and status once
+   * all have ended; an engine stop cancels them.
+   */
+  landChecks?(e: { threadId: ThreadId; tree: string }): Promise<{ name: string; status: string }[]>;
 }
 
 /** Managed sub-agents (subagents.md); core's `delegation/` implements it. */
@@ -191,6 +197,7 @@ export interface FeaturePorts {
 export interface EnginePorts {
   providers: ProviderPort;
   git: GitPort;
+  land: LandTools;
   exec: ExecPort;
   clock: ClockPort;
   ids: IdPort;

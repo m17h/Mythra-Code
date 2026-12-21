@@ -1,5 +1,12 @@
-// Git, behind a port: worktrees, snapshots, diffs, Keep and undo.
-import type { DiffSummary as GitDiffSummary, TreeChange } from "@mythra/git";
+// Git, behind a port: worktrees, snapshots, diffs, Keep and undo; and Land's runners.
+import type { Gh, Git, DiffSummary as GitDiffSummary, TreeChange } from "@mythra/git";
+
+/** Land (src/land) drives @mythra/git's land, remote and gh functions with these runners. */
+export interface LandTools {
+  git: Git;
+  /** The GitHub CLI; tests point it at a fake. */
+  gh: Gh;
+}
 
 export interface RepoProbe {
   kind: "git" | "folder";
@@ -115,7 +122,13 @@ export interface GitPort {
    * `discardUncommitted`; deletes its branch only when no commit on it is missing elsewhere.
    * Throws a GitError (`dirty`, `not-owned`, `not-found`, ...).
    */
-  removeWorktree(o: { repo: string; path: string; discardUncommitted: boolean }): Promise<{
+  removeWorktree(o: {
+    repo: string;
+    path: string;
+    discardUncommitted: boolean;
+    /** Land: the branch also counts as merged when its work is on this ref by squash or rebase. */
+    mergedInto?: string;
+  }): Promise<{
     freedBytes: number;
     branch: { name: string; deleted: boolean; keptReason?: string };
   }>;

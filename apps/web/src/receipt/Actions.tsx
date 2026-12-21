@@ -7,19 +7,20 @@ import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { canStart, keepDraft, keepState } from "./keep.ts";
+import { LandActions } from "./Land.tsx";
 import styles from "./Receipt.module.css";
 
 type Thread = EntityOf<"thread">;
 type Receipt = EntityOf<"receipt">;
 type CheckRun = EntityOf<"checkRun">;
 type Lease = EntityOf<"checkout">["lease"];
-type Act = "keep" | "discard" | "markReviewed";
+type Act = "keep" | "discard" | "markReviewed" | "hand";
 
 /**
- * The action bar (screens.md › Receipt): Keep (key), Mark reviewed, and Discard. Each gesture sends
- * one command, once, at the thread revision on screen; the states shown are the engine's (the
- * thread's review state, its checkout's lease) plus the one command in flight. `done` runs after an
- * accepted command.
+ * The action bar (screens.md › Receipt): Keep (key), Mark reviewed, and Discard; once kept, Land
+ * (Land.tsx). Each gesture sends one command, once, at the thread revision on screen; the states
+ * shown are the engine's (the thread's review state, its checkout's lease) plus the one command in
+ * flight. `done` runs after an accepted command.
  */
 export function Actions({
   thread,
@@ -92,10 +93,16 @@ export function Actions({
   return (
     <div className={styles.actbar}>
       {keep.phase === "kept" ? (
-        <span className={styles.state}>
-          <Icon name="check-circle" size={14} />
-          Kept{keep.commit ? ` as ${keep.commit.slice(0, 7)}` : ""}. Nothing was pushed or merged.
-        </span>
+        <>
+          <span className={styles.state}>
+            <Icon name="check-circle" size={14} />
+            Kept{keep.commit ? ` as ${keep.commit.slice(0, 7)}` : ""}.
+            {thread.land ? "" : " Nothing was pushed or merged."}
+          </span>
+          <span className={styles.end}>
+            <LandActions thread={thread} done={(text) => done("hand", text)} />
+          </span>
+        </>
       ) : keep.phase === "discarded" ? (
         <span className={styles.state}>Discarded. The worktree stays until you remove it.</span>
       ) : (

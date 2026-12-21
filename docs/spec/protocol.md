@@ -110,7 +110,8 @@ type Principal = {
 type Scope = "view" | "answer" | "stop" | "send" | "host";  // local principal has all five
 type EngineCapability =
   | "subagents" | "runSessions" | "runFind" | "terminal" | "voice" | "usage" | "spendingLimits" | "relay"
-  | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "land" | "plans" | "pairing"
+  | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "plans" | "pairing"
+  | "land"                                    // land.preview, land.start and land.refresh (§6 "Land")
   | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
   | "chats"                                   // chat.create and the chats project (§5.3a)
@@ -469,8 +470,10 @@ interface Commands {
   "handoff.start":      { args: { sourceThreadId: ThreadId; previewId: string; sourceTree: string | null; // thread  req  send
                             briefing: string /* edited text, ≤ 256 KiB */; target: BindingInput; checkout: "same" | "newWorktree" };
                           result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
-  "land.start":         { args: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string; previewId: string };
-                          result: { landId: string } };                                                // thread  req  host  [M4]
+  "land.start":         { args: { threadId: ThreadId; mode: LandMode; target: string /* LandPreview.target */; previewId: string };
+                          result: { landId: string } };                                                // thread  req  host  [M4.8]
+  "land.refresh":       { args: { threadId: ThreadId }; result: { state: LandState } };              // thread  opt  host  [M4.8]
+                          // looks again at a Land's pull request; never pushes or opens one (§6 "Land")
 
   // ── Criteria [M4] ──
   "criteria.pin":       { args: { taskId: TaskId; kind: CriterionKind; text: string; sourceItemId?: ItemId; checkId?: CheckId };
@@ -589,7 +592,7 @@ interface Queries {
   "undo.preview":       { params: { threadId: ThreadId; turnId: TurnId }; result: UndoPreview };     // §6 "Undo this turn"
   "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
-  "land.preview":       { params: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string }; result: LandPreview };  // [M4]
+  "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
   "thread.agentContext": { params: { threadId: ThreadId }; result: AgentContext };       // §5.10, M3.6
   "providers.models":   { params: { provider: ProviderId }; result: { models: ModelInfo[] } };
@@ -926,6 +929,7 @@ interface Thread {
   removedAt?: Iso;                                         // bulk cleanup took it out of Mythra (§5.3b); state is "archived"
   importedFrom?: string;                                   // "v1:<1.x thread id>": brought over from 1.x (§5.3c)
   review: "unreviewed" | "reviewed" | "kept" | "discarded"; keptCommit?: string; keptStale?: boolean;
+  land?: LandRecord;                                       // the latest Land of the kept attempt (§5.6, §6 "Land") [M4.8]
   activity: ThreadActivity;                                // derived by the engine; lifecycle.md §11
   hold: DispatchHold | null;
   activeTurnId: TurnId | null; latestReceiptId: ReceiptId | null;
@@ -994,7 +998,7 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
       command?: { cmd: string; cwd?: string; exitCode?: number }; outputId?: OutputId; paths?: string[]; childTaskId?: ChildTaskId }
   | { type: "request"; requestId: RequestId }
   | { type: "report"; report: AgentReport }
-  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo"; text: string; refs?: EntityRef[];
+  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land"; text: string; refs?: EntityRef[];
       undo?: UndoRecord /* notice "undo" only (§5.6) */ }
   | { type: "visual"; title: string; kind: VisualKind; content?: string /* ≤ 16 KiB */; blob?: BlobRef /* exactly one of the two */;
       size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */ }     // §5.5a
@@ -1139,7 +1143,40 @@ interface HandoffPreview {                                 // a pure read: pins 
   sameCheckoutAllowed: boolean;                            // false while busy or while another holder has the lease
   newWorktreeAllowed: boolean;                             // false while busy or without a Git checkout
 }
-interface LandPreview { previewId: string; mode: "squash" | "merge" | "pr"; target: string; patchStat: Receipt["stats"]; conflicts: boolean; message: string }  // [M4]
+type LandMode = "merge" /* "Merge into my branch" */ | "pr" /* "Push and open a pull request" */;  // [M4.8]
+interface LandPreview {                                    // a pure read: pins nothing (§6 "Land")
+  previewId: string;                                       // the attempt's HEAD, the kept commit, the target and its tip, the
+                                                           // latest Land; land.start refuses (STALE_SOURCE) once any changed
+  threadId: ThreadId; branch: string /* mythra/<slug> */; source: string /* the kept commit */;
+  target: string | null;                                   // "my branch": checked out in the project folder; null when detached
+  behind: number; ahead: number;                           // the target's commits the attempt lacks; the attempt's own
+  patchStat: Receipt["stats"];                             // what the attempt changes since it and the target parted
+  conflicts: string[];                                     // paths both change in ways Git can't merge: Land would stop
+  checks: string[];                                        // the approved checks that run first, by name (none if untrusted)
+  merge: LandChoice;
+  pr: LandChoice & { repo: string | null /* owner/name */; remote: string | null; base: string | null /* the target's upstream */ };
+  blocked: string | null;                                  // why land.start is refused right now, in words
+  dirty: string[];                                         // uncommitted paths in the attempt's folder, ≤ 20
+}
+interface LandChoice { available: boolean; reason: string | null /* shown as is; null when available */ }
+interface LandRecord {                                     // Thread.land
+  id: string; mode: LandMode; target: string; source: string /* the kept commit */;
+  state: "checking" | "landing" | "prOpen" | "landed" | "conflict" | "checksFailed" | "prClosed" | "failed" | "interrupted";
+  step: "checks" | "merge" | "push" | "pullRequest" | "baseUpdate" | "cleanup" | null;
+  commit?: string;                                         // what lands: the source, or a merge of the target into it
+  conflicts?: string[];                                    // on "conflict"
+  checks?: { total: number; failed: string[] };
+  push?: { remote: string; branch: string; state: "intent" | "pushed" | "unknown" };
+  pr?: { state: "intent" | "open" | "merged" | "closed" | "unknown"; repo: string; base: string; url?: string; number?: number };
+  baseUpdate?: { state: "updated" | "upToDate" | "skipped"; detail: string };  // after the pull request merged
+  inventory?: { removed: LandInventoryEntry[]; kept: LandInventoryEntry[] };   // the retention inventory
+  error?: string;                                          // why it stopped, shown as is
+  startedAt: Iso; updatedAt: Iso;
+}
+interface LandInventoryEntry {
+  kind: "worktree" | "branch" | "remoteBranch" | "pullRequest" | "snapshots" | "transcript";
+  label: string; detail: string /* where it is, or why it stayed */; bytes?: number;
+}
 interface UndoPreview {                                    // a pure read: pins nothing (§6 "Undo this turn")
   previewId: string;                                       // the thread's latest turn + the live tree and HEAD; opaque
   threadId: ThreadId; turnId: TurnId;
@@ -1398,6 +1435,60 @@ layer's `roles.main`; an explicit personal value wins.
   its backup while no turn has run since (`laterTurn`), refusing like `turn.undo` when busy and with
   `filesChanged` once a file undo changed was edited since, so Redo never overwrites newer edits. The undo
   notice becomes `redone` and a `redo` notice follows.
+- **Land** (`land.*`, capability `land`, decisions/0010, M4.8) takes a kept attempt in its own worktree to
+  "my branch", the branch checked out in the project folder (`LandPreview.target`): `merge` ("Merge into
+  my branch") or `pr` ("Push and open a pull request", whose base is that branch's upstream on its GitHub
+  remote). `land.preview` is a read that pins nothing; it shows both choices, each with the reason it
+  can't run (`LandChoice.reason`), so a missing or signed-out `gh`, a remote that isn't GitHub or no remote
+  at all makes only `pr` unavailable.
+  - **Claimed once.** `land.start` is one step of the thread's actor: it checks `expectRev` and `previewId`
+    (`STALE_SOURCE` once the attempt, the kept commit, the target or its tip moved), takes the checkout's
+    Git-op lease `land` by resolved path, records `Thread.land` as `checking` and answers `{landId}`; the
+    job then runs in the background and `Thread.land` and `land` notices say how it went. The Land's id
+    comes from the command's id, so a resend joins the same Land (§4.1), and a second click with a new id
+    finds it running (`THREAD_BUSY`). Refused: a turn, checks, a running Land or the thread's sub-agents
+    in the checkout (`THREAD_BUSY`; the turn group holds the lease until its last sub-agent's turn ends,
+    lifecycle.md I-L6), another holder (`LEASE_BUSY`), `CHECKOUT_QUARANTINED`, `NOT_GIT`, and
+    `INVALID_STATE` for a thread that isn't open, a sub-agent's thread (`child`), an attempt in the project
+    folder (`notWorktree`; Keep already put it on the branch), a removed worktree (`checkoutRemoved`), an
+    attempt not kept (`notKept`), commits after Keep or uncommitted files (`notLandable`), nothing to
+    merge (`upToDate`), `pr` unavailable (`prUnavailable`, with the reason) and a pull request already
+    open for this kept commit (`prOpen`).
+  - **Merge.** The merge is planned in memory (`git merge-tree --write-tree`). A conflict ends it
+    `conflict` with the paths, and nothing has changed: no ref, index or file moved in either folder.
+    When the target has commits the attempt lacks, the merge of the target into the attempt is committed
+    (`commit-tree`) and the attempt's branch fast-forwards to it. The project's approved checks then run
+    on exactly that tree (`step: "checks"`); one that doesn't pass ends it `checksFailed` with nothing
+    landed, and checks that were stopped end it `interrupted`. Then the target fast-forwards: in the folder
+    where it's checked out (Land takes that checkout's Git-op lease too, so it's refused while a turn
+    works there; local changes in the way, or the branch moving meanwhile, end it `failed` with nothing
+    changed), or by compare-and-set `update-ref` when no folder has it. Never a reset or a non-fast-forward
+    move. Then cleanup, and `landed`.
+  - **Pull request.** The remote base is fetched into a private ref and planned, merged and checked the
+    same way. The push runs once, with an exact lease (`--force-with-lease=<branch>:<expected oid>`), after
+    its intent is committed; a rejection ends it `failed` with nothing pushed, and a push that didn't
+    finish is recorded `unknown`. An open pull request for the branch is reused; otherwise the intent is
+    committed and `gh pr create` runs once, with prompts off and every argument given (GIT-026). gh's
+    "already exists" returns that pull request; a timeout is recorded `unknown`. It ends `prOpen`.
+  - **`land.refresh`** looks again when the user comes back to the thread or asks; the engine never polls
+    and the UI never infers it. It reads first (`ls-remote`, `gh pr view|list`), and a push or pull
+    request recorded `intent` or `unknown` is only ever looked up, never redone: one that didn't happen
+    says so and Land can start again. A closed pull request ends `prClosed`. A merged one is claimed again
+    (`landing`, `step: "baseUpdate"`, so a second refresh finds it running): the base is fetched and the
+    local target fast-forwards to it (never a reset; `baseUpdate.state` `skipped`, with the reason, when the
+    local branch has its own commits, is gone or its folder is busy), then cleanup, and `landed`.
+  - **Cleanup and the retention inventory.** The worktree and its branch are removed only when nothing in
+    it is uncommitted, the branch's work is on the target (an ancestor, or there by rebase or squash, which
+    `git cherry` and a tree comparison find), Land holds the checkout's Git-op lease (so no turn,
+    sub-agent, check or other Git op), no Run session or terminal is open there and no message waits to run
+    there. Otherwise both stay. `Thread.land.inventory` lists what was removed (with the bytes freed) and
+    what was kept and why: a worktree or branch that had to stay, the remote branch and the pull request
+    (Mythra never deletes either), the thread's snapshots and the thread with its transcript.
+  - **`gh`** runs only from PATH, with prompts and update checks off and a time limit on every call.
+    Mythra never signs it in and never changes gh's or Git's config.
+  - **Restart.** A Land still `checking` or `landing` when the engine stopped becomes `interrupted` at
+    the next start (lifecycle.md §10.4), with its leases freed; a push or pull request it had only started
+    becomes `unknown`. Nothing is retried.
 - **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
   unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.
 - **Credentials, Keep, Land, settings, voice key, projects and checks** require scope `host`, which only the

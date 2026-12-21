@@ -16,7 +16,6 @@ import {
   FollowUpStatus,
   HandoffPreview,
   Item,
-  LandMode,
   LandPreview,
   ModelInfo,
   Receipt,
@@ -155,11 +154,8 @@ export const queries = {
   ),
   /** What `turn.undo` would do for this turn right now (decisions/0010). */
   "undo.preview": query(z.object({ threadId: ThreadId, turnId: TurnId }), UndoPreview),
-  "land.preview": query(
-    z.object({ threadId: ThreadId, mode: LandMode, target: z.string().min(1) }),
-    LandPreview,
-    "M4",
-  ),
+  /** What `land.start` would do for this kept attempt right now (protocol.md §6 "Land"). */
+  "land.preview": query(z.object({ threadId: ThreadId }), LandPreview),
   "relay.preview": query(
     z.union([
       z.object({ threadId: ThreadId }),

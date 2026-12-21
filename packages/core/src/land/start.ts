@@ -1,0 +1,79 @@
+// `land.start` (protocol.md §6 "Land"): claims a kept attempt for Land, once, then answers; the
+// job (run.ts) goes on in the background and `Thread.land` says how it went.
+//
+// The claim is one step of the thread's actor: the revision, the attempt and why it might be busy
+// are checked again, the checkout's Git-op lease is taken (compare-and-set: a second click, another
+// window or a turn starting meanwhile is refused), and the Land is recorded `checking`, with the
+// command's receipt. The same cmd.id never runs twice (its receipt, or the in-flight join), and a
+// different one finds the Land running and the lease held. The preview must still describe the
+// attempt and the target (else STALE_SOURCE).
+import type { LandMode, ThreadId } from "@mythra/protocol";
+import { checkRev, EngineError, invalidState, notFound } from "../engine/errors.ts";
+import { acquireGitOp } from "../engine/git-ops.ts";
+import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
+import { loadView } from "../engine/view.ts";
+import { landable, landBlocked, landFacts, landRevision, prFacts } from "./facts.ts";
+import { launchLand } from "./run.ts";
+import { landWords } from "./words.ts";
+
+interface StartArgs {
+  threadId: ThreadId;
+  mode: LandMode;
+  target: string;
+  previewId: string;
+}
+
+export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled> {
+  const { core } = ctx;
+  const loaded = await loadView(core.store, a.threadId);
+  if (!loaded) throw notFound("thread", a.threadId);
+  checkRev(loaded.view.thread.rev, ctx.expectRev);
+  const x = landable(loaded.view);
+  const facts = await landFacts(core, x);
+  if (facts.target !== a.target || landRevision(x, facts) !== a.previewId) {
+    throw new EngineError(
+      "STALE_SOURCE",
+      "The attempt or your branch changed since this was shown; look again.",
+    );
+  }
+  if (a.mode === "merge" && facts.plan?.kind === "upToDate") {
+    throw invalidState("upToDate", landWords.upToDate(a.target));
+  }
+  if (a.mode === "pr") {
+    const pr = await prFacts(core, x.repo, facts.target);
+    if (!pr.available) throw invalidState("prUnavailable", pr.reason ?? landWords.noRemote);
+  }
+  // One Land per command: its id is the command's, so a retry names the same Land.
+  const landId = `lnd_${ctx.cmd.id.replace(/[^0-9A-Za-z]/g, "")}`;
+  const r = await core.actor(a.threadId).step(async (s) => {
+    checkRev(s.thread.rev, ctx.expectRev);
+    const y = landable(s.view);
+    const open = s.thread.land;
+    if (open?.state === "prOpen" && a.mode === "pr" && open.source === facts.head && open.pr?.url) {
+      throw invalidState("prOpen", landWords.prAlreadyOpen(open.pr.url));
+    }
+    const blocked = await landBlocked(core, y, facts);
+    if (blocked) {
+      throw blocked.busy
+        ? new EngineError(blocked.busy, blocked.text)
+        : invalidState("notLandable", blocked.text);
+    }
+    await acquireGitOp(s, core.store, y.checkout, "land", landId);
+    s.view.thread = {
+      ...s.thread,
+      land: {
+        id: landId,
+        mode: a.mode,
+        target: a.target,
+        state: "checking",
+        step: null,
+        source: facts.head as string,
+        startedAt: s.at,
+        updatedAt: s.at,
+      },
+    };
+    s.tx.result = { landId };
+    s.tx.afterCommit(() => launchLand(core, a.threadId, landId));
+  }, ctx.cmd);
+  return { tx: r.tx, commit: r.commit };
+}

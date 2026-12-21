@@ -13,6 +13,11 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const KEEP = process.argv.includes("--keep");
+// `--port 5180`: Vite's port (5173 by default), for a second harness beside one already running.
+const portAt = process.argv.indexOf("--port");
+const PORT = Number(portAt > 0 ? process.argv[portAt + 1] : process.env.MYTHRA_DEV_UI_PORT) || 5173;
+// The engine (its allowed origin) and Vite's config (its port and ticket check) both read it.
+process.env.MYTHRA_DEV_UI_PORT = String(PORT);
 const STOP_LIMIT_MS = 15_000;
 const SEED_LIMIT_MS = 120_000;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -124,16 +129,16 @@ try {
   vite = server;
   await server.listen();
   console.log("");
-  console.log("  Mythra UI on the fake engine:  http://localhost:5173/");
+  console.log(`  Mythra UI on the fake engine:  http://localhost:${PORT}/`);
   console.log(`  Data (${KEEP ? "kept" : "deleted"} on exit):  ${run}`);
   console.log("  Ctrl+C stops Vite and the engine.");
   console.log("");
 } catch (err) {
   const message = (err as Error).message ?? String(err);
   console.error(`dev-ui: ${message}`);
-  if (/5173|EADDRINUSE|in use/i.test(message)) {
+  if (/EADDRINUSE|in use/i.test(message)) {
     console.error(
-      "dev-ui: port 5173 is taken (another Vite or dev:ui?). Only one can run at a time.",
+      `dev-ui: port ${PORT} is taken (another Vite or dev:ui?). Pick another: pnpm dev:ui --port 5180`,
     );
   }
   await stop(1);

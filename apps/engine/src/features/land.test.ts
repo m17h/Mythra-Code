@@ -1,0 +1,326 @@
+// Land (PLAN M4.8, decisions/0010) through `dispatch`, with the fake provider, temp Git repositories,
+// a throwaway local bare repository as the remote (behind a GitHub URL, GIT-014) and a fake `gh`.
+// Each test guards a rule the item names: a conflict stops Land with both branches as they were;
+// the project's checks run first and a failure stops it; a double click pushes once and opens one
+// pull request; a merged pull request (squashed) fast-forwards the local base and cleanup removes
+// the attempt; cleanup keeps it while a terminal holds its lease or it has uncommitted work; a
+// drain that waits (an update) lets a running Land finish.
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Item, LandPreview, LandRecord, ThreadSnapshot } from "@mythra/protocol";
+import { afterEach, describe, expect, it } from "vitest";
+import { fakeGh } from "../dev/fake-gh.ts";
+import { FeatureHarness, type HarnessOptions, principal, until } from "./test-harness.ts";
+
+let h: FeatureHarness;
+
+afterEach(async () => {
+  await h?.close();
+});
+
+const slash = (p: string) => p.replaceAll("\\", "/");
+
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], {
+    cwd,
+    encoding: "utf8",
+    stdio: "pipe",
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
+  }).trim();
+
+/** One turn that waits for an approval, so the test makes the agent's edits meanwhile. */
+const editing: NonNullable<HarnessOptions["claude"]> = {
+  turns: [
+    {
+      steps: [
+        { op: "approval", id: "a1", title: "Edit files?" },
+        { op: "text", text: "done" },
+      ],
+    },
+  ],
+};
+
+async function start(o: HarnessOptions = {}) {
+  h = await FeatureHarness.start({ git: true, claude: editing, ...o });
+  return h.project();
+}
+
+async function snap(threadId: string): Promise<ThreadSnapshot> {
+  return (await h.engine.snapshot("thread", { threadId })).snapshot as ThreadSnapshot;
+}
+
+/** A worktree attempt whose agent writes `files`, kept: the Receipt's tree, committed. */
+async function keptAttempt(projectId: string, files: Record<string, string>) {
+  const { threadId } = await h.ok<{ threadId: string }>("thread.create", {
+    projectId,
+    binding: { provider: "claude", model: "fake-model", permissionMode: "ask" },
+    checkout: { kind: "newWorktree" },
+    message: { text: "Change the notes" },
+  });
+  const req = await until(async () =>
+    (await snap(threadId)).requests.find((r) => r.state === "open"),
+  );
+  const dir = (await snap(threadId)).checkout?.path ?? "";
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  await h.ok(
+    "request.answer",
+    { requestId: req.id, answer: { kind: "approval", optionId: "allow" } },
+    { expectRev: req.rev },
+  );
+  const receipt = await until(async () => (await snap(threadId)).latestReceipt);
+  const kept = await h.ok<{ commit: string }>(
+    "attempt.keep",
+    { threadId, receiptId: receipt.id, message: "Change the notes\n\nKept from the attempt." },
+    { expectRev: (await snap(threadId)).thread.rev },
+  );
+  const branch = (await snap(threadId)).checkout?.branch ?? "";
+  return { threadId, dir, branch, kept: kept.commit };
+}
+
+const preview = (threadId: string) => h.query<LandPreview>("land.preview", { threadId });
+
+async function land(threadId: string, mode: "merge" | "pr") {
+  const p = await preview(threadId);
+  const args = { threadId, mode, target: p.target, previewId: p.previewId };
+  return h.ok<{ landId: string }>("land.start", args, {
+    expectRev: (await snap(threadId)).thread.rev,
+  });
+}
+
+/** Waits until the thread's Land settles in one of `states`. */
+const settled = (threadId: string, ...states: LandRecord["state"][]) =>
+  until(async () => {
+    const l = (await snap(threadId)).thread.land;
+    return l && states.includes(l.state) ? l : null;
+  });
+
+const landNotices = async (threadId: string) =>
+  (await snap(threadId)).items
+    .filter((i): i is Extract<Item, { type: "notice" }> => i.type === "notice")
+    .filter((i) => i.notice === "land")
+    .map((i) => i.text);
+
+/** Everything Land could change: every ref, both folders' HEAD, index and status. */
+function gitState(project: string, worktree: string) {
+  const one = (dir: string) => ({
+    head: git(dir, "rev-parse", "HEAD"),
+    index: git(dir, "ls-files", "-s"),
+    status: git(dir, "status", "--porcelain", "--untracked-files=all"),
+  });
+  return {
+    refs: git(project, "for-each-ref", "--format=%(refname) %(objectname)"),
+    project: one(project),
+    worktree: one(worktree),
+  };
+}
+
+/**
+ * An approved check that waits while `hold` exists, fails while `flag` exists and, while `scratch`
+ * exists, writes a file.
+ */
+async function gateCheck(projectId: string) {
+  const flag = join(h.root, "fail.flag");
+  const scratch = join(h.root, "scratch.flag");
+  const hold = join(h.root, "hold.flag");
+  const script = join(h.root, "gate.js");
+  writeFileSync(
+    script,
+    [
+      "const fs = require('fs');",
+      `while (fs.existsSync(${JSON.stringify(hold)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);`,
+      `if (fs.existsSync(${JSON.stringify(scratch)})) fs.writeFileSync('scratch.txt', 'left behind\\n');`,
+      `process.exit(fs.existsSync(${JSON.stringify(flag)}) ? 1 : 0);`,
+    ].join("\n"),
+  );
+  await h.ok("checks.save", {
+    projectId,
+    draft: { name: "gate", command: `node "${slash(script)}"`, kind: "candidate" },
+  });
+  return { flag, scratch, hold };
+}
+
+/** A local bare repository behind `https://github.com/acme/web.git` (rewritten when Git connects). */
+function bareRemote(): string {
+  const bare = join(h.root, "remote.git");
+  git(h.root, "init", "-q", "--bare", "-b", "main", bare);
+  git(bare, "config", "core.logAllRefUpdates", "always");
+  const url = "https://github.com/acme/web.git";
+  git(h.projectDir, "remote", "add", "origin", url);
+  git(h.projectDir, "config", `url.${slash(bare)}.insteadOf`, url);
+  git(h.projectDir, "push", "-q", "-u", "origin", "main");
+  return bare;
+}
+
+/** GitHub's "Squash and merge", done on the bare remote through a throwaway clone. */
+function squashOnRemote(bare: string, branch: string): string {
+  const clone = join(h.root, `merge-${randomUUID().slice(0, 8)}`);
+  git(h.root, "clone", "-q", bare, clone);
+  git(clone, "merge", "-q", "--squash", `origin/${branch}`);
+  git(clone, "commit", "-q", "-m", "Change the notes (#1)");
+  git(clone, "push", "-q", "origin", "main");
+  return git(clone, "rev-parse", "HEAD");
+}
+
+describe("Land", () => {
+  it("stops on a conflict before anything changes: both branches and both folders stay as they were", async () => {
+    const projectId = await start();
+    const a = await keptAttempt(projectId, { "notes.txt": "from the attempt\n" });
+    writeFileSync(join(h.projectDir, "notes.txt"), "from main\n");
+    git(h.projectDir, "commit", "-q", "-am", "main changes the notes too");
+
+    const p = await preview(a.threadId);
+    expect(p).toMatchObject({ target: "main", conflicts: ["notes.txt"], blocked: null });
+    const before = gitState(h.projectDir, a.dir);
+    await land(a.threadId, "merge");
+    const l = await settled(a.threadId, "conflict", "failed", "landed");
+    expect(l).toMatchObject({ state: "conflict", conflicts: ["notes.txt"] });
+    expect(gitState(h.projectDir, a.dir)).toEqual(before);
+    expect(readFileSync(join(h.projectDir, "notes.txt"), "utf8")).toBe("from main\n");
+    expect((await snap(a.threadId)).checkout?.lease.state).toBe("free");
+    expect((await landNotices(a.threadId)).at(-1)).toMatch(/Nothing was changed\.$/);
+  });
+
+  it("runs the checks first: a failure stops it with main untouched; then it lands and cleans up, though the engine drains", async () => {
+    const projectId = await start();
+    const a = await keptAttempt(projectId, { "notes.txt": "from the attempt\n" });
+    writeFileSync(join(h.projectDir, "main.txt"), "main moved on\n");
+    git(h.projectDir, "add", "main.txt");
+    git(h.projectDir, "commit", "-q", "-m", "main moves on");
+    const main = git(h.projectDir, "rev-parse", "main");
+    const { flag, hold } = await gateCheck(projectId);
+    writeFileSync(flag, "");
+
+    expect((await preview(a.threadId)).checks).toEqual(["gate"]);
+    await land(a.threadId, "merge");
+    const failed = await settled(a.threadId, "checksFailed", "failed", "landed");
+    expect(failed).toMatchObject({ state: "checksFailed", checks: { total: 1, failed: ["gate"] } });
+    expect(git(h.projectDir, "rev-parse", "main")).toBe(main);
+    // The checks ran on what would land: main merged into the attempt, which keeps that merge.
+    const merge = failed.commit ?? "";
+    expect(git(a.dir, "rev-parse", "HEAD")).toBe(merge);
+    expect(git(a.dir, "show", "-s", "--format=%P", merge)).toBe(`${main} ${a.kept}`);
+
+    rmSync(flag);
+    writeFileSync(hold, "");
+    await land(a.threadId, "merge");
+    // An update drains the engine while the checks run: the Land counts as work, and finishes.
+    await until(async () => (await h.engine.activity()).runningChecks > 0);
+    h.engine.drain();
+    expect(await h.engine.activity()).toMatchObject({ runningLands: 1 });
+    rmSync(hold);
+    const landed = await settled(a.threadId, "landed", "failed", "checksFailed", "interrupted");
+    expect(landed.state).toBe("landed");
+    expect(git(h.projectDir, "rev-parse", "main")).toBe(merge);
+    expect(readFileSync(join(h.projectDir, "notes.txt"), "utf8")).toBe("from the attempt\n");
+    expect(git(h.projectDir, "status", "--porcelain")).toBe("");
+    expect(existsSync(a.dir)).toBe(false);
+    expect(git(h.projectDir, "branch", "--list", a.branch)).toBe("");
+    expect((await snap(a.threadId)).checkout?.removedAt).toBeTruthy();
+    expect(landed.inventory?.removed.map((e) => e.kind)).toEqual(["worktree", "branch"]);
+    expect(landed.inventory?.kept.map((e) => e.kind)).toContain("transcript");
+  });
+
+  it("pushes once and opens one pull request for a double click; once squash-merged, main follows and the attempt goes", async () => {
+    const dir = join(tmpdir(), `mythra-gh-${randomUUID().slice(0, 8)}`);
+    const fake = fakeGh(dir);
+    try {
+      const projectId = await start({ land: { gh: fake.gh } });
+      const bare = bareRemote();
+      const a = await keptAttempt(projectId, { "notes.txt": "from the attempt\n" });
+
+      const p = await preview(a.threadId);
+      expect(p.pr).toEqual({
+        available: true,
+        reason: null,
+        repo: "acme/web",
+        remote: "origin",
+        base: "main",
+      });
+      const rev = (await snap(a.threadId)).thread.rev;
+      const args = { threadId: a.threadId, mode: "pr", target: "main", previewId: p.previewId };
+      const click = { id: randomUUID(), expectRev: rev };
+      const send = (cmd: { id: string; expectRev: number }) =>
+        h.engine.dispatch(principal, { method: "land.start", params: { cmd, args } });
+      // The click, its resend, and a second click from another window, all at once.
+      const [first, again, other] = await Promise.all([
+        send(click),
+        send(click),
+        send({ id: randomUUID(), expectRev: rev }),
+      ]);
+      type Reply = typeof first;
+      const outcome = (r: Reply) =>
+        r.ok
+          ? (r.result as { result: { landId: string } }).result.landId
+          : (r.error.data as { code: string }).code;
+      // The resend gets the click's own answer; exactly one of the two clicks starts a Land.
+      expect(outcome(again)).toBe(outcome(first));
+      expect([first, other].filter((r) => r.ok)).toHaveLength(1);
+
+      const open = await settled(a.threadId, "prOpen", "failed", "conflict", "checksFailed");
+      expect(open.pr).toMatchObject({
+        state: "open",
+        number: 1,
+        url: "https://github.com/acme/web/pull/1",
+      });
+      expect(
+        git(bare, "reflog", "show", "--format=%H", `refs/heads/${a.branch}`).split("\n"),
+      ).toEqual([a.kept]);
+      expect(fake.calls().filter((c) => c.startsWith("pr create"))).toHaveLength(1);
+      expect((await snap(a.threadId)).checkout?.lease.state).toBe("free");
+
+      // Still open: a look changes nothing.
+      const rev2 = (await snap(a.threadId)).thread.rev;
+      expect(await h.ok("land.refresh", { threadId: a.threadId }, { expectRev: rev2 })).toEqual({
+        state: "prOpen",
+      });
+
+      const squashed = squashOnRemote(bare, a.branch);
+      fake.merge(1);
+      const r = await h.ok("land.refresh", { threadId: a.threadId });
+      expect(r).toEqual({ state: "landed" });
+      const landed = (await snap(a.threadId)).thread.land;
+      expect(landed?.baseUpdate?.state).toBe("updated");
+      expect(git(h.projectDir, "rev-parse", "main")).toBe(squashed);
+      expect(readFileSync(join(h.projectDir, "notes.txt"), "utf8")).toBe("from the attempt\n");
+      expect(existsSync(a.dir)).toBe(false);
+      expect(git(h.projectDir, "branch", "--list", a.branch)).toBe("");
+      expect(landed?.inventory?.removed.map((e) => e.kind)).toEqual(["worktree", "branch"]);
+      expect(landed?.inventory?.kept.map((e) => e.label)).toContain(`origin/${a.branch}`);
+      expect(fake.calls().filter((c) => c.startsWith("pr create"))).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  it("keeps the attempt when a terminal holds its lease, or it has uncommitted work, and says why", async () => {
+    const projectId = await start();
+    const held = await keptAttempt(projectId, { "held.txt": "held\n" });
+    const dirty = await keptAttempt(projectId, { "dirty.txt": "dirty\n" });
+    const { scratch } = await gateCheck(projectId);
+
+    const hold = await h.host.lease({
+      threadId: held.threadId as never,
+      op: { type: "sharedAcquire", kind: "terminal" },
+    });
+    expect(hold.ok).toBe(true);
+    await land(held.threadId, "merge");
+    const a = await settled(held.threadId, "landed", "failed", "checksFailed");
+    expect(a.state).toBe("landed");
+    expect(existsSync(held.dir)).toBe(true);
+    expect(git(h.projectDir, "branch", "--list", held.branch)).not.toBe("");
+    expect(a.inventory?.kept[0]?.detail).toMatch(/Run session or terminal is open in it/);
+
+    // Something writes into the attempt's folder while its checks run.
+    writeFileSync(scratch, "");
+    await land(dirty.threadId, "merge");
+    const b = await settled(dirty.threadId, "landed", "failed", "checksFailed");
+    expect(b.state).toBe("landed");
+    expect(existsSync(join(dirty.dir, "scratch.txt"))).toBe(true);
+    expect(b.inventory?.kept[0]?.detail).toMatch(/uncommitted changes \(scratch\.txt\)/);
+    expect(git(h.projectDir, "branch", "--list", dirty.branch)).not.toBe("");
+    expect(readFileSync(join(h.projectDir, "dirty.txt"), "utf8")).toBe("dirty\n");
+  });
+});

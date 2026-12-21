@@ -84,6 +84,8 @@ export interface ComposeOptions {
   keyStore?: SecretBackend;
   // Test seams.
   adapters?: Partial<Record<ProviderId, ProviderAdapter>>;
+  /** Land's runners (the dev harness's fake `gh`); the real `git` and `gh` from PATH otherwise. */
+  land?: Partial<core.LandTools>;
   timings?: Partial<LifecycleTimings>;
   ws?: { limits?: Partial<WsLimits>; versions?: Versions; onSocket?: (socket: Duplex) => void };
   maxPendingBytes?: number;
@@ -236,6 +238,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         agentTools: mcp.agentTools,
         agentConfig: projectAgentConfig(),
         instanceId,
+        ...(o.land ? { land: o.land } : {}),
         ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
         ...(o.storeWorkerUrl ? { storeWorkerUrl: o.storeWorkerUrl } : {}),
         ...(o.oldData ? { oldData: o.oldData } : {}),
@@ -260,8 +263,8 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
           // createEngine installs delegation and core serves hand-off, visuals, chats, undo, bulk
-          // cleanup and file mentions, so those are added by hand; and the 1.x import when given
-          // 1.x's folder.
+          // cleanup, file mentions and Land, so those are added by hand; and the 1.x import when
+          // given 1.x's folder.
           capabilities: o.capabilities ?? [
             ...new Set<EngineCapability>([
               "subagents",
@@ -271,6 +274,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
               "undo",
               "cleanup",
               "fileMentions",
+              "land",
               ...(o.oldData ? (["oldData"] as const) : []),
               ...capabilitiesOf(features),
             ]),

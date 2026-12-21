@@ -363,3 +363,19 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: none. A list from Git is never a security boundary.
 - Source: `packages/git/src/files.ts`, `packages/core/src/files/search.ts`.
+
+### GIT-026 — `gh pr create` isn't idempotent, and asks questions unless told not to
+- Status: active
+- Seen in: 2.0 (M4.8 Land), gh 2.97
+- Symptom: A second `gh pr create` for a branch that already has an open pull request exits 1 with
+  `a pull request for branch "<head>" into branch "<base>" already exists:` and the URL on stderr. A
+  create that timed out may still have opened the pull request. Without `--title`, `--body` and
+  `GH_PROMPT_DISABLED`, gh prompts on a terminal nobody sees; without `--head` it offers to push.
+- Handling: Always pass `--repo`, `--head`, `--base`, `--title` and `--body` with
+  `GH_PROMPT_DISABLED=1`. Record the intent before the call and never call it again for the same
+  click. "Already exists" returns the named pull request instead of failing. After a timeout, look it
+  up (`gh pr list --head --base`) when the user asks; never create again blindly.
+- Proof: `packages/git/src/land.test.ts` ("reuses a pull request gh says already exists", against a
+  fake `gh`); `apps/engine/src/features/land.test.ts` (a double click opens one pull request).
+- Last known versions: gh 2.97.0
+- Removal condition: gh makes `pr create` idempotent for an existing head and base.

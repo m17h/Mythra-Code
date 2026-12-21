@@ -1,4 +1,4 @@
-// Receipts, diffs, handoff and land (protocol.md §5.6).
+// Receipts, diffs, handoff and the Land preview (protocol.md §5.6).
 import { z } from "zod";
 import {
   CheckRunId,
@@ -11,6 +11,7 @@ import {
 } from "../ids.ts";
 import { Billing, Count, GitOid, Iso, ProviderId, Sha256Hex } from "../primitives.ts";
 import { ContextPreview } from "./desk.ts";
+import { LandChoice } from "./land.ts";
 import { Freshness } from "./projects.ts";
 import { UsageAmount } from "./usage.ts";
 
@@ -178,16 +179,37 @@ export const HandoffPreview = z.object({
 });
 export type HandoffPreview = z.infer<typeof HandoffPreview>;
 
-export const LandMode = z.enum(["squash", "merge", "pr"]);
-
-/** [M4] */
+/** What `land.start` would do for a kept attempt right now (protocol.md §6 "Land"). */
 export const LandPreview = z.object({
+  /** Opaque; `land.start` refuses with STALE_SOURCE once the attempt or the target moved. */
   previewId: z.string(),
-  mode: LandMode,
-  target: z.string(),
+  threadId: ThreadId,
+  /** The attempt's branch (`mythra/<slug>`). */
+  branch: z.string(),
+  /** The kept commit Land starts from. */
+  source: GitOid,
+  /** "My branch": the branch checked out in the project folder; null when it's detached. */
+  target: z.string().nullable(),
+  /** Commits on the target the attempt doesn't have, and the attempt's own. */
+  behind: Count,
+  ahead: Count,
+  /** What the attempt changes since it and the target parted. */
   patchStat: DiffStats,
-  conflicts: z.boolean(),
-  message: z.string(),
+  /** Paths the attempt and the target both change in ways Git can't merge: Land would stop. */
+  conflicts: z.array(z.string()),
+  /** The approved checks that run first, by name. */
+  checks: z.array(z.string()),
+  merge: LandChoice,
+  pr: LandChoice.extend({
+    /** `owner/name` on GitHub, the remote and its base branch, when there is one. */
+    repo: z.string().nullable(),
+    remote: z.string().nullable(),
+    base: z.string().nullable(),
+  }),
+  /** Why Land can't start right now (a turn, a sub-agent, uncommitted files), or null. */
+  blocked: z.string().nullable(),
+  /** Uncommitted paths in the attempt's folder, up to 20. */
+  dirty: z.array(z.string()),
 });
 export type LandPreview = z.infer<typeof LandPreview>;
 

@@ -2354,3 +2354,102 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       for that thread.
     - A chat's files in 1.x's `normal-chats` stay there; the 2.0 chat gets a new, empty folder.
   - **`pnpm check`:** passed in 27.8 s after merging main (157 test files, 1288 tests, 1 skipped).
+
+- **Land (M4.8 ticked; 2026-12-21, branch `t3/receipt-land-button`; decisions/0010):** one Land
+  button on a kept attempt's Receipt, with two choices: "Merge into my branch" and "Push and open a
+  pull request" (via `gh`).
+  - **What you see:**
+    - The kept attempt's action bar gets **Land**. Its dialog shows the route (`mythra/<slug>` →
+      `main`, or → `origin/main` on `acme/web`) and the two choices. A choice that can't run is shown
+      dimmed with the reason ("This project has no remote to push to.", gh missing or signed out,
+      "main already has everything in this attempt."), and screen readers hear "Unavailable:". It
+      also shows the checks that run first and the files that would conflict. The start button says
+      what it does ("Merge into main", "Push and open pull request").
+    - While Land runs, the Receipt's Land section shows the step (checks, merge, push, pull request).
+    - When it's done, the section shows the outcome: "Landed in main as abc1234." with the
+      retention inventory (Removed: the worktree folder and the space freed, the branch; Kept: the
+      remote branch, the pull request, snapshots, the thread and its transcript). For a pull request
+      it says "Pull request #1 is open on acme/web. Once it's merged, main updates here.", with
+      **Open pull request** and **Check pull request**.
+    - After a conflict: "Both change" lists the files, and **Hand to the agent** (the key button)
+      sends the agent a brief to merge the target in and resolve them.
+  - **Engine** (`packages/core/src/land/`; `land.preview`, `land.start`, `land.refresh`; capability
+    `land`; `Thread.land` is a `LandRecord`):
+    - **Merge:** the merge is planned in memory (`merge-tree --write-tree`); a conflict stops it
+      there. Otherwise it makes the merge commit when the target moved on, runs the project's
+      approved checks on exactly that tree, then fast-forwards the target, in its folder or by
+      compare-and-set `update-ref`. Last come cleanup and the inventory.
+    - **PR:** the same, against the fetched upstream base. Then the push, with an exact lease, and
+      `gh pr create`. Each has its intent recorded first.
+    - **`land.refresh`** runs when the thread is opened (one look per mount, and only for a Land
+      that's waiting on GitHub) or from **Check pull request**. Nothing polls. A merged pull request
+      fast-forwards the local base (never a reset; skipped with the reason otherwise), then cleanup
+      runs.
+    - **Cleanup** removes the worktree and branch only when nothing is uncommitted, the branch is
+      merged (an ancestor, or its work landed by rebase via `git cherry` or by squash via a tree
+      compare) and Land holds the checkout's Git-op lease (by resolved path). Nothing may be queued
+      there and no Run session or terminal may be open; otherwise both stay, with the reason.
+  - **Never twice for one click:**
+    - The UI locks after the first click.
+    - The command's receipt and in-flight join mean the same `cmd.id` never runs twice, and the
+      Land's id comes from it.
+    - `expectRev` and `previewId` must still match (`REVISION_CONFLICT`, `STALE_SOURCE`).
+    - The claim is one actor step that refuses a running Land and takes the Git-op lease by
+      compare-and-set (`acquireGitOp`).
+    - The push and the pull request each have an intent written before they run.
+    - A timeout records `unknown`. Recovery turns `intent` into `unknown` and never redoes it, and
+      `land.refresh` only looks it up.
+    - gh's "already exists" reuses that pull request (**GIT-026**, new in `docs/providers/git.md`).
+  - **Sub-agents** (after M3.31): Land's precondition reads the lease. `heldByOwnGroup` refuses
+    with `THREAD_BUSY`, and another holder gets `LEASE_BUSY`. The claim and the target folder's
+    hold go through `acquireGitOp`. No separate sub-agent guard.
+  - **gh:**
+    - Run from PATH with prompts and update checks off, and a time limit on every call.
+    - If it's missing, signed out or the remote isn't GitHub, only the pull request choice is
+      unavailable, with gh's reason. Merge still works.
+    - Mythra never runs `gh auth login` and never changes gh's or Git's config.
+    - Tests and dev:ui use a fake `gh` (`apps/engine/src/dev/fake-gh.ts`) and throwaway local bare
+      repos behind a GitHub URL.
+  - **Engine stop:** a drain that waits (an update) counts a running Land as work and lets it finish
+    (`EngineActivity.runningLands`, E9 and the idle condition). Closing stops it at its next step
+    (`interrupted`; `drainLands`). Recovery turns a `checking` or `landing` Land into `interrupted`.
+  - **Migration:** none (the Land record lives in the thread document); the next free number is v10.
+  - **Tests:**
+    - `packages/git/src/land.test.ts` (7): conflict planning changes nothing; a clean merge's commit;
+      fast-forward in a folder keeps unrelated edits and refuses over others; squash and rebase count
+      as merged and cleanup removes them; unmerged work stays; push once with an exact lease; gh
+      missing or signed out, and "already exists".
+    - `apps/engine/src/features/land.test.ts` (4):
+      - A conflict leaves every ref and both folders' HEAD, index and status identical.
+      - A failing check stops it with main untouched; then it lands and cleans up while the engine
+        drains. With the old "draining stops Land" guard this ends `interrupted`.
+      - A double click (with a resend) gives one push in the bare repo's reflog and one
+        `pr create`. A squash merge on the remote then fast-forwards main and removes the attempt.
+      - Cleanup keeps the attempt under a terminal's lease or with uncommitted work, and says why.
+    - `apps/web/src/receipt/Land.test.tsx` (3) and `land.test.ts` (2):
+      - A double click sends one `land.start`. Without the lock it sends two.
+      - A refusal shows the engine's reason.
+      - The pull request choice shows gh's reason.
+      - The button is never offered twice for one commit, and the thread only looks when it can
+        learn something.
+  - **dev:ui:**
+    - `pnpm dev:ui --port <n>` (or `MYTHRA_DEV_UI_PORT`) runs a second dev UI beside another
+      agent's on 5173.
+    - The seed gives acme-web an `origin` (a local bare repo behind `github.com/acme/web`) and adds
+      five Land scenes: landed, a conflict, a pull request open, billing-api with no remote, and one
+      ready to land.
+  - **Shots** (1280×800 and 1920×1080, light and dark) are in `%LOCALAPPDATA%\mythra-dev\shots\land\`:
+    `ready-*`, `dialog-*`, `dialog-no-remote-*`, `conflict-*`, `pr-open-*`, `landed-*`.
+  - **Also touched:**
+    - `checks.ts` and `check-plan.ts`: Land's checks run under its own lease (`held`).
+    - `compose.ts`: a `land` test seam.
+    - `http.ts` and `vite.config.ts`: the dev port.
+    - `engine/activity.ts`.
+    - The PLAN §2 Land line now matches decisions/0010, in its own commit.
+  - **Left open:**
+    - No Land-specific sub-agent test: M3.31's `lease-group.test.ts` covers `acquireGitOp`'s
+      `THREAD_BUSY`, which Land uses.
+    - `checks.ts` is at 438 lines (warns).
+    - Squash or rebase landing into the local branch isn't offered (decisions/0010 has two choices).
+    - Remote branches are never deleted.
+  - **`pnpm check`:** passed in 31.4 s after merging main twice (161 test files, 1305 tests, 1 skipped).

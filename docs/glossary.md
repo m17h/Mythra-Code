@@ -38,7 +38,8 @@ work. It outlives the window. Every UI is a client of it.
 deterministic briefing.
 
 **Keep / Land.** *Keep* records the choice and makes a reviewed commit on the attempt branch. *Land*
-merges or squashes into the base, or pushes and opens a PR. Neither happens implicitly.
+(one button, decisions/0010) merges a kept attempt into your branch, or pushes it and opens a pull
+request, after the project's checks pass; then it cleans up the worktree. Neither happens implicitly.
 
 **Project.** A folder.
 

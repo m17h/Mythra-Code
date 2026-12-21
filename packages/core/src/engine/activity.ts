@@ -19,6 +19,8 @@ export interface EngineActivity {
   terminals: number;
   /** Follow-ups waiting on a time (followups.md §4.1): the engine stays up to fire them. */
   followUpTimers: number;
+  /** Lands still `checking` or `landing` (protocol.md §6 "Land"): a drain waits for them. */
+  runningLands: number;
 }
 
 const COUNTS = `SELECT
@@ -33,7 +35,9 @@ const COUNTS = `SELECT
      WHERE status IN ('awaitingApproval', 'preparing', 'running', 'stopping')) AS runSessions,
   (SELECT count(*) FROM terminal_sessions WHERE status IN ('opening', 'open')) AS terminals,
   (SELECT count(*) FROM follow_ups WHERE status = 'waiting' AND condition = 'after_delay')
-    AS followUpTimers`;
+    AS followUpTimers,
+  (SELECT count(*) FROM threads WHERE json_extract(doc, '$.land.state') IN ('checking', 'landing'))
+    AS runningLands`;
 
 export async function readActivity(store: Store): Promise<EngineActivity> {
   const row = await store.get<Record<keyof EngineActivity, number>>(COUNTS);
@@ -47,19 +51,20 @@ export async function readActivity(store: Store): Promise<EngineActivity> {
     runSessions: n("runSessions"),
     terminals: n("terminals"),
     followUpTimers: n("followUpTimers"),
+    runningLands: n("runningLands"),
   };
 }
 
 /** Work that a drain waits for and that tray Quit warns about (E9). */
 export function drainWork(a: EngineActivity): number {
-  return a.runningTurns + a.runningChecks + a.runSessions;
+  return a.runningTurns + a.runningChecks + a.runSessions + a.runningLands;
 }
 
 /** The idle condition minus clients (E6): nothing queued, running or waiting on a live decision. */
 export function isIdle(a: EngineActivity): boolean {
   return (
     a.runningTurns + a.queuedTurns + a.openRequests + a.runningChecks + a.queuedChecks === 0 &&
-    a.runSessions + a.terminals + a.followUpTimers === 0
+    a.runSessions + a.terminals + a.followUpTimers + a.runningLands === 0
   );
 }
 

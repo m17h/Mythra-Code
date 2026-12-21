@@ -22,6 +22,7 @@ import {
   Rev,
   Sha256Hex,
 } from "../primitives.ts";
+import { LandRecord } from "./land.ts";
 import { UsageAmount } from "./usage.ts";
 
 export const BindingInput = z.object({
@@ -134,6 +135,8 @@ export const Thread = z.object({
   review: z.enum(["unreviewed", "reviewed", "kept", "discarded"]),
   keptCommit: GitOid.optional(),
   keptStale: z.boolean().optional(),
+  /** The latest Land of this attempt (protocol.md §6 "Land"). */
+  land: LandRecord.optional(),
   /** Derived by the engine (lifecycle.md §11); clients never compute it. */
   activity: ThreadActivity,
   hold: DispatchHold.nullable(),

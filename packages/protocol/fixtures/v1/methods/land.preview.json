@@ -1,20 +1,35 @@
 {
   "params": {
-    "threadId": "thr_01JFX0THREAD0000000000001",
-    "mode": "squash",
-    "target": "main"
+    "threadId": "thr_01JFX0THREAD0000000000001"
   },
   "result": {
-    "previewId": "lpv_1",
-    "mode": "squash",
+    "previewId": "lp1_3f9a1c2e7b4d5a60c1d2e3f4a5b6c7d8",
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "branch": "mythra/rate-limit",
+    "source": "8c1e2d3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d",
     "target": "main",
+    "behind": 2,
+    "ahead": 1,
     "patchStat": {
       "files": 2,
       "insertions": 14,
       "deletions": 3,
       "binary": 0
     },
-    "conflicts": false,
-    "message": "Fix the login redirect"
+    "conflicts": [],
+    "checks": ["Typecheck", "Unit tests"],
+    "merge": {
+      "available": true,
+      "reason": null
+    },
+    "pr": {
+      "available": false,
+      "reason": "The GitHub CLI isn't signed in to github.com.",
+      "repo": "acme/web",
+      "remote": "origin",
+      "base": "main"
+    },
+    "blocked": null,
+    "dirty": []
   }
 }

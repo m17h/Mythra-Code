@@ -308,9 +308,10 @@ and the UI says so honestly.
   - Each result records the tree, command, toolchain, exit code and bounded output.
 - **Worktree cost** is handled explicitly. There's a setup-command contract, shared caches (pnpm store,
   `sccache`), short paths on Windows, a disk budget on the Desk, and garbage collection for snapshot refs.
-- **Keep** records the choice and makes a reviewed commit on the attempt branch. **Land** (later in 2.0)
-  can do three things: squash or merge into the base and abort on conflict, push and open a PR via `gh`, or
-  tick the plan item on the base after landing. There's no implicit merge, push or deletion.
+- **Keep** records the choice and makes a reviewed commit on the attempt branch. **Land** is one button
+  (decisions/0010): merge into my branch, or push and open a PR via `gh`. Checks run first, a conflict
+  aborts with nothing changed, and the worktree is cleaned up afterwards; with Plans it also ticks the
+  plan item on the base. There's no implicit merge, push or deletion.
 
 ### Client protocol and remote access
 
@@ -617,7 +618,7 @@ Deliverable: the acceptance demo passes on one machine.
 - [ ] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
 - [ ] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
 - [ ] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
-- [ ] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).
+- [x] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).
 - [ ] M4.9 Run the acceptance demo in Mythra and in T3 Code; record the time taken, mistakes and missing evidence.
 
 ### M5 · Plans

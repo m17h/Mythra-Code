@@ -1,0 +1,209 @@
+// Git safety tests for Land (M4.8) on temporary repositories and a local bare remote.
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { isGitError } from "./errors.ts";
+import { createGh, createPullRequest, ghStatus } from "./gh.ts";
+import { commitTree, fastForwardCheckout, planLand } from "./land.ts";
+import { mergedInto } from "./merged.ts";
+import { pushBranch, remoteBranchTip } from "./remote.ts";
+import { createGit } from "./run.ts";
+import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
+import { createWorktree, removeWorktree } from "./worktrees.ts";
+
+const git = createGit();
+afterAll(removeTempDirs);
+
+const rejection = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: unknown) => e,
+  );
+
+/** Everything a land could change: every ref, HEAD, the index and the files. */
+function state(repo: TestRepo, dir = repo.dir) {
+  return {
+    refs: repo.git(["for-each-ref", "--format=%(refname) %(objectname)"], dir),
+    head: repo.git(["rev-parse", "HEAD"], dir),
+    index: repo.git(["ls-files", "-s"], dir),
+    status: repo.git(["status", "--porcelain", "--untracked-files=all"], dir),
+    file: repo.read("f.txt"),
+  };
+}
+
+/** main and a `feat` branch from one base; each changes line 2 of f.txt as given. */
+function forked(mainLine: string | null, featLine: string) {
+  const repo = makeRepo();
+  repo.write("f.txt", "a\nb\nc\n");
+  repo.commitAll("base");
+  repo.git(["branch", "feat"]);
+  if (mainLine !== null) {
+    repo.write("f.txt", `a\n${mainLine}\nc\n`);
+    repo.commitAll("main");
+  }
+  repo.git(["checkout", "-q", "feat"]);
+  repo.write("f.txt", `a\n${featLine}\nc\n`);
+  repo.write("g.txt", "new\n");
+  const feat = repo.commitAll("feat");
+  repo.git(["checkout", "-q", "main"]);
+  return { repo, feat };
+}
+
+describe("land", () => {
+  it("a conflict is found before anything changes, and nothing does", async () => {
+    const { repo } = forked("from main", "from feat");
+    repo.write("local.txt", "uncommitted\n");
+    const before = state(repo);
+    const plan = await planLand(git, repo.dir, { target: "main", source: "feat" });
+    expect(plan).toMatchObject({ kind: "merge", tree: null, conflicts: ["f.txt"] });
+    expect(state(repo)).toEqual(before);
+  });
+
+  it("a clean merge is a commit of the merged tree on both tips", async () => {
+    const { repo, feat } = forked(null, "from feat");
+    repo.write("h.txt", "main only\n");
+    const main = repo.commitAll("main");
+    const plan = await planLand(git, repo.dir, { target: "main", source: "feat" });
+    expect(plan).toMatchObject({ kind: "merge", behind: 1, ahead: 1, conflicts: [] });
+    const merge = await commitTree(git, repo.dir, {
+      tree: plan.tree ?? "",
+      parents: [main, feat],
+      message: "Merge feat",
+    });
+    expect(repo.git(["show", "-s", "--format=%P", merge])).toBe(`${main} ${feat}`);
+    expect(repo.git(["show", `${merge}:h.txt`])).toBe("main only");
+    expect(repo.git(["show", `${merge}:f.txt`])).toBe("a\nfrom feat\nc");
+  });
+
+  it("fast-forwards a checked-out branch, keeping unrelated edits and refusing over others", async () => {
+    const { repo, feat } = forked(null, "from feat");
+    const main = repo.git(["rev-parse", "main"]);
+    repo.write("f.txt", "a\nmine, unsaved\nc\n");
+    const before = state(repo);
+    const refused = await rejection(
+      fastForwardCheckout(git, { cwd: repo.dir, from: main, to: feat, message: "land" }),
+    );
+    expect(isGitError(refused, "dirty")).toBe(true);
+    expect(state(repo)).toEqual(before);
+
+    repo.git(["checkout", "--", "f.txt"]);
+    repo.write("notes.txt", "kept\n");
+    await fastForwardCheckout(git, { cwd: repo.dir, from: main, to: feat, message: "land" });
+    expect(repo.git(["rev-parse", "main"])).toBe(feat);
+    expect(repo.read("f.txt")).toBe("a\nfrom feat\nc\n");
+    expect(repo.read("notes.txt")).toBe("kept\n");
+    expect(repo.git(["status", "--porcelain"])).toBe("?? notes.txt");
+  });
+});
+
+describe("merged branches", () => {
+  it("counts squash and rebase merges as merged, and cleanup removes them; other work stays", async () => {
+    const { repo, feat } = forked(null, "from feat");
+    const root = path.join(tempDir(), "wt");
+    const wt = await createWorktree(git, { repo: repo.dir, root, slug: "sq", base: "main" });
+    // Work on the worktree's branch: two commits.
+    writeFileSync(path.join(wt.path, "w.txt"), "one\n");
+    repo.git(["add", "-A"], wt.path);
+    repo.git(["commit", "-q", "-m", "w1"], wt.path);
+    writeFileSync(path.join(wt.path, "w.txt"), "one\ntwo\n");
+    repo.git(["commit", "-q", "-am", "w2"], wt.path);
+    const tip = repo.git(["rev-parse", "HEAD"], wt.path);
+
+    expect(await mergedInto(git, repo.dir, { tip, target: "main" })).toBeNull();
+    const refused = await rejection(
+      removeWorktree(git, { repo: repo.dir, path: wt.path, deleteBranch: true }),
+    );
+    expect(isGitError(refused, "unmerged")).toBe(true);
+
+    // Rebase-merged: the same patches, new commits (on another parent, so never the same ids).
+    repo.git(["checkout", "-q", "-b", "rebased", feat]);
+    repo.git(["cherry-pick", "main..mythra/sq"]);
+    expect(await mergedInto(git, repo.dir, { tip, target: "rebased" })).toBe("rebased");
+
+    // Squash-merged after main moved on: one new commit, as GitHub's "Squash and merge" makes.
+    repo.git(["checkout", "-q", "main"]);
+    repo.git(["merge", "-q", "--no-edit", feat]);
+    repo.git(["merge", "-q", "--squash", "mythra/sq"]);
+    repo.git(["commit", "-q", "-m", "Squashed"]);
+    expect(await mergedInto(git, repo.dir, { tip, target: "main" })).toBe("squashed");
+    const removed = await removeWorktree(git, {
+      repo: repo.dir,
+      path: wt.path,
+      deleteBranch: true,
+      mergedInto: "refs/heads/main",
+    });
+    expect(removed.branchDeleted).toBe(true);
+  });
+
+  it("a branch with a change the target lacks isn't merged", async () => {
+    const { repo, feat } = forked(null, "from feat");
+    repo.git(["merge", "-q", "--squash", "feat"]);
+    repo.git(["commit", "-q", "-m", "Squashed"]);
+    expect(await mergedInto(git, repo.dir, { tip: feat, target: "main" })).not.toBeNull();
+    repo.git(["checkout", "-q", "feat"]);
+    repo.write("later.txt", "after the squash\n");
+    const later = repo.commitAll("later");
+    expect(await mergedInto(git, repo.dir, { tip: later, target: "main" })).toBeNull();
+  });
+});
+
+describe("push", () => {
+  it("pushes once with an exact lease; a second push expecting no branch is refused", async () => {
+    const { repo, feat } = forked(null, "from feat");
+    const bare = path.join(tempDir(), "remote.git");
+    repo.git(["init", "-q", "--bare", bare]);
+    repo.git(["remote", "add", "origin", bare]);
+    const target = { remote: "origin", branch: "mythra/x" };
+    expect(await remoteBranchTip(git, repo.dir, target)).toBeNull();
+    expect(await pushBranch(git, repo.dir, { ...target, commit: feat, expected: null })).toBe(
+      "pushed",
+    );
+    expect(await remoteBranchTip(git, repo.dir, target)).toBe(feat);
+    // Someone else's push in between: the lease refuses, nothing is overwritten.
+    const main = repo.git(["rev-parse", "main"]);
+    expect(await pushBranch(git, repo.dir, { ...target, commit: main, expected: null })).toBe(
+      "rejected",
+    );
+    expect(await remoteBranchTip(git, repo.dir, target)).toBe(feat);
+  });
+});
+
+describe("gh", () => {
+  // quirk: GIT-026
+  it("reports a missing or signed-out gh, and reuses a pull request gh says already exists", async () => {
+    const dir = tempDir();
+    const fake = path.join(dir, "gh.mjs");
+    writeFileSync(
+      fake,
+      `const a = process.argv.slice(2).join(" ");
+if (a.startsWith("auth status")) {
+  process.stderr.write("You are not logged into any GitHub hosts. To log in, run: gh auth login\\n");
+  process.exit(1);
+}
+if (a.startsWith("pr create")) {
+  process.stderr.write('a pull request for branch "mythra/x" into branch "main" already exists:\\nhttps://github.com/acme/web/pull/7\\n');
+  process.exit(1);
+}
+process.exit(2);
+`,
+    );
+    const gh = createGh({ command: [process.execPath, fake] });
+    expect(await ghStatus(gh, dir, "github.com")).toMatchObject({ state: "signedOut" });
+    const missing = createGh({ command: [path.join(dir, "no-such-gh")] });
+    expect(await ghStatus(missing, dir, "github.com")).toMatchObject({ state: "missing" });
+    const repo = { host: "github.com", owner: "acme", name: "web" };
+    const pr = await createPullRequest(gh, dir, {
+      repo,
+      head: "mythra/x",
+      base: "main",
+      title: "t",
+      body: "",
+    });
+    expect(pr).toEqual({
+      number: 7,
+      url: "https://github.com/acme/web/pull/7",
+      state: "OPEN",
+      existed: true,
+    });
+  });
+});

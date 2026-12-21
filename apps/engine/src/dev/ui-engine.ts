@@ -21,6 +21,7 @@ import {
 } from "../bootstrap/index.ts";
 import { startComposedEngine } from "../compose.ts";
 import { createFeaturePorts } from "../features/index.ts";
+import { fakeGh } from "./fake-gh.ts";
 import { openRouterDevAdapter } from "./openrouter-slot.ts";
 import { RoutedSlot } from "./routed-adapter.ts";
 import { DEFAULT_TURN } from "./scripts.ts";
@@ -95,6 +96,8 @@ const result = await startComposedEngine({
   log,
   spawnHelper: process.env.MYTHRA_SPAWN || null,
   adapters: { codex: slots.codex.slot.adapter, claude: slots.claude.slot.adapter, openrouter },
+  // Land's pull requests go to a fake gh, never the real GitHub (seed-land.ts).
+  land: { gh: fakeGh(join(run, "gh")).gh },
   detectWaitMs: 5_000,
   // Nobody may be connected for a while; the harness decides when the engine stops.
   timings: { idleMs: 7 * 24 * 60 * 60_000 },

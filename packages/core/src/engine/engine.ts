@@ -1,6 +1,7 @@
 // createEngine: opens the store, recovers from the last run (§10.4), then opens the dispatch gate.
 // The WebSocket server (M1.5) sits on top of `dispatch`, `subscribe` and `snapshot`.
 import { join, resolve } from "node:path";
+import { createGh, createGit } from "@mythra/git";
 import {
   type HostId,
   type Principal,
@@ -12,6 +13,7 @@ import {
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
 import { OldDataImport, type OldDataOptions } from "../import/service.ts";
+import { drainLands } from "../land/run.ts";
 import { BlobStore } from "../store/blobs.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
@@ -20,7 +22,14 @@ import { type EngineActivity, readActivity } from "./activity.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
 import { EngineCore, type EngineState } from "./core.ts";
 import { createGitPort } from "./git-port.ts";
-import type { EnginePorts, ExecPort, FeaturePorts, GitPort, ProviderPort } from "./ports.ts";
+import type {
+  EnginePorts,
+  ExecPort,
+  FeaturePorts,
+  GitPort,
+  LandTools,
+  ProviderPort,
+} from "./ports.ts";
 import type { Subscription, SubscriptionSink } from "./publish.ts";
 import { markRunning, recover } from "./recovery.ts";
 import { parseDoc } from "./rows.ts";
@@ -34,6 +43,8 @@ export interface EngineOptions {
   providers: ProviderPort;
   exec: ExecPort;
   git?: GitPort;
+  /** Land's Git and GitHub CLI runners (default: `git` and `gh` from PATH). */
+  land?: Partial<LandTools>;
   clock?: EnginePorts["clock"];
   ids?: EnginePorts["ids"];
   notify?: EnginePorts["notify"];
@@ -135,6 +146,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     providers: o.providers,
     exec: o.exec,
     git: o.git ?? createGitPort(),
+    land: { git: o.land?.git ?? createGit(), gh: o.land?.gh ?? createGh() },
     clock,
     ids: o.ids ?? ulidIds(clock),
     notify: o.notify ?? { notify: () => {} },
@@ -218,6 +230,8 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       await blobGc.stop();
       await core.settle();
       await closeFeatures();
+      // A Land waiting on its checks sees them stopped; any other stops at its next step.
+      await drainLands(core);
       await core.settle();
       await core.halt();
       await markRunning(core, false).catch(() => {});

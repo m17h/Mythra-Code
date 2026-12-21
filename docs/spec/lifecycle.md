@@ -230,6 +230,11 @@ Holders:
 - **Shared (non-exclusive, never block turns or checks):** Run sessions and terminals. The `remove` Git
   op is refused (`LEASE_BUSY`) while any shared holder is live, and `undo` while a Run session is (a
   running app may be reading or writing the files undo puts back).
+- **`land`** (protocol.md §6 "Land") holds the attempt's checkout from `land.start` to its end, and
+  also the checkout of the folder where the target branch is checked out while it moves that branch
+  (refused while a turn or another writer works there: nothing moves). Land's own checks run inside
+  its hold. Its cleanup removes the worktree only while it holds the lease, so no turn, sub-agent or
+  check can start there meanwhile, and never while a Run session or terminal is open in it.
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
@@ -393,12 +398,12 @@ Invariants:
 | E6 | `ready` | idle condition holds for `T_idle` | `!keepRunningInBackground` | `stopping` | — |
 | E7 | `ready` | `/admin/drain(wait)` or `engine.drain(wait)` or newer shell | — | `draining` | gate closed (§4.3); `engine.notice(draining)`; running work continues |
 | E8 | `ready` | `drain(stop)` (tray "Stop running work") | — | `draining` | stop all turns (T14), Run sessions (S6), checks (K8) |
-| E9 | `draining` | no turn in `starting/running/stopping`, no running check, no running Run session | — | `stopping` | — |
+| E9 | `draining` | no turn in `starting/running/stopping`, no running check, no running Run session, no Land `checking`/`landing` | — | `stopping` | — |
 | E10 | `stopping` | — | — | exit 0 | close WS with `4009`; flush; remove `engine.json`; release lock (Job Objects kill remaining children) |
 | E11 | `*` | crash | — | (dead) | next start runs §10.4 |
 
 **Idle condition:** zero connected clients **and** no turn in `queued/starting/running/stopping` **and** no
-running check, Run session or open terminal **and** no `open` request on a live turn **and** no
+running check, Run session, Land or open terminal **and** no `open` request on a live turn **and** no
 follow-up waiting on a time (`afterDelay`, [followups.md](followups.md) §4.1). Persisted-only
 decisions (an `unresolved` turn, a held queue) do not keep the engine alive; they survive restarts.
 
@@ -459,6 +464,7 @@ changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/RE
 | Child request route (`child_requests`) not closed | — | `closed`, outcome `expired` ("the engine restarted"), before any wake is planned or held: its request expired with the child's session (row above), so it's never re-delivered (I-R6) |
 | Lease `held` | writer not alive | `free`, with its stored members: the rows above end their turns |
 | Undo notice `running` (protocol.md §6 "Undo this turn") | — | `interrupted`: some files may have gone back; Redo puts them back from its backup snapshot |
+| `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | `interrupted`, its leases freed with the others; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Each move was a compare-and-set, so nothing is half-moved |
 | Snapshot/temp-index files, half-made worktrees | — | garbage-collected; worktree creation is restartable |
 
 Clean drain marks the DB `cleanShutdown = true`; recovery only applies the `engineRestart` holds when that flag
