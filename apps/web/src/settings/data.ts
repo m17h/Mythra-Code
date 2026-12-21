@@ -5,6 +5,7 @@ import {
   CallError,
   type EntityOf,
   selectConnection,
+  selectOldDataStatus,
   selectRelayStatus,
   selectSettings,
   selectTopic,
@@ -17,6 +18,7 @@ import { useClient, useSelector } from "../data/hooks.ts";
 
 export type Settings = EntityOf<"settings">;
 export type RelayStatus = EntityOf<"relayStatus">;
+export type OldDataStatus = EntityOf<"oldDataStatus">;
 
 /** Words for a failed call. Never the raw arguments: a key or a draft must not reach the screen. */
 export function callFailure(err: unknown): string {
@@ -42,6 +44,15 @@ export function useRelay() {
   useEffect(() => client.subscribe("relay").unsubscribe, [client]);
   const status = useSelector(selectRelayStatus);
   const topic = useSelector((s) => selectTopic(s, topicKey({ topic: "relay" })));
+  return { status, phase: topic?.phase };
+}
+
+/** The 1.x import's status and report (`oldData` topic), while its section is on screen. */
+export function useOldData() {
+  const client = useClient();
+  useEffect(() => client.subscribe("oldData").unsubscribe, [client]);
+  const status = useSelector(selectOldDataStatus);
+  const topic = useSelector((s) => selectTopic(s, topicKey({ topic: "oldData" })));
   return { status, phase: topic?.phase };
 }
 

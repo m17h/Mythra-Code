@@ -169,6 +169,10 @@ export const selectUsage = (s: ClientState) => usageMemo(s, "");
 export const selectRelayStatus = (s: ClientState): EntityOf<"relayStatus"> | null =>
   s.entities.relayStatus.get(SINGLETON_ID) ?? null;
 
+/** The 1.x import's status and report (the `oldData` topic). */
+export const selectOldDataStatus = (s: ClientState): EntityOf<"oldDataStatus"> | null =>
+  s.entities.oldDataStatus.get(SINGLETON_ID) ?? null;
+
 export const selectEngineStatus = (s: ClientState): EntityOf<"engine"> | null =>
   s.entities.engine.get(SINGLETON_ID) ?? null;
 

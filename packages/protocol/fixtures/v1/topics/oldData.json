@@ -1,0 +1,62 @@
+{
+  "ref": {
+    "topic": "oldData"
+  },
+  "snapshot": {
+    "status": {
+      "hostId": "hst_01JFX0H0ST000000000000000A",
+      "folder": "C:\\Users\\morgan\\AppData\\Roaming\\com.kiwi.harness",
+      "found": true,
+      "running": false,
+      "imported": { "projects": 3, "chats": 12, "threads": 41 },
+      "lastRun": {
+        "startedAt": "2026-12-20T09:00:00.000Z",
+        "endedAt": "2026-12-20T09:00:07.000Z",
+        "outcome": "done",
+        "error": null,
+        "added": { "projects": 3, "chats": 12, "threads": 41 },
+        "skipped": [
+          { "kind": "thread", "reason": "subagent", "count": 9 },
+          { "kind": "thread", "reason": "noProject", "count": 2 }
+        ],
+        "withoutHistory": 17,
+        "historyUnreadable": 0,
+        "leftBehind": [{ "what": "schedules", "count": 2 }, { "what": "worktrees", "count": 5 }]
+      }
+    }
+  },
+  "deltas": [
+    {
+      "subId": "sub_o",
+      "n": 1,
+      "watermark": "inst-7f3a.1044",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "oldDataStatus",
+            "id": "hst_01JFX0H0ST000000000000000A"
+          },
+          "value": {
+            "hostId": "hst_01JFX0H0ST000000000000000A",
+            "folder": "C:\\Users\\morgan\\AppData\\Roaming\\com.kiwi.harness",
+            "found": true,
+            "running": true,
+            "imported": { "projects": 3, "chats": 12, "threads": 41 },
+            "lastRun": {
+              "startedAt": "2026-12-20T10:00:00.000Z",
+              "endedAt": null,
+              "outcome": "running",
+              "error": null,
+              "added": { "projects": 0, "chats": 0, "threads": 0 },
+              "skipped": [],
+              "withoutHistory": 0,
+              "historyUnreadable": 0,
+              "leftBehind": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

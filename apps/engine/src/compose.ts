@@ -73,6 +73,8 @@ export interface ComposeOptions {
   capabilities?: EngineCapability[];
   /** The DB worker entry when bundled (`db-worker.mjs` next to `engine.mjs`). */
   storeWorkerUrl?: URL;
+  /** Where Mythra Code 1.x keeps its data, to import it (M7.1); absent: no import. */
+  oldData?: core.OldDataOptions;
   /** How long start-up may wait for provider detection before the port opens (default 0). */
   detectWaitMs?: number;
   /**
@@ -236,6 +238,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         instanceId,
         ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
         ...(o.storeWorkerUrl ? { storeWorkerUrl: o.storeWorkerUrl } : {}),
+        ...(o.oldData ? { oldData: o.oldData } : {}),
         onError: (message, err) => o.log(`engine: ${message}: ${(err as Error)?.stack ?? err}`),
       });
       mcp.attach(engine);
@@ -257,7 +260,8 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
           // createEngine installs delegation and core serves hand-off, visuals, chats, undo, bulk
-          // cleanup and file mentions, so those are added by hand.
+          // cleanup and file mentions, so those are added by hand; and the 1.x import when given
+          // 1.x's folder.
           capabilities: o.capabilities ?? [
             ...new Set<EngineCapability>([
               "subagents",
@@ -267,6 +271,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
               "undo",
               "cleanup",
               "fileMentions",
+              ...(o.oldData ? (["oldData"] as const) : []),
               ...capabilitiesOf(features),
             ]),
           ],

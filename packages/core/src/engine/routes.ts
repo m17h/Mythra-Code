@@ -33,6 +33,7 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   ["providers.setKey", "voice"],
   ["providers.clearKey", "voice"],
   ["titles.", "titles"],
+  ["oldData.", "oldData"],
 ];
 
 export function featureFor(method: MethodName): keyof FeaturePorts | null {
@@ -44,6 +45,7 @@ const TOPIC_OWNERS: Partial<Record<TopicName, keyof FeaturePorts>> = {
   output: "runSessions",
   usage: "usage",
   relay: "relay",
+  oldData: "oldData",
 };
 
 /** The feature port that serves a topic's snapshot, for the topics core doesn't read itself. */

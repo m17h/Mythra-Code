@@ -336,6 +336,9 @@ importers:
       '@mythra/git':
         specifier: workspace:*
         version: link:../git
+      '@mythra/import-v1':
+        specifier: workspace:*
+        version: link:../import-v1
       '@mythra/protocol':
         specifier: workspace:*
         version: link:../protocol
