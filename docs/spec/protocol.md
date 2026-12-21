@@ -116,8 +116,7 @@ type EngineCapability =
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
   | "chats"                                   // chat.create and the chats project (§5.3a)
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
-  | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
-  | "oldData";                                // the 1.x import: oldData.import and the oldData topic (§5.3c)
+  | "fileMentions";                           // files.search: the files a message can mention (§5.5b)
 ```
 
 No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
@@ -180,7 +179,7 @@ type EntityType =
   | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
   | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "usageSummary" | "budget" | "providerLimit"
-  | "settings" | "relayStatus" | "oldDataStatus";
+  | "settings" | "relayStatus";
 ```
 
 The client applies ops in order. `upsert` replaces the whole entity (entities are small; large content lives in
@@ -212,8 +211,7 @@ type TopicRef =
   | { topic: "usage" }                               // [A1]
   | { topic: "agents" }                              // [A1] M3.12
   | { topic: "settings" }                            // [A1]
-  | { topic: "relay" }                               // [A1]
-  | { topic: "oldData" };                            // [A1] M7.1
+  | { topic: "relay" };                              // [A1]
 ```
 
 | Topic | Snapshot | Entity types in deltas |
@@ -230,7 +228,6 @@ type TopicRef =
 | `agents` | `{children: ChildTask[], threads: Thread[]}`: every non-terminal child task across all threads, plus the finished ones from a busy parent's latest launching turn, and their parent and child threads (the Agents panel, M3.12). A task whose threads it doesn't hear yet resnapshots it (`scopeChanged`) | `childTask`, `thread` |
 | `settings` | `{settings: Settings}` | `settings` |
 | `relay` | `{status: RelayStatus}` | `relayStatus` |
-| `oldData` | `{status: OldDataStatus}`: the 1.x import on this host (§5.3c) | `oldDataStatus` |
 
 ```ts
 interface ThreadSnapshot {
@@ -530,9 +527,6 @@ interface Commands {
   "providers.clearKey": { args: { provider: ProviderId }; result: {} };                               // —      —    host
   "relay.syncNow":      { args: {}; result: { exitCode: number; report: string } };                   // —      —    host
   "relay.dismissHint":  { args: {}; result: {} };                                                     // settings opt host
-  "oldData.import":     { args: {}; result: { started: boolean } };                                   // —      —    host
-                          // §5.3c: brings in the 1.x items not here yet; started: false while a run goes on.
-                          // INVALID_STATE when 1.x's database isn't on this computer
 
   // ── Project instructions, agent config, presets [A1] (M3.17, M3.18; decisions/0004) ──
   // Files carry their own revision (sha256 of the bytes), passed in args, not cmd.expectRev; a
@@ -706,7 +700,6 @@ interface Project {
   worktreeSetupCommand: string | null; defaultProvider?: ProviderId; defaultModel?: string;
   createdAt: Iso;
   builtin?: "chats";                                       // the engine's own chats project (§5.3a)
-  importedFrom?: string;                                   // "v1:<1.x project id>": brought over from 1.x (§5.3c)
 }
 interface Checkout {
   id: CheckoutId; rev: number; projectId: ProjectId;
@@ -769,8 +762,8 @@ no snapshots. The engine makes the folder again before a session opens if someon
 - **Clients** tell the chats project by `builtin`, never by name or path. It is in the `projects` topic
   like any project; clients list its threads as chats and leave it out wherever the user picks a project.
 - **Why a project, not an optional `projectId`.** Every thread keeps a project, so routes, `threads.list`,
-  the Desk, usage, hand-off, sub-agents, bulk cleanup (M3.30) and the 1.x import (M7.1) need nothing new,
-  and the wire change is additive (an optional field, a command, a capability). The gates that already
+  the Desk, usage, hand-off, sub-agents and bulk cleanup (M3.30) need nothing new, and the wire change
+  is additive (an optional field, a command, a capability). The gates that already
   exist fail closed for it: an untrusted project gets no Run, checks or setup, and a folder that isn't Git
   gets no worktrees, snapshots, Receipt, Keep or Land. A nullable `projectId` would have meant rebuilding
   five tables and a protocol bump, and every reader asking "which project?" anew.
@@ -829,64 +822,6 @@ interface CleanupResult {
   except those that end work (`turn.stop`, `child.cancel`, `followUp.cancel`, `runSession.stop`,
   `checks.cancel`, `terminal.close`, `request.answer`). Nothing restores it; adding the same folder again
   makes a new project.
-- **Imports leave removed items out (§5.3c).** The importer calls `removedBefore(store, item)`
-  (`@mythra/core`, `engine/cleanup/removals.ts`) before it brings anything in, and skips what it answers
-  true for: a project whose folder is that of a removed project, or a thread whose `importedFrom` (`v1:`
-  and the 1.x id, recorded on each project and thread it makes) is on a removed thread. It never clears
-  `removedAt` or restores a removed project, so a removal survives restarts and imports alike.
-
-### 5.3c Importing 1.x [A1] (decisions/0010, PLAN M7.1)
-
-On its first start on a host, the engine brings over what Mythra Code 1.x kept there: its projects, its
-chats (1.x threads without a project) and its threads with their history. It only reads 1.x's data, and
-1.x may still be running:
-
-- **A private copy.** SQLite's backup API copies `openkiwi.sqlite3` (in `com.kiwi.harness` under the
-  app-data folder) into the engine's state folder, inside a worker thread. A closed database is opened
-  immutable and a live one read-only (PLATFORM-034); nothing is written, moved or locked beside 1.x's data,
-  and the copy is deleted when the run ends. A missing, locked or damaged database fails the run with a
-  reason (PLATFORM-035); the engine starts either way.
-- **What comes over.** Projects from `kiwi.projects` (a 1.x worktree project folds into its source
-  project; a project whose folder is gone comes in as `missing`). Threads from `kiwi.knownThreads`,
-  `kiwi.archivedThreads` and the transcripts, each placed in its project by 1.x's own records; one that
-  ran in 1.x's chats folder becomes a chat (§5.3a), one with no project is skipped. Sub-agent threads are
-  skipped (1.x showed them in their parent). Archived threads come in archived.
-- **History is display-only.** Claude and Cursor transcripts (`kiwi.claudeThread.*`,
-  `kiwi.cursorThread.*` and `local_transcript_*`) become completed turns of messages, reasoning, tools
-  and notes, after a note that says where the thread came from. Images become a count. Codex kept its own
-  history, so a Codex thread comes in with its title and the note. No message goes to a provider.
-- **Resume.** A Claude thread that ran in its project's own folder (not a 1.x worktree), where that folder
-  is still the project's and there are replies to resume, keeps its session id (`providerSession`), so its
-  next send resumes it (the usual fresh-session fallback applies). Every other thread starts a new session
-  on its next send, and its note says so.
-- **Once, and never twice.** Each run is a row in the `imports` table, written while the engine starts,
-  before it takes a command; the automatic run happens only when no run is recorded. A run the engine
-  stopped in the middle is marked `interrupted`, and what it wrote stays. Every project and thread it
-  makes records `importedFrom` (`v1:` and the 1.x id), and a later run finds them by it and makes nothing
-  twice; a project whose folder is already a project here is reused. Removed items never come back (§5.3b).
-- **`oldData.import`** runs it again on request, for the items not brought in yet; the same rules apply.
-
-```ts
-type OldDataSkipReason = "subagent" | "noProject" | "unreadable" | "removed" | "projectRemoved";
-type OldDataLeftBehind = "schedules" | "workflows" | "checkpoints" | "worktrees" | "runCommands"
-  | "customAgents" | "queuedMessages" | "drafts";
-interface OldDataCounts { projects: number; chats: number; threads: number }
-interface OldDataRun {
-  startedAt: Iso; endedAt: Iso | null;
-  outcome: "running" | "done" | "failed" | "interrupted"; error: string | null;   // error: why it failed, in words
-  added: OldDataCounts;                                     // what this run brought in
-  skipped: { kind: "project" | "chat" | "thread"; reason: OldDataSkipReason; count: number }[];
-  withoutHistory: number;                                   // came over without messages (Codex kept them)
-  historyUnreadable: number;                                // came over with a note: the history couldn't be read
-  leftBehind: { what: OldDataLeftBehind; count: number }[]; // what 1.x had that never comes over
-}
-interface OldDataStatus {                                   // one per host; id = hostId
-  hostId: HostId; folder: string /* 1.x's data folder */; found: boolean /* its database is there */;
-  running: boolean;
-  imported: OldDataCounts;                                  // imported and still in Mythra (removed ones not counted)
-  lastRun: OldDataRun | null;
-}
-```
 
 ### 5.4 Tasks, criteria
 
@@ -927,7 +862,6 @@ interface Thread {
          | { kind: "child"; parentThreadId: ThreadId; childTaskId: ChildTaskId };
   state: "open" | "handedOff" | "archived";
   removedAt?: Iso;                                         // bulk cleanup took it out of Mythra (§5.3b); state is "archived"
-  importedFrom?: string;                                   // "v1:<1.x thread id>": brought over from 1.x (§5.3c)
   review: "unreviewed" | "reviewed" | "kept" | "discarded"; keptCommit?: string; keptStale?: boolean;
   land?: LandRecord;                                       // the latest Land of the kept attempt (§5.6, §6 "Land") [M4.8]
   activity: ThreadActivity;                                // derived by the engine; lifecycle.md §11

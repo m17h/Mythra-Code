@@ -32,8 +32,6 @@ export const Project = z.object({
    * leave it out and show its threads as Chats.
    */
   builtin: z.enum(["chats"]).optional(),
-  /** `v1:` and its Mythra Code 1.x id when the 1.x import made it (§5.3c). */
-  importedFrom: z.string().min(1).optional(),
 });
 export type Project = z.infer<typeof Project>;
 

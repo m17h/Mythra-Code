@@ -29,7 +29,6 @@ import { useCleanup } from "./cleanup/selection.tsx";
 import { bumpThreads, useMinute, useThreadsVersion } from "./clock.ts";
 import styles from "./Sidebar.module.css";
 import { age, initials, sidebarThreads, threadGlyph } from "./threads.ts";
-import { useImportRefresh } from "./useImportRefresh.ts";
 
 type Project = EntityOf<"project">;
 type Thread = EntityOf<"thread">;
@@ -48,8 +47,6 @@ export function ProjectList() {
   const chats = chatsProject(projects);
   const canEdit =
     useCapability("cleanup") && (list.length > 0 || (chats ? shown(chats.id).length > 0 : false));
-
-  useImportRefresh();
 
   // The Desk moves when a thread starts, finishes or needs you: re-read the lists (coalesced).
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every Desk change, by design

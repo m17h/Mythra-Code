@@ -14,7 +14,6 @@ import {
   EngineStatus,
   FollowUp,
   Item,
-  OldDataStatus,
   OutputInfo,
   Project,
   ProviderInfo,
@@ -215,14 +214,6 @@ export const TOPICS = {
     ops: ENTITY_OPS,
     tag: "A1",
   },
-  /** The 1.x import's status and report (§5.3c). */
-  oldData: {
-    ref: ref("oldData"),
-    snapshot: z.object({ status: OldDataStatus }),
-    entityTypes: ["oldDataStatus"],
-    ops: ENTITY_OPS,
-    tag: "A1",
-  },
 } as const satisfies Record<string, TopicSpec>;
 
 export type TopicName = keyof typeof TOPICS;
@@ -241,7 +232,6 @@ export const TopicRef = z.discriminatedUnion("topic", [
   TOPICS.agents.ref,
   TOPICS.settings.ref,
   TOPICS.relay.ref,
-  TOPICS.oldData.ref,
 ]);
 export type TopicRef = z.infer<typeof TopicRef>;
 
@@ -259,7 +249,6 @@ export const TopicSnapshot = z.union([
   TOPICS.agents.snapshot,
   TOPICS.settings.snapshot,
   TOPICS.relay.snapshot,
-  TOPICS.oldData.snapshot,
 ]);
 export type TopicSnapshot = z.infer<typeof TopicSnapshot>;
 

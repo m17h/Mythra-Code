@@ -4,7 +4,6 @@ import type { SettingsSection } from "../routes/settings-sections.ts";
 import { Appearance } from "./Appearance.tsx";
 import { General } from "./General.tsx";
 import { Keyboard } from "./Keyboard.tsx";
-import { OldData } from "./OldData.tsx";
 import { Providers } from "./Providers.tsx";
 import { Relay } from "./Relay.tsx";
 import { Subagents } from "./Subagents.tsx";
@@ -15,7 +14,6 @@ const SECTIONS: Record<SettingsSection, () => React.JSX.Element> = {
   providers: Providers,
   subagents: Subagents,
   relay: Relay,
-  oldData: OldData,
   keyboard: Keyboard,
 };
 

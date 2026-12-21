@@ -88,14 +88,6 @@ module.exports = {
       to: { path: "^(apps/|packages/(?!project-config/|protocol/|relay/))" },
     },
     {
-      name: "import-v1-imports-only-protocol",
-      comment:
-        "The 1.x reader only reads a copy of 1.x's data; core writes what it read, so it stays a leaf.",
-      severity: "error",
-      from: { path: "^packages/import-v1/" },
-      to: { path: "^(apps/|packages/(?!import-v1/|protocol/))" },
-    },
-    {
       name: "client-imports-only-protocol",
       comment:
         "The client runs in the browser next to apps/web; it talks to the engine over the wire.",

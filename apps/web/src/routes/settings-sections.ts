@@ -7,7 +7,6 @@ export const SETTINGS_SECTIONS = [
   "providers",
   "subagents",
   "relay",
-  "oldData",
   "keyboard",
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -18,6 +17,5 @@ export const SECTION_META: Record<SettingsSection, { label: string; icon: IconNa
   providers: { label: "Providers", icon: "plug" },
   subagents: { label: "Sub-agents", icon: "agents" },
   relay: { label: "Agent Relay", icon: "relay" },
-  oldData: { label: "Mythra 1.x", icon: "archive" },
   keyboard: { label: "Keyboard", icon: "keyboard" },
 };

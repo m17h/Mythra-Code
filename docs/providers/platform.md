@@ -538,7 +538,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   scripts/ipc-protocol.js (falls back to postMessage)
 
 ### PLATFORM-034 — Opening a WAL database read-only still makes files beside it
-- Status: active
+- Status: obsolete (2.0 no longer reads 1.x's database: M3.33 removed the importer, decisions/0011)
 - Seen in: Windows 11 (10.0.26300), Node 22.18 (`node:sqlite`, SQLite 3.50.2), 2026-12-20, while copying
   1.x's database for the import (M7.1)
 - Symptom: 1.x's database is in WAL mode. Opening it with `readOnly: true` when no `-wal` file is there
@@ -553,13 +553,15 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   packages/import-v1/src/snapshot.ts).
 - Proof: packages/import-v1/src/snapshot.test.ts, "copies a closed 1.x database without changing a byte
   or making a file beside it" and "copies what a running 1.x has only in its WAL, leaving the database and
-  the WAL as they were".
+  the WAL as they were" (removed with the importer in M3.33; in Git history before it).
 - Last known versions: Node 22.18.0 (SQLite 3.50.2)
-- Removal condition: Never (it's how SQLite's WAL mode works), unless 1.x's data stops being read.
+- Removal condition: Never (it's how SQLite's WAL mode works), unless 1.x's data stops being read. Met
+  by M3.33.
 - Source: new in 2.0 (SQLite: WAL mode, read-only databases; the `immutable` URI parameter)
 
 ### PLATFORM-035 — `node:sqlite`'s `backup()` fails without SQLite's error code
-- Status: active
+- Status: obsolete (nothing calls `backup()` since M3.33 removed the 1.x importer; the store's own
+  backups use `VACUUM INTO`)
 - Seen in: Windows 11 (10.0.26300), Node 22.18 (`node:sqlite`, SQLite 3.50.2), 2026-12-20
 - Symptom: when the source is locked or damaged, the promise `backup()` returns rejects with `errcode`
   0 and the message "not an error". The importer can't tell the user whether 1.x's database is locked
@@ -570,13 +572,13 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   consistent (`copyOnce` in packages/import-v1/src/snapshot.ts).
 - Proof: packages/import-v1/src/snapshot.test.ts, "fails as locked while another program holds 1.x's
   database, and leaves no copy" and "fails as corrupt for a damaged file and as notV1 for another
-  program's database".
+  program's database" (removed with the importer in M3.33; in Git history before it).
 - Last known versions: Node 22.18.0 (SQLite 3.50.2)
 - Removal condition: `backup()` rejects with the SQLite code of the step that failed.
 - Source: new in 2.0 (seen in the locked-source test; Node's `sqlite.backup()`)
 
 ### PLATFORM-036 — Node 24's `backup()` refuses SQLite's `rate: -1`
-- Status: active
+- Status: obsolete (nothing calls `backup()` since M3.33 removed the 1.x importer)
 - Seen in: the installed Alpha 1 beta (2026-12-21), Windows 11 (10.0.26300), the app's own Node
   24.24.0. Node 22.18 accepts the same call, so `pnpm check` passed while every 1.x import in the
   installed app failed as "couldn't be read".
@@ -587,7 +589,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   copies every page in one step on both Node lines.
 - Proof: packages/import-v1/src/snapshot.test.ts, "snapshotV1 on the app's own Node › copies 1.x's
   database" runs one copy on the bundled Node (skipped until a desktop build has fetched it); it fails
-  with the RangeError when `-1` is restored.
+  with the RangeError when `-1` is restored (removed with the importer in M3.33; in Git history before
+  it).
 - Last known versions: Node 24.24.0 refuses; Node 22.18.0 accepts.
 - Removal condition: none needed; the positive count works on every supported Node.
 - Source: new in 2.0 (found smoke-testing the installed build).

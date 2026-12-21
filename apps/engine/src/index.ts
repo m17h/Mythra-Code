@@ -1,6 +1,5 @@
 import { packageName as core } from "@mythra/core";
 import { packageName as git } from "@mythra/git";
-import { packageName as importV1 } from "@mythra/import-v1";
 import { packageName as plans } from "@mythra/plans";
 import { packageName as protocol } from "@mythra/protocol";
 import { packageName as providerClaude } from "@mythra/provider-claude";
@@ -21,6 +20,5 @@ export function wiredPackages(): readonly string[] {
     git,
     relay,
     plans,
-    importV1,
   ];
 }
