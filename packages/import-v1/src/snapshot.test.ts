@@ -1,11 +1,14 @@
 // The copy never changes 1.x's data (PLAN.md §4, PLATFORM-034): same bytes, no files made beside
 // it, whether 1.x is closed or still has its database open; a locked or damaged source fails with
 // a reason and leaves no copy behind.
+
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { snapshotV1, V1SourceError } from "./snapshot.ts";
 import { writeV1Fixture } from "./testing.ts";
@@ -107,5 +110,25 @@ describe("snapshotV1", () => {
     other.close();
     expect(await failure(snapshotV1(dbPath, d.copy))).toBe("notV1");
     expect(await failure(snapshotV1(join(d.v1, "absent.sqlite3"), d.copy))).toBe("missing");
+  });
+});
+
+// The installed app runs the engine on its own Node 24, while this suite runs on the developer's
+// Node (22 here). Node 24 refused `backup()`'s `rate: -1`, so every import failed in the installed
+// build only. Run one copy on the app's Node when the build has fetched it.
+// quirk: PLATFORM-036
+const APP_NODE = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../apps/desktop/src-tauri/binaries/mythra-node-x86_64-pc-windows-msvc.exe",
+);
+describe.skipIf(!existsSync(APP_NODE))("snapshotV1 on the app's own Node", () => {
+  it("copies 1.x's database", () => {
+    const d = dirs();
+    const { dbPath } = writeV1Fixture(d.v1, { projects: PROJECTS });
+    const src = pathToFileURL(fileURLToPath(new URL("./snapshot.ts", import.meta.url))).href;
+    const script = `const { snapshotV1 } = await import(${JSON.stringify(src)});
+await snapshotV1(${JSON.stringify(dbPath)}, ${JSON.stringify(d.copy)});`;
+    execFileSync(APP_NODE, ["--input-type=module", "--no-warnings", "-e", script]);
+    expect(copied(d.copy, "kiwi.projects")).toEqual(PROJECTS);
   });
 });

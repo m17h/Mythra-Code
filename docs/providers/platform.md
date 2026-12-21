@@ -574,3 +574,20 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Node 22.18.0 (SQLite 3.50.2)
 - Removal condition: `backup()` rejects with the SQLite code of the step that failed.
 - Source: new in 2.0 (seen in the locked-source test; Node's `sqlite.backup()`)
+
+### PLATFORM-036 — Node 24's `backup()` refuses SQLite's `rate: -1`
+- Status: active
+- Seen in: the installed Alpha 1 beta (2026-12-21), Windows 11 (10.0.26300), the app's own Node
+  24.24.0. Node 22.18 accepts the same call, so `pnpm check` passed while every 1.x import in the
+  installed app failed as "couldn't be read".
+- Symptom: `backup(source, path, { rate: -1 })` throws `ERR_OUT_OF_RANGE` ("The "options.rate"
+  argument must be a positive integer"). SQLite itself documents a negative page count as "copy
+  every page in one step".
+- Handling: `copyOnce` in packages/import-v1/src/snapshot.ts passes the largest int32 instead, which
+  copies every page in one step on both Node lines.
+- Proof: packages/import-v1/src/snapshot.test.ts, "snapshotV1 on the app's own Node › copies 1.x's
+  database" runs one copy on the bundled Node (skipped until a desktop build has fetched it); it fails
+  with the RangeError when `-1` is restored.
+- Last known versions: Node 24.24.0 refuses; Node 22.18.0 accepts.
+- Removal condition: none needed; the positive count works on every supported Node.
+- Source: new in 2.0 (found smoke-testing the installed build).

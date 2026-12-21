@@ -57,6 +57,9 @@ function openSource(dbPath: string, live: boolean, busyTimeoutMs: number): Datab
   return new DatabaseSync(url, { readOnly: true });
 }
 
+/** SQLite's "copy every page in one step", as a positive int32 every supported Node accepts. */
+const ALL_PAGES = 2_147_483_647;
+
 async function copyOnce(dbPath: string, copyPath: string, live: boolean, busyTimeoutMs: number) {
   rmSync(copyPath, { force: true });
   const source = openSource(dbPath, live, busyTimeoutMs);
@@ -66,9 +69,10 @@ async function copyOnce(dbPath: string, copyPath: string, live: boolean, busyTim
     // quirk: PLATFORM-035
     source.exec("BEGIN");
     source.prepare("SELECT count(*) AS n FROM sqlite_master").get();
-    // One step (`rate: -1`): every page under that read transaction, so the copy is consistent
-    // even while 1.x writes.
-    await backup(source, copyPath, { rate: -1 });
+    // One step: every page under that read transaction, so the copy is consistent even while 1.x
+    // writes. The page count is the largest int32, not SQLite's `-1`, which Node 24 refuses.
+    // quirk: PLATFORM-036
+    await backup(source, copyPath, { rate: ALL_PAGES });
   } finally {
     source.close();
   }
