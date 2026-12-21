@@ -1,8 +1,10 @@
 // API-key billing for Claude (M3.32, decisions/0011): the real Agent SDK and adapter against the fake
 // CLI, which reports the key's account when a key reaches it (CLAUDE-076), prints the key to a
-// command unless it runs scrubbed (CLAUDE-077), and logs its argv, stdin and key variables. The key
-// reaches Claude Code only as ANTHROPIC_API_KEY, only on API-key billing, and never from the
-// environment Mythra inherited; a missing key or another payer is refused before anything is sent.
+// command unless it runs scrubbed, starts scrubbed in the default mode until asked for another
+// (CLAUDE-077), and logs its argv, stdin and key variables. The key reaches Claude Code only as
+// ANTHROPIC_API_KEY, only on API-key billing, and never from the environment Mythra inherited; a
+// missing key or another payer is refused before anything is sent. On a key each permission mode
+// asks what it asks on a sign-in (M3.34).
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,10 +14,12 @@ import {
   type OpenOptions,
   type ProcessLauncher,
   ProviderError,
+  type ProviderSession,
 } from "@mythra/provider-kit";
 import { afterAll, describe, expect, it } from "vitest";
 import { withClaudeEnv } from "./env.ts";
 import { fakeClaudeAdapter, fakeLauncher, fakeOpenOptions } from "./fake/harness.ts";
+import { recordedAsks } from "./fake/mode-asks.ts";
 import { autoDecision } from "./permissions.ts";
 
 const KEY = "mythra-test-saved-key-0123456789";
@@ -222,7 +226,65 @@ describe("Claude on the user's API key", () => {
   }, 30_000);
 });
 
-describe("Edit files while Claude Code runs scrubbed (CLAUDE-077)", () => {
+/** One turn with every approval allowed: what each asked about, and what the agent said. */
+async function allowAll(s: ProviderSession) {
+  const asked: string[] = [];
+  let said = "";
+  for await (const e of s.send({ text: "run the calls" })) {
+    if (e.type === "text.completed") said += e.text;
+    if (e.type !== "request.opened" || e.prompt.kind !== "approval") continue;
+    asked.push(`${e.prompt.title} ${e.prompt.command ?? e.prompt.paths?.join(" ") ?? ""}`);
+    const allow = e.options.find((o) => o.kind === "allow");
+    if (allow) await s.respond(e.requestId, { kind: "approval", optionId: allow.id });
+  }
+  return { asked, said };
+}
+
+/** Opens a session, runs the recorded calls of the mode in effect (`modeAsks`), and closes it. */
+async function runModeAsks(
+  billing: "subscription" | "apiKey",
+  mode: string,
+  edit?: (e: Record<string, string>) => Record<string, string>,
+) {
+  const t = setup({ scenario: "modeAsks" });
+  const s = await t.adapter.open(t.open(billing, mode, edit));
+  try {
+    return { ...(await allowAll(s)), env: () => wire(t.log).env };
+  } finally {
+    await s.close();
+  }
+}
+
+describe("Permission modes on the user's API key (CLAUDE-077)", () => {
+  it("asks nothing in Full access, which Claude Code runs as its own Full access, key still scrubbed", async () => {
+    const r = await runModeAsks("apiKey", "bypassPermissions");
+    // Before M3.34 the scrub kept it in the default mode and Mythra allowed every call itself.
+    expect(r.said).toBe("Ran in bypassPermissions.");
+    expect(r.asked).toEqual([]);
+    expect(r.env().at(-1)).toEqual({
+      ANTHROPIC_API_KEY: KEY,
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+    });
+  }, 30_000);
+
+  it("asks in Edit files exactly what Claude Code's own Edit files asks, on a key as on a sign-in", async () => {
+    const onKey = await runModeAsks("apiKey", "acceptEdits");
+    const signedIn = await runModeAsks("subscription", "acceptEdits");
+    // Before M3.34 the key's session asked for file commands (mkdir, cp, rm...) and dotfiles too.
+    expect(onKey.asked).toEqual(signedIn.asked);
+    expect(onKey.asked).toHaveLength(recordedAsks("acceptEdits").length);
+    expect(onKey.said).toBe("Ran in acceptEdits.");
+  }, 30_000);
+
+  it("still asks nothing in Full access when Claude Code won't leave the default mode", async () => {
+    const keep = (e: Record<string, string>) => ({ ...e, MYTHRA_CLAUDE_FAKE_KEEP_MODE: "1" });
+    const r = await runModeAsks("apiKey", "bypassPermissions", keep);
+    expect(r.said).toBe("Ran in default.");
+    expect(r.asked).toEqual([]);
+  }, 30_000);
+});
+
+describe("Edit files when Claude Code won't take the mode on a key (CLAUDE-077)", () => {
   const cwd = join(dir, "project");
   const at = (file_path: string) => ({ input: { file_path }, cwd });
   it("allows edits inside the folder and asks for the rest", () => {

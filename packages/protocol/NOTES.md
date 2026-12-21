@@ -45,8 +45,8 @@ touched.
 ## Subscriptions
 
 - **`EntityRef.id` for entities without their own `id`:** `engine` → hostId, `runConfig` → projectId,
-  `draft` → threadId, `providerLimit` → `<provider>:<window>`, and the singletons `settings`,
-  `usageSummary` and `relayStatus` → hostId.
+  `draft` → threadId, `providerLimit` → `<provider>:<window>`, `providerCredits` → provider, and the
+  singletons `settings`, `usageSummary` and `relayStatus` → hostId.
 - **`TopicSnapshot`** has no tag, so it's an untagged union. When the topic is known, use
   `snapshotSchemaFor(topic)`.
 - **Gap:** `OutputInfo` has no entity type, so the `output` topic can't upsert it when `size` or

@@ -5,6 +5,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import type {
   CanUseTool,
   PermissionResult,
+  Query,
   PermissionMode as SdkPermissionMode,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { PermissionMode, ToolKind } from "@mythra/protocol";
@@ -53,6 +54,24 @@ export function sdkPermissionMode(id: string): SdkPermissionMode {
   }
 }
 
+/**
+ * The key's scrub starts Claude Code in its default mode whatever was asked (CLAUDE-077). Asked
+ * again once it runs, it takes the mode and keeps the scrub, so the mode means what it means on a
+ * sign-in: Full access asks nothing, Edit files asks what Claude Code's own Edit files asks. True
+ * when Claude Code names the mode asked for as the one in effect; anything else (another mode, no
+ * mode named, a refusal) leaves the session in the default mode, emulated by `autoDecision`.
+ * quirk: CLAUDE-077
+ */
+export async function takeMode(
+  q: Pick<Query, "setPermissionMode">,
+  modeId: string,
+): Promise<boolean> {
+  const wanted = sdkPermissionMode(modeId);
+  if (wanted === "default") return true;
+  const answer = await q.setPermissionMode(wanted).catch(() => undefined);
+  return answer?.mode === wanted;
+}
+
 const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
 
 /**
@@ -84,11 +103,12 @@ export function autoDecision(
 }
 
 /**
- * Edit files, when the key scrub started Claude Code in its default mode whatever was asked
- * (CLAUDE-077): an edit of a file inside the working folder goes ahead, as `acceptEdits` lets it.
- * Anything else still asks: a path outside the folder, and any dot-folder or dotfile on the way
- * (`.git`, `.claude`, `.vscode`, shell profiles), which Claude Code protects in that mode too.
- * Full access needs nothing here: it allows every request above.
+ * Edit files, when Claude Code wouldn't leave the default mode the key's scrub started it in
+ * (`takeMode`, CLAUDE-077): an edit of a file inside the working folder goes ahead, as
+ * `acceptEdits` lets it. Anything else still asks: a path outside the folder, and any dot-folder or
+ * dotfile on the way, which covers what Claude Code protects in that mode (`.git`, `.claude`,
+ * `.vscode`, shell profiles) and asks a little more than it does. Full access needs nothing here:
+ * it allows every request above.
  * quirk: CLAUDE-077
  */
 function editInside(toolName: string, input: Record<string, unknown>, cwd: string): boolean {

@@ -1,5 +1,6 @@
 // The Usage page's arithmetic: money and token formatting, which amounts are real spend, the local
-// days a range covers, and the budget list `limits.set` replaces. Pure, so it is tested alone.
+// days a range covers, the budget list `limits.set` replaces, and the words for a key's credits.
+// Pure, so it is tested alone.
 import type { EntityOf } from "@mythra/client";
 import type { Billing, BudgetInput, ThreadId, UsageAmount } from "@mythra/protocol";
 
@@ -152,6 +153,29 @@ export function limitsOffered(
     providers.some((p) => p.auth.billing === "apiKey") ||
     budgets.some((b) => b.state !== "off" && b.limitUsd !== null)
   );
+}
+
+/** The credits left on a provider's key, as the client holds them (M3.34). */
+export type Credits = EntityOf<"providerCredits">;
+
+const RESETS: ReadonlySet<string> = new Set(["daily", "weekly", "monthly"]);
+
+/**
+ * The words for what is left on a provider's key. A read that failed is "unavailable", never a
+ * number; `empty` says nothing is left, so the line can say so in the accent.
+ */
+export function creditsNote(c: Credits): { text: string; empty: boolean } {
+  const left = c.remainingUsd;
+  if (left === null) return { text: "Credits unavailable", empty: false };
+  const empty = left <= 0;
+  if (c.bound === "key") {
+    const reset = c.resets && RESETS.has(c.resets) ? ` · resets ${c.resets}` : "";
+    const text = empty
+      ? "This key's limit is used up"
+      : `${formatUsd(left)} left on this key's limit`;
+    return { text: text + reset, empty };
+  }
+  return { text: empty ? "No credits left" : `${formatUsd(left)} in credits left`, empty };
 }
 
 /** A typed limit: "$25", "1,000.50". Says what's wrong and how to fix it. */

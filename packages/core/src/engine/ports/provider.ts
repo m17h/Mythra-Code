@@ -13,6 +13,7 @@ import type {
   ThreadId,
 } from "@mythra/protocol";
 import type {
+  CreditsReport,
   LimitsReport,
   McpServerConfig,
   ProviderSession,
@@ -89,6 +90,13 @@ export interface ProviderPort {
   readLimits?(provider: ProviderId): Promise<LimitsReport | null>;
   /** Limit pushes from every provider; returns the unsubscribe. */
   onLimits?(listener: (provider: ProviderId, report: LimitsReport) => void): () => void;
+  /** The providers that report the prepaid credits left on their key (M3.34). */
+  creditProviders?(): ProviderId[];
+  /**
+   * Reads one provider's credits now; null when it has no key to ask about. Throws when the provider
+   * didn't answer with a number, so a failure is never shown as one.
+   */
+  readCredits?(provider: ProviderId): Promise<CreditsReport | null>;
 }
 
 /** What the engine adds to a provider session: only what the provider can't load itself (D1). */

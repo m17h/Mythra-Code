@@ -1,6 +1,6 @@
 import type { EntityOf } from "@mythra/client";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
-import { type Budget, budgetPercent, formatLimit } from "./math.ts";
+import { type Budget, budgetPercent, type Credits, creditsNote, formatLimit } from "./math.ts";
 import styles from "./Usage.module.css";
 
 type Provider = EntityOf<"provider">;
@@ -85,21 +85,48 @@ function resetLabel(iso: string | undefined, now = new Date()): string | null {
 
 /**
  * Subscription plans: only what each provider reports about its own limits. A plan with nothing
- * reported says so; a window whose share is unknown shows an empty track and "unknown".
+ * reported says so; a window whose share is unknown shows an empty track and "unknown". Above them,
+ * the credits left on each ready provider key that reports them (`capabilities.credits`, M3.34), as
+ * the provider last said; "unavailable" when it didn't.
  */
 export function Plans({
   providers,
   limits,
+  credits,
 }: {
   providers: readonly Provider[];
   limits: readonly Limit[];
+  credits: readonly Credits[];
 }) {
   const plans = providers.filter(
     (p) => p.auth.billing === "subscription" || limits.some((l) => l.provider === p.id),
   );
-  if (plans.length === 0) return null;
+  const keys = providers.flatMap((p) => {
+    const c = p.status === "ready" && p.capabilities.credits === true;
+    const own = c ? credits.find((x) => x.provider === p.id) : undefined;
+    return own ? [{ p, own }] : [];
+  });
+  if (plans.length === 0 && keys.length === 0) return null;
   return (
     <div className={styles.plans}>
+      {keys.map(({ p, own }) => {
+        const note = creditsNote(own);
+        return (
+          <div key={`${p.id}:credits`} className={styles.plan}>
+            <span className={styles.tm}>
+              <ProviderLogo provider={p} />
+              <span className={styles.truncate}>{p.displayName}</span>
+            </span>
+            <span
+              className={
+                note.empty ? `${styles.planCredits} ${styles.nearText}` : styles.planCredits
+              }
+            >
+              {note.text}
+            </span>
+          </div>
+        );
+      })}
       {plans.map((p) => {
         const own = limits.filter((l) => l.provider === p.id);
         const name = (
@@ -133,7 +160,9 @@ export function Plans({
           );
         });
       })}
-      <p className={styles.planFoot}>Plans count toward their own limits, not your spend.</p>
+      {plans.length > 0 && (
+        <p className={styles.planFoot}>Plans count toward their own limits, not your spend.</p>
+      )}
     </div>
   );
 }

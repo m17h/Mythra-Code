@@ -113,6 +113,7 @@ export const EntityType = z.enum([
   "usageSummary",
   "budget",
   "providerLimit",
+  "providerCredits",
   "settings",
   "relayStatus",
 ]);

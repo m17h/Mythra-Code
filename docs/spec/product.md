@@ -421,7 +421,10 @@ recording. Audio is not stored.
 **Usage panel sees:** per provider, model, project and thread, over today / 7 days / 30 days / this month:
 input, output and cached tokens, runs, and **estimated cost** from a maintained pricing table (dated; an
 unknown model shows "unknown", never $0). Subscription billing shows the provider-reported limits (e.g.
-window usage and reset time) instead of dollars. Each row shows its billing source.
+window usage and reset time) instead of dollars. A provider that reports the prepaid credits left on its key
+(OpenRouter) shows them: the account's balance or the key's own limit, whichever is lower, read when the panel
+opens and after each of its runs; a read that fails shows "unavailable", never an old number (M3.34). Each row
+shows its billing source.
 
 **Spending limits:** off by default, only for API-key billing. Budgets: daily, monthly, per-thread.
 

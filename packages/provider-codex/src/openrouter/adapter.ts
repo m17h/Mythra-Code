@@ -6,7 +6,9 @@
 import { createHash } from "node:crypto";
 import type { AuthSource, ProviderKeyInfo } from "@mythra/protocol";
 import {
+  checkApiKey,
   type DetectResult,
+  type KeyCheck,
   type ProviderAdapter,
   ProviderError,
   type ProviderModel,
@@ -30,6 +32,7 @@ import {
   scrubKey,
   writeCachedCatalog,
 } from "./catalog.ts";
+import { readCredits } from "./credits.ts";
 
 /**
  * The `model_providers` id every OpenRouter thread names: Mythra's own, so it never collides with
@@ -175,16 +178,17 @@ export function createOpenRouterAdapter(o: OpenRouterAdapterOptions): OpenRouter
     ...(o.supervisorOptions ? { supervisorOptions: o.supervisorOptions } : {}),
   });
 
-  /** Refreshes the model list with the key; an older list stays in use if this one fails. */
-  async function refresh(key: string): Promise<string | null> {
+  /**
+   * Refreshes the model list with the key; an older list stays in use if this one fails. A refused
+   * key answers `refused`, whatever list is kept.
+   */
+  async function refresh(key: string): Promise<{ error: string; refused?: true } | null> {
     try {
       catalog = await fetchCatalog(deps, key, new Date());
     } catch (err) {
       const why = scrubKey(message(err), key);
-      if (err instanceof CatalogError && err.kind === "auth") {
-        return `${why}. Replace the key in Settings › Providers.`;
-      }
-      return catalog ? null : why;
+      if (err instanceof CatalogError && err.kind === "auth") return { error: why, refused: true };
+      return catalog ? null : { error: why };
     }
     if (o.cacheFile) {
       try {
@@ -232,11 +236,38 @@ export function createOpenRouterAdapter(o: OpenRouterAdapterOptions): OpenRouter
       // No key isn't a fault: the provider needs one from the user first.
       if (!saved.key) return { status: "needsSetup", ...base, auth: NO_KEY, apiKey: apiKey(false) };
       const auth = keyAuth(saved.key);
-      // Every provider's first detection is awaited before a send right after start-up, so with a
-      // list in hand a slow network doesn't hold it up: the kept list answers, and the fetch goes on.
+      // The key's own details, one free GET beside the model list's, tell a refused key apart.
+      // quirk: OPENROUTER-009
+      const checking = checkApiKey({
+        url: `${apiBase}/key`,
+        headers: { authorization: `Bearer ${saved.key}` },
+        fetch: deps.fetch,
+        timeoutMs: deps.timeoutMs,
+      });
       const fetching = refresh(saved.key);
-      const problem = catalog ? await within(fetching, o.quickMs ?? 2_500, null) : await fetching;
-      if (problem) return { status: "error", ...base, auth, apiKey: apiKey(true), error: problem };
+      // Every provider's first detection is awaited before a send right after start-up, so with a
+      // list in hand a slow network doesn't hold it up: the kept list answers, the fetches go on.
+      const kept = catalog !== null;
+      const quick = <T>(p: Promise<T>, late: T) => (kept ? within(p, o.quickMs ?? 2_500, late) : p);
+      const [check, problem] = await Promise.all([
+        quick<KeyCheck>(checking, { result: "unknown" }),
+        quick(fetching, null),
+      ]);
+      if (check.result === "rejected" || problem?.refused) {
+        const why =
+          check.result === "rejected"
+            ? `OpenRouter didn't accept the saved key (HTTP ${check.status})`
+            : problem?.error;
+        return {
+          status: "error",
+          ...base,
+          auth,
+          apiKey: { ...apiKey(true), rejected: true },
+          error: `${why}. Replace it in Settings › Providers.`,
+        };
+      }
+      if (problem)
+        return { status: "error", ...base, auth, apiKey: apiKey(true), error: problem.error };
       return { status: "ready", ...base, auth, apiKey: apiKey(true) };
     },
 
@@ -248,6 +279,19 @@ export function createOpenRouterAdapter(o: OpenRouterAdapterOptions): OpenRouter
 
     open: (opts) => codex.open(opts),
     resume: (sessionId, opts) => codex.resume(sessionId, opts),
+
+    // What's left on the key: read when the Usage page opens and after a turn here ends.
+    credits: {
+      read: async () => {
+        const { key } = await o.key();
+        if (!key) return null;
+        try {
+          return await readCredits(deps, key);
+        } catch (err) {
+          throw new Error(scrubKey(message(err), key));
+        }
+      },
+    },
 
     catalog: () => catalog,
     dispose: () => codex.dispose(),

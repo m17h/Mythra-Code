@@ -59,7 +59,10 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         ...(d.binaryPath === undefined ? {} : { binaryPath: d.binaryPath }),
         auth,
         isolated: false,
-        capabilities: toProtocolCapabilities(adapter.capabilities(model, auth)),
+        capabilities: {
+          ...toProtocolCapabilities(adapter.capabilities(model, auth)),
+          ...(adapter.credits ? { credits: true } : {}),
+        },
         ...(d.error === undefined ? {} : { error: d.error }),
         ...(d.apiKey === undefined ? {} : { apiKey: d.apiKey }),
         ...(d.billingOptions === undefined ? {} : { billingOptions: d.billingOptions }),
@@ -115,6 +118,13 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
 
     async readLimits(provider) {
       const source = o.adapters[provider]?.limits;
+      return source ? source.read(ctx(provider)) : null;
+    },
+
+    creditProviders: () => entries().flatMap(([id, a]) => (a.credits ? [id] : [])),
+
+    async readCredits(provider) {
+      const source = o.adapters[provider]?.credits;
       return source ? source.read(ctx(provider)) : null;
     },
 

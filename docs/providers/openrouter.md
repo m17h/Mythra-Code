@@ -11,7 +11,8 @@ Sources:
 - The installed Codex on the PC is `codex-cli 0.177.1`. The spikes ran it with a throwaway
   `CODEX_HOME` and with the user's own home (shared mode), against a local stand-in for OpenRouter's
   Responses API. No OpenRouter key was stored for 2.0 at the time, so no request reached OpenRouter.
-- OpenRouter's API reference for the models API and the Responses API (December 2026).
+- OpenRouter's API reference for the models API, the Responses API, and the key and credits
+  endpoints (December 2026).
 - 1.x's OpenRouter relay, summarized in CODEX-045.
 
 Code that handles one of these cites it as `// quirk: OPENROUTER-NNN`.
@@ -154,3 +155,31 @@ The script's `--live` mode records the same turn against OpenRouter with a key f
 - Proof: none.
 - Last known versions: 1.x with Codex 0.172
 - Removal condition: A live turn on a Google model with the user's MCP servers passes.
+
+### OPENROUTER-009 — A refused key, and the credits left: `/key` and `/credits`
+- Status: active
+- Seen in: OpenRouter's API reference (M3.34). No 2.0 OpenRouter key was on the PC, so only a local
+  stand-in answered.
+- Symptom: `GET /api/v1/key` answers any key, free: its `label`, `usage`, and its own spending
+  `limit` (USD, null for none) with `limit_remaining` and `limit_reset` (`daily`, `weekly`,
+  `monthly` or null). A key OpenRouter refuses gets 401. `GET /api/v1/credits`, also free, answers
+  the account's `total_credits` and `total_usage` (USD bought and used), but only to a key that may
+  see the account's billing: an organization member's key that isn't an admin's gets 403. The
+  model list alone can't show a refused key while a kept list answers (OPENROUTER-006), so a refused
+  key showed as an error, not as "Key rejected".
+- Handling: Detection asks `/key` beside the model list, with the key as `Authorization: Bearer`. A
+  401 or 403 there, or a refused `/models/user`, shows the key as rejected (`apiKey.rejected`:
+  "Key rejected" in Settings, "was rejected" in the picker), whatever the kept list says; any other
+  failure of `/key` changes nothing. The adapter's credits source (`capabilities.credits`) reads
+  both: the account's balance is `total_credits - total_usage`, a key limit's remainder is
+  `limit_remaining`, and the lower is shown, with which one it is. `/key` must answer, or the read
+  fails and the Usage page says "Credits unavailable", never an older number. The engine reads them
+  when the Usage page opens, after each turn on OpenRouter ends, and after the key changes, one read
+  at a time and never on a timer. The key never reaches a message, a log line or an event.
+- Proof: `key-credits.test.ts` against a loopback stand-in: a 401; a 403 while a kept list answers;
+  an accepted key and a `/key` outage, both still ready; the credits bounded by the account, by the
+  key, by whichever is lower, with `/credits` refused, and with `/key` down or refusing.
+  `apps/engine/src/features/credits.test.ts`: when the engine reads, and that a failed read
+  publishes no number.
+- Last known versions: OpenRouter API, December 2026
+- Removal condition: Review if OpenRouter changes `/key` or `/credits`.

@@ -336,7 +336,8 @@ describe("openrouter", () => {
     const rejected = openRouter({ turns: [] }, async () => ({ key }), refused, { cacheFile });
     expect(await rejected.detect(ctx())).toMatchObject({
       status: "error",
-      error: expect.stringContaining("Replace the key"),
+      apiKey: { saved: true, rejected: true },
+      error: expect.stringContaining("Replace it in Settings"),
     });
   });
 

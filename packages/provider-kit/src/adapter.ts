@@ -11,6 +11,7 @@ import type {
   ProviderKeyInfo,
 } from "@mythra/protocol";
 import type { AdapterCapabilities } from "./capabilities.ts";
+import type { CreditsReport } from "./credits.ts";
 import type { NormalizedEvent, ProviderAnswer } from "./events.ts";
 import type { LimitsListener, LimitsReport } from "./limits.ts";
 import type { ProcessLauncher } from "./process/spawn.ts";
@@ -194,6 +195,8 @@ export interface ProviderAdapter {
   resume(sessionId: string, options: OpenOptions): Promise<ProviderSession>;
   /** Present when the provider reports its plan's limits. */
   readonly limits?: ProviderLimitsSource;
+  /** Present when the provider reports the prepaid credits left on the key it bills. */
+  readonly credits?: ProviderCreditsSource;
 }
 
 /**
@@ -205,4 +208,13 @@ export interface ProviderLimitsSource {
   read(ctx: DetectContext): Promise<LimitsReport | null>;
   /** Pushes the provider sends on its own (during turns). Returns the unsubscribe. */
   subscribe(listener: LimitsListener): () => void;
+}
+
+/** Prepaid credits left on the key the provider bills (M3.34). Reads are free and on demand. */
+export interface ProviderCreditsSource {
+  /**
+   * The credits now. Null: there is nothing to read (no key saved). Throws when the provider
+   * didn't answer, or answered without a number: the engine then shows them as unavailable.
+   */
+  read(ctx: DetectContext): Promise<CreditsReport | null>;
 }

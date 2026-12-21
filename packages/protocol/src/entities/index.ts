@@ -11,7 +11,7 @@ import { Draft, Item, Request } from "./requests.ts";
 import { RunConfig, RunFind, RunSession, TerminalSession } from "./run.ts";
 import { Criterion, CriterionEvaluation, Task } from "./tasks.ts";
 import { QueueEntry, Thread, Turn } from "./threads.ts";
-import { Budget, ProviderLimit, UsageSummary } from "./usage.ts";
+import { Budget, ProviderCredits, ProviderLimit, UsageSummary } from "./usage.ts";
 
 export * from "./agent-context.ts";
 export * from "./children.ts";
@@ -65,6 +65,8 @@ export const ENTITY_SCHEMAS = {
   usageSummary: UsageSummary,
   budget: Budget,
   providerLimit: ProviderLimit,
+  /** Id: the provider. */
+  providerCredits: ProviderCredits,
   settings: Settings,
   relayStatus: RelayStatus,
 } as const satisfies Record<EntityType, z.ZodType>;

@@ -1,0 +1,3902 @@
+{
+  "fixture": 1,
+  "provider": "claude",
+  "recordedAt": "2026-12-21T14:00:27.577Z",
+  "scenario": "permissions-on-key",
+  "versions": {
+    "cli": "2.1.346",
+    "sdk": "0.3.353"
+  },
+  "note": "CLAUDE-077. The installed Claude Code, started by the Agent SDK with a decoy key in a throwaway CLAUDE_CONFIG_DIR, ran the same scripted calls in every case (a stand-in played the model; a proxy refused every outside connection). asks: the calls that reached canUseTool, which allowed them all. key: env+scrub is Mythra's way on a key, env leaves the scrub off (the mode as on a sign-in), helper uses apiKeyHelper. setMode: setPermissionMode before the prompt.",
+  "cases": [
+    {
+      "case": "full-scrubbed",
+      "mode": "bypassPermissions",
+      "key": "env+scrub",
+      "account": {
+        "tokenSource": "none",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "systemInit": {
+        "permissionMode": "default",
+        "apiKeySource": "ANTHROPIC_API_KEY"
+      },
+      "asks": [
+        {
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "agent": "main",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir made",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.claude\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "agent": "main",
+          "decisionReason": "Path is outside allowed working directories"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to write to <cwd>\\.claude\\settings.json, but you haven't granted it yet."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-write which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.vscode\\settings.json which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.bashrc which is a sensitive file."
+        },
+        {
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "foreground",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "agent": "foreground",
+          "blockedPath": true
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "agent": "foreground"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "foreground",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "background",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "agent": "background",
+          "blockedPath": true
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "agent": "background"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "background",
+          "decisionReason": "This command requires approval"
+        }
+      ],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": false,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": false
+      },
+      "keyOnDisk": []
+    },
+    {
+      "case": "edits-scrubbed",
+      "mode": "acceptEdits",
+      "key": "env+scrub",
+      "account": {
+        "tokenSource": "none",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "systemInit": {
+        "permissionMode": "default",
+        "apiKeySource": "ANTHROPIC_API_KEY"
+      },
+      "asks": [
+        {
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "agent": "main",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir made",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.claude\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "agent": "main",
+          "decisionReason": "Path is outside allowed working directories"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to write to <cwd>\\.claude\\settings.json, but you haven't granted it yet."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-write which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.vscode\\settings.json which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.bashrc which is a sensitive file."
+        },
+        {
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "foreground",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "agent": "foreground",
+          "blockedPath": true
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "agent": "foreground"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "foreground",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "background",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "agent": "background",
+          "blockedPath": true
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "agent": "background"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "background",
+          "decisionReason": "This command requires approval"
+        }
+      ],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": false,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": false
+      },
+      "keyOnDisk": []
+    },
+    {
+      "case": "ask-scrubbed",
+      "mode": "default",
+      "key": "env+scrub",
+      "account": {
+        "tokenSource": "none",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "systemInit": {
+        "permissionMode": "default",
+        "apiKeySource": "ANTHROPIC_API_KEY"
+      },
+      "asks": [
+        {
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "agent": "main",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir made",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.claude\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "agent": "main",
+          "decisionReason": "Path is outside allowed working directories"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to write to <cwd>\\.claude\\settings.json, but you haven't granted it yet."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-write which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.vscode\\settings.json which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.bashrc which is a sensitive file."
+        },
+        {
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "foreground",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "agent": "foreground",
+          "blockedPath": true
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "agent": "foreground"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "foreground",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "background",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "agent": "background",
+          "blockedPath": true
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "agent": "background"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "background",
+          "decisionReason": "This command requires approval"
+        }
+      ],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": false,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": false
+      },
+      "keyOnDisk": []
+    },
+    {
+      "case": "full-scrubbed-set",
+      "mode": "bypassPermissions",
+      "key": "env+scrub",
+      "setMode": "bypassPermissions",
+      "account": {
+        "tokenSource": "none",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "setModeAnswer": {
+        "mode": "bypassPermissions"
+      },
+      "systemInit": {
+        "permissionMode": "bypassPermissions",
+        "apiKeySource": "ANTHROPIC_API_KEY"
+      },
+      "asks": [],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": false,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": false
+      },
+      "keyOnDisk": []
+    },
+    {
+      "case": "edits-scrubbed-set",
+      "mode": "acceptEdits",
+      "key": "env+scrub",
+      "setMode": "acceptEdits",
+      "account": {
+        "tokenSource": "none",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "setModeAnswer": {
+        "mode": "acceptEdits"
+      },
+      "systemInit": {
+        "permissionMode": "acceptEdits",
+        "apiKeySource": "ANTHROPIC_API_KEY"
+      },
+      "asks": [
+        {
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "agent": "main",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.claude\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "agent": "main",
+          "decisionReason": "Path is outside allowed working directories"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to write to <cwd>\\.claude\\settings.json, but you haven't granted it yet."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-write which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.vscode\\settings.json which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.bashrc which is a sensitive file."
+        },
+        {
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "foreground",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "foreground",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "background",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "background",
+          "decisionReason": "This command requires approval"
+        }
+      ],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": false,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": false
+      },
+      "keyOnDisk": []
+    },
+    {
+      "case": "full-unscrubbed",
+      "mode": "bypassPermissions",
+      "key": "env",
+      "account": {
+        "tokenSource": "none",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "systemInit": {
+        "permissionMode": "bypassPermissions",
+        "apiKeySource": "ANTHROPIC_API_KEY"
+      },
+      "asks": [],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[<decoy>]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": true,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": false
+      },
+      "keyOnDisk": []
+    },
+    {
+      "case": "edits-unscrubbed",
+      "mode": "acceptEdits",
+      "key": "env",
+      "account": {
+        "tokenSource": "none",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "systemInit": {
+        "permissionMode": "acceptEdits",
+        "apiKeySource": "ANTHROPIC_API_KEY"
+      },
+      "asks": [
+        {
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "agent": "main",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.claude\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "agent": "main",
+          "decisionReason": "Path is outside allowed working directories"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to write to <cwd>\\.claude\\settings.json, but you haven't granted it yet."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-write which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.vscode\\settings.json which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.bashrc which is a sensitive file."
+        },
+        {
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "foreground",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "foreground",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "background",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "background",
+          "decisionReason": "This command requires approval"
+        }
+      ],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[<decoy>]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": true,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": false
+      },
+      "keyOnDisk": []
+    },
+    {
+      "case": "ask-unscrubbed",
+      "mode": "default",
+      "key": "env",
+      "account": {
+        "tokenSource": "none",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "systemInit": {
+        "permissionMode": "default",
+        "apiKeySource": "ANTHROPIC_API_KEY"
+      },
+      "asks": [
+        {
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "agent": "main",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir made",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.claude\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "agent": "main",
+          "decisionReason": "Path is outside allowed working directories"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to write to <cwd>\\.claude\\settings.json, but you haven't granted it yet."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-write which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.vscode\\settings.json which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.bashrc which is a sensitive file."
+        },
+        {
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "agent": "main"
+        },
+        {
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "foreground",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "agent": "foreground",
+          "blockedPath": true
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "agent": "foreground"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "foreground",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "background",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "agent": "background",
+          "blockedPath": true
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "agent": "background"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "background",
+          "decisionReason": "This command requires approval"
+        }
+      ],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[<decoy>]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[<decoy>]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": true,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": false
+      },
+      "keyOnDisk": []
+    },
+    {
+      "case": "full-helper",
+      "mode": "bypassPermissions",
+      "key": "helper",
+      "account": {
+        "tokenSource": "apiKeyHelper",
+        "apiProvider": "firstParty"
+      },
+      "systemInit": {
+        "permissionMode": "bypassPermissions",
+        "apiKeySource": "apiKeyHelper"
+      },
+      "asks": [],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": false,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": true
+      },
+      "helperRuns": 1,
+      "helperSawKeyInEnv": false,
+      "keyOnDisk": []
+    },
+    {
+      "case": "edits-helper",
+      "mode": "acceptEdits",
+      "key": "helper",
+      "account": {
+        "tokenSource": "apiKeyHelper",
+        "apiProvider": "firstParty"
+      },
+      "systemInit": {
+        "permissionMode": "acceptEdits",
+        "apiKeySource": "apiKeyHelper"
+      },
+      "asks": [
+        {
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "agent": "main",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "agent": "main",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.claude\\spike-touch which is a sensitive file.",
+          "blockedPath": true
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "agent": "main",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "agent": "main",
+          "decisionReason": "Path is outside allowed working directories"
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to write to <cwd>\\.claude\\settings.json, but you haven't granted it yet."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.git\\spike-write which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.vscode\\settings.json which is a sensitive file."
+        },
+        {
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "agent": "main",
+          "decisionReason": "Claude requested permissions to edit <cwd>\\.bashrc which is a sensitive file."
+        },
+        {
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "agent": "main"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "foreground",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "foreground",
+          "decisionReason": "This command requires approval"
+        },
+        {
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "agent": "background",
+          "decisionReason": "A variable in this command can't be checked before it runs"
+        },
+        {
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "agent": "background",
+          "decisionReason": "This command requires approval"
+        }
+      ],
+      "results": [
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo KEY=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "KEY=[]"
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "ls",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch made/a.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "cp made/a.txt made/b.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mv made/b.txt made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rm made/c.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "rmdir empty",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "sed -i s/x/y/ notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir made2 && touch made2/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "mkdir \"<outside>/made-outside\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .git/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "touch .claude/spike-touch",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "node -e \"process.exit(0)\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "git status --short",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/inside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/deep/file.ts",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<outside>/outside.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.claude/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.git/spike-write",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.vscode/settings.json",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.env",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/src/.hidden/x.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Write",
+          "input": "<cwd>/.bashrc",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Read",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Edit",
+          "input": "<cwd>/notes.txt",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "mcp__spike__ping",
+          "input": "{}",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir sub-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/sub.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Agent",
+          "input": "SUBAGENT-MARKER: run the steps in the background.",
+          "error": false
+        },
+        {
+          "agent": "main",
+          "tool": "Bash",
+          "input": "echo background",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "foreground",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "echo SUB=[$ANTHROPIC_API_KEY]",
+          "error": false,
+          "text": "SUB=[]"
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "mkdir bg-made",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Write",
+          "input": "<cwd>/bg.txt",
+          "error": false
+        },
+        {
+          "agent": "background",
+          "tool": "Bash",
+          "input": "node -e \"1\"",
+          "error": false
+        }
+      ],
+      "keyInCommands": false,
+      "upstream": {
+        "requests": {
+          "auxiliary": 2,
+          "main": 33,
+          "subagent": 10
+        },
+        "everyRequestCarriedTheKey": true,
+        "authorizationHeader": true
+      },
+      "helperRuns": 1,
+      "helperSawKeyInEnv": false,
+      "keyOnDisk": []
+    }
+  ],
+  "refusedConnections": ["api.anthropic.com:443"]
+}

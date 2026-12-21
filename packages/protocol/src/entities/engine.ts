@@ -64,6 +64,11 @@ export const Capabilities = z.object({
   mythraTools: z.boolean(),
   nativeSubagents: z.boolean(),
   skills: z.enum(["native", "injected", "none"]),
+  /**
+   * The provider reports the prepaid credits left on the key it bills (M3.34): the Usage page shows
+   * its `ProviderCredits`. Absent: it reports none.
+   */
+  credits: z.boolean().optional(),
 });
 export type Capabilities = z.infer<typeof Capabilities>;
 

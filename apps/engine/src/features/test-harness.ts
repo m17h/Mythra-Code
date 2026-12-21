@@ -17,6 +17,7 @@ import {
   type FakeScript,
   type OpenOptions,
   type ProviderAdapter,
+  type ProviderCreditsSource,
 } from "@mythra/provider-kit";
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend, type SecretBackend } from "@mythra/voice";
@@ -47,6 +48,8 @@ export interface HarnessOptions {
   providerKeys?: Partial<Record<ProviderId, SecretBackend>>;
   /** Land's runners: a fake `gh` (the real `git` and `gh` from PATH otherwise). */
   land?: Partial<engine.LandTools>;
+  /** The credits left on the codex fake's key (it reports none otherwise). */
+  credits?: ProviderCreditsSource;
 }
 
 /** A provider session the engine opened or resumed, as the adapter received it. */
@@ -112,6 +115,7 @@ export class FeatureHarness {
       });
       return {
         ...a,
+        ...(provider === "codex" && this.#o.credits ? { credits: this.#o.credits } : {}),
         open: (o) => {
           this.opened.push({ provider, resumeId: null, options: o });
           return a.open(o);

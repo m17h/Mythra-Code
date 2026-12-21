@@ -1,7 +1,10 @@
 // The UI dev harness's OpenRouter: the scripted fake provider, gated like the real one on the key it
 // shares with dictation (the harness's in-memory keychain), with a long model list, so Settings and
 // the model picker show what they will with OpenRouter's hundreds of models. The models are sample
-// data in OpenRouter's style, not its list.
+// data in OpenRouter's style, not its list. The saved key's text picks what OpenRouter would say,
+// without any real call (M3.34): one that starts with "bad" is refused ("Key rejected"); for the
+// Usage page's credits, one with "limit" in it has a key limit, one with "down" fails the read, and
+// any other has an account balance.
 import {
   createFakeAdapter,
   type FakeScript,
@@ -89,7 +92,21 @@ export function openRouterDevAdapter(base: FakeScript, keyStore: SecretBackend):
         return { status: "needsSetup", auth, apiKey };
       }
       const auth = { billing: "apiKey" as const, label: "API key", fingerprint: "openrouter:dev" };
-      return { ...(await fake.detect(ctx)), auth, apiKey };
+      const found = await fake.detect(ctx);
+      if (!saved.key.startsWith("bad")) return { ...found, auth, apiKey };
+      const error =
+        "OpenRouter didn't accept the saved key (HTTP 401). Replace it in Settings › Providers.";
+      return { ...found, status: "error", error, auth, apiKey: { ...apiKey, rejected: true } };
+    },
+    credits: {
+      async read() {
+        const { key } = await openRouterKey(keyStore);
+        if (!key) return null;
+        if (key.includes("down"))
+          throw new Error("OpenRouter's key details didn't load (HTTP 502)");
+        if (key.includes("limit")) return { remainingUsd: 4.25, bound: "key", resets: "monthly" };
+        return { remainingUsd: 12.5, bound: "account" };
+      },
     },
   };
 }

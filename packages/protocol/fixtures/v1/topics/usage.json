@@ -51,6 +51,14 @@
         "resetsAt": "2026-12-19T10:50:00.000Z",
         "source": "provider"
       }
+    ],
+    "credits": [
+      {
+        "provider": "openrouter",
+        "remainingUsd": 12.5,
+        "bound": "account",
+        "readAt": "2026-12-19T09:58:00.000Z"
+      }
     ]
   },
   "deltas": [
@@ -87,6 +95,32 @@
             "usedPercent": 81,
             "resetsAt": "2026-12-19T10:50:00.000Z",
             "source": "provider"
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "providerCredits",
+            "id": "openrouter"
+          },
+          "value": {
+            "provider": "openrouter",
+            "remainingUsd": null,
+            "readAt": "2026-12-19T10:02:00.000Z"
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "providerCredits",
+            "id": "openrouter"
+          },
+          "value": {
+            "provider": "openrouter",
+            "remainingUsd": 4.25,
+            "bound": "key",
+            "resets": "monthly",
+            "readAt": "2026-12-19T10:03:00.000Z"
           }
         }
       ]

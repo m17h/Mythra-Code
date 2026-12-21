@@ -103,7 +103,16 @@ export async function turnEvent(
   if (after.status !== turn.status || after.delivery !== turn.delivery) {
     announceChange(step, io, after);
   }
+  if (isTerminalTurn(after.status) && !isTerminalTurn(turn.status)) announceSpend(step, io, after);
   return after;
+}
+
+/** The turn just ended: what its provider bills may have changed (M3.34), after commit. */
+function announceSpend(step: ThreadStep, io: ActorIo, t: Turn): void {
+  const { usage } = io.ports.features;
+  if (!usage.providerTurnEnded) return;
+  const provider = t.binding.provider;
+  step.tx.afterCommit(() => usage.providerTurnEnded?.({ provider }));
 }
 
 /**

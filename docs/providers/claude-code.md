@@ -37,8 +37,14 @@ for Full access, and the composer's Access picker words its note from that.
   request except the model's questions (CLAUDE-034).
 - **Ask first** (`default`): Claude Code asks before edits and before commands it doesn't treat as
   read-only, and Mythra shows each request.
-- **Edit files** (`acceptEdits`): file edits go ahead without asking; commands still ask.
+- **Edit files** (`acceptEdits`): file edits inside the folder go ahead without asking, and so do
+  simple file commands there (`mkdir`, `touch`, `cp`, `rm`, `rmdir`, `sed -i`). Other commands,
+  MCP tools, and edits outside the folder or in protected paths (`.git`, `.claude`, `.vscode`, shell
+  profiles) still ask (CLAUDE-077's record).
 - **Full access** (`bypassPermissions`): nothing asks (CLAUDE-033).
+
+On an API key, Claude Code starts in its default mode, so Mythra asks for Edit files and Full access
+again once the session starts, and they behave exactly as above (CLAUDE-077).
 
 At any level, a command the user allows runs with the user's full access: it can read and change
 anything their account can, inside or outside the project. Rules in the user's own Claude Code
@@ -1413,31 +1419,50 @@ Linux; Mythra doesn't set or read it, so it never claims one.
 - Source: `packages/provider-claude/src/api-key.ts`, `env.ts`, `billing.ts`, `adapter.ts` (`detect`,
   `start`).
 
-### CLAUDE-077 — The agent's commands see the key unless the scrub is on, and the scrub forces Ask
+### CLAUDE-077 — The agent's commands see the key unless the scrub is on, and the scrub starts in the default mode
 - Status: active
-- Seen in: the same spike (CLAUDE-076).
+- Seen in: the same spike (CLAUDE-076), and a second one (2026-12-21, same versions) that started the
+  installed Claude Code through the Agent SDK with a decoy key, a throwaway `CLAUDE_CONFIG_DIR`, a
+  stand-in for the Messages API playing the model and a proxy refusing every outside connection. It
+  ran the same 42 scripted calls in ten cases: Bash and file commands, Writes inside the folder,
+  outside it and into protected paths (`.git`, `.claude`, `.vscode`, a shell profile), an MCP tool,
+  and a foreground and a background sub-agent.
 - Symptom: With only `ANTHROPIC_API_KEY` set, a Bash call `echo KEY=[$ANTHROPIC_API_KEY]` printed
   the key: commands, hooks and stdio MCP servers inherit Claude Code's environment.
   `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` strips credentials from them (`KEY=[]`), but Claude Code then
-  starts in its default mode whatever was asked: `system/init` said `permissionMode: "default"` for
-  a `bypassPermissions` session, and the Bash call came to the permission callback. The CLI's own
-  text says the scrub "starts it in the default mode whatever was asked", and that managed
-  `permissions.defaultMode` doesn't apply while it's set.
-- Handling: The scrub is set only beside a saved key; the env scrub removes an inherited one, because
-  it changes the mode. Every tool call then reaches the permission callback, which keeps the modes:
-  Full access allows each request, Read-only denies as before, Ask asks. Auto-edit is emulated: an
-  edit tool's file inside the working folder goes ahead; a path outside it, or through a dot-folder
-  or dotfile (`.git`, `.claude`, shell profiles), still asks, as Claude Code protects those in that
-  mode too. Bash commands still ask under Auto-edit on the key, also the file commands Claude Code's
-  own Auto-edit lets through.
-- Proof: the `turn.keyOnly` and `turn.scrubbed` records in `api-key-billing.json`. The fake CLI's
-  `echoKey` scenario prints `KEY=[...]` from its own environment, and asks for Bash when scrubbed.
-  `api-key.test.ts` runs it in Full access: the command printed `KEY=[]`, the probe and the session
-  got the key and the scrub, and the key is in no argument, stdin line, event, recorder frame,
-  detection or init; without the scrub the test fails with the key in the command's output. The
-  Auto-edit cases are checked on `autoDecision`.
+  starts in its default mode whatever was asked (`system/init` says `permissionMode: "default"`), as
+  its own text says. So 32 of the calls reached the permission callback in Full access and Edit
+  files alike, as in Ask first, against 0 and 16 without the scrub. A `set_permission_mode` control
+  request sent after `initialize` is honored with the scrub still on: it answered
+  `{"mode":"bypassPermissions"}` (or `acceptEdits`), `system/init` reported that mode, Full access
+  sent no call to the callback and Edit files sent the same 16 as without the scrub, sub-agents
+  included, and the commands still printed `KEY=[]`. `apiKeyHelper` also keeps the mode, and the
+  helper doesn't pass the key on, but the helper must read the key from somewhere any command can
+  read too (a file or the keychain), and Claude Code then sends it as `authorization` as well. The
+  key was never written to the config folder in any case.
+- Handling: The scrub is set only beside a saved key; the env scrub removes an inherited one. After
+  `initialize`, the adapter asks for the thread's mode again (`takeMode`) and keeps it only if the
+  answer names it. Read only and Ask first are Claude Code's default mode and need nothing. Once
+  the answer names the mode, the session runs in Claude Code's own mode, exactly as on a sign-in:
+  Full access asks nothing, Edit files asks what it asks there. When it doesn't (a CLI that refuses
+  or ignores the request), the emulation stays: every call reaches the callback, Full access allows
+  each one, and Edit files lets an edit tool's file inside the working folder through and asks for
+  the rest, a dot-folder or dotfile too, and also the file commands Claude Code's own Edit files lets
+  through. The key stays in the CLI's environment; Mythra writes it nowhere but the keychain.
+- Proof: `packages/provider-claude/fixtures/claude/permissions-on-key.json` is the second spike's
+  scrubbed record. The fake CLI starts in the default mode when scrubbed, takes
+  `set_permission_mode` and answers with the mode (`MYTHRA_CLAUDE_FAKE_KEEP_MODE` plays a CLI that
+  won't), and its `modeAsks` scenario asks for exactly what the record says that mode asks.
+  `api-key.test.ts`: Full access on a key asks nothing while its command prints `KEY=[]`; Edit
+  files on a key asks the same as on a sign-in; on a CLI that keeps the default mode, Full access
+  still asks nothing. Without `takeMode` the first two fail (the turn runs in `default`, and Edit
+  files asks 10 more). `turn.keyOnly` and `turn.scrubbed` in `api-key-billing.json` and the
+  `echoKey` scenario show the key reaching a command without the scrub.
 - Last known versions: CLI 2.1.346; SDK 0.3.353.
-- Removal condition: Claude Code keeps the requested mode with the scrub on, or keeps the key from
-  subprocesses without it. Then drop the Auto-edit emulation (run the spike again first).
-- Source: `packages/provider-claude/src/env.ts`, `permissions.ts` (`editInside`), `adapter.ts`
-  (`auto`), `fake/scenarios.ts` (`echoKey`).
+- Removal condition: Claude Code keeps the requested mode with the scrub on (then `takeMode` and the
+  emulation go), or keeps the key from subprocesses without it. Record again first:
+  `MYTHRA_RECORD=1 node packages/provider-claude/src/live/record-permissions.ts` (no key, no paid
+  call), then format the output with Biome.
+- Source: `packages/provider-claude/src/env.ts`, `permissions.ts` (`takeMode`, `editInside`),
+  `adapter.ts` (`start`, `auto`), `fake/fake-cli.ts`, `fake/mode-asks.ts`, `fake/scenarios.ts`
+  (`echoKey`, `modeAsks`), `live/record-permissions.ts`, `live/stand-in.ts`.

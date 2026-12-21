@@ -5,7 +5,13 @@ import { Icon } from "../ui/Icon.tsx";
 import { Menu, MenuItem } from "../ui/Menu.tsx";
 import { Breakdown } from "./Breakdown.tsx";
 import { DayChart } from "./DayChart.tsx";
-import { useCapability, useSpendToday, useUsage, useUsageQuery } from "./data.ts";
+import {
+  useCapability,
+  useRefreshCredits,
+  useSpendToday,
+  useUsage,
+  useUsageQuery,
+} from "./data.ts";
 import { Limits } from "./Limits.tsx";
 import {
   formatUsd,
@@ -54,6 +60,7 @@ export function UsagePage() {
   const usage = useUsage();
   const { providers } = useProviders();
   const providerList = useMemo(() => [...providers.values()], [providers]);
+  useRefreshCredits(providerList);
   const today = useSpendToday();
   const days = useUsageQuery(range, ["day"]);
   const todayKey = localDayKey(new Date());
@@ -113,7 +120,7 @@ export function UsagePage() {
                 </div>
                 {budget && <BudgetLine budget={budget} />}
               </div>
-              <Plans providers={providerList} limits={usage.limits} />
+              <Plans providers={providerList} limits={usage.limits} credits={usage.credits} />
             </section>
 
             {range !== "today" && (
