@@ -96,7 +96,8 @@ Run the same exercise in T3 Code for comparison.
   the browser, and file paths open in the editor. The same link detection applies to Run output.
 - **A Usage panel with estimated API costs.** It shows usage per provider, model, project and thread,
   with an estimated dollar cost from a maintained pricing table. Subscription usage shows the provider's
-  reported limits.
+  reported limits. Its history covers all of the user's AI usage on this computer, inside Mythra or not,
+  for any date range, with every token kind (decisions/0012).
 - **Spending limits:** off by default, and available only for models billed to an API key. They warn at
   80% of a daily, monthly or per-thread budget, then pause new paid turns.
 
@@ -601,6 +602,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.32 [P] API-key billing for Claude and Codex: in Settings › Providers, choose the provider's own sign-in or an API key saved in the OS keychain; Claude gets it as `ANTHROPIC_API_KEY` only on that choice (CLAUDE-001), Codex through the thread's model-provider override, never `codex login`, `auth.json` or `config.toml`; costs and spending limits apply (decisions/0011).
 - [x] M3.33 [P] Remove the 1.x importer: `packages/import-v1`, core `import/`, the Mythra 1.x settings panel, the `oldData` protocol surface and `removedBefore`; migrations stay forward-only (decisions/0011).
 - [x] M3.34 API-key follow-ups (decisions/0011): on a Claude key, Full access never asks and Edit files asks exactly what Claude's own Edit files mode asks (CLAUDE-077); OpenRouter shows "Key rejected" like Claude and Codex; the usage display for the active provider shows OpenRouter's remaining credits.
+- [ ] M3.35 Usage history (decisions/0012): index the user's whole AI usage for Claude, Codex, OpenRouter and Cursor (provider logs read-only, OpenRouter's API), every token kind, estimated API cost for all of it; any date range (presets past 90 days, all time, custom from–to; by day, week or month), with graphs and breakdowns by provider, model and project.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)
