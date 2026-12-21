@@ -305,7 +305,7 @@ and the UI says so honestly.
   input hashes. If the definition changes, it has to be approved again.
   - **Candidate checks** run in the attempt's own worktree after the agent stops, with snapshots before and
     after to catch mutations.
-  - **Reproduction checks** also run against the base, in a disposable tree.
+  - **Reproduction checks** run on the base and on the attempt, each in a disposable tree.
   - Each result records the tree, command, toolchain, exit code and bounded output.
 - **Worktree cost** is handled explicitly. There's a setup-command contract, shared caches (pnpm store,
   `sccache`), short paths on Windows, a disk budget on the Desk, and garbage collection for snapshot refs.
@@ -613,8 +613,8 @@ Deliverable: the acceptance demo passes on one machine.
 
 - [ ] M4.1 Done criteria: pin from any message, versioned, inherited by attempts, with explicit manual sign-off.
 - [ ] M4.2 Staleness: invalidate verdicts when the tree or a criterion changes; keep history; overrides never display as passes.
-- [ ] M4.3 [P] Try another approach: a sibling attempt at the original base, with the same request and criteria.
-- [ ] M4.4 [P] Reproduction checks: base vs. attempt in a disposable tree, scripts pinned by digest, and flags on edited tests.
+- [x] M4.3 [P] Try another approach: a sibling attempt at the original base, with the same request and criteria.
+- [x] M4.4 [P] Reproduction checks: base vs. attempt, each in a disposable tree, scripts pinned by digest, and flags on edited tests.
 - [ ] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
 - [ ] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
 - [ ] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.

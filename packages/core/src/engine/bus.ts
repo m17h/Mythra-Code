@@ -14,6 +14,7 @@ import {
   requiredScope,
   type StreamName,
 } from "@mythra/protocol";
+import { siblingHandlers } from "../attempts/try-another.ts";
 import { handoffHandlers } from "../handoff/start.ts";
 import { commandPayloadHash } from "../store/hash.ts";
 import type { TransactionResult } from "../store/store.ts";
@@ -53,6 +54,7 @@ const HANDLERS: HandlerTable = {
   ...turnHandlers,
   ...handoffHandlers,
   ...attemptHandlers,
+  ...siblingHandlers,
   ...checkoutHandlers,
   ...blobHandlers,
   ...undoHandlers,

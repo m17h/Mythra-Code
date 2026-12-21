@@ -88,9 +88,11 @@ export async function planRuns(
       }),
     );
   }
-  // Queued rows count too: a batch committed a moment ago may not have started yet.
+  // Queued rows count too: a batch committed a moment ago may not have started yet. Reproduction
+  // checks don't: they run on copies.
   const queued = await store.get(
-    `SELECT id FROM check_runs WHERE thread_id = ? AND status IN ${LIVE_CHECK} LIMIT 1`,
+    `SELECT id FROM check_runs WHERE thread_id = ? AND status IN ${LIVE_CHECK}
+       AND json_extract(doc, '$.kind') IS NOT 'reproduction' LIMIT 1`,
     [threadId],
   );
   if (o.running || queued) {

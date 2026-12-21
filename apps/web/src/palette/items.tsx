@@ -2,6 +2,7 @@
 // actions, projects and the Settings sections. With nothing typed it offers the recent threads,
 // the usual actions and the projects, as the design's palette does.
 import type { EntityOf } from "@mythra/client";
+import { attemptTitle } from "@mythra/protocol";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useAgentGroups } from "../agents/data.ts";
@@ -68,7 +69,7 @@ export function usePaletteItems(active: boolean) {
       items.push({
         id: `thread:${id}`,
         group: "Threads",
-        label: t.title,
+        label: attemptTitle(t),
         sub: projectName(t.projectId),
         suggested,
         icon: <StateGlyph kind={threadGlyph(t, desk.get(id))} />,

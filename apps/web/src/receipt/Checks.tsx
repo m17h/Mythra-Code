@@ -1,27 +1,29 @@
 import type { EntityOf } from "@mythra/client";
-import { useState } from "react";
-import { useClient } from "../data/hooks.ts";
-import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
+import { useOutput } from "./output.tsx";
+import { Paths } from "./Paths.tsx";
 import styles from "./Receipt.module.css";
-import { checkGlyph, checkWord, duration } from "./words.ts";
+import { testsTouched } from "./repro.ts";
+import { checkFacts, checkGlyph, checkWord } from "./words.ts";
 
 type CheckRun = EntityOf<"checkRun">;
 
-const TAIL = 64 * 1024;
-
 /**
  * The checks this Receipt is bound to: name, result, exit code, time, and the output one click
- * away. Labelled as observations made on this host (product.md §2.6).
+ * away. Labelled as observations made on this host (product.md §2.6). They ran the attempt's own
+ * tests, so what it did to those is said right here, beside the passes.
  */
 export function Checks({
   runs,
   names,
+  risks,
 }: {
   runs: readonly CheckRun[];
   names: ReadonlyMap<string, string>;
+  risks: EntityOf<"receipt">["risks"];
 }) {
+  const touched = runs.some((r) => r.status === "passed") ? testsTouched(risks) : null;
   return (
     <section className={styles.sec} aria-labelledby="rc-checks">
       <h2 className={styles.secHead} id="rc-checks">
@@ -38,6 +40,16 @@ export function Checks({
           {runs.map((r) => (
             <CheckRow key={r.id} run={r} name={names.get(r.checkId) ?? r.command} />
           ))}
+          {touched && (
+            <div className={styles.risk}>
+              <span className={styles.flag}>
+                <Icon name="flag" size={14} />
+                This attempt {touched.did} tests
+              </span>
+              <span className={styles.riskDetail}>Read the changes before you trust a pass.</span>
+              <Paths paths={touched.paths} />
+            </div>
+          )}
         </div>
       )}
       {runs.length > 0 && (
@@ -61,27 +73,7 @@ function summary(runs: readonly CheckRun[]): string {
 }
 
 function CheckRow({ run, name }: { run: CheckRun; name: string }) {
-  const client = useClient();
-  const [output, setOutput] = useState<{ text: string; more: boolean } | "loading" | string>();
-  const shown = output !== undefined;
-  const toggle = async () => {
-    if (shown) return setOutput(undefined);
-    setOutput("loading");
-    try {
-      const r = await client.call("output.read", {
-        outputId: run.outputId,
-        offset: 0,
-        length: TAIL,
-      });
-      setOutput({ text: r.data, more: !r.eof });
-    } catch (err) {
-      setOutput(`Couldn't read the output: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
-  const facts = [
-    run.exitCode !== undefined && run.status !== "passed" ? `exit ${run.exitCode}` : "",
-    duration(run.durationMs),
-  ].filter(Boolean);
+  const output = useOutput(run);
   return (
     <div className={styles.check}>
       <div className={styles.checkLine}>
@@ -93,10 +85,8 @@ function CheckRow({ run, name }: { run: CheckRun; name: string }) {
         <span className={styles.checkResult} data-status={checkGlyph(run.status)}>
           {checkWord(run.status)}
         </span>
-        <span className={styles.checkFacts}>{facts.join(" · ")}</span>
-        <Button size="sm" variant="ghost" aria-expanded={shown} onClick={() => void toggle()}>
-          {shown ? "Hide output" : "Output"}
-        </Button>
+        <span className={styles.checkFacts}>{checkFacts(run)}</span>
+        {output.button}
       </div>
       {run.mutated && (
         <div className={styles.flag}>
@@ -107,16 +97,7 @@ function CheckRow({ run, name }: { run: CheckRun; name: string }) {
           </span>
         </div>
       )}
-      {output === "loading" && <p className={styles.quiet}>Reading the output…</p>}
-      {typeof output === "string" && output !== "loading" && (
-        <p className={styles.error}>{output}</p>
-      )}
-      {typeof output === "object" && (
-        <pre className={styles.output}>
-          {output.text || "No output."}
-          {(output.more || run.outputTruncated) && "\n… the rest is cut"}
-        </pre>
-      )}
+      {output.panel}
     </div>
   );
 }

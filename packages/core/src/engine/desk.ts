@@ -2,18 +2,19 @@
 // The same function feeds the `desk` snapshot and the per-step deltas, so they can't disagree.
 // Bucket 1 needs you (requests, holds, held results), 2 failed checks, 3 ready to review, 4 running.
 // Waiting follow-ups ride on the thread's first entry (desk-follow-ups.ts).
-import type {
-  Checkout,
-  DeskEntry,
-  HostId,
-  Project,
-  QueueEntry,
-  Request,
-  Thread,
-  Turn,
+import {
+  attemptTitle,
+  type Checkout,
+  type DeskEntry,
+  type HostId,
+  type Project,
+  type QueueEntry,
+  type Request,
+  type Thread,
+  type Turn,
 } from "@mythra/protocol";
 import { type FollowUpDesk, heldEntry, NO_FOLLOW_UPS, withWaiting } from "./desk-follow-ups.ts";
-import { EMPTY_REVIEW, FAILED_CHECK, type ReviewView } from "./review.ts";
+import { EMPTY_REVIEW, FAILED_CHECK, isChecking, type ReviewView } from "./review.ts";
 
 export interface DeskInput {
   thread: Thread;
@@ -38,7 +39,7 @@ function requestDetail(r: Request): string {
 }
 
 export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
-  const t = v.thread;
+  const t = { ...v.thread, title: attemptTitle(v.thread) };
   if (t.state !== "open" || v.project.state === "removed") return [];
   const base = { hostId, projectId: t.projectId, taskId: t.taskId, threadId: t.id };
   const out: DeskEntry[] = [];
@@ -132,7 +133,7 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
       since: turn.startedAt ?? turn.createdAt,
       refs: { turnId: turn.id },
     });
-  } else if (!needsYou && !turn && review.live.length > 0) {
+  } else if (!needsYou && !turn && isChecking(review)) {
     // The run ended and its checks are running (activity `checking`).
     out.push({
       ...base,
@@ -179,7 +180,7 @@ function reviewEntries(
       },
     ];
   }
-  if (review.live.length > 0) return [];
+  if (isChecking(review)) return [];
   const changes =
     r.files === 0
       ? "No file changes"

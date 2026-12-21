@@ -2,9 +2,10 @@
 // draws (a finished work log with commands, a picture and a chart; a Q&A with a diagram; stopped,
 // failed, waiting on an approval or a question; running; a parent with sub-agents), chats with
 // no project (an answer, one with a diagram, one waiting on a question), a second account each for
-// Claude and Codex with a thread stopped at a plan limit (seed-accounts.ts), and Land's scenes
-// (seed-land.ts). Threads are created one at a time, so each session takes the script queued for
-// it. Agent tools are called through `/mcp` with the session's own credential, as a provider would.
+// Claude and Codex with a thread stopped at a plan limit (seed-accounts.ts), Land's scenes
+// (seed-land.ts), and a task with three attempts (seed-attempts.ts). Threads are created one at a
+// time, so each session takes the script queued for it. Agent tools are called through `/mcp` with
+// the session's own credential, as a provider would.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -17,6 +18,7 @@ import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
 import type { RoutedSlot } from "./routed-adapter.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
+import { seedAttempts } from "./seed-attempts.ts";
 import { seedLand } from "./seed-land.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
@@ -101,6 +103,10 @@ export class Seeder {
     const apiAt = { projectId: api, dir: join(projectsDir, "billing-api") };
     await seedLand({ ...land, dir: join(projectsDir, "acme-web"), api: apiAt }).catch(
       (err: Error) => this.#log(`seed: Land scenes skipped: ${err.message}`),
+    );
+    const own = { e: this.#e, slots: this.#slots, log: this.#log };
+    await seedAttempts({ ...own, dir: join(projectsDir, "ledger") }).catch((err: Error) =>
+      this.#log(`seed: attempts skipped: ${err.message}`),
     );
   }
 

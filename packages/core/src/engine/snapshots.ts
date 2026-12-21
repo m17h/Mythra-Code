@@ -55,6 +55,17 @@ export interface SnapshotContext {
 const LIVE_RUN = "('awaitingApproval', 'preparing', 'running', 'stopping')";
 const LIVE_CHECK = "('queued', 'preparing', 'running', 'verifying')";
 
+const RUN_ORDER = "ORDER BY coalesce(started_at, ''), id";
+const LATEST_RECEIPT = "SELECT json_extract(doc, '$.latestReceiptId') FROM threads WHERE id = ?";
+/** The check runs of the Receipts a subquery names. Its parameters are needed twice. */
+const runsNamedBy = (receipts: string) =>
+  ["checkRunIds", "reproRunIds"]
+    .map(
+      (k) =>
+        `SELECT j.value FROM receipts r, json_each(r.doc, '$.${k}') j WHERE r.id IN (${receipts})`,
+    )
+    .join(" UNION ALL ");
+
 const ITEMS_IN_SNAPSHOT = 100;
 const TERMINAL_TURNS_IN_SNAPSHOT = 20;
 
@@ -113,9 +124,20 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
     }
     case "task": {
       const id = String(ref.taskId);
+      // The task's attempts, each with its latest Receipt and the check runs that one names.
+      const here = "task_id = ? AND json_extract(doc, '$.removedAt') IS NULL";
+      const latest = `SELECT json_extract(doc, '$.latestReceiptId') FROM threads WHERE ${here}`;
       const { watermark, results } = await store.read([
         { sql: "SELECT doc FROM tasks WHERE id = ?", params: [id] },
-        { sql: "SELECT doc FROM threads WHERE task_id = ? ORDER BY created_at", params: [id] },
+        { sql: `SELECT doc FROM threads WHERE ${here} ORDER BY created_at, id`, params: [id] },
+        {
+          sql: `SELECT doc FROM receipts WHERE id IN (${latest}) ORDER BY created_at, id`,
+          params: [id],
+        },
+        {
+          sql: `SELECT doc FROM check_runs WHERE id IN (${runsNamedBy(latest)}) ${RUN_ORDER}`,
+          params: [id, id],
+        },
       ]);
       const task = parseDoc<Task>(results[0]?.[0]);
       if (!task) throw notFound("task", id);
@@ -125,8 +147,8 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
         criteria: [],
         evaluations: [],
         threads,
-        receipts: [],
-        checkRuns: [],
+        receipts: parseDocs<Receipt>(results[2] ?? []),
+        checkRuns: parseDocs<CheckRun>(results[3] ?? []),
       };
       return done(snapshot, watermark, [`task:${id}`]);
     }
@@ -219,14 +241,16 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
               ORDER BY id`,
       params: t,
     },
-    // Check runs: the running ones and the latest of each check.
+    // Check runs: the running ones, the latest of each check on each target, and the ones the
+    // latest Receipt names (a base run may belong to another attempt of the task).
     checkRuns: {
-      sql: `SELECT doc FROM check_runs WHERE thread_id = ? AND (status IN ${LIVE_CHECK} OR id IN
-              (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY check_id
+      sql: `SELECT doc FROM check_runs WHERE (thread_id = ? AND (status IN ${LIVE_CHECK} OR id IN
+              (SELECT id FROM (SELECT id, row_number() OVER
+                 (PARTITION BY check_id, json_extract(doc, '$.target')
                  ORDER BY coalesce(started_at, '') DESC, id DESC) AS n
-               FROM check_runs WHERE thread_id = ?) WHERE n = 1))
-              ORDER BY coalesce(started_at, ''), id`,
-      params: [id, id],
+               FROM check_runs WHERE thread_id = ?) WHERE n = 1)))
+              OR id IN (${runsNamedBy(LATEST_RECEIPT)}) ${RUN_ORDER}`,
+      params: [id, id, id, id],
     },
     // Managed sub-agents (subagents.md §3.1): this thread's tasks, and the task that made it.
     children: {

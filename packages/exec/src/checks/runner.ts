@@ -2,15 +2,13 @@
 // run the command in the attempt's worktree with a timeout, snapshot again to catch mutations.
 // The engine holds the writer lease around this call and maps the record onto a `CheckRun` row.
 import path from "node:path";
-import { TextDecoder } from "node:util";
 import { captureSnapshot, diffTrees, type Git, treeIdentity } from "@mythra/git";
 import type { CheckDefinition } from "@mythra/protocol";
 import { OutputBuffer } from "../output.ts";
-import type { Env, ExitInfo, Spawner } from "../spawner.ts";
+import type { Env, Spawner } from "../spawner.ts";
 import { type CheckInputs, verifyInputHashes } from "./definition.ts";
+import { type CheckRunOutcome, DEFAULT_TIMEOUT_SEC, lineStatus, runLine } from "./line.ts";
 import { probeToolchain } from "./toolchain.ts";
-
-export type CheckRunOutcome = "passed" | "failed" | "errored" | "timedOut" | "cancelled";
 
 export interface CheckRunRequest {
   spawner: Spawner;
@@ -64,12 +62,9 @@ export interface CheckRunRecord {
   endedAt: number;
 }
 
-const DEFAULT_TIMEOUT_SEC = 600;
 const MAX_MUTATED_FILES = 200;
-/** cmd.exe's and POSIX shells' exit codes for "command not found". */
-const NOT_FOUND = process.platform === "win32" ? 9009 : 127;
 
-function insideCheckout(checkoutDir: string, rel: string | undefined): string | null {
+export function insideCheckout(checkoutDir: string, rel: string | undefined): string | null {
   const cwd = path.resolve(checkoutDir, rel ?? ".");
   const r = path.relative(path.resolve(checkoutDir), cwd);
   return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)) ? cwd : null;
@@ -132,46 +127,19 @@ async function run(req: CheckRunRequest, output: OutputBuffer): Promise<CheckRun
       probeToolchain(req.spawner, command, { cwd: at, ...(req.env ? { env: req.env } : {}) }))
   )(def.command, cwd).catch(() => ({}));
 
-  const proc = req.spawner.spawn({
-    command: { kind: "shell", line: def.command },
+  const end = await runLine({
+    spawner: req.spawner,
+    line: def.command,
     cwd,
-    env: req.env ?? process.env,
+    env: req.env,
+    timeoutMs: (def.timeoutSec ?? DEFAULT_TIMEOUT_SEC) * 1000,
+    signal: req.signal,
+    setTimer: req.setTimer,
+    onText: (text) => {
+      const offset = output.append(text);
+      req.onOutput?.(text, offset);
+    },
   });
-  const decoder = new TextDecoder("utf-8");
-  const onData = (chunk: Buffer) => {
-    const text = decoder.decode(chunk, { stream: true });
-    if (!text) return;
-    const offset = output.append(text);
-    req.onOutput?.(text, offset);
-  };
-  proc.onStdout(onData);
-  proc.onStderr(onData);
-
-  let ended: "timedOut" | "cancelled" | null = null;
-  const stop = (why: "timedOut" | "cancelled") => {
-    ended ??= why;
-    void proc.killTree();
-  };
-  const setTimer =
-    req.setTimer ??
-    ((ms: number, fire: () => void) => {
-      const t = setTimeout(fire, ms);
-      return () => clearTimeout(t);
-    });
-  const cancelTimer = setTimer((def.timeoutSec ?? DEFAULT_TIMEOUT_SEC) * 1000, () =>
-    stop("timedOut"),
-  );
-  const onAbort = () => stop("cancelled");
-  req.signal?.addEventListener("abort", onAbort, { once: true });
-  let info: ExitInfo;
-  try {
-    info = await proc.exited;
-  } finally {
-    cancelTimer();
-    req.signal?.removeEventListener("abort", onAbort);
-  }
-  const tail = decoder.decode();
-  if (tail) output.append(tail);
   base.toolchain = await toolchainP;
 
   // K5/K6: what the check left behind.
@@ -193,12 +161,5 @@ async function run(req: CheckRunRequest, output: OutputBuffer): Promise<CheckRun
     mutatedFiles,
   };
 
-  if (info.kind === "error") return finish({ ...verify, status: "errored", error: info.message });
-  const exitCode = info.code ?? undefined;
-  const code = exitCode === undefined ? {} : { exitCode };
-  if (ended) return finish({ ...verify, ...code, status: ended });
-  if (exitCode === NOT_FOUND) {
-    return finish({ ...verify, ...code, status: "errored", error: "Command or tool not found" });
-  }
-  return finish({ ...verify, ...code, status: exitCode === 0 ? "passed" : "failed" });
+  return finish({ ...verify, ...lineStatus(end) });
 }

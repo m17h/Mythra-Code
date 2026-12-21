@@ -147,11 +147,11 @@ function run(cwd: string, args: string[]): string {
   });
 }
 
-async function snap(e: engine.Engine, threadId: string): Promise<ThreadSnapshot> {
+export async function snap(e: engine.Engine, threadId: string): Promise<ThreadSnapshot> {
   return (await e.snapshot("thread", { threadId })).snapshot as ThreadSnapshot;
 }
 
-async function poll<T>(
+export async function poll<T>(
   e: engine.Engine,
   threadId: string,
   pick: (s: ThreadSnapshot) => T | null | undefined,
@@ -165,7 +165,7 @@ async function poll<T>(
   }
 }
 
-async function ok<T = unknown>(
+export async function ok<T = unknown>(
   e: engine.Engine,
   method: string,
   args: unknown,

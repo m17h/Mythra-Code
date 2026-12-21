@@ -4,7 +4,8 @@
 // its output in the timeline (setup `running`, still unresolved). Then a step resolves the
 // checkout and pins the task's base. Until then the thread's turn waits (T3). A failed setup stops
 // that first turn before anything is sent; recovery re-runs a pending creation and fails a setup
-// the engine died in. A hand-off's worktree restores the source's pinned snapshot exactly.
+// the engine died in. A hand-off's worktree restores the source's pinned snapshot exactly, and a
+// sibling attempt's the task's original base.
 import type { CheckoutId, Item, Project, Task, Thread, ThreadId } from "@mythra/protocol";
 import type { ThreadActor } from "./actor.ts";
 import type { EngineCore } from "./core.ts";
@@ -20,7 +21,7 @@ export function slugFor(threadId: string): string {
 
 /**
  * A commit-ish; `snapshotOf`, a folder whose current snapshot the worktree starts from; or a pinned
- * snapshot's `head` and `tree` (a hand-off), restored exactly.
+ * snapshot's `head` and `tree` (a hand-off, a sibling attempt), restored exactly.
  */
 export type WorktreeBase = string | { snapshotOf: string } | { head: string; tree: string };
 
@@ -36,7 +37,7 @@ export async function setupWorktree(
   core: EngineCore,
   threadId: ThreadId,
   checkoutId: CheckoutId,
-  base: WorktreeBase,
+  base: WorktreeBase | null,
 ): Promise<void> {
   const actor = core.actor(threadId);
   try {
@@ -47,6 +48,7 @@ export async function setupWorktree(
       ),
     );
     if (!project) return;
+    if (!base) throw new Error("the files it starts from aren't kept any more");
     const { settings } = await loadSettings(core.store, core.worktreeRoots);
     const { git } = core.ports;
     const where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
@@ -185,16 +187,26 @@ export async function setupInterrupted(
 
 /**
  * What a pending worktree starts from when recovery sets it up again: a hand-off's pinned snapshot,
- * else HEAD.
+ * a sibling attempt's original base (never the branch's tip, which may have moved on), else HEAD.
+ * Null when that snapshot is gone: the setup then fails rather than start from other files.
  */
-export async function pendingBase(core: EngineCore, thread: Thread): Promise<WorktreeBase> {
+export async function pendingBase(
+  core: Pick<EngineCore, "store">,
+  thread: Pick<Thread, "lineage" | "taskId">,
+): Promise<WorktreeBase | null> {
   const l = thread.lineage;
-  if (l.kind !== "handoff" || !l.snapshotId) return "HEAD";
+  const id =
+    l.kind === "handoff"
+      ? l.snapshotId
+      : l.kind === "sibling"
+        ? (await loadTask(core.store, thread.taskId))?.baseSnapshotId
+        : null;
+  if (!id) return "HEAD";
   const snap = await core.store.get<{ head: string; tree: string }>(
     "SELECT head, tree FROM snapshots WHERE id = ?",
-    [l.snapshotId],
+    [id],
   );
-  return snap ? { head: snap.head, tree: snap.tree } : "HEAD";
+  return snap ? { head: snap.head, tree: snap.tree } : null;
 }
 
 /** The task's base snapshot, which cumulative diffs start from. */

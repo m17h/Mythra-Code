@@ -76,6 +76,9 @@ their latest Receipt, and the task's overall state.
 The **base** is the snapshot the first attempt started from: commit + tree hash, shown as a short hash and
 branch name. Every sibling attempt starts from the same base.
 
+Attempts share the task's title, so each one after the first shows its letter wherever a thread is listed:
+B, C, or B2 once B was handed off. A letter is never used twice in a task, not even after its attempt is gone.
+
 ### 2.3 Done criteria [M4]
 
 **Sees:** a short list on the task, each with its status per attempt and the evidence behind it.
@@ -222,14 +225,21 @@ per attempt, older ones kept as history.
 Risk flags (each links to the files that triggered it): `testsDeleted`, `testsModified`, `testsSkipped`
 (skip/only/ignore markers added), `dependencyChanged`, `lockfileChanged`, `ciChanged`,
 `secretFileTouched`, `checkInputChanged` (a file a check's definition depends on, e.g. `package.json`
-scripts), `largeDiff` (>1,000 changed lines or >50 files), `binaryChanged`, `outsideCheckoutWrite`
-(reported by the provider).
+scripts), `reproScriptEdited` (a script a reproduction check runs, M4.4), `largeDiff` (>1,000 changed lines or
+>50 files), `binaryChanged`, `outsideCheckoutWrite` (reported by the provider).
 
 Actions from a Receipt: **Keep**, **Request changes** [M4], **Try another approach** [M4], **Hand off**,
 **Discard**, **Mark reviewed**.
 
 Checks are labelled as **observations made on this host**. The Receipt says plainly that a full-access agent
 could have influenced them.
+
+**Reproduction** [M4.4] is a section of its own: a command that fails while the problem is there, with its run
+on the starting files beside its run on this attempt's, and what the two show together. It counts as fixed
+only when the starting files fail and the attempt passes. Passing on both says the check doesn't show the
+problem. When the attempt changed a test, the check's own script or how tests run, a pass is no longer one: the
+Receipt names the files and says to look first. **Add a check** makes one: a command and a name, on the
+starting files' scripts. If the attempt wrote or fixed the script, one press approves its version instead.
 
 ### 2.7 Checks and staleness [A1 checks, M4 staleness]
 
@@ -243,8 +253,10 @@ Definition states: `approved`, `needsReapproval` (its command or an input file i
 `disabled`. Only `approved` checks run.
 
 Check kinds: `candidate` (runs in the attempt's own worktree after the agent stops, with snapshots
-before/after to detect mutation) and `reproduction` [M4] (also runs against the base in a disposable tree;
-scripts pinned by digest; an attempt that edits a pinned file gets a flag and the result needs review).
+before/after to detect mutation) and `reproduction` [M4.4] (made on a Receipt, for one task; runs on the base
+and on each of its attempts, every time in a disposable tree prepared like a new worktree; scripts pinned by
+digest, so the approved versions run whatever an attempt did to them; an attempt that edits one, or any other
+test, gets a flag and its result needs review).
 
 Check run results: `passed`, `failed`, `errored` (could not start, missing toolchain), `timedOut`,
 `cancelled` (e.g. superseded by a new run). Plus `mutated` when the tree changed during the check.
@@ -311,8 +323,18 @@ on the base after landing.
 ### 2.11 Try another approach [M4.3]
 
 Starts a sibling attempt **at the original base**, with the same request and the current criteria, on any
-provider/model, in a new worktree — even after the first attempt finished. The sibling does not see the
-first attempt's transcript. Rate-limit headroom shown before a paid dispatch.
+provider/model, in a new worktree — even after the first attempt finished, or while it still works. The
+sibling does not see the first attempt's transcript. Rate-limit headroom shown before a paid dispatch.
+
+- **The original base** is what the first attempt started from, files that weren't committed then included. It is
+  never the branch's current tip, nor anything an attempt changed. If those files aren't kept any more, or there's
+  no Git, it says so and starts nothing.
+- **The same request** is the task's first message, with its images and skills. Messages sent after it stay with
+  their attempt.
+- It's on the Receipt, in the thread's menu and in About this thread. The dialog picks the model, effort,
+  access and account, and suggests another provider than the current attempt's when one is ready.
+- When a task has more than one attempt, each one's Receipt lists them all with where they stand, and About
+  this thread links to the others.
 
 ### 2.12 Hand off [A1]
 

@@ -13,8 +13,21 @@ export {
   verifyInputHashes,
 } from "./checks/definition.ts";
 export { checkFreshness, type FreshnessNow, type FreshnessResult } from "./checks/freshness.ts";
+export type { CheckRunOutcome } from "./checks/line.ts";
 export {
-  type CheckRunOutcome,
+  editedScripts,
+  MAX_PIN_BYTES,
+  type Pin,
+  type PinnedCommand,
+  type ReadFiles,
+  scriptPins,
+} from "./checks/pins.ts";
+export {
+  type ReproductionRecord,
+  type ReproductionRequest,
+  runReproduction,
+} from "./checks/reproduce.ts";
+export {
   type CheckRunRecord,
   type CheckRunRequest,
   runCheck,

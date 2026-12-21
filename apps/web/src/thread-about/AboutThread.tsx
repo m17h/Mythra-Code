@@ -1,10 +1,13 @@
 // About this thread (screens.md, round 3.1 ia.md §1 row 3): one click on the title. What the thread
 // is for and what it set: the original request, Done when (Re-run, Sign off, Add), its follow-ups
-// (Open, Cancel), the threads it's linked to, and its own actions: Rename, Hand off, Archive.
+// (Open, Cancel), the threads it's linked to, and its own actions: Rename, Hand off, Try another
+// approach, Archive.
 import type { EntityOf } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { useCanTryAnother } from "../attempts/data.ts";
+import { openTryAnother } from "../attempts/open.ts";
 import { useCanCall, useCommand } from "../data/commands.ts";
 import { bumpThreads } from "../frame/clock.ts";
 import { handoffBlocked } from "../handoff/HandoffHost.tsx";
@@ -142,6 +145,7 @@ function Actions({ thread, close }: { thread: Thread; close: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
   const blocked = handoffBlocked(thread);
+  const another = useCanTryAnother(thread);
   const archived = thread.state === "archived";
 
   const setArchived = async (value: boolean) => {
@@ -170,6 +174,19 @@ function Actions({ thread, close }: { thread: Thread; close: () => void }) {
             }}
           >
             Hand off…
+          </Button>
+        )}
+        {another.offered && (
+          <Button
+            size="sm"
+            disabled={another.disabled}
+            tip="Start again from the same files, on any model"
+            onClick={() => {
+              close();
+              openTryAnother(thread.id);
+            }}
+          >
+            Try another approach…
           </Button>
         )}
         <span className={styles.footEnd}>

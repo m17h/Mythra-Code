@@ -136,7 +136,7 @@ const CAPABILITIES: Partial<Record<keyof FeaturePorts, EngineCapability[]>> = {
   usageHistory: ["usageHistory"],
   relay: ["relay"],
   handoff: ["handoff"],
-  checks: ["checks"],
+  checks: ["checks", "reproChecks"],
 };
 
 function capabilitiesOf(features: Partial<FeaturePorts>): EngineCapability[] {
@@ -279,12 +279,13 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostId: engine.hostId,
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
-          // createEngine installs delegation and core serves hand-off, visuals, chats, undo, bulk
-          // cleanup, file mentions and Land, so those are added by hand.
+          // createEngine installs delegation and core serves hand-off, other attempts, visuals,
+          // chats, undo, bulk cleanup, file mentions and Land, so those are added by hand.
           capabilities: o.capabilities ?? [
             ...new Set<EngineCapability>([
               "subagents",
               "handoff",
+              "tryAnother",
               "visuals",
               "chats",
               "undo",

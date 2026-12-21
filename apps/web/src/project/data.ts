@@ -100,7 +100,10 @@ export function usePresets() {
   return useEngineQuery("presets.list", {});
 }
 
-/** The `project` topic: the project, its Run config, the latest Run find and its checks. */
+/**
+ * The `project` topic: the project, its Run config, the latest Run find and its checks. One task's
+ * reproduction checks (M4.4) aren't the project's: they're made and managed on its Receipts.
+ */
 export function useProjectTopic(projectId: ProjectId | undefined) {
   const client = useClient();
   useEffect(
@@ -124,7 +127,7 @@ export function useProjectTopic(projectId: ProjectId | undefined) {
   const checks = useMemo(
     () =>
       [...defs.values()]
-        .filter((c) => c.projectId === projectId)
+        .filter((c) => c.projectId === projectId && c.kind !== "reproduction")
         .sort((a, b) => a.name.localeCompare(b.name)),
     [defs, projectId],
   );

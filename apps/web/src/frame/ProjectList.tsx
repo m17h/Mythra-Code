@@ -1,5 +1,5 @@
 import { type EntityOf, selectThread } from "@mythra/client";
-import type { ProjectId, ThreadId } from "@mythra/protocol";
+import { attemptTitle, type ProjectId, type ThreadId } from "@mythra/protocol";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { useAgentGlyph } from "../agents/data.ts";
+import { Letter } from "../attempts/Letter.tsx";
 import { chatsProject, userProjects } from "../data/chats.ts";
 import { useCommand } from "../data/commands.ts";
 import { useDeskByThread } from "../data/frame.ts";
@@ -190,7 +191,7 @@ function ProjectGroup({
             <PickRow
               key={t.id}
               checked={cleanup.threadChecked(t.id, project.id)}
-              glyph={<StateGlyph kind={threadGlyph(t, desk.get(t.id))} />}
+              glyph={<RowMark thread={t} kind={threadGlyph(t, desk.get(t.id))} />}
               title={t.title}
               meta={age(t.updatedAt, now)}
               onToggle={() => cleanup.toggleThread(t.id, project.id)}
@@ -249,6 +250,16 @@ function ProjectGroup({
   );
 }
 
+/** A row's status, then its letter when it's another attempt at a task with the same title. */
+function RowMark({ thread, kind }: { thread: Thread; kind: ReturnType<typeof threadGlyph> }) {
+  return (
+    <>
+      <StateGlyph kind={kind} />
+      <Letter thread={thread} />
+    </>
+  );
+}
+
 export function ThreadRow({
   thread,
   glyph,
@@ -268,6 +279,7 @@ export function ThreadRow({
   const toast = useToast();
   const agentTitle = useSelector((s) => (agentId ? selectThread(s, agentId)?.title : undefined));
   const agentGlyph = useAgentGlyph(agentId);
+  const name = attemptTitle(thread);
   const setArchived = async (archived: boolean) => {
     const done = await archive.run({ threadId: thread.id as ThreadId, archived });
     if (!done) return;
@@ -275,7 +287,7 @@ export function ThreadRow({
     if (!archived) return;
     if (params.threadId === thread.id) void navigate({ to: "/new" });
     toast({
-      text: `Archived “${thread.title}”`,
+      text: `Archived “${name}”`,
       action: { label: "Undo", run: () => void setArchived(false) },
     });
   };
@@ -286,14 +298,14 @@ export function ThreadRow({
         tabIndex={current ? 0 : -1}
         current={current}
         className={agentId ? styles.parentRow : undefined}
-        glyph={<StateGlyph kind={glyph} />}
+        glyph={<RowMark thread={thread} kind={glyph} />}
         title={thread.title}
         meta={shownAge}
         data-tip-overflow=""
         onClick={() => void navigate(threadPath(thread.projectId, thread.id))}
         actions={
           <Menu
-            label={`More for ${thread.title}`}
+            label={`More for ${name}`}
             trigger={(p) => (
               <IconButton
                 {...p}
@@ -301,7 +313,7 @@ export function ThreadRow({
                 tabIndex={-1}
                 size="sm"
                 icon="more"
-                label={`More for ${thread.title}`}
+                label={`More for ${name}`}
                 tip="More"
               />
             )}

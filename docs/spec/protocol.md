@@ -242,7 +242,7 @@ interface ThreadSnapshot {
   draft: Draft | null;
   checkout: Checkout | null;
   latestReceipt: Receipt | null;
-  checkRuns: CheckRun[];               // for latestReceipt + running
+  checkRuns: CheckRun[];               // for latestReceipt + running. A base run it names may be another attempt's
   children: ChildTask[];               // children launched from this thread (linkage below)
   parent: ChildTask | null;            // set when this thread is a child
   followUps: FollowUp[];               // owned or watched by this thread: open + last 20 ended (§5.7a)
@@ -399,12 +399,13 @@ interface Commands {
   "runConfig.dismissSuggestion": { args: { runFindId: RunFindId }; result: {} };                      // —      —    host
 
   // ── Checks [A1] ──
-  "checks.save":        { args: { projectId: ProjectId; checkId?: CheckId; draft: CheckDraft };       // project/check req* host
+  "checks.save":        { args: { projectId: ProjectId; checkId?: CheckId; draft: CheckDraft;         // project/check req* host
+                            threadId?: ThreadId; scripts?: "base" | "attempt" /* reproduction only, which needs threadId (§6) */ };
                           result: { checkId: CheckId; version: number } };   // saving = the user's approval; *req when checkId given
   "checks.reapprove":   { args: { checkId: CheckId }; result: { version: number } };                  // check   req  host
   "checks.setEnabled":  { args: { checkId: CheckId; enabled: boolean }; result: {} };                 // check   req  host
   "checks.remove":      { args: { checkId: CheckId }; result: {} };                                   // check   req  host
-  "checks.run":         { args: { threadId: ThreadId; checkIds?: CheckId[] /* default: all approved */ };
+  "checks.run":         { args: { threadId: ThreadId; checkIds?: CheckId[] /* default: all approved candidate checks; name a reproduction */ };
                           result: { checkRunIds: CheckRunId[] } };                                     // thread  —    host
   "checks.cancel":      { args: { checkRunId: CheckRunId }; result: {} };                             // —       —    stop
 
@@ -473,7 +474,7 @@ interface Commands {
   "attempt.requestChanges": { args: { threadId: ThreadId; text: string; refs: ReviewRef[] };          // thread  req  send  [M4]
                           result: { turnId: TurnId } | { queueEntryId: QueueEntryId } };
   "attempt.tryAnother": { args: { sourceThreadId: ThreadId; binding: BindingInput };                  // task    req  send  [M4]
-                          result: { threadId: ThreadId; turnId: TurnId } };
+                          result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
   "handoff.start":      { args: { sourceThreadId: ThreadId; previewId: string; sourceTree: string | null; // thread  req  send
                             briefing: string /* edited text, ≤ 256 KiB */; target: BindingInput; checkout: "same" | "newWorktree" };
                           result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
@@ -599,7 +600,7 @@ interface Queries {
   "diff.summary":       { params: { threadId: ThreadId; scope: DiffScope }; result: DiffSummary };
   "diff.file":          { params: { threadId: ThreadId; scope: DiffScope; path: string; contextLines?: number /* default 3 */ };
                           result: FileDiff };                 // ≤ 2 MiB; else truncated: true
-  "receipt.get":        { params: { receiptId: ReceiptId }; result: { receipt: Receipt; checkRuns: CheckRun[] } };
+  "receipt.get":        { params: { receiptId: ReceiptId }; result: { receipt: Receipt; checkRuns: CheckRun[] /* checkRunIds, then reproRunIds */ } };
   "receipt.list":       { params: { threadId: ThreadId; limit?: number }; result: { receipts: Receipt[] } };
   // Requests routed to a parent agent (decisions/0006), any state, oldest first: those a thread's
   // sub-agents sent it, or those a sub-agent sent. For the agents record's tally (M3.12).
@@ -778,7 +779,10 @@ interface CheckDefinition extends CheckDraft {
 }
 interface CheckRun {
   id: CheckRunId; checkId: CheckId; checkVersion: number; threadId: ThreadId; turnId?: TurnId;
-  target: "attempt" | "base";                              // base = reproduction baseline [M4]
+  kind?: "candidate" | "reproduction";                     // absent: candidate. A reproduction ran on a disposable tree, so `cwd` is relative to it [M4.4]
+  target: "attempt" | "base";                              // base: a reproduction on the files the task started from [M4.4]
+  needsReview?: { kind: "reproScriptEdited" | "testsDeleted" | "testsSkipped" | "testsModified" | "configChanged"; paths: string[] }[];
+                                                           // how the attempt changed what judges it: a pass proves nothing until the user looks [M4.4]
   tree: string; treeAfter?: string;                        // before/after snapshots
   status: "queued" | "preparing" | "running" | "verifying" | "passed" | "failed" | "errored" | "timedOut" | "cancelled";
   cancelReason?: "user" | "superseded" | "engineStopped";
@@ -1110,6 +1114,7 @@ interface Receipt {
   stats: { files: number; insertions: number; deletions: number; binary: number };
   files: { path: string; status: "added" | "modified" | "deleted" | "renamed"; from?: string; insertions: number; deletions: number; binary: boolean }[];
   checkRunIds: CheckRunId[]; risks: RiskFlag[]; agentReport: AgentReport | null;
+  reproRunIds?: CheckRunId[];                              // [M4.4] each reproduction check's run on the task's base, then on `tree`
   usage?: UsageAmount; durationMs: number; provider: ProviderId; model: string;
   freshness?: Freshness;                                   // [M4]
   keepMessage?: string;                                    // Keep's draft: task title, blank line, report summary
@@ -1408,7 +1413,7 @@ interface DeskEntry {
       | "spendingLimit" | "providerSignedOut" | "childResultsHeld" | "checksFailed" | "readyToReview" | "running"
       | "followUpWaiting";                                  // bucket 4: an otherwise idle thread's waiting follow-ups
   projectId: ProjectId; taskId?: TaskId; threadId?: ThreadId; parentThreadId?: ThreadId;
-  title: string; detail: string; since: Iso;               // ordering: bucket, then since ascending
+  title: string; detail: string; since: Iso;               // ordering: bucket, then since ascending. Title: "Fix the upload test · B" for an attempt after A
   refs: { requestId?: RequestId; receiptId?: ReceiptId; turnId?: TurnId; queueEntryId?: QueueEntryId; checkoutId?: CheckoutId; budgetId?: string };
   waitingOn?: { followUpId: FollowUpId; threadId: ThreadId; title: string; when: FollowUp["when"]; dueAt?: Iso }[];
                                                            // the thread's waiting follow-ups, on its first entry (followups.md §7)
@@ -1497,6 +1502,35 @@ layer's `roles.main`; an explicit personal value wins.
   `handedOff` and moves the source's queued messages out (the briefing lists them). `checkout:"newWorktree"`
   restores the pinned snapshot, uncommitted edits included, into a new managed worktree and leaves the source
   open. Child threads can't be handed off (`INVALID_STATE`).
+- **`attempt.tryAnother`** (capability `tryAnother`, M4.3) starts a sibling attempt at the source thread's task.
+  Its `expectRev` is the **task's** revision, which the command always moves, so of two clicks one starts an
+  attempt and the other gets `REVISION_CONFLICT`. The new thread has the next letter no attempt of the task ever
+  had, lineage `sibling`, the task's title and its first message as it was sent, images and skills included.
+  After the commit its worktree is restored to the task's base snapshot exactly, files that weren't
+  committed then included; a restart in between makes it from the same snapshot, never from HEAD. The base is
+  pinned, so nothing is read from the source's checkout, no lease is taken on it, and the source may still
+  run. Criteria are the task's, so nothing is copied. A task everybody gave up on (`abandoned`) is open again.
+  Refused: a project without Git (`NOT_GIT`), and `INVALID_STATE` for a sub-agent's thread (`child`), a task whose
+  first attempt hasn't started (`noBase`) or has no message (`noRequest`), and a base whose files aren't kept
+  any more (`baseGone`).
+- **Reproduction checks** (capability `reproChecks`, M4.4; the runs are lifecycle.md §9.1 K11–K15).
+  - **Saving one** needs `threadId` (`INVALID_PARAMS`): the check is for that thread's task, which
+    `CheckDefinition.taskId` names, and runs for its attempts only. It approves the draft's command and the scripts
+    that runs, listed with their digests in `pinnedFiles`; for a `package.json` that's only the scripts the
+    command reaches. `scripts: "base"` (the default) takes each script as the task started with it, else as the
+    project folder has it, else from this attempt. `"attempt"` takes this attempt's first, as its latest Receipt
+    has it. `inputHashes` is empty. Refused: `PROJECT_UNTRUSTED`, `NOT_GIT`, and `INVALID_STATE` when there's no
+    Receipt to take the attempt's scripts from (`noReceipt`), a script is over 1 MB (`scriptTooBig`), the check
+    was saved as the other kind (its kind) or was made for another task (`otherTask`).
+  - **Running.** Each Receipt starts what its task's approved reproduction checks still need and names those runs in
+    `reproRunIds`. `checks.run` with a reproduction check's id runs it on the thread's latest Receipt, while a turn
+    runs too, and names the new runs there in place of that check's earlier ones. Refused: `PROJECT_UNTRUSTED`,
+    and `INVALID_STATE` when there's no Receipt yet (`noReceipt`), its files aren't kept (`noTree`) or another
+    Receipt came in meanwhile (`newReceipt`). A run and its changes go to every attempt of the task, since they
+    share the base's.
+  - **Reading one.** The attempt fixed the problem when its run `passed`, the base's `failed` or `timedOut`, and
+    `needsReview` is absent. A base run is never a verdict on an attempt: it isn't counted in Desk entries, in a
+    hand-off's briefing or in "checks passed".
 - **Undo this turn** (`turn.undo`, decisions/0010) puts the thread's checkout files back as they were when a
   finished turn started, using the engine's own snapshots: it never resets, commits or moves HEAD or the
   branch, and leaves Git's index as it is. Undoing an earlier turn undoes every later turn's changes too.

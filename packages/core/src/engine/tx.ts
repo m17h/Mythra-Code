@@ -43,6 +43,16 @@ export class Tx {
   }
 }
 
+/** Adds a finished step's transaction (another thread's, made by this command) to this one. */
+export function mergeTx(into: Tx, from: Tx): void {
+  into.write(...from.writes);
+  from.changes.forEach((c, i) => {
+    into.change(c, from.routes[i] ?? []);
+  });
+  Object.assign(into.revs, from.revs);
+  for (const h of from.hooks) into.afterCommit(h);
+}
+
 interface AggregateSpec<T> {
   table: string;
   /** Columns set on insert, besides id, rev and doc. */
