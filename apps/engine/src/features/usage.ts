@@ -120,9 +120,14 @@ export class UsageFeature {
     return {};
   }
 
-  providerTurnEnded(provider: ProviderId): void {
+  providerTurnEnded(provider: ProviderId, account?: string): void {
     this.#credits.turnEnded(provider);
-    this.#limits.turnEnded(provider);
+    this.#limits.turnEnded(provider, account);
+  }
+
+  /** Whether a sign-in is at its plan limit now, by its last report (M3.38). */
+  accountAtLimit(provider: ProviderId, account: string): boolean {
+    return this.#limits.atLimit(provider, account);
   }
 
   /** Detection was published: who bills what may have changed (a switch back to a sign-in). */

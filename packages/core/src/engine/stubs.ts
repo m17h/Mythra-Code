@@ -8,6 +8,7 @@ export function unsupportedFeatures(): FeaturePorts {
     receipts: {},
     runSessions: {},
     terminal: {},
+    accounts: {},
     voice: {},
     usage: {},
     usageHistory: {},

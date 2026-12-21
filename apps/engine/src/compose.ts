@@ -108,6 +108,8 @@ export interface FeatureContext {
   keyChanged: () => Promise<void>;
   /** Re-detects a provider after its own key changed (Claude's, Codex's). */
   providerKeyChanged: (provider: ProviderId) => Promise<void>;
+  /** Re-detects one extra account after its sign-in ended (M3.38). */
+  accountChanged: (provider: ProviderId, accountId: string) => Promise<void>;
 }
 
 export interface ComposedEngine {
@@ -191,6 +193,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
     adapters,
     launcher,
     env: buildProviderEnv({ parent: process.env }),
+    accountsRoot: o.paths.accounts,
     minVersion: {
       claude: MIN_CLAUDE_VERSION,
       codex: MIN_CODEX_VERSION,
@@ -216,6 +219,10 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
       };
       const keyChanged = () => refresh("openrouter");
       const providerKeyChanged = (provider: ProviderId) => refresh(provider);
+      const accountChanged = async (provider: ProviderId, accountId: string) => {
+        await providers.accounts.refresh(provider, accountId);
+        await engine.providersChanged();
+      };
       const features = {
         engineControl: engineControl({ drain: (mode) => lifecycle?.drain(mode), refresh }),
         ...(typeof o.features === "function"
@@ -228,6 +235,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
               pricing,
               keyChanged,
               providerKeyChanged,
+              accountChanged,
             })
           : o.features),
       };

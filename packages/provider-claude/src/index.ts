@@ -1,4 +1,5 @@
 // @mythra/provider-claude: the Claude adapter over the official Agent SDK (M3.1–M3.4).
+export { accountEmail, claudeAccounts } from "./accounts.ts";
 export { type ClaudeAdapterOptions, claudeCapabilities, createClaudeAdapter } from "./adapter.ts";
 export { type BillingCheck, type ClaudeBilling, checkBilling } from "./billing.ts";
 export { type ResolvedBinary, resolveClaudeBinary } from "./binary.ts";

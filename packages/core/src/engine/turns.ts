@@ -112,7 +112,10 @@ function announceSpend(step: ThreadStep, io: ActorIo, t: Turn): void {
   const { usage } = io.ports.features;
   if (!usage.providerTurnEnded) return;
   const provider = t.binding.provider;
-  step.tx.afterCommit(() => usage.providerTurnEnded?.({ provider }));
+  const account = t.binding.account;
+  step.tx.afterCommit(() =>
+    usage.providerTurnEnded?.({ provider, ...(account ? { account } : {}) }),
+  );
 }
 
 /**

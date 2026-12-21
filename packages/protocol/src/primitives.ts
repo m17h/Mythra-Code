@@ -76,6 +76,8 @@ export const EngineCapability = z.enum([
   "cleanup",
   /** @ file mentions: `files.search` lists the files a message can mention (decisions/0010). */
   "fileMentions",
+  /** More than one sign-in per provider: `accounts.*` and `thread.continueOnAccount` (M3.38). */
+  "accounts",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 

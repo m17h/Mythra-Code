@@ -10,6 +10,7 @@ export {
   type RateLimits,
   type RateWindow,
 } from "./account.ts";
+export { codexAccounts } from "./accounts.ts";
 export {
   type CodexAdapter,
   type CodexAdapterOptions,

@@ -20,6 +20,7 @@ import {
   createFakeAdapter,
   createProcessLauncher,
   type FakeScript,
+  type OpenOptions,
   type ProviderAdapter,
   type ProviderSession,
   type TurnSend,
@@ -27,7 +28,8 @@ import {
 import { TestRunner } from "vitest";
 import type { DispatchReply } from "../bus.ts";
 import { createEngine, type Engine } from "../engine.ts";
-import { createAdapterProviderPort } from "../providers.ts";
+import { type AdapterProviderPort, createAdapterProviderPort } from "../providers.ts";
+import { FAKE_HOME_ENV, withAccounts } from "./fake-accounts.ts";
 
 export interface Counts {
   opens: number;
@@ -38,6 +40,8 @@ export interface Counts {
   sent: TurnSend[];
   /** The working folder of every session opened or resumed, in order. */
   cwds: string[];
+  /** Every open or resume in order: the session resumed, the account folder, the instructions. */
+  opened: { resume: string | null; home: string | null; instructions: string[] }[];
 }
 
 function counted(
@@ -77,16 +81,24 @@ function counted(
     open: async (o) => {
       counts.opens++;
       counts.cwds.push(o.cwd);
+      counts.opened.push(openedAs(null, o));
       await gate();
       return wrap(await adapter.open(o));
     },
     resume: async (id, o) => {
       counts.opens++;
       counts.cwds.push(o.cwd);
+      counts.opened.push(openedAs(id, o));
       return wrap(await adapter.resume(id, o));
     },
   };
 }
+
+const openedAs = (resume: string | null, o: OpenOptions): Counts["opened"][number] => ({
+  resume,
+  home: o.env[FAKE_HOME_ENV] ?? null,
+  instructions: [...(o.instructions ?? [])],
+});
 
 /**
  * A provider that bills either the user's sign-in or an API key (decisions/0011): one scripted fake
@@ -117,7 +129,19 @@ export const BINDING = { provider: "codex", model: "fake-model", permissionMode:
 export class Harness {
   readonly dataDir: string;
   readonly projectDir: string;
-  readonly counts: Counts = { opens: 0, sends: 0, responds: 0, steers: 0, sent: [], cwds: [] };
+  readonly counts: Counts = {
+    opens: 0,
+    sends: 0,
+    responds: 0,
+    steers: 0,
+    sent: [],
+    cwds: [],
+    opened: [],
+  };
+  /** With `accounts`: where extra accounts' folders go, and the user's own sign-in's folder. */
+  readonly accountsRoot: string | null;
+  readonly mainHome: string;
+  providers!: AdapterProviderPort;
   readonly errors: unknown[] = [];
   engine!: Engine;
   readonly #script: FakeScript;
@@ -125,24 +149,40 @@ export class Harness {
   readonly #claude: FakeScript | undefined;
   /** With this, `codex` offers a billing choice: `#script` bills the sign-in, this the API key. */
   readonly #apiKey: FakeScript | undefined;
+  /** The script sessions on an extra account play (M3.38); `#script` otherwise. */
+  readonly #extra: FakeScript | undefined;
   #gate: Promise<void> = Promise.resolve();
 
   private constructor(
     script: FakeScript,
     root: string,
-    o: { claude?: FakeScript | undefined; apiKey?: FakeScript | undefined },
+    o: {
+      claude?: FakeScript | undefined;
+      apiKey?: FakeScript | undefined;
+      accounts?: boolean | FakeScript | undefined;
+    },
   ) {
     this.#script = script;
+    this.#extra = typeof o.accounts === "object" ? o.accounts : undefined;
     this.#claude = o.claude;
     this.#apiKey = o.apiKey;
     this.dataDir = join(root, "data");
     this.projectDir = join(root, "project");
+    this.accountsRoot = o.accounts ? join(root, "accounts") : null;
+    this.mainHome = join(root, "main-home");
     mkdirSync(this.projectDir, { recursive: true });
+    mkdirSync(this.mainHome, { recursive: true });
   }
 
   static async start(
     script: FakeScript,
-    o: { git?: boolean; claude?: FakeScript; apiKey?: FakeScript } = {},
+    o: {
+      git?: boolean;
+      claude?: FakeScript;
+      apiKey?: FakeScript;
+      /** Extra accounts for `codex`; a script here is what their sessions play. */
+      accounts?: boolean | FakeScript;
+    } = {},
   ): Promise<Harness> {
     const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o);
     if (o.git) initRepo(h.projectDir);
@@ -153,9 +193,13 @@ export class Harness {
 
   async boot(): Promise<void> {
     const signIn = createFakeAdapter({ script: this.#script, closeGraceMs: 300 });
-    const codex = this.#apiKey
+    const choice = this.#apiKey
       ? billingChoice(signIn, createFakeAdapter({ script: this.#apiKey, closeGraceMs: 300 }))
       : signIn;
+    const extra = this.#extra
+      ? createFakeAdapter({ script: this.#extra, closeGraceMs: 300 })
+      : null;
+    const codex = this.accountsRoot ? withAccounts(choice, this.mainHome, extra) : choice;
     const providers = createAdapterProviderPort({
       adapters: {
         codex: counted(codex, this.counts, () => this.#gate),
@@ -165,14 +209,22 @@ export class Harness {
       },
       launcher: createProcessLauncher(),
       env: buildProviderEnv({ parent: process.env }),
+      ...(this.accountsRoot ? { accountsRoot: this.accountsRoot } : {}),
     });
     await providers.refresh();
+    this.providers = providers;
     this.engine = await createEngine({
       dataDir: this.dataDir,
       providers,
       exec: { isAlive: async () => false, killTree: async () => {} },
       onError: (message, err) => this.errors.push({ message, err }),
     });
+  }
+
+  /** An account's sign-in ended (M3.38): it is detected again and the providers topic shows it. */
+  async signedIn(provider: "codex", accountId: string): Promise<void> {
+    await this.providers.accounts.refresh(provider, accountId);
+    await this.engine.providersChanged();
   }
 
   /** Session opens wait until the returned function is called (a provider slow to start). */

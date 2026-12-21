@@ -1,5 +1,6 @@
 // @mythra/provider-kit: the provider adapter interface, normalized events, process utilities, the
 // recorder and replay harness, the adapter contract suite, and the scripted fake provider.
+export * from "./accounts.ts";
 export * from "./adapter.ts";
 export * from "./capabilities.ts";
 export * from "./contract/reader.ts";

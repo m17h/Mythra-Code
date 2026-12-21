@@ -104,8 +104,13 @@ describe("codex plan limits", () => {
     await new TurnReader(s.send({ text: "go" })).finish(5_000);
     off?.();
     await s.close();
+    // Each push names the CODEX_HOME it came from, so the engine can tell accounts apart (M3.38).
     expect(heard).toEqual([
-      { kind: "update", windows: [{ window: "weekly", usedPercent: 24, resetsAt: WEEKLY_RESET }] },
+      {
+        kind: "update",
+        windows: [{ window: "weekly", usedPercent: 24, resetsAt: WEEKLY_RESET }],
+        home: expect.any(String),
+      },
     ]);
   });
 

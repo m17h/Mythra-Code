@@ -11,6 +11,7 @@ import { isProviderError } from "@mythra/provider-kit";
 import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 import { sessionProfile } from "../delegation/profile.ts";
 import { readTurnImages } from "../visuals/attachments.ts";
+import { sessionPlan, sessionStarted } from "./account-session.ts";
 import { isResolved } from "./binding.ts";
 import { ensureChatFolder } from "./chats.ts";
 import type { ActorIo } from "./io.ts";
@@ -173,10 +174,7 @@ export class Runner implements PipelineHost {
     if (!t || t.id !== turnId || t.status !== "starting" || t.delivery !== "notSent") return false;
     const startSnapshotId = await snapshot(s, this.io, "turnStart");
     const sessionId = live.opened.session.init.sessionId;
-    s.view.thread = {
-      ...s.thread,
-      providerSession: { sessionId, runtimeGeneration: live.generation },
-    };
+    sessionStarted(s, sessionId, live.generation, t.binding.account, live.opened.carried);
     const base = {
       ...t,
       runtime: { generation: live.generation, sessionId },
@@ -308,6 +306,7 @@ export class Runner implements PipelineHost {
       b.permissionMode,
       b.billing,
       b.authFingerprint,
+      b.account ?? null,
       cwd,
       context?.digest ?? null,
       guidance,
@@ -317,7 +316,8 @@ export class Runner implements PipelineHost {
     this.drop();
     const generation = (v.thread.providerSession?.runtimeGeneration ?? 0) + 1;
     const holder: { live: LiveSession | null } = { live: null };
-    const resume = v.thread.providerSession?.sessionId;
+    // A session resumes only on its own account, unless the user carried it over (M3.38).
+    const { resume, carry } = sessionPlan(v.thread, b.account);
     const profile = await sessionProfile(this.io, v, generation);
     const tools = this.io.ports.agentTools?.sessionOpening(profile) ?? null;
     // Only a session that can delegate gets the guidance (M3.24); a child at the limit can't.
@@ -339,6 +339,8 @@ export class Runner implements PipelineHost {
         cwd,
         generation,
         ...(resume ? { resumeSessionId: resume } : {}),
+        ...(b.account ? { account: b.account } : {}),
+        ...(carry ? { carry } : {}),
         ...(instructions.length ? { instructions } : {}),
         ...(context?.skillRoots.length ? { skillRoots: context.skillRoots } : {}),
         ...(tools ? { mcpServers: tools.mcpServers } : {}),

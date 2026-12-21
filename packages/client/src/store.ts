@@ -67,7 +67,11 @@ export function entityIdOf(type: EntityType, value: unknown): string {
   const v = value as Record<string, unknown>;
   if (type === "runConfig") return String(v.projectId);
   if (type === "draft") return String(v.threadId);
-  if (type === "providerLimit") return `${String(v.provider)}:${String(v.window)}`;
+  // An extra account's windows (M3.38) are its own: `<provider>@<account>:<window>`, as the engine.
+  if (type === "providerLimit") {
+    const account = typeof v.account === "string" ? `@${v.account}` : "";
+    return `${String(v.provider)}${account}:${String(v.window)}`;
+  }
   if (type === "providerCredits") return String(v.provider);
   return String(v.id);
 }

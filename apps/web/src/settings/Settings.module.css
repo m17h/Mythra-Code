@@ -102,6 +102,17 @@
   white-space: nowrap;
 }
 
+/* An account's name beside its "Default" tag (M3.38) */
+.accountName {
+  margin-right: var(--sp-6);
+}
+
+.accountNote {
+  display: block;
+  margin-top: var(--sp-2);
+  color: var(--text-3);
+}
+
 .mono {
   font-family: var(--font-mono);
 }

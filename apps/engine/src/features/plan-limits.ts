@@ -1,7 +1,9 @@
-// Provider-reported plan limits for the `usage` topic (PLAN.md M3.14, M3.37): Claude's 5-hour and
-// weekly windows, Codex's ChatGPT quota. Only what a provider said is kept, per window, with when it
-// said it (`asOf`); nothing is estimated. The last value is stored with the sign-in it belongs to,
-// so a restart, or a switch back to that sign-in, shows it at once instead of nothing.
+// Provider-reported plan limits for the `usage` topic (PLAN.md M3.14, M3.37, M3.38): Claude's 5-hour
+// and weekly windows, Codex's ChatGPT quota. Only what a provider said is kept, per window, with
+// when it said it (`asOf`); nothing is estimated. The last value is stored with the sign-in it
+// belongs to, so a restart, or a switch back to that sign-in, shows it at once instead of nothing.
+// A provider with more than one account (M3.38) keeps each account's windows apart: the user's own
+// as `<provider>:<window>`, an extra one as `<provider>@<account>:<window>`.
 //
 // Freshness without spamming the provider: a push during a turn applies at once. A read happens on
 // start, when the topic opens, when the Usage page or Settings opens (`usage.refreshLimits`), when a
@@ -9,7 +11,7 @@
 // within a minute, and one at a time. There is no longer a five-minute gate on top: the minute
 // floor already bounds how often a provider is asked, and a read starts no model request. At a
 // window's reset time it shows as reset (0% used) at once, and a read follows 30 s later.
-import type { ProviderId, ProviderLimit } from "@mythra/protocol";
+import { MAIN_ACCOUNT, type ProviderId, type ProviderLimit } from "@mythra/protocol";
 import type { LimitsReport, LimitWindowReport } from "@mythra/provider-kit";
 import type { Attached, Tx } from "./base.ts";
 
@@ -20,7 +22,18 @@ export const RESET_GRACE_MS = 30_000;
 /** Timers past a day are re-armed instead (a monthly reset is beyond what setTimeout holds). */
 const MAX_TIMER_MS = 24 * 3_600_000;
 
-const key = (l: { provider: ProviderId; window: string }) => `${l.provider}:${l.window}`;
+/** One account of one provider. */
+interface Slot {
+  provider: ProviderId;
+  account: string;
+}
+const slotKey = (s: Slot) => `${s.provider}\n${s.account}`;
+const idOf = (s: Slot, window: string) =>
+  s.account === MAIN_ACCOUNT ? `${s.provider}:${window}` : `${s.provider}@${s.account}:${window}`;
+const slotOf = (l: ProviderLimit): Slot => ({
+  provider: l.provider,
+  account: l.account ?? MAIN_ACCOUNT,
+});
 
 /** A window as kept: the value, and the sign-in (auth fingerprint) it was reported under. */
 interface Kept {
@@ -37,6 +50,7 @@ export function mergeWindow(
   w: LimitWindowReport,
   prev: ProviderLimit | undefined,
   at: string,
+  account: string = MAIN_ACCOUNT,
 ): ProviderLimit {
   const usedPercent = w.usedPercent === undefined ? (prev?.usedPercent ?? null) : w.usedPercent;
   const resetsAt = w.resetsAt === undefined ? prev?.resetsAt : (w.resetsAt ?? undefined);
@@ -48,6 +62,7 @@ export function mergeWindow(
     ...(resetsAt ? { resetsAt } : {}),
     source: "provider",
     asOf,
+    ...(account === MAIN_ACCOUNT ? {} : { account }),
   };
 }
 
@@ -56,11 +71,11 @@ export class PlanLimits {
   readonly #kept = new Map<string, Kept>();
   /** What the topic was last sent, by id: the snapshot serves exactly this. */
   readonly #published = new Map<string, { json: string; limit: ProviderLimit }>();
-  /** The sign-in each provider was last seen ready on, so a failed detection keeps showing it. */
-  readonly #signIn = new Map<ProviderId, string>();
-  /** The last read of each sign-in (`provider` and fingerprint), for the minute floor. */
+  /** The sign-in each account was last seen ready on, so a failed detection keeps showing it. */
+  readonly #signIn = new Map<string, string>();
+  /** The last read of each sign-in (slot and fingerprint), for the minute floor. */
   readonly #readAt = new Map<string, number>();
-  readonly #reading = new Map<ProviderId, Promise<void>>();
+  readonly #reading = new Map<string, Promise<void>>();
   readonly #timers = new Set<() => void>();
   #resetTimer: (() => void) | null = null;
   #off: (() => void) | null = null;
@@ -78,11 +93,14 @@ export class PlanLimits {
       this.#kept.set(r.id, { account: r.account, limit: JSON.parse(r.doc) as ProviderLimit });
     }
     const providers = this.#a.host.ports.providers;
-    this.#off = providers.onLimits?.((provider, report) => this.#push(provider, report)) ?? null;
+    this.#off =
+      providers.onLimits?.((provider, report, account) =>
+        this.#push({ provider, account: account ?? MAIN_ACCOUNT }, report),
+      ) ?? null;
     // A window that reset while the engine was off shows as reset, not as its old share.
     const reset = this.#markResets();
     this.#scheduleReset();
-    await this.#save(...reset);
+    await this.#save(...new Set(reset.map((s) => s.provider)));
     this.refresh();
   }
 
@@ -96,97 +114,127 @@ export class PlanLimits {
   }
 
   list(): ProviderLimit[] {
-    return [...this.#published.values()]
-      .map((p) => p.limit)
-      .sort((x, y) => key(x).localeCompare(key(y)));
+    return [...this.#published].sort(([x], [y]) => x.localeCompare(y)).map(([, p]) => p.limit);
   }
 
-  /** Reads every provider that reports plan limits, each sign-in at most once a minute. */
+  /** Reads every account of every provider that reports plan limits, each at most once a minute. */
   refresh(): void {
-    for (const id of this.#a.host.ports.providers.limitProviders?.() ?? []) void this.read(id);
+    for (const id of this.#a.host.ports.providers.limitProviders?.() ?? []) {
+      for (const account of this.#accounts(id)) void this.read(id, false, account);
+    }
   }
 
-  /** A turn on this provider ended: what it used is on the provider's side now. */
-  turnEnded(provider: ProviderId): void {
+  /** A turn on this account ended: what it used is on the provider's side now. */
+  turnEnded(provider: ProviderId, account: string = MAIN_ACCOUNT): void {
     if (this.#a.host.ports.providers.limitProviders?.().includes(provider))
-      void this.read(provider);
+      void this.read(provider, false, account);
   }
 
   /**
-   * Detection was published (start-up, a billing switch, a key change): a provider back on a
-   * sign-in shows what was kept for it at once, then is read; one on a key shows nothing.
+   * Detection was published (start-up, a billing switch, a key change, an account added or signed
+   * in): an account back on a sign-in shows what was kept for it at once, then is read; one on a
+   * key shows nothing; a removed account's windows go.
    */
   providersChanged(): void {
-    this.#save().catch((err) => this.#a.log("plan limits publish failed", err));
+    const gone = this.#prune();
+    this.#save(...gone).catch((err) => this.#a.log("plan limits publish failed", err));
     this.refresh();
   }
 
-  /** One read of one provider at a time. `force` skips the minute floor (the read after a reset). */
-  read(provider: ProviderId, force = false): Promise<void> {
-    const inFlight = this.#reading.get(provider);
+  /** Whether an account is at its limit now: a window it reported full that hasn't reset. */
+  atLimit(provider: ProviderId, account: string): boolean {
+    const now = this.#a.host.ports.clock.now();
+    return [...this.#published.values()].some(({ limit: l }) => {
+      const s = slotOf(l);
+      if (s.provider !== provider || s.account !== account) return false;
+      if (l.usedPercent === null || l.usedPercent < 100) return false;
+      return !l.resetsAt || Date.parse(l.resetsAt) > now;
+    });
+  }
+
+  /** One read of one account at a time. `force` skips the minute floor (the read after a reset). */
+  read(provider: ProviderId, force = false, account: string = MAIN_ACCOUNT): Promise<void> {
+    const slot = { provider, account };
+    const inFlight = this.#reading.get(slotKey(slot));
     if (inFlight) return inFlight;
-    const run = this.#read(provider, force)
+    const run = this.#read(slot, force)
       .catch((err) => this.#a.log(`reading ${provider}'s plan limits failed`, err))
-      .finally(() => this.#reading.delete(provider));
-    this.#reading.set(provider, run);
+      .finally(() => this.#reading.delete(slotKey(slot)));
+    this.#reading.set(slotKey(slot), run);
     return run;
   }
 
-  async #read(provider: ProviderId, force: boolean): Promise<void> {
+  /** The accounts a provider has now: its own sign-in, then the extra ones. */
+  #accounts(provider: ProviderId): string[] {
+    const info = this.#a.host.ports.providers.info(provider);
+    return info?.accounts?.map((a) => a.id) ?? [MAIN_ACCOUNT];
+  }
+
+  /** What detection last said about one account: its status and who it bills. */
+  #detected(s: Slot) {
+    const info = this.#a.host.ports.providers.info(s.provider);
+    if (!info) return null;
+    if (s.account === MAIN_ACCOUNT) return { status: info.status, auth: info.auth };
+    return info.accounts?.find((a) => a.id === s.account) ?? null;
+  }
+
+  async #read(slot: Slot, force: boolean): Promise<void> {
     const providers = this.#a.host.ports.providers;
     await providers.whenDetected?.();
     if (this.#a.closed || !providers.readLimits) return;
-    const info = providers.info(provider);
+    const info = this.#detected(slot);
     // Only a ready sign-in has plan limits. What was kept for it stays kept while it bills a key.
     if (info?.status !== "ready" || info.auth.billing !== "subscription") return;
-    const account = info.auth.fingerprint;
-    const floor = `${provider}\n${account}`;
+    const signIn = info.auth.fingerprint;
+    const floor = `${slotKey(slot)}\n${signIn}`;
     const now = this.#a.host.ports.clock.now();
     const last = this.#readAt.get(floor);
     if (!force && last !== undefined && now - last < MIN_READ_MS) return;
     this.#readAt.set(floor, now);
     // A failed read throws: the last values stay, and the next read waits its turn.
-    const report = await providers.readLimits(provider);
-    await this.#apply(provider, account, report);
+    const report =
+      slot.account === MAIN_ACCOUNT
+        ? await providers.readLimits(slot.provider)
+        : await providers.readLimits(slot.provider, slot.account);
+    await this.#apply(slot, signIn, report);
   }
 
-  #push(provider: ProviderId, report: LimitsReport): void {
+  #push(slot: Slot, report: LimitsReport): void {
     // On a key, a push can't be told apart from one of a sign-in's turns still running: dropped.
     // The read on the switch back brings that sign-in up to date.
-    const account = this.#shownSignIn(provider);
-    if (account === null) return;
-    this.#apply(provider, account, report).catch((err) =>
-      this.#a.log("plan limits push failed", err),
-    );
+    const signIn = this.#shownSignIn(slot);
+    if (signIn === null) return;
+    this.#apply(slot, signIn, report).catch((err) => this.#a.log("plan limits push failed", err));
   }
 
   /** Applies what a sign-in reported, stores it and publishes what changed. Null: no plan limits. */
-  async #apply(provider: ProviderId, account: string, report: LimitsReport | null): Promise<void> {
+  async #apply(slot: Slot, signIn: string, report: LimitsReport | null): Promise<void> {
     const at = new Date(this.#a.host.ports.clock.now()).toISOString();
-    const mine = [...this.#kept].filter(([, k]) => k.limit.provider === provider);
+    const mine = [...this.#kept].filter(([, k]) => slotKey(slotOf(k.limit)) === slotKey(slot));
     // An update merges into what the same sign-in reported; a snapshot or another sign-in replaces.
     const next = new Map(
-      report?.kind === "update" ? mine.filter(([, k]) => k.account === account) : [],
+      report?.kind === "update" ? mine.filter(([, k]) => k.account === signIn) : [],
     );
     for (const w of report?.windows ?? []) {
-      const id = `${provider}:${w.window}`;
-      next.set(id, { account, limit: mergeWindow(provider, w, next.get(id)?.limit, at) });
+      const id = idOf(slot, w.window);
+      const limit = mergeWindow(slot.provider, w, next.get(id)?.limit, at, slot.account);
+      next.set(id, { account: signIn, limit });
     }
     for (const [id] of mine) this.#kept.delete(id);
     for (const [id, k] of next) this.#kept.set(id, k);
     this.#scheduleReset();
-    await this.#save(provider);
+    await this.#save(slot.provider);
   }
 
   /**
-   * The sign-in whose windows a provider shows: none before detection, on a key, signed out or
+   * The sign-in whose windows an account shows: none before detection, on a key, signed out or
    * uninstalled.
    */
-  #shownSignIn(provider: ProviderId): string | null {
-    const info = this.#a.host.ports.providers.info(provider);
+  #shownSignIn(slot: Slot): string | null {
+    const info = this.#detected(slot);
     if (!info) return null;
     if (info.status === "ready" && info.auth.billing === "subscription") {
-      this.#signIn.set(provider, info.auth.fingerprint);
+      this.#signIn.set(slotKey(slot), info.auth.fingerprint);
       return info.auth.fingerprint;
     }
     if (info.status === "ready" || info.status === "signedOut" || info.status === "notInstalled") {
@@ -194,8 +242,22 @@ export class PlanLimits {
     }
     if (info.auth.billing === "apiKey") return null;
     // A failed detection says nothing new about the sign-in: keep showing the last one.
-    const kept = [...this.#kept.values()].find((k) => k.limit.provider === provider);
-    return this.#signIn.get(provider) ?? kept?.account ?? null;
+    const kept = [...this.#kept.values()].find((k) => slotKey(slotOf(k.limit)) === slotKey(slot));
+    return this.#signIn.get(slotKey(slot)) ?? kept?.account ?? null;
+  }
+
+  /** Drops what was kept for an extra account that's gone; returns the providers it touched. */
+  #prune(): ProviderId[] {
+    const touched = new Set<ProviderId>();
+    for (const [id, k] of this.#kept) {
+      const s = slotOf(k.limit);
+      if (s.account === MAIN_ACCOUNT) continue;
+      const info = this.#a.host.ports.providers.info(s.provider);
+      if (!info || info.accounts?.some((a) => a.id === s.account)) continue;
+      this.#kept.delete(id);
+      touched.add(s.provider);
+    }
+    return [...touched];
   }
 
   /** Stores the kept windows of the given providers, and publishes what the topic shows now. */
@@ -215,14 +277,15 @@ export class PlanLimits {
     });
   }
 
-  /** Brings the topic to every kept window of a provider on the sign-in it was reported under. */
+  /** Brings the topic to every kept window of an account on the sign-in it was reported under. */
   #publish(tx: Tx): void {
-    const shown = new Map<ProviderId, string | null>();
+    const shown = new Map<string, string | null>();
     const visible = new Map<string, ProviderLimit>();
     for (const [id, k] of this.#kept) {
-      const p = k.limit.provider;
-      if (!shown.has(p)) shown.set(p, this.#shownSignIn(p));
-      if (shown.get(p) === k.account) visible.set(id, k.limit);
+      const s = slotOf(k.limit);
+      const key = slotKey(s);
+      if (!shown.has(key)) shown.set(key, this.#shownSignIn(s));
+      if (shown.get(key) === k.account) visible.set(id, k.limit);
     }
     for (const id of [...this.#published.keys()]) {
       if (visible.has(id)) continue;
@@ -241,17 +304,17 @@ export class PlanLimits {
    * Every window whose reset time has passed starts over: 0% used as of that time, marked as reset
    * until the provider next reports it.
    */
-  #markResets(): ProviderId[] {
+  #markResets(): Slot[] {
     const now = this.#a.host.ports.clock.now();
-    const providers = new Set<ProviderId>();
+    const slots = new Map<string, Slot>();
     for (const [id, k] of this.#kept) {
       const l = k.limit;
       if (l.reset || !l.resetsAt || Date.parse(l.resetsAt) > now) continue;
       const limit: ProviderLimit = { ...l, usedPercent: 0, asOf: l.resetsAt, reset: true };
       this.#kept.set(id, { ...k, limit });
-      providers.add(l.provider);
+      slots.set(slotKey(slotOf(l)), slotOf(l));
     }
-    return [...providers];
+    return [...slots.values()];
   }
 
   /** Arms one timer for the soonest reset still ahead. */
@@ -274,8 +337,11 @@ export class PlanLimits {
         const reset = this.#markResets();
         this.#scheduleReset();
         if (reset.length === 0) return;
-        this.#save(...reset).catch((err) => this.#a.log("plan limits reset failed", err));
-        for (const p of reset) this.#later(RESET_GRACE_MS, () => void this.read(p, true));
+        const providers = [...new Set(reset.map((s) => s.provider))];
+        this.#save(...providers).catch((err) => this.#a.log("plan limits reset failed", err));
+        for (const s of reset) {
+          this.#later(RESET_GRACE_MS, () => void this.read(s.provider, true, s.account));
+        }
       },
     );
   }

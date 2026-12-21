@@ -6,6 +6,7 @@ import { AnsweredNotice, AskedLine } from "../agents/AgentLines.tsx";
 import { useSelector } from "../data/hooks.ts";
 import { RedoButton } from "../undo/RedoButton.tsx";
 import { Icon, type IconName } from "./icons.tsx";
+import { LimitOffer } from "./LimitOffer.tsx";
 import { clockTime, type ItemOf, type Turn } from "./rows.ts";
 import styles from "./timeline.module.css";
 
@@ -20,6 +21,7 @@ const NOTICE_ICON: Record<string, IconName> = {
   handoffOut: "agents",
   undo: "undo",
   redo: "redo",
+  accountSwitch: "agents",
 };
 
 /** An undo that may have left files half done (decisions/0010). */
@@ -98,6 +100,7 @@ export function EndedRow({ turn }: { turn: Turn }) {
             {turn.error?.retryAt && ` You can retry after ${clockTime(turn.error.retryAt)}.`}
           </p>
         )}
+        {turn.error?.kind === "usageLimit" && <LimitOffer turn={turn} />}
       </div>
     );
   }

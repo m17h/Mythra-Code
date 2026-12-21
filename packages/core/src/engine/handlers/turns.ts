@@ -10,7 +10,7 @@ import type {
   TurnInput,
 } from "@mythra/protocol";
 import { addUserMessage, requireImages, verifyInput } from "../../visuals/attachments.ts";
-import { bindingInput, resolveBinding } from "../binding.ts";
+import { bindingInput, mergeBindingInput, refuseAccountMove, resolveBinding } from "../binding.ts";
 import { checkRev, invalidState, unsupported } from "../errors.ts";
 import {
   enqueueInStep,
@@ -50,7 +50,8 @@ export const turnHandlers: HandlerTable = {
       }
       let binding = s.thread.binding;
       if (a.binding) {
-        const input = { ...bindingInput(binding), ...a.binding };
+        const input = mergeBindingInput(binding, a.binding);
+        refuseAccountMove(s.thread, input);
         binding = resolveBinding(ctx.core.ports.providers, input, s.view.checkout);
         s.view.thread = { ...s.thread, binding };
       } else {

@@ -28,6 +28,8 @@ export interface RuntimeProfile {
   launcher: ProcessLauncher;
   shared: boolean;
   clientVersion: string;
+  /** The CODEX_HOME it runs with, so a limits push says which sign-in it is (M3.38). */
+  home?: string;
 }
 
 /** What a session receives from its runtime. */

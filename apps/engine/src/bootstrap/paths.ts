@@ -31,6 +31,12 @@ export interface EnginePaths {
    * quirk: CURSOR-002, CURSOR-013
    */
   cursorHome: string;
+  /**
+   * Extra Claude and Codex sign-ins (M3.38), one folder each under `<provider>/<id>`, beside the
+   * state folder (`~/.mythra/code-accounts`) so a sandboxed Codex can read its own home.
+   * quirk: CODEX-056
+   */
+  accounts: string;
   /** `engine.json`, readable only by the user (protocol.md §1). */
   engineJson: string;
   logDir: string;
@@ -55,6 +61,7 @@ export function enginePaths(
     codexServer: join(dirname(home), `${basename(home)}-codex-server`),
     chats: join(dirname(home), `${basename(home)}-chats`),
     cursorHome: join(dirname(home), `${basename(home)}-cursor`),
+    accounts: join(dirname(home), `${basename(home)}-accounts`),
     engineJson: join(home, "engine.json"),
     logDir: join(home, "logs"),
     lockAddress: lockAddress(home, platform, env),

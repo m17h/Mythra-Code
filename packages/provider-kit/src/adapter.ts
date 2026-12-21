@@ -10,6 +10,7 @@ import type {
   ProviderInfo,
   ProviderKeyInfo,
 } from "@mythra/protocol";
+import type { AccountSupport } from "./accounts.ts";
 import type { AdapterCapabilities } from "./capabilities.ts";
 import type { CreditsReport } from "./credits.ts";
 import type { NormalizedEvent, ProviderAnswer } from "./events.ts";
@@ -49,6 +50,11 @@ export interface DetectResult {
   apiKey?: ProviderKeyInfo;
   /** For a provider that bills either the user's sign-in or that key: which one new sessions use. */
   billingOptions?: BillingOptions;
+  /**
+   * The address the provider's own account info gives for the sign-in (M3.38). Shown to the user
+   * only, never logged.
+   */
+  email?: string;
 }
 
 /** A model as the provider lists it. The engine adds the provider id to build protocol ModelInfo. */
@@ -197,6 +203,8 @@ export interface ProviderAdapter {
   readonly limits?: ProviderLimitsSource;
   /** Present when the provider reports the prepaid credits left on the key it bills. */
   readonly credits?: ProviderCreditsSource;
+  /** Present when the provider can run more than one sign-in, each from its own folder (M3.38). */
+  readonly accounts?: AccountSupport;
 }
 
 /**

@@ -2887,3 +2887,108 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     seconds), since only the sign-in says whose they are.
   - **`pnpm check`:** passed in 62.0 s (170 test files, 1359 tests, 1 skipped), with the machine at
     about 80% CPU from other work; the 12 new tests take about 1.5 s together.
+- **M3.38 More than one Claude and Codex account (2026-12-21, branch
+  `t3/multiple-claude-codex-accounts`; decisions/0013):**
+  - **What T3 does (behaviour only, from its docs and source).** Codex: a "shadow home", a second
+    `CODEX_HOME` with its own `auth.json` and everything else linked to the main home, on file
+    credential storage, so both accounts share one session store. Claude: a `CLAUDE_CONFIG_DIR` per
+    account, signed in with `claude auth login --claudeai` (on Windows the paste-code flow, with
+    `BROWSER=true`); a session resumes only in the folder that made it (CLAUDE-008). No automatic
+    switcher: its FAQ cites the providers' terms. Its Usage › Limits pools a provider's quotas across
+    machines and hubs, counts the same account signed in twice once, draws a segment per account and
+    lists resets soonest first; it averages the accounts, where Morgan's design adds them up.
+    **Taken:** a folder per account named by the provider's own variable, the provider's own login,
+    file credentials for Codex, nothing automatic, the same sign-in counted once. **Not taken:** a
+    shared Codex session store (see the carry below), and the paste-code-only flow (Mythra's
+    terminal shows the browser flow and takes a pasted code too).
+  - **Accounts.** Settings › Providers lists each Claude and Codex account: the user's own sign-in
+    first ("Your own sign-in. Mythra never changes it or signs it out."), then extra ones, each with
+    who it's signed in as and its plan. "Add another account" names it and opens the sign-in;
+    rename, "Use for new threads" and remove (after a confirm) are in its menu. Records live in
+    `settings.providers.<id>.accounts`, `mainAccountName` and `defaultAccount`, changed only by the
+    new `accounts.*` commands (capability `accounts`); an account is detected like the provider, from
+    its own folder, and published as `ProviderInfo.accounts` (email shown to the user only, never
+    logged). Two folders signed in as the same person are flagged in Settings and count once.
+  - **Isolation and sharing.** An extra account is `<state>-accounts/<provider>/<id>` (beside the
+    state folder, as CODEX-056 needs for Codex's sandbox; dev and beta builds have their own state
+    folders), and the provider runs with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set to it; `HOME` and
+    the user's folder are never changed (CLAUDE-008). Shared from the user's folder, read-only:
+    Claude's `settings.json` (copied when it changes, with every way of signing in or choosing who
+    pays stripped: `apiKeyHelper`, `forceLoginMethod`, AWS helpers, credential env; an unreadable
+    copy is dropped; CLAUDE-003) and `CLAUDE.md`, linked skills, agents, commands and output styles;
+    Codex's `config.toml` (models, MCP servers, sandbox; copied, with
+    `cli_auth_credentials_store = "file"`, CODEX-004), `AGENTS.md` and command rules (copied, so an
+    "always allow" never reaches the user's own, CODEX-040), linked prompts and skills (not
+    `.system`). Never shared: `.credentials.json`, `auth.json`, Claude's `.claude.json` (it names the
+    account; so user-scope MCP servers don't reach an extra Claude account, CLAUDE-080), sessions,
+    logs and sandbox state. Removing an account closes its sessions and deletes its folder only,
+    never what its links point at and never anything outside the accounts folder; the user's own
+    can't be removed.
+  - **Sign-in.** `accounts.signIn` runs the provider's own subscription login in a terminal in
+    Settings: `claude --setting-sources "" auth login --claudeai` (CLAUDE-009, now active) or
+    `codex login`, with the stripped provider env (CLAUDE-001) and the account's folder variable;
+    never an API-key login, and Mythra never sees a password. Cancel closes it; one nobody finishes
+    is asked to stop after 10 minutes. When it exits the account is detected again. Live check on
+    this PC (Claude Code 2.1.346, codex-cli 0.177.1): both logins started in a throwaway folder and
+    waited for the browser (Claude: "Paste code here if prompted"; Codex: its local server on 1455),
+    then were closed; neither completed, and `~/.codex/config.toml`, `~/.codex/auth.json` and
+    `~/.claude/.credentials.json` kept their checksums.
+  - **Threads.** `Binding.account` (absent: the user's own) is captured when a thread is made, from
+    the provider's default account; the composer shows an account chip when the provider has more
+    than one, and a thread that has run moves only after a confirm. `providerSession.account` records
+    where the session ran, and a session resumes only there; `thread.update` can't change the account
+    of a thread with a session (`INVALID_STATE hasSession`). Sub-agents inherit the parent turn's
+    account. Every account's sessions go through the same billing checks (CLAUDE-001's stripped
+    env, the billing the session reports), and plan limits stay kept per sign-in (M3.37).
+  - **API keys.** Who pays stays one choice per provider (M3.32, decisions/0011): the key isn't tied
+    to a sign-in, so under the key every account bills it, Settings says so, and the limit offer
+    never names a key-billed account (moving would not give the thread more room). Accounts are only
+    about plans.
+  - **Hand-over.** A turn a plan limit stopped shows the limit and when it resets, and, when another
+    signed-in account of that provider has room, "Continue on <account>"; one click
+    (`thread.continueOnAccount`, never automatic, no setting for it) moves the thread and sends
+    "Continue where you left off". An account at its own limit, signed out or on the key is not
+    offered, and the engine refuses it too. The conversation goes along as `Thread.carry`: Claude
+    copies the session's transcript and its folder into the other account and resumes it (Claude
+    Code's own `/login` keeps a conversation across sign-ins the same way), falling back to Hand
+    off's briefing (M3.7) if that resume fails; Codex always starts from the briefing, since resuming
+    a rollout in another home needs the unstable `path` resume and whether another ChatGPT account
+    accepts its encrypted reasoning is unverified (CODEX-064). A notice says which was used and why,
+    and that the prompt cache starts over.
+  - **Usage.** With two or more signed-in plan accounts, a provider's row pools its windows: capacity
+    adds up ("80% left of 200%" or "120% of 200% used"), the meter is scaled to it, the reset shown is
+    the soonest, and a window only some accounts report pools only those ("1 of 2 accounts"). A
+    "2 accounts" button opens each account's own windows, left or used and reset times, and says
+    which window counts whom; pooling is display only. Plan limits are read, kept and published per
+    account (`ProviderLimit.account`, id `<provider>@<account>:<window>`). The history scan also
+    reads each account's folder (migration 13: `usage_history.account`) and `usage.history` returns
+    `accounts`, each sign-in's share; a request in a Mythra session counts for its turn's account, a
+    carried copy once. The history's breakdown has a By account view.
+  - **Found on the way.** The client keyed plan windows by provider and window only, so an extra
+    account's windows would have overwritten the user's own (`entityIdOf`, fixed and tested).
+  - **Tests:** 19 new. `core/engine/accounts.test.ts` (3): an extra account runs from its own folder
+    and a session resumes only on its own account, also after a restart; a thread a limit stopped
+    moves only when the user asks, never to a signed-out or key-billed account, and carries a
+    briefing; removing an account deletes its folder and nothing it links to, never the user's own.
+    `provider-kit/accounts.test.ts` (3): removal never follows links or leaves the accounts folder;
+    shared files are copied only when they change and the user's are never written; shared folders
+    follow the user's removals and keep the account's own entries. `provider-claude` (3) and
+    `provider-codex` (1) `accounts.test.ts`: an account's folder gets no credential, no key and no
+    `.claude.json`, settings are stripped, the sign-in arguments, the carry copies only that session.
+    `plan-limits.test.ts` (1): each account's windows are kept apart and the one at its limit is
+    known. `usage-history.test.ts` (1) and `report.test.ts` (1): usage per account, a carried copy
+    once. `client/store.test.ts` (1): the found bug. `web/composer/accounts.test.ts` (2): only another
+    signed-in account on a plan with room is offered. `web/usage/pooled.test.ts` (3): sums and the
+    soonest reset, partial windows, the same sign-in once.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\accounts\`:
+    `settings-two-accounts-each`, `thread-account-picker`, `limit-offer-continue-on-work`,
+    `continued-on-work` (the notice after the click), `usage-pooled-row-left`,
+    `usage-pooled-row-used` and `usage-accounts-popover`. `pnpm dev:ui` now seeds a Work account for
+    Claude and Codex through the real sign-in flow with a fake login (`dev/account-slot.ts`,
+    `seed-accounts.ts`) and a thread stopped at Personal's 5-hour limit.
+  - **Left open:** an extra Codex account's first sandboxed command on Windows may run Codex's
+    sandbox setup again in its own home (not verified: there's no second real account here). User
+    MCP servers from `~/.claude.json` don't reach extra Claude accounts (CLAUDE-080). The dev
+    harness's fake has no transcript carry, so its notice shows the briefing path.
+  - **`pnpm check`:** passed in 69.8 s (177 test files, 1384 tests, 1 skipped), with other sessions
+    running on the machine; the new tests take about 3 s together.

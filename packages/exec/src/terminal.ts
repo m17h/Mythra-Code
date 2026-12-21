@@ -63,6 +63,8 @@ export interface OpenTerminalOptions {
   checkoutKey?: string | null;
   /** Shell executable and arguments; default from the manager. */
   shell?: { file: string; args?: string[] };
+  /** The whole environment for this one (a provider's sign-in, M3.38); default the manager's. */
+  env?: Env;
 }
 
 export interface TerminalManagerOptions {
@@ -165,7 +167,7 @@ export class TerminalManager {
         cols,
         rows,
         cwd: o.cwd,
-        env: { ...this.#env, TERM: "xterm-256color", COLORTERM: "truecolor" },
+        env: { ...(o.env ?? this.#env), TERM: "xterm-256color", COLORTERM: "truecolor" },
       });
     } catch (e) {
       throw new Error(`Couldn't start ${shell.file}: ${(e as Error).message}`);

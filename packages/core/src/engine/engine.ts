@@ -23,6 +23,7 @@ import type {
   LandTools,
   ProviderPort,
 } from "./ports.ts";
+import { accountLists } from "./provider-accounts.ts";
 import type { Subscription, SubscriptionSink } from "./publish.ts";
 import { markRunning, recover } from "./recovery.ts";
 import { loadSettings, parseDoc } from "./rows.ts";
@@ -167,8 +168,12 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   for (const port of core.featurePorts()) await port.attach?.(host);
   await delegation.recover();
   core.state = "ready";
-  // Detection and sessions outside a turn bill what the user chose (decisions/0011).
-  await applyBillingChoices(core, (await loadSettings(store, core.worktreeRoots)).settings);
+  // Detection and sessions outside a turn bill what the user chose (decisions/0011), on the
+  // accounts Settings lists (M3.38); a folder no account names any more goes.
+  const startSettings = (await loadSettings(store, core.worktreeRoots)).settings;
+  ports.providers.accounts?.set(accountLists(startSettings));
+  void ports.providers.accounts?.sweep().catch((err) => core.log("accounts: sweep failed", err));
+  await applyBillingChoices(core, startSettings);
   const gc = scheduleSnapshotGc(core);
   const blobGc = scheduleBlobGc(core);
   const closeFeatures = () =>

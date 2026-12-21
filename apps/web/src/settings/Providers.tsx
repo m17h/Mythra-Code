@@ -1,14 +1,16 @@
 // Settings › Providers (round 3.2 p-settings-providers): every provider the engine reports
 // (`providers` topic) with its logo, sign-in state and how it's paid for; a provider that offers a
 // billing choice (`billingOptions`, Claude and Codex) gets it under its row, with its key; one that
-// runs on a key Mythra keeps (`apiKey`, OpenRouter) gets its key controls. Under them, the spending
-// limits, while a provider is billed to a key (M3.36); then the dictation key.
+// runs on a key Mythra keeps (`apiKey`, OpenRouter) gets its key controls. One that can run more than
+// one sign-in (`accounts`, M3.38) lists them under it. Under them, the spending limits, while a
+// provider is billed to a key (M3.36); then the dictation key.
 import type { EntityOf } from "@mythra/client";
 import { Fragment, useState } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useProviders } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
+import { Accounts } from "./Accounts.tsx";
 import { Billing } from "./Billing.tsx";
 import { callFailure, useEngineSettings } from "./data.ts";
 import { ProviderKey } from "./ProviderKey.tsx";
@@ -118,6 +120,7 @@ export function Providers() {
             ) : (
               p.apiKey && <ProviderKey provider={p} />
             )}
+            <Accounts provider={p} />
           </Fragment>
         ))}
         {!list.length && (

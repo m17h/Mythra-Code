@@ -19,6 +19,7 @@ import type {
   ProviderSession,
   SessionEvent,
 } from "@mythra/provider-kit";
+import type { AccountLists } from "../provider-accounts.ts";
 import type { VerifiedProcess } from "./basics.ts";
 
 export interface OpenSessionRequest {
@@ -55,6 +56,15 @@ export interface OpenSessionRequest {
    * command's pass): the provider keeps no history of it. Never with `resumeSessionId`.
    */
   ephemeral?: boolean;
+  /** The sign-in it runs on (M3.38). Absent: the user's own. */
+  account?: string;
+  /**
+   * The thread moved here from another of the provider's accounts (`Thread.carry`): with
+   * `resumeSessionId`, the provider's transcript is copied over and resumed when it can be;
+   * otherwise, or when that resume fails, the session starts fresh with `briefing` added to its
+   * instructions. Never with `ephemeral`.
+   */
+  carry?: { from: string; briefing: string };
   onSessionEvent(e: SessionEvent): void;
 }
 
@@ -62,6 +72,38 @@ export interface OpenedSession {
   session: ProviderSession;
   /** The provider's process, verified by pid + start time + exe path (lease quarantine, L7). */
   process?: VerifiedProcess;
+  /** How a carried conversation arrived (`OpenSessionRequest.carry`). */
+  carried?: "transcript" | "briefing";
+}
+
+/** A provider's own sign-in command for an extra account, ready to run in a terminal (M3.38). */
+export interface SignInCommand {
+  file: string;
+  args: string[];
+  env: Record<string, string>;
+  cwd: string;
+}
+
+/** Extra sign-ins of the providers that can run more than one (M3.38, decisions/0013). */
+export interface ProviderAccountsPort {
+  /** Which accounts exist, their names and the default (Settings). Core sets them at start-up. */
+  set(lists: AccountLists): void;
+  supports(provider: ProviderId): boolean;
+  /** Creates or refreshes an extra account's folder. */
+  prepare(provider: ProviderId, accountId: string): void;
+  /** Deletes an extra account's folder and nothing else, closing its idle sessions first. */
+  remove(provider: ProviderId, accountId: string): Promise<void>;
+  /** Deletes folders that no account names any more (a removal that failed earlier). */
+  sweep(): Promise<void>;
+  /** The provider's own sign-in for an extra account's folder; null for main or an unknown one. */
+  signIn(provider: ProviderId, accountId: string): SignInCommand | null;
+  /** Detects the accounts of one provider again (all of them, or one). */
+  refresh(provider: ProviderId, accountId?: string): Promise<void>;
+  /** Whether a session's own transcript can move between this provider's accounts. */
+  canCarry(provider: ProviderId): boolean;
+  /** The account new threads of the provider use. */
+  defaultOf(provider: ProviderId): string;
+  nameOf(provider: ProviderId, accountId: string): string;
 }
 
 /** The installed providers, behind the adapter interface. The engine never names a provider. */
@@ -86,10 +128,14 @@ export interface ProviderPort {
   models?(provider: ProviderId): Promise<ModelInfo[]>;
   /** The providers that report their plan's limits. */
   limitProviders?(): ProviderId[];
-  /** Reads one provider's plan limits now; null when its account has none. */
-  readLimits?(provider: ProviderId): Promise<LimitsReport | null>;
-  /** Limit pushes from every provider; returns the unsubscribe. */
-  onLimits?(listener: (provider: ProviderId, report: LimitsReport) => void): () => void;
+  /** Reads one sign-in's plan limits now (main when `account` is absent); null when it has none. */
+  readLimits?(provider: ProviderId, account?: string): Promise<LimitsReport | null>;
+  /** Limit pushes from every provider, with the account they came from; returns the unsubscribe. */
+  onLimits?(
+    listener: (provider: ProviderId, report: LimitsReport, account: string) => void,
+  ): () => void;
+  /** More than one sign-in per provider (M3.38). Absent: each provider has one. */
+  accounts?: ProviderAccountsPort;
   /** The providers that report the prepaid credits left on their key (M3.34). */
   creditProviders?(): ProviderId[];
   /**

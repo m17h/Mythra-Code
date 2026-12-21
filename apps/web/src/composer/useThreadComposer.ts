@@ -208,6 +208,13 @@ export function useThreadComposer(threadId: ThreadId) {
     return run("binding", () => client.call("thread.update", { threadId, binding }));
   };
 
+  // The user moves the thread's conversation to another of its provider's sign-ins (M3.38). Its
+  // next turn runs there; nothing is sent now.
+  const moveAccount = (accountId: string) =>
+    run("binding", () =>
+      client.call("thread.continueOnAccount", { threadId, accountId, continue: false }),
+    );
+
   return {
     thread,
     provider,
@@ -244,6 +251,7 @@ export function useThreadComposer(threadId: ThreadId) {
     removeQueued,
     sendQueuedNow,
     setBinding,
+    moveAccount,
   };
 }
 

@@ -1,7 +1,8 @@
 // The UI dev harness's engine process (started by dev-ui.ts, never bundled): the composed engine
 // with the scripted fake provider in every slot and `dev: true`, so the Vite dev origin is allowed.
 // OpenRouter's slot needs a key first, as the real one does (the harness's in-memory keychain), and
-// Claude's and Codex's offer the billing choice with a key entry each (billing-slot.ts).
+// Claude's and Codex's offer the billing choice with a key entry each (billing-slot.ts), and take
+// a second sign-in each, "Work", whose fake sign-in and windows are account-slot.ts's.
 // It seeds sample data, prints MYTHRA_DEV_UI_READY, and stops when its stdin closes (the harness
 // exited or was killed), ending its own provider processes on the way out.
 //
@@ -22,6 +23,7 @@ import {
 } from "../bootstrap/index.ts";
 import { startComposedEngine } from "../compose.ts";
 import { createFeaturePorts } from "../features/index.ts";
+import { withDevAccounts } from "./account-slot.ts";
 import { withBillingChoice } from "./billing-slot.ts";
 import { fakeGh } from "./fake-gh.ts";
 import { openRouterDevAdapter } from "./openrouter-slot.ts";
@@ -94,36 +96,72 @@ const later = (days: number, hours = 0) =>
   new Date(Date.now() + (days * 24 + hours) * 3_600_000).toISOString();
 const stale = process.env.MYTHRA_DEV_LIMITS === "stale";
 const soon = new Date(Date.now() + 90_000).toISOString();
+// The user's own sign-ins are the fake home's; the Work accounts' folders are the run's (M3.38).
+const userHome = join(run, "user-home");
 const adapters = {
-  codex: withBillingChoice(slots.codex.slot.adapter, {
-    keys: providerKeys.codex,
-    signInLabel: "Your ChatGPT sign-in",
-    plan: "ChatGPT Pro",
-    keyLabel: "OpenAI API key",
-    getKeyUrl: "https://platform.openai.com/api-keys",
-    vendor: "OpenAI",
-    windows: () => [
-      stale
-        ? { window: "5h", usedPercent: 91, resetsAt: soon }
-        : { window: "5h", usedPercent: 12, resetsAt: later(0, 3) },
-      { window: "weekly", usedPercent: 44, resetsAt: later(5) },
-    ],
-    once: stale,
-  }),
-  claude: withBillingChoice(slots.claude.slot.adapter, {
-    keys: providerKeys.claude,
-    signInLabel: "Your Claude sign-in",
-    plan: "Claude Max",
-    keyLabel: "Anthropic API key",
-    getKeyUrl: "https://console.anthropic.com/settings/keys",
-    vendor: "Anthropic",
-    windows: () => [
-      { window: "5h", usedPercent: 38, resetsAt: later(0, 2) },
-      { window: "weekly", usedPercent: 16, resetsAt: later(6) },
-      { window: "weekly Fable", usedPercent: 22, resetsAt: later(6) },
-    ],
-    once: stale,
-  }),
+  codex: withDevAccounts(
+    withBillingChoice(slots.codex.slot.adapter, {
+      keys: providerKeys.codex,
+      signInLabel: "Your ChatGPT sign-in",
+      plan: "ChatGPT Pro",
+      keyLabel: "OpenAI API key",
+      getKeyUrl: "https://platform.openai.com/api-keys",
+      vendor: "OpenAI",
+      windows: () => [
+        stale
+          ? { window: "5h", usedPercent: 91, resetsAt: soon }
+          : { window: "5h", usedPercent: 12, resetsAt: later(0, 3) },
+        { window: "weekly", usedPercent: 44, resetsAt: later(5) },
+      ],
+      once: stale,
+    }),
+    {
+      mainHome: join(userHome, ".codex"),
+      email: "sam@example.com",
+      profiles: [
+        {
+          email: "sam@acme.example",
+          plan: "ChatGPT Business",
+          windows: () => [
+            { window: "5h", usedPercent: 31, resetsAt: later(0, 4) },
+            { window: "weekly", usedPercent: 12, resetsAt: later(3) },
+          ],
+        },
+      ],
+    },
+  ),
+  // Personal is at its 5-hour limit, so the thread that stopped there offers Work (seed-accounts.ts).
+  claude: withDevAccounts(
+    withBillingChoice(slots.claude.slot.adapter, {
+      keys: providerKeys.claude,
+      signInLabel: "Your Claude sign-in",
+      plan: "Claude Max",
+      keyLabel: "Anthropic API key",
+      getKeyUrl: "https://console.anthropic.com/settings/keys",
+      vendor: "Anthropic",
+      windows: () => [
+        { window: "5h", usedPercent: 100, resetsAt: later(0, 2) },
+        { window: "weekly", usedPercent: 16, resetsAt: later(6) },
+        { window: "weekly Fable", usedPercent: 22, resetsAt: later(6) },
+      ],
+      once: stale,
+    }),
+    {
+      mainHome: join(userHome, ".claude"),
+      email: "sam@example.com",
+      // Work's plan has no Fable window, so the Usage page pools that one for Personal only.
+      profiles: [
+        {
+          email: "sam@acme.example",
+          plan: "Claude Team",
+          windows: () => [
+            { window: "5h", usedPercent: 20, resetsAt: later(0, 4) },
+            { window: "weekly", usedPercent: 35, resetsAt: later(3) },
+          ],
+        },
+      ],
+    },
+  ),
   openrouter,
 };
 
@@ -151,13 +189,15 @@ const result = await startComposedEngine({
       stopGraceMs: 300,
       voice: { backend: keyStore, keyChanged: ctx.keyChanged },
       providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
+      accounts: { changed: ctx.accountChanged },
       pricing: ctx.pricing,
       relay: { env: { home: join(run, "user-home"), platform: process.platform }, watch: false },
       // The usage history reads no logs unless `--real-usage` asked for this computer's own.
       usageHistory:
         process.env.MYTHRA_DEV_REAL_USAGE === "1"
-          ? {}
+          ? { accountsRoot: paths.accounts }
           : {
+              accountsRoot: paths.accounts,
               roots: {
                 claude: [join(run, "user-home", ".claude", "projects")],
                 codex: [join(run, "user-home", ".codex", "sessions")],

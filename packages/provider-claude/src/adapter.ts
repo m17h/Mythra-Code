@@ -16,6 +16,7 @@ import {
   type ProviderModel,
   type ProviderSession,
 } from "@mythra/provider-kit";
+import { accountEmail, claudeAccounts } from "./accounts.ts";
 import {
   billingOptions,
   type ClaudeKeyOptions,
@@ -148,7 +149,15 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
         const status = check.refusal === "noCredential" ? "signedOut" : "billingAmbiguous";
         return { ...base, ...offer, version, status, error: check.message };
       }
-      return { ...base, ...offer, version, status: "ready", auth: billed(check.auth, key) };
+      const email = accountEmail(p.account);
+      return {
+        ...base,
+        ...offer,
+        version,
+        status: "ready",
+        auth: billed(check.auth, key),
+        ...(email ? { email } : {}),
+      };
     } catch (err) {
       const error = scrubKey(err instanceof Error ? err.message : String(err), key ?? undefined);
       return { ...base, ...offer, status: "error", error };
@@ -220,8 +229,8 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
         autoDecision(o.permissionMode, tool, emulated ? { cwd: o.cwd, input } : undefined),
       recorder: o.recorder ?? null,
       onSessionEvent: o.onSessionEvent,
-      // Plan limits belong to the sign-in; a key has none.
-      ...(key ? {} : { onLimits: (r: LimitsReport) => limits.emit(r) }),
+      // Plan limits belong to the sign-in; a key has none. The folder says which sign-in (M3.38).
+      ...(key ? {} : { onLimits: (r: LimitsReport) => limits.emit({ ...r, ...homeOf(o.env) }) }),
       closeGraceMs: options.closeGraceMs ?? 5_000,
     });
     // A fresh session gets an id we choose: `system/init` only comes after the first prompt.
@@ -320,7 +329,14 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     open: (o) => start(null, o),
     resume: (id, o) => start(id, o),
     limits: { read: readLimits, subscribe: (l) => limits.subscribe(l) },
+    accounts: claudeAccounts,
   };
+}
+
+/** The sign-in's own folder, when the session runs from one (an extra account, M3.38). */
+function homeOf(env: Readonly<Record<string, string>>): { home?: string } {
+  const home = env.CLAUDE_CONFIG_DIR;
+  return home ? { home } : {};
 }
 
 /** A key's sessions are bound to that key: replacing it opens new ones (the runner's session key). */

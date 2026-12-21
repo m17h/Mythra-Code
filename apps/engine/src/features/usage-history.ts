@@ -2,9 +2,12 @@
 // this computer, in or outside Mythra, plus Mythra's own turns the logs don't hold, with an
 // estimated API cost by token kind over any range. The provider logs are read-only and indexed
 // incrementally (usage-history-scan.ts); nothing leaves the computer. The budgets never read this:
-// spending limits stay on Mythra's own API-key turns (usage.ts).
-import { existsSync } from "node:fs";
+// spending limits stay on Mythra's own API-key turns (usage.ts). Extra accounts (M3.38) log in their
+// own folders, which are read too, and each request counts for the account whose folder holds it.
+import { existsSync, readdirSync } from "node:fs";
+import { join, sep } from "node:path";
 import {
+  AccountId,
   ProviderId,
   type UsageHistory,
   type UsageHistoryQuery,
@@ -25,6 +28,8 @@ import { runScan, type ScanProgress } from "./usage-history-scan.ts";
 export interface UsageHistoryOptions {
   /** Where the provider logs are (default: the user's Claude Code and Codex folders). */
   roots?: history.LogRoots | undefined;
+  /** The extra accounts' folders (`<root>/<provider>/<id>`, M3.38), whose logs are read too. */
+  accountsRoot?: string | undefined;
   /** The scan worker's entry (default: @mythra/usage's; the desktop bundle ships its own). */
   workerUrl?: URL | undefined;
   workers?: number | undefined;
@@ -40,6 +45,40 @@ const AFTER_TURN_MS = 5000;
 /** Scan progress is published at most this often. */
 const PROGRESS_MS = 1000;
 
+/** Where each provider's sign-in keeps its logs, inside its folder. */
+const LOG_FOLDERS = { claude: ["projects"], codex: ["sessions", "archived_sessions"] } as const;
+
+/** The logs of the user's own sign-in and of each extra account, and which account a log is. */
+export function accountRoots(
+  base: history.LogRoots,
+  accountsRoot: string | undefined,
+): { roots: history.LogRoots; accountOf: (path: string) => string | null } {
+  const claude = [...base.claude];
+  const codex = [...base.codex];
+  const owners: { dir: string; account: string }[] = [];
+  for (const provider of ["claude", "codex"] as const) {
+    if (accountsRoot === undefined) break;
+    let ids: string[];
+    try {
+      ids = readdirSync(join(accountsRoot, provider), { withFileTypes: true })
+        .filter((e) => e.isDirectory() && AccountId.safeParse(e.name).success)
+        .map((e) => e.name);
+    } catch {
+      continue; // no account of this provider yet
+    }
+    for (const id of ids) {
+      const dir = join(accountsRoot, provider, id);
+      owners.push({ dir: dir + sep, account: id });
+      for (const f of LOG_FOLDERS[provider])
+        (provider === "claude" ? claude : codex).push(join(dir, f));
+    }
+  }
+  return {
+    roots: { claude, codex },
+    accountOf: (path) => owners.find((o) => path.startsWith(o.dir))?.account ?? null,
+  };
+}
+
 /** The log family that records a provider's requests here. OpenRouter runs through Codex. */
 const FAMILY: Partial<Record<ProviderId, history.LogFamily>> = {
   claude: "claude-code",
@@ -50,7 +89,7 @@ const FAMILY: Partial<Record<ProviderId, history.LogFamily>> = {
 export class UsageHistoryFeature {
   readonly #a: Attached;
   readonly #o: UsageHistoryOptions;
-  readonly #roots: history.LogRoots;
+  readonly #base: history.LogRoots;
   readonly #timeZone: string;
   readonly #pricing: () => PricingTable;
   #status: UsageHistoryStatus = {
@@ -77,15 +116,21 @@ export class UsageHistoryFeature {
   constructor(a: Attached, o: UsageHistoryOptions, timeZone: string, pricing?: () => PricingTable) {
     this.#a = a;
     this.#o = o;
-    this.#roots = o.roots ?? history.defaultRoots();
+    this.#base = o.roots ?? history.defaultRoots();
     this.#timeZone = timeZone;
     this.#pricing = pricing ?? (() => PRICING_TABLE);
   }
 
+  /** The folders to read now: accounts come and go between scans. */
+  #roots() {
+    return accountRoots(this.#base, this.#o.accountsRoot);
+  }
+
   async attach(): Promise<void> {
+    const { roots } = this.#roots();
     this.#found = {
-      "claude-code": this.#roots.claude.some((r) => existsSync(r)),
-      codex: this.#roots.codex.some((r) => existsSync(r)),
+      "claude-code": roots.claude.some((r) => existsSync(r)),
+      codex: roots.codex.some((r) => existsSync(r)),
     };
     await this.#refreshIndexed();
     this.#later(this.#o.firstScanDelayMs ?? 3000);
@@ -148,12 +193,14 @@ export class UsageHistoryFeature {
     this.#stop = stop;
     let error: string | null = null;
     let read = 0;
+    const { roots, accountOf } = this.#roots();
     try {
       const out = await runScan(
         this.#a,
         {
           workerUrl: this.#o.workerUrl ?? history.HISTORY_WORKER_URL,
-          roots: this.#roots,
+          roots,
+          accountOf,
           workers: this.#o.workers,
           signal: stop.signal,
         },

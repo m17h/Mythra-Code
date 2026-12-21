@@ -4,8 +4,10 @@
 // its end, which Settings › Providers changes. Label, meter, figure and reset are columns, so the
 // same kind of window sits in the same place for every provider. Figures read as what's left or
 // what's used, as chosen here or in Settings › General. A plan's figures say how old they are once
-// that's a minute or more; the engine keeps them, so nothing goes blank while it reads again. Only
-// what the engine reports; nothing here reads a provider's name.
+// that's a minute or more; the engine keeps them, so nothing goes blank while it reads again. A
+// provider with two or more signed-in plan accounts (M3.38) shows its windows pooled, with a button
+// that lists each account's own (PlanAccounts.tsx). Only what the engine reports; nothing here reads
+// a provider's name.
 import type { EntityOf } from "@mythra/client";
 import type { ReactNode } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
@@ -16,7 +18,9 @@ import { Segmented } from "../ui/Field.tsx";
 import { useUsageShow } from "./data.ts";
 import { Meter } from "./Meter.tsx";
 import { type Budget, type Credits, pressingBudget } from "./math.ts";
+import { PlanAccounts } from "./PlanAccounts.tsx";
 import s from "./PlanRow.module.css";
+import { distinctSignIns, type Pooled, pooledShare, poolWindows } from "./pooled.ts";
 import {
   ageText,
   budgetShare,
@@ -76,6 +80,32 @@ function planLines(windows: readonly Limit[], show: UsageShow, now: number): Lin
   }));
 }
 
+/** A pooled window's line: its reset is the soonest, and it says when it counts only some accounts. */
+function pooledLines(pooled: readonly Pooled[], of: number, show: UsageShow, now: number): Line[] {
+  if (pooled.length === 0) {
+    return [
+      { key: "none", label: "Limits", share: { text: "not reported", fill: null, near: false } },
+    ];
+  }
+  return byWindow(pooled).map((p) => ({
+    key: p.window,
+    label: windowLabel(p.window),
+    share: pooledShare(p, show),
+    detail: [
+      resetText({ resetsAt: p.resetsAt }, now),
+      p.partial ? `${p.accounts.length} of ${of} accounts` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  }));
+}
+
+/** A provider's accounts signed in on a plan, so they have plan limits to pool; one per person. */
+const onPlan = (p: Provider) =>
+  distinctSignIns(
+    (p.accounts ?? []).filter((a) => a.status === "ready" && a.auth.billing === "subscription"),
+  );
+
 function creditsLine(c: Credits, show: UsageShow): Line {
   const resets = c.bound === "key" && c.resets ? `resets ${c.resets}` : null;
   const empty = c.remainingUsd !== null && c.remainingUsd <= 0;
@@ -126,11 +156,46 @@ export function PlanRow({
   const show = choice.show;
   const groups: Group[] = [];
   for (const p of providers) {
-    const windows = limits.filter((l) => l.provider === p.id);
+    const mine = limits.filter((l) => l.provider === p.id);
+    const members = onPlan(p);
+    if (members.length > 1) {
+      const pooled = poolWindows(
+        mine,
+        String(p.id),
+        members.map((a) => a.id),
+        now,
+      );
+      groups.push({
+        key: p.id,
+        name: (
+          <>
+            <Name logo={<ProviderLogo provider={p} />} text={providerName(p)} />
+            <PlanAccounts
+              providerName={providerName(p)}
+              accounts={members}
+              limits={mine}
+              pooled={pooled}
+              show={show}
+              now={now}
+            />
+          </>
+        ),
+        age: ageText(
+          mine.map((w) => w.asOf),
+          now,
+        ),
+        lines: pooledLines(pooled, members.length, show, now),
+      });
+      continue;
+    }
+    // One plan: the signed-in account's windows, else the user's own sign-in's.
+    const only = members[0];
+    const account = only?.id ?? "main";
+    const windows = mine.filter((l) => (l.account ?? "main") === account);
     if (p.auth.billing !== "subscription" && windows.length === 0) continue;
     groups.push({
       key: p.id,
-      name: <Name logo={<ProviderLogo provider={p} />} text={p.auth.label} />,
+      name: <Name logo={<ProviderLogo provider={p} />} text={only?.auth.label ?? p.auth.label} />,
       age: ageText(
         windows.map((w) => w.asOf),
         now,

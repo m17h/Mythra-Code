@@ -1,16 +1,16 @@
 // mythra_delegate (subagents.md §2.3, lifecycle.md C1): checks, then one transaction that writes
 // the child's task, thread, checkout and first turn plus the delegated_tasks row. A paid launch
 // under `confirm` writes everything but the turn and opens a `childLaunch` request on the parent.
-import type {
-  Binding,
-  Checkout,
-  ChildTaskId,
-  Project,
-  ProviderId,
-  Task,
-  Thread,
-  ThreadId,
-  Turn,
+import {
+  type Binding,
+  type Checkout,
+  type ChildTaskId,
+  MAIN_ACCOUNT,
+  type Project,
+  type Task,
+  type Thread,
+  type ThreadId,
+  type Turn,
 } from "@mythra/protocol";
 import { accessFromMcp, type DelegateArgs } from "@mythra/protocol/mcp";
 import { resolveBinding } from "../engine/binding.ts";
@@ -137,6 +137,10 @@ export async function delegate(
       model: target.model,
       effort: target.effort,
       permissionMode: mode?.id ?? "",
+      // A sub-agent runs on its parent turn's sign-in; on another provider, that one's default.
+      ...(target.provider === turn.binding.provider
+        ? { account: turn.binding.account ?? MAIN_ACCOUNT }
+        : {}),
     },
     isolation: args.isolation,
     base: args.base,
@@ -229,7 +233,7 @@ interface ChildSpec {
   taskId: ChildTaskId;
   title: string;
   brief: string;
-  binding: { provider: ProviderId; model: string; effort: string | null; permissionMode: string };
+  binding: Pick<Binding, "provider" | "model" | "effort" | "permissionMode" | "account">;
   isolation: "shared" | "worktree";
   base: "snapshot" | "head";
   startNow: boolean;
