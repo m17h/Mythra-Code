@@ -17,6 +17,7 @@ export * from "./agent-context.ts";
 export * from "./children.ts";
 export * from "./desk.ts";
 export * from "./engine.ts";
+export * from "./files.ts";
 export * from "./follow-ups.ts";
 export * from "./land.ts";
 export * from "./project-config.ts";

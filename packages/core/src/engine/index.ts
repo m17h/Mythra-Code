@@ -12,11 +12,13 @@ export {
 } from "./activity.ts";
 export type { CommandMeta } from "./actor.ts";
 export type { DispatchReply, Envelope } from "./bus.ts";
+export { type ImportCandidate, removedBefore } from "./cleanup/removals.ts";
 export type { EngineState } from "./core.ts";
 export { diffSummary } from "./diffs.ts";
 export { createEngine, type Engine, type EngineOptions, type TopicParams } from "./engine.ts";
 export { EngineError, toEngineError } from "./errors.ts";
 export { createGitPort } from "./git-port.ts";
+export { heldByOwnGroup } from "./leases.ts";
 export type * from "./ports.ts";
 export {
   type AdapterProviderOptions,

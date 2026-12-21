@@ -2004,3 +2004,262 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     Spike folders were under `%LOCALAPPDATA%\mythra-dev\spikes` and have been deleted.
   - **Shots** (dev:ui, light and dark) are in `%LOCALAPPDATA%\mythra-dev\shots\openrouter\`.
   - **`pnpm check`:** passed in 22.6 s (138 test files, 1175 tests, 1 skipped).
+
+- **Cursor as a provider through `cursor-agent acp` (2026-12-20, branch `t3/cursor-acp-provider`,
+  M3.26):** decisions/0010 brought Cursor back. The new `packages/provider-cursor` drives the
+  official Cursor Agent CLI (2026.08.11-e8db854 on this PC) as an ACP server over stdio, one process
+  per session, on the user's own sign-in. Mythra never signs Cursor in or out and never uses an API
+  key.
+  - **Adapter:** it finds the newest complete build under `%LOCALAPPDATA%\cursor-agent` and starts
+    that build's own `node.exe index.js acp` (CURSOR-001; minimum 2026.08.11). Detect reports
+    ready, signed out (CURSOR-003), too old or not installed. A saved API key reports billing
+    ambiguous and starts nothing, because ACP start-up would delete the saved sign-in (CURSOR-004).
+    Models and efforts come from Cursor's own catalog. A session streams text and thoughts, tool
+    calls with their output and exit codes, plans, questions (`cursor/ask_question`, CURSOR-012)
+    and images from the agent. Stop sends `session/cancel` and withdraws open requests. Resume uses
+    `session/load` and drops the history it replays (CURSOR-010). A one-off session's store is
+    deleted when it closes. Steer is reported unsupported, since a second prompt cancels the first
+    (CURSOR-006), and no usage is reported (CURSOR-009). Unknown requests are refused
+    (CURSOR-019). Command approvals read "Run <command>?" like Codex's, and titles lose Cursor's
+    Markdown backticks.
+  - **Access levels** (from capabilities, never the name): Read-only is Cursor's Ask mode with
+    every request denied once. Auto-edit is Agent mode with every request sent to the user. Full
+    access is Agent mode with every request allowed once. Mythra's own MCP tools are allowed in
+    every level (CURSOR-021). Read-only and Auto-edit report `enforcement: approvalOnly`, Full
+    access `none`: Cursor's own sandbox is pinned off, and edits inside the folder never ask
+    (CURSOR-007, CURSOR-016).
+  - **Settings and folders:** each process gets `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` in
+    `~/.mythra/code-cursor` (new `enginePaths().cursorHome`), with a copy of the user's
+    `cli-config.json` whose approval mode and sandbox are pinned (CURSOR-002, CURSOR-016). Every
+    other `CURSOR_*` variable is dropped, so `CURSOR_API_KEY` never reaches Cursor. The user's
+    `~/.cursor` and saved sign-in are read and never written.
+  - **Engine and protocol:** `ProviderId` gains `cursor` (a new enum member, so no protocol bump;
+    protocol.md updated). Compose registers the adapter, so Cursor shows in the model picker as
+    "Cursor · <account>", and `mythra_delegate` takes it like any other provider (not run live). No
+    official Cursor mark is on disk, so the picker draws the neutral tile.
+  - **Provider kit:** the contract harness gains `reportsUsage` (default true). Cursor's harness
+    sets it to false, so the stream case doesn't demand usage. The Claude and Codex harnesses are
+    unchanged.
+  - **Registry:** new [cursor.md](../providers/cursor.md) with CURSOR-001 to CURSOR-023 (CURSOR-021
+    unverified, the rest active) and `Citations: enforced`, plus "What each access level allows"
+    and "Settings, folders and sign-in". acp.md now points to it and stays unenforced.
+  - **Fixtures:** `fixtures/cursor/signed-out.jsonl` is a live recording (initialize, then the
+    model list refused with "Authentication required"). The saved sign-in had expired on
+    2026-12-13, so `plain`, `approval`, `interrupt`, `usage-limit` and `load-replay` are written by
+    hand from the CLI's own code, and their headers say so. Re-record them after
+    `cursor-agent login`.
+  - **Tests** (6 files, 55 tests, about 2 s): fixture replays pinned as snapshots; the contract
+    suite against a fake ACP server (`src/testing/fake-acp.ts`); each level's automatic answers;
+    Mythra's MCP tools; MCP header values kept out of recordings; Stop; the child's environment
+    and folder; a process that ignores closed stdin (CURSOR-014); one-off store removal; resuming
+    an unknown session; signed-out detection without `authenticate`; the API-key guard; the pinned
+    settings copy with the user's file untouched; and a write Cursor doesn't take retiring the
+    process (CURSOR-023).
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\cursor\`: a Cursor thread, the
+    model picker and an approval card. They come from the real adapter driving the fake ACP server
+    in a throwaway engine with Vite, so the model reads "Fake Smart (fake ACP server)". A real
+    Cursor thread wasn't possible while Cursor is signed out.
+  - **Left open:** live turns (re-record after sign-in). Mythra's instruction blocks aren't sent
+    to Cursor (CURSOR-018), and "What this agent sees" reports no preview for Cursor threads.
+    "Allow for this session" lands in Mythra's settings copy, so other Cursor sessions running at
+    the same time may see it until they restart (CURSOR-008). macOS paths are untested. PLAN.md's
+    risk table still says "Cursor comes in 2.1".
+  - **`pnpm check`:** passed in 22.9 s (142 test files, 1221 tests, 1 skipped).
+
+- **Bulk cleanup (M3.30 ticked; 2026-12-20, branch `t3/bulk-cleanup-sidebar-edit-mode`;
+  decisions/0010):** an edit mode in the sidebar removes projects, threads and chats from Mythra in
+  one click. It never deletes a project folder or a user's file.
+  - **What you see:** **Edit** at the end of the Projects label (shown when the engine reports
+    `cleanup` and there is something to remove). The nav becomes **Select all** (with a mixed
+    state) and **Cancel** (Esc); every project, thread and chat row becomes a checkbox in front of
+    its glyph. A project's box picks all its threads, and the Chats label picks all chats. The foot
+    shows "1 project, 4 threads and 1 chat selected" over one **Remove N** button. Its confirm,
+    "Remove from Mythra?", says the project folders and files stay where they are and that Mythra
+    deletes only the worktrees and chat folders it made. It lists what stays for now with the
+    reason (Needs you, Working, Checks running, Run or terminal open, Setting up, Waiting after a
+    restart, Busy with Git), what would lose changes nobody kept ("2 changed files", "3 files in
+    its folder") with a **Keep these threads** box, and a project that stays while a thread in it
+    stays. Afterwards a toast says what went; if something stayed, the dialog lists it with the
+    engine's reason. Removing the open thread goes to New thread.
+  - **Running work is skipped, not stopped.** The confirm lists it, and the user stops it through
+    the normal Stop, then removes it. Why: a command never waits on an agent (§4.1); a stop is
+    asynchronous and can stall, so "stop, then remove" would need new persisted state and recovery
+    for a half-done removal; and one click in a cleanup shouldn't end work by surprise. The engine
+    re-checks at removal, so work that started after the preview also stays (`THREAD_BUSY`).
+  - **Changes nobody kept:** a Mythra worktree with uncommitted changes, or a chat folder with
+    files, goes only with the thread's own `discard: true`, which the confirm sends unless **Keep
+    these threads** is ticked. Without it the engine refuses that thread (`INVALID_STATE`), and its
+    project stays. A worktree branch with unmerged commits is kept and reported (`keptBranches`).
+  - **Engine:** `cleanup.remove` (scope `host`, one command, claimed once; each target carries its
+    `rev`) and the query `cleanup.preview`, capability `cleanup`, with wire fixtures. Core's
+    `engine/cleanup/` (plan, preview, remove, folders, guard, removals): per thread it checks the
+    rev, work going on and unkept changes, takes a `remove` Git-op lease on each folder it owns,
+    closes idle runners (PLATFORM-028), deletes the folders (a worktree through the marker-checked
+    `removeWorktree`; a chat folder with its links removed, never followed), then marks the thread
+    and its sub-agents removed. Projects go last, only when none of their threads stays; a project's
+    archived threads go with it. The chats project always stays. A thread in the project folder
+    just leaves Mythra. Each item that stays is in `notRemoved` with a code and a reason; nothing is
+    dropped silently. `GitPort.uncommitted` counts the changed files.
+  - **No storage migration:** removal reuses the rows (a project's `state: "removed"`; a thread
+    archived with `removedAt`). `threads.list` never lists a removed thread, its snapshot and topic
+    answer `NOT_FOUND`, and every command that names it is refused, except the ones that end work.
+  - **Imports (M7.1):** core exports `removedBefore(store, candidate)`: a project is matched by its
+    resolved path (case-insensitive on Windows), a thread by `importedFrom`. The importer must ask it
+    before creating anything and set `importedFrom` on what it imports (protocol.md §5.3b).
+  - **Tests:** `packages/core/src/engine/cleanup.test.ts` (3, a real engine with Git and the fake
+    provider):
+    - the project folder, an untracked file and an edited one survive while the worktree goes;
+      unkept changes are reported, kept without consent, and go with it; after a restart nothing is
+      listed, unarchive answers `NOT_FOUND` and `removedBefore` matches the folder;
+    - running work stays with `THREAD_BUSY`, nothing is stopped, a resend with the same id gets the
+      stored answer; after Stop the thread, an archived one and the project all go;
+    - a chat's folder is deleted without following a junction out of it, and the chats project
+      stays.
+  - **Shots** (dev:ui, 1280×800, light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\cleanup\`:
+    `1-edit-mode`, `2-selection`, `3-confirm` (work going on and changes nobody kept) and
+    `4-empty-after-remove` (Select all, then Remove). In dev:ui the removal deleted only the
+    worktrees and chat folders Mythra made; both sample project folders were intact.
+  - **Docs:** protocol.md (§4.3, §4.4, §5.3b Bulk cleanup, `Thread.removedAt`, the capability, §6),
+    product.md (§2.1, §2.4, §2.22), layout.md, primitives.md (edit-mode rows, the Checkbox's mixed
+    state) and keyboard.md.
+  - **Left open:** a removed thread's snapshots and blobs stay until GC learns about removed
+    projects (it visits ready ones only). A follow-up watching an idle thread that is then removed
+    isn't re-evaluated until a turn ends, as with archive today. Stop-and-remove in one step isn't
+    offered.
+  - **`pnpm check`:** passed in 29.9 s (149 test files, 1255 tests, 1 skipped).
+
+- **@ file mentions (M3.29 ticked; 2026-12-20, branch `t3/composer-file-mentions`):** how a message
+  points the agent at a file, in place of 1.x's Files tab (decisions/0010).
+  - **What you see:** `@` at the start of a word in the message box opens a menu of files over the
+    box. It lists the folder the thread works in, or for a new thread its project's tracked files; a
+    new chat has none. Typing filters it, best match first. ↑/↓ move, Enter or Tab picks, Esc closes,
+    and a click picks. A pick puts `@path` in the text (`@"path"` when it has a space) and draws it as
+    a quiet chip. The picker shows only when the engine reports `fileMentions`.
+  - **How a mention reaches the agent:** as text, in the message as typed. There's no `TurnInput` or
+    draft field, and **no schema migration**.
+    - **Claude** reads each mentioned file into the turn itself (**CLAUDE-075**). Recorded live with
+      Haiku: two files, one in a folder with a space in its name, were answered from their contents
+      with no tool. A probe with an image attached did the same. A message that starts with a path is
+      sent `client_composed` (CLAUDE-013), which turns the reading off; there the model reads the
+      files with its tools.
+    - **Codex** gets `@path` in its one text input and opens the file itself. Its `mention` input
+      names apps and plugins, never files (**CODEX-061**). No live Codex turn was run, because a short
+      session can interrupt the user's background memory jobs.
+  - **Engine:** query `files.search` (`{ threadId }` or `{ projectId }`, a query, a limit up to 100)
+    and capability `fileMentions`, with a wire fixture. Core's `files/` (search, rank, walk) and
+    `@mythra/git`'s `listFiles` do the work:
+    - **In Git:** `ls-files --cached --others --exclude-standard`, so the ignore rules apply, capped at
+      50,000 files and 8 MiB of output. If finding the untracked files is too slow, the index is
+      listed alone. A new thread's project lists only its tracked files, since the thread starts in a
+      new worktree from HEAD.
+    - **Elsewhere** (a chat's folder, a folder project): a bounded walk that never follows or lists a
+      link or junction and skips `.git`, `node_modules`, `target` and the like.
+    - **Never outside the folder:** each returned path's real path must be a file inside the folder's
+      real path, because Git lists files through a junction and a link by its own name (**GIT-025**).
+    - **Refused:** the chats project (its folder holds every chat's folder), and a removed project or
+      worktree.
+    - Each folder's listing is kept 10 s, for up to 16 folders.
+  - **Specs:** protocol.md §2, §4.4 and §5.5b; keyboard.md › Composer; screens.md › Composer.
+  - **Tests:**
+    - `core/files/files.test.ts` (4):
+      - the ignore rules: tracked, untracked, ignored `dist/` and `.env`, a deleted tracked file;
+      - a junction and a file link to an outside folder are never returned, in Git or in a walked
+        folder;
+      - a chat lists its own folder, and the chats folder is refused;
+      - the ranking.
+    - `provider-claude/mentions.test.ts` (2): the adapter sends mentions as typed and not composed (the
+      fake CLI now reports the flag), and the recording.
+    - `provider-codex/mentions.test.ts` (1): one text input, no `mention` item.
+    - Web: `mentions/tokens.test.ts` (4), and a `Composer.test.tsx` case: Esc closes, Enter picks
+      instead of sending, and the next Enter sends. The fake engine's hello now takes a capability list
+      (`FAKE_CAPABILITIES`).
+  - **Found, not fixed here:** with `ephemeral: true` (CLAUDE-074), Claude Code 2.1.346 still makes an
+    empty `~/.claude/projects/<folder>/memory/` folder for each working folder. The recording and the
+    probe each left one (deleted). One-off sessions (titles, Find run command) probably do the same.
+    Worth a look under CLAUDE-074.
+  - **Limits:**
+    - Only mentions picked in this box are drawn as chips, remembered while the app runs. A sent
+      message shows `@path` as plain text in the timeline.
+    - A steer's mentions weren't recorded, so whether Claude reads them in is unchecked.
+    - OpenRouter (M3.25) and Cursor (M3.26) were merged to main after this branch's base. OpenRouter
+      goes through Codex, so CODEX-061 covers it. Cursor's adapter wasn't checked here; it gets the same
+      text.
+  - **Shots** (dev:ui, light and dark, 1280 and 1920) are in
+    `%LOCALAPPDATA%\mythra-dev\shots\mentions\`:
+    - `thread-picker`: `@theme` in a thread, with the second file active;
+    - `thread-chips`: two picked mentions, one with a space in its path;
+    - `new-thread-picker`: a new thread's tracked files.
+  - **`pnpm check`:** passed in 25.0 s (144 test files, 1200 tests, 1 skipped).
+
+- **A checkout lease holds while sub-agents work (M3.31 ticked; 2026-12-21, branch
+  `t3/hold-lease-while-subagents-work`):** a bug fix found by M3.28 (lifecycle.md §6).
+  - **Root cause:** the reducer was right (L2 adds a member turn, L3 removes one, L4 frees with the
+    last); the engine lost the members. `checkout_leases` stored only their count, and
+    `leaseState(row, own)` rebuilt the ids as `[own.turnId]` for the group's own thread. So the
+    parent's own turn ending freed the lease whatever its `shared` sub-agents were doing, and a
+    sub-agent's own release was never among the rebuilt ids. Seen in dev:ui since M3.28: "Plan the
+    2.1 release" read `free` while "Draft the release notes" worked there. The parent's post-run
+    checks then took the checkout under the sub-agent (I-K3), another thread's turn started there
+    at once (I-L1), and Keep could run.
+  - **Fix:** schema **v8** (`v8-lease-members.ts`) adds `checkout_leases.member_ids`, the JSON array
+    of a turn group's member turn ids (`[]` for a check run or Git op, whose one holder is
+    `writer_ref`). `applyLease` stores the reducer's members and `leaseState(row)` reads them back;
+    the `own` parameter is gone (`actor.ts` acquire, `turns.ts` `leaveGroup` release). The reducer
+    is unchanged. New invariant **I-L6**; lifecycle.md L2, L3 and §10.4 and protocol.md (Keep, Undo)
+    say so.
+  - **Every caller that asks whether the checkout is free:**
+    - `heldByOwnGroup(lease, threadId)` (`engine/leases.ts`, exported from core): the thread's own
+      group holds the checkout, which, with no turn of the thread's own going, means a sub-agent at
+      work. Its callers answer `THREAD_BUSY` ("a sub-agent is still working in this checkout");
+      another thread's group stays `LEASE_BUSY`.
+    - `acquireGitOp` (`git-ops.ts`) asks it, so Keep, Undo and Redo, `checkout.remove` and bulk
+      cleanup all refuse the same way.
+    - Checks (`check-plan.ts`, K1): `checks.run` is refused. Post-run checks are skipped then, as K1
+      skips them under any held lease; the parent's child-wake turn runs them on the final tree when
+      it ends.
+    - Undo's `busyReason` (`undo/plan.ts`) drops M3.28's workaround (asking the threads sharing the
+      checkout directly) and reads the lease: its own group is `subagent`, any other holder `busy`.
+    - Cleanup's `blockedReason` (`cleanup/plan.ts`) reads `leaseState` instead of its own query
+      (same answers).
+    - The Receipt's action bar (`apps/web/src/receipt/keep.ts`, `Actions.tsx`, `ReceiptPage.tsx`)
+      now reads the checkout's lease: while it's held, Keep, Mark reviewed and Discard wait, with the
+      reason (a sub-agent at work here, another thread's agent, checks, a Git op, or a writer from
+      before a restart).
+    - Unchanged, now reading the fixed row: feature leases (a check run's `acquireCheck`, Run
+      sessions and terminals) and hand off (which refuses while children run, before its lease
+      check).
+    - **For Land (M4.8):** take the checkout through core's `acquireGitOp` (`THREAD_BUSY` under the
+      thread's own sub-agent), or, through a feature lease (refused `busy` with the lease), ask
+      `heldByOwnGroup(reply.lease, threadId)`.
+  - **Restart and recovery:** the members are stored, so a restart reads them. Recovery (§10.4)
+    frees a held lease whose recorded process isn't verified alive, members and all, then ends the
+    live turns `interrupted`, so a member whose turn died with the engine never holds the checkout.
+    A crashed sub-agent's turn (`failed`, `crash`) leaves the group like any other.
+  - **Tests:** `apps/engine/src/mcp/lease-group.test.ts` (3; the MCP fixture with the fake provider
+    and Git):
+    - the parent's turn ends while its shared sub-agent works: the row stays `held` with the
+      sub-agent's turn; Keep, `checks.run` and `turn.undo` get `THREAD_BUSY`, the preview says
+      `subagent`, and the parent's post-run checks never start; once the sub-agent and the wake turn
+      end, the lease is free and checks, Keep and Undo go through;
+    - another thread's turn in the same folder waits for the lease; the sub-agent's provider dies,
+      its turn fails, and the waiting turn gets the checkout;
+    - a restart in the middle reads the stored members (Keep still `THREAD_BUSY`); recovery ends the
+      sub-agent's turn `interrupted` and frees the lease; Keep then goes through.
+    - Without the fix (v8 in place, the old `leaseState`) all three fail: a parent check run takes
+      the lease under the sub-agent, the other thread's turn runs at once, and the lease reads `free`
+      before the restart.
+    - `lease.test.ts` gains reducer rows (the parent ends first, the parent's next turn joins its
+      child, the child is the last member, another thread waits, a Git op is refused under a child);
+      `keep.test.ts` gains the lease reasons. M3.28's sub-agent test in `undo.test.ts` is folded into
+      the first test above.
+  - **Seen in dev:ui:** "Plan the 2.1 release" now reads `held` by its own group, with "Draft the
+    release notes"'s turn as its one member, and its Receipt says "A sub-agent is still working in
+    this checkout". Shots (1280×800, light and dark) are in
+    `%LOCALAPPDATA%\mythra-dev\shots\lease-group\`.
+  - **Migration:** **v8**, additive (one column, default `[]`). The 1.x import branch may also take
+    v8; whichever merges second renumbers.
+  - **Limits:** the lease row records one provider process (the last member's `writeBegin`), so
+    recovery can't quarantine a group whose surviving process is another member's; today's adapter
+    records none, so recovery always frees. A shared sub-agent's own thread asking for Keep or checks
+    under its parent's group gets `LEASE_BUSY`, not `THREAD_BUSY` (Undo refuses child threads).
+  - **`pnpm check`:** passed in 28.0 s (150 test files, 1262 tests, 1 skipped).

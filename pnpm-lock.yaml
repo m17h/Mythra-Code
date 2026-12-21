@@ -241,6 +241,9 @@ importers:
       '@mythra/provider-codex':
         specifier: workspace:*
         version: link:../../packages/provider-codex
+      '@mythra/provider-cursor':
+        specifier: workspace:*
+        version: link:../../packages/provider-cursor
       '@mythra/provider-kit':
         specifier: workspace:*
         version: link:../../packages/provider-kit
@@ -392,6 +395,15 @@ importers:
         version: 4.6.7
 
   packages/provider-codex:
+    dependencies:
+      '@mythra/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@mythra/provider-kit':
+        specifier: workspace:*
+        version: link:../provider-kit
+
+  packages/provider-cursor:
     dependencies:
       '@mythra/protocol':
         specifier: workspace:*

@@ -25,8 +25,8 @@ export const GitOid = z
 export const Watermark = z.string().min(1);
 export type Watermark = z.infer<typeof Watermark>;
 
-/** "openrouter" runs on Codex with OpenRouter as its model provider (decisions/0010). */
-export const ProviderId = z.enum(["claude", "codex", "openrouter"]);
+/** "openrouter" runs on Codex with OpenRouter as its model provider; "cursor" runs through ACP (decisions/0010). */
+export const ProviderId = z.enum(["claude", "codex", "openrouter", "cursor"]);
 export type ProviderId = z.infer<typeof ProviderId>;
 
 /** Mythra's ordering of provider permission modes, narrowest first. */
@@ -63,6 +63,10 @@ export const EngineCapability = z.enum([
   "chats",
   /** Undo this turn: `undo.preview`, `turn.undo` and `turn.redo` (decisions/0010). */
   "undo",
+  /** `cleanup.preview` and `cleanup.remove`: bulk removal from Mythra (decisions/0010). */
+  "cleanup",
+  /** @ file mentions: `files.search` lists the files a message can mention (decisions/0010). */
+  "fileMentions",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 

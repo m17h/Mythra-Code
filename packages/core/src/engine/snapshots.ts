@@ -259,7 +259,8 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
     },
   });
   const thread = parseDoc<Thread>(rows.thread[0]);
-  if (!thread) throw notFound("thread", id);
+  // A thread bulk cleanup removed is gone (protocol.md §5.3b).
+  if (!thread || thread.removedAt) throw notFound("thread", id);
   const items = parseDocs<Item>(rows.items.slice(0, ITEMS_IN_SNAPSHOT)).reverse();
   const checkout = parseDoc<Checkout>(rows.checkout[0]);
   const parent = rows.parent[0];

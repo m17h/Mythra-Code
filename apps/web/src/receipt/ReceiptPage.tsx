@@ -56,6 +56,10 @@ function ReceiptFor({
   const receipt = useSelector((s) =>
     thread?.latestReceiptId ? s.entities.receipt.get(thread.latestReceiptId) : undefined,
   );
+  // The thread's subscription follows its checkout, so the lease stays current here.
+  const lease = useSelector((s) =>
+    thread?.checkoutId ? s.entities.checkout.get(thread.checkoutId)?.lease : undefined,
+  );
   const allRuns = useSelector((s) => s.entities.checkRun);
   const defs = useSelector((s) => s.entities.checkDefinition);
   const runs = useMemo(
@@ -117,7 +121,7 @@ function ReceiptFor({
         <AgentSays receipt={receipt} />
         <Changes receipt={receipt} />
         <LandStatus thread={thread} />
-        <Actions thread={thread} receipt={receipt} checkRuns={runs} done={done} />
+        <Actions thread={thread} receipt={receipt} checkRuns={runs} lease={lease} done={done} />
       </div>
     </div>
   );

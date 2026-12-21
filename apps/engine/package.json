@@ -21,6 +21,7 @@
     "@mythra/protocol": "workspace:*",
     "@mythra/provider-claude": "workspace:*",
     "@mythra/provider-codex": "workspace:*",
+    "@mythra/provider-cursor": "workspace:*",
     "@mythra/provider-kit": "workspace:*",
     "@mythra/relay": "workspace:*",
     "@mythra/usage": "workspace:*",

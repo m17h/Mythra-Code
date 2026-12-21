@@ -234,8 +234,8 @@ Holders:
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
 | L1 | `free` | writer acquire (turn T2, check K2, git op) | — | `held(writer)` | persisted in the acquiring transaction |
-| L2 | `held(turnGroup g)` | member of `g` acquires (next turn, shared child) | — | `held(g)` | member count++ |
-| L3 | `held(turnGroup g)` | member terminal | members > 1 | `held(g)` | member count-- |
+| L2 | `held(turnGroup g)` | member of `g` acquires (next turn, shared child) | — | `held(g)` | the turn joins the stored members |
+| L3 | `held(turnGroup g)` | member terminal (the thread's own turn or a shared child's, in any order) | members > 1 | `held(g)` | the turn leaves the stored members |
 | L4 | `held(writer)` | last member/holder done | — | `free` | wake waiting turns (T3) |
 | L5 | `held(checkRun)` | a turn (of any thread) wants to dispatch | — | `held(checkRun)`, then `held(turnGroup)` after the check releases (L4) | cancel check (`superseded`, K8); the turn waits and the check's release wakes it |
 | L6 | `held(x)` | different writer acquires | — | unchanged | requester waits (`waitingFor = lease`) or gets `LEASE_BUSY` (git ops, Keep) |
@@ -252,6 +252,11 @@ Invariants:
 - **I-L4** After engine death, a checkout whose writer may still be alive is quarantined until ownership is
   established; it is never assumed free.
 - **I-L5** Leases are persisted; on a clean start every non-quarantined lease is `free`.
+- **I-L6** A turn group holds the checkout until its last member's turn is terminal, whichever thread
+  it belongs to. A parent whose own turn ended still holds it while a shared sub-agent works there, so
+  Keep, checks, Undo and Land wait (`THREAD_BUSY` for the parent's own commands) and so do other
+  threads (`LEASE_BUSY`, or their turns wait). The member turn ids are stored with the lease (M3.31),
+  never rebuilt from the turn that ends, so a restart reads them until §10.4 frees the lease.
 
 ---
 
@@ -452,7 +457,7 @@ changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/RE
 | Terminal non-terminal | — | `closed` |
 | Child task non-terminal | — | follows its turn's row; ended ones → `interrupted` (C9); open wakes → `held`; `queued`/`awaitingLaunchApproval` stay |
 | Child request route (`child_requests`) not closed | — | `closed`, outcome `expired` ("the engine restarted"), before any wake is planned or held: its request expired with the child's session (row above), so it's never re-delivered (I-R6) |
-| Lease `held` | writer not alive | `free` |
+| Lease `held` | writer not alive | `free`, with its stored members: the rows above end their turns |
 | Undo notice `running` (protocol.md §6 "Undo this turn") | — | `interrupted`: some files may have gone back; Redo puts them back from its backup snapshot |
 | Snapshot/temp-index files, half-made worktrees | — | garbage-collected; worktree creation is restartable |
 

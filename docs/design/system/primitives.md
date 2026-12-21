@@ -101,6 +101,7 @@ and tabular.
 | --- | --- |
 | Sidebar | `--row-h`, 8 px padding, glyph · title (`--fs-row`, `--text-2`) · age (`--fs-meta`). Hover reveals ⋯ over the age; a project row reveals + and ⚙ over its count |
 | Sub-agent in the sidebar | only the one you're viewing: 26 high, indented, a 2 px guide line, the one filled row; its thread's row reads in `--text-1` |
+| Sidebar in edit mode (M3.30) | checkbox · glyph (or a project's tile) · title · age; the whole row is the checkbox (`role="checkbox"`, `aria-checked` true, false or mixed), Space or Enter toggles; no hover actions; a picked row reads in `--text-1` with no fill, so it never passes for the current page |
 | Agents panel | two lines: glyph · name (`--text-1`) · coarse age ("3m"); then provider logo · model · what it's doing now (`--text-3`, one line, cut with tooltip) |
 | Agents record | 30 px: glyph · name · model · time or state · › |
 | Inbox | `--list-pad-y`, glyph · "**who** what" · where · age; failed and review rows float their actions over the age on hover |
@@ -152,7 +153,8 @@ record, the panel, the palette and About this thread. A changed glyph pops in (`
 - **Composer field**: see [screens.md › Composer](screens.md#composer-and-its-pickers).
 - **Switch**: 30 × 18 track; the track colour changes at once (`--fill-press` off, `--key` on), the knob
   springs (`--dur-3`, snap). Space toggles. `role="switch"`, `aria-checked`.
-- **Checkbox**: 16 px, `--r-xs`, `--line-3` ring; checked: `--key` with an `--on-key` tick.
+- **Checkbox**: 16 px, `--r-xs`, `--line-3` ring; checked: `--key` with an `--on-key` tick; mixed: `--key`
+  with an 8 × 2 `--on-key` dash (`ui/Checkbox.tsx`; a row that is a checkbox draws only the box).
 - **Segmented control**: a `--fill-quiet` track, 2 px inset; a raised thumb (`--bg-raised`,
   `--shadow-1`) glides to the chosen option as a shared element (`--dur-4`, glide). `role="radiogroup"`;
   ←/→ move and choose.

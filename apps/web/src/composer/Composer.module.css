@@ -99,6 +99,38 @@
 .field:focus-visible {
   outline: none;
 }
+/* The picked @ mentions behind the field (mentions/Highlight.tsx): the box, type and wrapping of
+   .field exactly, so each chip sits under its own text. The field paints over it. */
+.fieldWrap {
+  position: relative;
+}
+.fieldWrap .field {
+  position: relative;
+}
+.mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+  padding: var(--sp-12) var(--sp-16) var(--sp-4);
+  font: inherit;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: transparent;
+}
+.mention {
+  border-radius: var(--r-xs);
+  background: var(--fill-press);
+  box-shadow: 0 0 0 2px var(--fill-press);
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .box[data-away] .field {
   color: var(--text-2);
 }

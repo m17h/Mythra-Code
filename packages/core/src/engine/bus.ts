@@ -19,6 +19,8 @@ import { commandPayloadHash } from "../store/hash.ts";
 import type { TransactionResult } from "../store/store.ts";
 import type { CommandMeta } from "./actor.ts";
 import { refuseProjectTools } from "./chats.ts";
+import { refuseRemoved } from "./cleanup/guard.ts";
+import { cleanupRemove } from "./cleanup/remove.ts";
 import type { AppliedReceipt, EngineCore } from "./core.ts";
 import { EngineError, type StoredRefusal, toEngineError, unsupported } from "./errors.ts";
 import { attemptHandlers } from "./handlers/attempts.ts";
@@ -54,6 +56,7 @@ const HANDLERS: HandlerTable = {
   ...blobHandlers,
   ...undoHandlers,
   ...landHandlers,
+  "cleanup.remove": cleanupRemove,
 };
 
 /**
@@ -199,6 +202,7 @@ async function route(
 ): Promise<Handled> {
   const ctx = { core, cmd: meta, expectRev: meta.expectRev };
   await refuseProjectTools(core.store, method, args);
+  await refuseRemoved(core.store, method, args);
   const handler = HANDLERS[method];
   if (handler) return handler(ctx, args);
   const feature = featureFor(method);

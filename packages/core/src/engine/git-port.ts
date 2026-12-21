@@ -13,6 +13,7 @@ import {
   GitError,
   isGitError,
   keepTree,
+  listFiles,
   locateRepo,
   pruneSnapshotRefs,
   readCommit,
@@ -95,6 +96,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
       const s = await captureSnapshot(git, p, { scope });
       return { head: s.head, tree: s.tree };
     },
+    listFiles: (p, o) => listFiles(git, p, o),
     async liveTree(p) {
       return (await captureTrees(git, await locateRepo(git, p))).tree;
     },
@@ -121,6 +123,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
       });
       return { ...kept, branch: kept.branch?.replace(/^refs\/heads\//, "") ?? null };
     },
+    uncommitted: async (p) => (await readStatus(git, p)).length,
     async removeWorktree(o) {
       // Refused early (and again, inside removal) so a dirty worktree isn't walked for nothing.
       if (!o.discardUncommitted && existsSync(o.path)) {

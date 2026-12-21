@@ -1,10 +1,10 @@
-// Records the Claude fixtures (M3.4) against the installed CLI: a plain answer, one approval and
-// one interrupted tool, each a tiny Haiku turn in a temp folder with isolated settings. Paid, so
-// opt-in only and never part of `pnpm check`:
-//   MYTHRA_RECORD=1 node packages/provider-claude/src/live/record.ts [stream|approval|interrupt]
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// Records the Claude fixtures (M3.4) against the installed CLI: a plain answer, one approval, one
+// interrupted tool and a message mentioning files, each a tiny Haiku turn in a temp folder with
+// isolated settings and no saved history. Paid, so opt-in only and never part of `pnpm check`:
+//   MYTHRA_RECORD=1 node packages/provider-claude/src/live/record.ts [stream|approval|interrupt|mention]
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   createFileRecorder,
   createProcessLauncher,
@@ -19,6 +19,8 @@ import { sanitizeFixture } from "./sanitize.ts";
 interface Plan {
   mode: string;
   prompt: string;
+  /** Files written in the temp folder first, by relative path. */
+  files?: Record<string, string>;
   drive: (s: ProviderSession, r: TurnReader) => Promise<void>;
 }
 
@@ -42,11 +44,26 @@ const PLANS: Record<string, Plan> = {
       await s.interrupt();
     },
   },
+  // quirk: CLAUDE-075
+  mention: {
+    mode: "default",
+    files: {
+      "marker.txt": "The marker is PLUM-4821.\n",
+      "notes dir/second file.md": "Second marker: FIG-7730.\n",
+    },
+    prompt:
+      'Without using any tools, reply with only the two markers from @marker.txt and @"notes dir/second file.md".',
+    drive: async () => {},
+  },
 };
 
 async function record(name: string, plan: Plan): Promise<void> {
   const home = homedir();
   const cwd = mkdtempSync(join(tmpdir(), "mythra-claude-rec-"));
+  for (const [rel, text] of Object.entries(plan.files ?? {})) {
+    mkdirSync(dirname(join(cwd, rel)), { recursive: true });
+    writeFileSync(join(cwd, rel), text);
+  }
   const launcher = createProcessLauncher();
   const env = buildClaudeEnv({
     parent: process.env,
@@ -82,6 +99,8 @@ async function record(name: string, plan: Plan): Promise<void> {
     model: "haiku",
     effort: "low",
     permissionMode: plan.mode,
+    // Nobody resumes a recording: keep it out of the user's Claude Code history (CLAUDE-074).
+    ephemeral: true,
     env,
     launcher,
     recorder,

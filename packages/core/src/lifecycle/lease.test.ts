@@ -28,6 +28,13 @@ const after = (...events: LeaseEvent[]): LeaseState =>
   events.reduce<LeaseState>((s, e) => must(reduceLease(s, e)).state, FREE_LEASE);
 const heldA = after({ type: "acquire", holder: turnA1 });
 const quarantined = after({ type: "recoveredAliveWriter", process: proc, threadIds: [thA] });
+// The parent's own turn ended first; its shared child's turn alone holds the group (I-L6, M3.31).
+const childOnly = after(
+  { type: "acquire", holder: turnA1 },
+  { type: "acquire", holder: childTurn },
+  { type: "release", holderId: "trn_a1" },
+);
+const turnA2: LeaseHolder = { kind: "turn", turnId: makeId("TurnId", "a2"), groupThreadId: thA };
 
 interface Row {
   row: string;
@@ -70,16 +77,30 @@ const rows: Row[] = [
     effects: [],
   },
   {
-    row: "L3",
+    row: "L3: the parent's turn ends, its shared child's goes on",
     from: after({ type: "acquire", holder: turnA1 }, { type: "acquire", holder: childTurn }),
     event: { type: "release", holderId: "trn_a1" },
-    to: { state: "held", members: ["trn_c1"] },
+    to: { state: "held", writer: { kind: "turnGroup", threadId: thA }, members: ["trn_c1"] },
+    effects: [],
+  },
+  {
+    row: "L2: the parent's next turn joins its child in the group",
+    from: childOnly,
+    event: { type: "acquire", holder: turnA2 },
+    to: { state: "held", members: ["trn_c1", "trn_a2"] },
     effects: [],
   },
   {
     row: "L4",
     from: heldA,
     event: { type: "release", holderId: "trn_a1" },
+    to: { state: "free", members: [] },
+    effects: ["wakeWaiters"],
+  },
+  {
+    row: "L4: the shared child was the last member",
+    from: childOnly,
+    event: { type: "release", holderId: "trn_c1" },
     to: { state: "free", members: [] },
     effects: ["wakeWaiters"],
   },
@@ -110,6 +131,13 @@ const rows: Row[] = [
     from: heldA,
     event: { type: "acquire", holder: checkA },
     to: heldA,
+    effects: ["requesterWaits"],
+  },
+  {
+    row: "L6 another thread's turn waits for a shared child",
+    from: childOnly,
+    event: { type: "acquire", holder: turnB1 },
+    to: childOnly,
     effects: ["requesterWaits"],
   },
   {
@@ -192,6 +220,7 @@ describe("checkout leases (lifecycle.md §6)", () => {
 
   it.each<[string, LeaseState, LeaseEvent, string]>([
     ["L6 git op", heldA, { type: "acquire", holder: keep }, "LEASE_BUSY"],
+    ["L6 git op under a shared child", childOnly, { type: "acquire", holder: keep }, "LEASE_BUSY"],
     [
       "remove under a Run session",
       after({ type: "sharedAcquire", kind: "runSession" }),

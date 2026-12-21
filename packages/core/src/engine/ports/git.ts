@@ -65,6 +65,16 @@ export interface GitPort {
   ): Promise<{ deleted: number }>;
   /** Hashes the working tree (tracked + non-ignored untracked) and pins it under a private ref. */
   snapshot(path: string, scope: string): Promise<{ head: string | null; tree: string }>;
+  /**
+   * What `git ls-files` lists from `path` (tracked plus untracked files the ignore rules don't
+   * exclude, or with `tracked` only the tracked ones), relative to it, at most `maxFiles`: the files
+   * a message can mention (M3.29). A path may still lead out of the folder through a link; callers
+   * check each one's real path (GIT-025).
+   */
+  listFiles?(
+    path: string,
+    o: { maxFiles: number; tracked?: boolean },
+  ): Promise<{ files: string[]; truncated: boolean }>;
   /** The working tree's tree id right now, without pinning it. */
   liveTree(path: string): Promise<string>;
   diff(path: string, fromTree: string, toTree: string): Promise<GitDiffSummary>;
@@ -105,6 +115,8 @@ export interface GitPort {
     branch: string | null;
     indexReset: boolean;
   }>;
+  /** How many files in a worktree have changes that aren't committed (untracked ones included). */
+  uncommitted(path: string): Promise<number>;
   /**
    * Removes a worktree Mythra created (never another). Refuses uncommitted changes unless
    * `discardUncommitted`; deletes its branch only when no commit on it is missing elsewhere.

@@ -35,6 +35,10 @@ request has to be read first.
 | Shift+Enter | new line |
 | Ctrl+Enter | with text: steer now (into the running turn); empty: allow the request in front of you |
 | Esc | while dictating: cancel and discard the audio (while transcribing: drop the transcript). Otherwise, in a sub-agent's thread: leave the field (keeps the draft), then go back |
+| @ | at the start of a word: open the file picker; what follows filters it |
+| ↓ / ↑ (file picker) | move |
+| Enter, Tab (file picker) | put the active file in the message as a mention, instead of sending; with no file to pick, as usual |
+| Esc (file picker) | close the picker and keep the text; it stays closed for that word |
 
 ## Lists and panels
 
@@ -45,6 +49,7 @@ request has to be read first.
 | Agents panel | ↓ / ↑, J / K | move between agents (the panel is one Tab stop) |
 | Agents panel | Enter | open that agent's thread |
 | Sidebar, any list | ↓ / ↑, Home / End, Enter | move, jump, open |
+| Sidebar in edit mode | ↓ / ↑, Home / End, Space or Enter, Esc | move, jump, pick or unpick the row, leave edit mode (Select all, Cancel and Remove N are their own Tab stops) |
 | Palette | ↓ / ↑, Enter | move, run the item |
 | Palette | Ctrl+Enter | the item's second action (the footer says which) |
 | Drawer tabs, section lists | ← / → (↑ / ↓ vertical), Home / End | move and select |

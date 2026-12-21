@@ -1,0 +1,68 @@
+/* The `@` file picker (primitives.md › Menus; M3.29). Above the box, inside it. Tokens only. */
+.menu {
+  position: absolute;
+  z-index: var(--z-popover);
+  left: var(--sp-8);
+  bottom: calc(100% + var(--sp-6));
+  width: min(var(--menu-max-w), calc(100% - var(--sp-16)));
+  padding: var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  animation: pop-in var(--dur-2) var(--ease-out) both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--pop-from));
+  }
+}
+
+.list {
+  max-height: calc(var(--row-h) * 8);
+  overflow-y: auto;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-height: var(--row-h);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-1);
+  white-space: nowrap;
+  cursor: default;
+}
+.item[aria-selected="true"] {
+  background: var(--fill-hover);
+}
+.icon {
+  flex: none;
+  color: var(--text-2);
+}
+.name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+.note {
+  padding: var(--sp-6) var(--sp-8);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+.list + .note {
+  border-top: 1px solid var(--line-1);
+  margin-top: var(--sp-4);
+}

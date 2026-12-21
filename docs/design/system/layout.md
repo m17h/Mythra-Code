@@ -22,7 +22,10 @@
   Ctrl+K), New thread, Inbox, Add project, then **project › thread** (no machine grouping), then
   **Chats** (M3.27: its label with a **+** for New chat, then the chats as thread rows; empty, one
   `--text-3` line, "For questions that don't need a project"), Usage and Settings at the foot. A
-  sub-agent you are viewing nests under its thread (the only nested row).
+  sub-agent you are viewing nests under its thread (the only nested row). **Edit** (M3.30, quiet
+  `--fs-meta` text at the end of the Projects label) swaps the nav for **Select all** · **Cancel** and the
+  foot for a count over a full-width **Remove N** key button until it's done or Esc; every row becomes a
+  checkbox in front of its glyph, and the Chats label selects all chats.
 - **Toolbar** (`--toolbar-h` 44): spans the conversation *and* the Agents panel, so showing the panel
   moves no button. In order: sidebar toggle · crumb (project / **title ⌄**) · checkout chip · Run
   control · terminal · ⋯ · hairline · **Agents** with its count. Its right end leaves `--caption-zone`

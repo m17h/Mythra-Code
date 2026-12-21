@@ -1,0 +1,15 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "query": "box",
+    "limit": 50
+  },
+  "result": {
+    "files": [
+      { "path": "apps/web/src/composer/Box.tsx" },
+      { "path": "docs/notes/inbox.md" },
+      { "path": "design notes/Sandbox ideas.md" }
+    ],
+    "truncated": false
+  }
+}

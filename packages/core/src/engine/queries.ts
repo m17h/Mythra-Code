@@ -1,11 +1,13 @@
 // Queries: side-effect free reads. Those this item owns are answered here; the rest go to the
 // feature port that owns them, or fail with CAPABILITY_UNSUPPORTED.
 import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
+import { searchFiles } from "../files/search.ts";
 import { previewHandoff } from "../handoff/preview.ts";
 import { previewLand } from "../land/facts.ts";
 import { previewUndo } from "../undo/plan.ts";
 import { readBlob } from "../visuals/blob-read.ts";
 import { agentContext } from "./agent-context.ts";
+import { cleanupPreview } from "./cleanup/preview.ts";
 import type { EngineCore } from "./core.ts";
 import { type DiffScope, diffFile, diffSummary } from "./diffs.ts";
 import { unsupported } from "./errors.ts";
@@ -46,12 +48,15 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       const offset = p.cursor ? Number(p.cursor) || 0 : 0;
       const rows = await store.all(
         `SELECT doc FROM threads WHERE (? IS NULL OR project_id = ?)
-           AND (state = 'archived') = ? ORDER BY updated_at DESC, id LIMIT ? OFFSET ?`,
+           AND (state = 'archived') = ? AND json_extract(doc, '$.removedAt') IS NULL
+           ORDER BY updated_at DESC, id LIMIT ? OFFSET ?`,
         [p.projectId ?? null, p.projectId ?? null, p.archived ? 1 : 0, limit + 1, offset],
       );
       const threads = parseDocs<Thread>(rows.slice(0, limit));
       return rows.length > limit ? { threads, cursor: String(offset + limit) } : { threads };
     }
+    case "cleanup.preview":
+      return cleanupPreview(core, p);
     case "checkout.list":
       return {
         checkouts: parseDocs<Checkout>(
@@ -72,6 +77,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return previewUndo(core, p);
     case "land.preview":
       return previewLand(core, p);
+    case "files.search":
+      return searchFiles(core, p);
     case "blob.read":
       return readBlob(store, ports.blobs, p);
     case "providers.models": {

@@ -599,11 +599,12 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
 - [x] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
 - [x] M3.25 [P] OpenRouter as a provider through Codex: the model provider in each thread's config override (never the user's `config.toml`), the voice OpenRouter key reused from the keychain, its model list, API-key billing with costs and spending limits (decisions/0010).
-- [ ] M3.26 [P] Cursor as a provider through `cursor-agent` (ACP): `packages/provider-cursor`, its quirk registry, scrubbed fixtures, the contract suite, capabilities and permission modes (decisions/0010).
+- [x] M3.26 [P] Cursor as a provider through `cursor-agent` (ACP): `packages/provider-cursor`, its quirk registry, scrubbed fixtures, the contract suite, capabilities and permission modes (decisions/0010).
 - [x] M3.27 [P] Chats without a project: a private working folder, no project tools, in the sidebar and the new-thread flow (decisions/0010).
 - [x] M3.28 [P] Undo this turn: restore the checkout to the snapshot before a turn, from that turn in the chat, refusing while work runs (decisions/0010).
-- [ ] M3.29 [P] @ file mentions in the message box: pick a file from the thread's checkout and pass it to the agent (decisions/0010).
-- [ ] M3.30 [P] Bulk cleanup: an edit mode to select threads, chats and projects (with Select all) and remove them in one click, from Mythra only, never the user's files; warn about unkept changes and running work (decisions/0010).
+- [x] M3.29 [P] @ file mentions in the message box: pick a file from the thread's checkout and pass it to the agent (decisions/0010).
+- [x] M3.30 [P] Bulk cleanup: an edit mode to select threads, chats and projects (with Select all) and remove them in one click, from Mythra only, never the user's files; warn about unkept changes and running work (decisions/0010).
+- [x] M3.31 Fix: a checkout lease stays held while any sub-agent of its turn group still works (lifecycle.md §6). Today `leaseState(row, own)` counts only the parent turn, so the checkout reads free once the parent turn ends, and Keep, a check or Undo could start under a working sub-agent. Found by M3.28; a bug fix in existing behaviour, not new scope.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)
@@ -671,7 +672,7 @@ Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals
 | Losing hard-won 1.x knowledge | Harvest quirks in M0, before any adapter; every quirk has an ID and a fixture |
 | Second-system bloat | The cut list, the feature budget rule, size and boundary checks, the re-scope review at M2.14 |
 | A long rebuild with one reviewer (~70 sessions) | Parallel [P] items, the usable build at M2, building Mythra with Mythra |
-| Users losing 1.x features | Release notes say so plainly; Codex config covers some providers; Cursor comes in 2.1 |
+| Users losing 1.x features | Release notes say so plainly; OpenRouter (through Codex) and Cursor are back in 2.0 (decisions/0010); LM Studio stays out |
 | Worktrees eating disk and time on Windows | Setup contract, shared caches, disk budget, ref garbage collection |
 
 ---

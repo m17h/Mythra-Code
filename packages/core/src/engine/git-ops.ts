@@ -6,7 +6,7 @@ import type { Checkout } from "@mythra/protocol";
 import { reduceLease } from "../lifecycle/lease.ts";
 import type { Store } from "../store/store.ts";
 import { EngineError, invalidState } from "./errors.ts";
-import { applyLease, leaseState, leaseView, loadLeaseRow } from "./leases.ts";
+import { applyLease, heldByOwnGroup, leaseState, leaseView, loadLeaseRow } from "./leases.ts";
 import type { ThreadStep } from "./view.ts";
 
 export type GitOp = "keep" | "remove" | "undo" | "land";
@@ -26,6 +26,9 @@ export async function acquireGitOp(
       "CHECKOUT_QUARANTINED",
       "a provider from before a restart may still write here",
     );
+  }
+  if (heldByOwnGroup(prev, s.thread.id)) {
+    throw new EngineError("THREAD_BUSY", "a sub-agent is still working in this checkout");
   }
   if (prev.state !== "free" || !reduceLease(prev, event).ok) {
     const shared = prev.shared.runSessions + prev.shared.terminals > 0;
