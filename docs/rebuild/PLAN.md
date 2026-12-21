@@ -671,7 +671,7 @@ Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals
 | Losing hard-won 1.x knowledge | Harvest quirks in M0, before any adapter; every quirk has an ID and a fixture |
 | Second-system bloat | The cut list, the feature budget rule, size and boundary checks, the re-scope review at M2.14 |
 | A long rebuild with one reviewer (~70 sessions) | Parallel [P] items, the usable build at M2, building Mythra with Mythra |
-| Users losing 1.x features | Release notes say so plainly; Codex config covers some providers; Cursor comes in 2.1 |
+| Users losing 1.x features | Release notes say so plainly; OpenRouter (through Codex) and Cursor are back in 2.0 (decisions/0010); LM Studio stays out |
 | Worktrees eating disk and time on Windows | Setup contract, shared caches, disk budget, ref garbage collection |
 
 ---
