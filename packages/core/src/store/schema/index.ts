@@ -8,6 +8,7 @@ import { V2_AGENT_CONFIG } from "./v2-agent-config.ts";
 import { V3_FOLLOW_UPS } from "./v3-follow-ups.ts";
 import { V4_CHILD_REQUESTS } from "./v4-child-requests.ts";
 import { V5_VISUALS } from "./v5-visuals.ts";
+import { V6_UNDO } from "./v6-undo.ts";
 
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "schema_v1", sql: V1_PROJECTS + V1_THREADS + V1_ENGINE },
@@ -15,4 +16,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 3, name: "follow_ups", sql: V3_FOLLOW_UPS },
   { version: 4, name: "child_requests", sql: V4_CHILD_REQUESTS },
   { version: 5, name: "visuals", sql: V5_VISUALS },
+  { version: 6, name: "undo", sql: V6_UNDO },
 ];

@@ -47,6 +47,14 @@ export {
 } from "./repo.ts";
 export { type RestoreOptions, restoreSnapshot } from "./restore.ts";
 export {
+  type RestoredPaths,
+  type RestorePathsOptions,
+  restorePaths,
+  stagedPaths,
+  type TreeChange,
+  treeChanges,
+} from "./restore-paths.ts";
+export {
   createGit,
   type Env,
   type Git,

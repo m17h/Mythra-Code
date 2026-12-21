@@ -111,6 +111,7 @@ type Scope = "view" | "answer" | "stop" | "send" | "host";  // local principal h
 type EngineCapability =
   | "subagents" | "runSessions" | "runFind" | "terminal" | "voice" | "usage" | "spendingLimits" | "relay"
   | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "land" | "plans" | "pairing"
+  | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
   | "visuals";                                // visual and image items, and blob.read (§5.5a)
 ```
 
@@ -119,8 +120,9 @@ An older client shows "Update this device"; it never guesses.
 
 Scopes (M6 device tokens are granted a subset; elevated methods re-confirm on the host): `view` = queries and
 subscriptions; `answer` = `request.answer`; `stop` = `turn.stop`, `child.cancel`, `runSession.stop`; `send` =
-`turn.*`, `queue.*`, `draft.set`, `voice.transcribe`; `host` = everything else (credentials, Keep/Land,
-settings, projects, checks, terminal, host actions). `host` is never granted to a device.
+`turn.*` (but `turn.undo` and `turn.redo`, which rewrite files on the host), `queue.*`, `draft.set`,
+`voice.transcribe`; `host` = everything else (credentials, Keep/Land, Undo, settings, projects, checks,
+terminal, host actions). `host` is never granted to a device.
 
 ---
 
@@ -351,7 +353,7 @@ interface RpcError { code: number; message: string; data: { code: ErrorCode; ret
 | 3004 | `LEASE_BUSY` | Checkout held by another writer group (`details: {holder}`) |
 | 3005 | `CHECKOUT_QUARANTINED` | Owner unknown after engine death |
 | 3006 | `STALE_EVIDENCE` | Keep on a stale receipt without `acceptStale` [M4] |
-| 3007 | `STALE_SOURCE` | Handoff source changed since preview (`details: {reason: "ran" \| "files"}`) |
+| 3007 | `STALE_SOURCE` | Handoff or undo source changed since preview (`details: {reason: "ran" \| "files"}`) |
 | 3008 | `PROJECT_UNTRUSTED` | Checks/Run/setup in an untrusted project |
 | 3009 | `NOT_GIT` | Git-only action in a non-Git project |
 | 3010 | `GIT_FAILED` | Git command failed (`details: {command, stderrTail}`) |
@@ -426,6 +428,10 @@ interface Commands {
   "turn.stop":          { args: { threadId: ThreadId; turnId?: TurnId /* default: active */ }; result: { latched: boolean } }; // — — stop
   "turn.resolve":       { args: { turnId: TurnId; decision: "retry" | "markDelivered" | "discard" };  // thread req  send
                           result: { newTurnId?: TurnId } };  // only for status "unresolved"
+  "turn.undo":          { args: { threadId: ThreadId; turnId: TurnId; previewId: string };            // thread  req  host
+                          result: { itemId: ItemId /* the undo notice */; files: number } };          // §6 "Undo this turn"
+  "turn.redo":          { args: { threadId: ThreadId; itemId: ItemId /* the thread's last undo notice */ }; // thread req host
+                          result: { itemId: ItemId /* the redo notice */; files: number } };
   "queue.edit":         { args: { queueEntryId: QueueEntryId; input: TurnInput }; result: {} };       // entry   req  send
   "queue.move":         { args: { queueEntryId: QueueEntryId; toIndex: number }; result: {} };        // entry   req  send
   "queue.remove":       { args: { queueEntryId: QueueEntryId }; result: {} };                         // entry   req  send
@@ -556,6 +562,7 @@ interface Queries {
                           // The only way a client gets image bytes or a large visual's content: never a file path.
   "checkout.list":      { params: { projectId: ProjectId }; result: { checkouts: Checkout[] } };
   "handoff.preview":    { params: { sourceThreadId: ThreadId; target: BindingInput; excerptItemIds?: ItemId[] }; result: HandoffPreview };
+  "undo.preview":       { params: { threadId: ThreadId; turnId: TurnId }; result: UndoPreview };     // §6 "Undo this turn"
   "land.preview":       { params: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string }; result: LandPreview };  // [M4]
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
   "thread.agentContext": { params: { threadId: ThreadId }; result: AgentContext };       // §5.10, M3.6
@@ -677,11 +684,11 @@ interface Checkout {
 }
 interface CheckoutLease {
   state: "free" | "held" | "quarantined";
-  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" };
+  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" | "undo" };
   shared: { runSessions: number; terminals: number };
   quarantine?: { pid: number; exePath: string; since: Iso };
 }
-interface Snapshot { id: SnapshotId; checkoutId: CheckoutId; head: string; tree: string; capturedAt: Iso; kind: "base" | "turnStart" | "turnEnd" | "checkBefore" | "checkAfter" | "handoff" }
+interface Snapshot { id: SnapshotId; checkoutId: CheckoutId; head: string; tree: string; capturedAt: Iso; kind: "base" | "turnStart" | "turnEnd" | "checkBefore" | "checkAfter" | "handoff" | "undo" /* the tree just before an undo, for Redo */ }
 
 interface CheckDraft { name: string; command: string; cwd?: string /* relative */; kind: "candidate" | "reproduction" /* [M4] */; timeoutSec?: number /* default 600 */; inputs?: string[] /* files whose hash pins the definition, e.g. package.json */ }
 interface CheckDefinition extends CheckDraft {
@@ -812,7 +819,8 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
       command?: { cmd: string; cwd?: string; exitCode?: number }; outputId?: OutputId; paths?: string[]; childTaskId?: ChildTaskId }
   | { type: "request"; requestId: RequestId }
   | { type: "report"; report: AgentReport }
-  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info"; text: string; refs?: EntityRef[] }
+  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo"; text: string; refs?: EntityRef[];
+      undo?: UndoRecord /* notice "undo" only (§5.6) */ }
   | { type: "visual"; title: string; kind: VisualKind; content?: string /* ≤ 16 KiB */; blob?: BlobRef /* exactly one of the two */;
       size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */ }     // §5.5a
   | { type: "image"; source: ImageSource; mime: ImageMime; blob: BlobRef; width?: number; height?: number;
@@ -925,6 +933,22 @@ interface HandoffPreview {                                 // a pure read: pins 
   newWorktreeAllowed: boolean;                             // false while busy or without a Git checkout
 }
 interface LandPreview { previewId: string; mode: "squash" | "merge" | "pr"; target: string; patchStat: Receipt["stats"]; conflicts: boolean; message: string }  // [M4]
+interface UndoPreview {                                    // a pure read: pins nothing (§6 "Undo this turn")
+  previewId: string;                                       // the thread's latest turn + the live tree and HEAD; opaque
+  threadId: ThreadId; turnId: TurnId;
+  files: UndoFile[];                                       // ≤ 200, edited ones first; totalFiles counts them all
+  totalFiles: number; edited: number; staged: number;      // of totalFiles: also changed outside the turns / staged
+  kept: string[]; totalKept: number;                       // changed since the turn started, not by this thread's turns: left alone
+  laterTurns: number;                                      // the thread's later turns whose changes are undone too
+  headMoved: boolean;                                      // commits made since stay; undo changes files only
+  blocked: "turn" | "checks" | "run" | "subagent" | "busy" | null;  // why turn.undo is refused right now
+}
+interface UndoFile { path: string; change: "restore" | "remove" | "revert"; edited: boolean; staged: boolean }
+interface UndoRecord {                                     // on the undo notice, for Redo
+  turnId: TurnId; backupSnapshotId: SnapshotId;            // the turn undone to; the tree just before the undo
+  afterTree?: string;                                      // once done: the undone paths as undo left them
+  state: "running" | "done" | "failed" /* nothing changed */ | "partial" | "interrupted" | "redone";
+}
 type ReviewRef = { kind: "diffLine"; path: string; line: number; side: "old" | "new"; comment: string } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "criterion"; criterionId: CriterionId };
 ```
 
@@ -1144,6 +1168,27 @@ layer's `roles.main`; an explicit personal value wins.
   `handedOff` and moves the source's queued messages out (the briefing lists them). `checkout:"newWorktree"`
   restores the pinned snapshot, uncommitted edits included, into a new managed worktree and leaves the source
   open. Child threads can't be handed off (`INVALID_STATE`).
+- **Undo this turn** (`turn.undo`, decisions/0010) puts the thread's checkout files back as they were when a
+  finished turn started, using the engine's own snapshots: it never resets, commits or moves HEAD or the
+  branch, and leaves Git's index as it is. Undoing an earlier turn undoes every later turn's changes too.
+  Only paths the thread's own turns changed (start → end snapshot) go back; anything else that changed since
+  (`kept`: a hand edit, another task's output) stays. A path that a turn changed and that was also changed
+  outside the turns is undone too, and the preview marks it `edited`. Before touching a file it pins an
+  `undo` snapshot of the live tree (the backup) and writes the `undo` notice (`state: "running"`), so a
+  crash leaves a record (recovery marks it `interrupted`). Refused: a turn, check, Run session or sub-agent
+  at work in the checkout (`THREAD_BUSY`; the threads sharing it are asked directly, not only the lease),
+  another thread's turn or another writer there (`LEASE_BUSY`), the thread ran or its files
+  changed since `previewId` (`STALE_SOURCE`, `details.reason` `ran` or `files`), a turn not finished
+  (`THREAD_BUSY`), no Git checkout (`NOT_GIT`; chats without a project have no snapshots, and turns there
+  carry no `startSnapshotId`), and `INVALID_STATE` for a thread that isn't open, a sub-agent's thread
+  (`child`: undo from the parent's thread), a turn without a start snapshot (`noSnapshot`), an unborn branch (`unborn`), nothing to change
+  (`nothingToUndo`), a file changing mid-way (`filesChanged`) or a folder, link or ignored file in the way
+  of a path (`inTheWay`); all of those change nothing. Receipts and check results then read as stale
+  under the usual freshness rules (their tree no longer matches the live one). The agent isn't told; the
+  conversation stays as it is. **`turn.redo`** takes the thread's last undo (`notLatest` otherwise) back to
+  its backup while no turn has run since (`laterTurn`), refusing like `turn.undo` when busy and with
+  `filesChanged` once a file undo changed was edited since, so Redo never overwrites newer edits. The undo
+  notice becomes `redone` and a `redo` notice follows.
 - **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
   unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.
 - **Credentials, Keep, Land, settings, voice key, projects and checks** require scope `host`, which only the

@@ -8,7 +8,7 @@ export type LeaseHolder =
   | { readonly kind: "checkRun"; readonly checkRunId: CheckRunId; readonly threadId: ThreadId }
   | {
       readonly kind: "gitOp";
-      readonly op: "keep" | "handoff" | "remove" | "land";
+      readonly op: "keep" | "handoff" | "remove" | "land" | "undo";
       readonly opId: string;
     };
 
@@ -113,6 +113,10 @@ export function reduceLease(s: LeaseState, e: LeaseEvent): LeaseStep {
       const h = e.holder;
       // Removing a checkout would pull it from under a Run session or terminal (shared holders).
       if (h.kind === "gitOp" && h.op === "remove" && sharedCount(s) > 0) return bad("LEASE_BUSY");
+      // Undo rewrites files under a running app (decisions/0010); a terminal is the user's own.
+      if (h.kind === "gitOp" && h.op === "undo" && s.shared.runSessions > 0) {
+        return bad("LEASE_BUSY");
+      }
       if (s.state === "free") return ok(held(s, h)); // L1
       if (s.state === "held" && s.writer) {
         const w = s.writer;

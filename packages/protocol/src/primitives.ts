@@ -58,6 +58,8 @@ export const EngineCapability = z.enum([
   "pairing",
   /** Visual and image items, and `blob.read` for their content (decisions/0007). */
   "visuals",
+  /** Undo this turn: `undo.preview`, `turn.undo` and `turn.redo` (decisions/0010). */
+  "undo",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 

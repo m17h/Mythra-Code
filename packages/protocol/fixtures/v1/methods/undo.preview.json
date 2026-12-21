@@ -1,0 +1,39 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "turnId": "trn_01JFX0TVRN00000000000001"
+  },
+  "result": {
+    "previewId": "up1_3f9a1c2e7b4d5a60c1d2e3f4a5b6c7d8",
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "turnId": "trn_01JFX0TVRN00000000000001",
+    "files": [
+      {
+        "path": "src/plan.md",
+        "change": "remove",
+        "edited": true,
+        "staged": false
+      },
+      {
+        "path": "src/extra.ts",
+        "change": "remove",
+        "edited": false,
+        "staged": false
+      },
+      {
+        "path": "src/notes.ts",
+        "change": "revert",
+        "edited": false,
+        "staged": true
+      }
+    ],
+    "totalFiles": 3,
+    "edited": 1,
+    "staged": 1,
+    "kept": ["mine.txt"],
+    "totalKept": 1,
+    "laterTurns": 1,
+    "headMoved": false,
+    "blocked": null
+  }
+}

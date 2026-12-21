@@ -32,7 +32,10 @@ export type Project = z.infer<typeof Project>;
 export const LeaseWriter = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("turnGroup"), threadId: ThreadId }),
   z.object({ kind: z.literal("checkRun"), checkRunId: CheckRunId }),
-  z.object({ kind: z.literal("gitOp"), op: z.enum(["keep", "handoff", "remove", "land"]) }),
+  z.object({
+    kind: z.literal("gitOp"),
+    op: z.enum(["keep", "handoff", "remove", "land", "undo"]),
+  }),
 ]);
 export type LeaseWriter = z.infer<typeof LeaseWriter>;
 
@@ -69,7 +72,8 @@ export const Snapshot = z.object({
   head: GitOid,
   tree: GitOid,
   capturedAt: Iso,
-  kind: z.enum(["base", "turnStart", "turnEnd", "checkBefore", "checkAfter", "handoff"]),
+  /** `undo`: what the checkout held just before an undo, which Redo puts back. */
+  kind: z.enum(["base", "turnStart", "turnEnd", "checkBefore", "checkAfter", "handoff", "undo"]),
 });
 export type Snapshot = z.infer<typeof Snapshot>;
 

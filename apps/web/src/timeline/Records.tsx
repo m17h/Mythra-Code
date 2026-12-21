@@ -4,6 +4,7 @@
 import type { EntityOf } from "@mythra/client";
 import { AnsweredNotice, AskedLine } from "../agents/AgentLines.tsx";
 import { useSelector } from "../data/hooks.ts";
+import { RedoButton } from "../undo/RedoButton.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { clockTime, type ItemOf, type Turn } from "./rows.ts";
 import styles from "./timeline.module.css";
@@ -17,7 +18,12 @@ const NOTICE_ICON: Record<string, IconName> = {
   childResult: "agents",
   handoffIn: "agents",
   handoffOut: "agents",
+  undo: "undo",
+  redo: "redo",
 };
+
+/** An undo that may have left files half done (decisions/0010). */
+const UNSETTLED: ReadonlySet<string> = new Set(["partial", "interrupted"]);
 
 export function NoticeRow({ item }: { item: ItemOf<"notice"> }) {
   const plain = <PlainNotice item={item} />;
@@ -29,7 +35,10 @@ export function NoticeRow({ item }: { item: ItemOf<"notice"> }) {
 }
 
 function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
-  const warn = item.notice === "deliveryUnknown" || item.notice === "limitWarning";
+  const warn =
+    item.notice === "deliveryUnknown" ||
+    item.notice === "limitWarning" ||
+    UNSETTLED.has(item.undo?.state ?? "");
   return (
     <div
       className={warn ? `${styles.rec} ${styles.recWarn}` : styles.rec}
@@ -37,7 +46,10 @@ function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
     >
       <Icon name={NOTICE_ICON[item.notice] ?? "info"} className={styles.recIcon} />
       <span className={styles.recText}>{item.text}</span>
-      <span className={styles.meta}>{clockTime(item.at)}</span>
+      <span className={styles.meta}>
+        {item.notice === "undo" && <RedoButton item={item} />}
+        {clockTime(item.at)}
+      </span>
     </div>
   );
 }
