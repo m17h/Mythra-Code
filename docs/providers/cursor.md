@@ -252,14 +252,16 @@ key (CURSOR-004), and nothing from it is kept or shown.
 ### CURSOR-014 — Closing stdin doesn't end the process
 - Status: active
 - Seen in: CLI (the handshake probe had to be killed)
-- Symptom: After stdin closes, `cursor-agent acp` keeps running.
+- Symptom: After stdin closes, `cursor-agent acp` keeps running. A killed process also leaves its
+  in-use marker, an empty `versions/<build>/.running/<pid>` file, in the install folder.
 - Handling: Closing a session ends stdin, waits 500 ms, then kills the child Mythra started, never
-  by name or PID.
+  by name or PID. The markers are left alone: Cursor deletes those of dead processes itself when it
+  checks whether a build is in use (`install-in-use-marker.ts` in `index.js`).
 - Proof: `session.test.ts` ("ends a Cursor that keeps running after its input closes"), with a fake
   that does the same.
 - Last known versions: cursor-agent 2026.08.11-e8db854 (run)
 - Removal condition: Cursor exits on EOF.
-- Source: handshake probe, 2026-12-20
+- Source: handshake probe, 2026-12-20; `index.js` (`install-in-use-marker.ts`)
 
 ### CURSOR-015 — `session/prompt` lasts the whole turn; handshakes need deadlines
 - Status: active
