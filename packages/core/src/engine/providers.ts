@@ -86,6 +86,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         ...(req.mcpServers?.length ? { mcpServers: req.mcpServers } : {}),
         ...(req.instructions?.length ? { instructions: req.instructions } : {}),
         ...(req.skillRoots?.length ? { skillRoots: req.skillRoots } : {}),
+        ...(req.ephemeral ? { ephemeral: true } : {}),
       };
       if (req.resumeSessionId) {
         try {

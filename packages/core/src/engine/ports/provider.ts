@@ -43,6 +43,11 @@ export interface OpenSessionRequest {
   instructions?: string[];
   /** Skill folders the provider doesn't scan itself. */
   skillRoots?: string[];
+  /**
+   * A one-off session outside any thread that nobody will resume (generated titles, the Find run
+   * command's pass): the provider keeps no history of it. Never with `resumeSessionId`.
+   */
+  ephemeral?: boolean;
   onSessionEvent(e: SessionEvent): void;
 }
 

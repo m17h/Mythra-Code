@@ -177,6 +177,9 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       });
       const params: JsonObject = { ...threadParams(o) };
       if (resumeId !== null) Object.assign(params, { threadId: resumeId, excludeTurns: true });
+      // A one-off session (a title, the Find run command's turn) isn't written to
+      // `~/.codex/sessions`, so it never shows in the user's own Codex history.
+      else if (o.ephemeral) params.ephemeral = true;
       let result: JsonObject;
       try {
         result = await rt.request<JsonObject>(method, params, session);

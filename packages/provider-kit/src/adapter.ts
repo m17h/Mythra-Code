@@ -70,6 +70,12 @@ export interface OpenOptions {
   instructions?: string[];
   /** Skill folders the provider doesn't discover itself (relay's injected layer). */
   skillRoots?: string[];
+  /**
+   * A one-off session nobody will resume (a generated title, the Find run command's turn). The
+   * provider keeps no history of it, so it never shows up in the user's own sessions or resume
+   * list. Only on `open()`: a thread's session must persist, because resume reads it.
+   */
+  ephemeral?: boolean;
   /** Set when MYTHRA_RECORD=1: every raw frame in and out, scrubbed. */
   recorder?: FrameRecorder | null;
   /** Events outside any turn: process exit, account changes, work the provider starts itself. */

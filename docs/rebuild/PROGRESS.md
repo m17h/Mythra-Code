@@ -1732,3 +1732,12 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - Biome warns about an unused import in `frame/Toolbar.tsx`.
   - **`pnpm check`:** passed in 30.5 s (134 test files, 1157 tests). `cargo test -p mythra-code`: 22
     passed. `cargo fmt --check` is clean.
+
+- **One-off sessions leave no provider history (2026-12-20, branch `t3/ephemeral-sessions-for-titles`,
+  no plan box):** found in the installed Alpha 1: every generated title left a Claude Code project
+  folder in `~/.claude/projects`. The providers port and `OpenOptions` gain `ephemeral`; titles and
+  the Find run command's turn set it. Claude maps it to `persistSession: false` (CLAUDE-074); Codex
+  sends `ephemeral: true` on `thread/start` (a documented app-server option, so no quirk). Threads
+  still persist, since resume reads them. Three tests fail without the fix. Not verified live: the
+  Claude weekly limit was reached; the next live title call should leave no new project folder.
+  Started by a delegate that stopped at the limit and finished by the coordinator.

@@ -133,6 +133,13 @@ describe("session options", () => {
     expect(o.allowedTools).toBeUndefined();
   });
 
+  it("keeps no history of a one-off session, but a thread's session persists (CLAUDE-074)", () => {
+    expect(buildSessionOptions(input(false)).persistSession).toBeUndefined();
+    const once = input(false);
+    const o = buildSessionOptions({ ...once, open: { ...once.open, ephemeral: true } });
+    expect(o.persistSession).toBe(false);
+  });
+
   it("refuses flag-like values and maps unknown efforts to medium (CLAUDE-060, CLAUDE-051)", () => {
     expect(() => argvValue("model", "--dangerously-skip-permissions")).toThrow();
     expect(claudeEffort("ultra")).toBe("max");

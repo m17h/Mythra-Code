@@ -57,6 +57,13 @@ describe("generated thread titles", () => {
       return cur.titleSource === "generated" ? cur : null;
     });
     expect(t.title).toBe("Fix settings page login bug");
+    // The title's one-off session leaves no history in the user's own provider (CLAUDE-074); the
+    // thread's session keeps its history, because resume reads it.
+    const scratch = join(h.dataDir, "titles");
+    const titleOpen = h.opened.find((c) => c.options.cwd.startsWith(scratch));
+    const threadOpen = h.opened.find((c) => !c.options.cwd.startsWith(scratch));
+    expect(titleOpen?.options.ephemeral).toBe(true);
+    expect(threadOpen?.options.ephemeral).toBeUndefined();
   });
 
   it("never overwrite a rename made while the call was running", async () => {

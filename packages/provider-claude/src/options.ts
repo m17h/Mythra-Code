@@ -127,6 +127,10 @@ export function buildSessionOptions(input: SessionOptionsInput): Options {
     ...(input.resume
       ? { resume: sessionIdValue(input.sessionId) }
       : { sessionId: sessionIdValue(input.sessionId) }),
+    // A one-off session leaves no transcript and no project folder in the user's Claude Code
+    // history. A thread's session keeps the default: resume reads its transcript.
+    // quirk: CLAUDE-074
+    ...(o.ephemeral ? { persistSession: false } : {}),
     settingSources,
     // Without a preset the SDK sends an empty system prompt. `snapshot: false` makes a resumed
     // session use the current append instead of the one recorded at its start.

@@ -1300,3 +1300,20 @@ then turn boundaries, then platform, then cosmetics.
 - Last known versions: CLI 2.1.346; SDK 0.3.353.
 - Removal condition: the SDK declares the field or drops it (the declared fields still work alone).
 - Source: `packages/provider-claude/src/limits.ts` (`rateLimitReport`).
+
+### CLAUDE-074 — Every SDK session is saved to the user's Claude Code history unless told not to
+- Status: active
+- Seen in: the installed Alpha 1 beta (2026-12-20), CLI 2.1.346 / SDK 0.3.353: each generated title
+  left a project folder such as `~/.claude/projects/C--Users-puzzl--mythra-code-beta-titles-thr-…`,
+  so throwaway calls filled the user's own Claude Code history and resume list.
+- Symptom: `query()` persists a transcript for every session by default (`persistSession` defaults
+  to true), keyed by its working folder, including one-off, tool-less calls nobody will resume.
+- Handling: the engine opens one-off sessions (generated titles, the Find run command's turn) with
+  `ephemeral: true`, and `buildSessionOptions` maps that to `persistSession: false`. A thread's
+  session keeps the default, because resume reads its transcript. The probe already passed it.
+- Proof: "keeps no history of a one-off session, but a thread's session persists (CLAUDE-074)" in
+  `packages/provider-claude/src/setup.test.ts`; "replace the first-message title once the first
+  turn is accepted" in `apps/engine/src/features/titles.test.ts` checks the title opens ephemeral.
+- Last known versions: CLI 2.1.346; SDK 0.3.353.
+- Removal condition: none while the SDK's default persists sessions; the option is the supported way.
+- Source: `packages/provider-claude/src/options.ts` (`buildSessionOptions`).
