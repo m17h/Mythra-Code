@@ -8,7 +8,8 @@ const obj = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
 /**
  * One result's usage. `model_usage_since_last_result` covers exactly the calls since the previous
  * result on this process; `usage` can be cumulative on a kept process, and `total_cost_usd` is the
- * running total of the query. Input tokens include cache reads and writes.
+ * running total of the query. `inputTokens` follows the estimator's convention (packages/usage
+ * `UsageTokens`): uncached input plus cache writes, never cache reads, which are `cachedInputTokens`.
  * quirk: CLAUDE-021
  */
 export function resultUsage(result: Rec): TokenUsage {
@@ -21,7 +22,7 @@ export function resultUsage(result: Rec): TokenUsage {
     let thinking = 0;
     let cost = 0;
     for (const m of models) {
-      input += num(m.inputTokens) + num(m.cacheReadInputTokens) + num(m.cacheCreationInputTokens);
+      input += num(m.inputTokens) + num(m.cacheCreationInputTokens);
       output += num(m.outputTokens);
       cached += num(m.cacheReadInputTokens);
       thinking += num(m.thinkingTokens);
@@ -40,8 +41,7 @@ export function resultUsage(result: Rec): TokenUsage {
   const u = obj(result.usage);
   const thinking = num(obj(u.output_tokens_details).thinking_tokens);
   return {
-    inputTokens:
-      num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens),
+    inputTokens: num(u.input_tokens) + num(u.cache_creation_input_tokens),
     outputTokens: num(u.output_tokens),
     cachedInputTokens: num(u.cache_read_input_tokens),
     ...(thinking ? { reasoningTokens: thinking } : {}),

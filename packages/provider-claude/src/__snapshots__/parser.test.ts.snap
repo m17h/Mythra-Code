@@ -84,7 +84,7 @@ exports[`recorded fixtures > approval.jsonl replays to the pinned events 1`] = `
     "usage": {
       "cachedInputTokens": 46567,
       "costUsdHint": 0.00228867,
-      "inputTokens": 55919,
+      "inputTokens": 9352,
       "outputTokens": 151,
       "scope": "turn",
     },
@@ -121,7 +121,7 @@ exports[`recorded fixtures > interrupt.jsonl replays to the pinned events 1`] = 
     "usage": {
       "cachedInputTokens": 19326,
       "costUsdHint": 0.00197306,
-      "inputTokens": 28472,
+      "inputTokens": 9146,
       "outputTokens": 147,
       "scope": "turn",
     },
@@ -240,7 +240,7 @@ FIG-7730",
     "usage": {
       "cachedInputTokens": 19326,
       "costUsdHint": 0.00202646,
-      "inputTokens": 28757,
+      "inputTokens": 9431,
       "outputTokens": 141,
       "reasoningTokens": 109,
       "scope": "turn",
@@ -276,7 +276,7 @@ exports[`recorded fixtures > stream.jsonl replays to the pinned events 1`] = `
     "usage": {
       "cachedInputTokens": 19326,
       "costUsdHint": 0.0019062600000000001,
-      "inputTokens": 28440,
+      "inputTokens": 9114,
       "outputTokens": 23,
       "scope": "turn",
     },
