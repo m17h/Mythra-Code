@@ -308,9 +308,10 @@ and the UI says so honestly.
   - Each result records the tree, command, toolchain, exit code and bounded output.
 - **Worktree cost** is handled explicitly. There's a setup-command contract, shared caches (pnpm store,
   `sccache`), short paths on Windows, a disk budget on the Desk, and garbage collection for snapshot refs.
-- **Keep** records the choice and makes a reviewed commit on the attempt branch. **Land** (later in 2.0)
-  can do three things: squash or merge into the base and abort on conflict, push and open a PR via `gh`, or
-  tick the plan item on the base after landing. There's no implicit merge, push or deletion.
+- **Keep** records the choice and makes a reviewed commit on the attempt branch. **Land** is one button
+  (decisions/0010): merge into my branch, or push and open a PR via `gh`. Checks run first, a conflict
+  aborts with nothing changed, and the worktree is cleaned up afterwards; with Plans it also ticks the
+  plan item on the base. There's no implicit merge, push or deletion.
 
 ### Client protocol and remote access
 
