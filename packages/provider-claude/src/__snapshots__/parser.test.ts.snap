@@ -133,6 +133,126 @@ exports[`recorded fixtures > interrupt.jsonl replays to the pinned events 1`] = 
 ]
 `;
 
+exports[`recorded fixtures > mention.jsonl replays to the pinned events 1`] = `
+[
+  {
+    "providerTurnId": "e466918f-01c0-4755-bf0e-a422e4d46ce1",
+    "type": "turn.started",
+  },
+  {
+    "channel": "reasoning",
+    "delta": "I'm going",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": " to re",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": "ply with the two markers, P",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": "LUM-4821 and",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": " FIG-7730, which",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": " are already vis",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": "ible in the ear",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": "lier Read results, without",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": " cal",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": "ling any tools.",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "delta": "
+
+",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "type": "text.delta",
+  },
+  {
+    "channel": "reasoning",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:0",
+    "text": "I'm going to reply with the two markers, PLUM-4821 and FIG-7730, which are already visible in the earlier Read results, without calling any tools.
+
+",
+    "type": "text.completed",
+  },
+  {
+    "channel": "assistant",
+    "delta": "PLUM-4821",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:1",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "delta": "
+FIG-7730",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:1",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "itemId": "msg_011CiEEKGgfkSZrw1VbEkNuG:1",
+    "text": "PLUM-4821
+FIG-7730",
+    "type": "text.completed",
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "cachedInputTokens": 19326,
+      "costUsdHint": 0.00202646,
+      "inputTokens": 28757,
+      "outputTokens": 141,
+      "reasoningTokens": 109,
+      "scope": "turn",
+    },
+  },
+  {
+    "status": "completed",
+    "type": "turn.ended",
+  },
+]
+`;
+
 exports[`recorded fixtures > stream.jsonl replays to the pinned events 1`] = `
 [
   {

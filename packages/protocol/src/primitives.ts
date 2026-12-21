@@ -62,6 +62,8 @@ export const EngineCapability = z.enum([
   "chats",
   /** Undo this turn: `undo.preview`, `turn.undo` and `turn.redo` (decisions/0010). */
   "undo",
+  /** @ file mentions: `files.search` lists the files a message can mention (decisions/0010). */
+  "fileMentions",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 

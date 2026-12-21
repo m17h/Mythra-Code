@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 // The composer's real risks: a draft leaking between threads or lost while the engine is away,
-// a fast double Enter sending twice, and Ctrl+Enter's two meanings (steer with text, allow when empty).
+// a fast double Enter sending twice, Ctrl+Enter's two meanings (steer with text, allow when empty),
+// and Enter while the @ file picker is open sending a half-typed message instead of picking.
 import type { MythraClient } from "@mythra/client";
 import {
+  FAKE_CAPABILITIES,
   FakeEngine,
   makeRequest,
   makeThread,
@@ -67,7 +69,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  engine = new FakeEngine();
+  engine = new FakeEngine({ capabilities: [...FAKE_CAPABILITIES, "fileMentions"] });
   engine.put("provider", provider);
   engine.put("thread", A);
   engine.put("thread", B);
@@ -137,6 +139,11 @@ function key(init: KeyboardEventInit) {
 
 const calls = (method: string) => engine.requests.filter((r) => r.method === method);
 
+async function until(ok: () => boolean) {
+  while (!ok()) await act(() => new Promise((r) => setTimeout(r, 5)));
+}
+const options = () => [...host.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+
 it("keeps each thread's draft to itself, and keeps what was typed while the engine was away", async () => {
   const c = await mount(A.id);
   await act(async () => type("for A"));
@@ -203,4 +210,36 @@ it("Ctrl+Enter steers with text, and allows the request in front of you when emp
     args: { requestId: "req_A", answer: { kind: "approval", optionId: "allow" } },
   });
   expect(calls("turn.steer")).toHaveLength(1);
+});
+
+it("@ opens the file picker: Esc closes it, Enter picks the active file, and only then sends", async () => {
+  engine.handle("files.search", ({ query }) => ({
+    files: ["apps/web/Box.tsx", "design notes/Box ideas.md"]
+      .filter((path) => path.toLowerCase().includes(String(query)))
+      .map((path) => ({ path })),
+    truncated: false,
+  }));
+  const c = await mount();
+  await act(async () => {
+    field().focus();
+    type("compare @bo");
+  });
+  await until(() => options().length === 2);
+  expect(calls("files.search")[0]?.params).toMatchObject({ threadId: A.id, query: "bo" });
+  await act(async () => key({ key: "Escape" }));
+  expect(options()).toEqual([]);
+
+  await act(async () => type("compare @bo with @bo"));
+  await until(() => options().length === 2);
+  await act(async () => key({ key: "ArrowDown" }));
+  await act(async () => key({ key: "Enter" }));
+  expect(field().value).toBe('compare @bo with @"design notes/Box ideas.md" ');
+  expect(options()).toEqual([]);
+  expect(calls("turn.send")).toHaveLength(0);
+
+  await act(async () => key({ key: "Enter" }));
+  await act(() => waitFor(c, () => drafts.get(A.id)?.text === ""));
+  expect(calls("turn.send")[0]?.params).toMatchObject({
+    args: { input: { text: 'compare @bo with @"design notes/Box ideas.md"' } },
+  });
 });

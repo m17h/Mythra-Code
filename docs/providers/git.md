@@ -343,3 +343,23 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.4x
 - Removal condition: Verified on the PC.
 - Source: remote/git_metadata.rs:176, :231-232
+
+### GIT-025 — `ls-files` lists files through a junction, and a link by its own name
+- Status: active (verified on Windows 11, 2026-12-20)
+- Seen in: building @ file mentions (M3.29), Git 2.53.0.windows.1
+- Symptom: In a work tree with a junction `jn` to a folder outside it,
+  `git ls-files --cached --others --exclude-standard` lists `jn/secret.txt`: Git for Windows walks
+  into the junction as if it were a folder. A file symlink to a file outside is listed by its own
+  name, and `--cached` also lists tracked files deleted from the work tree. Ignored files (`dist/`,
+  `.env`) are correctly left out.
+- Handling: Git's list is a list of candidates, never proof that a path is safe to hand on.
+  `files.search` resolves the real path of each path it returns, every link and junction included,
+  and returns it only if it's a file inside the folder's own real path. The walk of a folder that
+  isn't Git never follows or lists a link or junction.
+- Proof: "lists what Git's ignore rules allow, and nothing a link leads to outside the checkout" and
+  "walks a folder that isn't Git without following links or entering dependency folders" in
+  `packages/core/src/files/files.test.ts`. A junction and a file link to a folder outside the
+  project never come back, and an ignored or deleted file isn't listed.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: none. A list from Git is never a security boundary.
+- Source: `packages/git/src/files.ts`, `packages/core/src/files/search.ts`.
