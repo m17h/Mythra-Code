@@ -75,6 +75,11 @@ export const systemCommands = {
     Empty,
   ),
   "providers.clearKey": command("host", none, z.object({ provider: ProviderId }), Empty),
+  /**
+   * Asks each ready provider whose `capabilities.credits` is true for the credits left on its key,
+   * now (M3.34). The answers arrive as `providerCredits` on the usage topic; the reply waits for none.
+   */
+  "usage.refreshCredits": command("host", none, Empty, Empty),
   "relay.syncNow": command(
     "host",
     none,

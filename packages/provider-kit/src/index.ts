@@ -4,6 +4,7 @@ export * from "./adapter.ts";
 export * from "./capabilities.ts";
 export * from "./contract/reader.ts";
 export * from "./contract/suite.ts";
+export * from "./credits.ts";
 export * from "./events.ts";
 export * from "./fake/adapter.ts";
 export * from "./fake/parser.ts";

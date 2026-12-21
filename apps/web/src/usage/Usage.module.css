@@ -159,6 +159,7 @@
 
 .planNote,
 .planNone,
+.planCredits,
 .windowName {
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
@@ -172,6 +173,15 @@
 
 .planNone {
   grid-column: 2 / -1;
+}
+
+.planCredits {
+  grid-column: 2 / -1;
+  text-align: right;
+}
+
+.planCredits.nearText {
+  color: var(--accent-text);
 }
 
 .windowName {

@@ -31,7 +31,7 @@ import { type ResolvedBinary, resolveClaudeBinary } from "./binary.ts";
 import { buildClaudeEnv, withClaudeEnv } from "./env.ts";
 import { usageReport } from "./limits.ts";
 import { buildSessionOptions } from "./options.ts";
-import { autoDecision, CLAUDE_PERMISSION_MODES } from "./permissions.ts";
+import { autoDecision, CLAUDE_PERMISSION_MODES, takeMode } from "./permissions.ts";
 import { probeClaude, toProviderModels } from "./probe.ts";
 import { ClaudeSession } from "./session.ts";
 import { isSupportedVersion, MIN_CLAUDE_VERSION, outdatedCliMessage } from "./version.ts";
@@ -207,12 +207,13 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     // Exactly the billing this session was opened for; without its key nothing starts.
     const billing = o.billing ?? "subscription";
     const key = billing === "apiKey" ? await requireKey(options) : undefined;
-    // A key's process runs scrubbed, in the default mode (CLAUDE-077): its edits are allowed here.
-    const scrubbed = key ? { cwd: o.cwd } : null;
+    // A key's process runs scrubbed and starts in the default mode whatever was asked: until
+    // Claude Code takes the session's mode (below), Edit files is emulated here (CLAUDE-077).
+    let emulated = key !== undefined;
     const session = new ClaudeSession({
       launcher: o.launcher,
       auto: (tool, input) =>
-        autoDecision(o.permissionMode, tool, scrubbed ? { ...scrubbed, input } : undefined),
+        autoDecision(o.permissionMode, tool, emulated ? { cwd: o.cwd, input } : undefined),
       recorder: o.recorder ?? null,
       onSessionEvent: o.onSessionEvent,
       // Plan limits belong to the sign-in; a key has none.
@@ -244,22 +245,23 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
       await session.close();
       throw new ProviderError(code, scrubKey(message, key));
     };
-    let init: Awaited<ReturnType<NonNullable<ClaudeSession["query"]>["initializationResult"]>>;
-    try {
-      init = await withTimeout(
-        // biome-ignore lint/style/noNonNullAssertion: attach() just set it.
-        session.query!.initializationResult(),
-        options.openTimeoutMs ?? 30_000,
-        o.signal,
-      );
-    } catch (err) {
+    // biome-ignore lint/style/noNonNullAssertion: attach() just set it.
+    const q = session.query!;
+    const startFailed = (err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
-      const stderr = session.stderrTail();
       if (/No conversation found/i.test(message)) return fail("resumeFailed", message);
       if (message === TIMEOUT)
         return fail("startTimeout", "Claude Code didn't finish starting in time.");
       // quirk: CLAUDE-061
-      return fail("closed", outdatedCliMessage(stderr) ?? `Claude Code didn't start: ${message}`);
+      const outdated = outdatedCliMessage(session.stderrTail());
+      return fail("closed", outdated ?? `Claude Code didn't start: ${message}`);
+    };
+    const openTimeoutMs = options.openTimeoutMs ?? 30_000;
+    let init: Awaited<ReturnType<typeof q.initializationResult>>;
+    try {
+      init = await withTimeout(q.initializationResult(), openTimeoutMs, o.signal);
+    } catch (err) {
+      return startFailed(err);
     }
     session.recordInit(init);
     // Billing comes from the running process, before any user content.
@@ -280,6 +282,16 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
         "unsupported",
         `Claude Code ${MIN_CLAUDE_VERSION} or later is needed (running ${version ?? "unknown"}).`,
       );
+    }
+    // The scrub keeps the key from the agent's commands; the mode is asked for again so that it
+    // means what it means on a sign-in. Nothing has been sent yet, so no call ran in another mode.
+    // quirk: CLAUDE-077
+    if (key) {
+      try {
+        emulated = !(await withTimeout(takeMode(q, o.permissionMode), openTimeoutMs, o.signal));
+      } catch (err) {
+        return startFailed(err);
+      }
     }
     session.init = {
       sessionId,

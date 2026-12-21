@@ -104,6 +104,11 @@ export interface UsagePort extends FeaturePort {
   reachedBudgetId?(turn: { billing: Billing; threadId: ThreadId }): string | null;
   /** A usage record committed for this thread's turn. */
   usageRecorded?(e: { threadId: ThreadId; turnId: TurnId }): void;
+  /**
+   * A turn on this provider ended (once, after commit), whatever its status: the credits left on
+   * the provider's key may have changed (M3.34).
+   */
+  providerTurnEnded?(e: { provider: ProviderId }): void;
 }
 
 export interface RelayPort extends FeaturePort {

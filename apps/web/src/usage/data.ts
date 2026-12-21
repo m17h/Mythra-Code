@@ -1,9 +1,10 @@
 // What the Usage page reads from the engine: the `usage` topic (summary, budgets, provider-reported
-// limits), `usage.query` for a range, the settings revision `limits.set` is guarded by, the runs a
+// limits and credits), `usage.query` for a range, the settings revision `limits.set` is guarded by, the runs a
 // reached budget holds, and thread titles for the breakdown. Nothing here guesses a value.
 import { type EntityOf, selectConnection, selectSettings, selectUsage } from "@mythra/client";
 import type { EngineCapability, UsageQuery, UsageRow } from "@mythra/protocol";
 import { useEffect, useMemo, useState } from "react";
+import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
 import { type Range, spentUsd } from "./math.ts";
 
@@ -21,6 +22,21 @@ export function useUsage() {
 export function useSpendToday(): number | null | undefined {
   const { summary } = useUsage();
   return summary ? spentUsd(summary.today) : undefined;
+}
+
+/**
+ * Asks the engine to read the credits left on each ready provider key that reports them
+ * (`capabilities.credits`), once when the page opens and again if such a provider becomes ready
+ * while it is open (M3.34). The answers arrive on the `usage` topic; nothing here polls.
+ */
+export function useRefreshCredits(providers: readonly EntityOf<"provider">[]): void {
+  const client = useClient();
+  const allowed = useCanCall("usage.refreshCredits");
+  const wanted = providers.some((p) => p.status === "ready" && p.capabilities.credits === true);
+  useEffect(() => {
+    // A failed ask leaves what the topic shows; the next open asks again.
+    if (allowed && wanted) client.call("usage.refreshCredits", {}).catch(() => {});
+  }, [client, allowed, wanted]);
 }
 
 export function useCapability(name: EngineCapability): boolean | undefined {

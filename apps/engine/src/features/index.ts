@@ -71,9 +71,16 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...(deps.env ? { env: deps.env } : {}),
     ...deps.terminal,
   });
-  const voice = new VoiceFeature(a, deps.voice);
-  const keys = new ProviderKeys(a, deps.providerKeys ?? { backends: {} });
   const usage = new UsageFeature(a, deps.timeZone, deps.pricing);
+  // OpenRouter's key is the dictation key: when it changes, no other key's credits stay shown.
+  const voice = new VoiceFeature(a, {
+    ...deps.voice,
+    keyChanged: async () => {
+      await deps.voice.keyChanged?.();
+      usage.keyChanged();
+    },
+  });
+  const keys = new ProviderKeys(a, deps.providerKeys ?? { backends: {} });
   const agentConfig = new AgentConfigFeature(a, deps.relay?.env);
   const relay = new RelayFeature(a, {
     ...deps.relay,
@@ -128,6 +135,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       if (keys.owns(call)) return keys.command(call, tx);
       if (m.startsWith("voice.") || VoiceFeature.ownsKey(m)) return voice.command(call, tx);
       if (m === "limits.set") return usage.setLimits(call, tx);
+      if (m === "usage.refreshCredits") return usage.refreshCredits(tx);
       if (m === "relay.syncNow") return relay.syncNowCommand(call, tx);
       if (
         m.startsWith("instructions.") ||
@@ -229,6 +237,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
 
     reachedBudgetId: (turn) => usage.reachedBudgetId(turn),
     usageRecorded: () => usage.usageRecorded(),
+    providerTurnEnded: (e) => usage.providerTurnEnded(e.provider),
     sessionContext: (req) => relay.sessionContext(req),
   };
 

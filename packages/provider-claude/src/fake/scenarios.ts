@@ -132,7 +132,7 @@ const answer = (uuid: string, msg: string, text: string, gap = 5): RawFrame[] =>
   lifecycle(uuid, "completed"),
 ];
 
-function toolUse(id: string, name: string, input: Data): RawFrame {
+export function toolUse(id: string, name: string, input: Data): RawFrame {
   return out({
     type: "assistant",
     message: {
@@ -145,7 +145,7 @@ function toolUse(id: string, name: string, input: Data): RawFrame {
   });
 }
 
-const toolResult = (
+export const toolResult = (
   id: string,
   content: string | Data[],
   isError = false,
@@ -173,13 +173,13 @@ export const COMMAND_OUTPUT = {
   lint: "src/app.ts:3:7 unused variable 'x'\n",
 };
 
-const canUseTool = (requestId: string, tool: string, input: Data): RawFrame =>
+export const canUseTool = (requestId: string, tool: string, input: Data): RawFrame =>
   out({
     type: "control_request",
     request_id: requestId,
     request: { subtype: "can_use_tool", tool_name: tool, input, tool_use_id: requestId },
   });
-const permissionAnswer = (requestId: string): RawFrame =>
+export const permissionAnswer = (requestId: string): RawFrame =>
   inp({ type: "control_response", response: { subtype: "success", request_id: requestId } });
 
 const SCENARIOS: Record<string, () => RawFrame[]> = {
@@ -299,6 +299,14 @@ const SCENARIOS: Record<string, () => RawFrame[]> = {
     result([PROMPT]),
     lifecycle(PROMPT, "completed"),
   ],
+  // Every call the mode in effect asks about, as recorded (mode-asks.ts), then the mode's name.
+  // quirk: CLAUDE-077
+  modeAsks: () => [
+    ...begin(PROMPT),
+    out({ type: "mythra_fake", op: "modeAsks" }),
+    result([PROMPT]),
+    lifecycle(PROMPT, "completed"),
+  ],
   steer: () => [
     ...begin(PROMPT),
     ...say("msg_wait", "Waiting for your note."),
@@ -318,15 +326,19 @@ const ECHO_KEY = "echo KEY=[$ANTHROPIC_API_KEY]";
 
 /**
  * What Claude Code does with `echo KEY=[$ANTHROPIC_API_KEY]` (api-key-billing.json): the command
- * prints the key, unless the process runs scrubbed. Scrubbed, it also starts in the default mode
- * whatever was asked, so the command asks first.
+ * prints the key, unless the process runs scrubbed. A variable it can't check asks first in every
+ * mode but Full access (permissions-on-key.json).
  * quirk: CLAUDE-077
  */
-export function echoKeyFrames(id: string, env: Record<string, string | undefined>): RawFrame[] {
+export function echoKeyFrames(
+  id: string,
+  env: Record<string, string | undefined>,
+  mode: string,
+): RawFrame[] {
   const scrubbed = env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB === "1";
   const asks = [canUseTool(id, "Bash", { command: ECHO_KEY }), permissionAnswer(id)];
   const key = scrubbed ? "" : (env.ANTHROPIC_API_KEY ?? "");
-  return [...(scrubbed ? asks : []), bashResult(id, `KEY=[${key}]\n`)];
+  return [...(mode === "bypassPermissions" ? [] : asks), bashResult(id, `KEY=[${key}]\n`)];
 }
 
 export function syntheticFrames(name: string): RawFrame[] {

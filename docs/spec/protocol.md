@@ -179,7 +179,7 @@ type EntityType =
   | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
   | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "usageSummary" | "budget" | "providerLimit"
-  | "settings" | "relayStatus";
+  | "providerCredits" | "settings" | "relayStatus";
 ```
 
 The client applies ops in order. `upsert` replaces the whole entity (entities are small; large content lives in
@@ -224,7 +224,7 @@ type TopicRef =
 | `task` | `{task, criteria: Criterion[], evaluations: CriterionEvaluation[], threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* referenced by those receipts */}` | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
 | `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
-| `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[]}` | `usageSummary`, `budget`, `providerLimit` |
+| `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[], credits?: ProviderCredits[] /* M3.34 */}` | `usageSummary`, `budget`, `providerLimit`, `providerCredits` |
 | `agents` | `{children: ChildTask[], threads: Thread[]}`: every non-terminal child task across all threads, plus the finished ones from a busy parent's latest launching turn, and their parent and child threads (the Agents panel, M3.12). A task whose threads it doesn't hear yet resnapshots it (`scopeChanged`) | `childTask`, `thread` |
 | `settings` | `{settings: Settings}` | `settings` |
 | `relay` | `{status: RelayStatus}` | `relayStatus` |
@@ -517,6 +517,9 @@ interface Commands {
 
   // ── Usage and limits [A1] ──
   "limits.set":         { args: { budgets: BudgetInput[] }; result: {} };                             // settings req host
+  // Asks each ready provider with capabilities.credits for the credits left on its key, now (M3.34).
+  // The answers arrive as providerCredits on the usage topic; the reply waits for none.
+  "usage.refreshCredits": { args: {}; result: {} };                                                   // —      —    host
 
   // ── Settings, providers, relay, engine [A1] ──
   "settings.update":    { args: { patch: SettingsPatch }; result: {} };                               // settings req host
@@ -664,6 +667,7 @@ interface Capabilities {
   steer: boolean; interrupt: boolean; resume: boolean; approvals: boolean; questions: boolean; images: boolean;
   permissionModes: PermissionMode[]; efforts: string[] | null; mythraTools: boolean; nativeSubagents: boolean;
   skills: "native" | "injected" | "none";
+  credits?: boolean; // M3.34: it reports the prepaid credits left on its key (ProviderCredits)
 }
 interface PermissionMode {
   id: string /* provider-native */; label: string; level: AccessLevel;
@@ -1252,11 +1256,18 @@ interface UsageQuery { range: "today" | "7d" | "30d" | "month" | { from: Iso; to
 interface UsageRow { keys: Partial<Record<"provider" | "model" | "project" | "thread" | "day", string>>; amount: UsageAmount; turns: number }
 interface UsageSummary { today: UsageAmount; month: UsageAmount; byProvider: Record<ProviderId, UsageAmount>; pricingTableDate: string }
 interface ProviderLimit { provider: ProviderId; window: string /* "5h", "weekly" */; usedPercent: number | null; resetsAt?: Iso; source: "provider" }
+// Id: the provider. remainingUsd null = the last read failed (shown as unavailable, never a guess);
+// bound says whether the key's own limit or the account's balance is the lower (M3.34).
+interface ProviderCredits { provider: ProviderId; remainingUsd: number | null; bound?: "key" | "account"; resets?: "daily" | "weekly" | "monthly"; readAt: Iso }
 interface BudgetInput { id?: string; scope: "daily" | "monthly" | "thread"; threadId?: ThreadId; limitUsd: number | null /* null = off */ }
 interface Budget extends BudgetInput { id: string; spentUsd: number; state: "off" | "ok" | "warning" | "reached"; periodStart: Iso; periodEnd?: Iso }
 ```
 
 Spending applies only to `billing: "apiKey"` usage. `warning` at ≥80%, `reached` at ≥100% (lifecycle.md §4).
+
+`ProviderCredits` (M3.34) exists for each provider whose `capabilities.credits` is true while its status is
+`ready`. The engine reads it when `usage.refreshCredits` asks and after a turn on that provider ends, one
+read at a time per provider; a failed read publishes `remainingUsd: null`, never the last number.
 
 ### 5.10 Desk, relay
 

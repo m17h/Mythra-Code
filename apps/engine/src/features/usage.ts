@@ -2,6 +2,7 @@
 // core when a provider reports usage; this prices them with the maintained table, answers
 // `usage.query`, serves the `usage` topic, and keeps the budgets. Only `apiKey` spend counts: a
 // reached budget holds new paid turns (Q1b, Q7) and never stops a running one. Off by default.
+// The topic also carries provider plan limits (M3.14) and the credits left on a key (M3.34).
 import { randomUUID } from "node:crypto";
 import type { engine } from "@mythra/core";
 import type {
@@ -24,6 +25,7 @@ import {
   type UsageRecord,
 } from "@mythra/usage";
 import { type Attached, EngineError, type Tx } from "./base.ts";
+import { ProviderCreditsReader } from "./credits.ts";
 import { PlanLimits } from "./plan-limits.ts";
 
 interface RecordRow {
@@ -72,6 +74,7 @@ export class UsageFeature {
   #budgets: Budget[] = [];
   #timer: (() => void) | null = null;
   readonly #limits: PlanLimits;
+  readonly #credits: ProviderCreditsReader;
   /** The bundled table plus prices a provider lists itself (OpenRouter's). */
   readonly #pricing: () => PricingTable;
 
@@ -79,6 +82,7 @@ export class UsageFeature {
     this.#a = a;
     this.#pricing = pricing ?? (() => PRICING_TABLE);
     this.#limits = new PlanLimits(a);
+    this.#credits = new ProviderCreditsReader(a);
     this.#timeZone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
@@ -103,6 +107,21 @@ export class UsageFeature {
     this.#schedule();
   }
 
+  /** `usage.refreshCredits`: the Usage page opened. The answers arrive as deltas. */
+  refreshCredits(tx: Tx): unknown {
+    tx.afterCommit(() => this.#credits.refreshAll());
+    return {};
+  }
+
+  providerTurnEnded(provider: ProviderId): void {
+    this.#credits.turnEnded(provider);
+  }
+
+  /** A provider key was saved or removed, and detection ran again. */
+  keyChanged(): void {
+    this.#credits.keyChanged();
+  }
+
   async query(params: UsageQuery): Promise<unknown> {
     const now = new Date(this.#a.host.ports.clock.now());
     const period = rangePeriod(params.range, now, this.#timeZone);
@@ -118,7 +137,11 @@ export class UsageFeature {
     // Provider-reported plan limits: what is known now; a stale read answers as a delta.
     this.#limits.refreshStale();
     const limits = this.#limits.list();
-    return { snapshot: { summary, budgets: this.#budgets, limits }, interest: ["usage"] };
+    const credits = this.#credits.list();
+    return {
+      snapshot: { summary, budgets: this.#budgets, limits, credits },
+      interest: ["usage"],
+    };
   }
 
   /** `limits.set`: the full list of budgets; any not listed is removed. */

@@ -150,20 +150,30 @@ export interface UsageView {
   summary: EntityOf<"usageSummary"> | null;
   budgets: readonly EntityOf<"budget">[];
   limits: readonly EntityOf<"providerLimit">[];
+  /** The credits left on a provider's key, by provider (M3.34). */
+  credits: readonly EntityOf<"providerCredits">[];
 }
 
 const usageMemo = memo(
-  (s) => [s.entities.usageSummary, s.entities.budget, s.entities.providerLimit],
+  (s) => [
+    s.entities.usageSummary,
+    s.entities.budget,
+    s.entities.providerLimit,
+    s.entities.providerCredits,
+  ],
   (s): UsageView => ({
     summary: s.entities.usageSummary.get(SINGLETON_ID) ?? null,
     budgets: [...s.entities.budget.values()].sort((a, b) => byString(a.id, b.id)),
     limits: [...s.entities.providerLimit.values()].sort(
       (a, b) => byString(a.provider, b.provider) || byString(a.window, b.window),
     ),
+    credits: [...s.entities.providerCredits.values()].sort((a, b) =>
+      byString(a.provider, b.provider),
+    ),
   }),
 );
 
-/** Usage summary, spending budgets and provider limits (the `usage` topic). */
+/** Usage summary, spending budgets, provider limits and credits (the `usage` topic). */
 export const selectUsage = (s: ClientState) => usageMemo(s, "");
 
 export const selectRelayStatus = (s: ClientState): EntityOf<"relayStatus"> | null =>

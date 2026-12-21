@@ -2592,3 +2592,84 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - OpenRouter doesn't report `rejected` yet.
     - `runner.ts` is at 409 lines (it was 404, and warns).
   - **`pnpm check`:** passed in 31.8 s (162 test files, 1315 tests, 1 skipped).
+
+- **M3.34 API-key follow-ups (2026-12-21, branch `t3/api-key-permissions-openrouter-credits`;
+  decisions/0011):**
+  - **Full access and Edit files on a Claude key** (CLAUDE-077, rewritten). A second spike started
+    the installed Claude Code (CLI 2.1.346, SDK 0.3.353) through the SDK with a decoy key, a
+    throwaway `CLAUDE_CONFIG_DIR`, a stand-in for the Messages API and a proxy refusing every outside
+    connection. It ran the same 42 scripted calls in ten cases, sub-agents (foreground and
+    background), an MCP tool and protected paths included:
+    - With the subprocess scrub, Claude Code starts in its default mode, so in every mode 32 calls
+      reached the permission callback: before this item, Full access on a key went through
+      Mythra's callback for each call, and Edit files asked for everything but in-folder edits.
+    - A `setPermissionMode` after `initialize` is honored with the scrub still on: Full access then
+      sends no call to the callback and Edit files sends exactly the 16 it sends on a sign-in,
+      while commands still see `KEY=[]`.
+    - `apiKeyHelper` keeps the mode too, but the helper must read the key from a place any command
+      can read, and the key goes out as `authorization` as well, so it wasn't used.
+
+    So on a key the adapter asks for the mode again after `initialize` (`takeMode`) and keeps it
+    only when the answer names it; otherwise the emulation stays. The key stays in the CLI's
+    environment only and is never written to disk. The record is
+    `fixtures/claude/permissions-on-key.json` (no key text, no user paths), and the recorder is kept
+    opt-in (`MYTHRA_RECORD=1 node packages/provider-claude/src/live/record-permissions.ts`).
+  - **OpenRouter "Key rejected"** (OPENROUTER-009): detection asks the free `GET /api/v1/key` beside
+    the model list. A 401 or 403 there, or a refused `/models/user`, gives `apiKey.rejected` with
+    status `error`, even while a kept model list answers. Settings and the picker word it as they
+    do for Claude and Codex. Any other failure of `/key` changes nothing.
+  - **OpenRouter credits on the Usage page** (OPENROUTER-009): the adapter's credits source reads
+    `/key` (`limit`, `limit_remaining`, `limit_reset`) and `/credits` (`total_credits`,
+    `total_usage`), and reports the lower of the key limit's remainder and the account's balance,
+    and which it is.
+    - `/key` must answer, or the read fails; `/credits` refused (an organization member's key)
+      leaves the key's limit as the only bound.
+    - Wire, additive: entity `providerCredits` (id: the provider; `remainingUsd` null when the read
+      failed), `credits` in the usage topic's snapshot, `capabilities.credits`, and the command
+      `usage.refreshCredits` (host scope, like `providers.refresh`).
+    - Engine (`features/credits.ts`): reads when the Usage page asks, after each turn on that
+      provider ends (core's new `providerTurnEnded` hook, once per turn), and after the key
+      changes. One read per provider at a time; asks during a read share one more read after it. No
+      timers. A failed read publishes `remainingUsd: null`; a provider that isn't ready shows
+      nothing.
+    - UI: Usage lists "$12.50 in credits left", "$4.25 left on this key's limit · resets monthly",
+      "No credits left" (in the accent) or "Credits unavailable" above the plans, for each ready
+      provider with `capabilities.credits`; it never reads a provider name. The page asks for a
+      read when it opens.
+  - **Tests:** 9 new (2 new files):
+    - `provider-claude/src/api-key.test.ts` (3): Full access on a key asks nothing while its
+      command prints `KEY=[]`; Edit files on a key asks exactly what it asks on a sign-in; a CLI
+      that keeps the default mode still gets nothing asked in Full access. The fake CLI now starts
+      in the default mode when scrubbed, takes `set_permission_mode`, and its `modeAsks` scenario
+      asks what the record says each mode asks.
+    - `provider-codex/src/openrouter/key-credits.test.ts` (2), against a loopback stand-in.
+    - `apps/engine/src/features/credits.test.ts` (2), through the engine and the fake provider.
+    - `apps/web/src/usage/math.test.ts` (1) and the `usage.refreshCredits` protocol fixture (1).
+
+    Checked failing without the fix:
+    - Claude: Full access ran in `default`, and Edit files asked 10 more: `mkdir`, `touch`, `cp`,
+      `rm`, `rmdir`, `sed -i`, `mkdir && touch`, `.env`, `src/.hidden/x.txt`, and the sub-agent's
+      `mkdir`.
+    - OpenRouter: a refused key was an error without `rejected` while a kept list answered.
+    - Credits: no read followed a turn, and asks during a read started reads of their own.
+  - **No real key and no paid call:** there is no 2.0 OpenRouter, Anthropic or OpenAI key on this PC,
+    and the 1.x keychain entries weren't read. Only stand-ins answered. `~/.codex/config.toml` and
+    `auth.json` had the same SHA-256 checksums before and after. No Claude or Codex session was
+    left in either history; the spike folder is deleted.
+  - **Shots** (1280×800, light and dark) are in `%LOCALAPPDATA%\mythra-dev\shots\api-keys-2\`:
+    - `usage-credits`, `usage-limit`, `usage-down`: the Usage page with an account balance, a
+      key limit, and a failed read;
+    - `providers-rejected`: Settings › Providers with OpenRouter's key rejected;
+    - `picker-rejected`: OpenRouter's models disabled in the picker. The reason, "Your OpenRouter API
+      key was rejected. Replace it in Settings › Providers", is the hover title, which a headless shot
+      doesn't draw; the shot script printed it.
+
+    The dev UI's OpenRouter slot answers by the saved key's text (`dev/openrouter-slot.ts`):
+    `bad…` is refused, `…limit…` has a key limit, `…down…` fails the read, anything else has a
+    balance.
+  - **Left open:**
+    - Whether OpenRouter books a turn's cost before the read right after it is unverified; if it
+      doesn't, the number catches up at the next read.
+    - The Edit files emulation is still there for a CLI that won't take the mode.
+    - `runner.ts` (409), `checks.ts` (438) and `parser.ts` (406) still warn on size.
+  - **`pnpm check`:** passed in 36.6 s (164 test files, 1324 tests, 1 skipped).

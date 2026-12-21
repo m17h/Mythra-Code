@@ -4,9 +4,11 @@
 // it waits for the matching input. Recorded UUIDs and the session id become the live ones.
 // Inputs the script didn't record are handled the way the CLI does: an extra user message is a
 // steer folded into the next result, an extra interrupt ends the run as cancelled. A key in
-// ANTHROPIC_API_KEY makes it report the account Claude Code reports then (api-key-billing.json).
+// ANTHROPIC_API_KEY makes it report the account Claude Code reports then (api-key-billing.json),
+// and the key's scrub starts it in the default mode until it's asked for another (CLAUDE-077).
 import { appendFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { modeAskFrames } from "./mode-asks.ts";
 import {
   describeContent,
   echoKeyFrames,
@@ -48,6 +50,15 @@ const arg = (name: string): string | null => {
 };
 const resumed = arg("--resume");
 const liveSession = resumed ?? arg("--session-id") ?? REC_SESSION;
+/**
+ * The permission mode in effect. The key's scrub starts Claude Code in the default mode whatever
+ * was asked; `set_permission_mode` changes it and the answer names it (permissions-on-key.json).
+ * `MYTHRA_CLAUDE_FAKE_KEEP_MODE` plays a CLI that won't leave it.
+ * quirk: CLAUDE-077
+ */
+let mode = process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
+  ? "default"
+  : (arg("--permission-mode") ?? "default");
 const recordedSession = findSession() ?? REC_SESSION;
 const ids = new Map<string, string>([[recordedSession, liveSession]]);
 
@@ -116,9 +127,13 @@ function onInput(d: Data): void {
       });
       return;
     }
+    if (req.subtype === "set_permission_mode" && !process.env.MYTHRA_CLAUDE_FAKE_KEEP_MODE) {
+      mode = String(req.mode);
+    }
+    const answer = req.subtype === "set_permission_mode" ? { mode } : {};
     emit({
       type: "control_response",
-      response: { subtype: "success", request_id: d.request_id, response: {} },
+      response: { subtype: "success", request_id: d.request_id, response: answer },
     });
     if (req.subtype !== "interrupt") return;
     if (interruptExpected()) inbox.push({ kind: "interrupt", data: d });
@@ -245,7 +260,10 @@ async function run(): Promise<void> {
     if (d.type === "mythra_fake") {
       if (d.op === "exit") process.exit(Number(d.code ?? 1));
       if (d.op === "restart") break;
-      if (d.op === "echoKey") frames.splice(pos, 0, ...echoKeyFrames(String(d.id), process.env));
+      if (d.op === "echoKey") {
+        frames.splice(pos, 0, ...echoKeyFrames(String(d.id), process.env, mode));
+      }
+      if (d.op === "modeAsks") frames.splice(pos, 0, ...modeAskFrames(mode, process.cwd()));
       // Answers with what the prompt carried, so a test sees the bytes that crossed stdin, and
       // whether it was marked composed (which turns off `@` file mentions, CLAUDE-075).
       if (d.op === "describePrompt") {
@@ -275,7 +293,7 @@ async function run(): Promise<void> {
       }
       continue;
     }
-    emit(d);
+    emit(d.type === "system" && d.subtype === "init" ? { ...d, permissionMode: mode } : d);
     if (d.type === "command_lifecycle" && prompt) {
       const live = ids.get(String(d.command_uuid)) ?? String(d.command_uuid);
       if (live === prompt.live && d.state === "started") prompt.started = true;

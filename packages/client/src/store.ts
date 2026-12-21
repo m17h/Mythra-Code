@@ -67,6 +67,7 @@ export function entityIdOf(type: EntityType, value: unknown): string {
   if (type === "runConfig") return String(v.projectId);
   if (type === "draft") return String(v.threadId);
   if (type === "providerLimit") return `${String(v.provider)}:${String(v.window)}`;
+  if (type === "providerCredits") return String(v.provider);
   return String(v.id);
 }
 

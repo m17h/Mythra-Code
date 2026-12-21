@@ -1,0 +1,16 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7065-8a5b-3c9d2e1f0a5c"
+    },
+    "args": {}
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7065-8a5b-3c9d2e1f0a5c",
+    "duplicate": false,
+    "appliedAt": "2026-12-21T10:07:00.000Z",
+    "watermark": "inst-7f3a.1050",
+    "revs": {},
+    "result": {}
+  }
+}

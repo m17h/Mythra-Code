@@ -54,6 +54,24 @@ export const ProviderLimit = z.object({
 });
 export type ProviderLimit = z.infer<typeof ProviderLimit>;
 
+/**
+ * The prepaid credits left on the key a provider bills, as the provider last reported them (M3.34,
+ * OpenRouter's): read when the Usage page opens and after a turn on the provider ends. One per
+ * provider whose `capabilities.credits` is true and whose key is ready.
+ */
+export const ProviderCredits = z.object({
+  provider: ProviderId,
+  /** USD left to spend. Null: the last read failed, so no number is shown ("unavailable"). */
+  remainingUsd: z.number().min(0).nullable(),
+  /** What bounds it: the key's own spending limit, or the account's balance. */
+  bound: z.enum(["key", "account"]).optional(),
+  /** When the key's limit starts over, when it's the bound and it does. */
+  resets: z.enum(["daily", "weekly", "monthly"]).optional(),
+  /** When the provider was asked. */
+  readAt: Iso,
+});
+export type ProviderCredits = z.infer<typeof ProviderCredits>;
+
 export const BudgetInput = z.object({
   id: z.string().optional(),
   scope: z.enum(["daily", "monthly", "thread"]),

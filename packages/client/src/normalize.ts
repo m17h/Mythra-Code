@@ -68,7 +68,12 @@ const SNAPSHOT_FIELDS: Record<TopicName, Record<string, EntityType>> = {
     terminals: "terminal",
   },
   output: {},
-  usage: { summary: "usageSummary", budgets: "budget", limits: "providerLimit" },
+  usage: {
+    summary: "usageSummary",
+    budgets: "budget",
+    limits: "providerLimit",
+    credits: "providerCredits",
+  },
   agents: { children: "childTask", threads: "thread" },
   settings: { settings: "settings" },
   relay: { status: "relayStatus" },
