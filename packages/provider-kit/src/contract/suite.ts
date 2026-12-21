@@ -13,7 +13,8 @@ import { assistantText, TurnReader, turnStreamProblems } from "./reader.ts";
 
 /**
  * What the provider must do on the session's first send (each scenario gets a fresh session):
- * - `stream`: start reply, non-empty assistant text, a usage event, then `completed`.
+ * - `stream`: start reply, non-empty assistant text, a usage event (unless the harness says the
+ *   provider reports none), then `completed`.
  * - `slow`: start reply, then completes on its own after at least 300 ms.
  * - `longTool`: start reply and a `tool.started`, then nothing until interrupted.
  * - `approval`: one approval request offering an `allow` option; completes once allowed.
@@ -41,6 +42,11 @@ export interface ContractHarness {
   resume(sessionId: string): Promise<ProviderSession>;
   /** Deadline for each wait. Default 10 s. */
   timeoutMs?: number;
+  /**
+   * False for a provider that reports no token usage at all (a registered quirk): the stream test
+   * then doesn't ask for a usage event. Default true.
+   */
+  reportsUsage?: boolean;
 }
 
 /** The slice of Vitest (or node:test) the suite needs. */
@@ -91,10 +97,12 @@ export function runContractSuite(h: ContractHarness, t: TestApi): void {
         "a start reply",
       );
       assert.notEqual(assistantText(r.events), "", "assistant text");
-      assert.ok(
-        r.events.some((e) => e.type === "usage"),
-        "a usage event",
-      );
+      if (h.reportsUsage !== false) {
+        assert.ok(
+          r.events.some((e) => e.type === "usage"),
+          "a usage event",
+        );
+      }
     });
 
     run("early Stop: an interrupt right after send still ends the turn", "slow", async (s) => {

@@ -12,6 +12,11 @@ Sources:
 
 Code that handles one of these cites it as `// quirk: ACP-NNN`.
 
+The Cursor adapter (M3.26, `packages/provider-cursor`) keeps its own registry,
+[cursor.md](cursor.md). The entries here that apply to it are carried over there as `CURSOR-0xx`
+and cited by those IDs. This file stays the starting point for a generic ACP adapter and isn't
+enforced.
+
 ---
 
 ### ACP-001 — Denying permission requests doesn't make Cursor read-only

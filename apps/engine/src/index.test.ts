@@ -5,7 +5,7 @@ import { wiredPackages } from "./index.ts";
 // `exports` entry under Vitest, the same way the engine bundle will see them.
 describe("engine wiring", () => {
   it("resolves every workspace package it depends on", () => {
-    expect(wiredPackages()).toHaveLength(9);
+    expect(wiredPackages()).toHaveLength(10);
     for (const name of wiredPackages()) expect(name).toMatch(/^@mythra\//);
   });
 });

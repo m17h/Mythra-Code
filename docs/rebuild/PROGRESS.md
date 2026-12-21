@@ -1828,3 +1828,64 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     until their one-hour leases ran out. Not checked: whether Mythra's short-lived Codex sessions
     (titles, one-offs) do the same.
   - **`pnpm check`:** passed in 31.4 s (136 test files, 1166 tests, 1 skipped).
+
+- **Cursor as a provider through `cursor-agent acp` (2026-12-20, branch `t3/cursor-acp-provider`,
+  M3.26):** decisions/0010 brought Cursor back. The new `packages/provider-cursor` drives the
+  official Cursor Agent CLI (2026.08.11-e8db854 on this PC) as an ACP server over stdio, one process
+  per session, on the user's own sign-in. Mythra never signs Cursor in or out and never uses an API
+  key.
+  - **Adapter:** it finds the newest complete build under `%LOCALAPPDATA%\cursor-agent` and starts
+    that build's own `node.exe index.js acp` (CURSOR-001; minimum 2026.08.11). Detect reports
+    ready, signed out (CURSOR-003), too old or not installed. A saved API key reports billing
+    ambiguous and starts nothing, because ACP start-up would delete the saved sign-in (CURSOR-004).
+    Models and efforts come from Cursor's own catalog. A session streams text and thoughts, tool
+    calls with their output and exit codes, plans, questions (`cursor/ask_question`, CURSOR-012)
+    and images from the agent. Stop sends `session/cancel` and withdraws open requests. Resume uses
+    `session/load` and drops the history it replays (CURSOR-010). A one-off session's store is
+    deleted when it closes. Steer is reported unsupported, since a second prompt cancels the first
+    (CURSOR-006), and no usage is reported (CURSOR-009). Unknown requests are refused
+    (CURSOR-019). Command approvals read "Run <command>?" like Codex's, and titles lose Cursor's
+    Markdown backticks.
+  - **Access levels** (from capabilities, never the name): Read-only is Cursor's Ask mode with
+    every request denied once. Auto-edit is Agent mode with every request sent to the user. Full
+    access is Agent mode with every request allowed once. Mythra's own MCP tools are allowed in
+    every level (CURSOR-021). Read-only and Auto-edit report `enforcement: approvalOnly`, Full
+    access `none`: Cursor's own sandbox is pinned off, and edits inside the folder never ask
+    (CURSOR-007, CURSOR-016).
+  - **Settings and folders:** each process gets `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` in
+    `~/.mythra/code-cursor` (new `enginePaths().cursorHome`), with a copy of the user's
+    `cli-config.json` whose approval mode and sandbox are pinned (CURSOR-002, CURSOR-016). Every
+    other `CURSOR_*` variable is dropped, so `CURSOR_API_KEY` never reaches Cursor. The user's
+    `~/.cursor` and saved sign-in are read and never written.
+  - **Engine and protocol:** `ProviderId` gains `cursor` (a new enum member, so no protocol bump;
+    protocol.md updated). Compose registers the adapter, so Cursor shows in the model picker as
+    "Cursor · <account>", and `mythra_delegate` takes it like any other provider (not run live). No
+    official Cursor mark is on disk, so the picker draws the neutral tile.
+  - **Provider kit:** the contract harness gains `reportsUsage` (default true). Cursor's harness
+    sets it to false, so the stream case doesn't demand usage. The Claude and Codex harnesses are
+    unchanged.
+  - **Registry:** new [cursor.md](../providers/cursor.md) with CURSOR-001 to CURSOR-023 (CURSOR-021
+    unverified, the rest active) and `Citations: enforced`, plus "What each access level allows"
+    and "Settings, folders and sign-in". acp.md now points to it and stays unenforced.
+  - **Fixtures:** `fixtures/cursor/signed-out.jsonl` is a live recording (initialize, then the
+    model list refused with "Authentication required"). The saved sign-in had expired on
+    2026-12-13, so `plain`, `approval`, `interrupt`, `usage-limit` and `load-replay` are written by
+    hand from the CLI's own code, and their headers say so. Re-record them after
+    `cursor-agent login`.
+  - **Tests** (6 files, 55 tests, about 2 s): fixture replays pinned as snapshots; the contract
+    suite against a fake ACP server (`src/testing/fake-acp.ts`); each level's automatic answers;
+    Mythra's MCP tools; MCP header values kept out of recordings; Stop; the child's environment
+    and folder; a process that ignores closed stdin (CURSOR-014); one-off store removal; resuming
+    an unknown session; signed-out detection without `authenticate`; the API-key guard; the pinned
+    settings copy with the user's file untouched; and a write Cursor doesn't take retiring the
+    process (CURSOR-023).
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\cursor\`: a Cursor thread, the
+    model picker and an approval card. They come from the real adapter driving the fake ACP server
+    in a throwaway engine with Vite, so the model reads "Fake Smart (fake ACP server)". A real
+    Cursor thread wasn't possible while Cursor is signed out.
+  - **Left open:** live turns (re-record after sign-in). Mythra's instruction blocks aren't sent
+    to Cursor (CURSOR-018), and "What this agent sees" reports no preview for Cursor threads.
+    "Allow for this session" lands in Mythra's settings copy, so other Cursor sessions running at
+    the same time may see it until they restart (CURSOR-008). macOS paths are untested. PLAN.md's
+    risk table still says "Cursor comes in 2.1".
+  - **`pnpm check`:** passed in 22.9 s (142 test files, 1221 tests, 1 skipped).

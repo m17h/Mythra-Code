@@ -25,7 +25,7 @@ export const GitOid = z
 export const Watermark = z.string().min(1);
 export type Watermark = z.infer<typeof Watermark>;
 
-export const ProviderId = z.enum(["claude", "codex"]);
+export const ProviderId = z.enum(["claude", "codex", "cursor"]);
 export type ProviderId = z.infer<typeof ProviderId>;
 
 /** Mythra's ordering of provider permission modes, narrowest first. */
