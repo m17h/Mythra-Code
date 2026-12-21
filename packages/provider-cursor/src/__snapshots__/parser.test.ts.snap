@@ -1,0 +1,159 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`fixtures (cursor-agent 2026.08.11) > approval replays to the pinned events 1`] = `
+[
+  {
+    "type": "turn.started",
+  },
+  {
+    "command": {
+      "cmd": "git status",
+    },
+    "itemId": "call_7f3a9c2e1b",
+    "title": "git status",
+    "tool": "command",
+    "type": "tool.started",
+  },
+  {
+    "options": [
+      {
+        "id": "allow-once",
+        "kind": "allow",
+        "label": "Allow once",
+      },
+      {
+        "id": "allow-always",
+        "kind": "allowSession",
+        "label": "Allow for this session",
+      },
+      {
+        "id": "reject-once",
+        "kind": "deny",
+        "label": "Deny",
+      },
+    ],
+    "prompt": {
+      "action": "command",
+      "command": "git status",
+      "cwd": "~\\work\\demo",
+      "kind": "approval",
+      "title": "Run git status?",
+    },
+    "requestId": "r1-0",
+    "type": "request.opened",
+  },
+  {
+    "itemId": "call_7f3a9c2e1b",
+    "output": "On branch main
+nothing to commit, working tree clean
+",
+    "type": "tool.updated",
+  },
+  {
+    "exitCode": 0,
+    "itemId": "call_7f3a9c2e1b",
+    "status": "done",
+    "type": "tool.completed",
+  },
+  {
+    "channel": "assistant",
+    "delta": "The working tree is clean.",
+    "itemId": "msg-1",
+    "type": "text.delta",
+  },
+  {
+    "status": "completed",
+    "type": "turn.ended",
+  },
+]
+`;
+
+exports[`fixtures (cursor-agent 2026.08.11) > interrupt replays to the pinned events 1`] = `
+[
+  {
+    "type": "turn.started",
+  },
+  {
+    "command": {
+      "cmd": "npm test",
+    },
+    "itemId": "call_2c8e41d07a",
+    "title": "npm test",
+    "tool": "command",
+    "type": "tool.started",
+  },
+  {
+    "itemId": "call_2c8e41d07a",
+    "status": "cancelled",
+    "type": "tool.completed",
+  },
+  {
+    "status": "interrupted",
+    "type": "turn.ended",
+  },
+]
+`;
+
+exports[`fixtures (cursor-agent 2026.08.11) > load-replay replays to the pinned events 1`] = `
+[
+  {
+    "type": "turn.started",
+  },
+  {
+    "channel": "assistant",
+    "delta": "You're on main.",
+    "itemId": "msg-1",
+    "type": "text.delta",
+  },
+  {
+    "status": "completed",
+    "type": "turn.ended",
+  },
+]
+`;
+
+exports[`fixtures (cursor-agent 2026.08.11) > plain replays to the pinned events 1`] = `
+[
+  {
+    "type": "turn.started",
+  },
+  {
+    "channel": "reasoning",
+    "delta": "The user wants a short greeting.",
+    "itemId": "think-1",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "delta": "Hello",
+    "itemId": "msg-2",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "delta": "! How can I help you today?",
+    "itemId": "msg-2",
+    "type": "text.delta",
+  },
+  {
+    "status": "completed",
+    "type": "turn.ended",
+  },
+]
+`;
+
+exports[`fixtures (cursor-agent 2026.08.11) > usage-limit replays to the pinned events 1`] = `
+[
+  {
+    "type": "turn.started",
+  },
+  {
+    "error": {
+      "kind": "usageLimit",
+      "message": "Upgrade your plan to continue",
+    },
+    "status": "failed",
+    "type": "turn.ended",
+  },
+]
+`;

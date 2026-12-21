@@ -1,6 +1,7 @@
 // Composes the real engine process: the bootstrap (lock, state folder, loopback HTTP, engine.json),
-// the engine over real ports (Claude, Codex and OpenRouter adapters, Git, process verification,
-// everything started through mythra-spawn), the WebSocket server and the lifecycle (idle exit, drain).
+// the engine over real ports (Claude, Codex, OpenRouter and Cursor adapters, Git, process
+// verification, everything started through mythra-spawn), the WebSocket server and the lifecycle
+// (idle exit, drain).
 // The `/mcp` endpoint (managed sub-agents and the other agent tools) is always mounted. Features
 // other plan items build plug in through `features`; other endpoints through `extraRoutes`.
 import { hostname } from "node:os";
@@ -16,6 +17,7 @@ import {
   MIN_CODEX_VERSION,
   type OpenRouterAdapter,
 } from "@mythra/provider-codex";
+import { createCursorAdapter, MIN_CURSOR_VERSION } from "@mythra/provider-cursor";
 import {
   buildProviderEnv,
   createProcessLauncher,
@@ -136,7 +138,8 @@ function realAdapters(
   keyStore: SecretBackend | undefined,
 ): Partial<Record<ProviderId, ProviderAdapter>> {
   // Billing and the Isolated switch come from settings once the settings UI exists; until then
-  // both providers run on the user's own setup (D1): Claude subscription, Codex shared mode.
+  // every provider runs on the user's own setup (D1): Claude subscription, Codex shared mode, and
+  // Cursor on the user's own sign-in (decisions/0010).
   return {
     claude: createClaudeAdapter({ billing: () => "subscription" }),
     // The app-server starts in an empty folder of the engine's, never the profile. quirk: CODEX-057
@@ -156,6 +159,9 @@ function realAdapters(
           }),
         }
       : {}),
+    // Cursor gets its own settings copy and session stores.
+    // quirk: CURSOR-002
+    cursor: createCursorAdapter({ home: paths.cursorHome, clientVersion: version }),
   };
 }
 
@@ -177,6 +183,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
       claude: MIN_CLAUDE_VERSION,
       codex: MIN_CODEX_VERSION,
       openrouter: MIN_CODEX_VERSION,
+      cursor: MIN_CURSOR_VERSION,
     },
   });
   const pricing = pricingWith(() => catalogOf(adapters.openrouter));

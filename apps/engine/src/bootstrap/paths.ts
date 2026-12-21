@@ -24,6 +24,13 @@ export interface EnginePaths {
    * (`~/.mythra/code-chats`) and for the same reason. quirk: CODEX-056
    */
   chats: string;
+  /**
+   * Mythra's own Cursor folder, beside the state folder (`~/.mythra/code-cursor`): Cursor's
+   * settings copy and session stores, so model picks and "allow always" never write the user's
+   * Cursor settings, and the empty folder the model catalog is read in.
+   * quirk: CURSOR-002, CURSOR-013
+   */
+  cursorHome: string;
   /** `engine.json`, readable only by the user (protocol.md §1). */
   engineJson: string;
   logDir: string;
@@ -47,6 +54,7 @@ export function enginePaths(
     worktrees: join(dirname(home), `${basename(home)}-worktrees`),
     codexServer: join(dirname(home), `${basename(home)}-codex-server`),
     chats: join(dirname(home), `${basename(home)}-chats`),
+    cursorHome: join(dirname(home), `${basename(home)}-cursor`),
     engineJson: join(home, "engine.json"),
     logDir: join(home, "logs"),
     lockAddress: lockAddress(home, platform, env),

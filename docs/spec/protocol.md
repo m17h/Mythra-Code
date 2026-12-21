@@ -607,7 +607,7 @@ type SnapshotId = `snp_${string}`; type CriterionId = `crt_${string}`; type Chil
 type RunSessionId = `rns_${string}`; type RunFindId = `rnf_${string}`; type TerminalId = `trm_${string}`;
 type OutputId = `out_${string}`;
 type Uuid = string; type Iso = string;
-type ProviderId = "claude" | "codex" | "openrouter"; // "openrouter" runs on Codex (decisions/0010); "acp:<agent>" in 2.1
+type ProviderId = "claude" | "codex" | "openrouter" | "cursor"; // "openrouter" runs on Codex, Cursor through ACP (decisions/0010); "acp:<agent>" in 2.1
 type AccessLevel = "readOnly" | "ask" | "autoEdit" | "full";   // Mythra's ordering of provider modes
 interface BlobRef { digest: string /* sha256 */; size: number; mime: string; name?: string }
 ```
