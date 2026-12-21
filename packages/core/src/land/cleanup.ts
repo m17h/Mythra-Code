@@ -2,8 +2,8 @@
 // inventory records what was removed and what was kept. Safe means: nothing uncommitted, the branch
 // really merged (an ancestor, or its work there by squash or rebase), no turn, sub-agent or queued
 // send in the folder, no Run session or terminal open in it. The lease is checked by resolved path
-// (the checkout's identity), and threads sharing the folder are asked directly, since the lease can
-// read free while a sub-agent still works there. Anything else keeps both, and says why.
+// (the checkout's identity); Land holds its Git-op lease, so no turn or sub-agent works there
+// meanwhile (lifecycle.md I-L6). Anything else keeps both, and says why.
 import { isGitError, mergedInto, readStatus, resolveCommit } from "@mythra/git";
 import type { Checkout, LandInventory, LandInventoryEntry, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";

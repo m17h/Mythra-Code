@@ -55,7 +55,7 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
     const blocked = await landBlocked(core, y, facts);
     if (blocked) {
       throw blocked.busy
-        ? new EngineError("THREAD_BUSY", blocked.text)
+        ? new EngineError(blocked.busy, blocked.text)
         : invalidState("notLandable", blocked.text);
     }
     await acquireGitOp(s, core.store, y.checkout, "land", landId);

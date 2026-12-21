@@ -3,7 +3,8 @@
 // Each test guards a rule the item names: a conflict stops Land with both branches as they were;
 // the project's checks run first and a failure stops it; a double click pushes once and opens one
 // pull request; a merged pull request (squashed) fast-forwards the local base and cleanup removes
-// the attempt; cleanup keeps it while a terminal holds its lease or it has uncommitted work.
+// the attempt; cleanup keeps it while a terminal holds its lease or it has uncommitted work; a
+// drain that waits (an update) lets a running Land finish.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -116,15 +117,20 @@ function gitState(project: string, worktree: string) {
   };
 }
 
-/** An approved check that fails while `flag` exists and, while `scratch` exists, writes a file. */
+/**
+ * An approved check that waits while `hold` exists, fails while `flag` exists and, while `scratch`
+ * exists, writes a file.
+ */
 async function gateCheck(projectId: string) {
   const flag = join(h.root, "fail.flag");
   const scratch = join(h.root, "scratch.flag");
+  const hold = join(h.root, "hold.flag");
   const script = join(h.root, "gate.js");
   writeFileSync(
     script,
     [
       "const fs = require('fs');",
+      `while (fs.existsSync(${JSON.stringify(hold)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);`,
       `if (fs.existsSync(${JSON.stringify(scratch)})) fs.writeFileSync('scratch.txt', 'left behind\\n');`,
       `process.exit(fs.existsSync(${JSON.stringify(flag)}) ? 1 : 0);`,
     ].join("\n"),
@@ -133,7 +139,7 @@ async function gateCheck(projectId: string) {
     projectId,
     draft: { name: "gate", command: `node "${slash(script)}"`, kind: "candidate" },
   });
-  return { flag, scratch };
+  return { flag, scratch, hold };
 }
 
 /** A local bare repository behind `https://github.com/acme/web.git` (rewritten when Git connects). */
@@ -177,14 +183,14 @@ describe("Land", () => {
     expect((await landNotices(a.threadId)).at(-1)).toMatch(/Nothing was changed\.$/);
   });
 
-  it("runs the checks first: a failure stops it with main untouched; then it lands and cleans up", async () => {
+  it("runs the checks first: a failure stops it with main untouched; then it lands and cleans up, though the engine drains", async () => {
     const projectId = await start();
     const a = await keptAttempt(projectId, { "notes.txt": "from the attempt\n" });
     writeFileSync(join(h.projectDir, "main.txt"), "main moved on\n");
     git(h.projectDir, "add", "main.txt");
     git(h.projectDir, "commit", "-q", "-m", "main moves on");
     const main = git(h.projectDir, "rev-parse", "main");
-    const { flag } = await gateCheck(projectId);
+    const { flag, hold } = await gateCheck(projectId);
     writeFileSync(flag, "");
 
     expect((await preview(a.threadId)).checks).toEqual(["gate"]);
@@ -198,8 +204,14 @@ describe("Land", () => {
     expect(git(a.dir, "show", "-s", "--format=%P", merge)).toBe(`${main} ${a.kept}`);
 
     rmSync(flag);
+    writeFileSync(hold, "");
     await land(a.threadId, "merge");
-    const landed = await settled(a.threadId, "landed", "failed", "checksFailed");
+    // An update drains the engine while the checks run: the Land counts as work, and finishes.
+    await until(async () => (await h.engine.activity()).runningChecks > 0);
+    h.engine.drain();
+    expect(await h.engine.activity()).toMatchObject({ runningLands: 1 });
+    rmSync(hold);
+    const landed = await settled(a.threadId, "landed", "failed", "checksFailed", "interrupted");
     expect(landed.state).toBe("landed");
     expect(git(h.projectDir, "rev-parse", "main")).toBe(merge);
     expect(readFileSync(join(h.projectDir, "notes.txt"), "utf8")).toBe("from the attempt\n");

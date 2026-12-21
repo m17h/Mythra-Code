@@ -617,7 +617,7 @@ Deliverable: the acceptance demo passes on one machine.
 - [ ] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
 - [ ] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
 - [ ] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
-- [ ] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).
+- [x] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).
 - [ ] M4.9 Run the acceptance demo in Mythra and in T3 Code; record the time taken, mistakes and missing evidence.
 
 ### M5 · Plans

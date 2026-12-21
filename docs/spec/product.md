@@ -286,9 +286,27 @@ that commit.
 
 ### 2.10 Land [M4.8, not in A1]
 
-From a kept attempt: **squash into base**, **merge into base**, or **push and open a PR via `gh`**. Shows the
-patch and target first. States: `preview` → `landing` → `landed` | `conflict` (aborted, base untouched) |
-`failed`. With Plans (M5), ticks the plan item on the base after landing.
+One **Land** button on a kept attempt's Receipt (decisions/0010), with two choices: **Merge into my
+branch** (the branch checked out in the project folder) and **Push and open a pull request** (via `gh`,
+into that branch's upstream on GitHub). Before anything starts it shows the route, what the attempt
+changes, the checks that run first and any files that would conflict. A choice that can't run is shown
+unavailable with the reason (`gh` missing or signed out, no GitHub remote, nothing to merge), and the
+other still works.
+
+- **Checks run first**, on exactly what would land: the attempt, merged with the branch's newer commits
+  when it has some. A failure stops Land with nothing landed.
+- **A conflict stops it with nothing changed**: both branches, their folders and the index stay as they
+  were. The Receipt names the files both sides change and offers to hand the conflict to the agent.
+- **Once the pull request merges**, the local branch fast-forwards to it (never a reset) when you come
+  back to the thread or choose Check pull request. Nothing polls.
+- **Then cleanup.** The worktree and its branch are removed only when nothing in it is uncommitted, the
+  branch is really merged (squash and rebase merges count) and nothing works in the folder. The
+  **retention inventory** lists what was removed (and the space freed) and what was kept, and why.
+
+States: `checking` → `landing` → `landed` | `prOpen` (→ `landed` or `prClosed`) | `conflict` (nothing
+changed) | `checksFailed` | `failed` (reason shown) | `interrupted` (the engine stopped; nothing is
+retried). One click never pushes or opens a pull request twice. With Plans (M5), ticks the plan item
+on the base after landing.
 
 ### 2.11 Try another approach [M4.3]
 

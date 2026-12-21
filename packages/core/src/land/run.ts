@@ -44,6 +44,8 @@ import { landWords } from "./words.ts";
 
 /** The Lands running per engine, so its close can wait for them (`drainLands`). */
 const running = new WeakMap<EngineCore, Set<Promise<void>>>();
+/** Engines that are closing: their Lands stop at the next step. */
+const closing = new WeakSet<EngineCore>();
 
 /** Runs a claimed Land in the background; its outcome is `Thread.land` and a notice. */
 export function launchLand(core: EngineCore, threadId: ThreadId, landId: string): void {
@@ -57,12 +59,17 @@ export function launchLand(core: EngineCore, threadId: ThreadId, landId: string)
 }
 
 /**
- * Engine stop: waits for each running Land to reach its end. A draining engine stops them at the
- * next step (`interrupted`); what was already under way (a push, a check) finishes or is stopped
- * with the checks.
+ * Engine close: each running Land stops at its next step (`interrupted`), and this waits for them.
+ * What was already under way (a push, a check) finishes, or is stopped with the checks. A drain
+ * that waits (lifecycle.md E7) lets a Land finish instead, as it does a turn: it counts as work.
  */
 export async function drainLands(core: EngineCore): Promise<void> {
+  closing.add(core);
   await Promise.all([...(running.get(core) ?? [])]);
+}
+
+function stopping(core: EngineCore): boolean {
+  return closing.has(core) || core.state === "stopped";
 }
 
 async function runLand(core: EngineCore, threadId: ThreadId, landId: string): Promise<void> {
@@ -111,7 +118,7 @@ export class LandJob {
       if (this.land.mode === "merge") await this.merge();
       else await this.pullRequest();
     } catch (err) {
-      if (this.core.state !== "ready") {
+      if (stopping(this.core)) {
         await this.stop({ state: "interrupted" }, landWords.interrupted);
         return;
       }
@@ -120,9 +127,9 @@ export class LandJob {
     }
   }
 
-  /** Before each step that changes something: a draining engine stops the Land here. */
+  /** Before each step that changes something: a closing engine stops the Land here. */
   ready(): void {
-    if (this.core.state !== "ready") throw new LandStop(landWords.interrupted);
+    if (stopping(this.core)) throw new LandStop(landWords.interrupted);
   }
 
   get git() {

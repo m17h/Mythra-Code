@@ -163,15 +163,18 @@ export async function prFacts(
     : { available: false, reason: status.reason, repo, ...where };
 }
 
-/** Why Land can't start now: `busy` while something works in the checkout. */
+/**
+ * Why Land can't start now. `busy`, while something works in the checkout: `THREAD_BUSY` for the
+ * thread's own turn, checks, Land or sub-agents, `LEASE_BUSY` for another holder (as Keep answers).
+ */
 export interface Blocked {
-  busy: boolean;
+  busy: "THREAD_BUSY" | "LEASE_BUSY" | null;
   text: string;
 }
 
 /**
- * Why Land can't start now, or null. Threads sharing the checkout are asked directly: once a
- * parent's own turn ends, the lease can read free while a sub-agent it started there still writes.
+ * Why Land can't start now, or null. The lease answers for sub-agents: the thread's turn group
+ * holds the checkout until its last sub-agent's turn ends (lifecycle.md I-L6).
  */
 export async function landBlocked(
   core: EngineCore,
@@ -180,18 +183,18 @@ export async function landBlocked(
 ): Promise<Blocked | null> {
   const v = x.view;
   const t = v.thread;
-  const busy = (text: string) => ({ busy: true, text });
+  const busy = (text: string): Blocked => ({ busy: "THREAD_BUSY", text });
   if (t.land && ACTIVE_LAND.has(t.land.state)) return busy(landWords.running);
   if (v.activeTurn) return busy(BUSY_TEXT.turn);
   if ((v.review?.live.length ?? 0) > 0) return busy(BUSY_TEXT.checks);
   // The lease answers for the rest: the thread's turn group holds it until its last sub-agent ends.
   const lease = leaseState(await loadLeaseRow(core.store, x.checkout.identity));
   if (heldByOwnGroup(lease, t.id)) return busy(BUSY_TEXT.subagent);
-  if (lease.state !== "free") return busy(BUSY_TEXT.busy);
+  if (lease.state !== "free") return { busy: "LEASE_BUSY", text: BUSY_TEXT.busy };
   if (!facts.head || (facts.head !== t.keptCommit && facts.head !== t.land?.commit)) {
-    return { busy: false, text: landWords.moved };
+    return { busy: null, text: landWords.moved };
   }
-  if (facts.dirty.length > 0) return { busy: false, text: landWords.dirty(facts.dirty) };
+  if (facts.dirty.length > 0) return { busy: null, text: landWords.dirty(facts.dirty) };
   return null;
 }
 
