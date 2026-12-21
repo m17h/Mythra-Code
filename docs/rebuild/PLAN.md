@@ -704,8 +704,8 @@ Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals
 
 ### Open
 
-- **D6. Windows code signing.** The coordinator owes Morgan a short write-up on Azure Trusted Signing and
-  the alternatives before 2.0.
+- **D6. Windows code signing.** Write-up done: [research/windows-signing.md](../research/windows-signing.md).
+  Waiting on Morgan: buy Azure Artifact Signing, or ship 2.0 unsigned like 1.x.
 - **D7. Remote access over Tailscale for the phone, and SSH or Tailscale between desktops.** Assumed yes.
 - **D8. Data location `~/.mythra/code`** (next to Relay's `~/.mythra/library`). Assumed yes.
 - **D9. Git history.** Keep 1.x history reachable under the new `main`, with no force push. Assumed yes.
