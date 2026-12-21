@@ -78,11 +78,14 @@ branch name. Every sibling attempt starts from the same base.
 
 ### 2.3 Done criteria [M4]
 
-**Sees:** a short list on the task, each with its status per attempt and the evidence behind it.
+**Sees:** a short list on the task, each with its status per attempt and the evidence behind it: under the
+message it was pinned from, in About this thread, and on the Receipt. Its history shows every verdict and
+the text it judged.
 
 **Does:** pin from any message (user or agent text selection, a command shown in the Work log, or typed);
 edit (creates a new version); remove; sign off a manual or statement criterion; override a failed command
-criterion with a reason.
+criterion with a reason; take a sign-off or an override back. Only in a Git project: a verdict is bound to
+the files it judged, so a chat has no done criteria.
 
 | Kind | Example | Satisfied only by |
 | --- | --- | --- |
@@ -103,7 +106,14 @@ Per-attempt evaluation status:
 | `claimed` | Only the agent's `mythra_report` says so. | **Never.** Shown under "Agent says". |
 
 Rules: criteria are versioned; every attempt inherits the current version; agent claims never change a
-status; there is no form before the first prompt.
+status, and an agent can't pin, sign off or override; there is no form before the first prompt.
+
+A pinned command uses the project's check with that command when there is one. Otherwise Mythra makes a check
+for this task only, which needs a trusted project: it runs after the task's own turns and never in another
+thread. Pinning runs nothing by itself; a result the check already has counts at once.
+
+A sign-off covers the files the user looked at. If they changed in between, Mythra says so and records
+nothing. An override accepts a failure, so it's offered only while the failure is current.
 
 ### 2.4 Attempt (thread) [A1]
 
@@ -252,7 +262,8 @@ Check run results: `passed`, `failed`, `errored` (could not start, missing toolc
 Staleness [M4]: a result is **current** only while the attempt's tree hash, the check definition version
 and (for criteria) the criterion version all still match. Edit a file and the affected verdict turns stale
 within a second. History is kept. Reverting the tree to the exact checked hash makes it current again
-(content-addressed). Overrides go stale the same way.
+(content-addressed). Overrides and sign-offs go stale the same way. A stale verdict keeps its own words
+("Passed 10:12") and says why it no longer counts; it's quieter, never a warning colour.
 
 ### 2.8 Desk [A1 basic, M4 full]
 
