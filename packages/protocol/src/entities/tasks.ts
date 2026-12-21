@@ -5,6 +5,7 @@ import {
   CheckRunId,
   ChildTaskId,
   CriterionId,
+  EvaluationId,
   ItemId,
   ProjectId,
   SnapshotId,
@@ -30,22 +31,38 @@ export const Task = z.object({
 });
 export type Task = z.infer<typeof Task>;
 
-/** [M4] */
+/** A `command` is proven by a check; the other two only by the user's own sign-off. */
 export const CriterionKind = z.enum(["statement", "command", "manual"]);
 export type CriterionKind = z.infer<typeof CriterionKind>;
 
+/** The longest text a criterion can have. */
+export const CRITERION_TEXT_MAX = 4000;
+
+/** One "Done when" of a task (M4.1). Every attempt of the task shares it. */
 export const Criterion = z.object({
   id: CriterionId,
   rev: Rev,
   taskId: TaskId,
   kind: CriterionKind,
   text: z.string(),
+  /** 1, then one more for each edit that changes it. */
   version: z.int().positive(),
+  /** `command`: the check that proves it. */
   checkId: CheckId.optional(),
+  /** The message, or the command in the Work log, it was pinned from. */
   sourceItemId: ItemId.optional(),
   removed: z.boolean(),
 });
 export type Criterion = z.infer<typeof Criterion>;
+
+/** What a criterion said at one version (`criteria.history`). */
+export const CriterionVersion = z.object({
+  version: z.int().positive(),
+  text: z.string(),
+  checkId: CheckId.optional(),
+  at: Iso,
+});
+export type CriterionVersion = z.infer<typeof CriterionVersion>;
 
 export const CriterionEvidence = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("checkRun"), checkRunId: CheckRunId }),
@@ -54,17 +71,25 @@ export const CriterionEvidence = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("agentReport"), itemId: ItemId }),
   z.object({ kind: z.literal("none") }),
 ]);
+export type CriterionEvidence = z.infer<typeof CriterionEvidence>;
 
-/** [M4] */
+/**
+ * One verdict (M4.1): a criterion's version, on one attempt, for one tree. Don't read `status` for
+ * a pass: `verdictOf` says which verdict counts, and `isMet` whether the criterion is done.
+ */
 export const CriterionEvaluation = z.object({
-  id: z.string(),
+  id: EvaluationId,
   criterionId: CriterionId,
   criterionVersion: z.int().positive(),
   threadId: ThreadId,
   tree: GitOid,
   status: z.enum(["unverified", "passed", "failed", "signedOff", "overridden", "claimed"]),
   evidence: CriterionEvidence,
+  /** Computed when served, never stored. */
   freshness: Freshness,
+  /** When the evidence was made: a check run's end, or the sign-off. */
   at: Iso,
+  /** The user took this sign-off or override back; it's only history from then on. */
+  revokedAt: Iso.optional(),
 });
 export type CriterionEvaluation = z.infer<typeof CriterionEvaluation>;

@@ -26,12 +26,22 @@
         "text": "Signing in lands on /home",
         "version": 1,
         "removed": false
+      },
+      {
+        "id": "crt_01JFX0CR1TER10N000000002",
+        "rev": 1,
+        "taskId": "tsk_01JFX0TASK00000000000000A1",
+        "kind": "command",
+        "text": "pnpm test",
+        "version": 1,
+        "checkId": "chk_01JFX0CHECK0000000000001",
+        "removed": false
       }
     ],
     "evaluations": [
       {
-        "id": "eval_01",
-        "criterionId": "crt_01JFX0CR1TER10N000000001",
+        "id": "evl_01JFX0EVA1VAT10N00000001",
+        "criterionId": "crt_01JFX0CR1TER10N000000002",
         "criterionVersion": 1,
         "threadId": "thr_01JFX0THREAD0000000000001",
         "tree": "23503d7adb268576bc8892fd4a05bec88840903a",
@@ -177,6 +187,30 @@
       "n": 1,
       "watermark": "inst-7f3a.1043",
       "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "criterionEvaluation",
+            "id": "evl_01JFX0EVA1VAT10N00000001"
+          },
+          "value": {
+            "id": "evl_01JFX0EVA1VAT10N00000001",
+            "criterionId": "crt_01JFX0CR1TER10N000000002",
+            "criterionVersion": 1,
+            "threadId": "thr_01JFX0THREAD0000000000001",
+            "tree": "23503d7adb268576bc8892fd4a05bec88840903a",
+            "status": "passed",
+            "evidence": {
+              "kind": "checkRun",
+              "checkRunId": "ckr_01JFX0CHECKRVN000000001"
+            },
+            "freshness": {
+              "state": "stale",
+              "reasons": ["treeChanged"]
+            },
+            "at": "2026-12-19T10:04:00.000Z"
+          }
+        },
         {
           "op": "upsert",
           "ref": {
