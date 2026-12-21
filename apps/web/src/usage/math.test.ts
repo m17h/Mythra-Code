@@ -8,10 +8,7 @@ import {
   limitsOffered,
   nextBudgets,
   parseLimit,
-  rangeDays,
-  spendByDay,
   spentUsd,
-  totalSpent,
 } from "./math.ts";
 
 const amount = (billing: "apiKey" | "subscription" | "cloud", usd: number | null) => ({
@@ -43,15 +40,10 @@ describe("money", () => {
     expect(formatUsd(null)).toBe("unknown");
   });
 
-  it("sums before rounding, so many sub-cent runs still add up", () => {
-    const rows = [0.004, 0.004, 0.004].map((n) => amount("apiKey", n));
-    expect(formatUsd(totalSpent(rows))).toBe("$0.01");
-  });
-
   it("never counts a subscription's equivalent price as spend (the sidebar's today)", () => {
     expect(spentUsd(amount("subscription", 31.5))).toBe(0);
-    expect(totalSpent([amount("subscription", 31.5), amount("apiKey", 2)])).toBe(2);
-    expect(totalSpent([amount("apiKey", 2), amount("cloud", null)])).toBeNull();
+    expect(spentUsd(amount("apiKey", 2))).toBe(2);
+    expect(spentUsd(amount("cloud", null))).toBeNull();
   });
 });
 
@@ -64,37 +56,6 @@ describe("tokens", () => {
   });
 });
 
-describe("the days a range covers (the engine's rangePeriod)", () => {
-  it("7 and 30 days end with today and cross month and year ends", () => {
-    expect(rangeDays("7d", "2026-03-02")).toEqual([
-      "2026-02-24",
-      "2026-02-25",
-      "2026-02-26",
-      "2026-02-27",
-      "2026-02-28",
-      "2026-03-01",
-      "2026-03-02",
-    ]);
-    const thirty = rangeDays("30d", "2027-01-10");
-    expect(thirty).toHaveLength(30);
-    expect(thirty[0]).toBe("2026-12-12");
-    expect(thirty.at(-1)).toBe("2027-01-10");
-  });
-
-  it("this month starts on the 1st, leap day included", () => {
-    expect(rangeDays("month", "2028-02-29")).toHaveLength(29);
-    expect(rangeDays("month", "2026-12-01")).toEqual(["2026-12-01"]);
-  });
-
-  it("a day with no runs is a zero bar, not a missing one", () => {
-    const rows = [{ keys: { day: "2026-12-19" }, amount: amount("apiKey", 3) }];
-    expect(spendByDay(["2026-12-18", "2026-12-19"], rows)).toEqual([
-      { day: "2026-12-18", usd: 0 },
-      { day: "2026-12-19", usd: 3 },
-    ]);
-  });
-});
-
 describe("spending limits", () => {
   it("are never offered for subscription billing alone", () => {
     const sub = { auth: { billing: "subscription" as const } };
@@ -103,6 +64,12 @@ describe("spending limits", () => {
     expect(limitsOffered([sub, key], [])).toBe(true);
     // One already set stays visible, so it can be turned off.
     expect(limitsOffered([sub], [budget({ id: "b1", scope: "daily" })])).toBe(true);
+    // A provider that runs only on a key bills nothing until the key is saved.
+    const keyOnly = (saved: boolean) => ({ ...key, apiKey: { saved } });
+    expect(limitsOffered([sub, keyOnly(false)], [])).toBe(false);
+    expect(limitsOffered([sub, keyOnly(true)], [])).toBe(true);
+    // One with the choice bills its key once the key is chosen, before it's saved.
+    expect(limitsOffered([{ ...keyOnly(false), billingOptions: {} }], [])).toBe(true);
   });
 
   it("shows a percent that agrees with the engine's state at the 80% line", () => {

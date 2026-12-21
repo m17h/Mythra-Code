@@ -1,12 +1,13 @@
 // What the Usage page reads from the engine: the `usage` topic (summary, budgets, provider-reported
-// limits and credits), `usage.query` for a range, the settings revision `limits.set` is guarded by, the runs a
-// reached budget holds, and thread titles for the breakdown. Nothing here guesses a value.
-import { type EntityOf, selectConnection, selectSettings, selectUsage } from "@mythra/client";
-import type { EngineCapability, UsageQuery, UsageRow } from "@mythra/protocol";
+// limits and credits), the credits a key reports, the engine's capabilities, and thread titles for
+// the history's breakdown. Settings › Providers reads the budgets from here too. Nothing here
+// guesses a value.
+import { type EntityOf, selectConnection, selectUsage } from "@mythra/client";
+import type { EngineCapability } from "@mythra/protocol";
 import { useEffect, useMemo, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
-import { type Range, spentUsd } from "./math.ts";
+import { spentUsd } from "./math.ts";
 
 /** The `usage` topic, opened while a caller is mounted. */
 export function useUsage() {
@@ -16,8 +17,8 @@ export function useUsage() {
 }
 
 /**
- * Today's API-key spend: the sidebar's "Usage · $14.20 today" and the page's headline for Today
- * read this one number. Undefined until the engine reports, null when a price is unknown.
+ * Today's API-key spend: the sidebar's "Usage · $14.20 today" reads this one number. Undefined
+ * until the engine reports, null when a price is unknown.
  */
 export function useSpendToday(): number | null | undefined {
   const { summary } = useUsage();
@@ -45,100 +46,9 @@ export function useCapability(name: EngineCapability): boolean | undefined {
   return hello.capabilities.includes(name);
 }
 
-export interface QueryState {
-  rows: readonly UsageRow[] | null;
-  pricingTableDate: string | null;
-  error: string | null;
-  /** True while a newer answer is on its way; the last one stays on screen. */
-  refreshing: boolean;
-  retry: () => void;
-}
-
 /**
- * `usage.query` for one range and grouping. A query, so it is safe to ask again: it re-asks when
- * the engine publishes new usage (the topic's summary changes) or the connection comes back.
- */
-export function useUsageQuery(range: Range, groupBy: UsageQuery["groupBy"]): QueryState {
-  const client = useClient();
-  const connection = useSelector(selectConnection);
-  const { summary } = useUsage();
-  const ready = connection.phase === "ready";
-  const key = `${range}|${groupBy.join(",")}`;
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<{
-    key: string;
-    rows: readonly UsageRow[] | null;
-    pricingTableDate: string | null;
-    error: string | null;
-    pending: boolean;
-  }>({ key, rows: null, pricingTableDate: null, error: null, pending: true });
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: summary and attempt only trigger a re-ask
-  useEffect(() => {
-    if (!ready) return;
-    let live = true;
-    const [r, g] = key.split("|");
-    setState((s) => ({ ...s, pending: true }));
-    client
-      .call("usage.query", {
-        range: r as Range,
-        groupBy: (g ? g.split(",") : []) as UsageQuery["groupBy"],
-      })
-      .then(
-        (res) => {
-          if (!live) return;
-          setState({
-            key,
-            rows: Array.isArray(res?.rows) ? res.rows : [],
-            pricingTableDate: res?.pricingTableDate ?? null,
-            error: null,
-            pending: false,
-          });
-        },
-        (err: unknown) => {
-          if (!live) return;
-          setState((s) => ({
-            ...s,
-            error: err instanceof Error ? err.message : String(err),
-            pending: false,
-          }));
-        },
-      );
-    return () => {
-      live = false;
-    };
-  }, [client, ready, key, summary, attempt]);
-
-  const current = state.key === key;
-  return {
-    rows: current ? state.rows : null,
-    pricingTableDate: state.pricingTableDate,
-    error: current ? state.error : null,
-    refreshing: state.pending,
-    retry: () => setAttempt((n) => n + 1),
-  };
-}
-
-/** The settings revision: `limits.set` needs it as `expectRev`. */
-export function useSettingsRev(): number | undefined {
-  const client = useClient();
-  useEffect(() => client.subscribe("settings").unsubscribe, [client]);
-  return useSelector(selectSettings)?.rev;
-}
-
-/** The queue entry a held run is, from its thread's topic (opened while the row is shown). */
-export function useQueueEntry(threadId: string | undefined, queueEntryId: string | undefined) {
-  const client = useClient();
-  useEffect(() => {
-    if (!threadId) return;
-    return client.subscribe("thread", { threadId: threadId as never }).unsubscribe;
-  }, [client, threadId]);
-  return useSelector((s) => (queueEntryId ? s.entities.queueEntry.get(queueEntryId) : undefined));
-}
-
-/**
- * Titles for the threads the breakdown names. `threads.list` is a query; one page of 200 covers
- * the threads that ran in a month for nearly everyone, and a missing one says so.
+ * Titles for the threads the history's breakdown names. `threads.list` is a query; one page of 200
+ * covers the threads that ran in a month for nearly everyone, and a missing one says so.
  */
 export function useThreadTitles(enabled: boolean): ReadonlyMap<string, string> {
   const client = useClient();

@@ -2760,3 +2760,73 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - Server-tool and advisor sub-requests inside one Claude request aren't priced apart.
     - Queries take 0.5–0.8 s on 244K requests; a daily roll-up would cut that if it grows.
   - **`pnpm check`:** passed in 37.5 s (167 test files, 1344 tests, 1 skipped).
+
+- **M3.36 Usage page order (2026-12-21, branch `t3/usage-page-reorder`):**
+  - **Why:** Morgan couldn't read the top half of Usage: a big "Spent on API keys" chart that stays
+    empty on a plan, the plan bars beside it, the spending limits under it, and the M3.35 history
+    below the fold.
+  - **New order:** (1) one compact row (`usage/PlanRow.tsx`): each plan's windows as its provider
+    reports them ("Claude Max · 16% this week · resets Sunday"), the credits left on a key that
+    reports them (M3.34), and the spending limit closest to its end, with a Change button that opens
+    Settings › Providers; (2) the usage history as the page's main part, with a billing filter
+    **All | Subscription | API key** beside its range.
+  - **Billing split, in the engine** (no migration, schema stays v11): every request counts as
+    `apiKey` or `subscription`, so the two add up to all (`packages/usage/src/history/billing.ts`).
+    A Mythra run goes by its turn's binding: a plan is subscription; `apiKey`, `cloud` and `unknown`
+    are API key, as `spentUsd` counts spend. A logged request in a provider session Mythra ran turns
+    in takes the billing and thread of the latest turn that started at or before it (`turnAt`;
+    sessions whose turns all agree are grouped per session in SQL, mixed ones per request). A
+    logged request outside Mythra is API key only for a key-only provider (OpenRouter), else
+    subscription. Additive wire: `UsageHistoryQuery.billing?` (`all` when absent),
+    `UsageHistory.billing` and `UsageHistory.threads`; the fixture and protocol.md §5.9 follow.
+  - **Labels stay honest:** All reads "Estimated cost" ("At API prices, plans included", column
+    "Est. cost"); API key reads "Spent on API keys" ("Estimated at API prices", column "Spent");
+    Subscription reads "Equivalent API cost" ("Not money spent", column "Equivalent"). A line under
+    the filters says what the figures are. The words follow the answer on screen, not the button.
+  - **Where every old capability lives now:**
+    - Range picker (today, 7 and 30 days, this month) → the history's range menu (the same presets
+      and more, plus custom).
+    - "Spent on API keys" headline and the spend-per-day chart → the history on API key: the first
+      tile, the cost chart by day, week or month, and its table view. The daily limit's dashed line
+      on that chart is gone; the limit's state shows in the top row and in Settings.
+    - Breakdown by model, provider, project and thread with a billing note per row → the history's
+      breakdown tabs, with a new **Thread** tab (`threads`); billing is the filter.
+    - Plan bars, OpenRouter credits and the budget line under the headline → the top row.
+    - Spending limits (daily, monthly, per thread; set, change, raise, turn off; the 80% status;
+      held runs with Allow once and Resume) → Settings › Providers (`settings/SpendingLimits.tsx`),
+      under the providers, shown while a provider is billed to a key (`billsKey`) or a limit is still
+      set, so it can be turned off. Budgets have no provider, so it's one group that names the
+      providers it covers. `limits.set`, the budget engine and the thread and composer warnings
+      and holds are unchanged; the sidebar's "$x today" too.
+  - **Removed:** `usage/DayChart.tsx`, `usage/Breakdown.tsx`, `usage/Limits.tsx`, `useUsageQuery`,
+    `useSettingsRev`, the page's range picker and headline, `RANGES`, `rangeDays`, `spendByDay`,
+    `totalSpent` and their tests; `Usage.module.css` went from 647 lines to 116 (the limits' rules
+    moved with them). `Meter` moved to its own file.
+  - **Dev harness:** the dev Claude and Codex slots report plan windows on their sign-in
+    (`dev/billing-slot.ts`), so the top row shows real-looking bars.
+  - **Tests:** 5 new, 4 removed with the helpers they covered. `report.test.ts` (2): every request
+    splits into subscription or API key and the two add up to all (totals, buckets, providers,
+    threads); a logged request takes the billing and thread of the Mythra turn it ran in.
+    `usage-history.test.ts` (1): a key-billed Claude turn's logged requests count as API key, a
+    plan-billed Codex turn's as subscription, a Claude session outside Mythra as subscription and an
+    OpenRouter rollout as API key, with each filter's threads, and the filters add up to all.
+    `Settings.test.tsx` (2): no limits while the only provider is on its plan (a key saved but not in
+    use), limits once it's billed to the key; a daily and a monthly limit set before the move show
+    their figures and the 80% warning, and Change then Save sends the whole list, the other limit and
+    both ids kept, with the settings revision. `math.test.ts`: `limitsOffered` for a key-only
+    provider with and without a saved key.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\usage-layout\`: `usage-top-1280`,
+    `usage-top-1920`, `usage-filter-api-key`, `settings-providers-key-billed-limits` and
+    `settings-providers-subscription-no-limits`, from `pnpm dev:ui --real-usage` (this PC's logs,
+    read-only), with OpenRouter's fake slot on a dummy key.
+  - **Left open:**
+    - A key-billed Codex turn's native sub-agents log under their own session, so they count as
+      subscription; so does key use outside Mythra (Claude Code with `ANTHROPIC_API_KEY`), whose
+      logs don't say who paid.
+    - The history's API-key figure comes from the logs (cache writes priced apart), so it can differ
+      a little from the sidebar's "$x today", which comes from Mythra's own records.
+    - Budgets count every provider's API-key spend together; a budget per provider needs a protocol
+      change and Morgan's sign-off.
+    - After switching a provider back to its sign-in, its plan shows "Its limits aren't reported"
+      until the next limits read, up to 5 minutes later (M3.14's freshness rule).
+  - **`pnpm check`:** passed in 38.0 s (168 test files, 1346 tests, 1 skipped).

@@ -4,13 +4,15 @@
       "preset": "7d"
     },
     "groupBy": "day",
-    "timeZone": "Europe/Berlin"
+    "timeZone": "Europe/Berlin",
+    "billing": "all"
   },
   "result": {
     "start": "2026-12-12T23:00:00.000Z",
     "end": "2026-12-19T23:00:00.000Z",
     "timeZone": "Europe/Berlin",
     "groupBy": "day",
+    "billing": "all",
     "total": {
       "requests": 65,
       "tokens": {
@@ -240,7 +242,7 @@
             "output": 0,
             "cacheRead": 0,
             "cacheWrite": 0,
-            "reasoning": 0.0
+            "reasoning": 0
           },
           "costUsd": 0,
           "unpricedTokens": 2100
@@ -317,6 +319,52 @@
             "reasoning": 0
           },
           "costUsd": 0,
+          "unpricedTokens": 0
+        }
+      }
+    ],
+    "threads": [
+      {
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "amount": {
+          "requests": 25,
+          "tokens": {
+            "input": 50000,
+            "output": 12000,
+            "cacheRead": 400000,
+            "cacheWrite": 0,
+            "reasoning": 6000
+          },
+          "cost": {
+            "input": 0.0625,
+            "output": 0.12,
+            "cacheRead": 0.05,
+            "cacheWrite": 0,
+            "reasoning": 0.06
+          },
+          "costUsd": 0.2325,
+          "unpricedTokens": 0
+        }
+      },
+      {
+        "threadId": null,
+        "amount": {
+          "requests": 40,
+          "tokens": {
+            "input": 12000,
+            "output": 30000,
+            "cacheRead": 900000,
+            "cacheWrite": 60000,
+            "reasoning": 8000
+          },
+          "cost": {
+            "input": 0.06,
+            "output": 0.75,
+            "cacheRead": 0.45,
+            "cacheWrite": 0.375,
+            "reasoning": 0.2
+          },
+          "costUsd": 1.635,
           "unpricedTokens": 0
         }
       }

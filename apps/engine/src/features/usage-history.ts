@@ -13,7 +13,13 @@ import {
 } from "@mythra/protocol";
 import { dayKey, history, PRICING_TABLE, type PricingTable } from "@mythra/usage";
 import { type Attached, EngineError } from "./base.ts";
-import { type MythraRow, mythraOnly, projectNames, readGroups } from "./usage-history-read.ts";
+import {
+  type MythraRow,
+  mythraOnly,
+  projectNames,
+  readGroups,
+  sessionTurns,
+} from "./usage-history-read.ts";
 import { runScan, type ScanProgress } from "./usage-history-scan.ts";
 
 export interface UsageHistoryOptions {
@@ -245,7 +251,7 @@ export class UsageHistoryFeature {
         details: [{ path: ["range"], message: (err as Error).message }],
       });
     }
-    const groups = await readGroups(this.#a.store, buckets);
+    const groups = await readGroups(this.#a.store, buckets, await sessionTurns(this.#a.store));
     for (const r of mythra) {
       const bucket = history.bucketOf(buckets, Date.parse(r.at));
       if (bucket !== -1) groups.push({ ...r, bucket });
@@ -258,6 +264,7 @@ export class UsageHistoryFeature {
       groupBy: params.groupBy,
       projectName: await projectNames(this.#a.store),
       sources,
+      billing: params.billing,
     });
   }
 

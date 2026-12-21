@@ -2,7 +2,12 @@
 // when the engine's scan reports new rows (the `usage` topic's `history` status) or the connection
 // comes back. The last answer stays on screen, dimmed, while a newer one is on its way.
 import { type CallResult, selectConnection } from "@mythra/client";
-import type { UsageHistoryGrouping, UsageHistoryPreset, UsageHistoryQuery } from "@mythra/protocol";
+import type {
+  UsageHistoryBilling,
+  UsageHistoryGrouping,
+  UsageHistoryPreset,
+  UsageHistoryQuery,
+} from "@mythra/protocol";
 import { useEffect, useState } from "react";
 import { useClient, useSelector } from "../../data/hooks.ts";
 import { useUsage } from "../data.ts";
@@ -23,6 +28,8 @@ export interface HistoryView {
   from: string;
   to: string;
   groupBy: UsageHistoryGrouping;
+  /** Everything, plan use, or what API keys were billed (M3.36). */
+  billing: UsageHistoryBilling;
   stack: Stack;
 }
 
@@ -44,7 +51,14 @@ const day = (d: Date) =>
 export function defaultView(now = new Date()): HistoryView {
   const from = new Date(now);
   from.setDate(from.getDate() - 29);
-  return { range: "30d", from: day(from), to: day(now), groupBy: "day", stack: "kind" };
+  return {
+    range: "30d",
+    from: day(from),
+    to: day(now),
+    groupBy: "day",
+    billing: "all",
+    stack: "kind",
+  };
 }
 
 export function savedView(): HistoryView {
@@ -62,6 +76,7 @@ export function savedView(): HistoryView {
       from: isDay(v.from) ? v.from : base.from,
       to: isDay(v.to) ? v.to : base.to,
       groupBy: v.groupBy === "week" || v.groupBy === "month" ? v.groupBy : "day",
+      billing: v.billing === "subscription" || v.billing === "apiKey" ? v.billing : "all",
       stack: v.stack === "provider" ? "provider" : "kind",
     };
   } catch {
@@ -77,9 +92,10 @@ export function saveView(v: HistoryView): void {
 
 /** The query for a view, or null while its custom range is unfinished or backwards. */
 export function queryOf(v: HistoryView, timeZone: string): UsageHistoryQuery | null {
-  if (v.range !== "custom") return { range: { preset: v.range }, groupBy: v.groupBy, timeZone };
+  const { groupBy, billing } = v;
+  if (v.range !== "custom") return { range: { preset: v.range }, groupBy, billing, timeZone };
   if (!v.from || !v.to || v.from > v.to) return null;
-  return { range: { from: v.from, to: v.to }, groupBy: v.groupBy, timeZone };
+  return { range: { from: v.from, to: v.to }, groupBy, billing, timeZone };
 }
 
 export interface HistoryState {

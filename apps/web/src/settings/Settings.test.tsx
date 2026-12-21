@@ -2,7 +2,9 @@
 // Settings' real risks: a dictation key showing up on screen once saved (or in an error), the
 // sub-agent guidance losing what the user typed: on a failed save, past the 2,000-character limit,
 // or when the engine's copy changes while they're still typing; a provider shown by its raw id;
-// and a provider switched to API-key billing before its key is saved.
+// a provider switched to API-key billing before its key is saved; and spending limits, moved here
+// from the Usage page (M3.36): shown only while a provider is billed to a key, and a limit set
+// before the move still shows and changes without losing the others.
 import type { MythraClient } from "@mythra/client";
 import { FakeEngine, FakeRpcError, makeSettings, waitFor } from "@mythra/client/test-support";
 import { act } from "react";
@@ -254,4 +256,74 @@ it("says who writes titles by each provider's reported name, never its id", asyn
   const said = "Haiku 5.5 for Claude Code threads, GPT-6-Luna for Codex threads.";
   while (!host.textContent?.includes(said)) await settle();
   expect(host.textContent).not.toMatch(/for (claude|codex) threads/);
+});
+
+const SIGN_IN = "Your Claude sign-in";
+const onKey = {
+  auth: { billing: "apiKey", label: "Anthropic API key", fingerprint: "fp-key" },
+  apiKey: { label: "Anthropic API key", saved: true },
+  billingOptions: { selected: "apiKey", signInLabel: SIGN_IN },
+};
+
+it("shows spending limits only while a provider is billed to a key", async () => {
+  // Signed in to a plan, with a key saved but not in use: nothing to limit.
+  engine.put(
+    "provider",
+    provider("claude", "Claude Code", {
+      apiKey: { label: "Anthropic API key", saved: true },
+      billingOptions: { selected: "subscription", signInLabel: SIGN_IN },
+    }),
+  );
+  const c = await mount(<Providers />);
+  await act(() => waitFor(c, (s) => s.topics.get("usage")?.phase === "live"));
+  await settle();
+  expect(host.textContent).not.toContain("Spending limits");
+  expect(host.textContent).not.toContain("Set limit");
+
+  // Billed to the key now: the limits show, saying what they cover.
+  await act(async () => engine.put("provider", provider("claude", "Claude Code", onKey)));
+  await settle();
+  expect(host.textContent).toContain("Spending limits");
+  expect(host.textContent).toContain("For Claude Code, billed to your API key.");
+  expect(
+    [...host.querySelectorAll("button")].filter((b) => b.textContent === "Set limit"),
+  ).toHaveLength(2);
+});
+
+it("keeps a limit set before the move, and changes it without dropping the others", async () => {
+  engine.put("provider", provider("claude", "Claude Code", onKey));
+  const periodStart = "2026-12-21T00:00:00.000Z";
+  engine.put("budget", {
+    ...{ id: "b-daily", scope: "daily", limitUsd: 20, spentUsd: 17, state: "warning" },
+    periodStart,
+  });
+  engine.put("budget", {
+    ...{ id: "b-month", scope: "monthly", limitUsd: 200, spentUsd: 40, state: "ok" },
+    periodStart: "2026-12-01T00:00:00.000Z",
+  });
+  engine.handle("limits.set", () => ({}));
+  const c = await mount(<Providers />);
+  await act(() => waitFor(c, (s) => s.topics.get("settings")?.phase === "live"));
+  await act(() => waitFor(c, (s) => s.entities.budget.size === 2));
+  await settle();
+  expect(host.textContent).toContain("$17.00 of $20");
+  expect(host.textContent).toContain("85% used: near the limit");
+  expect(host.textContent).toContain("$40.00 of $200");
+
+  // The daily row comes first.
+  await act(async () => button("Change").click());
+  const field = host.querySelector<HTMLInputElement>('input[inputmode="decimal"]');
+  expect(field?.value).toBe("20");
+  await act(async () => setValue(field as HTMLInputElement, "25"));
+  await act(async () => button("Save limit").click());
+  await settle();
+  const sent = calls("limits.set");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.params.args).toEqual({
+    budgets: [
+      { id: "b-month", scope: "monthly", limitUsd: 200 },
+      { id: "b-daily", scope: "daily", limitUsd: 25 },
+    ],
+  });
+  expect((sent[0]?.params.cmd as { expectRev?: number } | undefined)?.expectRev).toBe(1);
 });

@@ -2,6 +2,14 @@
 // read incrementally off the engine's thread, priced by token kind. The engine stores the rows and
 // asks `buildHistory` for the answer. events, claude-log, codex-log, lines, scan-file, discover and
 // worker load in a worker thread, so they use Node built-ins and relative imports only.
+export {
+  type HistoryBilling,
+  loggedBilling,
+  runBilling,
+  type SessionTurn,
+  turnAt,
+  uniform,
+} from "./billing.ts";
 export { type CodexState, codexProvider } from "./codex-log.ts";
 export { defaultRoots, guessProject, type LogFile, type LogRoots, projectOf } from "./discover.ts";
 export type { LogFamily, UsageEvent } from "./events.ts";

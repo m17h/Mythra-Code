@@ -1285,8 +1285,10 @@ type UsageHistoryPreset = "today" | "7d" | "30d" | "90d" | "month" | "lastMonth"
 interface UsageHistoryQuery {
   range: { preset: UsageHistoryPreset } | { from: string; to: string /* local days, both included */ };
   groupBy: "day" | "week" /* from Monday */ | "month";
+  billing?: UsageHistoryBilling;                       // [M3.36] "all" when absent
   timeZone?: string;                                   // IANA; the engine's own when absent
 }
+type UsageHistoryBilling = "all" | "subscription" | "apiKey";
 interface UsageHistoryTokens { input: number /* uncached */; output: number /* reasoning included */; cacheRead: number; cacheWrite: number; reasoning: number }
 interface UsageHistoryAmount {
   requests: number; tokens: UsageHistoryTokens;
@@ -1297,12 +1299,14 @@ interface UsageHistoryAmount {
 interface UsageHistoryBucket { key: string /* "2026-12-21", a month "2026-12" */; start: Iso; end: Iso; amount: UsageHistoryAmount; providers: { provider: ProviderId; amount: UsageHistoryAmount }[] }
 interface UsageHistory {
   start: Iso; end: Iso; timeZone: string; groupBy: UsageHistoryQuery["groupBy"];
+  billing: UsageHistoryBilling;                        // [M3.36] what every figure below covers
   total: UsageHistoryAmount;
   buckets: UsageHistoryBucket[];                       // every group in the range, empty ones included
   providers: { provider: ProviderId; amount: UsageHistoryAmount }[];
   models: { provider: ProviderId; model: string; label: string | null /* null = no price */; amount: UsageHistoryAmount }[];
   projects: { name: string | null; projectId: ProjectId | null; path: string | null; amount: UsageHistoryAmount }[];
-  sources: { provider: ProviderId; record: "logs" | "mythra" | "none"; requests: number; since: Iso | null }[];
+  threads: { threadId: ThreadId | null /* null = outside Mythra */; amount: UsageHistoryAmount }[]; // [M3.36]
+  sources: { provider: ProviderId; record: "logs" | "mythra" | "none"; requests: number; since: Iso | null }[]; // whatever the billing
   pricingTableDate: string;
 }
 // Singleton on the usage topic (id "usageHistory"): how the scan of the logs is doing.
@@ -1313,6 +1317,15 @@ A range that would make more than 1,500 groups is `INVALID_PARAMS` (group by wee
 `from` after `to` is too. Models and projects are sorted by estimate, then tokens. A project is the Mythra
 project whose checkout holds the folder, else the folder's Git checkout (a worktree counts with its main
 checkout). A Mythra turn whose provider session appears in the logs is counted from the logs only.
+
+**Billing** (M3.36). Every request counts as either `apiKey` (billed by the token, money spent) or
+`subscription` (covered by a plan; its cost is what it would be on a key), so the two add up to `all`.
+A Mythra turn bills what its binding says: a plan is `subscription`, anything else (`apiKey`,
+`cloud`, `unknown`) is `apiKey`, as `UsageSummary` counts spend. A logged request in a provider session
+Mythra ran turns in takes the billing and thread of the latest turn that started at or before it
+(the first turn, for one before them all). A logged request outside Mythra is `apiKey` only for a
+provider that bills nothing but a key (OpenRouter, decisions/0010), else `subscription`: those logs
+don't say who paid. `threads` groups by that same thread, null outside Mythra.
 
 ### 5.10 Desk, relay
 

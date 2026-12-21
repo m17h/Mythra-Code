@@ -88,6 +88,9 @@ const openrouter = openRouterDevAdapter(
 
 // The keys Claude and Codex can bill: an entry each, as in the app. The seeder saves Codex's.
 const providerKeys = { claude: memoryBackend(), codex: memoryBackend() };
+// Plan windows for the sign-ins, reset times counted from when the engine reads them.
+const later = (days: number, hours = 0) =>
+  new Date(Date.now() + (days * 24 + hours) * 3_600_000).toISOString();
 const adapters = {
   codex: withBillingChoice(slots.codex.slot.adapter, {
     keys: providerKeys.codex,
@@ -96,6 +99,10 @@ const adapters = {
     keyLabel: "OpenAI API key",
     getKeyUrl: "https://platform.openai.com/api-keys",
     vendor: "OpenAI",
+    windows: () => [
+      { window: "5h", usedPercent: 12, resetsAt: later(0, 3) },
+      { window: "weekly", usedPercent: 44, resetsAt: later(5) },
+    ],
   }),
   claude: withBillingChoice(slots.claude.slot.adapter, {
     keys: providerKeys.claude,
@@ -104,6 +111,10 @@ const adapters = {
     keyLabel: "Anthropic API key",
     getKeyUrl: "https://console.anthropic.com/settings/keys",
     vendor: "Anthropic",
+    windows: () => [
+      { window: "5h", usedPercent: 38, resetsAt: later(0, 2) },
+      { window: "weekly", usedPercent: 16, resetsAt: later(6) },
+    ],
   }),
   openrouter,
 };

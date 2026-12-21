@@ -1,21 +1,12 @@
-// The Usage page's arithmetic: money and token formatting, which amounts are real spend, the local
-// days a range covers, the budget list `limits.set` replaces, and the words for a key's credits.
-// Pure, so it is tested alone.
+// Usage's arithmetic: money and token formatting, which amounts are real spend, which providers
+// bill a key (what spending limits count), the budget list `limits.set` replaces, and the words for a
+// key's credits. Pure, so it is tested alone.
 import type { EntityOf } from "@mythra/client";
 import type { Billing, BudgetInput, ThreadId, UsageAmount } from "@mythra/protocol";
 
 /** A budget as the client holds it: an engine newer than this build may send an unknown scope. */
 export type Budget = EntityOf<"budget">;
 type KnownScope = BudgetInput["scope"];
-
-export type Range = "today" | "7d" | "30d" | "month";
-
-export const RANGES: readonly { value: Range; label: string }[] = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "month", label: "This month" },
-];
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -62,55 +53,11 @@ export function spentUsd(amount: Pick<UsageAmount, "billing" | "estimatedCostUsd
   return amount.billing === "subscription" ? 0 : amount.estimatedCostUsd;
 }
 
-/** The spend over several rows, summed before rounding. Unknown if any paid row is unpriced. */
-export function totalSpent(
-  amounts: readonly Pick<UsageAmount, "billing" | "estimatedCostUsd">[],
-): number | null {
-  let sum = 0;
-  for (const a of amounts) {
-    const s = spentUsd(a);
-    if (s === null) return null;
-    sum += s;
-  }
-  return sum;
-}
-
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 
 /** `2026-12-19` for the local day `at` falls on (the engine's `dayKey` in this machine's zone). */
 export function localDayKey(at: Date): string {
   return `${pad(at.getFullYear(), 4)}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
-}
-
-/**
- * The local days a range covers, oldest first, as the engine's `rangePeriod` counts them: "7d" and
- * "30d" are whole days ending with today, "month" starts on the 1st. Calendar arithmetic on the
- * date alone, so a DST change or a month end can't skip or repeat a day.
- */
-export function rangeDays(range: Range, today: string): string[] {
-  const [y = 0, m = 1, d = 1] = today.split("-").map(Number);
-  const count = range === "today" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : d;
-  const out: string[] = [];
-  for (let i = count - 1; i >= 0; i--) {
-    const at = new Date(Date.UTC(y, m - 1, d - i));
-    out.push(`${pad(at.getUTCFullYear(), 4)}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`);
-  }
-  return out;
-}
-
-/** Spend per day for the chart: every day of the range, zero where nothing ran. */
-export function spendByDay(
-  days: readonly string[],
-  rows: readonly { keys: { day?: string | undefined }; amount: UsageAmount }[],
-): { day: string; usd: number | null }[] {
-  const by = new Map<string, UsageAmount[]>();
-  for (const r of rows) {
-    if (!r.keys.day) continue;
-    const list = by.get(r.keys.day);
-    if (list) list.push(r.amount);
-    else by.set(r.keys.day, [r.amount]);
-  }
-  return days.map((day) => ({ day, usd: totalSpent(by.get(day) ?? []) }));
 }
 
 /**
@@ -131,7 +78,7 @@ const URGENCY: Record<Budget["state"], number> = {
   unknown: 4,
 };
 
-/** The budget to show under the headline: the most pressing daily or monthly one that is on. */
+/** The budget the top of Usage names: the most pressing daily or monthly one that is on. */
 export function pressingBudget(budgets: readonly Budget[]): Budget | null {
   const on = budgets.filter(
     (b) =>
@@ -141,18 +88,32 @@ export function pressingBudget(budgets: readonly Budget[]): Budget | null {
   return on[0] ?? null;
 }
 
+/** What `billsKey` reads of a provider. */
+export interface KeyBilling {
+  auth: { billing: Billing };
+  apiKey?: { saved: boolean } | undefined;
+  billingOptions?: object | undefined;
+}
+
+/**
+ * Whether a provider bills an API key, which is what spending limits count (product.md §2.17). One
+ * that offers the choice bills a key while the key is chosen; one that runs only on a key Mythra
+ * keeps bills it once the key is saved; any other, when its sign-in is itself a key.
+ */
+export function billsKey(p: KeyBilling): boolean {
+  if (p.auth.billing !== "apiKey") return false;
+  return p.billingOptions !== undefined || p.apiKey?.saved !== false;
+}
+
 /**
  * Spending limits only ever apply to API-key billing (product.md §2.17): they are offered when some
  * provider bills an API key, and otherwise only shown if one was already set (so it can be removed).
  */
 export function limitsOffered(
-  providers: readonly { auth: { billing: Billing } }[],
+  providers: readonly KeyBilling[],
   budgets: readonly Budget[],
 ): boolean {
-  return (
-    providers.some((p) => p.auth.billing === "apiKey") ||
-    budgets.some((b) => b.state !== "off" && b.limitUsd !== null)
-  );
+  return providers.some(billsKey) || budgets.some((b) => b.state !== "off" && b.limitUsd !== null);
 }
 
 /** The credits left on a provider's key, as the client holds them (M3.34). */

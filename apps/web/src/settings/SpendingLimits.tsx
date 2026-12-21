@@ -1,22 +1,31 @@
+// Spending limits (product.md §2.17, lifecycle.md §4.4), in Settings › Providers under the providers
+// since M3.36: shown only while a provider is billed to an API key (`billsKey`), or while a limit is
+// still set so it can be turned off. Off by default. A limit counts API-key billing across every
+// provider together (a budget names no provider). At 80% it warns; at 100% new paid runs wait
+// (running ones finish) until the limit is raised, its period starts again, or a held run is allowed
+// once. All of it is what the engine reports; nothing here reads a provider's name.
 import type { EntityOf } from "@mythra/client";
 import type { BudgetInput } from "@mythra/protocol";
-import { type FormEvent, type KeyboardEvent, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useState } from "react";
+import { providerName } from "../composer/ProviderLogo.tsx";
 import { useCommand } from "../data/commands.ts";
-import { useDesk } from "../data/hooks.ts";
+import { useClient, useDesk, useSelector } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { TextField } from "../ui/Field.tsx";
-import { useCapability, useQueueEntry, useSettingsRev } from "./data.ts";
+import { useCapability, useUsage } from "../usage/data.ts";
+import { Meter } from "../usage/Meter.tsx";
 import {
   type Budget,
+  billsKey,
   budgetPercent,
   formatLimit,
   formatUsd,
   limitsOffered,
   nextBudgets,
   parseLimit,
-} from "./math.ts";
-import { Meter } from "./Plans.tsx";
-import styles from "./Usage.module.css";
+} from "../usage/math.ts";
+import parts from "./Settings.module.css";
+import styles from "./SpendingLimits.module.css";
 
 type Provider = EntityOf<"provider">;
 type DeskEntry = EntityOf<"deskEntry">;
@@ -28,32 +37,44 @@ const PERIOD: Record<Scope, { name: string; resets: string; spent: string }> = {
   thread: { name: "Thread", resets: "Covers the thread's whole life", spent: "in this thread" },
 };
 
-/**
- * Spending limits (product.md §2.17, lifecycle.md §4.4): off by default, for API-key billing only.
- * At 80% a limit warns; at 100% new paid runs wait (running ones finish) until the limit is raised,
- * the period starts again, or a held run is allowed once. All of it is what the engine reports.
- */
-export function Limits({
+/** "Codex", "Codex and OpenRouter", "Claude Code, Codex and OpenRouter". */
+function joined(names: readonly string[]): string {
+  return names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+function explain(keyed: readonly string[]): string {
+  const plans = "Plans never pause here; they count toward their own limits.";
+  if (keyed.length === 0) {
+    return "No provider is billed to an API key now, so these limits count nothing until one is.";
+  }
+  return keyed.length === 1
+    ? `For ${keyed[0]}, billed to your API key. ${plans}`
+    : `For ${joined(keyed)} together, billed to API keys. ${plans}`;
+}
+
+export function SpendingLimits({
   providers,
-  budgets,
+  rev,
 }: {
   providers: readonly Provider[];
-  budgets: readonly Budget[];
+  /** The settings revision `limits.set` is guarded by. */
+  rev: number | undefined;
 }) {
   // The engine keeps budgets in its usage port and doesn't announce "spendingLimits" yet.
   const limitsCap = useCapability("spendingLimits");
   const usageCap = useCapability("usage");
   const supported = limitsCap === undefined ? undefined : limitsCap || usageCap;
+  const { budgets } = useUsage();
   const { entries } = useDesk();
+  if (!limitsOffered(providers, budgets)) return null;
+
+  const keyed = [...new Set(providers.filter(billsKey).map((p) => providerName(p)))];
   const held = entries.filter((e) => e.kind === "spendingLimit" && !e.parentThreadId);
-  const plans = [
-    ...new Set(providers.filter((p) => p.auth.billing === "subscription").map((p) => p.auth.label)),
-  ];
-  const offered = limitsOffered(providers, budgets);
   // A budget kind this build doesn't know would be deleted by limits.set, so nothing can change.
   const frozen = budgets.some((b) => b.scope === "unknown");
   const on = (scope: Scope) => budgets.find((b) => b.scope === scope && b.limitUsd !== null);
-  const threads = budgets.filter((b) => b.scope === "thread" && b.limitUsd !== null);
   const placed = new Set<string>();
   const heldFor = (b: Budget | undefined) => {
     if (!b) return [];
@@ -61,43 +82,36 @@ export function Limits({
     for (const e of mine) placed.add(e.id);
     return mine;
   };
-  const rows = (["daily", "monthly"] as const).map((scope) => {
-    const b = on(scope);
-    return <BudgetRow key={scope} scope={scope} budget={b} budgets={budgets} held={heldFor(b)} />;
-  });
-  const threadRows = threads.map((b) => (
+  const row = (scope: Scope, budget: Budget | undefined, key: string, title?: string) => (
     <BudgetRow
-      key={b.id}
-      scope="thread"
-      budget={b}
+      key={key}
+      scope={scope}
+      budget={budget}
       budgets={budgets}
-      held={heldFor(b)}
-      title={held.find((e) => e.threadId === b.threadId)?.title}
+      held={heldFor(budget)}
+      rev={rev}
+      title={title}
     />
-  ));
+  );
+  const rows = [
+    row("daily", on("daily"), "daily"),
+    row("monthly", on("monthly"), "monthly"),
+    ...budgets
+      .filter((b) => b.scope === "thread" && b.limitUsd !== null)
+      .map((b) => row("thread", b, b.id, held.find((e) => e.threadId === b.threadId)?.title)),
+  ];
   const unplaced = held.filter((e) => !placed.has(e.id));
 
   return (
-    <section className={styles.group} aria-labelledby="usage-limits">
-      <div className={styles.groupHead}>
-        <h2 id="usage-limits" className={styles.groupTitle}>
-          Spending limits
-        </h2>
-      </div>
-      <p className={styles.explain}>
-        Limits count only API-key billing.{" "}
-        {plans.length === 1
-          ? `${plans[0]} never pauses here; it counts toward its own plan limits.`
-          : `${plans.length > 1 ? plans.join(" and ") : "Subscription plans"} never pause here; they count toward their own plan limits.`}
-      </p>
+    <section className={parts.group} aria-labelledby="spending-limits">
+      <h3 id="spending-limits" className={parts.groupTitle}>
+        Spending limits
+      </h3>
+      <p className={styles.explain}>{explain(keyed)}</p>
       {supported === false ? (
         <p className={styles.state}>This engine can't keep spending limits yet.</p>
-      ) : !offered ? (
-        <p className={styles.state}>
-          No provider is billed to an API key, so there's nothing to limit.
-        </p>
       ) : (
-        <div className={styles.rows}>
+        <div className={parts.rows}>
           {frozen && (
             <p className={styles.frozen}>
               The engine has a kind of limit this version can't show. Update Mythra Code to change
@@ -105,7 +119,6 @@ export function Limits({
             </p>
           )}
           {rows}
-          {threadRows}
           {unplaced.length > 0 && <HeldRuns entries={unplaced} reached />}
         </div>
       )}
@@ -118,15 +131,16 @@ function BudgetRow({
   budget,
   budgets,
   held,
+  rev,
   title,
 }: {
   scope: Scope;
   budget: Budget | undefined;
   budgets: readonly Budget[];
   held: readonly DeskEntry[];
+  rev: number | undefined;
   title?: string | undefined;
 }) {
-  const rev = useSettingsRev();
   const set = useCommand("limits.set");
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string>();
@@ -167,7 +181,9 @@ function BudgetRow({
     <div className={styles.budget} data-state={state}>
       <div className={styles.budgetMain}>
         <div className={styles.budgetName}>
-          <span>{scope === "thread" ? (title ?? "A thread") : period.name}</span>
+          <span className={styles.truncate}>
+            {scope === "thread" ? (title ?? "A thread") : period.name}
+          </span>
           <span className={styles.budgetSub}>{period.resets}</span>
         </div>
         {draft === null ? (
@@ -270,6 +286,16 @@ function HeldRuns({ entries, reached }: { entries: readonly DeskEntry[]; reached
       ))}
     </div>
   );
+}
+
+/** The queue entry a held run is, from its thread's topic (opened while the row is shown). */
+function useQueueEntry(threadId: string | undefined, queueEntryId: string | undefined) {
+  const client = useClient();
+  useEffect(() => {
+    if (!threadId) return;
+    return client.subscribe("thread", { threadId: threadId as never }).unsubscribe;
+  }, [client, threadId]);
+  return useSelector((s) => (queueEntryId ? s.entities.queueEntry.get(queueEntryId) : undefined));
 }
 
 function HeldRun({ entry, reached }: { entry: DeskEntry; reached: boolean }) {

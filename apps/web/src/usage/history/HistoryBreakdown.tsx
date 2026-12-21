@@ -5,12 +5,13 @@ import { useModels } from "../../composer/useModels.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Segmented } from "../../ui/Field.tsx";
 import { Icon } from "../../ui/Icon.tsx";
+import { useThreadTitles } from "../data.ts";
 import { formatTokens, formatUsd } from "../math.ts";
 import styles from "./History.module.css";
 import type { History, HistoryAmount } from "./historyData.ts";
 import { totalTokens } from "./historyFormat.ts";
 
-type By = "provider" | "model" | "project";
+type By = "provider" | "model" | "project" | "thread";
 type Col =
   "name" | "requests" | "input" | "output" | "reasoning" | "cacheRead" | "cacheWrite" | "cost";
 type Provider = EntityOf<"provider">;
@@ -19,6 +20,7 @@ const BY: readonly { value: By; label: string }[] = [
   { value: "provider", label: "Provider" },
   { value: "model", label: "Model" },
   { value: "project", label: "Project" },
+  { value: "thread", label: "Thread" },
 ];
 const COLS: readonly { key: Exclude<Col, "name">; label: string }[] = [
   { key: "requests", label: "Requests" },
@@ -45,22 +47,26 @@ function value(a: HistoryAmount, col: Exclude<Col, "name">): number {
 }
 
 /**
- * The range's usage by provider, model or project, sortable by any column (largest estimate
- * first). A model the pricing table doesn't know shows "no price", never $0; a row that mixes
- * priced and unpriced models is marked, and the note under the table says what that means.
+ * The range's usage by provider, model, project or Mythra thread, sortable by any column (largest
+ * cost first); the cost column is named for the billing shown. A model the pricing table doesn't
+ * know shows "no price", never $0; a row that mixes priced and unpriced models is marked, and the
+ * note under the table says what that means.
  */
 export function HistoryBreakdown({
   history,
   providers,
+  costLabel,
 }: {
   history: History;
   providers: ReadonlyMap<string, Provider>;
+  costLabel: string;
 }) {
   const [by, setBy] = useState<By>("provider");
   const [sort, setSort] = useState<{ col: Col; desc: boolean }>({ col: "cost", desc: true });
   const [all, setAll] = useState(false);
   const ids = useMemo(() => [...providers.keys()].sort(), [providers]);
   const listed = useModels(ids);
+  const titles = useThreadTitles(by === "thread");
 
   const rows = useMemo((): Row[] => {
     const provider = (id: string) => providers.get(id) ?? { id: id as Provider["id"] };
@@ -96,6 +102,26 @@ export function HistoryBreakdown({
         };
       });
     }
+    if (by === "thread") {
+      // An engine from before M3.36 sends no threads.
+      return (history.threads ?? []).map((t) => {
+        const label = t.threadId
+          ? (titles.get(t.threadId) ?? "A thread no longer listed")
+          : "Outside Mythra";
+        return {
+          key: t.threadId ?? "",
+          sortName: label,
+          name: (
+            <span className={styles.name}>
+              <span className={t.threadId ? styles.truncate : `${styles.truncate} ${styles.quiet}`}>
+                {label}
+              </span>
+            </span>
+          ),
+          amount: t.amount,
+        };
+      });
+    }
     return history.projects.map((p, i) => ({
       key: `${p.projectId ?? ""}|${p.path ?? ""}|${i}`,
       sortName: p.name ?? "",
@@ -109,7 +135,7 @@ export function HistoryBreakdown({
       ),
       amount: p.amount,
     }));
-  }, [by, history, providers, listed]);
+  }, [by, history, providers, listed, titles]);
 
   const sorted = useMemo(() => {
     const dir = sort.desc ? -1 : 1;
@@ -165,7 +191,7 @@ export function HistoryBreakdown({
           <thead>
             <tr>
               {head("name", BY.find((b) => b.value === by)?.label ?? "")}
-              {COLS.map((c) => head(c.key, c.label))}
+              {COLS.map((c) => head(c.key, c.key === "cost" ? costLabel : c.label))}
             </tr>
           </thead>
           <tbody>

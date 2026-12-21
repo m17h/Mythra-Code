@@ -2,7 +2,7 @@
 // on this computer, read from their own logs plus Mythra's turns, with an estimated API cost. Read
 // with `usage.history`; the scan behind it reports on the usage topic as `usageHistoryStatus`.
 import { z } from "zod";
-import { ProjectId } from "../ids.ts";
+import { ProjectId, ThreadId } from "../ids.ts";
 import { Count, Iso, ProviderId } from "../primitives.ts";
 
 const Day = z.iso.date();
@@ -30,12 +30,24 @@ export type UsageHistoryRange = z.infer<typeof UsageHistoryRange>;
 export const UsageHistoryGrouping = z.enum(["day", "week", "month"]);
 export type UsageHistoryGrouping = z.infer<typeof UsageHistoryGrouping>;
 
+/**
+ * Which requests a history covers (M3.36). Every request is one of two: `apiKey`, billed by the
+ * token (a Mythra run whose billing isn't a plan, or any request of a provider that bills only a
+ * key), so its cost is money spent; or `subscription`, everything else, whose cost is what it would
+ * have been on a key. A provider program's own sessions outside Mythra count as `subscription`
+ * unless their provider bills only a key: their logs don't say who paid. The two add up to `all`.
+ */
+export const UsageHistoryBilling = z.enum(["all", "subscription", "apiKey"]);
+export type UsageHistoryBilling = z.infer<typeof UsageHistoryBilling>;
+
 export const UsageHistoryQuery = z.object({
   range: UsageHistoryRange,
   /** Weeks start on Monday. A range is cut to whole days; its first and last group can be short. */
   groupBy: UsageHistoryGrouping,
   /** IANA time zone for days, weeks and months; the engine's own when absent. */
   timeZone: z.string().min(1).optional(),
+  /** Only the requests billed this way (M3.36); `all` when absent. */
+  billing: UsageHistoryBilling.optional(),
 });
 export type UsageHistoryQuery = z.infer<typeof UsageHistoryQuery>;
 
@@ -106,6 +118,14 @@ export const UsageHistoryProject = z.object({
 });
 export type UsageHistoryProject = z.infer<typeof UsageHistoryProject>;
 
+/** One Mythra thread's requests (M3.36), from its provider's log or Mythra's own record. */
+export const UsageHistoryThread = z.object({
+  /** Null: requests in no Mythra thread (sessions outside Mythra, or Mythra work outside one). */
+  threadId: ThreadId.nullable(),
+  amount: UsageHistoryAmount,
+});
+export type UsageHistoryThread = z.infer<typeof UsageHistoryThread>;
+
 /** Where a provider's numbers come from; independent of the range asked for. */
 export const UsageHistorySource = z.object({
   provider: ProviderId,
@@ -125,6 +145,8 @@ export const UsageHistory = z.object({
   end: Iso,
   timeZone: z.string(),
   groupBy: UsageHistoryGrouping,
+  /** The requests the figures cover, as asked (M3.36): only the costs of `apiKey` are spend. */
+  billing: UsageHistoryBilling,
   total: UsageHistoryAmount,
   /** Every group in the range, empty ones included, oldest first. */
   buckets: z.array(UsageHistoryBucket),
@@ -132,6 +154,8 @@ export const UsageHistory = z.object({
   providers: z.array(UsageHistoryShare),
   models: z.array(UsageHistoryModel),
   projects: z.array(UsageHistoryProject),
+  threads: z.array(UsageHistoryThread),
+  /** Independent of the range and the billing asked for. */
   sources: z.array(UsageHistorySource),
   pricingTableDate: z.string(),
 });

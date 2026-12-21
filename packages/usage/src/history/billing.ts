@@ -1,0 +1,55 @@
+// Who paid for each request in the usage history (M3.36), so the history can show what API keys
+// spent apart from what plans used. Mythra knows its own runs' billing: a run on a plan is
+// `subscription`; any other is billed by the token (`apiKey`), as `spentUsd` and the cost basis
+// count it. A provider program's own sessions outside Mythra don't log who paid, so they count as
+// `subscription`, except for a provider that bills only a key.
+import type { Billing } from "@mythra/protocol";
+
+export type HistoryBilling = "subscription" | "apiKey";
+
+/** Providers that bill nothing but an API key's credits, wherever they run (decisions/0010). */
+const KEY_ONLY: ReadonlySet<string> = new Set(["openrouter"]);
+
+/** Who paid for a logged request that isn't one of Mythra's runs. */
+export function loggedBilling(provider: string): HistoryBilling {
+  return KEY_ONLY.has(provider) ? "apiKey" : "subscription";
+}
+
+/** A Mythra run's billing, as the history splits it: a plan, or billed by the token. */
+export function runBilling(billing: Billing): HistoryBilling {
+  return billing === "subscription" ? "subscription" : "apiKey";
+}
+
+/** A Mythra turn that ran in a provider session the logs hold. */
+export interface SessionTurn {
+  /** Epoch ms it started. */
+  readonly start: number;
+  readonly billing: HistoryBilling;
+  readonly thread: string | null;
+}
+
+/**
+ * The Mythra turn a logged request of its session belongs to: the last one that started at or
+ * before it. A request comes after its turn starts, and a background sub-agent's can come after the
+ * turn ends, until the next one starts. A request logged before every turn belongs to the first.
+ * `turns` is sorted by start and never empty.
+ */
+export function turnAt(turns: readonly SessionTurn[], at: number): SessionTurn | undefined {
+  let lo = 0;
+  let hi = turns.length - 1;
+  let found = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if ((turns[mid]?.start ?? 0) <= at) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return turns[found];
+}
+
+/** Whether every turn of a session has one billing and one thread, so no request needs a lookup. */
+export function uniform(turns: readonly SessionTurn[]): boolean {
+  const first = turns[0];
+  return turns.every((t) => t.billing === first?.billing && t.thread === first?.thread);
+}

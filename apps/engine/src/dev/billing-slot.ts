@@ -2,10 +2,11 @@
 // adapters, a slot reports the choice Settings made, whether its key entry (the harness's in-memory
 // keychain) holds a key, and "needs your key" until it does. A key that starts with "bad" stands in
 // for one the provider refuses, so Settings can show a rejected key without any real call. The
-// sessions bill what the engine opened them for (routed-adapter.ts).
+// sessions bill what the engine opened them for (routed-adapter.ts). On the sign-in, a slot reports
+// its plan's windows (M3.14) for the top of the Usage page; on a key it has none.
 import { createHash } from "node:crypto";
 import type { AuthSource } from "@mythra/protocol";
-import type { ProviderAdapter } from "@mythra/provider-kit";
+import type { LimitWindowReport, ProviderAdapter } from "@mythra/provider-kit";
 import { readProviderKey, type SecretBackend } from "@mythra/voice";
 
 export interface DevBilling {
@@ -18,6 +19,8 @@ export interface DevBilling {
   getKeyUrl: string;
   /** Whose API refuses a bad key ("Anthropic"). */
   vendor: string;
+  /** The plan's windows as the sign-in would report them, read when the engine asks. */
+  windows: () => LimitWindowReport[];
 }
 
 export function withBillingChoice(adapter: ProviderAdapter, o: DevBilling): ProviderAdapter {
@@ -28,6 +31,13 @@ export function withBillingChoice(adapter: ProviderAdapter, o: DevBilling): Prov
   };
   return {
     ...adapter,
+    limits: {
+      read: async (ctx) =>
+        (ctx.billing ?? "subscription") === "subscription"
+          ? { kind: "snapshot", windows: o.windows() }
+          : null,
+      subscribe: () => () => {},
+    },
     async detect(ctx) {
       const selected = ctx.billing ?? "subscription";
       const key = await readProviderKey(o.keys);
