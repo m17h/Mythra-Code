@@ -1333,9 +1333,41 @@ Linux; Mythra doesn't set or read it, so it never claims one.
 - Handling: the engine opens one-off sessions (generated titles, the Find run command's turn) with
   `ephemeral: true`, and `buildSessionOptions` maps that to `persistSession: false`. A thread's
   session keeps the default, because resume reads its transcript. The probe already passed it.
+- Residue: even with `persistSession: false`, the CLI still creates an empty
+  `~/.claude/projects/<folder>/memory/` folder for the working folder (seen by M3.29's recording,
+  2026-12-20). Harmless and empty; not handled.
 - Proof: "keeps no history of a one-off session, but a thread's session persists (CLAUDE-074)" in
   `packages/provider-claude/src/setup.test.ts`; "replace the first-message title once the first
   turn is accepted" in `apps/engine/src/features/titles.test.ts` checks the title opens ephemeral.
 - Last known versions: CLI 2.1.346; SDK 0.3.353.
 - Removal condition: none while the SDK's default persists sessions; the option is the supported way.
 - Source: `packages/provider-claude/src/options.ts` (`buildSessionOptions`).
+
+### CLAUDE-075 — Claude Code reads a file mentioned as `@path` into the turn, unless the message is composed
+- Status: active
+- Seen in: a recording and a probe on the PC (2026-12-20), CLI 2.1.346 / SDK 0.3.353, Haiku,
+  Windows 11.
+- Symptom: A message sent through the SDK with `@marker.txt` and `@"notes dir/second file.md"` in
+  its text was answered from both files' contents, with no tool call. The CLI reads each mentioned
+  file into the conversation itself, relative to the session's working folder, and a path in quotes
+  may contain spaces. The model sees the contents as earlier Read results ("already visible in the
+  earlier Read results", in its own thinking). The stream shows no frame for it, only the answer.
+  The same happened when the message also carried an image (CLAUDE-064). `client_composed: true`
+  turns the reading off along with slash-command dispatch (sdk.d.ts: "no `@path` file-mention
+  expansion"), and Mythra sets it on a message that starts with a path (CLAUDE-013).
+- Handling: a mention is `@path`, or `@"path"` when the path has whitespace, in the message text:
+  `/`-separated and relative to the folder the thread works in, which is the form Claude Code reads.
+  The adapter sends the text as typed. It marks a message composed only when it starts with a path,
+  so in that message mentions stay plain text and the model opens the files with its tools if it
+  needs them. The message box's `@` picker (M3.29) lists files through `files.search` (GIT-025).
+  Not checked: a steer, a message sent while a turn runs.
+- Proof: `packages/provider-claude/fixtures/claude/mention.jsonl`, recorded with
+  `MYTHRA_RECORD=1 node packages/provider-claude/src/live/record.ts mention`. Two files, one of them
+  in a folder with a space, are answered from their contents with no tool. `mentions.test.ts` checks
+  the recording, and checks that the adapter sends a message with mentions as typed and not composed:
+  the fake CLI reports the flag. The image case was a probe and isn't committed.
+- Last known versions: CLI 2.1.346; SDK 0.3.353.
+- Removal condition: none while mentions are how a message points Claude at a file. If the CLI stops
+  reading them in (re-record `mention`), the model still has the paths and reads the files itself.
+- Source: `packages/provider-claude/src/session.ts` (`#write`), `docs/spec/protocol.md` (file
+  mentions).

@@ -254,8 +254,7 @@ export class ThreadActor implements ActorIo {
             ? await leaseGroupOf(this.store, s.thread.id)
             : s.thread.id;
         const holder = { kind: "turn" as const, turnId: t.id, groupThreadId };
-        const own = { threadId: s.thread.id, turnId: t.id };
-        const r = await applyLease(s, this.store, c, { type: "acquire", holder }, own);
+        const r = await applyLease(s, this.store, c, { type: "acquire", holder });
         if (r.effects.some((e) => e.type === "requesterWaits")) {
           leaseHeld = false;
           s.tx.afterCommit(() => this.waitForLease(c.identity));

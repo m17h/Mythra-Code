@@ -1,6 +1,11 @@
 // Small pieces of the fake engine's wire behaviour: handler errors, the hello result, and the
 // canonical JSON its receipts hash.
-import { type ErrorCode, type HelloResult, WIRE_LIMITS } from "@mythra/protocol";
+import {
+  type EngineCapability,
+  type ErrorCode,
+  type HelloResult,
+  WIRE_LIMITS,
+} from "@mythra/protocol";
 import { TEST_TIME } from "./builders.ts";
 
 /** Throw from a handler to answer with an engine error (stored in the receipt like a real one). */
@@ -14,7 +19,21 @@ export class FakeRpcError extends Error {
   }
 }
 
-export function helloResult(protocol: number, instanceId: string, hostId: string) {
+/** What the fake engine says it can do, unless a test passes its own. */
+export const FAKE_CAPABILITIES: readonly EngineCapability[] = [
+  "subagents",
+  "runSessions",
+  "usage",
+  "relay",
+  "voice",
+];
+
+export function helloResult(
+  protocol: number,
+  instanceId: string,
+  hostId: string,
+  capabilities: readonly EngineCapability[] = FAKE_CAPABILITIES,
+) {
   return {
     protocol,
     engine: { version: "2.0.0-test", instanceId, hostId, hostName: "TEST-PC", platform: "win32" },
@@ -23,7 +42,7 @@ export function helloResult(protocol: number, instanceId: string, hostId: string
       kind: "local",
       scopes: ["view", "answer", "stop", "send", "host"],
     },
-    capabilities: ["subagents", "runSessions", "usage", "relay", "voice"],
+    capabilities: [...capabilities],
     limits: {
       maxInboundFrame: WIRE_LIMITS.maxInboundFrame,
       maxSubscriptions: WIRE_LIMITS.maxSubscriptions,

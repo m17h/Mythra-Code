@@ -115,6 +115,7 @@ type EngineCapability =
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
   | "chats"                                   // chat.create and the chats project (§5.3a)
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
+  | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
   | "oldData";                                // the 1.x import: oldData.import and the oldData topic (§5.3c)
 ```
 
@@ -586,6 +587,8 @@ interface Queries {
   "checkout.list":      { params: { projectId: ProjectId }; result: { checkouts: Checkout[] } };
   "handoff.preview":    { params: { sourceThreadId: ThreadId; target: BindingInput; excerptItemIds?: ItemId[] }; result: HandoffPreview };
   "undo.preview":       { params: { threadId: ThreadId; turnId: TurnId }; result: UndoPreview };     // §6 "Undo this turn"
+  "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
+                          result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "land.preview":       { params: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string }; result: LandPreview };  // [M4]
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
   "thread.agentContext": { params: { threadId: ThreadId }; result: AgentContext };       // §5.10, M3.6
@@ -1069,6 +1072,38 @@ interface ChartSpec {
   `apps/web/src/visuals/` builds the frame (`buildVisualFrame`), hands it its document (`host.ts`) and
   reads its size and error messages (`readFrameMessage`).
 
+### 5.5b File mentions [A1] (decisions/0010, M3.29)
+
+To point the agent at a file, a message mentions it: `@path`, or `@"path"` when the path has whitespace,
+`/`-separated and relative to the folder the thread works in. The text is the whole record: no
+`TurnInput` field, no draft field and no migration. The message goes to the provider as typed:
+
+- **Claude** reads each mentioned file into the turn itself (CLAUDE-075). A message that starts with a
+  path is sent composed (CLAUDE-013), which turns that off; there the model opens the files with its
+  tools if it needs them.
+- **Codex** gets the path in its one text input and opens the file itself. Its `mention` input names an
+  app or a plugin, never a file (CODEX-061).
+
+`files.search` finds the files to offer. With `threadId`, the folder the thread works in: its worktree,
+the project folder, or a chat's own folder. With `projectId`, what a new thread of that project starts
+with: for a Git project only the tracked files (it starts in a new worktree from HEAD), otherwise the
+project folder's files. The chats project is refused (`INVALID_STATE`, `state: "chats"`): its folder
+holds every chat's own folder, and a new chat's doesn't exist yet. So is a removed project or worktree.
+
+- **Which files.** In Git, `git ls-files` with the repository's ignore rules: tracked files plus the
+  untracked ones `.gitignore` doesn't exclude (only the tracked ones when listing that is slow).
+  Elsewhere, a bounded walk that never follows a link or junction and skips version-control,
+  dependency and build folders (`.git`, `node_modules`, `target`, ...). At most 50,000 files are read.
+  More sets `truncated`.
+- **Never outside the folder.** Git lists files through a junction and links by their own name
+  (GIT-025), so every path returned was checked: its real path, every link and junction resolved, is a
+  file inside the folder's real path. Paths are relative, with no `..` segment.
+- **Order.** Best first: the file's own name matching what was typed (exactly, then as a prefix, then
+  anywhere), then the path, then the letters in order. Then shorter paths first. An empty query lists
+  the top-level files first.
+- **Clients** ask again as the user types (a listing is kept for 10 s). They show the picker only when
+  the engine reports `fileMentions`.
+
 ### 5.6 Receipts, diffs, handoff, land
 
 ```ts
@@ -1321,9 +1356,10 @@ layer's `roles.main`; an explicit personal value wins.
 - **`attempt.keep`** commits the receipt's `tree`, not the live worktree: HEAD with every path the receipt
   changed (from its `baseSnapshotId`) set as `tree` has it. When the task started from a clean checkout that is
   `tree` exactly; changes that were already uncommitted before the task stay uncommitted. Requires no active
-  turn, no running check and the checkout lease free (`THREAD_BUSY` / `LEASE_BUSY` otherwise), the receipt to
-  be the thread's latest (`INVALID_STATE notLatest`) and `HEAD == receipt snapshot head` in every checkout
-  (`INVALID_STATE headMoved`). It refuses when the live tree differs from the receipt's (`STALE_EVIDENCE`
+  turn, no running check and the checkout lease free (`THREAD_BUSY` / `LEASE_BUSY` otherwise; a `shared`
+  sub-agent still at work keeps the thread's own group holding it, `THREAD_BUSY`, lifecycle.md I-L6), the
+  receipt to be the thread's latest (`INVALID_STATE notLatest`) and `HEAD == receipt snapshot head` in every
+  checkout (`INVALID_STATE headMoved`). It refuses when the live tree differs from the receipt's (`STALE_EVIDENCE`
   unless `acceptStale`). The commit runs no hooks, moves the branch by compare-and-set and is never pushed; a
   retry after a crash that finds the commit already made records it without committing again. It never
   makes an empty commit: a receipt with no changed files is refused (`INVALID_STATE nothingToKeep`), and
@@ -1349,9 +1385,9 @@ layer's `roles.main`; an explicit personal value wins.
   outside the turns is undone too, and the preview marks it `edited`. Before touching a file it pins an
   `undo` snapshot of the live tree (the backup) and writes the `undo` notice (`state: "running"`), so a
   crash leaves a record (recovery marks it `interrupted`). Refused: a turn, check, Run session or sub-agent
-  at work in the checkout (`THREAD_BUSY`; the threads sharing it are asked directly, not only the lease),
-  another thread's turn or another writer there (`LEASE_BUSY`), the thread ran or its files
-  changed since `previewId` (`STALE_SOURCE`, `details.reason` `ran` or `files`), a turn not finished
+  at work in the checkout (`THREAD_BUSY`; the thread's turn group holds the lease until its last sub-agent's
+  turn ends, lifecycle.md I-L6), another thread's turn or another writer there (`LEASE_BUSY`), the thread
+  ran or its files changed since `previewId` (`STALE_SOURCE`, `details.reason` `ran` or `files`), a turn not finished
   (`THREAD_BUSY`), no Git checkout (`NOT_GIT`; chats without a project have no snapshots, and turns there
   carry no `startSnapshotId`), and `INVALID_STATE` for a thread that isn't open, a sub-agent's thread
   (`child`: undo from the parent's thread), a turn without a start snapshot (`noSnapshot`), an unborn branch (`unborn`), nothing to change

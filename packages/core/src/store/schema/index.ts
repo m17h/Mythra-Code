@@ -10,7 +10,8 @@ import { V4_CHILD_REQUESTS } from "./v4-child-requests.ts";
 import { V5_VISUALS } from "./v5-visuals.ts";
 import { V6_CHATS } from "./v6-chats.ts";
 import { V7_UNDO } from "./v7-undo.ts";
-import { V8_IMPORTS } from "./v8-imports.ts";
+import { V8_LEASE_MEMBERS } from "./v8-lease-members.ts";
+import { V9_IMPORTS } from "./v9-imports.ts";
 
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "schema_v1", sql: V1_PROJECTS + V1_THREADS + V1_ENGINE },
@@ -20,5 +21,6 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 5, name: "visuals", sql: V5_VISUALS },
   { version: 6, name: "chats", sql: V6_CHATS },
   { version: 7, name: "undo", sql: V7_UNDO },
-  { version: 8, name: "imports", sql: V8_IMPORTS },
+  { version: 8, name: "lease_members", sql: V8_LEASE_MEMBERS },
+  { version: 9, name: "imports", sql: V9_IMPORTS },
 ];

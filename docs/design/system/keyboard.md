@@ -35,6 +35,10 @@ request has to be read first.
 | Shift+Enter | new line |
 | Ctrl+Enter | with text: steer now (into the running turn); empty: allow the request in front of you |
 | Esc | while dictating: cancel and discard the audio (while transcribing: drop the transcript). Otherwise, in a sub-agent's thread: leave the field (keeps the draft), then go back |
+| @ | at the start of a word: open the file picker; what follows filters it |
+| ↓ / ↑ (file picker) | move |
+| Enter, Tab (file picker) | put the active file in the message as a mention, instead of sending; with no file to pick, as usual |
+| Esc (file picker) | close the picker and keep the text; it stays closed for that word |
 
 ## Lists and panels
 

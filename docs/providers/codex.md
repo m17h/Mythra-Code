@@ -1051,3 +1051,25 @@ Edit files has writable roots.
   ask for that, and Ask first should be sandboxed again. Re-record `askfirst` with that mapping and
   check the write outside the project.
 - Source: the probes and the `askfirst` recording (2026-12-20); decisions/0009.
+
+### CODEX-061 — Codex's `mention` input names an app or a plugin, not a file
+- Status: active
+- Seen in: the generated 0.177.1 bindings and the codex-cli 0.177.1 binary (2026-12-20), while
+  building @ file mentions (M3.29).
+- Symptom: `UserInput` has `{ type: "mention", name, path }` next to `text`, `image` and `skill`,
+  which looks like the place for a file the user mentioned. The binary describes it as a "structured
+  mention target such as app://<connector-id> or plugin://<plugin-name>@<marketplace-name>", and the
+  model is told that a user tags a plugin as `[@plugin-name](plugin://…)` and an app as
+  `[$app-name](app://…)`. A file path in a `mention` item isn't what Codex expects.
+  `text_elements` only mark spans for a UI to draw and don't change what the model reads.
+- Handling: a mentioned file stays `@path` (or `@"path"`) in the one `text` input, with
+  `text_elements: []`, relative to the thread's working folder, which is the turn's `cwd`. The model
+  reads the path and opens the file itself. The adapter never sends a `mention` item for a file.
+- Proof: `packages/provider-codex/src/mentions.test.ts` checks against the fake app-server that a
+  message with two mentions, one with a space in its path, reaches `turn/start` as one `text` input
+  with no `mention` item. No live turn was run (a short Codex session can interrupt the user's
+  background memory jobs).
+- Last known versions: Codex 0.177.1 (generated bindings and binary strings).
+- Removal condition: Codex documents a file mention input that reads the file into the turn; then
+  re-check whether it's worth using, with a recording.
+- Source: `packages/provider-codex/src/config.ts` (`userInput`), `src/generated/v2/UserInput.ts`.

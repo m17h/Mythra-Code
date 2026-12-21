@@ -11,7 +11,7 @@ import { UNDO_LIMITS } from "@mythra/protocol";
 import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { EngineError, invalidState, notFound } from "../engine/errors.ts";
-import { leaseState, loadLeaseRow } from "../engine/leases.ts";
+import { heldByOwnGroup, leaseState, loadLeaseRow } from "../engine/leases.ts";
 import { loadTurn, parseDocs } from "../engine/rows.ts";
 import { loadView, type ThreadView } from "../engine/view.ts";
 import { isTerminalTurn } from "../lifecycle/turn-types.ts";
@@ -91,8 +91,8 @@ export async function undoableTurn(core: EngineCore, v: ThreadView, turnId: Turn
 
 /**
  * Why undo can't run in this checkout right now (a turn, checks, Run, a sub-agent or another
- * writer), or null. Threads sharing the checkout are asked directly: once a parent's own turn ends,
- * the lease can read free while a sub-agent it started there is still at work.
+ * writer), or null. The lease answers for the rest: the thread's turn group holds it until its last
+ * member ends, so with no turn of its own running, its own group holding it is a sub-agent at work.
  */
 export async function busyReason(
   core: EngineCore,
@@ -103,13 +103,7 @@ export async function busyReason(
   if ((v.review?.live.length ?? 0) > 0) return "checks";
   const lease = leaseState(await loadLeaseRow(core.store, c.identity));
   if (lease.shared.runSessions > 0) return "run";
-  const other = await core.store.get<{ lineage_kind: string }>(
-    `SELECT t.lineage_kind FROM threads t JOIN checkouts c ON c.id = t.checkout_id
-      WHERE c.identity = ? AND t.id <> ? AND t.active_turn_id IS NOT NULL
-      ORDER BY t.lineage_kind = 'child' DESC LIMIT 1`,
-    [c.identity, v.thread.id],
-  );
-  if (other) return other.lineage_kind === "child" ? "subagent" : "busy";
+  if (heldByOwnGroup(lease, v.thread.id)) return "subagent";
   return lease.state === "free" ? null : "busy";
 }
 

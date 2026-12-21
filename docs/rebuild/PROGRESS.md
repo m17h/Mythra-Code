@@ -2128,6 +2128,142 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     offered.
   - **`pnpm check`:** passed in 29.9 s (149 test files, 1255 tests, 1 skipped).
 
+- **@ file mentions (M3.29 ticked; 2026-12-20, branch `t3/composer-file-mentions`):** how a message
+  points the agent at a file, in place of 1.x's Files tab (decisions/0010).
+  - **What you see:** `@` at the start of a word in the message box opens a menu of files over the
+    box. It lists the folder the thread works in, or for a new thread its project's tracked files; a
+    new chat has none. Typing filters it, best match first. ↑/↓ move, Enter or Tab picks, Esc closes,
+    and a click picks. A pick puts `@path` in the text (`@"path"` when it has a space) and draws it as
+    a quiet chip. The picker shows only when the engine reports `fileMentions`.
+  - **How a mention reaches the agent:** as text, in the message as typed. There's no `TurnInput` or
+    draft field, and **no schema migration**.
+    - **Claude** reads each mentioned file into the turn itself (**CLAUDE-075**). Recorded live with
+      Haiku: two files, one in a folder with a space in its name, were answered from their contents
+      with no tool. A probe with an image attached did the same. A message that starts with a path is
+      sent `client_composed` (CLAUDE-013), which turns the reading off; there the model reads the
+      files with its tools.
+    - **Codex** gets `@path` in its one text input and opens the file itself. Its `mention` input
+      names apps and plugins, never files (**CODEX-061**). No live Codex turn was run, because a short
+      session can interrupt the user's background memory jobs.
+  - **Engine:** query `files.search` (`{ threadId }` or `{ projectId }`, a query, a limit up to 100)
+    and capability `fileMentions`, with a wire fixture. Core's `files/` (search, rank, walk) and
+    `@mythra/git`'s `listFiles` do the work:
+    - **In Git:** `ls-files --cached --others --exclude-standard`, so the ignore rules apply, capped at
+      50,000 files and 8 MiB of output. If finding the untracked files is too slow, the index is
+      listed alone. A new thread's project lists only its tracked files, since the thread starts in a
+      new worktree from HEAD.
+    - **Elsewhere** (a chat's folder, a folder project): a bounded walk that never follows or lists a
+      link or junction and skips `.git`, `node_modules`, `target` and the like.
+    - **Never outside the folder:** each returned path's real path must be a file inside the folder's
+      real path, because Git lists files through a junction and a link by its own name (**GIT-025**).
+    - **Refused:** the chats project (its folder holds every chat's folder), and a removed project or
+      worktree.
+    - Each folder's listing is kept 10 s, for up to 16 folders.
+  - **Specs:** protocol.md §2, §4.4 and §5.5b; keyboard.md › Composer; screens.md › Composer.
+  - **Tests:**
+    - `core/files/files.test.ts` (4):
+      - the ignore rules: tracked, untracked, ignored `dist/` and `.env`, a deleted tracked file;
+      - a junction and a file link to an outside folder are never returned, in Git or in a walked
+        folder;
+      - a chat lists its own folder, and the chats folder is refused;
+      - the ranking.
+    - `provider-claude/mentions.test.ts` (2): the adapter sends mentions as typed and not composed (the
+      fake CLI now reports the flag), and the recording.
+    - `provider-codex/mentions.test.ts` (1): one text input, no `mention` item.
+    - Web: `mentions/tokens.test.ts` (4), and a `Composer.test.tsx` case: Esc closes, Enter picks
+      instead of sending, and the next Enter sends. The fake engine's hello now takes a capability list
+      (`FAKE_CAPABILITIES`).
+  - **Found, not fixed here:** with `ephemeral: true` (CLAUDE-074), Claude Code 2.1.346 still makes an
+    empty `~/.claude/projects/<folder>/memory/` folder for each working folder. The recording and the
+    probe each left one (deleted). One-off sessions (titles, Find run command) probably do the same.
+    Worth a look under CLAUDE-074.
+  - **Limits:**
+    - Only mentions picked in this box are drawn as chips, remembered while the app runs. A sent
+      message shows `@path` as plain text in the timeline.
+    - A steer's mentions weren't recorded, so whether Claude reads them in is unchecked.
+    - OpenRouter (M3.25) and Cursor (M3.26) were merged to main after this branch's base. OpenRouter
+      goes through Codex, so CODEX-061 covers it. Cursor's adapter wasn't checked here; it gets the same
+      text.
+  - **Shots** (dev:ui, light and dark, 1280 and 1920) are in
+    `%LOCALAPPDATA%\mythra-dev\shots\mentions\`:
+    - `thread-picker`: `@theme` in a thread, with the second file active;
+    - `thread-chips`: two picked mentions, one with a space in its path;
+    - `new-thread-picker`: a new thread's tracked files.
+  - **`pnpm check`:** passed in 25.0 s (144 test files, 1200 tests, 1 skipped).
+
+- **A checkout lease holds while sub-agents work (M3.31 ticked; 2026-12-21, branch
+  `t3/hold-lease-while-subagents-work`):** a bug fix found by M3.28 (lifecycle.md §6).
+  - **Root cause:** the reducer was right (L2 adds a member turn, L3 removes one, L4 frees with the
+    last); the engine lost the members. `checkout_leases` stored only their count, and
+    `leaseState(row, own)` rebuilt the ids as `[own.turnId]` for the group's own thread. So the
+    parent's own turn ending freed the lease whatever its `shared` sub-agents were doing, and a
+    sub-agent's own release was never among the rebuilt ids. Seen in dev:ui since M3.28: "Plan the
+    2.1 release" read `free` while "Draft the release notes" worked there. The parent's post-run
+    checks then took the checkout under the sub-agent (I-K3), another thread's turn started there
+    at once (I-L1), and Keep could run.
+  - **Fix:** schema **v8** (`v8-lease-members.ts`) adds `checkout_leases.member_ids`, the JSON array
+    of a turn group's member turn ids (`[]` for a check run or Git op, whose one holder is
+    `writer_ref`). `applyLease` stores the reducer's members and `leaseState(row)` reads them back;
+    the `own` parameter is gone (`actor.ts` acquire, `turns.ts` `leaveGroup` release). The reducer
+    is unchanged. New invariant **I-L6**; lifecycle.md L2, L3 and §10.4 and protocol.md (Keep, Undo)
+    say so.
+  - **Every caller that asks whether the checkout is free:**
+    - `heldByOwnGroup(lease, threadId)` (`engine/leases.ts`, exported from core): the thread's own
+      group holds the checkout, which, with no turn of the thread's own going, means a sub-agent at
+      work. Its callers answer `THREAD_BUSY` ("a sub-agent is still working in this checkout");
+      another thread's group stays `LEASE_BUSY`.
+    - `acquireGitOp` (`git-ops.ts`) asks it, so Keep, Undo and Redo, `checkout.remove` and bulk
+      cleanup all refuse the same way.
+    - Checks (`check-plan.ts`, K1): `checks.run` is refused. Post-run checks are skipped then, as K1
+      skips them under any held lease; the parent's child-wake turn runs them on the final tree when
+      it ends.
+    - Undo's `busyReason` (`undo/plan.ts`) drops M3.28's workaround (asking the threads sharing the
+      checkout directly) and reads the lease: its own group is `subagent`, any other holder `busy`.
+    - Cleanup's `blockedReason` (`cleanup/plan.ts`) reads `leaseState` instead of its own query
+      (same answers).
+    - The Receipt's action bar (`apps/web/src/receipt/keep.ts`, `Actions.tsx`, `ReceiptPage.tsx`)
+      now reads the checkout's lease: while it's held, Keep, Mark reviewed and Discard wait, with the
+      reason (a sub-agent at work here, another thread's agent, checks, a Git op, or a writer from
+      before a restart).
+    - Unchanged, now reading the fixed row: feature leases (a check run's `acquireCheck`, Run
+      sessions and terminals) and hand off (which refuses while children run, before its lease
+      check).
+    - **For Land (M4.8):** take the checkout through core's `acquireGitOp` (`THREAD_BUSY` under the
+      thread's own sub-agent), or, through a feature lease (refused `busy` with the lease), ask
+      `heldByOwnGroup(reply.lease, threadId)`.
+  - **Restart and recovery:** the members are stored, so a restart reads them. Recovery (§10.4)
+    frees a held lease whose recorded process isn't verified alive, members and all, then ends the
+    live turns `interrupted`, so a member whose turn died with the engine never holds the checkout.
+    A crashed sub-agent's turn (`failed`, `crash`) leaves the group like any other.
+  - **Tests:** `apps/engine/src/mcp/lease-group.test.ts` (3; the MCP fixture with the fake provider
+    and Git):
+    - the parent's turn ends while its shared sub-agent works: the row stays `held` with the
+      sub-agent's turn; Keep, `checks.run` and `turn.undo` get `THREAD_BUSY`, the preview says
+      `subagent`, and the parent's post-run checks never start; once the sub-agent and the wake turn
+      end, the lease is free and checks, Keep and Undo go through;
+    - another thread's turn in the same folder waits for the lease; the sub-agent's provider dies,
+      its turn fails, and the waiting turn gets the checkout;
+    - a restart in the middle reads the stored members (Keep still `THREAD_BUSY`); recovery ends the
+      sub-agent's turn `interrupted` and frees the lease; Keep then goes through.
+    - Without the fix (v8 in place, the old `leaseState`) all three fail: a parent check run takes
+      the lease under the sub-agent, the other thread's turn runs at once, and the lease reads `free`
+      before the restart.
+    - `lease.test.ts` gains reducer rows (the parent ends first, the parent's next turn joins its
+      child, the child is the last member, another thread waits, a Git op is refused under a child);
+      `keep.test.ts` gains the lease reasons. M3.28's sub-agent test in `undo.test.ts` is folded into
+      the first test above.
+  - **Seen in dev:ui:** "Plan the 2.1 release" now reads `held` by its own group, with "Draft the
+    release notes"'s turn as its one member, and its Receipt says "A sub-agent is still working in
+    this checkout". Shots (1280×800, light and dark) are in
+    `%LOCALAPPDATA%\mythra-dev\shots\lease-group\`.
+  - **Migration:** **v8**, additive (one column, default `[]`). The 1.x import branch may also take
+    v8; whichever merges second renumbers.
+  - **Limits:** the lease row records one provider process (the last member's `writeBegin`), so
+    recovery can't quarantine a group whose surviving process is another member's; today's adapter
+    records none, so recovery always frees. A shared sub-agent's own thread asking for Keep or checks
+    under its parent's group gets `LEASE_BUSY`, not `THREAD_BUSY` (Undo refuses child threads).
+  - **`pnpm check`:** passed in 28.0 s (150 test files, 1262 tests, 1 skipped).
+
 - **Import 1.x on first run (M7.1 ticked; 2026-12-21, branch `t3/import-1x-data-first-run`;
   decisions/0010):** on its first start the engine brings over 1.x's projects, chats and threads with
   their history, and only ever reads 1.x's data.
@@ -2167,9 +2303,9 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     that folder is the 2.0 project's and is there, and its history has a reply. A session Claude no
     longer has falls back to a fresh one (`resumeFailed`). Codex, OpenRouter, LM Studio and Cursor
     threads, chats (their folder changes) and 1.x worktree threads start fresh.
-  - **Migration v8** (`imports`): an expression index on the threads' `importedFrom`, for the
-    per-thread lookups. The v1 schema's `import_map` table stays unused: the source id lives on the
-    entity, where `removedBefore` reads it.
+  - **Migration v9** (`imports`; v8 is M3.31's): an expression index on the threads'
+    `importedFrom`, for the per-thread lookups. The v1 schema's `import_map` table stays unused: the
+    source id lives on the entity, where `removedBefore` reads it.
   - **Wire:** capability `oldData`, topic `oldData` (`{status: OldDataStatus}`, entity
     `oldDataStatus`), command `oldData.import` (`{started}`; `INVALID_STATE` when 1.x's data isn't
     there), `importedFrom` on Project and Thread, with fixtures for the topic and the command. The
@@ -2217,4 +2353,4 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       session, the fresh-session fallback runs, and the note's "picks this conversation up" is wrong
       for that thread.
     - A chat's files in 1.x's `normal-chats` stay there; the 2.0 chat gets a new, empty folder.
-  - **`pnpm check`:** passed in 33.0 s (152 test files, 1267 tests, 1 skipped).
+  - **`pnpm check`:** passed in 27.8 s after merging main (157 test files, 1288 tests, 1 skipped).

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { canStart, keepDraft, keepState } from "./keep.ts";
 
 const thread = {
+  id: "thr_1" as never,
   review: "unreviewed" as const,
   keptCommit: undefined,
   activeTurnId: null,
@@ -17,6 +18,7 @@ const base = {
   receiptId: "rcp_1",
   changedFiles: 2,
   checkRuns: [{ status: "passed" as const }, { status: "failed" as const }],
+  lease: { state: "free" as const },
   canCall: true,
   committing: false,
   error: undefined,
@@ -49,6 +51,20 @@ describe("Keep", () => {
     const checking = keepState({ ...base, checkRuns: [{ status: "running" }] });
     expect(checking).toMatchObject({ phase: "blocked", reason: "Checks are still running" });
     expect(canStart(working) || canStart(checking)).toBe(false);
+  });
+
+  it("waits for a sub-agent still writing in the checkout after the agent's own turn ended", () => {
+    // The attempt's turn group keeps the lease until its last member ends (lifecycle.md §6).
+    const group = { kind: "turnGroup" as const, threadId: "thr_1" as never };
+    const s = keepState({ ...base, lease: { state: "held", writer: group } });
+    expect(s).toEqual({
+      phase: "blocked",
+      reason: "A sub-agent is still working in this checkout",
+    });
+    expect(canStart(s)).toBe(false);
+    const other = { kind: "turnGroup" as const, threadId: "thr_2" as never };
+    const elsewhere = keepState({ ...base, lease: { state: "held", writer: other } });
+    expect(elsewhere).toMatchObject({ phase: "blocked", reason: expect.stringMatching(/thread/) });
   });
 
   it("offers nothing to keep when the attempt changed no files, leaving the other actions open", () => {

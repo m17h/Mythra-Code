@@ -5,6 +5,7 @@
 import {
   type CommandName,
   type CommandSpec,
+  type EngineCapability,
   type EntityType,
   HelloParams,
   isMethod,
@@ -49,11 +50,14 @@ export interface FakeEngineOptions {
   /** What the engine speaks. Default: this build's [N−1, N]. */
   protocols?: number[];
   hostId?: string;
+  /** What hello says the engine can do. Default: `FAKE_CAPABILITIES`. */
+  capabilities?: readonly EngineCapability[];
 }
 
 export class FakeEngine {
   readonly world: World;
   protocols: number[];
+  readonly capabilities: readonly EngineCapability[] | undefined;
   instanceId = "inst1";
   changeSeq = 0;
   /** Every request after hello, in arrival order. */
@@ -74,6 +78,7 @@ export class FakeEngine {
   constructor(opts: FakeEngineOptions = {}) {
     this.world = new World(opts.hostId ?? TEST_HOST_ID);
     this.protocols = opts.protocols ?? [...SUPPORTED_PROTOCOLS];
+    this.capabilities = opts.capabilities;
   }
 
   /** Pass as `createSocket` to `connect()`. */
@@ -233,7 +238,11 @@ export class FakeEngine {
       return;
     }
     conn.principal = `local:${this.world.hostId}`;
-    this.reply(conn, id, helloResult(protocol, this.instanceId, this.world.hostId));
+    this.reply(
+      conn,
+      id,
+      helloResult(protocol, this.instanceId, this.world.hostId, this.capabilities),
+    );
   }
 
   private dispatch(

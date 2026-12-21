@@ -270,6 +270,9 @@ export class ClaudeSession implements ProviderSession {
       parent_tool_use_id: null,
       uuid: uuid as NonNullable<SDKUserMessage["uuid"]>,
       ...(priority === "next" ? { priority } : {}),
+      // Composed means no slash command, but also no `@` file mention read in: only a message that
+      // starts with a path needs it.
+      // quirk: CLAUDE-013, CLAUDE-075
       ...(classifySlash(input.text) === "path" ? { client_composed: true as const } : {}),
     };
     this.#in(msg);

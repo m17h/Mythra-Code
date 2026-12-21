@@ -65,6 +65,8 @@ export const EngineCapability = z.enum([
   "undo",
   /** `cleanup.preview` and `cleanup.remove`: bulk removal from Mythra (decisions/0010). */
   "cleanup",
+  /** @ file mentions: `files.search` lists the files a message can mention (decisions/0010). */
+  "fileMentions",
   /** The 1.x import: the `oldData` topic and `oldData.import` (PLAN M7.1, decisions/0010). */
   "oldData",
 ]);

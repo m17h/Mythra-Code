@@ -3,6 +3,7 @@
 // you; Stop (Ctrl+.) stops this thread's agent. Everything it shows is what the engine reports.
 import type { ThreadId } from "@mythra/protocol";
 import { useRef } from "react";
+import { useCapability } from "../thread-about/data.ts";
 import { Box } from "./Box.tsx";
 import { isLevel } from "./binding.ts";
 import styles from "./Composer.module.css";
@@ -16,6 +17,7 @@ import { VoiceControl, VoiceNote } from "./voice/VoiceControl.tsx";
 
 export function Composer({ threadId }: { threadId: ThreadId }) {
   const c = useThreadComposer(threadId);
+  const fileMentions = useCapability("fileMentions");
   const uploads = useUploads(c.attach);
   const field = useRef<HTMLTextAreaElement>(null);
   const stopRef = useRef<(() => unknown) | undefined>(undefined);
@@ -73,6 +75,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
         placeholder={placeholder}
         label={subAgent ? "Message this agent" : `Message ${c.agent}`}
         away={!c.live}
+        mentions={fileMentions && c.live ? { threadId } : undefined}
         recording={voice.phase === "recording"}
         attachWhy={attachWhy}
         addFiles={(files) => uploads.add(files, attachWhy)}

@@ -19,6 +19,7 @@ export { diffSummary } from "./diffs.ts";
 export { createEngine, type Engine, type EngineOptions, type TopicParams } from "./engine.ts";
 export { EngineError, toEngineError } from "./errors.ts";
 export { createGitPort } from "./git-port.ts";
+export { heldByOwnGroup } from "./leases.ts";
 export type * from "./ports.ts";
 export {
   type AdapterProviderOptions,
