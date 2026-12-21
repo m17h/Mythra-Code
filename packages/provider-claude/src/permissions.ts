@@ -1,6 +1,7 @@
 // Claude's permission callback, translated both ways: a `can_use_tool` request becomes an approval
 // or a question, and the user's answer becomes the SDK's PermissionResult. Permission modes that
 // decide by themselves (full access, read-only) answer here without asking anyone.
+import { isAbsolute, relative, resolve } from "node:path";
 import type {
   CanUseTool,
   PermissionResult,
@@ -64,7 +65,11 @@ const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
  * questions (CLAUDE-034).
  * quirk: CLAUDE-033, CLAUDE-034
  */
-export function autoDecision(modeId: string, toolName: string): PermissionResult | null {
+export function autoDecision(
+  modeId: string,
+  toolName: string,
+  scrubbed?: { input: Record<string, unknown>; cwd: string },
+): PermissionResult | null {
   if (toolKind(toolName) === "mythra") return { behavior: "allow" };
   if (modeId === "bypassPermissions" && !QUESTION_TOOLS.has(toolName)) {
     return { behavior: "allow" };
@@ -72,7 +77,27 @@ export function autoDecision(modeId: string, toolName: string): PermissionResult
   if (modeId === "readOnly" && toolName !== "AskUserQuestion") {
     return { behavior: "deny", message: "This task is read-only." };
   }
+  if (scrubbed && modeId === "acceptEdits" && editInside(toolName, scrubbed.input, scrubbed.cwd)) {
+    return { behavior: "allow" };
+  }
   return null;
+}
+
+/**
+ * Edit files, when the key scrub started Claude Code in its default mode whatever was asked
+ * (CLAUDE-077): an edit of a file inside the working folder goes ahead, as `acceptEdits` lets it.
+ * Anything else still asks: a path outside the folder, and any dot-folder or dotfile on the way
+ * (`.git`, `.claude`, `.vscode`, shell profiles), which Claude Code protects in that mode too.
+ * Full access needs nothing here: it allows every request above.
+ * quirk: CLAUDE-077
+ */
+function editInside(toolName: string, input: Record<string, unknown>, cwd: string): boolean {
+  if (toolKind(toolName) !== "edit") return false;
+  const target = str(input.file_path) ?? str(input.notebook_path);
+  if (!target) return false;
+  const rel = relative(resolve(cwd), resolve(cwd, target));
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return false;
+  return !rel.split(/[\\/]/).some((part) => part.startsWith("."));
 }
 
 export function toolKind(name: string): ToolKind {

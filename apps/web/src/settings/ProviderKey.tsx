@@ -1,8 +1,9 @@
 // A provider's own API key (M3.25), for any provider whose info carries `apiKey` (OpenRouter's is
-// the dictation key: the engine says so in `apiKey.note`). Added, replaced or removed with
-// `providers.setKey` and `providers.clearKey`. As with the dictation key, the screen never shows a
-// saved key, only whether one is saved; a key being typed lives only in an uncontrolled password
-// field, is emptied once the engine takes it, and is never logged.
+// the dictation key: the engine says so in `apiKey.note`; Claude's and Codex's bill when the user
+// chooses so, M3.32). Added, replaced or removed with `providers.setKey` and `providers.clearKey`.
+// As with the dictation key, the screen never shows a saved key, only whether one is saved and
+// whether the provider refused it; a key being typed lives only in an uncontrolled password field,
+// is emptied once the engine takes it, and is never logged.
 import type { EntityOf } from "@mythra/client";
 import { useEffect, useRef, useState } from "react";
 import { providerName } from "../composer/ProviderLogo.tsx";
@@ -17,7 +18,20 @@ import { scrubKey } from "./VoiceKey.tsx";
 
 type Provider = EntityOf<"provider">;
 
-export function ProviderKey({ provider }: { provider: Provider }) {
+export function ProviderKey({
+  provider,
+  idle,
+  onSaved,
+  onCancel,
+}: {
+  provider: Provider;
+  /** Said beside a saved key nothing bills right now. */
+  idle?: string | undefined;
+  /** After the engine took a key. */
+  onSaved?: () => void;
+  /** Offers Cancel on the first key's form too. */
+  onCancel?: () => void;
+}) {
   const client = useClient();
   const canSet = useCanCall("providers.setKey");
   const canClear = useCanCall("providers.clearKey");
@@ -53,6 +67,7 @@ export function ProviderKey({ provider }: { provider: Provider }) {
       setTyped(false);
       setEditing(false);
       if (!saved) setChecking(true);
+      onSaved?.();
     } catch (err) {
       setError(`Not saved: ${scrubKey(callFailure(err), key)}`);
     } finally {
@@ -79,6 +94,7 @@ export function ProviderKey({ provider }: { provider: Provider }) {
     setTyped(false);
     setEditing(false);
     setError(undefined);
+    onCancel?.();
   }
 
   const getKey = info.getKeyUrl;
@@ -92,12 +108,19 @@ export function ProviderKey({ provider }: { provider: Provider }) {
   }
 
   if (saved && !editing) {
+    const refused = info.rejected === true;
     return (
       <Row
         title={info.label}
         desc={
           <>
-            {confirmRemove ? `Remove the key? ${name} stops until you add one again. ` : ""}
+            {confirmRemove
+              ? `Remove the key?${idle ? "" : ` ${name} stops until you add one again.`} `
+              : ""}
+            {refused && !confirmRemove
+              ? `${name} didn't accept this key. Replace it to go on. `
+              : ""}
+            {idle}
             {info.note}
             <Problem>{error}</Problem>
           </>
@@ -120,7 +143,11 @@ export function ProviderKey({ provider }: { provider: Provider }) {
           </>
         ) : (
           <>
-            <StatusLine ok>Saved</StatusLine>
+            {refused ? (
+              <StatusLine ok={false}>Rejected</StatusLine>
+            ) : (
+              <StatusLine ok>Saved</StatusLine>
+            )}
             <Button size="sm" variant="ghost" disabled={!canSet} onClick={() => setEditing(true)}>
               Replace
             </Button>
@@ -144,8 +171,8 @@ export function ProviderKey({ provider }: { provider: Provider }) {
       <div>
         <div className={v.title}>{saved ? `Replace the ${info.label}` : info.label}</div>
         <div className={v.desc}>
-          {name} is billed to this key. It stays in your computer's keychain and is never shown
-          again. {info.note}
+          {name} is billed to this key{onSaved ? " once you save it" : ""}. It stays in your
+          computer's keychain and is never shown again. {info.note}
           <Problem>{error}</Problem>
         </div>
       </div>
@@ -175,7 +202,7 @@ export function ProviderKey({ provider }: { provider: Provider }) {
             Get a key
           </Button>
         )}
-        {saved && (
+        {(saved || onCancel) && (
           <Button variant="ghost" onClick={cancel}>
             Cancel
           </Button>

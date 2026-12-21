@@ -294,7 +294,9 @@ function recordUsage(s: ThreadStep, host: PipelineHost, stream: TurnStream, u: T
   const base = u.scope === "cumulative" ? host.usageBase(u) : null;
   const d = (k: "inputTokens" | "outputTokens" | "cachedInputTokens") =>
     Math.max(0, u[k] - (base?.[k] ?? 0));
-  const b = s.thread.binding;
+  // The turn's own binding: a billing switched since the thread's last send must not change who
+  // this turn's usage counts against (estimated cost and spending limits are API-key only).
+  const b = streamTurn(s, stream)?.binding ?? s.thread.binding;
   s.tx.write(
     insertRow("usage_records", {
       id: randomUUID(),

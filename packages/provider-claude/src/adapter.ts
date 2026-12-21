@@ -16,21 +16,32 @@ import {
   type ProviderModel,
   type ProviderSession,
 } from "@mythra/provider-kit";
+import {
+  billingOptions,
+  type ClaudeKeyOptions,
+  keyFingerprint,
+  keyInfo,
+  keyRefusal,
+  NO_KEY,
+  requireKey,
+  scrubKey,
+} from "./api-key.ts";
 import { type ClaudeBilling, checkBilling } from "./billing.ts";
 import { type ResolvedBinary, resolveClaudeBinary } from "./binary.ts";
 import { buildClaudeEnv, withClaudeEnv } from "./env.ts";
 import { usageReport } from "./limits.ts";
 import { buildSessionOptions } from "./options.ts";
-import { CLAUDE_PERMISSION_MODES } from "./permissions.ts";
+import { autoDecision, CLAUDE_PERMISSION_MODES } from "./permissions.ts";
 import { probeClaude, toProviderModels } from "./probe.ts";
 import { ClaudeSession } from "./session.ts";
 import { isSupportedVersion, MIN_CLAUDE_VERSION, outdatedCliMessage } from "./version.ts";
 
-export interface ClaudeAdapterOptions {
-  /** The billing method the user chose for Claude; read at each detect and open. */
-  billing: () => ClaudeBilling;
-  /** The API key from the OS credential store, under API-key billing only. */
-  apiKey?: () => string | undefined;
+/**
+ * Who pays comes with each detection (`DetectContext.billing`) and each open (`OpenOptions.billing`):
+ * the user's sign-in unless they chose API-key billing (decisions/0011). The key options read the
+ * key Mythra saved for that.
+ */
+export interface ClaudeAdapterOptions extends ClaudeKeyOptions {
   /** Path override from settings; otherwise the binary is found (CLAUDE-055). */
   executablePath?: string | null;
   /** D1's Isolated switch: no user, project or local Claude settings. */
@@ -73,10 +84,11 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
   const limits = new LimitsEmitter();
 
   const findBinary = async (ctx: DetectContext): Promise<ResolvedBinary | null> => {
+    // The version check needs no credential, so it never gets the key.
     const childEnv = buildClaudeEnv({
       parent: ctx.env,
       homeDir: ctx.homeDir,
-      billing: options.billing(),
+      billing: "subscription",
       platform,
     });
     binary = await resolveClaudeBinary({
@@ -101,9 +113,32 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
         error: `Claude Code ${MIN_CLAUDE_VERSION} or later is needed.`,
       };
     }
-    const billing = options.billing();
+    const billing = ctx.billing ?? "subscription";
+    const saved = await savedKey();
+    // Only an engine that keeps the key offers the choice.
+    const offer = options.apiKey
+      ? { billingOptions: billingOptions(billing), apiKey: keyInfo(saved.key !== null) }
+      : {};
+    if (saved.error) return { ...base, ...offer, status: "error", error: saved.error };
+    const key = billing === "apiKey" ? saved.key : null;
+    if (billing === "apiKey") {
+      // No key isn't a fault: the user chose API-key billing and has to give Mythra the key.
+      if (!key) return { ...base, ...offer, status: "needsSetup", auth: NO_KEY };
+      const refused = await keyRefusal(options, key);
+      if (refused) {
+        const auth = { ...NO_KEY, fingerprint: keyFingerprint(key) };
+        return {
+          ...base,
+          ...offer,
+          apiKey: keyInfo(true, true),
+          status: "error",
+          auth,
+          error: refused,
+        };
+      }
+    }
     try {
-      const p = await probe(ctx, bin, billing);
+      const p = await probe(ctx, bin, billing, key);
       catalog = { at: Date.now(), models: toProviderModels(p.models) };
       // The running process's version wins over the file's.
       // quirk: CLAUDE-052
@@ -111,15 +146,31 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
       const check = checkBilling(p.account, billing);
       if (!check.ok) {
         const status = check.refusal === "noCredential" ? "signedOut" : "billingAmbiguous";
-        return { ...base, version, status, error: check.message };
+        return { ...base, ...offer, version, status, error: check.message };
       }
-      return { ...base, version, status: "ready", auth: check.auth };
+      return { ...base, ...offer, version, status: "ready", auth: billed(check.auth, key) };
     } catch (err) {
-      return { ...base, status: "error", error: err instanceof Error ? err.message : String(err) };
+      const error = scrubKey(err instanceof Error ? err.message : String(err), key ?? undefined);
+      return { ...base, ...offer, status: "error", error };
     }
   };
 
-  const probe = (ctx: DetectContext, bin: ResolvedBinary, billing: ClaudeBilling, usage = false) =>
+  /** Whether a key is saved, for every detection: Settings shows it beside the choice. */
+  const savedKey = async (): Promise<{ key: string | null; error?: string }> => {
+    try {
+      return { key: (await options.apiKey?.()) ?? null };
+    } catch (err) {
+      return { key: null, error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  const probe = (
+    ctx: DetectContext,
+    bin: ResolvedBinary,
+    billing: ClaudeBilling,
+    key: string | null,
+    usage = false,
+  ) =>
     probeClaude({
       executablePath: bin.path,
       launcher: ctx.launcher,
@@ -129,7 +180,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
         binaryDir: dirname(bin.path),
         billing,
         platform,
-        ...apiKey(billing),
+        ...(key ? { apiKey: key } : {}),
       }),
       cwd: ctx.homeDir,
       platform,
@@ -139,39 +190,43 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
 
   /** Plan limits apply to a subscription login only; the read starts no model request. */
   const readLimits = async (ctx: DetectContext): Promise<LimitsReport | null> => {
-    const billing = options.billing();
-    if (billing !== "subscription") return null;
+    if ((ctx.billing ?? "subscription") !== "subscription") return null;
     const bin = binary ?? (await findBinary(ctx));
     if (!bin || !isSupportedVersion(bin.version)) return null;
-    const p = await probe(ctx, bin, billing, true);
+    const billing = "subscription";
+    const p = await probe(ctx, bin, billing, null, true);
     const check = checkBilling(p.account, billing);
     if (!check.ok || check.auth.billing !== "subscription") return null;
     if (p.usage === null || p.usage === undefined) throw new Error("Claude's usage read failed.");
     return usageReport(p.usage);
   };
 
-  const apiKey = (billing: ClaudeBilling): { apiKey?: string } => {
-    const key = billing === "apiKey" ? options.apiKey?.() : undefined;
-    return key ? { apiKey: key } : {};
-  };
-
   const start = async (resumeId: string | null, o: OpenOptions): Promise<ProviderSession> => {
     const executablePath = options.executablePath ?? binary?.path;
     if (!executablePath) throw new ProviderError("notInstalled", "Claude Code wasn't found.");
-    const billing = options.billing();
+    // Exactly the billing this session was opened for; without its key nothing starts.
+    const billing = o.billing ?? "subscription";
+    const key = billing === "apiKey" ? await requireKey(options) : undefined;
+    // A key's process runs scrubbed, in the default mode (CLAUDE-077): its edits are allowed here.
+    const scrubbed = key ? { cwd: o.cwd } : null;
     const session = new ClaudeSession({
       launcher: o.launcher,
-      modeId: o.permissionMode,
+      auto: (tool, input) =>
+        autoDecision(o.permissionMode, tool, scrubbed ? { ...scrubbed, input } : undefined),
       recorder: o.recorder ?? null,
       onSessionEvent: o.onSessionEvent,
-      onLimits: (r) => limits.emit(r),
+      // Plan limits belong to the sign-in; a key has none.
+      ...(key ? {} : { onLimits: (r: LimitsReport) => limits.emit(r) }),
       closeGraceMs: options.closeGraceMs ?? 5_000,
     });
     // A fresh session gets an id we choose: `system/init` only comes after the first prompt.
     // quirk: CLAUDE-041
     const sessionId = resumeId ?? randomUUID();
     const sdkOptions = buildSessionOptions({
-      open: { ...o, env: withClaudeEnv(o.env, { billing, platform, ...apiKey(billing) }) },
+      open: {
+        ...o,
+        env: withClaudeEnv(o.env, { billing, platform, ...(key ? { apiKey: key } : {}) }),
+      },
       executablePath,
       isolated: options.isolated?.() ?? false,
       sessionId,
@@ -187,7 +242,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     session.attach(query({ prompt: session.input, options: sdkOptions }));
     const fail = async (code: ProviderError["code"], message: string): Promise<never> => {
       await session.close();
-      throw new ProviderError(code, message);
+      throw new ProviderError(code, scrubKey(message, key));
     };
     let init: Awaited<ReturnType<NonNullable<ClaudeSession["query"]>["initializationResult"]>>;
     try {
@@ -230,7 +285,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
       sessionId,
       model: o.model,
       version: version as string,
-      auth: check.auth,
+      auth: billed(check.auth, key ?? null),
       capabilities: claudeCapabilities(),
     };
     return session;
@@ -250,6 +305,11 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     resume: (id, o) => start(id, o),
     limits: { read: readLimits, subscribe: (l) => limits.subscribe(l) },
   };
+}
+
+/** A key's sessions are bound to that key: replacing it opens new ones (the runner's session key). */
+function billed(auth: AuthSource, key: string | null): AuthSource {
+  return auth.billing === "apiKey" && key ? { ...auth, fingerprint: keyFingerprint(key) } : auth;
 }
 
 const TIMEOUT = "mythra:timeout";

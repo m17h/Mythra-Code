@@ -1,6 +1,7 @@
 // The UI dev harness's engine process (started by dev-ui.ts, never bundled): the composed engine
 // with the scripted fake provider in every slot and `dev: true`, so the Vite dev origin is allowed.
-// OpenRouter's slot needs a key first, as the real one does (the harness's in-memory keychain).
+// OpenRouter's slot needs a key first, as the real one does (the harness's in-memory keychain), and
+// Claude's and Codex's offer the billing choice with a key entry each (billing-slot.ts).
 // It seeds sample data, prints MYTHRA_DEV_UI_READY, and stops when its stdin closes (the harness
 // exited or was killed), ending its own provider processes on the way out.
 //
@@ -21,6 +22,7 @@ import {
 } from "../bootstrap/index.ts";
 import { startComposedEngine } from "../compose.ts";
 import { createFeaturePorts } from "../features/index.ts";
+import { withBillingChoice } from "./billing-slot.ts";
 import { fakeGh } from "./fake-gh.ts";
 import { openRouterDevAdapter } from "./openrouter-slot.ts";
 import { RoutedSlot } from "./routed-adapter.ts";
@@ -46,8 +48,9 @@ const base = (
   billing: "apiKey" | "subscription",
   model: string,
   permissionModes: PermissionMode[],
+  plan = "Subscription",
 ): FakeScript => ({
-  session: { billing, model, authLabel: billing === "apiKey" ? "API key" : "Subscription" },
+  session: { billing, model, authLabel: billing === "apiKey" ? "API key" : plan },
   turns: [DEFAULT_TURN, DEFAULT_TURN, DEFAULT_TURN],
   permissionModes,
 });
@@ -55,7 +58,7 @@ const slots = {
   codex: {
     model: "gpt-6.3-astra",
     slot: new RoutedSlot(
-      base("apiKey", "gpt-6.3-astra", CODEX_PERMISSION_MODES),
+      base("subscription", "gpt-6.3-astra", CODEX_PERMISSION_MODES, "ChatGPT Pro"),
       [
         { id: "gpt-6.3-astra", label: "GPT-6.3", default: true },
         { id: "gpt-6-luna", label: "GPT-6 Luna" },
@@ -66,7 +69,7 @@ const slots = {
   claude: {
     model: "opus",
     slot: new RoutedSlot(
-      base("subscription", "opus", CLAUDE_PERMISSION_MODES),
+      base("subscription", "opus", CLAUDE_PERMISSION_MODES, "Claude Max"),
       [
         { id: "opus", label: "Opus 5.5", default: true },
         { id: "haiku", label: "Haiku 5.5" },
@@ -83,6 +86,28 @@ const openrouter = openRouterDevAdapter(
   keyStore,
 );
 
+// The keys Claude and Codex can bill: an entry each, as in the app. The seeder saves Codex's.
+const providerKeys = { claude: memoryBackend(), codex: memoryBackend() };
+const adapters = {
+  codex: withBillingChoice(slots.codex.slot.adapter, {
+    keys: providerKeys.codex,
+    signInLabel: "Your ChatGPT sign-in",
+    plan: "ChatGPT Pro",
+    keyLabel: "OpenAI API key",
+    getKeyUrl: "https://platform.openai.com/api-keys",
+    vendor: "OpenAI",
+  }),
+  claude: withBillingChoice(slots.claude.slot.adapter, {
+    keys: providerKeys.claude,
+    signInLabel: "Your Claude sign-in",
+    plan: "Claude Max",
+    keyLabel: "Anthropic API key",
+    getKeyUrl: "https://console.anthropic.com/settings/keys",
+    vendor: "Anthropic",
+  }),
+  openrouter,
+};
+
 const result = await startComposedEngine({
   paths,
   version: "0.0.0-dev-ui",
@@ -94,7 +119,7 @@ const result = await startComposedEngine({
   shutdown,
   log,
   spawnHelper: process.env.MYTHRA_SPAWN || null,
-  adapters: { codex: slots.codex.slot.adapter, claude: slots.claude.slot.adapter, openrouter },
+  adapters,
   // Land's pull requests go to a fake gh, never the real GitHub (seed-land.ts).
   land: { gh: fakeGh(join(run, "gh")).gh },
   detectWaitMs: 5_000,
@@ -106,6 +131,7 @@ const result = await startComposedEngine({
       spawner: ctx.spawner,
       stopGraceMs: 300,
       voice: { backend: keyStore, keyChanged: ctx.keyChanged },
+      providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
       pricing: ctx.pricing,
       relay: { env: { home: join(run, "user-home"), platform: process.platform }, watch: false },
     }),

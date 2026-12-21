@@ -1,0 +1,70 @@
+[
+  {
+    "path": "/v1/models",
+    "bearerIsKey": true
+  },
+  {
+    "path": "/v1/responses",
+    "headers": [
+      "accept",
+      "accept-encoding",
+      "authorization",
+      "content-length",
+      "content-type",
+      "host",
+      "originator",
+      "session-id",
+      "thread-id",
+      "user-agent",
+      "x-client-request-id",
+      "x-codex-beta-features",
+      "x-codex-exclude",
+      "x-codex-exclude-stream-fields",
+      "x-codex-turn-metadata",
+      "x-codex-window-id"
+    ],
+    "bearerIsKey": true,
+    "store": false,
+    "include": ["reasoning.encrypted_content"],
+    "tools": [
+      "function:exec_command",
+      "function:write_stdin",
+      "custom:apply_patch",
+      "function:view_image",
+      "tool_search:",
+      "web_search:"
+    ]
+  },
+  {
+    "path": "/v1/responses",
+    "headers": [
+      "accept",
+      "accept-encoding",
+      "authorization",
+      "content-length",
+      "content-type",
+      "host",
+      "originator",
+      "session-id",
+      "thread-id",
+      "user-agent",
+      "x-client-request-id",
+      "x-codex-beta-features",
+      "x-codex-exclude",
+      "x-codex-exclude-stream-fields",
+      "x-codex-turn-metadata",
+      "x-codex-window-id"
+    ],
+    "bearerIsKey": true,
+    "store": false,
+    "include": ["reasoning.encrypted_content"],
+    "tools": [
+      "function:exec_command",
+      "function:write_stdin",
+      "custom:apply_patch",
+      "function:view_image",
+      "tool_search:",
+      "web_search:"
+    ]
+  }
+]

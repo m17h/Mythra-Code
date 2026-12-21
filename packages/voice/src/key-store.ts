@@ -84,12 +84,7 @@ export function validateKey(provider: string, key: string): StoredKey {
   if (provider !== "openai" && provider !== "openrouter") {
     throw new VoiceError("badRequest", `Unknown voice provider: ${provider}`);
   }
-  const trimmed = key.trim();
-  if (trimmed.length === 0) throw new VoiceError("badRequest", "The API key is empty");
-  if (trimmed.length > MAX_KEY_LENGTH)
-    throw new VoiceError("badRequest", "The API key is too long");
-  if (/\s/.test(trimmed)) throw new VoiceError("badRequest", "The API key contains whitespace");
-  return { provider, key: trimmed };
+  return { provider, key: validateApiKey(key) };
 }
 
 /** The stored form is a small JSON document, so the provider travels with the key. */
@@ -129,4 +124,39 @@ export async function readOpenRouterKey(backend: SecretBackend): Promise<OpenRou
     key: stored?.provider === "openrouter" ? stored.key : null,
     dictation: stored?.provider ?? null,
   };
+}
+
+/**
+ * The API keys Claude and Codex can bill (M3.32, decisions/0011): one keychain entry per provider,
+ * under the build's own service and apart from the dictation key, so removing one never touches
+ * another. The engine reads a key only to hand it to that provider's process.
+ */
+export const PROVIDER_KEY_ACCOUNTS = { claude: "claude-api-key", codex: "codex-api-key" } as const;
+export type KeyedProvider = keyof typeof PROVIDER_KEY_ACCOUNTS;
+
+/** A pasted key, trimmed; obviously wrong text is refused before it reaches the keychain. */
+export function validateApiKey(key: string): string {
+  const trimmed = key.trim();
+  if (trimmed.length === 0) throw new VoiceError("badRequest", "The API key is empty");
+  if (trimmed.length > MAX_KEY_LENGTH)
+    throw new VoiceError("badRequest", "The API key is too long");
+  if (/\s/.test(trimmed)) throw new VoiceError("badRequest", "The API key contains whitespace");
+  return trimmed;
+}
+
+/** The saved key, or null when the entry holds none (absent, or written by something else). */
+export async function readProviderKey(backend: SecretBackend): Promise<string | null> {
+  const raw = await backend.read();
+  if (raw === null) return null;
+  try {
+    const doc = JSON.parse(raw) as { v?: unknown; kind?: unknown; key?: unknown };
+    const ok = doc.v === 1 && doc.kind === "providerKey" && typeof doc.key === "string";
+    return ok && doc.key ? (doc.key as string) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveProviderKey(backend: SecretBackend, key: string): Promise<void> {
+  await backend.write(JSON.stringify({ v: 1, kind: "providerKey", key: validateApiKey(key) }));
 }

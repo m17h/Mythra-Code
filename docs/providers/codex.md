@@ -106,7 +106,8 @@ Edit files has writable roots.
   terminal Codex and Codex Desktop out of ChatGPT.
 - Handling: In shared mode never call `account/login/start` with `apiKey` and never call
   `account/logout`. Read `account/read` and show which auth source is in use (PLAN: "providers handle
-  sign-in"). API-key billing for Codex is offered only in Isolated mode. Before every billed request
+  sign-in"). API-key billing in shared mode runs through a model provider of Mythra's, never a login
+  (CODEX-062, decisions/0011); a home signed in with an API key is refused. Before every billed request
   (`thread/start|resume|fork`, `turn/start`, `turn/steer`, `review/start`, `thread/compact/start`),
   check `account/read` (`refreshToken: false`) against the selected billing and refuse a mismatch.
 - Proof: contract test that the shared-mode adapter never emits `account/login/start` with `type:
@@ -506,9 +507,10 @@ Edit files has writable roots.
 - Handling: Strip `OPENAI_API_KEY`, `CODEX_API_KEY`, `OPENAI_ACCESS_TOKEN`, `OPENAI_BASE_URL`,
   `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` unless the user
   chose API-key billing. Never put a secret in the app-server's env or argv; the engine's `/mcp` token is
-  per run and scoped. The one exception is the OpenRouter key (M3.25): Codex reads a model provider's
-  key only from its environment, so it's in one variable there, and every OpenRouter thread blanks
-  that variable for commands (OPENROUTER-001).
+  per run and scoped. The exceptions are the OpenRouter key (M3.25) and the user's OpenAI key (M3.32):
+  Codex reads a model provider's key only from its environment, so each is in one variable of its own
+  app-server there, and every thread on it blanks that variable for commands (OPENROUTER-001,
+  CODEX-063).
 - Proof: spawn test asserting the child env has none of those keys and no Mythra token.
 - Last known versions: Codex 0.172
 - Removal condition: Never.
@@ -1073,3 +1075,70 @@ Edit files has writable roots.
 - Removal condition: Codex documents a file mention input that reads the file into the turn; then
   re-check whether it's worth using, with a recording.
 - Source: `packages/provider-codex/src/config.ts` (`userInput`), `src/generated/v2/UserInput.ts`.
+
+### CODEX-062 — Codex bills an API key through a model provider of Mythra's, beside the sign-in
+- Status: active
+- Seen in: a loopback recording (2026-12-21), codex app-server 0.177.1 on Windows 11, a throwaway
+  `CODEX_HOME`, a decoy key and a local stand-in for OpenAI's API; nothing left the machine.
+- Symptom: Codex keeps one sign-in per `CODEX_HOME`, and `account/login/start { apiKey }` would
+  replace the user's ChatGPT sign-in (CODEX-003). A thread can instead name a `model_providers`
+  entry in its own `config` override, whose `env_key` names the variable that holds the key, with
+  `wire_api: "responses"`. Codex then sends the key as the bearer, with no `chatgpt-account-id`
+  header, to that `base_url`'s `/responses`, with `store: false` and
+  `include: ["reasoning.encrypted_content"]`, and `thread/start` answers `modelProvider:
+  "mythra-openai"`. `account/read` keeps reporting the home's own sign-in: in the throwaway home it
+  said signed out, and the keyed thread still ran. `model/list` returned the bundled list.
+- Handling: `createCodexBillingAdapter` keeps the sign-in adapter as it was and adds a keyed one
+  with its own app-server process. `MYTHRA_OPENAI_API_KEY` is in that process's environment only,
+  read from the keychain entry `codex-api-key` at each start (decisions/0011), and every keyed
+  thread's config names `mythra-openai` (never a built-in id, CODEX-025) at OpenAI's Responses API.
+  Mythra never runs `codex login`, never calls `account/login/start` or `account/logout`, and never
+  writes `auth.json` or `config.toml`. The thread's auth is the key's (a hash, never the key); a
+  thread the keyed process opens on another provider is refused before `turn/start`, and every
+  billed request checks that the key is still the one the session opened with, as OpenRouter's
+  route does (OPENROUTER-005). Detection checks the key with one free `GET /models`: a 401 or 403
+  shows the key as rejected, and the model list keeps only the models the key may use. No key
+  saved: "needs your key", and nothing starts. The key reports no plan limits (CODEX-028).
+- Proof: `packages/provider-codex/fixtures/openai-key/loopback.jsonl` and `loopback-upstream.json`,
+  recorded with `node packages/provider-codex/scripts/record-openai-key.ts` (loopback only, never a
+  real API call): Mythra's key check and Codex's two `/responses` calls each carried the key as the
+  bearer. `openai-key.test.ts` replays the recording and checks against the fake app-server the
+  routing params, the key only in the keyed process's environment (`OPENAI_API_KEY` emptied), no
+  account or login calls, the sign-in path as before, no fallback without a key, a rejected key,
+  and the refusal. Without the routing the tests fail.
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex supports choosing the credential per thread.
+- Source: `packages/provider-codex/src/openai/adapter.ts`, `src/route.ts`
+
+### CODEX-063 — On the key, ChatGPT services stay off and commands see the key blank
+- Status: active
+- Seen in: the same recording (CODEX-062).
+- Symptom: The app-server's environment reaches every command the agent runs (CODEX-031), so the
+  key's variable would be readable by the agent. Connectors (apps) and remote plugins belong to the
+  ChatGPT sign-in, and memory generation would make model calls of its own on the key, unseen.
+- Handling: Each keyed thread's config sets `shell_environment_policy.set.MYTHRA_OPENAI_API_KEY =
+  ""`, which Codex merges into the user's own policy, as OpenRouter does (OPENROUTER-001), and turns
+  off `features.apps`, `features.remote_plugin`, `apps._default.enabled` and
+  `memories.generate_memories`. OpenAI's hosted `web_search` stays: the key can use it.
+- Proof: the recorded command printed `KEY=[]`; the requests carried `exec_command`, `write_stdin`,
+  `apply_patch`, `view_image`, `tool_search` and `web_search`. `openai-key.test.ts` checks the
+  thread config; without the blanking it fails.
+- Last known versions: Codex 0.177.1
+- Removal condition: Review on each Codex upgrade; a new ChatGPT-only service needs the same.
+
+### CODEX-064 — A thread changes billing on resume only when the resume names the provider
+- Status: active
+- Seen in: the generated 0.177.1 bindings (`thread/resume` takes `modelProvider`), and the fake
+  app-server (M3.32).
+- Symptom: A resumed thread keeps the model provider it ran on. A thread run on the key and
+  continued on the sign-in would still name `mythra-openai`, which the sign-in's process doesn't
+  define; a sign-in thread continued on the key would keep billing the sign-in.
+- Handling: The keyed process names `mythra-openai` on every resume (its route). The sign-in's
+  adapter names Codex's built-in `openai` when it resumes a thread that ran on `mythra-openai`
+  (`adopt`). If the reply still names another provider, the session bills nobody and the turn is
+  refused (CODEX-024). Not checked: whether OpenAI accepts encrypted reasoning carried from one
+  billing to the other.
+- Proof: `openai-key.test.ts` "moves a thread between the key and the sign-in on resume".
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex keeps one thread's history apart from the credential that pays for it.
+- Source: `packages/provider-codex/src/adapter.ts` (`adopt`), `src/openai/adapter.ts`

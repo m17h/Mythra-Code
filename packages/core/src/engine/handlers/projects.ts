@@ -9,6 +9,7 @@ import {
   type Task,
 } from "@mythra/protocol";
 import { upsertRow } from "../../store/sql.ts";
+import { applyBillingChoices, billingChoices } from "../billing-choice.ts";
 import { insideChats } from "../chats.ts";
 import { checkRev, EngineError, invalidState, notFound } from "../errors.ts";
 import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
@@ -185,7 +186,18 @@ export const projectHandlers: HandlerTable = {
     onGlobal(ctx, async (tx, at) => {
       const { settings, stored } = await loadSettings(ctx.core.store, ctx.core.worktreeRoots);
       checkRev(settings.rev, ctx.expectRev);
-      putSettings(tx, mergeSettings(settings, a.patch), stored, ctx.core.hostId, at);
+      const next = putSettings(tx, mergeSettings(settings, a.patch), stored, ctx.core.hostId, at);
+      // A new billing choice applies to the sessions opened after it: the provider is detected
+      // again, so the next binding captures it (decisions/0011).
+      const was = JSON.stringify(billingChoices(settings));
+      if (JSON.stringify(billingChoices(next)) !== was) {
+        const core = ctx.core;
+        tx.afterCommit(() => {
+          applyBillingChoices(core, next).catch((err) =>
+            core.log("re-detecting a provider after a billing change failed", err),
+          );
+        });
+      }
     }),
 
   /** The one Agent Relay hint in Settings, dismissed for good. */

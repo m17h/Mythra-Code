@@ -3,6 +3,8 @@
 // lifecycle reducer; an adapter only translates between a provider and NormalizedEvents.
 import type {
   AuthSource,
+  BillingChoice,
+  BillingOptions,
   BlobRef,
   ImageMime,
   ProviderInfo,
@@ -25,6 +27,11 @@ export interface DetectContext {
   homeDir: string;
   launcher: ProcessLauncher;
   signal?: AbortSignal;
+  /**
+   * The user's billing choice for this provider (settings), when it offers one (`billingOptions`).
+   * Absent: the user's sign-in. Never inferred from the environment.
+   */
+  billing?: BillingChoice;
 }
 
 /**
@@ -39,6 +46,8 @@ export interface DetectResult {
   error?: string;
   /** For a provider that runs on a key Mythra keeps: whether one is saved. Never the key. */
   apiKey?: ProviderKeyInfo;
+  /** For a provider that bills either the user's sign-in or that key: which one new sessions use. */
+  billingOptions?: BillingOptions;
 }
 
 /** A model as the provider lists it. The engine adds the provider id to build protocol ModelInfo. */
@@ -84,6 +93,12 @@ export interface OpenOptions {
    * list. Only on `open()`: a thread's session must persist, because resume reads it.
    */
   ephemeral?: boolean;
+  /**
+   * Who this session bills, for a provider with `billingOptions`: the turn's binding, or the
+   * user's current choice. The adapter opens exactly this one, checked before any user content, or
+   * refuses; it never falls back to the other.
+   */
+  billing?: BillingChoice;
   /** Set when MYTHRA_RECORD=1: every raw frame in and out, scrubbed. */
   recorder?: FrameRecorder | null;
   /** Events outside any turn: process exit, account changes, work the provider starts itself. */

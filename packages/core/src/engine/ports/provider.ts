@@ -3,6 +3,7 @@ import type {
   AccessLevel,
   AgentContextLayer,
   AgentContextSkill,
+  BillingChoice,
   ContextPreview,
   FollowUpPolicy,
   ModelInfo,
@@ -32,6 +33,11 @@ export interface OpenSessionRequest {
   cwd: string;
   /** The provider-native session to resume; used only for resume, never as identity. */
   resumeSessionId?: string;
+  /**
+   * Who the session bills: the turn binding's billing, for a provider that offers a choice. Absent:
+   * the user's current choice (`setBilling`). The adapter opens exactly this one or refuses.
+   */
+  billing?: BillingChoice;
   /** The runtime generation this session will carry. */
   generation: number;
   /** Mythra's `/mcp` server for this session (per-session bearer token in its headers). */
@@ -69,6 +75,13 @@ export interface ProviderPort {
   whenDetected?(): Promise<void>;
   /** Opens (or resumes) a session. Throws a ProviderError with a definite code. */
   open(req: OpenSessionRequest): Promise<OpenedSession>;
+  /**
+   * The user's billing choices (`settings.providers.<id>.billing`), for detection and for sessions
+   * opened without a binding. Core sets them at start-up and after every change.
+   */
+  setBilling?(choices: Partial<Record<ProviderId, BillingChoice>>): void;
+  /** Re-runs passive detection, of one provider or all (a billing choice changed). */
+  refresh?(provider?: ProviderId): Promise<void>;
   models?(provider: ProviderId): Promise<ModelInfo[]>;
   /** The providers that report their plan's limits. */
   limitProviders?(): ProviderId[];

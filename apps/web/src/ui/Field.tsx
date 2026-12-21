@@ -46,11 +46,13 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  disabled,
 }: {
   label: string;
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
+  disabled?: boolean | undefined;
 }) {
   const at = Math.max(
     0,
@@ -59,7 +61,7 @@ export function Segmented<T extends string>({
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     const next = options[(at + step + options.length) % options.length];
-    if (!step || !next) return;
+    if (!step || !next || disabled) return;
     e.preventDefault();
     onChange(next.value);
     const buttons = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]");
@@ -89,6 +91,7 @@ export function Segmented<T extends string>({
           role="radio"
           aria-checked={o.value === value}
           tabIndex={o.value === value ? 0 : -1}
+          disabled={disabled}
           onClick={() => onChange(o.value)}
         >
           {o.label}

@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  type BillingChoice,
   type CommandName,
   type DeskEntry,
   type Principal,
@@ -87,6 +88,24 @@ function counted(
   };
 }
 
+/**
+ * A provider that bills either the user's sign-in or an API key (decisions/0011): one scripted fake
+ * per billing, picked by the choice detection and each open carry.
+ */
+function billingChoice(signIn: ProviderAdapter, apiKey: ProviderAdapter): ProviderAdapter {
+  const pick = (b: BillingChoice | undefined) => (b === "apiKey" ? apiKey : signIn);
+  return {
+    ...signIn,
+    detect: async (ctx) => ({
+      ...(await pick(ctx.billing).detect(ctx)),
+      billingOptions: { selected: ctx.billing ?? "subscription", signInLabel: "Your fake sign-in" },
+    }),
+    models: (ctx) => pick(ctx.billing).models(ctx),
+    open: (o) => pick(o.billing).open(o),
+    resume: (id, o) => pick(o.billing).resume(id, o),
+  };
+}
+
 export const principal = (name = "test"): Principal => ({
   id: `local:${name}`,
   kind: "local",
@@ -104,11 +123,18 @@ export class Harness {
   readonly #script: FakeScript;
   /** A second fake provider, registered as `claude` (hand-off between providers). */
   readonly #claude: FakeScript | undefined;
+  /** With this, `codex` offers a billing choice: `#script` bills the sign-in, this the API key. */
+  readonly #apiKey: FakeScript | undefined;
   #gate: Promise<void> = Promise.resolve();
 
-  private constructor(script: FakeScript, root: string, claude?: FakeScript) {
+  private constructor(
+    script: FakeScript,
+    root: string,
+    o: { claude?: FakeScript | undefined; apiKey?: FakeScript | undefined },
+  ) {
     this.#script = script;
-    this.#claude = claude;
+    this.#claude = o.claude;
+    this.#apiKey = o.apiKey;
     this.dataDir = join(root, "data");
     this.projectDir = join(root, "project");
     mkdirSync(this.projectDir, { recursive: true });
@@ -116,9 +142,9 @@ export class Harness {
 
   static async start(
     script: FakeScript,
-    o: { git?: boolean; claude?: FakeScript } = {},
+    o: { git?: boolean; claude?: FakeScript; apiKey?: FakeScript } = {},
   ): Promise<Harness> {
-    const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o.claude);
+    const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o);
     if (o.git) initRepo(h.projectDir);
     else writeFileSync(join(h.projectDir, "notes.txt"), "hello\n");
     await h.boot();
@@ -126,13 +152,13 @@ export class Harness {
   }
 
   async boot(): Promise<void> {
+    const signIn = createFakeAdapter({ script: this.#script, closeGraceMs: 300 });
+    const codex = this.#apiKey
+      ? billingChoice(signIn, createFakeAdapter({ script: this.#apiKey, closeGraceMs: 300 }))
+      : signIn;
     const providers = createAdapterProviderPort({
       adapters: {
-        codex: counted(
-          createFakeAdapter({ script: this.#script, closeGraceMs: 300 }),
-          this.counts,
-          () => this.#gate,
-        ),
+        codex: counted(codex, this.counts, () => this.#gate),
         ...(this.#claude
           ? { claude: createFakeAdapter({ script: this.#claude, closeGraceMs: 300 }) }
           : {}),

@@ -36,6 +36,13 @@ export type AccessLevel = z.infer<typeof AccessLevel>;
 export const Billing = z.enum(["subscription", "apiKey", "cloud", "unknown"]);
 export type Billing = z.infer<typeof Billing>;
 
+/**
+ * Who pays for a provider that offers a choice (decisions/0011): the user's own sign-in
+ * (`subscription`) or an API key Mythra keeps in the OS keychain (`apiKey`).
+ */
+export const BillingChoice = z.enum(["subscription", "apiKey"]);
+export type BillingChoice = z.infer<typeof BillingChoice>;
+
 export const Scope = z.enum(["view", "answer", "stop", "send", "host"]);
 export type Scope = z.infer<typeof Scope>;
 

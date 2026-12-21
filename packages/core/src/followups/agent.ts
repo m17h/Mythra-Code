@@ -24,6 +24,7 @@ import {
   ToolError,
 } from "../delegation/context.ts";
 import { refuseOverBudget } from "../delegation/targets.ts";
+import { freshBinding } from "../engine/binding.ts";
 import { enqueueInStep } from "../engine/queue.ts";
 import {
   LIVE_TURN_STATUSES,
@@ -275,20 +276,28 @@ export async function sendToLaunched(
     if (a.mode === "steer") {
       throw new ToolError("invalid_state", "That thread can't be steered right now.");
     }
-    const q = await actor.step((s) => enqueueInStep(s, input, s.thread.binding));
+    const q = await actor.step((s) =>
+      enqueueInStep(s, input, freshBinding(h.core.ports.providers, s.thread, s.view.checkout)),
+    );
     return { threadId: target.id, runId: q.value.id, delivery: "queued" };
   }
   if (a.mode === "steer") throw new ToolError("invalid_state", "That thread isn't running.");
   if (target.state !== "open")
     throw new ToolError("invalid_state", `That thread is ${target.state}.`);
-  refuseOverBudget(h.core, target.binding, target.id);
+  refuseOverBudget(h.core, freshBinding(h.core.ports.providers, target, null), target.id);
   const started = await actor.step((s) => {
     if (s.view.activeTurn || s.thread.hold || s.view.queue.length > 0) return null;
-    return createTurnInStep(s, actor, { input, origin: "delegated", binding: s.thread.binding });
+    return createTurnInStep(s, actor, {
+      input,
+      origin: "delegated",
+      binding: freshBinding(h.core.ports.providers, s.thread, s.view.checkout),
+    });
   });
   if (started.value) {
     return { threadId: target.id, runId: started.value.id, delivery: "started" };
   }
-  const q = await actor.step((s) => enqueueInStep(s, input, s.thread.binding));
+  const q = await actor.step((s) =>
+    enqueueInStep(s, input, freshBinding(h.core.ports.providers, s.thread, s.view.checkout)),
+  );
   return { threadId: target.id, runId: q.value.id, delivery: "queued" };
 }

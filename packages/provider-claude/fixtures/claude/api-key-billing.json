@@ -1,0 +1,73 @@
+{
+  "fixture": 1,
+  "provider": "claude",
+  "recordedAt": "2026-12-21T05:45:00.000Z",
+  "scenario": "api-key-billing",
+  "versions": {
+    "cli": "2.1.346",
+    "sdk": "0.3.353"
+  },
+  "note": "CLAUDE-076 and CLAUDE-077. Claude Code started by the Agent SDK with a fake key in ANTHROPIC_API_KEY, beside a logged-in Claude subscription, on Windows. A proxy refused every outside connection and ANTHROPIC_BASE_URL pointed the turns at a local stand-in for the Messages API, so no request left the machine. Probes are initialize-only queries; the turns ran Bash `echo KEY=[$ANTHROPIC_API_KEY]` asked for in Full access (bypassPermissions). The key's text is replaced by <the saved key>; the account's email and organization by placeholders.",
+  "probe": {
+    "subscription": {
+      "env": {},
+      "account": {
+        "email": "user@example.com",
+        "organization": "Example",
+        "subscriptionType": "Claude Ultra",
+        "apiProvider": "firstParty"
+      },
+      "models": [
+        "default",
+        "opus",
+        "fable",
+        "sonnet",
+        "haiku",
+        "claude-fable-5-1",
+        "claude-haiku-4-5-20251001",
+        "claude-sonnet-5",
+        "claude-opus-5",
+        "claude-fable-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6"
+      ],
+      "refusedConnections": ["api.anthropic.com:443", "http-intake.logs.us5.datadoghq.com:443"]
+    },
+    "apiKey": {
+      "env": { "ANTHROPIC_API_KEY": "<the saved key>" },
+      "account": {
+        "tokenSource": "claude.ai",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      },
+      "models": ["default", "opus", "fable", "sonnet", "haiku"],
+      "refusedConnections": ["api.anthropic.com:443", "http-intake.logs.us5.datadoghq.com:443"]
+    }
+  },
+  "turn": {
+    "keyOnly": {
+      "env": { "ANTHROPIC_API_KEY": "<the saved key>" },
+      "systemInit": { "apiKeySource": "ANTHROPIC_API_KEY", "permissionMode": "bypassPermissions" },
+      "requests": [
+        { "path": "/v1/messages", "x-api-key": "<the saved key>", "authorization": null }
+      ],
+      "permissionPrompts": [],
+      "bashOutput": "KEY=[<the saved key>]"
+    },
+    "scrubbed": {
+      "env": { "ANTHROPIC_API_KEY": "<the saved key>", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1" },
+      "systemInit": { "apiKeySource": "ANTHROPIC_API_KEY", "permissionMode": "default" },
+      "requests": [
+        { "path": "/v1/messages", "x-api-key": "<the saved key>", "authorization": null }
+      ],
+      "permissionPrompts": ["Bash"],
+      "bashOutput": "KEY=[]"
+    }
+  },
+  "notNeeded": {
+    "--bare": "the key wins over the stored sign-in without it; --bare would also drop CLAUDE.md, hooks and plugins",
+    "apiKeyHelper": "the key in ANTHROPIC_API_KEY is used as it is",
+    "customApiKeyResponses": "~/.claude.json was not written: no approval of the key is asked or stored"
+  }
+}

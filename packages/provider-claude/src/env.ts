@@ -1,7 +1,7 @@
 // The environment of every Claude process (sessions and probes). The engine builds the base from
 // scratch with provider-kit's `buildProviderEnv`; this adds Claude's own switches on top and removes
 // anything that would change who pays or what the session loads, even if the base let it through.
-// quirk: CLAUDE-001, CLAUDE-006, CLAUDE-007, CLAUDE-058, CLAUDE-059, CLAUDE-062
+// quirk: CLAUDE-001, CLAUDE-006, CLAUDE-007, CLAUDE-058, CLAUDE-059, CLAUDE-062, CLAUDE-076
 import {
   buildProviderEnv,
   credentialOverrides,
@@ -35,18 +35,22 @@ const CLAUDE_UNSET: readonly string[] = [
   "DISABLE_AUTO_COMPACT",
   "CLAUDE_CODE_SUBAGENT_MODEL",
   "CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
+  // Set only with a saved key (below): it also changes the permission mode. quirk: CLAUDE-077
+  "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB",
 ];
 
 export interface ClaudeEnvOptions {
   billing: ClaudeBilling;
   platform: NodeJS.Platform;
-  /** Only under API-key billing: the key from the OS credential store, set as ANTHROPIC_API_KEY. */
+  /** Only under API-key billing: the key the user saved in Mythra, set as ANTHROPIC_API_KEY. */
   apiKey?: string;
 }
 
 /**
- * Adds Claude's switches to an already-built child env and strips every credential override except
- * the API key the user chose. Idempotent, so the adapter applies it to whatever the engine passed.
+ * Adds Claude's switches to an already-built child env and strips every credential override. Under
+ * API-key billing the one key set back is the one the user saved in Mythra: an ANTHROPIC_API_KEY
+ * from the environment is never used, whatever the billing. Idempotent, so the adapter applies it
+ * to whatever the engine passed.
  */
 export function withClaudeEnv(
   base: Readonly<Record<string, string>>,
@@ -55,12 +59,7 @@ export function withClaudeEnv(
   const win = o.platform === "win32";
   const fold = (s: string) => (win ? s.toUpperCase() : s);
   const out: Record<string, string> = { ...base };
-  const drop = new Set(
-    [...credentialOverrides(out), ...CLAUDE_UNSET].map(fold).filter((name) => {
-      // Under API-key billing the engine put the chosen key there on purpose; nothing else.
-      return !(o.billing === "apiKey" && name === fold("ANTHROPIC_API_KEY"));
-    }),
-  );
+  const drop = new Set([...credentialOverrides(out), ...CLAUDE_UNSET].map(fold));
   // A parent Claude session's variables would make ours join it.
   // quirk: CLAUDE-007
   const host = (k: string) =>
@@ -72,7 +71,12 @@ export function withClaudeEnv(
   // Windows searches the cwd before PATH, so a project's git.exe could shadow the real one.
   // quirk: CLAUDE-059
   if (win) set.NoDefaultCurrentDirectoryInExePath = "1";
-  if (o.billing === "apiKey" && o.apiKey) set.ANTHROPIC_API_KEY = o.apiKey;
+  if (o.billing === "apiKey" && o.apiKey) {
+    set.ANTHROPIC_API_KEY = o.apiKey;
+    // The agent's commands, hooks and MCP servers would otherwise inherit the key.
+    // quirk: CLAUDE-077
+    set.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = "1";
+  }
   for (const [name, value] of Object.entries(set)) {
     for (const existing of Object.keys(out))
       if (fold(existing) === fold(name)) delete out[existing];

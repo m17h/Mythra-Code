@@ -2,14 +2,7 @@
 // The WebSocket server (M1.5) sits on top of `dispatch`, `subscribe` and `snapshot`.
 import { join, resolve } from "node:path";
 import { createGh, createGit } from "@mythra/git";
-import {
-  type HostId,
-  type Principal,
-  ProviderId,
-  type ThreadId,
-  type TopicName,
-  type TopicRef,
-} from "@mythra/protocol";
+import type { HostId, Principal, TopicName, TopicRef } from "@mythra/protocol";
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
 import { drainLands } from "../land/run.ts";
@@ -18,6 +11,7 @@ import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
 import { scheduleBlobGc } from "../visuals/blob-gc.ts";
 import { type EngineActivity, readActivity } from "./activity.ts";
+import { applyBillingChoices, publishProviders } from "./billing-choice.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
 import { EngineCore, type EngineState } from "./core.ts";
 import { createGitPort } from "./git-port.ts";
@@ -31,11 +25,10 @@ import type {
 } from "./ports.ts";
 import type { Subscription, SubscriptionSink } from "./publish.ts";
 import { markRunning, recover } from "./recovery.ts";
-import { parseDoc } from "./rows.ts";
+import { loadSettings, parseDoc } from "./rows.ts";
 import { collectSnapshotGarbage, ownedGitPort, scheduleSnapshotGc } from "./snapshot-gc.ts";
 import { unsupportedFeatures } from "./stubs.ts";
 import { realClock, ulidIds } from "./support.ts";
-import { Tx } from "./tx.ts";
 
 export interface EngineOptions {
   dataDir: string;
@@ -174,6 +167,8 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   for (const port of core.featurePorts()) await port.attach?.(host);
   await delegation.recover();
   core.state = "ready";
+  // Detection and sessions outside a turn bill what the user chose (decisions/0011).
+  await applyBillingChoices(core, (await loadSettings(store, core.worktreeRoots)).settings);
   const gc = scheduleSnapshotGc(core);
   const blobGc = scheduleBlobGc(core);
   const closeFeatures = () =>
@@ -199,18 +194,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       if (core.state === "ready") core.state = "draining";
     },
     activity: () => readActivity(store),
-    async providersChanged() {
-      const tx = new Tx();
-      for (const id of ProviderId.options) {
-        const value = o.providers.info(id);
-        if (value) tx.change({ op: "upsert", ref: { type: "provider", id }, value }, ["providers"]);
-      }
-      await core.commit(tx);
-      const rows = await store.all<{ id: ThreadId }>(
-        "SELECT thread_id AS id FROM turns WHERE status = 'queued'",
-      );
-      for (const { id } of rows) core.actor(id).kick();
-    },
+    providersChanged: () => publishProviders(core),
     collectSnapshotGarbage: (gcOptions) => collectSnapshotGarbage(core, gcOptions),
     settle: () => core.settle(),
     async close() {

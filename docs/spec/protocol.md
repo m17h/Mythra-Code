@@ -522,7 +522,8 @@ interface Commands {
   "settings.update":    { args: { patch: SettingsPatch }; result: {} };                               // settings req host
   "providers.refresh":  { args: { provider?: ProviderId }; result: {} };                              // —      —    host
   // For a provider whose ProviderInfo.apiKey is set: saves (or removes) its key in the OS keychain,
-  // then re-detects it. The key is never echoed, logged, or put in a receipt or an event.
+  // then re-detects it. The key is never echoed, logged, or put in a receipt or an event. Claude's
+  // and Codex's keys have an entry each; OpenRouter's is the dictation key.
   "providers.setKey":   { args: { provider: ProviderId; key: string }; result: {} };                  // —      —    host
   "providers.clearKey": { args: { provider: ProviderId }; result: {} };                               // —      —    host
   "relay.syncNow":      { args: {}; result: { exitCode: number; report: string } };                   // —      —    host
@@ -643,14 +644,21 @@ interface ProviderInfo {
   displayName?: string;  // the product name the adapter reports ("Claude Code"); clients show it, never a name from `id`
   logo?: string;         // bundled artwork key ("claude", "codex"); unknown or absent → a neutral mark
   status: "ready" | "notInstalled" | "tooOld" | "signedOut" | "billingAmbiguous" | "needsSetup" | "error";
-  // "needsSetup": nothing is broken; the user has to give it something first (OpenRouter: a key).
+  // "needsSetup": nothing is broken; the user has to give it something first (OpenRouter, or Claude
+  // and Codex on API-key billing: a key).
   version?: string; minVersion: string; binaryPath?: string;
   auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
   apiKey?: ProviderKeyInfo; // a key Mythra keeps in the OS keychain; set with providers.setKey/clearKey
+  billingOptions?: BillingOptions; // the user chooses who pays: their sign-in or the key above
 }
 // Never the key. "note" says who else uses the key and what saving or removing it changes (the
-// OpenRouter key is the dictation key: the keychain keeps one).
-interface ProviderKeyInfo { label: string /* "OpenRouter API key" */; saved: boolean; getKeyUrl?: string /* https */; note?: string }
+// OpenRouter key is the dictation key: the keychain keeps one). "rejected": the provider answered
+// 401 or 403 to the saved key, and the user has to replace it.
+interface ProviderKeyInfo { label: string /* "OpenRouter API key" */; saved: boolean; getKeyUrl?: string /* https */; note?: string; rejected?: boolean }
+// Claude and Codex (decisions/0011). "selected" is what new sessions bill, from
+// `settings.providers.<id>.billing`; a running turn keeps the billing it started with.
+interface BillingOptions { selected: BillingChoice; signInLabel: string /* "Your Claude sign-in" */ }
+type BillingChoice = "subscription" | "apiKey";
 interface AuthSource { billing: "subscription" | "apiKey" | "cloud" | "unknown"; label: string /* "ChatGPT Pro", "ANTHROPIC_API_KEY" */; fingerprint: string /* hash; changes when the account changes */ }
 interface Capabilities {
   steer: boolean; interrupt: boolean; resume: boolean; approvals: boolean; questions: boolean; images: boolean;
@@ -672,7 +680,7 @@ interface PermissionMode {
 interface ModelInfo { id: string; provider: ProviderId; label: string; efforts?: string[]; default?: boolean; contextWindow?: number; pricingKey?: string }
 interface Settings {
   rev: number;
-  providers: Record<ProviderId, { isolated: boolean; defaultModel?: string; defaultEffort?: string; defaultPermissionMode?: string }>;
+  providers: Record<ProviderId, { isolated: boolean; billing?: BillingChoice /* absent: the sign-in */; defaultModel?: string; defaultEffort?: string; defaultPermissionMode?: string }>;
   engine: { keepRunningInBackground: boolean; idleExitMinutes: 10 };
   editor: { command?: string /* default: system association */ };
   terminal: { shell?: string };

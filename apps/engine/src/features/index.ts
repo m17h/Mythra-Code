@@ -1,6 +1,6 @@
 // The engine's feature ports: checks, the basic Receipt and the Find run command, Run, the user
-// terminal, voice, usage and spending limits, Agent Relay, the project agent config and generated
-// thread titles.
+// terminal, voice, the provider keys, usage and spending limits, Agent Relay, the project agent
+// config and generated thread titles.
 // `createFeaturePorts(deps)` returns one port object that serves all of them (plus a small one
 // for receipts); compose passes it to `createEngine({ features })`. Live Run sessions, terminals,
 // checks and finds are counted by `activeWork()` on that port, for idle exit.
@@ -16,6 +16,7 @@ import { ChecksFeature } from "./checks-port.ts";
 import { HostActions } from "./host-actions.ts";
 import { hostPlatform, type Launcher, nodeLauncher } from "./host-open.ts";
 import { Outputs } from "./outputs.ts";
+import { ProviderKeys, type ProviderKeysDeps } from "./provider-keys.ts";
 import { RelayFeature, type RelayFeatureOptions } from "./relay.ts";
 import { RunSessions } from "./run.ts";
 import { type TerminalOptions, Terminals } from "./terminal.ts";
@@ -37,6 +38,8 @@ export interface FeatureDeps {
   terminal?: TerminalOptions | undefined;
   /** The app passes `keyringBackend()`; tests `memoryBackend()`. */
   voice: VoiceDeps;
+  /** The keys Claude and Codex can bill, one keychain entry each (none: no key commands for them). */
+  providerKeys?: ProviderKeysDeps | undefined;
   relay?: Omit<RelayFeatureOptions, "disabledSkills"> | undefined;
   /** The user's time zone for daily and monthly budgets (default: the system's). */
   timeZone?: string | undefined;
@@ -69,6 +72,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...deps.terminal,
   });
   const voice = new VoiceFeature(a, deps.voice);
+  const keys = new ProviderKeys(a, deps.providerKeys ?? { backends: {} });
   const usage = new UsageFeature(a, deps.timeZone, deps.pricing);
   const agentConfig = new AgentConfigFeature(a, deps.relay?.env);
   const relay = new RelayFeature(a, {
@@ -121,6 +125,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       if (m === "runSession.restart") return run.restart(call, tx);
       if (m === "terminal.open") return terminals.open(call, tx);
       if (m === "terminal.close") return terminals.close(call, tx);
+      if (keys.owns(call)) return keys.command(call, tx);
       if (m.startsWith("voice.") || VoiceFeature.ownsKey(m)) return voice.command(call, tx);
       if (m === "limits.set") return usage.setLimits(call, tx);
       if (m === "relay.syncNow") return relay.syncNowCommand(call, tx);

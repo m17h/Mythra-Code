@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { engine } from "@mythra/core";
-import { type Principal, Scope, type ThreadSnapshot } from "@mythra/protocol";
+import { type Principal, type ProviderInfo, Scope, type ThreadSnapshot } from "@mythra/protocol";
 import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
 import type { RoutedSlot } from "./routed-adapter.ts";
 import * as S from "./scripts.ts";
@@ -41,6 +41,7 @@ export class Seeder {
   }
 
   async run(projectsDir: string): Promise<void> {
+    await this.#codexOnKey();
     const web = await this.#project(join(projectsDir, "acme-web"), WEB_FILES);
     const api = await this.#project(join(projectsDir, "billing-api"), API_FILES);
     const png = S.samplePng();
@@ -155,6 +156,25 @@ export class Seeder {
       await opened;
     }
     await this.#allow(parent.threadId);
+  }
+
+  /**
+   * Codex bills its API key, as the harness's Codex did before Claude and Codex offered the choice
+   * (M3.32): usage then has costs to show and limits to apply. Claude stays on its sign-in.
+   */
+  async #codexOnKey(): Promise<void> {
+    await this.#ok("providers.setKey", { provider: "codex", key: "sk-proj-dev-ui-harness" });
+    const row = await this.#e.store.get<{ rev: number }>("SELECT rev FROM settings WHERE id = 1");
+    const patch = { providers: { codex: { billing: "apiKey" } } };
+    await this.#ok("settings.update", { patch }, row?.rev ?? 0);
+    const end = Date.now() + 30_000;
+    for (;;) {
+      const s = (await this.#e.snapshot("providers", {})).snapshot as { providers: ProviderInfo[] };
+      const codex = s.providers.find((p) => p.id === "codex");
+      if (codex?.status === "ready" && codex.auth.billing === "apiKey") return;
+      if (Date.now() > end) throw new Error("seed: Codex never moved to its API key");
+      await new Promise((r) => setTimeout(r, 50));
+    }
   }
 
   /** Allows the thread's open approval once (the turn waited there for an agent tool call). */

@@ -59,6 +59,11 @@ export interface CodexAdapterOptions {
   supervisorOptions?: SupervisorOptions;
   /** Another model provider for every thread, and who pays for it (OpenRouter). Shared mode only. */
   route?: CodexRoute;
+  /**
+   * Model providers of Mythra's own whose threads a resume moves onto Codex's built-in `openai`:
+   * a thread the user ran on their API key, continued on their ChatGPT sign-in. quirk: CODEX-064
+   */
+  adopt?: readonly string[];
 }
 
 export interface CodexAdapter extends ProviderAdapter {
@@ -201,7 +206,12 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         ...(route ? { route } : {}),
       });
       const params: JsonObject = { ...threadParams(o, route?.thread(o)) };
-      if (resumeId !== null) Object.assign(params, { threadId: resumeId, excludeTurns: true });
+      if (resumeId !== null) {
+        Object.assign(params, { threadId: resumeId, excludeTurns: true });
+        // The reply still names the provider, so a thread Codex didn't move bills nobody
+        // (CODEX-024).
+        if (provider && options.adopt?.includes(provider)) params.modelProvider = "openai";
+      }
       // A one-off session (a title, the Find run command's turn) isn't written to
       // `~/.codex/sessions`, so it never shows in the user's own Codex history.
       else if (o.ephemeral) params.ephemeral = true;

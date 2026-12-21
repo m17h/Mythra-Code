@@ -127,6 +127,9 @@ export function accountLabel(provider: Provider): string {
 /** Why a provider's models can't be chosen right now, in words, or undefined when they can. */
 export function unavailable(provider: Provider | undefined): string | undefined {
   if (!provider) return "This provider isn't available";
+  if (provider.status !== "ready" && provider.apiKey?.rejected) {
+    return `Your ${provider.apiKey.label} was rejected. Replace it in Settings › Providers`;
+  }
   switch (provider.status) {
     case "ready":
       return undefined;

@@ -63,9 +63,10 @@ Linux; Mythra doesn't set or read it, so it never claims one.
   catalog, login, usage). Remove the whole override list in 1x `configure_claude_subscription`
   (about 60 variables, including `ANTHROPIC_*`, `CLAUDE_CODE_USE_*`, `CLAUDE_CODE_OAUTH_*`, `AWS_*`,
   `GOOGLE_APPLICATION_CREDENTIALS`, `*_FILE_DESCRIPTOR`, `ANTHROPIC_DEFAULT_*_MODEL`). Under API-key
-  billing, add back only the key saved in the OS credential store as `ANTHROPIC_API_KEY`. Never infer the
-  billing choice from the environment, and never fall back from one billing to the other when a credential
-  is missing. Settings shows a warning when any override is present in Mythra's own environment
+  billing, add back only the key saved in the OS credential store as `ANTHROPIC_API_KEY` (M3.32: the
+  user's own entry, CLAUDE-076, with the subprocess scrub, CLAUDE-077); an inherited key is dropped under
+  either billing. Never infer the billing choice from the environment, and never fall back from one
+  billing to the other when a credential is missing. Settings shows a warning when any override is present in Mythra's own environment
   (1x `claude_credential_override_present`). With the SDK, pass a complete `env` object: the SDK forwards
   whatever it is given.
 - Proof: a unit test that builds the env from a parent env containing every listed variable and asserts
@@ -95,7 +96,8 @@ Linux; Mythra doesn't set or read it, so it never claims one.
     `tokenSource` for subscription OAuth. `tokenSource == "none"` with nothing else → *NoCredential*.
   - API key selected: admit only `apiKeySource == "ANTHROPIC_API_KEY"`. A stored claude.ai login still
     shows up as `tokenSource` beside an overriding key, so it does not disqualify; any other key source →
-    *Credential*.
+    *Credential*. No key source while the sign-in would pay (a `subscriptionType`, `tokenSource ==
+    "claude.ai"` or an account) → *KeyNotUsed* (M3.32, CLAUDE-076); nothing at all → *NoCredential*.
   - Each refusal has its own user message (1x `ClaudeStartRefusal::message`). A refused process is killed
     and the run is recorded as **never sent**.
   This is PLAN §2's "subscription combined with an overriding `apiKeySource` is refused".
@@ -1371,3 +1373,71 @@ Linux; Mythra doesn't set or read it, so it never claims one.
   reading them in (re-record `mention`), the model still has the paths and reads the files itself.
 - Source: `packages/provider-claude/src/session.ts` (`#write`), `docs/spec/protocol.md` (file
   mentions).
+
+## API-key billing
+
+### CLAUDE-076 — A key in `ANTHROPIC_API_KEY` beats the stored sign-in, and the account says so
+- Status: active
+- Seen in: a spike on the PC (2026-12-21), CLI 2.1.346 / SDK 0.3.353, Windows 11, logged in to a
+  Claude subscription, with a fake key. A proxy refused every outside connection and
+  `ANTHROPIC_BASE_URL` sent the turns to a local stand-in for the Messages API, so no request left
+  the machine and no key was billed.
+- Symptom: With `ANTHROPIC_API_KEY` set, Claude Code uses the key although the user is signed in to
+  claude.ai. It needs no `--bare`, no `apiKeyHelper` and no approval of the key (`~/.claude.json`
+  wasn't written). The `initialize` account then reads `apiKeySource: "ANTHROPIC_API_KEY"`,
+  `tokenSource: "claude.ai"`, `apiProvider: "firstParty"`, with no email, organization or
+  `subscriptionType`. Requests carry the key as `x-api-key` and no `authorization` header. The model
+  list shrinks to the five aliases (`default`, `opus`, `fable`, `sonnet`, `haiku`), against 13
+  entries on the subscription.
+- Handling: Only under API-key billing (decisions/0011), the adapter reads the key the user saved
+  in Settings (its own keychain entry, `claude-api-key`) at each detection and each start, and sets
+  it as `ANTHROPIC_API_KEY` after the env is scrubbed (CLAUDE-001). A key in the environment Mythra
+  inherits is never used, under either billing. Nothing else is set: `--bare` would also drop
+  CLAUDE.md, hooks and plugins. CLAUDE-002's check reads the account: under API key it admits only
+  `apiKeySource: "ANTHROPIC_API_KEY"`, and a sign-in that would pay instead is refused as
+  `keyNotUsed` before anything is sent. No key saved: "needs your key", and nothing starts. The auth
+  fingerprint is a hash of the key, never the key. Detection first checks the key with one free
+  `GET /v1/models?limit=1`; a 401 or 403 shows the key as rejected (`apiKey.rejected`). Plan limits
+  aren't read on the key. With only aliases to pick from, usage is recorded by alias, so the pricing
+  table maps each alias to the model it resolves to (`aliases`), or cost estimates and spending
+  limits would miss it. When the CLI moves an alias, that row moves with it.
+- Proof: `packages/provider-claude/fixtures/claude/api-key-billing.json` is the spike's scrubbed
+  record; the fake CLI answers with its `probe.apiKey.account` when it is given a key.
+  `api-key.test.ts` checks that an ambient key is dropped under both billings, that the sign-in path
+  passes no key and checks none, that API key with no key saved refuses without starting a process
+  (no fallback), that a dropped key is refused before any user message, and that a refused key
+  shows as rejected, the key sent only as `x-api-key`. `billing.test.ts` has the account rows, and
+  `packages/usage/src/pricing.test.ts` prices `opus` and `haiku` as the models they resolve to.
+- Last known versions: CLI 2.1.346; SDK 0.3.353.
+- Removal condition: none while Claude can bill a key. Re-record when the account's shape changes.
+- Source: `packages/provider-claude/src/api-key.ts`, `env.ts`, `billing.ts`, `adapter.ts` (`detect`,
+  `start`).
+
+### CLAUDE-077 — The agent's commands see the key unless the scrub is on, and the scrub forces Ask
+- Status: active
+- Seen in: the same spike (CLAUDE-076).
+- Symptom: With only `ANTHROPIC_API_KEY` set, a Bash call `echo KEY=[$ANTHROPIC_API_KEY]` printed
+  the key: commands, hooks and stdio MCP servers inherit Claude Code's environment.
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` strips credentials from them (`KEY=[]`), but Claude Code then
+  starts in its default mode whatever was asked: `system/init` said `permissionMode: "default"` for
+  a `bypassPermissions` session, and the Bash call came to the permission callback. The CLI's own
+  text says the scrub "starts it in the default mode whatever was asked", and that managed
+  `permissions.defaultMode` doesn't apply while it's set.
+- Handling: The scrub is set only beside a saved key; the env scrub removes an inherited one, because
+  it changes the mode. Every tool call then reaches the permission callback, which keeps the modes:
+  Full access allows each request, Read-only denies as before, Ask asks. Auto-edit is emulated: an
+  edit tool's file inside the working folder goes ahead; a path outside it, or through a dot-folder
+  or dotfile (`.git`, `.claude`, shell profiles), still asks, as Claude Code protects those in that
+  mode too. Bash commands still ask under Auto-edit on the key, also the file commands Claude Code's
+  own Auto-edit lets through.
+- Proof: the `turn.keyOnly` and `turn.scrubbed` records in `api-key-billing.json`. The fake CLI's
+  `echoKey` scenario prints `KEY=[...]` from its own environment, and asks for Bash when scrubbed.
+  `api-key.test.ts` runs it in Full access: the command printed `KEY=[]`, the probe and the session
+  got the key and the scrub, and the key is in no argument, stdin line, event, recorder frame,
+  detection or init; without the scrub the test fails with the key in the command's output. The
+  Auto-edit cases are checked on `autoDecision`.
+- Last known versions: CLI 2.1.346; SDK 0.3.353.
+- Removal condition: Claude Code keeps the requested mode with the scrub on, or keeps the key from
+  subprocesses without it. Then drop the Auto-edit emulation (run the spike again first).
+- Source: `packages/provider-claude/src/env.ts`, `permissions.ts` (`editInside`), `adapter.ts`
+  (`auto`), `fake/scenarios.ts` (`echoKey`).

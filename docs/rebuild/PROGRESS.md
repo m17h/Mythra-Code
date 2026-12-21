@@ -2513,3 +2513,82 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - The release notes (M7.7) still have to say that 2.0 starts empty and 1.x keeps its data.
   - **`pnpm check`:** passed in 31.8 s (158 test files, 1294 tests, 1 skipped); the base had 161
     files and 1305 tests, 2 skipped.
+
+- **M3.32 API-key billing for Claude and Codex (2026-12-21, branch
+  `t3/api-key-billing-claude-codex`; decisions/0011):**
+  - **The choice:** `settings.providers.<id>.billing` is `subscription` (absent, the default) or
+    `apiKey`. It's a field in the settings document, so there's no migration. Each detection and
+    each session gets the choice (`DetectContext.billing`, `OpenOptions.billing`). A change
+    re-detects that provider once `settings.update` commits (`billing-choice.ts`). Bindings capture
+    the billing at each send. The runner keys a live session on billing and auth fingerprint, and
+    opens it with the turn's own binding, so a running turn keeps the billing it started with and
+    the next turn opens a session on the new one. `ProviderInfo` gains `billingOptions` (`selected`,
+    `signInLabel`), and `ProviderKeyInfo` gains `rejected`.
+  - **The keys:** each has its own keychain entry under the build's service, `claude-api-key` and
+    `codex-api-key` (`@mythra/voice`: `readProviderKey`, `saveProviderKey`), apart from the
+    dictation key OpenRouter shares. `providers.setKey|clearKey` for Claude and Codex are served by
+    `features/provider-keys.ts`, and re-detect that provider after the command commits. The key is
+    never in a reply, a row, an event or a log line.
+  - **Claude** (CLAUDE-076, 077): only on API key, the saved key goes in as `ANTHROPIC_API_KEY`,
+    with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` so the agent's commands, hooks and MCP servers don't
+    get it. An inherited key is dropped under either billing. No `--bare` or `apiKeyHelper` is
+    needed. The process reports `apiKeySource: "ANTHROPIC_API_KEY"`, `tokenSource: "claude.ai"`
+    and no plan. A sign-in that would pay instead is refused (`keyNotUsed`) before any content. The
+    scrub starts Claude Code in Ask whatever was asked, so the permission callback keeps the modes
+    and emulates Auto-edit for files inside the folder. Only the five aliases are listed on a key,
+    so the pricing table gains Claude's aliases.
+  - **Codex** (CODEX-062, 063, 064): `createCodexBillingAdapter` keeps the sign-in adapter as it
+    was. A keyed app-server process has `MYTHRA_OPENAI_API_KEY` in its environment, and each
+    thread's config names `mythra-openai` at OpenAI's Responses API. Mythra never runs `codex
+    login` and never touches `auth.json` or `config.toml`. Commands see the key blank, ChatGPT
+    connectors, remote plugins and memory generation are off, and the thread reports
+    `modelProvider: "mythra-openai"`. `account/read` still reports the home's sign-in, so the auth
+    is the key's hash. A resume moves a thread between the two providers. A thread opened on
+    another provider is refused before `turn/start`, and every billed request checks that the key
+    is still the session's.
+  - **States:** no key gives "Needs your … API key" (`needsSetup`), and nothing starts. A key the
+    provider refuses (a free `GET` of its model list answering 401 or 403) gives "Key rejected".
+    Neither falls back to the other billing. On the key, cost estimates and spending limits apply
+    and plan limits aren't read.
+  - **UI:** Settings › Providers has a "Who pays" control under Claude and Codex, read from
+    `billingOptions`. Choosing API key with no key saved asks for the key first and switches only
+    once it's saved. Going back to the sign-in is one click. The key row shows Saved or Rejected,
+    with Replace and Remove, and says "Not in use" while the sign-in pays. The provider row says
+    "Billed to your … API key". The model picker's group already names who pays ("Codex · API
+    key").
+  - **Live runs:** no API-key calls were made. The Claude spike used the CLI as signed in on this
+    PC, with a fake key. A proxy refused every outside connection and `ANTHROPIC_BASE_URL` pointed at
+    a local stand-in for the Messages API, so nothing was billed. Codex ran in a throwaway
+    `CODEX_HOME` with a decoy key against a loopback stand-in (`scripts/record-openai-key.ts`).
+    Before and after, `~/.codex/config.toml` and `auth.json` had the same SHA-256 checksums. No test
+    sessions were left in either history.
+  - **Tests:** 21 new, in four new files plus additions:
+    - `provider-claude/src/api-key.test.ts` (7);
+    - `provider-codex/src/openai/openai-key.test.ts` (7);
+    - core `billing-switch.test.ts` (2);
+    - `apps/engine/src/provider-keys.test.ts` (1);
+    - one Settings UI test, a billing row and two pricing rows.
+
+    Checked failing without the fix:
+    - Claude: an ambient key survived, an open with no key saved started anyway (a silent
+      fallback), and a command printed the key;
+    - Codex: the routing params, the needs-key fallback, the provider refusal and the resume;
+    - core: a switch failed the next turn, or re-billed a running one;
+    - UI: billing switched before the key was saved.
+  - **Shots** (1280×800, light and dark) are in `%LOCALAPPDATA%\mythra-dev\shots\api-keys\`:
+    - `providers`;
+    - `claude-asks-for-key`;
+    - `claude-key-rejected`;
+    - `claude-needs-key`;
+    - `codex-key-not-in-use`;
+    - `picker`;
+    - `picker-claude-needs-key`.
+
+    The dev UI's Claude and Codex slots offer the choice (`dev/billing-slot.ts`). Codex starts on a
+    saved dev key, as the harness billed it before.
+  - **Left open:**
+    - Unverified: whether encrypted reasoning carried across billings is accepted (CODEX-064).
+    - Bash still asks under Auto-edit on a Claude key (CLAUDE-077).
+    - OpenRouter doesn't report `rejected` yet.
+    - `runner.ts` is at 409 lines (it was 404, and warns).
+  - **`pnpm check`:** passed in 31.8 s (162 test files, 1315 tests, 1 skipped).

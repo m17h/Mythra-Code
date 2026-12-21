@@ -28,7 +28,8 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   ["project.relink", "host"],
   ["engine.", "engineControl"],
   ["providers.refresh", "engineControl"],
-  // A provider key is the dictation key (one keychain entry, decisions/0010): voice keeps it.
+  // Provider keys sit in the OS keychain beside the dictation key, which is OpenRouter's
+  // (decisions/0010); Claude's and Codex's have entries of their own (decisions/0011).
   ["providers.setKey", "voice"],
   ["providers.clearKey", "voice"],
   ["titles.", "titles"],

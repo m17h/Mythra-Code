@@ -1,5 +1,5 @@
 {
-  "$comment": "Per-model API prices in USD per million tokens, standard tier, global routing. cacheWrite is the short-TTL write (Claude 5m, OpenAI 30m) and cacheWriteLong the long one (Claude 1h, OpenAI 12h). effectiveFrom null means since the model's launch; verifiedOn is the date the price was read off sourceUrl. estimate true marks a price nobody could verify. Update: re-read both pages, change the rows, bump tableDate.",
+  "$comment": "Per-model API prices in USD per million tokens, standard tier, global routing. cacheWrite is the short-TTL write (Claude 5m, OpenAI 30m) and cacheWriteLong the long one (Claude 1h, OpenAI 12h). effectiveFrom null means since the model's launch; verifiedOn is the date the price was read off sourceUrl. estimate true marks a price nobody could verify. aliases are Claude Code's model aliases that resolve to the row's model (Claude Code 2.1.346); on an API key Claude Code lists only those, so usage is recorded by alias (CLAUDE-076). Update: re-read both pages, change the rows, bump tableDate.",
   "tableDate": "2026-12-19",
   "currency": "USD",
   "entries": [
@@ -7,6 +7,7 @@
       "provider": "claude",
       "model": "claude-fable-5-2",
       "label": "Claude Fable 5.2",
+      "aliases": ["fable"],
       "effectiveFrom": null,
       "verifiedOn": "2026-12-19",
       "estimate": false,
@@ -49,6 +50,7 @@
       "provider": "claude",
       "model": "claude-opus-5-5",
       "label": "Claude Opus 5.5",
+      "aliases": ["opus"],
       "effectiveFrom": null,
       "verifiedOn": "2026-12-19",
       "estimate": false,
@@ -161,6 +163,7 @@
       "provider": "claude",
       "model": "claude-sonnet-5-5",
       "label": "Claude Sonnet 5.5",
+      "aliases": ["sonnet"],
       "effectiveFrom": null,
       "verifiedOn": "2026-12-19",
       "estimate": false,
@@ -231,6 +234,7 @@
       "provider": "claude",
       "model": "claude-haiku-5-5",
       "label": "Claude Haiku 5.5",
+      "aliases": ["haiku"],
       "effectiveFrom": null,
       "verifiedOn": "2026-12-19",
       "estimate": false,

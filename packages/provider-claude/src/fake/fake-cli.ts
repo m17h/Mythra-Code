@@ -3,10 +3,24 @@
 // `scenario:<name>`. Out frames are written as recorded (gaps capped); at each recorded in frame
 // it waits for the matching input. Recorded UUIDs and the session id become the live ones.
 // Inputs the script didn't record are handled the way the CLI does: an extra user message is a
-// steer folded into the next result, an extra interrupt ends the run as cancelled.
+// steer folded into the next result, an extra interrupt ends the run as cancelled. A key in
+// ANTHROPIC_API_KEY makes it report the account Claude Code reports then (api-key-billing.json).
 import { appendFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { describeContent, REC_SESSION, say, syntheticFrames } from "./scenarios.ts";
+import {
+  describeContent,
+  echoKeyFrames,
+  FAKE_VERSION,
+  REC_SESSION,
+  say,
+  syntheticFrames,
+} from "./scenarios.ts";
+
+// `claude --version`, which detection runs before its probe.
+if (process.argv.includes("--version")) {
+  process.stdout.write(`${FAKE_VERSION} (Claude Code)\n`);
+  process.exit(0);
+}
 
 type Data = Record<string, unknown>;
 interface Frame {
@@ -96,7 +110,10 @@ function onInput(d: Data): void {
         (f) => (f.data as Data)?.type === "control_response" && f.dir === "out",
       );
       const response = ((init?.data as Data)?.response ?? {}) as Data;
-      emit({ type: "control_response", response: { ...response, request_id: d.request_id } });
+      emit({
+        type: "control_response",
+        response: keyed({ ...response, request_id: d.request_id }),
+      });
       return;
     }
     emit({
@@ -139,6 +156,16 @@ async function take(kind: Kind): Promise<Data | null> {
     waiting = null;
   }
 }
+
+/** With a key in the environment, the account in the initialize answer is the key's.
+ * quirk: CLAUDE-076 */
+function keyed(response: Data): Data {
+  if (!process.env.ANTHROPIC_API_KEY) return response;
+  const fx = JSON.parse(readFileSync(KEY_FIXTURE, "utf8")) as Data;
+  const account = ((fx.probe as Data).apiKey as Data).account;
+  return { ...response, response: { ...(response.response as Data), account } };
+}
+const KEY_FIXTURE = new URL("../../fixtures/claude/api-key-billing.json", import.meta.url);
 
 // ── Script ─────────────────────────────────────────────────────────────────────────────────────
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -218,6 +245,7 @@ async function run(): Promise<void> {
     if (d.type === "mythra_fake") {
       if (d.op === "exit") process.exit(Number(d.code ?? 1));
       if (d.op === "restart") break;
+      if (d.op === "echoKey") frames.splice(pos, 0, ...echoKeyFrames(String(d.id), process.env));
       // Answers with what the prompt carried, so a test sees the bytes that crossed stdin, and
       // whether it was marked composed (which turns off `@` file mentions, CLAUDE-075).
       if (d.op === "describePrompt") {
@@ -262,6 +290,12 @@ async function run(): Promise<void> {
 // see everything the SDK handed this "CLI" (the exactly-once fixture).
 const wireLog = process.env.MYTHRA_CLAUDE_FAKE_LOG;
 if (wireLog) appendFileSync(wireLog, `argv ${JSON.stringify(process.argv.slice(2))}\n`);
+// The variables a key travels in, so a test sees it reach the process there and nowhere else.
+const keyEnv = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"].map((k) => [
+  k,
+  process.env[k] ?? null,
+]);
+if (wireLog) appendFileSync(wireLog, `env ${JSON.stringify(Object.fromEntries(keyEnv))}\n`);
 
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {

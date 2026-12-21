@@ -11,13 +11,18 @@ export {
 } from "./http.ts";
 export {
   DEFAULT_ACCOUNT,
+  type KeyedProvider,
   type KeyringOptions,
   keyringBackend,
   memoryBackend,
   type OpenRouterKeyRead,
+  PROVIDER_KEY_ACCOUNTS,
   readOpenRouterKey,
+  readProviderKey,
   type SecretBackend,
+  saveProviderKey,
   type VoiceProvider,
+  validateApiKey,
 } from "./key-store.ts";
 export {
   createVoice,
