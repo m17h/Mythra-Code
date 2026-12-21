@@ -97,7 +97,7 @@ export async function planRuns(
     return refuse(invalidState("checking", "checks are already running on this thread"));
   }
   if (o.tree === null) return refuse(invalidState("noTree", "couldn't read the checkout's tree"));
-  let defs = await defsStore.forProject(ctx.project.id);
+  let defs = await defsStore.forTask(ctx.project.id, ctx.thread.taskId);
   if (o.checkIds) {
     const want = new Set<string>(o.checkIds);
     for (const id of want) {
@@ -163,7 +163,7 @@ export async function checkSetPassed(
   tree: string,
 ): Promise<boolean | null> {
   const ctx = await loadThread(a.store, threadId);
-  const defs = (await defsStore.forProject(ctx.project.id)).filter(
+  const defs = (await defsStore.forTask(ctx.project.id, ctx.thread.taskId)).filter(
     (d) => d.state === "approved" && d.kind === "candidate",
   );
   if (defs.length === 0) return null;

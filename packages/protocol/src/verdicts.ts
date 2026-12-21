@@ -10,17 +10,14 @@ const isCurrent = (criterion: Judged, verdict: CriterionEvaluation): boolean =>
 const isLater = (a: CriterionEvaluation, b: CriterionEvaluation): boolean =>
   a.at === b.at ? a.id > b.id : a.at > b.at;
 
-/** Higher counts first: evidence over a claim, then current over unknown over stale. */
-function weight(criterion: Judged, verdict: CriterionEvaluation): number {
-  const evidence = verdict.status === "claimed" ? 0 : 3;
-  if (isCurrent(criterion, verdict)) return evidence + 2;
-  return evidence + (verdict.freshness.state === "stale" ? 0 : 1);
-}
+/** Higher counts first: evidence over a claim, then one that's current over the rest. */
+const weight = (criterion: Judged, verdict: CriterionEvaluation): number =>
+  (verdict.status === "claimed" ? 0 : 2) + (isCurrent(criterion, verdict) ? 1 : 0);
 
 /**
  * The verdict that counts for a criterion on one attempt, or null when it has none. Revoked ones
- * are out, an agent's claim counts only when there's nothing else, a current one beats a stale one,
- * and then the latest wins.
+ * are out, an agent's claim counts only when there's nothing else, a current one beats the others,
+ * and then the latest wins. The engine keeps `freshness` exact for the ones this can pick.
  */
 export function verdictOf(
   criterion: Judged,

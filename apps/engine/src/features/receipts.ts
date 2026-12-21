@@ -1,11 +1,10 @@
 // The basic Receipt (lifecycle.md §2.1 step 6, product.md §2.6): when an accepted turn ends in a
 // Git checkout, what the task changed so far (its base snapshot to the turn's end snapshot), the
 // check runs queued after it (step 7), the agent's report, risk flags (risks.ts) and a commit
-// message for Keep to start from. Freshness belongs to M4.
+// message for Keep to start from. Stored without its freshness, which core computes (§9.3).
 import { engine } from "@mythra/core";
 import type {
   AgentReport,
-  CheckDefinition,
   CheckRun,
   Receipt,
   Task,
@@ -14,6 +13,7 @@ import type {
   TurnStatus,
 } from "@mythra/protocol";
 import { type Attached, notFound, parseAll, type Tx } from "./base.ts";
+import type { CheckDefinitions } from "./check-defs.ts";
 import { riskFlags } from "./risks.ts";
 
 export { checkInputRisks } from "./risks.ts";
@@ -24,9 +24,11 @@ const SUBJECT_MAX = 72;
 
 export class Receipts {
   readonly #a: Attached;
+  readonly #defs: CheckDefinitions;
 
-  constructor(a: Attached) {
+  constructor(a: Attached, defs: CheckDefinitions) {
     this.#a = a;
+    this.#defs = defs;
   }
 
   /** The receipt for a turn that just ended, or null when there's nothing to diff. */
@@ -52,9 +54,7 @@ export class Receipts {
       from: baseSnapshotId,
       to: e.endSnapshotId,
     });
-    const defs = parseAll<CheckDefinition>(
-      await store.all("SELECT doc FROM check_definitions WHERE project_id = ?", [thread.projectId]),
-    );
+    const defs = await this.#defs.forTask(thread.projectId, thread.taskId);
     const checkoutPath = await this.#checkoutPath(thread);
     const risks = await riskFlags({
       files: diff.files,

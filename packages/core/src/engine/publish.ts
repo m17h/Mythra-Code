@@ -149,11 +149,15 @@ class Sub implements Subscription {
     );
   }
 
-  /** A thread's subscription follows its checkout as the thread moves between checkouts. */
+  /**
+   * A thread's subscription follows its checkout as the thread moves between checkouts, and a
+   * task's hears every attempt at it (their results are published on the thread).
+   */
   #track(op: DeltaOpInput): void {
     const ref = this.ref as { topic: string; threadId?: string };
-    if (ref.topic !== "thread" || op.op !== "upsert" || op.ref.type !== "thread") return;
-    if (op.ref.id !== ref.threadId) return;
+    if (op.op !== "upsert" || op.ref.type !== "thread") return;
+    if (ref.topic === "task") this.interest.add(`thread:${op.ref.id}`);
+    if (ref.topic !== "thread" || op.ref.id !== ref.threadId) return;
     const checkoutId = (op.value as { checkoutId?: string | null }).checkoutId;
     for (const k of [...this.interest]) if (k.startsWith("checkout:")) this.interest.delete(k);
     if (checkoutId) this.interest.add(`checkout:${checkoutId}`);
@@ -195,6 +199,8 @@ export class PublishBus {
   readonly read: SnapshotReader;
   readonly maxPendingBytes: number;
   readonly #subs = new Set<Sub>();
+  /** Hears a subscription open or close, with what it's to. */
+  topicsChanged: (ref: TopicRef) => void = () => {};
 
   constructor(read: SnapshotReader, opts: { maxPendingBytes?: number } = {}) {
     this.read = read;
@@ -211,6 +217,7 @@ export class PublishBus {
   ): Promise<{ subscription: Subscription; snapshot: unknown; watermark: string }> {
     const sub = new Sub(this, ref, sink);
     this.#subs.add(sub);
+    this.topicsChanged(ref);
     try {
       const read = await this.read(ref);
       sub.settle(read);
@@ -230,7 +237,12 @@ export class PublishBus {
   }
 
   remove(sub: Subscription): void {
-    this.#subs.delete(sub as Sub);
+    if (this.#subs.delete(sub as Sub)) this.topicsChanged(sub.ref);
+  }
+
+  /** What's subscribed to now, once per subscription. */
+  topics(): TopicRef[] {
+    return [...this.#subs].map((s) => s.ref);
   }
 
   get size(): number {

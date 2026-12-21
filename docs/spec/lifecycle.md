@@ -363,7 +363,7 @@ Freshness is a **pure function** of trees and versions, computed whenever a resu
 ```
 freshness(result, attempt) =
   stale[treeChanged]              if attempt.liveTree ≠ result.tree
-  stale[definitionChanged]        if (check runs) check.version ≠ result.checkVersion or check.state ≠ approved
+  stale[definitionChanged]        if (check runs, and verdicts from one) check.version ≠ result.checkVersion or check.state ≠ approved
   stale[criterionChanged]         if (evaluations) criterion.version ≠ evaluation.criterionVersion
   stale[baseChanged]              if (reproduction) base result tree ≠ task.base.tree
   unknown                         if attempt.liveTree isn't known, and nothing above already says stale
@@ -372,17 +372,21 @@ freshness(result, attempt) =
 
 Every reason that applies is listed. A Receipt depends on its tree alone.
 
-**The live tree** is hashed from a temporary index (tracked + non-ignored untracked files). The engine
-watches a checkout while a client is subscribed to one of its threads or their task:
+**The live tree** is hashed from a temporary index (tracked + non-ignored untracked files), and hashing leaves
+nothing behind in the repository (GIT-028). The engine watches a checkout while a client is subscribed to one
+of its threads or their task, and for a minute after:
 
 - `T_treeDebounce` after the last file event (`T_treeMaxWait` after the first, if they never pause) it hashes
-  the checkout again and publishes what changed.
+  the checkout again and publishes what changed. Without any result on it, there's nothing to hash for.
 - Events inside `.git`, and for paths Git ignores, don't count, so a build or a dev server doesn't cause a hash.
-- While a turn runs and nothing is current any more, only the turn's end can change an answer, so it waits
-  for that. The end snapshot is the live tree; it isn't hashed twice.
-- Before Mythra removes a worktree it stops watching it.
-- `receipt.get`, `checkRun.get`, `criteria.history` and the commands that name a tree read the live tree
-  first; they never answer from an old one.
+- While everything is stale already, only putting the files back can change an answer, so it hashes less often:
+  it rests four times as long as the last hash took. While a turn runs too, only the turn's end can, so it
+  waits for that. The end snapshot is the live tree; it isn't hashed twice.
+- Asked for while an edit hasn't been hashed yet, a result that matched reads `unknown`, never `current`.
+- Before Mythra removes a worktree it stops watching it. The files of a removed checkout are what its newest
+  Receipt describes, so that Receipt and its verdicts stay as they were.
+- `receipt.get`, `receipt.list`, `checkRun.get`, `criteria.history` and the commands that name a tree read the
+  live tree first; they never answer from an old one.
 
 ### 9.4 Done criteria and verdicts [M4.1]
 
@@ -398,10 +402,10 @@ attempt, criterion version and tree. protocol.md §5.4 has the wire rules.
 | V5 | `criteria.signOff` | `statement` or `manual`; the attempt is open; `tree` is the live tree | `signedOff` |
 | V6 | `criteria.override` | `command`; the attempt is open; `tree` is the live tree; the verdict that counts is `failed` and current | `overridden`, with the reason |
 | V7 | `criteria.revoke` | a sign-off or an override, not revoked yet | `revokedAt`; the verdict before it counts again |
-| V8 | a Receipt is written | the agent's report names the criterion's text under `verified` | `claimed`, for the Receipt's tree |
+| V8 | an attempt's newest Receipt has no claim for the current version | the agent's report names the criterion's text under `verified` | `claimed`, for the Receipt's tree |
 
-V4 is a comparison, not an event: it runs after a check run ends, after V1 and V2, and at engine start, and
-writes only what's missing. So a crash between a run's end and its verdict loses nothing.
+V4 and V8 are comparisons, not events: they run after a check run ends, after a Receipt, after V1 and V2, and
+at engine start, and write only what's missing. So a crash between a run's end and its verdict loses nothing.
 
 **The verdict that counts** for a criterion on an attempt: leave out revoked ones; leave out claims unless
 there's nothing else; take the current ones if there are any; take the latest. **Met** = that verdict is

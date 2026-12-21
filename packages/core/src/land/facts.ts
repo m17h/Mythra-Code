@@ -15,19 +15,13 @@ import {
   splitNul,
   upstreamOf,
 } from "@mythra/git";
-import type {
-  CheckDefinition,
-  Checkout,
-  LandPreview,
-  LandRecord,
-  ThreadId,
-} from "@mythra/protocol";
+import type { Checkout, LandPreview, LandRecord, ThreadId } from "@mythra/protocol";
 import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { EngineError, invalidState, notFound } from "../engine/errors.ts";
 import { heldByOwnGroup, leaseState, loadLeaseRow } from "../engine/leases.ts";
-import { parseDocs } from "../engine/rows.ts";
 import { loadView, type ThreadView } from "../engine/view.ts";
+import { approvedChecks } from "../evidence/checks.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { BUSY_TEXT } from "../undo/plan.ts";
 import { landWords } from "./words.ts";
@@ -208,12 +202,8 @@ export function attemptOf(v: ThreadView, branch: string): Landable | null {
 /** The approved checks Land runs first (none in an untrusted project), by name. */
 export async function landCheckNames(core: EngineCore, v: ThreadView): Promise<string[]> {
   if (!v.project.trusted) return [];
-  const defs = parseDocs<CheckDefinition>(
-    await core.store.all("SELECT doc FROM check_definitions WHERE project_id = ? ORDER BY id", [
-      v.project.id,
-    ]),
-  );
-  return defs.filter((d) => d.state === "approved" && d.kind === "candidate").map((d) => d.name);
+  const checks = await approvedChecks(core.store, v.project.id, v.thread.taskId);
+  return checks.map((d) => d.name);
 }
 
 /** What a preview was built from; `land.start` refuses (STALE_SOURCE) once any of it changed. */

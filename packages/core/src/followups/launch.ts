@@ -96,7 +96,7 @@ export async function launchThread(
   const { plan, notes } = planFollowUp(
     args.followUp,
     policy,
-    await projectRunsChecks(core.store, project),
+    await projectRunsChecks(core.store, project, null),
   );
   const chain = (await launchOf(core.store, c.threadId))?.chain ?? 0;
   const launchesThisRun = await core.store.get<{ n: number }>(

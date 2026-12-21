@@ -225,7 +225,7 @@ type TopicRef =
 | `projects` | `{projects: Project[]}` | `project` |
 | `project` | `{project, checks: CheckDefinition[], checkouts: Checkout[], runConfig: RunConfig, runFind: RunFind \| null}` | `project`, `checkDefinition`, `checkout`, `runConfig`, `runFind` |
 | `desk` | `{entries: DeskEntry[]}` (all four buckets, ordered) | `deskEntry` |
-| `task` | `{task, criteria: Criterion[] /* not removed, in the order pinned */, evaluations: CriterionEvaluation[] /* theirs: the newest 50 per attempt and criterion */, threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* referenced by those receipts */}` (§5.4) | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
+| `task` | `{task, criteria: Criterion[] /* not removed, in the order pinned */, evaluations: CriterionEvaluation[] /* theirs: the newest 50 per attempt and criterion */, threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* each thread's: running, the newest and the newest result of each check, and those the receipts list */}` (§5.4) | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
 | `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
 | `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[], credits?: ProviderCredits[] /* M3.34 */, history?: UsageHistoryStatus /* M3.35 */}` | `usageSummary`, `budget`, `providerLimit`, `providerCredits`, `usageHistoryStatus` |
@@ -617,7 +617,8 @@ interface Queries {
                           result: { criterion: Criterion; versions: CriterionVersion[]; evaluations: CriterionEvaluation[] } };  // [M4.1] §5.4
                           // newest first; revoked and stale verdicts included, and a removed criterion's too
   "checkout.liveTree":  { params: { threadId: ThreadId }; result: { tree: string | null } };        // [M4.1] the files as they are now;
-                          // null without a Git checkout, or when it can't be read. What a sign-off is bound to (§5.4)
+                          // null without a Git checkout, or when it can't be read. What a sign-off is bound to (§5.4).
+                          // A removed worktree's is its newest Receipt's
   "output.read":        { params: { outputId: OutputId; offset: number; length: number /* ≤ 1 MiB */ }; result: { data: string; offset: number; eof: boolean } };
   "blob.read":          { params: { digest: string; offset?: number; length?: number /* ≤ 4 MiB */ }; result: { dataBase64: string; size: number; mime: string } };
                           // only blobs a row still references (else NOT_FOUND); `mime` is what the owner stored it as.
@@ -923,13 +924,18 @@ interface CriterionEvaluation {                            // [M4.1] one verdict
   copied, and a new attempt starts with no verdicts. A managed sub-agent has a task of its own.
 - **Versions.** `criteria.edit` makes the next version when the text or the check differs, and answers with the
   current one when nothing does. A verdict keeps the version it judged and turns stale (`criterionChanged`);
-  `criteria.history` has every version's text.
+  `criteria.history` has every version's text. A removed criterion arrives on the topic once more, with
+  `removed: true`, and is gone from later snapshots.
 - **A `command` is proven by a check**: the `checkId` given, else the project's candidate check with the same
-  command, else one the engine makes for this task (`CheckDefinition.taskId`). Such a check runs after this
-  task's turns, in Land and in `checks.run` like any approved check, and never for another task. Making one, or
-  giving it a new command, approves a command to run on this machine: it needs scope `host` (`FORBIDDEN`)
-  and a trusted project (`PROJECT_UNTRUSTED`). When its last criterion goes, it's disabled, and its runs
-  stay. `checks.remove` refuses a check a criterion still uses (`INVALID_STATE {state:"criterion"}`).
+  command at the project's root, else one the engine makes for this task (`CheckDefinition.taskId`). Such a check
+  runs after this task's turns, in Land and in `checks.run` like any approved check, and never for another task.
+  Making one, or giving it a new command, approves a command to run on this machine: it needs scope `host`
+  (`FORBIDDEN`) and a trusted project (`PROJECT_UNTRUSTED`). When its last criterion goes, it's disabled, and its
+  runs stay. `checks.remove` refuses a check a criterion still uses (`INVALID_STATE {state:"criterion"}`), and
+  a check that's turned off can't be linked (`INVALID_STATE {state:"disabled"}`).
+- **Editing a command.** With `checkId` left out, the criterion keeps its check, unless the old text was that
+  check's command and the new one isn't: then the engine finds or makes the one for the new text. `null` does
+  that in any case. A command is one line (`INVALID_PARAMS`).
 - **Pinning runs nothing.** When the check already has a result on an attempt, that's the verdict at once.
 - Pinning what's already pinned (same kind and text) answers with that criterion.
 - **Git projects only.** A verdict is bound to a tree, so a chat or a folder project refuses `criteria.pin`
@@ -963,12 +969,14 @@ computes it whenever it serves a `criterionEvaluation`, a `receipt` or a `passed
   reads the tree again and sends an `upsert` for each entity whose freshness changed, on both topics,
   within a second for a repository of ordinary size. A changed criterion or check definition does the same at once.
 - The first snapshot after opening a thread may say `unknown`; the answer follows as `upsert`s.
+- An old verdict that can't count any more may stay `unknown` on the topic instead of getting a change of its
+  own. `verdictOf` picks right all the same, and `criteria.history` always has the exact freshness.
 - Trees are compared by content: putting the files back exactly makes the old verdict current again.
 - Nothing is deleted when a verdict goes stale. The topic keeps the newest 50 per attempt and
   criterion, and `criteria.history` reads the rest.
 
 **Building on this.** Another attempt needs only the task's id. A plan item pins its criteria with
-`criteria.pin` after `thread.create`, or inside one transaction with core's `pinCriterion`. A new kind of
+`criteria.pin` after `thread.create`, or inside one transaction with core's `engine.pinCriterion`. A new kind of
 check decides its verdict in one place, `verdictOfRun` (core, `lifecycle/criterion.ts`). The Receipt reads
 the task topic and calls `verdictOf` and `isMet` per attempt.
 
@@ -1567,6 +1575,9 @@ layer's `roles.main`; an explicit personal value wins.
   changes (`INVALID_STATE dirty`). Its branch is deleted only when every commit on it is on another branch;
   otherwise `branch.keptReason` says why it stayed. The checkout row stays with `removedAt`.
 - **`cleanup.remove`** never deletes a user's folder and never stops work: see §5.3b.
+- **`handoff.preview`** lists the task's done criteria with where the source stands on each (M4.1): passed,
+  signed off, fails, fails but accepted, or not proven yet. The new attempt inherits the criteria, never the
+  verdicts.
 - **`handoff.start`** refuses while the source or its children run (`THREAD_BUSY`). It pins a `handoff`
   snapshot of the source checkout; if its tree differs from `sourceTree`, or the source has run or its queue
   changed since `previewId`, → `STALE_SOURCE`. The new thread joins the source's task (next label, `A2`),

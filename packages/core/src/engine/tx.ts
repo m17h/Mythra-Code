@@ -2,6 +2,7 @@
 // topics it's published on), the revisions it bumps, and hooks that run only after commit.
 import type {
   Checkout,
+  Criterion,
   DeltaOpInput,
   Draft,
   Item,
@@ -93,6 +94,13 @@ const taskSpec: AggregateSpec<Task> = {
   routes: (t) => [`task:${t.id}`],
 };
 
+const criterionSpec: AggregateSpec<Criterion> = {
+  table: "criteria",
+  insert: (c) => ({ task_id: c.taskId, kind: c.kind, version: c.version, removed: c.removed }),
+  update: (c) => ({ version: c.version, removed: c.removed }),
+  routes: (c) => [`task:${c.taskId}`],
+};
+
 const threadSpec: AggregateSpec<Thread> = {
   table: "threads",
   // Top-level threads only: child threads (parent, root, depth columns) are written by delegation.
@@ -182,6 +190,7 @@ export const AGGREGATES = {
   project: projectSpec,
   checkout: checkoutSpec,
   task: taskSpec,
+  criterion: criterionSpec,
   thread: threadSpec,
   turn: turnSpec,
   queueEntry: queueSpec,
@@ -192,6 +201,7 @@ export interface AggregateMap {
   project: Project;
   checkout: Checkout;
   task: Task;
+  criterion: Criterion;
   thread: Thread;
   turn: Turn;
   queueEntry: QueueEntry;

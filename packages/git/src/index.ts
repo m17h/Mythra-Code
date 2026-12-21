@@ -17,7 +17,12 @@ export {
 } from "./diffs.ts";
 export { type FolderBytes, folderBytes } from "./disk.ts";
 export { GitError, type GitErrorCode, isGitError } from "./errors.ts";
-export { type ListedFiles, type ListFilesOptions, listFiles } from "./files.ts";
+export {
+  ignoredPaths,
+  type ListedFiles,
+  type ListFilesOptions,
+  listFiles,
+} from "./files.ts";
 export {
   createGh,
   createPullRequest,
@@ -115,7 +120,8 @@ export {
   captureSnapshot,
   captureTrees,
   currentTreeIdentity,
-  isStale,
+  type HashOptions,
+  hashTree,
   loadSnapshot,
   SNAPSHOT_REF_PREFIX,
   type Snapshot,

@@ -10,6 +10,7 @@ export const TIMERS = {
   T_runStopGrace: 5_000,
   T_checkTimeout: 600_000,
   T_treeDebounce: 300,
+  T_treeMaxWait: 2_000,
   T_idle: 600_000,
   T_quarantinePoll: 5_000,
   T_ticket: 60_000,

@@ -1,21 +1,13 @@
 // Check runs (lifecycle.md §9.1, PLAN.md M2.10): approved candidate checks run in the thread's
 // checkout, one at a time, each holding the checkout's writer lease for its whole run (K2-K10). A
 // turn that wants the checkout supersedes the run: it's cancelled, its tree killed, the lease
-// released, and only then does the turn start (L5). Freshness is recomputed from the live tree on
-// every read, so a result goes stale after an edit and is current again after a revert.
+// released, and only then does the turn start (L5). A run is stored without its freshness: core
+// computes that whenever it serves one (§9.3).
 import path from "node:path";
 import type { engine } from "@mythra/core";
-import { checkFreshness, type Env, runCheck, type Spawner } from "@mythra/exec";
+import { type Env, runCheck, type Spawner } from "@mythra/exec";
 import type { Git } from "@mythra/git";
-import type {
-  CheckDefinition,
-  CheckId,
-  CheckRun,
-  CheckRunId,
-  Freshness,
-  ThreadId,
-  TurnId,
-} from "@mythra/protocol";
+import type { CheckId, CheckRun, CheckRunId, ThreadId, TurnId } from "@mythra/protocol";
 import { type Attached, invalidState, loadThread, notFound, parseAll, type Tx } from "./base.ts";
 import type { CheckDefinitions } from "./check-defs.ts";
 import { LIVE_CHECK, liveTreeFor, type PlannedRuns, planRuns } from "./check-plan.ts";
@@ -27,7 +19,6 @@ const LIVE_STATUSES: readonly CheckRun["status"][] = [
   "running",
   "verifying",
 ];
-const RESULT: readonly CheckRun["status"][] = ["passed", "failed"];
 type CancelReason = NonNullable<CheckRun["cancelReason"]>;
 
 export interface CheckRunOptions {
@@ -239,14 +230,8 @@ export class CheckRuns {
 
   async get(checkRunId: string): Promise<{ checkRun: CheckRun }> {
     const run = await this.#load(checkRunId);
-    return { checkRun: await this.withFreshness(run) };
-  }
-
-  /** A result's freshness against the thread's live tree (§9.3); only results have one. */
-  async withFreshness(run: CheckRun): Promise<CheckRun> {
-    if (!RESULT.includes(run.status)) return run;
-    const freshness = await this.#freshness(run);
-    return freshness ? { ...run, freshness } : run;
+    const { checkRuns } = await this.#a.host.withFreshness(run.threadId, { checkRuns: [run] });
+    return { checkRun: checkRuns[0] ?? run };
   }
 
   /** Engine stop: running checks are cancelled (`engineStopped`, K10) and their trees killed. */
@@ -256,25 +241,6 @@ export class CheckRuns {
       b.current?.abort.abort();
     }
     await Promise.all([...this.#batches.values()].map((b) => b.done));
-  }
-
-  async #freshness(run: CheckRun): Promise<Freshness | null> {
-    const store = this.#a.store;
-    const [def] = parseAll<CheckDefinition>(
-      await store.all("SELECT doc FROM check_definitions WHERE id = ?", [run.checkId]),
-    );
-    let live: string | null = null;
-    try {
-      const ctx = await loadThread(store, run.threadId);
-      if (ctx.checkout?.path) live = await this.#a.host.ports.git.liveTree(ctx.checkout.path);
-    } catch {
-      live = null;
-    }
-    const definition = def ?? { version: 0, state: "disabled" as const };
-    return checkFreshness(
-      { treeIdentity: run.tree, checkVersion: run.checkVersion },
-      { treeIdentity: live, definition },
-    );
   }
 
   async #runBatch(b: Batch): Promise<void> {

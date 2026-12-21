@@ -12,7 +12,6 @@ export {
   referencedScripts,
   verifyInputHashes,
 } from "./checks/definition.ts";
-export { checkFreshness, type FreshnessNow, type FreshnessResult } from "./checks/freshness.ts";
 export {
   type CheckRunOutcome,
   type CheckRunRecord,
@@ -22,6 +21,7 @@ export {
 export {
   type CheckSuggestion,
   detectPackageManager,
+  inputsFor,
   type PackageManager,
   scriptCommand,
   suggestChecks,

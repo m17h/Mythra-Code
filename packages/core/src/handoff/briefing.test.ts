@@ -2,6 +2,7 @@
 // what was left out (a silent cut would hand the next agent a wrong picture).
 import type { Thread } from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
+import type { Standing } from "../criteria/read.ts";
 import type { ThreadView } from "../engine/view.ts";
 import { clip, MAX_BRIEFING, renderBriefing } from "./briefing.ts";
 import type { SourceFacts } from "./facts.ts";
@@ -68,6 +69,33 @@ describe("briefing", () => {
   it("never splits a character when it cuts", () => {
     const cut = clip(`${"a".repeat(9)}😀tail`, 10);
     expect(cut).toBe(`${"a".repeat(9)}… [cut: 6 more characters]`);
+  });
+
+  it("says which done criteria still need work, and never that an accepted failure passed", () => {
+    const on = (status: string | null, state = "current", met = false) =>
+      ({
+        criterion: { kind: "command", text: `pnpm ${status ?? "none"}` },
+        verdict: status && { status, freshness: { state } },
+        met,
+      }) as unknown as Standing;
+    const criteria = [
+      on("passed", "current", true),
+      on("passed", "stale"),
+      on("failed"),
+      on("overridden"),
+      on(null),
+    ];
+    const { text } = renderBriefing(facts({ criteria }));
+    expect(text).toContain(
+      [
+        "## Done when\n",
+        "- (command, passed) pnpm passed",
+        "- (command, not proven yet) pnpm passed",
+        "- (command, fails) pnpm failed",
+        "- (command, fails, which the user accepted) pnpm overridden",
+        "- (command, not proven yet) pnpm none",
+      ].join("\n"),
+    );
   });
 
   it("leaves out sections with nothing in them and says so in the list", () => {

@@ -1,13 +1,14 @@
-import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { ignoredPaths } from "./files.ts";
 import { restoreSnapshot } from "./restore.ts";
 import { createGit } from "./run.ts";
 import { gcSnapshots, listSnapshotRefs, selectForDeletion } from "./snapshot-gc.ts";
 import {
   captureSnapshot,
   currentTreeIdentity,
-  isStale,
+  hashTree,
   loadSnapshot,
   treeIdentity,
 } from "./snapshots.ts";
@@ -117,14 +118,34 @@ describe("snapshots", () => {
     expect(treeIdentity(snap)).toBe(await currentTreeIdentity(git, wt.path));
   });
 
-  it("marks a check bound to a tree stale once the tree changes", async () => {
+  // quirk: GIT-028
+  it("hashes the files again and again without growing the repository", async () => {
     const repo = makeRepo();
     repo.write("a.txt", "a\n");
     repo.commitAll("init");
-    const bound = await currentTreeIdentity(git, repo.dir);
-    expect(isStale(bound, await currentTreeIdentity(git, repo.dir))).toBe(false);
+    const objects = () => readdirSync(path.join(repo.dir, ".git/objects"), { recursive: true });
+    const before = objects();
+    const first = await hashTree(git, repo.dir);
     repo.write("a.txt", "b\n");
-    expect(isStale(bound, await currentTreeIdentity(git, repo.dir))).toBe(true);
+    repo.write("new.txt", "untracked\n");
+    const edited = await hashTree(git, repo.dir);
+    expect(edited).not.toBe(first);
+    expect(objects()).toEqual(before);
+    // The same id a snapshot gives, which is what a check's result is bound to.
+    expect((await captureSnapshot(git, repo.dir)).tree).toBe(edited);
+  });
+
+  // quirk: GIT-027
+  it("tells an ignored path from one that counts, tracked files included", async () => {
+    const repo = makeRepo();
+    repo.write(".gitignore", "*.log\nbuild/\n");
+    repo.write("kept.log", "tracked anyway\n");
+    repo.git(["add", "-f", "kept.log"]);
+    repo.commitAll("init");
+    repo.write("build/out [1].bin", "x");
+    const paths = ["build", "build/out [1].bin", "gone.log", "kept.log", "a b.txt", ".gitignore"];
+    expect([...(await ignoredPaths(git, repo.dir, paths))]).toEqual(paths.slice(0, 3));
+    expect((await ignoredPaths(git, repo.dir, ["a b.txt"])).size).toBe(0);
   });
 });
 
