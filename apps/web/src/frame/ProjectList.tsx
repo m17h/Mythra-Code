@@ -1,6 +1,6 @@
 import { type EntityOf, selectThread } from "@mythra/client";
 import type { ProjectId, ThreadId } from "@mythra/protocol";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   type RefObject,
@@ -16,10 +16,12 @@ import { useCommand } from "../data/commands.ts";
 import { useDeskByThread } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { useThreads } from "../data/threads.ts";
+import { planPath } from "../plan/nav.ts";
 import { ProjectMenu } from "../project/ProjectMenu.tsx";
 import { threadPath } from "../routes/nav.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { IconButton } from "../ui/Button.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { ListRow } from "../ui/ListRow.tsx";
 import { Menu, MenuItem } from "../ui/Menu.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
@@ -114,7 +116,9 @@ function rove(box: HTMLElement | null, e: KeyboardEvent) {
   if (!box) return;
   const rows = [...box.querySelectorAll<HTMLElement>("[data-row]")];
   const active = document.activeElement as HTMLElement | null;
-  const at = rows.findIndex((r) => r === active || r.parentElement?.contains(active));
+  // On a row, or in one's actions: rows that share a parent are told apart by the first.
+  const on = active ? rows.indexOf(active) : -1;
+  const at = on < 0 ? rows.findIndex((r) => r.parentElement?.contains(active)) : on;
   let to = -1;
   if (e.key === "ArrowDown") to = Math.min(rows.length - 1, at + 1);
   else if (e.key === "ArrowUp") to = Math.max(0, at - 1);
@@ -134,6 +138,9 @@ function rove(box: HTMLElement | null, e: KeyboardEvent) {
   }
 }
 
+/** For a row that arrives while the list may be scrolled away from it. */
+const bringIntoView = (row: HTMLElement | null) => row?.scrollIntoView({ block: "nearest" });
+
 function ProjectGroup({
   project,
   desk,
@@ -142,7 +149,12 @@ function ProjectGroup({
   desk: ReadonlyMap<string, EntityOf<"deskEntry">[]>;
 }) {
   const navigate = useNavigate();
-  const params = useParams({ strict: false }) as { threadId?: string; agentId?: string };
+  const params = useParams({ strict: false }) as {
+    projectId?: string;
+    threadId?: string;
+    agentId?: string;
+  };
+  const onPlan = useLocation().pathname === `/projects/${project.id}/plan`;
   const { threads, error, refresh } = useThreads(project.id as ProjectId);
   const version = useThreadsVersion();
   const now = useMinute();
@@ -233,6 +245,18 @@ function ProjectGroup({
           </>
         }
       />
+      {/* Its plan has a row only while it's on screen, so the sidebar always says where you are. */}
+      {onPlan && (
+        <ListRow
+          ref={bringIntoView}
+          data-row=""
+          tabIndex={0}
+          current
+          glyph={<Icon name="board" size={16} />}
+          title="Plan"
+          onClick={() => void navigate(planPath(project.id))}
+        />
+      )}
       {!collapsed && error && <p className={styles.rowError}>Couldn't load threads · {error}</p>}
       {!collapsed &&
         rows.map((t) => (

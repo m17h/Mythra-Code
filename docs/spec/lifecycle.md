@@ -226,7 +226,7 @@ Windows) + volume serial/file id of the root. Two `Checkout` rows with the same 
 
 Holders:
 - **Writer (exclusive):** a **turn group** = the turns of one thread plus the turns of its children with
-  `isolation = shared`; a **check run**; a **Git op** (`keep`, `handoff`, `remove`, `land`, `undo`).
+  `isolation = shared`; a **check run**; a **Git op** (`keep`, `handoff`, `remove`, `land`, `undo`, `tick`).
 - **Shared (non-exclusive, never block turns or checks):** Run sessions and terminals. The `remove` Git
   op is refused (`LEASE_BUSY`) while any shared holder is live, and `undo` while a Run session is (a
   running app may be reading or writing the files undo puts back).
@@ -235,6 +235,10 @@ Holders:
   (refused while a turn or another writer works there: nothing moves). Land's own checks run inside
   its hold. Its cleanup removes the worktree only while it holds the lease, so no turn, sub-agent or
   check can start there meanwhile, and never while a Run session or terminal is open in it.
+- **`tick`** (protocol.md §6 "Plans") holds the checkout of the folder the branch is checked out in
+  while a plan item's tick is committed there. Land's own tick runs inside Land's hold.
+- A folder no thread uses has no checkout row and so no lease. Branch moves (Land's and a tick's) also
+  run one at a time per repository (GIT-008), which covers that folder too.
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |

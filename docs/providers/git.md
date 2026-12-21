@@ -126,8 +126,11 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   worktree path lets two mutations race.
 - Handling: Key the engine's Git mutation lock by the canonical `git rev-parse --git-common-dir`, after
   normalizing verbatim prefixes (PLATFORM-009). The lease rule in PLAN (one writer per physical checkout)
-  is separate and still needed.
-- Proof: concurrency test: Keep in two worktrees of one repo at once → serialized, both succeed.
+  is separate and still needed. Moving a user's branch (Land, a plan item's tick) goes through
+  `packages/core/src/land/branch.ts`, one move at a time per common dir: a project folder no thread uses
+  has no lease, and of two moves there at once, the one that loses would put the winner's files back.
+- Proof: concurrency test: Keep in two worktrees of one repo at once → serialized, both succeed. A tick
+  clicked twice makes one commit, with the folder at it (`apps/engine/src/features/plans.test.ts`).
 - Last known versions: Git 2.4x
 - Removal condition: Never.
 - Source: git_workspace.rs:164-185 (`repository_lock`); project_git.rs:952

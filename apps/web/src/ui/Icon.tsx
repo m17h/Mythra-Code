@@ -46,6 +46,12 @@ const ICONS = {
     },
   ],
   sidebar: [{ r: [2, 2.75, 12, 10.5, 2] }, { d: "M6.25 2.75v10.5" }],
+  /** A project's plan as a board: three columns. */
+  board: [
+    { r: [1.75, 2.75, 3.25, 10.5, 1] },
+    { r: [6.375, 2.75, 3.25, 6.25, 1] },
+    { r: [11, 2.75, 3.25, 8.5, 1] },
+  ],
   /** A chat (no project, decisions/0010): a speech bubble. */
   chat: [
     {

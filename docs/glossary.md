@@ -41,6 +41,14 @@ deterministic briefing.
 (one button, decisions/0010) merges a kept attempt into your branch, or pushes it and opens a pull
 request, after the project's checks pass; then it cleans up the worktree. Neither happens implicitly.
 
+**Plan.** A Markdown file of a project with checkbox items, like this repo's `PLAN.md`. Mythra shows it
+as a board, sends its items to agents and writes nothing to it but an item's tick
+([product.md §2.23](spec/product.md)).
+
+**Plan item.** One checkbox entry of a plan with everything indented under it, named by its ID (`M5.1`)
+when it has one. Sending it makes a task with its own worktree. *Ticking* it, after its work landed,
+is one commit on your branch, and always your decision.
+
 **Project.** A folder.
 
 **Quirk.** A known, specific provider or platform behaviour that code must handle, registered with

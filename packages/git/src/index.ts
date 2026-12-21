@@ -4,6 +4,11 @@
 export const packageName = "@mythra/git";
 
 export {
+  type CommittedFile,
+  commitFile,
+  readCommittedFile,
+} from "./committed-file.ts";
+export {
   type DiffLimits,
   type DiffSummary,
   diffAgainstBase,

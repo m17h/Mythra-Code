@@ -56,6 +56,8 @@ export interface HarnessOptions {
   limits?: ProviderLimitsSource;
   /** The usage history, on logs in the temp folder (off otherwise). */
   usageHistory?: UsageHistoryOptions;
+  /** Gets the done criteria of items sent from a plan (`criteria.pin` otherwise). */
+  criteria?: engine.CriteriaSeeder;
 }
 
 /** A provider session the engine opened or resumed, as the adapter received it. */
@@ -183,6 +185,7 @@ export class FeatureHarness {
       features: this.features,
       ...(this.#o.agentTools ? { agentTools: this.#o.agentTools } : {}),
       ...(this.#o.land ? { land: this.#o.land } : {}),
+      ...(this.#o.criteria ? { criteria: this.#o.criteria } : {}),
       onError: (message, err) => this.errors.push({ message, err }),
     });
   }

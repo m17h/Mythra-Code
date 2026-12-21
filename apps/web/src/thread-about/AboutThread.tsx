@@ -1,6 +1,7 @@
 // About this thread (screens.md, round 3.1 ia.md §1 row 3): one click on the title. What the thread
-// is for and what it set: the original request, Done when (Re-run, Sign off, Add), its follow-ups
-// (Open, Cancel), the threads it's linked to, and its own actions: Rename, Hand off, Archive.
+// is for and what it set: the original request, the plan item it does, Done when (Re-run, Sign off,
+// Add), its follow-ups (Open, Cancel), the threads it's linked to, and its own actions: Rename, Hand
+// off, Archive.
 import type { EntityOf } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
@@ -16,6 +17,7 @@ import styles from "./about.module.css";
 import { DoneWhen } from "./DoneWhen.tsx";
 import { useCapability, useTask } from "./data.ts";
 import { FollowUps } from "./FollowUps.tsx";
+import { PlanItem } from "./PlanItem.tsx";
 import { Related } from "./Related.tsx";
 import { SeesSlot } from "./SeesSlot.tsx";
 import { clock } from "./words.ts";
@@ -37,6 +39,9 @@ export function AboutThread({ thread, close }: { thread: Thread; close: () => vo
       </div>
       <Title thread={thread} />
       {task && <Request text={task.request.text} />}
+      {task?.planItem && (
+        <PlanItem item={task.planItem} projectId={thread.projectId} close={close} />
+      )}
       <DoneWhen thread={thread} />
       <FollowUps threadId={thread.id} projectId={thread.projectId} openThread={openThread} />
       <Related thread={thread} openThread={openThread} />

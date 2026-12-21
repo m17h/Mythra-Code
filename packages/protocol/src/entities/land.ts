@@ -90,6 +90,8 @@ export const LandRecord = z.object({
     .object({ state: z.enum(["updated", "upToDate", "skipped"]), detail: z.string() })
     .optional(),
   inventory: LandInventory.optional(),
+  /** [M5] The user asked for the plan item's tick when they started it (`land.start` `tickPlan`). */
+  tickPlan: z.literal(true).optional(),
   /** Why it stopped, in words the UI shows as they are. */
   error: z.string().optional(),
   startedAt: Iso,

@@ -1,0 +1,51 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7091-8a5b-3c9d2e1f0a4b"
+    },
+    "args": {
+      "projectId": "prj_01JFX0PR0JECT0000000000001",
+      "path": "docs/PLAN.md",
+      "items": [
+        {
+          "key": "M5.1",
+          "digest": "5f0c2a9d4b7e1836"
+        },
+        {
+          "key": "M5.2",
+          "digest": "a1b2c3d4e5f60718"
+        }
+      ],
+      "binding": {
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "permissionMode": "acceptEdits"
+      },
+      "note": "Read AGENTS.md first."
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7091-8a5b-3c9d2e1f0a4b",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:07:00.000Z",
+    "watermark": "inst-7f3a.1042",
+    "revs": {},
+    "result": {
+      "started": [
+        {
+          "key": "M5.1",
+          "taskId": "tsk_01JFX0TASK00000000000000A1",
+          "threadId": "thr_01JFX0THREAD0000000000001",
+          "turnId": "trn_01JFX0TVRN00000000000001"
+        }
+      ],
+      "refused": [
+        {
+          "key": "M5.2",
+          "reason": "It's already ticked."
+        }
+      ]
+    }
+  }
+}

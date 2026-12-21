@@ -48,7 +48,8 @@ export function useEngineQuery<M extends QueryName>(
       },
       (err: unknown) => {
         if (!live) return;
-        setState((s) => ({ ...s, key, error: message(err) }));
+        // What was read before stays, but only what this same query read.
+        setState((s) => ({ ...(s.key === key ? s : {}), key, error: message(err) }));
         setLoading(false);
       },
     );

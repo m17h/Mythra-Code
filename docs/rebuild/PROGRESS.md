@@ -2992,3 +2992,71 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     harness's fake has no transcript carry, so its notice shows the briefing path.
   - **`pnpm check`:** passed in 69.8 s (177 test files, 1384 tests, 1 skipped), with other sessions
     running on the machine; the new tests take about 3 s together.
+- **Plans (M5.1, M5.2, M5.3 and M5.4 ticked; 2026-12-21, branch `t3/m5-plans-board-dispatch`):** a
+  project's `PLAN.md` shows up as a board, its items go to agents from there, and an item is ticked
+  once its work landed. Specs: product.md §2.23, protocol.md §5.12 and §6 "Plans", screens.md › Plan.
+  - **What you see:**
+    - **Plan** in a project's ⋯ menu and in Ctrl+K: To do (under the plan's headings), With agents
+      (first what landed and isn't ticked yet) and Done (folded per heading). This repo's plan reads
+      as 77 of 105 done in the scene below.
+    - Pick up to ten items (click, or arrows and Space), add a note, choose model, access and account,
+      **Send 3 items** (Ctrl+Enter). The rows move to With agents and show what each thread does.
+    - Land's dialog has "Tick M4.2 in docs/rebuild/PLAN.md once it lands". Otherwise **Tick it…** on
+      the board or the Receipt shows the exact change first. About this thread names the item.
+  - **M5.1, the parser** (`packages/plans`, a leaf with no I/O; dependency-cruiser keeps it one):
+    headings, checkbox items, nesting, wrapped lines, IDs, `[P]` and tags; code blocks, comments, front
+    matter and quotes are skipped. The revision is a hash of the file. An item's digest covers all it
+    says and its sub-items, not which boxes are ticked or how it's wrapped. A sent item keeps an anchor
+    (ID, words, place, neighbours), and `locate` finds it again after edits, reordering and
+    renumbering, or says that several could be it.
+  - **M5.2, the board and its links:** `plan.list` and `plan.read` read the files as they are in the
+    project folder, only inside it (links and junctions resolved), up to 1 MiB. The one thing stored is
+    `Task.planItem`; which item that is now and how far it got is worked out on every read, so **there's
+    no table and no migration**.
+  - **Done criteria wait for M4.1.** Each task is seeded from its item: its open sub-items, else the
+    parts of its sentence. That goes through a small interface, `EnginePorts.criteria`
+    (`CriteriaSeeder`), whose default (`core/src/plans/criteria.ts`) sends one `criteria.pin` per
+    statement as the user who sent the item. Here the engine answers `CAPABILITY_UNSUPPORTED` and nothing
+    is pinned. In a trial merge with M4.1's branch (`082e813a`) every statement of three sent items was
+    pinned, in order, with no change to this code. That merge conflicts in two files, and both sides stay
+    in each: `engine/src/compose.ts` (the capability list) and `core/src/land/facts.ts` (imports).
+  - **M5.3, sending** (`plan.dispatch`): one transaction on the global lane makes a task, a thread and
+    a new worktree per item, all from the project folder's HEAD, so a double click or a resend starts
+    nothing twice. Items are named by what the board showed; one that changed, is ticked, is with an
+    agent, or is part of such an item is refused with why, and the others start.
+  - **M5.4, ticking** (`plan.tickPreview`, `plan.tick`, `plan.leaveOpen`; `land.start` `tickPlan`): the
+    plan is read again from the branch the work landed on, and the item is found in it. Exactly what
+    was sent is `ready`. A changed text, ID, place or sub-item, open sub-items that go with it, several
+    candidates, or a pull request need the user's decision on the patch shown. The tick is one commit
+    that changes only the boxes, under a new Git-op lease `tick`; the branch moves by compare-and-set
+    and its folder follows. Uncommitted changes to the plan, or work in that folder, block it. Land ticks
+    by itself only on a merge, with the box on, and only what's `ready`.
+  - **Found on the way:**
+    - Two moves of one branch at the same moment, in a project folder no thread uses (so no lease),
+      could put the winner's files back. Land and the tick now share `land/branch.ts`, one move at a time
+      per repository (GIT-008).
+    - The shared arrow-key helper (`useRovingRows`) never got past the second row of a list whose rows
+      share a parent, as the board's do. The sidebar's don't, so it wasn't affected.
+    - `useEngineQuery` kept showing the last query's answer when a different one failed.
+    - Quitting on a Receipt made the next start forget the thread you had open (`routes/last.ts`).
+  - **Tests:** 25 new. `plans/parse.test.ts` (5): this repo's own plan parses whole; what only looks
+    like an item; labels; criteria; a tick changes one character, CRLF and byte order mark kept.
+    `plans/identity.test.ts` (13): an item through edits, moves, renumbering and deletion, and never a
+    guess between two. `core/plans/criteria.test.ts` (1): statements are pinned in order, again when the
+    task changed meanwhile. `engine/features/plans.test.ts` (3, real Git): a batch works in separate
+    worktrees and a double click sends once; Land ticks its item and nothing ticks before it landed;
+    nothing is written while there's something to decide or an agent works in the folder, and a
+    double click ticks once. `web/plan/plan.test.tsx` (3): what an agent has is never offered, a pick is
+    dropped when its item changes, arrows reach every row.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\plans\`, from `pnpm dev:ui`, which now
+    seeds a project with this repo's own PLAN.md and items sent, landed and waiting: `01-board`,
+    `02-items-picked`, `03-items-sent`, `04-tick-asks-first`, `05-tick-which-item`,
+    `06-land-ticks-it`, `07-receipt-ticked`, `08-thread-sent-from-plan`, `09-about-its-plan-item`,
+    `10-no-plan-yet` and `11-agents-panel-open`.
+  - **Left open:** the plan is read again when threads change, after your own commands and when the
+    window comes back, not when the file changes on disk. An item sent and never landed (its thread
+    discarded) just returns to To do. `mythra_plan_read` for agents stays after 2.0, as the plan says.
+  - **`pnpm check`:** passed in 75.1 s (182 test files, 1415 tests, 1 skipped) with other sessions
+    keeping the CPU at 100%. The new tests take about 20 s of worker time then, nearly all of it Git in
+    `engine/features/plans.test.ts`. In the trial merge with M4.1 the suite took 86 s on the same busy
+    machine and `pnpm check` was stopped at its 90 s limit, so the two together are close to the budget.

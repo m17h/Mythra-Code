@@ -4,7 +4,8 @@
 //
 // merge: the plan, in memory (a conflict stops here with nothing changed) → the commit that lands
 //   (the kept commit, or a merge of the target into it, which the attempt's branch fast-forwards
-//   to) → the project's checks on exactly that tree → the target fast-forwards to it → cleanup.
+//   to) → the project's checks on exactly that tree → the target fast-forwards to it → the plan
+//   item's tick, when asked for (plans/tick.ts) → cleanup.
 // pr: the remote base, fetched into a private ref → the same plan, commit and checks → the push
 //   (its intent recorded first; an exact lease; never retried) → the pull request (intent first;
 //   gh's "already exists" is reused) → `prOpen`. `land.refresh` (refresh.ts) takes it from there.
@@ -17,8 +18,6 @@ import {
   GhError,
   isGitError,
   type LandPlan,
-  listWorktrees,
-  moveRef,
   planLand,
   pushBranch,
   remoteBranchTip,
@@ -29,7 +28,8 @@ import type { Checkout, LandRecord, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
 import { EngineError } from "../engine/errors.ts";
 import { acquireGitOp } from "../engine/git-ops.ts";
-import { parseDocs } from "../engine/rows.ts";
+import { tickAfterLand } from "../plans/tick.ts";
+import { advanceBranch, checkoutAt, folderOfBranch } from "./branch.ts";
 import { type Cleanup, type CleanupTarget, cleanUp } from "./cleanup.ts";
 import { ACTIVE_LAND, type Landable, landable, prFacts } from "./facts.ts";
 import {
@@ -171,6 +171,7 @@ export class LandJob {
     }
     const into = { into: `refs/heads/${target}`, intoName: target };
     if (plan.kind === "upToDate") {
+      await this.tickPlan(tip);
       const done = await this.cleanup(into);
       const patch = { state: "landed" as const, commit: tip, inventory: done.inventory };
       await this.stop(patch, landWords.alreadyIn(target, done.cleaned));
@@ -182,6 +183,7 @@ export class LandJob {
     this.ready();
     await this.update({ state: "landing", step: "merge" });
     await this.moveBranch(target, tip, commit);
+    await this.tickPlan(commit);
     const done = await this.cleanup(into);
     const patch = { state: "landed" as const, inventory: done.inventory };
     await this.stop(patch, landWords.landed(target, commit, done.cleaned));
@@ -308,18 +310,12 @@ export class LandJob {
    * changed), or as a ref when no folder has it.
    */
   async moveBranch(target: string, from: string, to: string): Promise<void> {
-    const ref = `refs/heads/${target}`;
-    const message = `mythra: land ${this.x.branch}`;
-    const where = (await listWorktrees(this.git, this.x.repo)).find(
-      (e) => e.branch === ref && !e.prunable,
-    );
+    const { repo } = this.x;
+    const folder = await folderOfBranch(this.git, repo, target);
     try {
-      if (!where) {
-        await moveRef(this.git, this.x.repo, { ref, from, to, message });
-        return;
-      }
-      await this.takeFolder(where.path, target);
-      await fastForwardCheckout(this.git, { cwd: where.path, from, to, message });
+      if (folder) await this.takeFolder(folder, target);
+      const message = `mythra: land ${this.x.branch}`;
+      await advanceBranch(this.git, repo, { branch: target, folder, from, to, message });
     } catch (err) {
       if (isGitError(err, "dirty")) {
         const path = /'([^']+)'/.exec(err.stderr)?.[1] ?? "local changes";
@@ -337,16 +333,10 @@ export class LandJob {
    */
   async takeFolder(path: string, target: string): Promise<void> {
     const identity = await this.core.ports.git.realPath(path);
-    if (identity === this.x.checkout.identity) return;
+    if (identity === this.x.checkout.identity || identity === this.#folder?.identity) return;
     const store = this.core.store;
     await this.core.actor(this.x.view.thread.id).step(async (s) => {
-      const [c] = parseDocs<Checkout>(
-        await store.all(
-          `SELECT doc FROM checkouts WHERE identity = ?
-             AND json_extract(doc, '$.removedAt') IS NULL ORDER BY created_at LIMIT 1`,
-          [identity],
-        ),
-      );
+      const c = await checkoutAt(store, identity);
       if (!c) return;
       try {
         await acquireGitOp(s, store, c, "land", this.land.id);
@@ -356,6 +346,25 @@ export class LandJob {
       }
       this.#folder = c;
     });
+  }
+
+  /**
+   * The plan item this task does, ticked with its work when the user asked for that (M5.4). The
+   * folder is Land's already, unless the work was there before and the branch didn't move.
+   */
+  async tickPlan(commit: string): Promise<void> {
+    if (!this.land.tickPlan) return;
+    const { id: threadId, taskId } = this.x.view.thread;
+    const { target: branch } = this.land;
+    await tickAfterLand(this.core, { taskId, threadId, branch, commit }, (folder) =>
+      this.takeFolder(folder, branch).then(
+        () => true,
+        (err) => {
+          if (err instanceof LandStop) return false;
+          throw err;
+        },
+      ),
+    );
   }
 
   /** Cleanup and the retention inventory. */
