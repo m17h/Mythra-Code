@@ -144,6 +144,20 @@ describe("codex sessions", () => {
     });
   });
 
+  it("starts a one-off session ephemeral, so it isn't saved to the user's Codex history", async () => {
+    const started = async (ephemeral: boolean) => {
+      const log = logged({ turns: [] });
+      const s = await fake
+        .adapter(log.script)
+        .open(fakeOpenOptions(ephemeral ? { ephemeral } : {}));
+      await s.close();
+      const line = log.lines().find((l) => l.startsWith("thread/start ")) ?? "";
+      return JSON.parse(line.slice("thread/start ".length)) as { ephemeral?: boolean };
+    };
+    expect((await started(true)).ephemeral).toBe(true);
+    expect((await started(false)).ephemeral).toBeUndefined();
+  });
+
   // quirk: CODEX-010
   it("refuses an answer to a request Codex already resolved, without writing it", async () => {
     const req = {

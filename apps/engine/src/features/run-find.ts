@@ -219,8 +219,10 @@ export class RunFinder {
           effort: null,
           permissionMode: mode.id,
           cwd,
-          // A throwaway session with no thread: no runtime generation and no `/mcp` tools.
+          // A throwaway session with no thread: no runtime generation and no `/mcp` tools, and
+          // ephemeral, so it never lands in the user's own provider history.
           generation: 0,
+          ephemeral: true,
           onSessionEvent: () => {},
         })
       ).session;
