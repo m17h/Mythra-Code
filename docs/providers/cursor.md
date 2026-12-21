@@ -374,3 +374,18 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Last known versions: 1.x evidence, 2026-11
 - Removal condition: Never.
 - Source: harvested as ACP-006
+
+### CURSOR-024 — Cursor keeps no usage record on this computer
+- Status: active
+- Seen in: this PC's Cursor data (2026-12-21): the agent CLI's chat stores hold messages without
+  token counts, and the editor's state database holds only scattered `tokenCount` values with no
+  model or time.
+- Symptom: Nothing on disk says what Cursor's requests used, and its turns in Mythra report no
+  usage either (CURSOR-009).
+- Handling: The usage history reads nothing of Cursor's. Its source says "doesn't keep a usage
+  record on this computer" instead of showing zero, unless Mythra recorded turns of it with tokens.
+- Proof: `apps/engine/src/features/usage-history.test.ts`: Cursor's source is `none` with no
+  requests.
+- Last known versions: Cursor agent CLI, December 2026
+- Removal condition: Cursor writes usage locally or reports it in ACP; then read it.
+- Source: `apps/engine/src/features/usage-history.ts` (`#sources`)

@@ -72,6 +72,8 @@ try {
         voice: { backend: keyStore, keyChanged: ctx.keyChanged },
         providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
         pricing: ctx.pricing,
+        // The provider logs, read-only (decisions/0012); the bundle ships the scan worker apart.
+        usageHistory: BUNDLED ? { workerUrl: new URL("./usage-worker.mjs", import.meta.url) } : {},
       }),
     // The bundle ships the store's worker as its own entry point (0001 §2.3).
     ...(BUNDLED ? { storeWorkerUrl: new URL("./db-worker.mjs", import.meta.url) } : {}),

@@ -134,6 +134,16 @@ const result = await startComposedEngine({
       providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
       pricing: ctx.pricing,
       relay: { env: { home: join(run, "user-home"), platform: process.platform }, watch: false },
+      // The usage history reads no logs unless `--real-usage` asked for this computer's own.
+      usageHistory:
+        process.env.MYTHRA_DEV_REAL_USAGE === "1"
+          ? {}
+          : {
+              roots: {
+                claude: [join(run, "user-home", ".claude", "projects")],
+                codex: [join(run, "user-home", ".codex", "sessions")],
+              },
+            },
     }),
 });
 if (result.kind === "locked") process.exit(EXIT_LOCKED);

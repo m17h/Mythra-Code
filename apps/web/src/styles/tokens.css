@@ -455,6 +455,16 @@
     oklch(0.4 var(--ink-c) var(--canvas-h))
   );
   --chart-grid: var(--line-1);
+  /*
+   * Charts with several series (the usage history): four hues in this fixed order, clear of the
+   * accent and the status colors, checked with the dataviz validator against --bg-content in each
+   * mode (adjacent pairs stay apart under the common colour-vision deficiencies). Amber and
+   * magenta sit under 3:1 on white, so a chart that uses them has a legend and a table view.
+   */
+  --series-1: light-dark(oklch(0.592 0.171 254.8), oklch(0.636 0.168 253.6));
+  --series-2: light-dark(oklch(0.779 0.164 75.9), oklch(0.698 0.146 74.8));
+  --series-3: light-dark(oklch(0.537 0.216 285.8), oklch(0.683 0.15 289.3));
+  --series-4: light-dark(oklch(0.732 0.144 355.6), oklch(0.641 0.192 358.4));
 
   /* Elevation (light): borders do the work, shadows hint. Never animated. */
   --shadow-1: 0 1px 2px oklch(0.2 0.01 var(--canvas-h) / 0.05);

@@ -13,6 +13,7 @@ import { V7_UNDO } from "./v7-undo.ts";
 import { V8_LEASE_MEMBERS } from "./v8-lease-members.ts";
 import { V9_IMPORTS } from "./v9-imports.ts";
 import { V10_DROP_IMPORTS } from "./v10-drop-imports.ts";
+import { V11_USAGE_HISTORY } from "./v11-usage-history.ts";
 
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "schema_v1", sql: V1_PROJECTS + V1_THREADS + V1_ENGINE },
@@ -25,4 +26,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 8, name: "lease_members", sql: V8_LEASE_MEMBERS },
   { version: 9, name: "imports", sql: V9_IMPORTS },
   { version: 10, name: "drop_imports", sql: V10_DROP_IMPORTS },
+  { version: 11, name: "usage_history", sql: V11_USAGE_HISTORY },
 ];

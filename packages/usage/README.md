@@ -26,3 +26,30 @@ lifecycle.md §4.4). Pure functions over usage records; the engine stores the re
 cached tokens inside `input_tokens`, so their adapter subtracts `cachedInputTokens`. Reasoning tokens
 are already inside `outputTokens`. Cache writes (`cacheWriteTokens`, `cacheWriteLongTokens`) are
 optional because provider-kit's `TokenUsage` doesn't carry them yet.
+
+## Usage history (`history`, M3.35, decisions/0012)
+
+All AI usage on the computer, not only Mythra's turns: Claude Code's session logs and Codex's
+rollouts, read-only, plus the Mythra turns they don't hold, priced with the table above. Exported as
+the `history` namespace.
+
+- **Worker-loadable** (Node built-ins and relative imports only, so the bundled engine can run them
+  as `usage-worker.mjs`): `events.ts`, `claude-log.ts` (CLAUDE-078), `codex-log.ts` (CODEX-065,
+  OPENROUTER-010), `lines.ts`, `scan-file.ts`, `discover.ts`, `worker.ts`. A scan reads a file from
+  its cursor (byte offset, checked by a hash of the 64 bytes before it, else from the start) and
+  returns rows of counts, model, provider, time, folder and session, keyed by a 53-bit hash of the
+  request's own id; copies of one request merge by taking each count's largest value. A half-written
+  last line is left for the next scan. `.jsonl.zst` archives are stream-decompressed and read whole.
+- `range.ts`: presets (today, 7/30/90 days, this and last month, this year, all time) or any
+  from–to in the user's time zone, grouped by day, week (from Monday) or month; at most 1,500 groups.
+- `report.ts`: `buildHistory` prices each group by the model's entry on the group's first day
+  (OpenRouter's routed models by their maker's entry, `:free` ones at nothing), keeps unpriced
+  tokens out of the estimate (`unpricedTokens`, never $0), and adds up providers, models (aliases
+  and dated ids under the table's id) and projects (a checkout with its worktrees).
+- Measured on the development PC (i9-14900KF, NVMe, 2026-12-21): a first full scan of 1,912 logs
+  (19.0 GB, 2.5 GB of it zstd archives) took 6.0 s in six workers, and 10.5 s through the engine
+  with the store writes, for 244,122 requests (about 119K Claude Code, 125K Codex). Later scans
+  read only what grew.
+
+The engine side (`apps/engine/src/features/usage-history*.ts`) owns the worker pool, the index in
+the store (migration 11) and the query; nothing here writes anywhere.

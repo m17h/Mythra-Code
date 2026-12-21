@@ -10,6 +10,7 @@ export function unsupportedFeatures(): FeaturePorts {
     terminal: {},
     voice: {},
     usage: {},
+    usageHistory: {},
     handoff: {},
     relay: {},
     agentConfig: {},

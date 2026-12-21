@@ -1,0 +1,352 @@
+{
+  "params": {
+    "range": {
+      "preset": "7d"
+    },
+    "groupBy": "day",
+    "timeZone": "Europe/Berlin"
+  },
+  "result": {
+    "start": "2026-12-12T23:00:00.000Z",
+    "end": "2026-12-19T23:00:00.000Z",
+    "timeZone": "Europe/Berlin",
+    "groupBy": "day",
+    "total": {
+      "requests": 65,
+      "tokens": {
+        "input": 62000,
+        "output": 42000,
+        "cacheRead": 1300000,
+        "cacheWrite": 60000,
+        "reasoning": 14000
+      },
+      "cost": {
+        "input": 0.1225,
+        "output": 0.87,
+        "cacheRead": 0.5,
+        "cacheWrite": 0.375,
+        "reasoning": 0.26
+      },
+      "unpricedTokens": 0,
+      "costUsd": 1.8675
+    },
+    "buckets": [
+      {
+        "key": "2026-12-13",
+        "start": "2026-12-12T23:00:00.000Z",
+        "end": "2026-12-13T23:00:00.000Z",
+        "amount": {
+          "requests": 0,
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0
+          },
+          "costUsd": 0,
+          "unpricedTokens": 0
+        },
+        "providers": []
+      },
+      {
+        "key": "2026-12-14",
+        "start": "2026-12-13T23:00:00.000Z",
+        "end": "2026-12-19T23:00:00.000Z",
+        "amount": {
+          "requests": 65,
+          "tokens": {
+            "input": 62000,
+            "output": 42000,
+            "cacheRead": 1300000,
+            "cacheWrite": 60000,
+            "reasoning": 14000
+          },
+          "cost": {
+            "input": 0.1225,
+            "output": 0.87,
+            "cacheRead": 0.5,
+            "cacheWrite": 0.375,
+            "reasoning": 0.26
+          },
+          "unpricedTokens": 0,
+          "costUsd": 1.8675
+        },
+        "providers": [
+          {
+            "provider": "claude",
+            "amount": {
+              "requests": 40,
+              "tokens": {
+                "input": 12000,
+                "output": 30000,
+                "cacheRead": 900000,
+                "cacheWrite": 60000,
+                "reasoning": 8000
+              },
+              "cost": {
+                "input": 0.06,
+                "output": 0.75,
+                "cacheRead": 0.45,
+                "cacheWrite": 0.375,
+                "reasoning": 0.2
+              },
+              "costUsd": 1.635,
+              "unpricedTokens": 0
+            }
+          },
+          {
+            "provider": "codex",
+            "amount": {
+              "requests": 25,
+              "tokens": {
+                "input": 50000,
+                "output": 12000,
+                "cacheRead": 400000,
+                "cacheWrite": 0,
+                "reasoning": 6000
+              },
+              "cost": {
+                "input": 0.0625,
+                "output": 0.12,
+                "cacheRead": 0.05,
+                "cacheWrite": 0,
+                "reasoning": 0.06
+              },
+              "costUsd": 0.2325,
+              "unpricedTokens": 0
+            }
+          }
+        ]
+      }
+    ],
+    "providers": [
+      {
+        "provider": "claude",
+        "amount": {
+          "requests": 40,
+          "tokens": {
+            "input": 12000,
+            "output": 30000,
+            "cacheRead": 900000,
+            "cacheWrite": 60000,
+            "reasoning": 8000
+          },
+          "cost": {
+            "input": 0.06,
+            "output": 0.75,
+            "cacheRead": 0.45,
+            "cacheWrite": 0.375,
+            "reasoning": 0.2
+          },
+          "costUsd": 1.635,
+          "unpricedTokens": 0
+        }
+      },
+      {
+        "provider": "codex",
+        "amount": {
+          "requests": 25,
+          "tokens": {
+            "input": 50000,
+            "output": 12000,
+            "cacheRead": 400000,
+            "cacheWrite": 0,
+            "reasoning": 6000
+          },
+          "cost": {
+            "input": 0.0625,
+            "output": 0.12,
+            "cacheRead": 0.05,
+            "cacheWrite": 0,
+            "reasoning": 0.06
+          },
+          "costUsd": 0.2325,
+          "unpricedTokens": 0
+        }
+      }
+    ],
+    "models": [
+      {
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "label": "Claude Opus 5.5",
+        "amount": {
+          "requests": 40,
+          "tokens": {
+            "input": 12000,
+            "output": 30000,
+            "cacheRead": 900000,
+            "cacheWrite": 60000,
+            "reasoning": 8000
+          },
+          "cost": {
+            "input": 0.06,
+            "output": 0.75,
+            "cacheRead": 0.45,
+            "cacheWrite": 0.375,
+            "reasoning": 0.2
+          },
+          "costUsd": 1.635,
+          "unpricedTokens": 0
+        }
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.3-astra",
+        "label": "GPT-6.3 Astra",
+        "amount": {
+          "requests": 25,
+          "tokens": {
+            "input": 50000,
+            "output": 12000,
+            "cacheRead": 400000,
+            "cacheWrite": 0,
+            "reasoning": 6000
+          },
+          "cost": {
+            "input": 0.0625,
+            "output": 0.12,
+            "cacheRead": 0.05,
+            "cacheWrite": 0,
+            "reasoning": 0.06
+          },
+          "costUsd": 0.2325,
+          "unpricedTokens": 0
+        }
+      },
+      {
+        "provider": "codex",
+        "model": "codex-auto-review",
+        "label": null,
+        "amount": {
+          "requests": 1,
+          "tokens": {
+            "input": 2000,
+            "output": 100,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0.0
+          },
+          "costUsd": 0,
+          "unpricedTokens": 2100
+        }
+      }
+    ],
+    "projects": [
+      {
+        "name": "sample-app",
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "path": "C:\\Users\\dev\\code\\sample-app",
+        "amount": {
+          "requests": 40,
+          "tokens": {
+            "input": 12000,
+            "output": 30000,
+            "cacheRead": 900000,
+            "cacheWrite": 60000,
+            "reasoning": 8000
+          },
+          "cost": {
+            "input": 0.06,
+            "output": 0.75,
+            "cacheRead": 0.45,
+            "cacheWrite": 0.375,
+            "reasoning": 0.2
+          },
+          "costUsd": 1.635,
+          "unpricedTokens": 0
+        }
+      },
+      {
+        "name": "scratch",
+        "projectId": null,
+        "path": "/home/dev/scratch",
+        "amount": {
+          "requests": 25,
+          "tokens": {
+            "input": 50000,
+            "output": 12000,
+            "cacheRead": 400000,
+            "cacheWrite": 0,
+            "reasoning": 6000
+          },
+          "cost": {
+            "input": 0.0625,
+            "output": 0.12,
+            "cacheRead": 0.05,
+            "cacheWrite": 0,
+            "reasoning": 0.06
+          },
+          "costUsd": 0.2325,
+          "unpricedTokens": 0
+        }
+      },
+      {
+        "name": null,
+        "projectId": null,
+        "path": null,
+        "amount": {
+          "requests": 0,
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0
+          },
+          "costUsd": 0,
+          "unpricedTokens": 0
+        }
+      }
+    ],
+    "sources": [
+      {
+        "provider": "claude",
+        "record": "logs",
+        "requests": 40,
+        "since": "2026-11-24T08:00:00.000Z"
+      },
+      {
+        "provider": "codex",
+        "record": "logs",
+        "requests": 26,
+        "since": "2026-03-12T10:00:00.000Z"
+      },
+      {
+        "provider": "openrouter",
+        "record": "mythra",
+        "requests": 2,
+        "since": "2026-12-18T12:00:00.000Z"
+      },
+      {
+        "provider": "cursor",
+        "record": "none",
+        "requests": 0,
+        "since": null
+      }
+    ],
+    "pricingTableDate": "2026-12-19"
+  }
+}

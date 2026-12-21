@@ -1,0 +1,283 @@
+// The usage history (decisions/0012, PLAN M3.35): every request Claude Code and Codex logged on
+// this computer, in or outside Mythra, plus Mythra's own turns the logs don't hold, with an
+// estimated API cost by token kind over any range. The provider logs are read-only and indexed
+// incrementally (usage-history-scan.ts); nothing leaves the computer. The budgets never read this:
+// spending limits stay on Mythra's own API-key turns (usage.ts).
+import { existsSync } from "node:fs";
+import {
+  ProviderId,
+  type UsageHistory,
+  type UsageHistoryQuery,
+  type UsageHistorySource,
+  type UsageHistoryStatus,
+} from "@mythra/protocol";
+import { dayKey, history, PRICING_TABLE, type PricingTable } from "@mythra/usage";
+import { type Attached, EngineError } from "./base.ts";
+import { type MythraRow, mythraOnly, projectNames, readGroups } from "./usage-history-read.ts";
+import { runScan, type ScanProgress } from "./usage-history-scan.ts";
+
+export interface UsageHistoryOptions {
+  /** Where the provider logs are (default: the user's Claude Code and Codex folders). */
+  roots?: history.LogRoots | undefined;
+  /** The scan worker's entry (default: @mythra/usage's; the desktop bundle ships its own). */
+  workerUrl?: URL | undefined;
+  workers?: number | undefined;
+  /** How long after start the first scan waits, so startup isn't slowed (default 3 s). */
+  firstScanDelayMs?: number | undefined;
+  /** A query reads the logs again when the last scan ended longer ago than this (default 60 s). */
+  staleAfterMs?: number | undefined;
+}
+
+const STATUS_ID = "usageHistory";
+/** A turn's log lines are read this long after it ends; turns ending together share one scan. */
+const AFTER_TURN_MS = 5000;
+/** Scan progress is published at most this often. */
+const PROGRESS_MS = 1000;
+
+/** The log family that records a provider's requests here. OpenRouter runs through Codex. */
+const FAMILY: Partial<Record<ProviderId, history.LogFamily>> = {
+  claude: "claude-code",
+  codex: "codex",
+  openrouter: "codex",
+};
+
+export class UsageHistoryFeature {
+  readonly #a: Attached;
+  readonly #o: UsageHistoryOptions;
+  readonly #roots: history.LogRoots;
+  readonly #timeZone: string;
+  readonly #pricing: () => PricingTable;
+  #status: UsageHistoryStatus = {
+    state: "idle",
+    files: 0,
+    filesDone: 0,
+    requests: 0,
+    scannedAt: null,
+    scanMs: null,
+    error: null,
+  };
+  #found: Record<history.LogFamily, boolean> = { "claude-code": false, codex: false };
+  /** Requests and the oldest one in the index, per provider; refreshed after each scan. */
+  #indexed = new Map<string, { requests: number; since: number }>();
+  #running: Promise<void> | null = null;
+  #again = false;
+  /** When the last scan ended (clock ms), or null before the first. */
+  #lastEnd: number | null = null;
+  #timer: (() => void) | null = null;
+  #stop: AbortController | null = null;
+  #closed = false;
+  #published = 0;
+
+  constructor(a: Attached, o: UsageHistoryOptions, timeZone: string, pricing?: () => PricingTable) {
+    this.#a = a;
+    this.#o = o;
+    this.#roots = o.roots ?? history.defaultRoots();
+    this.#timeZone = timeZone;
+    this.#pricing = pricing ?? (() => PRICING_TABLE);
+  }
+
+  async attach(): Promise<void> {
+    this.#found = {
+      "claude-code": this.#roots.claude.some((r) => existsSync(r)),
+      codex: this.#roots.codex.some((r) => existsSync(r)),
+    };
+    await this.#refreshIndexed();
+    this.#later(this.#o.firstScanDelayMs ?? 3000);
+  }
+
+  status(): UsageHistoryStatus {
+    return this.#status;
+  }
+
+  /** A turn ended: its provider's log has new lines. */
+  providerTurnEnded(): void {
+    this.#later(AFTER_TURN_MS);
+  }
+
+  /** Asks for a scan: it starts now, or runs once more after the one running. */
+  scan(): void {
+    this.#timer?.();
+    this.#timer = null;
+    if (this.#closed) return;
+    if (this.#running) {
+      this.#again = true;
+      return;
+    }
+    this.#running = this.#loop().finally(() => {
+      this.#running = null;
+    });
+  }
+
+  /** Resolves when no scan is running or asked for (tests). */
+  async idle(): Promise<void> {
+    while (this.#running) await this.#running;
+  }
+
+  close(): void {
+    this.#closed = true;
+    this.#timer?.();
+    this.#timer = null;
+    this.#stop?.abort();
+  }
+
+  #later(ms: number): void {
+    if (this.#closed || this.#timer) return;
+    this.#timer = this.#a.host.ports.clock.setTimer(ms, () => {
+      this.#timer = null;
+      this.scan();
+    });
+  }
+
+  async #loop(): Promise<void> {
+    do {
+      this.#again = false;
+      await this.#once();
+    } while (this.#again && !this.#closed);
+  }
+
+  async #once(): Promise<void> {
+    const clock = this.#a.host.ports.clock;
+    const started = clock.now();
+    const stop = new AbortController();
+    this.#stop = stop;
+    let error: string | null = null;
+    let read = 0;
+    try {
+      const out = await runScan(
+        this.#a,
+        {
+          workerUrl: this.#o.workerUrl ?? history.HISTORY_WORKER_URL,
+          roots: this.#roots,
+          workers: this.#o.workers,
+          signal: stop.signal,
+        },
+        (p) => {
+          read = p.files;
+          this.#progress(p);
+        },
+      );
+      this.#found = out.found;
+      if (out.failures.length > 0) {
+        this.#a.log(`usage history: ${out.failures.length} logs couldn't be read`, out.failures[0]);
+      }
+    } catch (err) {
+      if (!this.#closed) {
+        error = err instanceof Error ? err.message : String(err);
+        this.#a.log("usage history scan failed", err);
+      }
+    } finally {
+      this.#stop = null;
+    }
+    if (this.#closed) return;
+    await this.#refreshIndexed();
+    this.#lastEnd = clock.now();
+    const before = this.#status;
+    this.#status = {
+      ...before,
+      state: "idle",
+      requests: [...this.#indexed.values()].reduce((n, s) => n + s.requests, 0),
+      scannedAt: new Date(clock.now()).toISOString(),
+      scanMs: Math.max(0, Math.round(clock.now() - started)),
+      error,
+    };
+    // A scan that read nothing changes nothing anyone sees: no delta for it.
+    if (read > 0 || before.state !== "idle" || before.error !== error) await this.#publish();
+  }
+
+  #progress(p: ScanProgress): void {
+    const was = this.#status.state;
+    this.#status = { ...this.#status, state: "scanning", files: p.files, filesDone: p.filesDone };
+    const now = this.#a.host.ports.clock.now();
+    if (p.files === 0 || (was === "scanning" && now - this.#published < PROGRESS_MS)) return;
+    void this.#publish();
+  }
+
+  async #publish(): Promise<void> {
+    this.#published = this.#a.host.ports.clock.now();
+    const value = this.#status;
+    await this.#a
+      .write((tx) => {
+        tx.change({ op: "upsert", ref: { type: "usageHistoryStatus", id: STATUS_ID }, value }, [
+          "usage",
+        ]);
+      })
+      .catch((err) => this.#a.log("usage history status not published", err));
+  }
+
+  async #refreshIndexed(): Promise<void> {
+    const rows = await this.#a.store.all<{ provider: string; requests: number; since: number }>(
+      "SELECT provider, count(*) AS requests, min(at) AS since FROM usage_history GROUP BY provider",
+    );
+    this.#indexed = new Map(rows.map((r) => [r.provider, r]));
+    this.#status = { ...this.#status, requests: rows.reduce((n, r) => n + r.requests, 0) };
+  }
+
+  /**
+   * `usage.history`, from the index as it is. Opening the page also reads the logs again when the
+   * last scan is a minute old (sessions outside Mythra write all the time): the answer doesn't wait
+   * for it, and the status it publishes tells the page to ask again.
+   */
+  async query(params: UsageHistoryQuery): Promise<UsageHistory> {
+    const now = new Date(this.#a.host.ports.clock.now());
+    const stale = this.#o.staleAfterMs ?? 60_000;
+    if (!this.#running && (this.#lastEnd === null || now.getTime() - this.#lastEnd >= stale)) {
+      this.scan();
+    }
+    const timeZone = params.timeZone ?? this.#timeZone;
+    const mythra = await mythraOnly(this.#a.store);
+    const sources = this.#sources(mythra);
+    const oldest = sources.reduce<number | null>((m, s) => {
+      const t = s.since === null ? null : Date.parse(s.since);
+      return t === null ? m : m === null ? t : Math.min(m, t);
+    }, null);
+    let buckets: history.BucketSpan[];
+    try {
+      dayKey(now, timeZone);
+      const period = history.historyPeriod(
+        params.range,
+        now,
+        timeZone,
+        oldest === null ? null : new Date(oldest),
+      );
+      buckets = history.historyBuckets(period, params.groupBy, timeZone);
+    } catch (err) {
+      throw new EngineError("INVALID_PARAMS", (err as Error).message, {
+        details: [{ path: ["range"], message: (err as Error).message }],
+      });
+    }
+    const groups = await readGroups(this.#a.store, buckets);
+    for (const r of mythra) {
+      const bucket = history.bucketOf(buckets, Date.parse(r.at));
+      if (bucket !== -1) groups.push({ ...r, bucket });
+    }
+    return history.buildHistory({
+      buckets,
+      groups,
+      table: this.#pricing(),
+      timeZone,
+      groupBy: params.groupBy,
+      projectName: await projectNames(this.#a.store),
+      sources,
+    });
+  }
+
+  #sources(mythra: readonly MythraRow[]): UsageHistorySource[] {
+    return ProviderId.options.map((provider) => {
+      const index = this.#indexed.get(provider);
+      // A turn whose provider reports no usage (Cursor, CURSOR-009) is no record of usage, and
+      // Cursor keeps none on disk.
+      // quirk: CURSOR-024
+      const own = mythra.filter((r) => r.provider === provider && r.input + r.output > 0);
+      const family = FAMILY[provider];
+      const logs = (family !== undefined && this.#found[family]) || (index?.requests ?? 0) > 0;
+      const times = own.map((r) => Date.parse(r.at));
+      if (index) times.push(index.since);
+      return {
+        provider,
+        record: logs ? "logs" : own.length > 0 ? "mythra" : "none",
+        requests: (index?.requests ?? 0) + own.length,
+        since: times.length > 0 ? new Date(Math.min(...times)).toISOString() : null,
+      };
+    });
+  }
+}

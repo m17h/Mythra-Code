@@ -8,7 +8,14 @@ import path from "node:path";
 import type { engine } from "@mythra/core";
 import type { Env, Spawner } from "@mythra/exec";
 import { createGit, type Git } from "@mythra/git";
-import type { ProjectId, ProviderId, ThreadId, TopicRef, UsageQuery } from "@mythra/protocol";
+import type {
+  ProjectId,
+  ProviderId,
+  ThreadId,
+  TopicRef,
+  UsageHistoryQuery,
+  UsageQuery,
+} from "@mythra/protocol";
 import type { PricingTable } from "@mythra/usage";
 import { AgentConfigFeature } from "./agent-config.ts";
 import { Attached, unsupported } from "./base.ts";
@@ -23,6 +30,7 @@ import { type TerminalOptions, Terminals } from "./terminal.ts";
 import { TitleWriter } from "./titles.ts";
 import { ToolOutputs } from "./tool-outputs.ts";
 import { UsageFeature } from "./usage.ts";
+import { UsageHistoryFeature, type UsageHistoryOptions } from "./usage-history.ts";
 import { type VoiceDeps, VoiceFeature } from "./voice.ts";
 import { WorktreeSetups } from "./worktree-setup.ts";
 
@@ -55,6 +63,11 @@ export interface FeatureDeps {
   titleTimeoutMs?: number | undefined;
   /** Starts the browser or editor for `host.open*` (default: a detached child, no shell). */
   launcher?: Launcher | undefined;
+  /**
+   * The usage history (decisions/0012): reads the provider programs' own logs. Off when absent,
+   * so tests never read the real ones; the app and `pnpm dev:ui --real-usage` turn it on.
+   */
+  usageHistory?: UsageHistoryOptions | undefined;
 }
 
 type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort & engine.TitlesPort;
@@ -72,6 +85,14 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...deps.terminal,
   });
   const usage = new UsageFeature(a, deps.timeZone, deps.pricing);
+  const usageHistory = deps.usageHistory
+    ? new UsageHistoryFeature(
+        a,
+        deps.usageHistory,
+        deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+        deps.pricing,
+      )
+    : null;
   // OpenRouter's key is the dictation key: when it changes, no other key's credits stay shown.
   const voice = new VoiceFeature(a, {
     ...deps.voice,
@@ -157,6 +178,9 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
           return voice.status();
         case "usage.query":
           return usage.query(params as UsageQuery);
+        case "usage.history":
+          if (!usageHistory) throw unsupported(method);
+          return usageHistory.query(params as UsageHistoryQuery);
         case "relay.preview":
           return relay.preview(
             params as
@@ -192,7 +216,12 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
         const id = ref.outputId as string;
         return { snapshot: await outputs.snapshot(id), interest: outputs.routes(id) };
       }
-      if (ref.topic === "usage") return usage.topic();
+      if (ref.topic === "usage") {
+        const read = await usage.topic();
+        if (!usageHistory) return read;
+        const snapshot = read.snapshot as Record<string, unknown>;
+        return { ...read, snapshot: { ...snapshot, history: usageHistory.status() } };
+      }
       if (ref.topic === "relay") return relay.topic();
       throw unsupported(`the ${ref.topic} topic`);
     },
@@ -204,12 +233,14 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       await checks.recover();
       await toolOutputs.recover();
       await usage.attach();
+      await usageHistory?.attach();
       await relay.attach();
     },
 
     async close() {
       relay.close();
       usage.close();
+      usageHistory?.close();
       // Ending the processes may still write their final status; then nothing more is written.
       await Promise.all([
         run.close(),
@@ -237,7 +268,10 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
 
     reachedBudgetId: (turn) => usage.reachedBudgetId(turn),
     usageRecorded: () => usage.usageRecorded(),
-    providerTurnEnded: (e) => usage.providerTurnEnded(e.provider),
+    providerTurnEnded: (e) => {
+      usage.providerTurnEnded(e.provider);
+      usageHistory?.providerTurnEnded();
+    },
     sessionContext: (req) => relay.sessionContext(req),
   };
 
@@ -257,6 +291,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     terminal: port,
     voice: port,
     usage: port,
+    ...(usageHistory ? { usageHistory: port } : {}),
     relay: port,
     agentConfig: port,
     titles: port,

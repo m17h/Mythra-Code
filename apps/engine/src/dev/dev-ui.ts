@@ -13,6 +13,9 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const KEEP = process.argv.includes("--keep");
+// `--real-usage`: the Usage page's history reads this computer's own Claude Code and Codex logs
+// (read-only, decisions/0012) instead of none, for screenshots with real numbers.
+if (process.argv.includes("--real-usage")) process.env.MYTHRA_DEV_REAL_USAGE = "1";
 // `--port 5180`: Vite's port (5173 by default), for a second harness beside one already running.
 const portAt = process.argv.indexOf("--port");
 const PORT = Number(portAt > 0 ? process.argv[portAt + 1] : process.env.MYTHRA_DEV_UI_PORT) || 5173;

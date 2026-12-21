@@ -73,6 +73,7 @@ const SNAPSHOT_FIELDS: Record<TopicName, Record<string, EntityType>> = {
     budgets: "budget",
     limits: "providerLimit",
     credits: "providerCredits",
+    history: "usageHistoryStatus",
   },
   agents: { children: "childTask", threads: "thread" },
   settings: { settings: "settings" },

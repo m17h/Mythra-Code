@@ -12,6 +12,7 @@ import {
   useUsage,
   useUsageQuery,
 } from "./data.ts";
+import { UsageHistorySection } from "./history/UsageHistory.tsx";
 import { Limits } from "./Limits.tsx";
 import {
   formatUsd,
@@ -136,6 +137,7 @@ export function UsagePage() {
 
             <Limits providers={providerList} budgets={usage.budgets} />
             <Breakdown range={range} rangeLabel={rangeLabel} providers={providers} />
+            <UsageHistorySection />
           </>
         )}
       </div>

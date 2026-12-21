@@ -24,6 +24,7 @@ import { memoryBackend, type SecretBackend } from "@mythra/voice";
 import { TestRunner } from "vitest";
 import type { Launcher } from "./host-open.ts";
 import { createFeaturePorts } from "./index.ts";
+import type { UsageHistoryOptions } from "./usage-history.ts";
 
 export const principal: Principal = { id: "local:test", kind: "local", scopes: [...Scope.options] };
 
@@ -50,6 +51,8 @@ export interface HarnessOptions {
   land?: Partial<engine.LandTools>;
   /** The credits left on the codex fake's key (it reports none otherwise). */
   credits?: ProviderCreditsSource;
+  /** The usage history, on logs in the temp folder (off otherwise). */
+  usageHistory?: UsageHistoryOptions;
 }
 
 /** A provider session the engine opened or resumed, as the adapter received it. */
@@ -160,6 +163,7 @@ export class FeatureHarness {
       findTimeoutMs: 15_000,
       titleTimeoutMs: this.#o.titleTimeoutMs,
       launcher: this.#o.launcher,
+      usageHistory: this.#o.usageHistory,
     });
     // One object serves the ports; catch the host it's attached to.
     const port = this.features.checks as engine.FeaturePort;

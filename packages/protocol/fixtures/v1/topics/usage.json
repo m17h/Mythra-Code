@@ -59,7 +59,16 @@
         "bound": "account",
         "readAt": "2026-12-19T09:58:00.000Z"
       }
-    ]
+    ],
+    "history": {
+      "state": "idle",
+      "files": 12,
+      "filesDone": 12,
+      "requests": 5310,
+      "scannedAt": "2026-12-19T09:57:30.000Z",
+      "scanMs": 840,
+      "error": null
+    }
   },
   "deltas": [
     {
@@ -121,6 +130,22 @@
             "bound": "key",
             "resets": "monthly",
             "readAt": "2026-12-19T10:03:00.000Z"
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "usageHistoryStatus",
+            "id": "usageHistory"
+          },
+          "value": {
+            "state": "scanning",
+            "files": 3,
+            "filesDone": 1,
+            "requests": 5310,
+            "scannedAt": "2026-12-19T09:57:30.000Z",
+            "scanMs": 840,
+            "error": null
           }
         }
       ]

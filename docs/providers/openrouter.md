@@ -183,3 +183,19 @@ The script's `--live` mode records the same turn against OpenRouter with a key f
   publishes no number.
 - Last known versions: OpenRouter API, December 2026
 - Removal condition: Review if OpenRouter changes `/key` or `/credits`.
+
+### OPENROUTER-010 — An inference key can't read its usage history
+- Status: active
+- Seen in: OpenRouter's API reference (December 2026, M3.35).
+- Symptom: Per-day and per-model usage (`/api/v1/activity`) answers only a provisioning key, which
+  can't run models. An inference key reads only totals (`/key`, OPENROUTER-009), and a single
+  request's cost only by its generation id.
+- Handling: The usage history takes OpenRouter's requests from Codex's rollouts on Mythra's
+  OpenRouter route (CODEX-065) and from Mythra's own turns, priced at its maker's rates (an
+  `anthropic/` or `openai/` model by that vendor's entry, a `:free` one at nothing). It calls no
+  OpenRouter API for the history.
+- Proof: `packages/usage/src/history/fixtures/codex-openrouter.jsonl` in `scan.test.ts`, and
+  `report.test.ts` "prices a model OpenRouter routed by its maker's entry".
+- Last known versions: OpenRouter API, December 2026
+- Removal condition: OpenRouter lets an inference key read its own activity.
+- Source: `packages/usage/src/history/codex-log.ts` (`codexProvider`), `report.ts` (`historyPrice`)

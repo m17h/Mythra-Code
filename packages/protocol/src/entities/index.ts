@@ -12,6 +12,7 @@ import { RunConfig, RunFind, RunSession, TerminalSession } from "./run.ts";
 import { Criterion, CriterionEvaluation, Task } from "./tasks.ts";
 import { QueueEntry, Thread, Turn } from "./threads.ts";
 import { Budget, ProviderCredits, ProviderLimit, UsageSummary } from "./usage.ts";
+import { UsageHistoryStatus } from "./usage-history.ts";
 
 export * from "./agent-context.ts";
 export * from "./children.ts";
@@ -29,13 +30,14 @@ export * from "./tasks.ts";
 export * from "./threads.ts";
 export * from "./undo.ts";
 export * from "./usage.ts";
+export * from "./usage-history.ts";
 export * from "./visuals.ts";
 
 /**
  * The full entity carried by `{op:"upsert", ref:{type}}`. `ref.id` is the entity's own `id`, except for
  * entities without one (see NOTES.md): `engine` → hostId, `runConfig` → projectId, `draft` → threadId,
- * `providerLimit` → `<provider>:<window>`, and the singletons `settings`, `usageSummary`, `relayStatus`
- * → hostId.
+ * `providerLimit` → `<provider>:<window>`, and the singletons `settings`, `usageSummary`, `relayStatus`,
+ * `usageHistoryStatus` → hostId.
  */
 export const ENTITY_SCHEMAS = {
   engine: EngineStatus,
@@ -67,6 +69,8 @@ export const ENTITY_SCHEMAS = {
   providerLimit: ProviderLimit,
   /** Id: the provider. */
   providerCredits: ProviderCredits,
+  /** Singleton. */
+  usageHistoryStatus: UsageHistoryStatus,
   settings: Settings,
   relayStatus: RelayStatus,
 } as const satisfies Record<EntityType, z.ZodType>;
