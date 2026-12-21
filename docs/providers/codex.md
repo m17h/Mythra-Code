@@ -19,6 +19,40 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 Citations: enforced (since M2.1-M2.3 landed `packages/provider-codex`). A `deferred` status means the
 adapter doesn't use the feature the quirk is about yet; the entry says what brings it back.
 
+## What each Access level allows
+
+Mythra maps its four levels to a Codex approval policy and sandbox. Every `turn/start` sends both,
+with the thread's own folder as `cwd`, so a turn never runs where the app-server started (CODEX-032,
+CODEX-057). The adapter reports each mode's `enforcement` (`osSandbox`, or `none` for Full access),
+and the composer's Access picker words its note from that, never from the provider's name.
+
+- **Read only** (`approvalPolicy: never`, `readOnly` sandbox): commands run in Codex's OS sandbox.
+  They can read most of the disk and write nowhere, not even in the checkout or the temp folder.
+- **Ask first** (`untrusted`, `workspaceWrite`): Codex asks before each edit and each command it
+  doesn't know to be read-only. What it runs, it runs in the sandbox.
+- **Edit files** (`on-request`, `workspaceWrite`): edits and commands run in the sandbox without
+  asking. Codex asks when it wants to run something outside it.
+- **Full access** (`never`, `dangerFullAccess`): no sandbox and no asking. A command can do anything
+  the user's account can.
+
+In Ask first and Edit files the sandbox reads most of the disk but writes only in the thread's
+checkout, in its Git common dir when it's a linked worktree (so `git commit` works), and in the
+user's temp folder. On Windows the elevated sandbox grants each writable root to `CodexSandboxUsers`
+with a capability SID of its own; a sandboxed command was denied in Documents, Desktop, `~/.t3` and
+`~/.ssh` (the coordinator's `codex sandbox -P :workspace` probe, 2026-12-20). The policy also sets
+`networkAccess: false`; whether Windows enforces that hasn't been checked.
+
+The temp folder is writable because the policy leaves `excludeTmpdirEnvVar` false, which is Codex's
+default. Probes with codex-cli 0.177.1 in throwaway folders (2026-12-20): `codex sandbox -c
+sandbox_mode=workspace-write` wrote in its own folder and in `%LOCALAPPDATA%\Temp`, and was denied
+in a sibling folder. With `sandbox_workspace_write.exclude_tmpdir_env_var=true` the temp write was
+denied too, while `TEMP` still pointed there, so tools that write temp files would fail. `-c
+sandbox_mode=read-only` was denied in both its own folder and the temp folder. Excluding the temp
+folder is a product decision and hasn't been made.
+
+Before anything is sent, Mythra refuses a writable root that is a drive, the home folder or a
+folder above it, or outside the checkout other than its confirmed Git common dir (CODEX-032).
+
 ---
 
 ### CODEX-001 — Connection loss leaves every in-flight write in "delivery unknown"
@@ -478,11 +512,23 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Seen in: 1.x
 - Symptom: In a managed worktree, `git commit` writes to the main repository's common `.git` dir, outside
   the worktree. A `workspaceWrite` sandbox with only the worktree root blocks it.
-- Handling: Send an explicit `sandboxPolicy` on every `turn/start` (and `command/exec`), with the cwd as a
-  writable root plus, for a linked worktree, `git rev-parse --git-common-dir`. Refuse any other root
-  outside the cwd and any filesystem root. 1-16 roots.
-- Proof: unit test of the policy builder for a plain repo, a linked worktree and a non-Git folder.
-- Last known versions: Codex 0.172
+- Handling: Send the thread's `cwd` and an explicit `sandboxPolicy` on every `turn/start` (and
+  `command/exec`), with the cwd as a writable root plus, for a linked worktree, its Git common dir.
+  `sandbox.ts` reads the common dir from the `.git` file and counts it only when Git's own back-link
+  confirms it: the file names `<common>/worktrees/<id>`, and that folder's `gitdir` file points back
+  at this checkout's `.git`. Otherwise an agent that can write the checkout could rewrite its `.git`
+  file to name any folder and get write access there on the next turn; such a checkout is refused
+  with a hint to run `git worktree repair`. Any other root is refused if it's a drive or filesystem
+  root, the home folder or a folder above it (also when reached through a link or junction), or
+  outside the checkout. The refusal is `ProviderError("unsupported")`, thrown by open, resume and
+  send before a process starts or a request is written, so the engine shows it and knows nothing
+  was sent. Read only and Full access have no writable roots and aren't checked. 1-16 roots.
+- Proof: `sandbox.test.ts`: a drive, the home folder, a folder above it, a junction to it and a folder
+  outside the checkout are refused; a real linked worktree adds its common dir; a tampered `.git`
+  file, and a checkout whose `.git` borrows another worktree's admin dir, are refused; a thread in the
+  home folder is refused in sandboxed modes before any process or request. `session.test.ts` checks
+  that `turn/start` carries the cwd and the policy.
+- Last known versions: Codex 0.177.1 (adapter and probes, 2026-12-20), 0.172 (1.x)
 - Removal condition: Never.
 - Source: lib.rs:11186-11255 (`validate_sandbox_policy` at :11192)
 
@@ -892,10 +938,20 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
   top-level item of the user profile: 110 items, with `.ssh` skipped and deny ACEs reapplied on
   `.codex`. It was still running after five minutes, and the command never ran. A `turn/start` from
   the same kind of process doesn't do this: its setup covers only the turn's writable roots.
-- Handling: None while nothing sends `command/exec`. Before anything uses it, start the app-server
-  in a neutral folder (not the profile), and check the write roots in the sandbox log on a recording.
-- Proof: none in the repo. See `~/.codex/.sandbox/sandbox.2026-12-20.log` from 06:25:17 UTC: the
-  setup helper starts with `cwd=` the profile, then logs "granting write ACE" for each profile item.
+- Handling: Still deferred, but the start folder is now neutral. The app-server starts in an empty
+  folder Mythra owns, never the profile or a project: the engine passes `enginePaths().codexServer`
+  (`~/.mythra/code-codex-server`, `~/.mythra/code-beta-codex-server`), beside the state folder and
+  outside it (CODEX-056); without one the adapter uses `<OS temp>\mythra-codex-server`.
+  `prepareServerFolder` creates it and refuses a link or junction, a drive, the home folder and any
+  folder above it. Each thread names its own folder: `cwd` on `thread/start`, `thread/resume` and
+  `turn/start`. Before anything uses `command/exec`, still check the write roots in the sandbox log
+  on a recording.
+- Proof: `sandbox.test.ts` ("is Mythra's own empty folder, never the home folder"): the fake
+  app-server records its working folder, which must be the adapter's empty folder and not the home
+  folder, and a home folder given as the start folder is refused. The original observation is in
+  `~/.codex/.sandbox/sandbox.2026-12-20.log` from 06:25:17 UTC: the setup helper starts with `cwd=`
+  the profile, then logs "granting write ACE" for each profile item. This change doesn't remove
+  grants already made.
 - Last known versions: Codex 0.177.1
 - Removal condition: a recorded `command/exec` shows the setup touching only the request's writable
   roots.

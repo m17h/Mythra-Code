@@ -23,12 +23,13 @@ import {
   type RateLimits,
   threadAuth,
 } from "./account.ts";
-import { offeredEfforts, PERMISSION_MODES, threadParams } from "./config.ts";
+import { offeredEfforts, PERMISSION_MODES, sandboxPolicy, threadParams } from "./config.ts";
 import { RpcReplyError } from "./connection.ts";
 import { findCodex, versionLess } from "./discovery.ts";
 import { codexChildEnv, effectiveHome, prepareIsolatedHome } from "./home.ts";
 import { describeStartFailure } from "./items.ts";
 import type { CodexRuntime, RuntimeProfile } from "./runtime.ts";
+import { defaultServerFolder, prepareServerFolder } from "./sandbox.ts";
 import { CodexSession } from "./session.ts";
 import { CodexSupervisor, type Lease, type SupervisorOptions } from "./supervisor.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
@@ -45,6 +46,11 @@ export interface CodexAdapterOptions {
   apiKey?: string;
   /** A known executable, skipping discovery (also how tests point at a fake server). */
   command?: { path: string; args?: readonly string[] };
+  /**
+   * The empty folder `codex app-server` starts in (the engine passes one beside its state folder).
+   * Default: `mythra-codex-server` in the OS temp folder. Never the profile. quirk: CODEX-057
+   */
+  serverFolder?: string;
   homeDir?: string;
   platform?: NodeJS.Platform;
   clientVersion?: string;
@@ -122,14 +128,17 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
     });
     const home = effectiveHome(childEnv, homeDir);
     if (mode === "isolated") prepareIsolatedHome(home, platform);
+    // quirk: CODEX-057
+    const cwd = prepareServerFolder(options.serverFolder ?? defaultServerFolder(), homeDir);
     const envHash = createHash("sha256")
       .update(JSON.stringify(Object.entries(childEnv).sort(([a], [b]) => a.localeCompare(b))))
       .digest("hex");
     return {
       // One process is shared only between profiles that would start it identically.
-      key: JSON.stringify([cmd.path, cmd.args, mode, billing, home, envHash]),
+      key: JSON.stringify([cmd.path, cmd.args, cwd, mode, billing, home, envHash]),
       command: cmd.path,
       args: cmd.args,
+      cwd,
       env: childEnv,
       launcher,
       shared: mode === "shared",
@@ -147,6 +156,10 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
     createHash("sha256")
       .update(JSON.stringify(threadParams(o)))
       .digest("hex");
+
+  // A thread whose writable roots fail the guard is refused before any process or request, so
+  // `thread/start|resume` never names an unsafe folder either. quirk: CODEX-032
+  const checkRoots = (o: OpenOptions) => void sandboxPolicy(o.permissionMode, o.cwd, homeDir);
 
   const checkedAccount = async (rt: CodexRuntime) => {
     // The account is read before the billed `thread/start|resume`. quirk: CODEX-003
@@ -174,6 +187,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         mode,
         billing,
         accountFingerprint: account.fingerprint,
+        homeDir,
       });
       const params: JsonObject = { ...threadParams(o) };
       if (resumeId !== null) Object.assign(params, { threadId: resumeId, excludeTurns: true });
@@ -296,11 +310,13 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
     capabilities: (model) => capsFor(model),
 
     async open(o) {
+      checkRoots(o);
       const lease = await supervisor.acquire(await profile(o.env, o.launcher));
       return begin(lease, o, "thread/start", null);
     },
 
     async resume(sessionId, o) {
+      checkRoots(o);
       const p = await profile(o.env, o.launcher);
       // A thread loaded in a running process keeps the config it was loaded with; other bindings
       // need a process of their own. quirk: CODEX-011

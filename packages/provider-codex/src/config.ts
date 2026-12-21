@@ -1,8 +1,6 @@
 // Building `thread/start|resume` and `turn/start` params. Mythra's settings travel only in each
 // thread's own params and `config` object: shared mode never writes the user's config.toml.
 // quirk: CODEX-005
-import { readFileSync, statSync } from "node:fs";
-import { dirname, isAbsolute, parse, resolve } from "node:path";
 import type { PermissionMode } from "@mythra/protocol";
 import {
   type McpServerConfig,
@@ -11,13 +9,19 @@ import {
   type TurnSend,
 } from "@mythra/provider-kit";
 import type { AskForApproval, SandboxMode, SandboxPolicy } from "./generated/index.ts";
+import { writableRoots } from "./sandbox.ts";
 import { isObject, type JsonObject } from "./wire.ts";
 
+/**
+ * Read only, Ask and Auto run every command in Codex's OS sandbox, which reads most of the disk.
+ * Read only writes nowhere; Ask and Auto write only in the guarded roots (the checkout and its Git
+ * data) and the temp folder. Full access has no sandbox.
+ */
 export const PERMISSION_MODES: PermissionMode[] = [
-  { id: "read-only", label: "Read only", level: "readOnly" },
-  { id: "ask", label: "Ask before changes", level: "ask" },
-  { id: "auto", label: "Auto in this checkout", level: "autoEdit" },
-  { id: "full", label: "Full access", level: "full" },
+  { id: "read-only", label: "Read only", level: "readOnly", enforcement: "osSandbox" },
+  { id: "ask", label: "Ask before changes", level: "ask", enforcement: "osSandbox" },
+  { id: "auto", label: "Auto in this checkout", level: "autoEdit", enforcement: "osSandbox" },
+  { id: "full", label: "Full access", level: "full", enforcement: "none" },
 ];
 
 interface ModeSettings {
@@ -48,47 +52,21 @@ export function offeredEfforts(efforts: readonly string[]): string[] {
 }
 
 /**
- * The common Git dir of a linked worktree (`.git` is a file pointing into the main repository),
- * read from disk without running Git. Null for a plain repository or a non-Git folder.
- */
-export function gitCommonDir(cwd: string): string | null {
-  try {
-    const dotGit = resolve(cwd, ".git");
-    if (!statSync(dotGit).isFile()) return null;
-    const m = readFileSync(dotGit, "utf8").match(/^gitdir:\s*(.+?)\s*$/m);
-    if (!m?.[1]) return null;
-    const gitDir = resolve(cwd, m[1]);
-    const common = readFileSync(resolve(gitDir, "commondir"), "utf8").trim();
-    return resolve(gitDir, common);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * An explicit sandbox policy for every turn: the checkout is writable, plus a linked worktree's
- * shared Git dir so `git commit` works. Nothing else outside the checkout, never a filesystem
- * root, 1-16 roots. quirk: CODEX-032
+ * shared Git dir so `git commit` works. Each root passes `writableRoots`' guard (never a drive,
+ * the home folder or a folder above it, or anything else outside the checkout); a refusal throws
+ * `unsupported` before anything is written. quirk: CODEX-032
  */
-export function sandboxPolicy(
-  modeId: string,
-  cwd: string,
-  commonDir: string | null,
-): SandboxPolicy {
+export function sandboxPolicy(modeId: string, cwd: string, home: string): SandboxPolicy {
   const { sandbox } = modeSettings(modeId);
   if (sandbox === "danger-full-access") return { type: "dangerFullAccess" };
   if (sandbox === "read-only") return { type: "readOnly", networkAccess: false };
-  const roots = [cwd, ...(commonDir ? [commonDir] : [])];
-  for (const r of roots) {
-    if (!isAbsolute(r)) throw new ProviderError("protocol", `sandbox root must be absolute: ${r}`);
-    if (parse(r).root === r || dirname(r) === r) {
-      throw new ProviderError("protocol", `refusing a filesystem root as a sandbox root: ${r}`);
-    }
-  }
   return {
     type: "workspaceWrite",
-    writableRoots: roots.slice(0, 16),
+    writableRoots: writableRoots(cwd, home),
     networkAccess: false,
+    // The temp folder stays writable, as Codex has it by default: tools that write temp files need
+    // it (docs/providers/codex.md, "What each Access level allows").
     excludeTmpdirEnvVar: false,
     excludeSlashTmp: false,
   };
@@ -161,11 +139,6 @@ export function threadParams(o: OpenOptions): JsonObject {
 }
 
 /**
- * `turn/start` params. Model and effort go on every turn, since Codex applies effort from the turn
- * and a resume drops a pinned one; the sandbox policy is explicit every time.
- * quirk: CODEX-021, CODEX-032
- */
-/**
  * A message as `UserInput[]`: each attached image as a `data:` URL (`image`), then the text.
  * `localImage` would make Codex read a file by path, and the engine's blob files have no extension
  * to tell it the type, so the bytes travel inline. quirk: CODEX-053
@@ -180,11 +153,19 @@ export function userInput(input: Pick<TurnSend, "text" | "images">): JsonObject[
   ];
 }
 
+/**
+ * `turn/start` params. Model and effort go on every turn, since Codex applies effort from the turn
+ * and a resume drops a pinned one. The working folder and the sandbox policy are explicit every
+ * time, so a turn never runs anywhere but the thread's checkout. Builds before anything is written:
+ * a guard refusal throws `unsupported`, which proves nothing was sent.
+ * quirk: CODEX-021, CODEX-032
+ */
 export function turnParams(
   threadId: string,
   input: Pick<TurnSend, "text" | "images">,
   o: Pick<OpenOptions, "model" | "effort" | "cwd" | "permissionMode">,
   effort: string | null | undefined,
+  home: string,
 ): JsonObject {
   const e = effort === undefined ? (o.effort ?? null) : effort;
   if (e === "ultra") throw new ProviderError("unsupported", 'effort "ultra" is not offered');
@@ -192,10 +173,11 @@ export function turnParams(
   return {
     threadId,
     input: userInput(input),
+    cwd: o.cwd,
     model: o.model,
     effort: e,
     approvalPolicy: mode.approvalPolicy,
-    sandboxPolicy: sandboxPolicy(o.permissionMode, o.cwd, gitCommonDir(o.cwd)),
+    sandboxPolicy: sandboxPolicy(o.permissionMode, o.cwd, home),
   };
 }
 

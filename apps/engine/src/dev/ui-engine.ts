@@ -6,6 +6,9 @@
 //   MYTHRA_HOME=<run>/home MYTHRA_DEV_UI_RUN=<run> node apps/engine/src/dev/ui-engine.ts
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { PermissionMode } from "@mythra/protocol";
+import { CLAUDE_PERMISSION_MODES } from "@mythra/provider-claude";
+import { PERMISSION_MODES as CODEX_PERMISSION_MODES } from "@mythra/provider-codex";
 import type { FakeScript } from "@mythra/provider-kit";
 import { memoryBackend } from "@mythra/voice";
 import {
@@ -35,15 +38,21 @@ shutdown.installSignalHandlers();
 process.stdin.on("end", () => void shutdown.shutdown("dev-ui harness ended"));
 process.stdin.resume();
 
-const base = (billing: "apiKey" | "subscription", model: string): FakeScript => ({
+// Each slot reports its real provider's permission modes, so the access picker reads as it will.
+const base = (
+  billing: "apiKey" | "subscription",
+  model: string,
+  permissionModes: PermissionMode[],
+): FakeScript => ({
   session: { billing, model, authLabel: billing === "apiKey" ? "API key" : "Subscription" },
   turns: [DEFAULT_TURN, DEFAULT_TURN, DEFAULT_TURN],
+  permissionModes,
 });
 const slots = {
   codex: {
     model: "gpt-6.3-astra",
     slot: new RoutedSlot(
-      base("apiKey", "gpt-6.3-astra"),
+      base("apiKey", "gpt-6.3-astra", CODEX_PERMISSION_MODES),
       [
         { id: "gpt-6.3-astra", label: "GPT-6.3", default: true },
         { id: "gpt-6-luna", label: "GPT-6 Luna" },
@@ -54,7 +63,7 @@ const slots = {
   claude: {
     model: "opus",
     slot: new RoutedSlot(
-      base("subscription", "opus"),
+      base("subscription", "opus", CLAUDE_PERMISSION_MODES),
       [
         { id: "opus", label: "Opus 5.5", default: true },
         { id: "haiku", label: "Haiku 5.5" },

@@ -112,19 +112,27 @@ function capabilitiesOf(features: Partial<FeaturePorts>): EngineCapability[] {
   );
 }
 
-function realAdapters(version: string): Partial<Record<ProviderId, ProviderAdapter>> {
+function realAdapters(
+  version: string,
+  paths: EnginePaths,
+): Partial<Record<ProviderId, ProviderAdapter>> {
   // Billing and the Isolated switch come from settings once the settings UI exists; until then
   // both providers run on the user's own setup (D1): Claude subscription, Codex shared mode.
   return {
     claude: createClaudeAdapter({ billing: () => "subscription" }),
-    codex: createCodexAdapter({ mode: "shared", clientVersion: version }),
+    // The app-server starts in an empty folder of the engine's, never the profile. quirk: CODEX-057
+    codex: createCodexAdapter({
+      mode: "shared",
+      clientVersion: version,
+      serverFolder: paths.codexServer,
+    }),
   };
 }
 
 export async function startComposedEngine(o: ComposeOptions): Promise<ComposeResult> {
   const launcher = createProcessLauncher({ helperPath: o.spawnHelper });
   const spawner = o.spawnHelper ? createJobSpawner({ binary: o.spawnHelper }) : createNodeSpawner();
-  const adapters = o.adapters ?? realAdapters(o.version);
+  const adapters = o.adapters ?? realAdapters(o.version, o.paths);
   const providers = core.createAdapterProviderPort({
     adapters,
     launcher,

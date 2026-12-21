@@ -622,7 +622,16 @@ interface Capabilities {
   permissionModes: PermissionMode[]; efforts: string[] | null; mythraTools: boolean; nativeSubagents: boolean;
   skills: "native" | "injected" | "none";
 }
-interface PermissionMode { id: string /* provider-native */; label: string; level: AccessLevel }
+interface PermissionMode {
+  id: string /* provider-native */; label: string; level: AccessLevel;
+  // What holds the mode to its level, so a client can say what it allows without a provider name.
+  // "osSandbox": commands run in an OS sandbox that reads most of the disk and, in a mode that
+  // writes, writes only in the thread's checkout, its Git data and the user's temp folder.
+  // "approvalOnly": only the agent's permission check; a command the user allows runs with the
+  // user's full access. "none": nothing.
+  // Absent (older engines, adapters that don't say): clients claim nothing.
+  enforcement?: "osSandbox" | "approvalOnly" | "none";
+}
 interface ModelInfo { id: string; provider: ProviderId; label: string; efforts?: string[]; default?: boolean; contextWindow?: number; pricingKey?: string }
 interface Settings {
   rev: number;

@@ -26,6 +26,28 @@ Citations: enforced
 Entries are ordered by how much damage getting them wrong would do: billing and data loss first,
 then turn boundaries, then platform, then cosmetics.
 
+## What each Access level allows
+
+Claude Code has no OS sandbox on native Windows, and Mythra doesn't turn on the one it has elsewhere
+(it passes no `sandbox` option). Each level is held only by Claude Code's permission check and
+Mythra's answers to it. So the adapter reports `approvalOnly` for the first three modes and `none`
+for Full access, and the composer's Access picker words its note from that.
+
+- **Read only** (SDK mode `default`): reads and searches run, and Mythra denies every permission
+  request except the model's questions (CLAUDE-034).
+- **Ask first** (`default`): Claude Code asks before edits and before commands it doesn't treat as
+  read-only, and Mythra shows each request.
+- **Edit files** (`acceptEdits`): file edits go ahead without asking; commands still ask.
+- **Full access** (`bypassPermissions`): nothing asks (CLAUDE-033).
+
+At any level, a command the user allows runs with the user's full access: it can read and change
+anything their account can, inside or outside the project. Rules in the user's own Claude Code
+settings count too, because Mythra loads those settings unless the thread is Isolated (CLAUDE-003).
+A tool they allow runs without a request in every mode, Read only included, and Mythra never sees
+it. CLAUDE-035's tool allowlist (deferred to M3.11) would take the command and edit tools away from
+Read only. A `sandbox` block in the user's settings could add Claude Code's own sandbox on macOS or
+Linux; Mythra doesn't set or read it, so it never claims one.
+
 ---
 
 ## Billing and auth

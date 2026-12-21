@@ -31,6 +31,7 @@ const waitUntil = async (cond: () => boolean) => {
   while (!cond()) await new Promise<void>((r) => (waiter = r));
 };
 
+if (script.cwdPath) writeFileSync(script.cwdPath, process.cwd());
 if (script.exitAfterMs !== undefined) setTimeout(() => process.exit(3), script.exitAfterMs);
 
 let buf = "";

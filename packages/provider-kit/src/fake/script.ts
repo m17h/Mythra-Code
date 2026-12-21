@@ -1,7 +1,7 @@
 // The fake provider's script DSL (M1.6). A script is plain JSON: it crosses a real stdio pipe to
 // the fake child process, which plays one turn script per `send()`. This file has no runtime
 // imports, because the child loads it with Node's type stripping and must start fast.
-import type { AccessLevel, Billing, ToolKind } from "@mythra/protocol";
+import type { Billing, PermissionMode, ToolKind } from "@mythra/protocol";
 
 export type FakeStep =
   /** The start reply (`turn.started`). Automatic unless the turn says `start: "manual"`. */
@@ -109,7 +109,7 @@ export interface FakeScript {
     images?: boolean;
     steerReply?: "refuse";
   };
-  permissionModes?: { id: string; label: string; level: AccessLevel }[];
+  permissionModes?: PermissionMode[];
 }
 
 // ── A small builder, so tests read like the turn they describe ──────────────────────────────

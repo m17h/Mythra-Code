@@ -12,10 +12,12 @@ import {
 import {
   ACCESS,
   accessChoices,
+  accessSub,
   accountLabel,
   agentName,
   effortLabel,
   effortsFor,
+  enforcementNote,
   type Model,
   modeAtMost,
   type Provider,
@@ -143,6 +145,7 @@ export function AccessPicker({
   const modes = provider?.capabilities.permissionModes;
   const choices = accessChoices(modes);
   const current = choices.find((c) => c.mode.id === permissionMode);
+  const note = enforcementNote(modes);
   const levelLabel = current ? ACCESS[current.level].label : "Unknown access";
 
   if (parent) {
@@ -218,13 +221,14 @@ export function AccessPicker({
         <PickerItem
           key={c.level}
           checked={c.mode.id === permissionMode}
-          sub={ACCESS[c.level].sub}
+          sub={accessSub(c.mode)}
           onSelect={() => onChange(c.mode.id)}
         >
           {ACCESS[c.level].label}
         </PickerItem>
       ))}
       {!choices.length && <PickerFoot>This provider reports no access levels.</PickerFoot>}
+      {note && <PickerFoot>{note}</PickerFoot>}
       <PickerFoot>Applies to this thread and the agents it starts.</PickerFoot>
     </Picker>
   );

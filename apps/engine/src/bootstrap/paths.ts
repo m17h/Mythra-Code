@@ -13,6 +13,12 @@ export interface EnginePaths {
    * quirk: CODEX-056
    */
   worktrees: string;
+  /**
+   * The empty folder `codex app-server` starts in, beside the state folder like `worktrees`
+   * (`~/.mythra/code-codex-server`). Codex treats its own folder as a writable root for
+   * `command/exec`, so it is never the profile or a project. quirk: CODEX-057
+   */
+  codexServer: string;
   /** `engine.json`, readable only by the user (protocol.md §1). */
   engineJson: string;
   logDir: string;
@@ -34,6 +40,7 @@ export function enginePaths(
   return {
     home,
     worktrees: join(dirname(home), `${basename(home)}-worktrees`),
+    codexServer: join(dirname(home), `${basename(home)}-codex-server`),
     engineJson: join(home, "engine.json"),
     logDir: join(home, "logs"),
     lockAddress: lockAddress(home, platform, env),

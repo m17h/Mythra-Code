@@ -16,6 +16,7 @@ import type { RoutedSlot } from "./routed-adapter.ts";
 import * as S from "./scripts.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
+const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
 
 export interface Slots {
   codex: { slot: RoutedSlot; model: string };
@@ -163,11 +164,14 @@ export class Seeder {
     o: { worktree?: boolean; wait?: Wait } = {},
   ): Promise<{ threadId: string; server: McpServerConfig | null }> {
     const { slot, model } = this.#slots[provider];
+    // The provider's own "ask first" mode: mode ids are provider-native.
+    const modes = slot.adapter.capabilities(model, NO_AUTH).permissionModes;
+    const permissionMode = modes.find((m) => m.level === "ask")?.id ?? "ask";
     const opened = slot.next({ turns });
     const { threadId } = await this.#ok<{ threadId: string }>("thread.create", {
       projectId,
       title,
-      binding: { provider, model, permissionMode: "ask" },
+      binding: { provider, model, permissionMode },
       checkout: o.worktree ? { kind: "newWorktree" } : { kind: "projectFolder" },
       message: { text: firstMessage(title) },
     });

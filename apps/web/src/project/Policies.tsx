@@ -13,18 +13,28 @@ interface Props {
   disabled: boolean;
 }
 
+// The same words for every provider: what each one enforces is in the composer's Access picker,
+// read from its capabilities.
 const ACCESS: readonly CardOption<AccessLevel>[] = [
   {
     value: "readOnly",
     title: "Read only",
-    desc: "Agents read and answer. They don't edit files or run commands.",
+    desc: "Agents read and answer. They don't change your files.",
   },
-  { value: "ask", title: "Ask first", desc: "Agents ask you before every edit and every command." },
-  { value: "autoEdit", title: "Edit files", desc: "Edits need no asking; commands ask first." },
+  {
+    value: "ask",
+    title: "Ask first",
+    desc: "Agents ask you before each edit and each command that could change something.",
+  },
+  {
+    value: "autoEdit",
+    title: "Edit files",
+    desc: "Agents edit files without asking. Commands ask first, or run in a sandbox if the agent has one.",
+  },
   {
     value: "full",
     title: "Full access",
-    desc: "Agents edit and run commands without asking, in their own worktree only.",
+    desc: "Agents edit and run commands without asking, with no sandbox: anything your account can do.",
   },
 ];
 
