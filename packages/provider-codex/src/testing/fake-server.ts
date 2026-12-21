@@ -32,6 +32,10 @@ const waitUntil = async (cond: () => boolean) => {
 };
 
 if (script.cwdPath) writeFileSync(script.cwdPath, process.cwd());
+if (script.probePath) {
+  const env = Object.fromEntries((script.probeEnv ?? []).map((k) => [k, process.env[k] ?? null]));
+  writeFileSync(script.probePath, JSON.stringify({ argv: process.argv.slice(2), env }));
+}
 if (script.exitAfterMs !== undefined) setTimeout(() => process.exit(3), script.exitAfterMs);
 
 let buf = "";
@@ -110,10 +114,11 @@ function handle(msg: Record<string, unknown>): undefined {
         },
       );
     case "thread/start":
+      // Codex starts the thread on the provider its params name, as 0.177.1 does.
       return reply({
         thread: { id: threadId, preview: "", status: { type: "idle" } },
         model: params.model ?? "fake-codex",
-        modelProvider: "openai",
+        modelProvider: script.startProvider ?? params.modelProvider ?? "openai",
       });
     case "thread/read":
       return params.threadId === threadId
@@ -131,7 +136,8 @@ function handle(msg: Record<string, unknown>): undefined {
       return reply({
         thread: { id: threadId },
         model: params.model ?? "fake-codex",
-        modelProvider: script.modelProvider ?? "openai",
+        modelProvider:
+          script.startProvider ?? params.modelProvider ?? script.modelProvider ?? "openai",
       });
     case "thread/unsubscribe":
       return reply({ status: "unsubscribed" });

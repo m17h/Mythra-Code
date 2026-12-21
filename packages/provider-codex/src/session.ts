@@ -23,6 +23,7 @@ import { isDeliveryUnknown, RpcReplyError } from "./connection.ts";
 import { configStamp } from "./home.ts";
 import type { CodexParsed } from "./parser.ts";
 import { CodexParser } from "./parser.ts";
+import { type CodexRoute, routeChanged } from "./route.ts";
 import type { CodexRuntime, RuntimeSink } from "./runtime.ts";
 import type { Lease } from "./supervisor.ts";
 import { terminateTurnCommands } from "./terminals.ts";
@@ -39,6 +40,8 @@ export interface SessionDeps {
   accountFingerprint: string;
   /** The user's home folder, which no writable root may be or hold. quirk: CODEX-032 */
   homeDir: string;
+  /** A routed model provider (OpenRouter): its payer is checked instead of the Codex account. */
+  route?: CodexRoute;
 }
 
 interface Turn {
@@ -101,6 +104,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
   }
 
   onAccount(auth: AuthSource | null): void {
+    if (this.#d.route) return; // the Codex account doesn't pay for a routed thread
     if (auth) this.#emit({ type: "accountChanged", auth });
     else this.#emit({ type: "diagnostic", message: "Codex reports it is signed out." });
   }
@@ -253,6 +257,11 @@ export class CodexSession implements ProviderSession, RuntimeSink {
    * and a different account than the session opened with is refused. quirk: CODEX-003
    */
   async #checkAccount(): Promise<void> {
+    if (this.#d.route) {
+      const auth = await this.#d.route.auth();
+      if (auth.fingerprint !== this.#d.accountFingerprint) throw routeChanged(auth);
+      return;
+    }
     const account = accountFromRead(
       await this.#rt.request("account/read", { refreshToken: false }),
     );

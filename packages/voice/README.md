@@ -13,7 +13,9 @@ await voice.clearKey();                     // voice.clearKey
 ```
 
 - **No getter.** The key is read inside `createVoice` for each request and is never returned, logged
-  or put in an error. Upstream error text is scrubbed of the key and of anything shaped like a key.
+  or put in an error. The one exception is `readOpenRouterKey(backend)`: the OpenRouter provider
+  (M3.25, decisions/0010) runs on the same entry, so the engine reads an OpenRouter key (never an
+  OpenAI one) to put in its Codex process's environment, and nowhere else. Upstream error text is scrubbed of the key and of anything shaped like a key.
 - **Errors** are `VoiceError` with a `kind` (`noKey`, `auth`, `rateLimit`, `quota`, `network`,
   `timeout`, `cancelled`, `badRequest`, `upstream`, `keychain`), `retryable`, `retryAfterMs` and the
   `protocolCode` to answer with (`VOICE_KEY_MISSING`, `UPSTREAM_FAILED`, ...). Nothing retries.

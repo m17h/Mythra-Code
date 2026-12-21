@@ -64,6 +64,17 @@ export const systemCommands = {
 
   "settings.update": command("host", req("settings"), z.object({ patch: SettingsPatch }), Empty),
   "providers.refresh": command("host", none, z.object({ provider: ProviderId.optional() }), Empty),
+  /**
+   * Saves the API key of a provider whose `ProviderInfo.apiKey` is set, in the OS keychain, then
+   * re-detects it. The key is never echoed, logged or put in an event.
+   */
+  "providers.setKey": command(
+    "host",
+    none,
+    z.object({ provider: ProviderId, key: z.string().min(1) }),
+    Empty,
+  ),
+  "providers.clearKey": command("host", none, z.object({ provider: ProviderId }), Empty),
   "relay.syncNow": command(
     "host",
     none,

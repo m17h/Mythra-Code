@@ -109,3 +109,24 @@ export function decodeStored(raw: string | null): StoredKey | null {
     return null;
   }
 }
+
+/** What the shared entry holds, for the engine's OpenRouter provider. */
+export interface OpenRouterKeyRead {
+  /** The OpenRouter key, or null when the entry holds none (or an OpenAI key). */
+  readonly key: string | null;
+  /** The service dictation uses now, if any. */
+  readonly dictation: VoiceProvider | null;
+}
+
+/**
+ * The OpenRouter provider (M3.25, decisions/0010) runs on the same key as dictation: one keychain
+ * entry. This is the only way a key leaves this package, and only an OpenRouter one: the engine
+ * puts it in one child process's environment, never in a reply, an event, a log or an error.
+ */
+export async function readOpenRouterKey(backend: SecretBackend): Promise<OpenRouterKeyRead> {
+  const stored = decodeStored(await backend.read());
+  return {
+    key: stored?.provider === "openrouter" ? stored.key : null,
+    dictation: stored?.provider ?? null,
+  };
+}

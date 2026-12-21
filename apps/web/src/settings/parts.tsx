@@ -192,13 +192,33 @@ export function InfoGlyph() {
   );
 }
 
-/** Status never by colour alone: a glyph, a word, a colour. */
-export function StatusLine({ ok, children }: { ok: boolean; children: ReactNode }) {
+/**
+ * Status never by colour alone: a glyph, a word, a colour. `todo` is a step the user hasn't taken
+ * yet (a key to add): a dashed ring in the quiet ink, never the fault colour.
+ */
+export function StatusLine({
+  ok,
+  todo,
+  children,
+}: {
+  ok: boolean;
+  todo?: boolean | undefined;
+  children: ReactNode;
+}) {
+  const pending = todo && !ok;
   return (
-    <span className={ok ? styles.ok : styles.notOk}>
+    <span className={ok ? styles.ok : pending ? styles.todo : styles.notOk}>
       <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        {ok ? (
+        <circle
+          cx="8"
+          cy="8"
+          r="6.25"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          {...(pending ? { strokeDasharray: "2.6 2.3" } : {})}
+        />
+        {pending ? null : ok ? (
           <path
             d="m5.4 8.2 1.8 1.8 3.5-3.7"
             fill="none"

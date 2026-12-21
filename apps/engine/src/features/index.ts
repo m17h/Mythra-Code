@@ -9,6 +9,7 @@ import type { engine } from "@mythra/core";
 import type { Env, Spawner } from "@mythra/exec";
 import { createGit, type Git } from "@mythra/git";
 import type { ProjectId, ProviderId, ThreadId, TopicRef, UsageQuery } from "@mythra/protocol";
+import type { PricingTable } from "@mythra/usage";
 import { AgentConfigFeature } from "./agent-config.ts";
 import { Attached, unsupported } from "./base.ts";
 import { ChecksFeature } from "./checks-port.ts";
@@ -39,6 +40,8 @@ export interface FeatureDeps {
   relay?: Omit<RelayFeatureOptions, "disabledSkills"> | undefined;
   /** The user's time zone for daily and monthly budgets (default: the system's). */
   timeZone?: string | undefined;
+  /** Prices for cost estimates, limits and title models (default: the bundled table). */
+  pricing?: (() => PricingTable) | undefined;
   /** Git for check runs' snapshots (default: the `git` on PATH). */
   git?: Git | undefined;
   /** The Find run command's model turn time limit (default 90 s). */
@@ -66,7 +69,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...deps.terminal,
   });
   const voice = new VoiceFeature(a, deps.voice);
-  const usage = new UsageFeature(a, deps.timeZone);
+  const usage = new UsageFeature(a, deps.timeZone, deps.pricing);
   const agentConfig = new AgentConfigFeature(a, deps.relay?.env);
   const relay = new RelayFeature(a, {
     ...deps.relay,
@@ -88,6 +91,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     budgetReached: (billing) => usage.reachedBudgetId({ billing, threadId: null }) !== null,
     usageRecorded: () => usage.usageRecorded(),
     ...(deps.titleTimeoutMs === undefined ? {} : { timeoutMs: deps.titleTimeoutMs }),
+    ...(deps.pricing ? { pricing: deps.pricing } : {}),
   });
 
   const hostActions = new HostActions(a, {
@@ -117,7 +121,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       if (m === "runSession.restart") return run.restart(call, tx);
       if (m === "terminal.open") return terminals.open(call, tx);
       if (m === "terminal.close") return terminals.close(call, tx);
-      if (m.startsWith("voice.")) return voice.command(call);
+      if (m.startsWith("voice.") || VoiceFeature.ownsKey(m)) return voice.command(call, tx);
       if (m === "limits.set") return usage.setLimits(call, tx);
       if (m === "relay.syncNow") return relay.syncNowCommand(call, tx);
       if (

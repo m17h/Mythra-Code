@@ -1,7 +1,13 @@
 // The provider adapter interface (PLAN.md §2 "Provider layer"). One adapter per provider; one
 // session per live provider conversation. The engine owns persistence, leases, timers and the
 // lifecycle reducer; an adapter only translates between a provider and NormalizedEvents.
-import type { AuthSource, BlobRef, ImageMime, ProviderInfo } from "@mythra/protocol";
+import type {
+  AuthSource,
+  BlobRef,
+  ImageMime,
+  ProviderInfo,
+  ProviderKeyInfo,
+} from "@mythra/protocol";
 import type { AdapterCapabilities } from "./capabilities.ts";
 import type { NormalizedEvent, ProviderAnswer } from "./events.ts";
 import type { LimitsListener, LimitsReport } from "./limits.ts";
@@ -31,6 +37,8 @@ export interface DetectResult {
   binaryPath?: string;
   auth?: AuthSource;
   error?: string;
+  /** For a provider that runs on a key Mythra keeps: whether one is saved. Never the key. */
+  apiKey?: ProviderKeyInfo;
 }
 
 /** A model as the provider lists it. The engine adds the provider id to build protocol ModelInfo. */

@@ -67,6 +67,17 @@ export const Capabilities = z.object({
 });
 export type Capabilities = z.infer<typeof Capabilities>;
 
+export const ProviderKeyInfo = z.object({
+  /** What the key is called ("OpenRouter API key"). */
+  label: z.string().min(1),
+  saved: z.boolean(),
+  /** Where the user makes one. */
+  getKeyUrl: z.url({ protocol: /^https$/ }).optional(),
+  /** Shown beside the key: who else uses it, and what saving or removing it changes. */
+  note: z.string().optional(),
+});
+export type ProviderKeyInfo = z.infer<typeof ProviderKeyInfo>;
+
 export const ProviderInfo = z.object({
   id: ProviderId,
   /**
@@ -79,7 +90,16 @@ export const ProviderInfo = z.object({
    * gets a neutral mark. It names artwork, not a provider: clients still read capabilities.
    */
   logo: z.string().min(1).optional(),
-  status: z.enum(["ready", "notInstalled", "tooOld", "signedOut", "billingAmbiguous", "error"]),
+  /** `needsSetup`: nothing is broken; the provider needs something from the user first (a key). */
+  status: z.enum([
+    "ready",
+    "notInstalled",
+    "tooOld",
+    "signedOut",
+    "billingAmbiguous",
+    "needsSetup",
+    "error",
+  ]),
   version: z.string().optional(),
   minVersion: z.string(),
   binaryPath: z.string().optional(),
@@ -87,6 +107,12 @@ export const ProviderInfo = z.object({
   isolated: z.boolean(),
   capabilities: Capabilities,
   error: z.string().optional(),
+  /**
+   * Present when the provider runs on an API key Mythra keeps in the OS keychain (OpenRouter): what
+   * Settings needs to add, replace or remove it with `providers.setKey` and `providers.clearKey`.
+   * Never the key itself.
+   */
+  apiKey: ProviderKeyInfo.optional(),
 });
 export type ProviderInfo = z.infer<typeof ProviderInfo>;
 

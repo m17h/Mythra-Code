@@ -506,7 +506,9 @@ Edit files has writable roots.
 - Handling: Strip `OPENAI_API_KEY`, `CODEX_API_KEY`, `OPENAI_ACCESS_TOKEN`, `OPENAI_BASE_URL`,
   `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` unless the user
   chose API-key billing. Never put a secret in the app-server's env or argv; the engine's `/mcp` token is
-  per run and scoped.
+  per run and scoped. The one exception is the OpenRouter key (M3.25): Codex reads a model provider's
+  key only from its environment, so it's in one variable there, and every OpenRouter thread blanks
+  that variable for commands (OPENROUTER-001).
 - Proof: spawn test asserting the child env has none of those keys and no Mythra token.
 - Last known versions: Codex 0.172
 - Removal condition: Never.
@@ -715,6 +717,9 @@ Edit files has writable roots.
 - Proof: none.
 - Last known versions: Codex 0.172
 - Removal condition: Already obsolete; revisit if first-class OpenRouter returns after 2.0.
+- Note: First-class OpenRouter returned in M3.25 (decisions/0010) without the relay. Its quirks are in
+  [openrouter.md](openrouter.md): the hosted `web_search` is OPENROUTER-002, efforts OPENROUTER-007
+  and tool schemas OPENROUTER-008.
 - Source: src-tauri/src/openrouter_relay.rs:1-8, :307-330, :377-420; commit `71f40d6`;
   src/lib/codexEvents.ts:51-53
 

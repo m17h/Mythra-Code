@@ -54,9 +54,11 @@ export function normalizeModelId(model: string): string {
 }
 
 /**
- * The price in force at `at` for a provider's model, or null if the table doesn't know it. With
- * several dated entries the latest one that started on or before `at` wins; usage older than every
- * entry gets the earliest one.
+ * The price in force at `at` for a provider's model, or null if the table doesn't know it. An entry
+ * for the exact id (lower case) wins over the normalized one, so a routed id such as OpenRouter's
+ * `openai/gpt-4o-2024-08-06` finds the entry made for it, which normalizing (to `gpt-4o`) would
+ * miss. With several dated entries the latest one that started on or before `at` wins; usage older
+ * than every entry gets the earliest.
  */
 export function findPrice(
   table: PricingTable,
@@ -64,11 +66,15 @@ export function findPrice(
   model: string,
   at: Date,
 ): PriceEntry | null {
-  const id = normalizeModelId(model);
   const day = at.toISOString().slice(0, 10);
-  const matches = table.entries
-    .filter((e) => e.provider === provider && (e.model === id || e.aliases?.includes(id)))
-    .sort((a, b) => (a.effectiveFrom ?? "").localeCompare(b.effectiveFrom ?? ""));
+  const named = (id: string) =>
+    table.entries.filter(
+      (e) => e.provider === provider && (e.model === id || e.aliases?.includes(id)),
+    );
+  const exact = named(model.trim().toLowerCase());
+  const matches = (exact.length > 0 ? exact : named(normalizeModelId(model))).sort((a, b) =>
+    (a.effectiveFrom ?? "").localeCompare(b.effectiveFrom ?? ""),
+  );
   if (matches.length === 0) return null;
   let found = matches[0] ?? null;
   for (const e of matches) if ((e.effectiveFrom ?? "") <= day) found = e;

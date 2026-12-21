@@ -1,7 +1,8 @@
 // A chip or button that opens a menu of choices (primitives.md › Menus, Pickers). The current value
 // is checked and takes focus when the menu opens. Keys: Enter, Space or ↓ on the opener open it;
-// ↑/↓ move, Home/End jump, a letter jumps to the next row starting with it, Enter or Space choose,
-// ←/→ move within an inline segmented row, Esc or Tab close and focus returns to the opener.
+// ↑/↓ move, Home/End jump, a letter jumps to the next row starting with it (or, in a menu with a
+// search field, starts a search there), Enter or Space choose, ←/→ move within an inline segmented
+// row, Esc or Tab close and focus returns to the opener. A menu taller than the room it has scrolls.
 import {
   createContext,
   type KeyboardEvent,
@@ -58,7 +59,13 @@ export function Picker({
   const openerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed");
-  const [place, setPlace] = useState<{ top: number; left: number; origin: string }>();
+  const [place, setPlace] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    maxHeight: number;
+    origin: string;
+  }>();
 
   const close = useCallback((returnFocus = true) => {
     setPhase((p) => (p === "open" ? "closing" : p));
@@ -89,6 +96,7 @@ export function Picker({
   }, [phase]);
 
   // Anchor to the opener's corner; open upward when there's no room below (the composer sits low).
+  // An upward menu is held by its bottom edge, so a list that shrinks (a search) stays on its chip.
   useLayoutEffect(() => {
     if (phase !== "open") return;
     const anchor = openerRef.current?.getBoundingClientRect();
@@ -97,13 +105,14 @@ export function Picker({
     const { offsetWidth: w, offsetHeight: h } = menu;
     const gap = 4;
     const below = window.innerHeight - anchor.bottom - gap;
-    const up = below < h && anchor.top - gap > below;
-    const top = up ? Math.max(gap, anchor.top - gap - h) : anchor.bottom + gap;
+    const above = anchor.top - gap;
+    const up = below < h && above > below;
     const rawLeft = align === "end" ? anchor.right - w : anchor.left;
     const left = Math.max(gap, Math.min(rawLeft, window.innerWidth - w - gap));
     setPlace({
-      top,
+      ...(up ? { bottom: window.innerHeight - above } : { top: anchor.bottom + gap }),
       left,
+      maxHeight: (up ? above : below) - gap,
       origin: `${up ? "bottom" : "top"} ${align === "end" ? "right" : "left"}`,
     });
     const list = stops(menu);
@@ -134,6 +143,9 @@ export function Picker({
     const list = stops(menuRef.current);
     const at = list.indexOf(document.activeElement as HTMLElement);
     const focus = (i: number) => list[(i + list.length) % list.length]?.focus();
+    // In the search field, keys edit the search; only ↑/↓, Esc and Tab leave it.
+    const typing = event.target instanceof HTMLInputElement;
+    if (typing && (event.key === "Home" || event.key === "End")) return;
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
@@ -153,7 +165,11 @@ export function Picker({
         event.stopPropagation();
         return close();
     }
+    if (typing) return;
     if (event.key.length === 1 && /\S/.test(event.key) && !event.ctrlKey && !event.metaKey) {
+      // A menu with a search field searches instead: the letter lands there.
+      const search = menuRef.current?.querySelector<HTMLInputElement>("[data-pick-search]");
+      if (search) return search.focus();
       const letter = event.key.toLowerCase();
       for (let step = 1; step <= list.length; step++) {
         const el = list[(at + step) % list.length];
@@ -196,7 +212,13 @@ export function Picker({
           data-phase={phase}
           style={
             place
-              ? { top: place.top, left: place.left, transformOrigin: place.origin }
+              ? {
+                  top: place.top,
+                  bottom: place.bottom,
+                  left: place.left,
+                  maxHeight: place.maxHeight,
+                  transformOrigin: place.origin,
+                }
               : { visibility: "hidden" }
           }
           onKeyDown={onMenuKey}

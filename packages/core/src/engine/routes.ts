@@ -29,6 +29,9 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   ["project.relink", "host"],
   ["engine.", "engineControl"],
   ["providers.refresh", "engineControl"],
+  // A provider key is the dictation key (one keychain entry, decisions/0010): voice keeps it.
+  ["providers.setKey", "voice"],
+  ["providers.clearKey", "voice"],
   ["titles.", "titles"],
 ];
 

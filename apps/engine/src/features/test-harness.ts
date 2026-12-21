@@ -19,7 +19,7 @@ import {
   type ProviderAdapter,
 } from "@mythra/provider-kit";
 import type { RelayEnv } from "@mythra/relay";
-import { memoryBackend } from "@mythra/voice";
+import { memoryBackend, type SecretBackend } from "@mythra/voice";
 import { TestRunner } from "vitest";
 import type { Launcher } from "./host-open.ts";
 import { createFeaturePorts } from "./index.ts";
@@ -41,6 +41,8 @@ export interface HarnessOptions {
   agentTools?: engine.AgentToolsPort;
   /** Starts programs for `host.open*` (the real detached launcher otherwise). */
   launcher?: Launcher;
+  /** The voice key's store (a fresh in-memory one otherwise), and what a key change calls. */
+  voice?: { backend?: SecretBackend; keyChanged?: () => Promise<void> };
 }
 
 /** A provider session the engine opened or resumed, as the adapter received it. */
@@ -132,7 +134,11 @@ export class FeatureHarness {
       dataDir: this.dataDir,
       spawner: createNodeSpawner(),
       stopGraceMs: 300,
-      voice: { backend: memoryBackend(), fetch: fetch as typeof globalThis.fetch },
+      voice: {
+        backend: this.#o.voice?.backend ?? memoryBackend(),
+        fetch: fetch as typeof globalThis.fetch,
+        ...(this.#o.voice?.keyChanged ? { keyChanged: this.#o.voice.keyChanged } : {}),
+      },
       relay: { env: this.relayEnv, watch: false },
       timeZone: "UTC",
       findTimeoutMs: 15_000,

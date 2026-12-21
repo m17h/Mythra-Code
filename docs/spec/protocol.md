@@ -511,6 +511,10 @@ interface Commands {
   // ── Settings, providers, relay, engine [A1] ──
   "settings.update":    { args: { patch: SettingsPatch }; result: {} };                               // settings req host
   "providers.refresh":  { args: { provider?: ProviderId }; result: {} };                              // —      —    host
+  // For a provider whose ProviderInfo.apiKey is set: saves (or removes) its key in the OS keychain,
+  // then re-detects it. The key is never echoed, logged, or put in a receipt or an event.
+  "providers.setKey":   { args: { provider: ProviderId; key: string }; result: {} };                  // —      —    host
+  "providers.clearKey": { args: { provider: ProviderId }; result: {} };                               // —      —    host
   "relay.syncNow":      { args: {}; result: { exitCode: number; report: string } };                   // —      —    host
   "relay.dismissHint":  { args: {}; result: {} };                                                     // settings opt host
 
@@ -603,7 +607,7 @@ type SnapshotId = `snp_${string}`; type CriterionId = `crt_${string}`; type Chil
 type RunSessionId = `rns_${string}`; type RunFindId = `rnf_${string}`; type TerminalId = `trm_${string}`;
 type OutputId = `out_${string}`;
 type Uuid = string; type Iso = string;
-type ProviderId = "claude" | "codex";            // "acp:<agent>" in 2.1
+type ProviderId = "claude" | "codex" | "openrouter"; // "openrouter" runs on Codex (decisions/0010); "acp:<agent>" in 2.1
 type AccessLevel = "readOnly" | "ask" | "autoEdit" | "full";   // Mythra's ordering of provider modes
 interface BlobRef { digest: string /* sha256 */; size: number; mime: string; name?: string }
 ```
@@ -623,10 +627,15 @@ interface ProviderInfo {
   id: ProviderId;
   displayName?: string;  // the product name the adapter reports ("Claude Code"); clients show it, never a name from `id`
   logo?: string;         // bundled artwork key ("claude", "codex"); unknown or absent → a neutral mark
-  status: "ready" | "notInstalled" | "tooOld" | "signedOut" | "billingAmbiguous" | "error";
+  status: "ready" | "notInstalled" | "tooOld" | "signedOut" | "billingAmbiguous" | "needsSetup" | "error";
+  // "needsSetup": nothing is broken; the user has to give it something first (OpenRouter: a key).
   version?: string; minVersion: string; binaryPath?: string;
   auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
+  apiKey?: ProviderKeyInfo; // a key Mythra keeps in the OS keychain; set with providers.setKey/clearKey
 }
+// Never the key. "note" says who else uses the key and what saving or removing it changes (the
+// OpenRouter key is the dictation key: the keychain keeps one).
+interface ProviderKeyInfo { label: string /* "OpenRouter API key" */; saved: boolean; getKeyUrl?: string /* https */; note?: string }
 interface AuthSource { billing: "subscription" | "apiKey" | "cloud" | "unknown"; label: string /* "ChatGPT Pro", "ANTHROPIC_API_KEY" */; fingerprint: string /* hash; changes when the account changes */ }
 interface Capabilities {
   steer: boolean; interrupt: boolean; resume: boolean; approvals: boolean; questions: boolean; images: boolean;

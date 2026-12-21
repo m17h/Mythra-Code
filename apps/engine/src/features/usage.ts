@@ -16,6 +16,7 @@ import {
   type BudgetConfig,
   evaluateBudgets,
   PRICING_TABLE,
+  type PricingTable,
   queryUsage,
   rangePeriod,
   reachedBudgetId,
@@ -71,9 +72,12 @@ export class UsageFeature {
   #budgets: Budget[] = [];
   #timer: (() => void) | null = null;
   readonly #limits: PlanLimits;
+  /** The bundled table plus prices a provider lists itself (OpenRouter's). */
+  readonly #pricing: () => PricingTable;
 
-  constructor(a: Attached, timeZone?: string) {
+  constructor(a: Attached, timeZone?: string, pricing?: () => PricingTable) {
     this.#a = a;
+    this.#pricing = pricing ?? (() => PRICING_TABLE);
     this.#limits = new PlanLimits(a);
     this.#timeZone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
@@ -103,14 +107,14 @@ export class UsageFeature {
     const now = new Date(this.#a.host.ports.clock.now());
     const period = rangePeriod(params.range, now, this.#timeZone);
     const records = await this.#records(period.start.toISOString());
-    return queryUsage(records, params, { table: PRICING_TABLE, timeZone: this.#timeZone, now });
+    return queryUsage(records, params, { table: this.#pricing(), timeZone: this.#timeZone, now });
   }
 
   async topic(): Promise<engine.FeatureTopicRead> {
     const now = new Date(this.#a.host.ports.clock.now());
     const monthStart = rangePeriod("month", now, this.#timeZone).start.toISOString();
     const records = await this.#records(monthStart);
-    const summary = summarize(records, { table: PRICING_TABLE, timeZone: this.#timeZone, now });
+    const summary = summarize(records, { table: this.#pricing(), timeZone: this.#timeZone, now });
     // Provider-reported plan limits: what is known now; a stale read answers as a delta.
     this.#limits.refreshStale();
     const limits = this.#limits.list();
@@ -205,7 +209,7 @@ export class UsageFeature {
       [monthStart, JSON.stringify(threads)],
     );
     const statuses = evaluateBudgets(configs, rowsNeeded.map(toRecord), {
-      table: PRICING_TABLE,
+      table: this.#pricing(),
       timeZone: this.#timeZone,
       now,
     });

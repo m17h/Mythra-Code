@@ -48,6 +48,12 @@ function isProvider(p: string): p is Provider {
   return (PROVIDERS as readonly string[]).includes(p);
 }
 
+/** The agent a provider runs: OpenRouter threads run on Codex (decisions/0010), so they see its. */
+function harnessOf(p: string): Provider | null {
+  if (p === "openrouter") return "codex";
+  return isProvider(p) ? p : null;
+}
+
 export class RelayFeature {
   readonly #a: Attached;
   readonly #o: RelayFeatureOptions;
@@ -135,8 +141,9 @@ export class RelayFeature {
     isolated: boolean;
     projectId: ProjectId;
   }): Promise<engine.SessionContext> {
-    if (!isProvider(req.provider)) return { instructions: [], skillRoots: [], digest: "" };
-    const t = { ...req, provider: req.provider };
+    const harness = harnessOf(req.provider);
+    if (!harness) return { instructions: [], skillRoots: [], digest: "" };
+    const t = { ...req, provider: harness };
     const [sees, disabled] = await Promise.all([this.#sees(t), this.#disabled(req.projectId)]);
     const ctx = await relayContext(sees, disabled);
     return {
@@ -158,18 +165,20 @@ export class RelayFeature {
     if ("threadId" in params) {
       const ctx = await loadThread(this.#a.store, params.threadId);
       const b = ctx.thread.binding;
-      if (!isProvider(b.provider)) throw this.#unknownProvider(b.provider);
+      const harness = harnessOf(b.provider);
+      if (!harness) throw this.#unknownProvider(b.provider);
       return {
-        provider: b.provider,
+        provider: harness,
         cwd: workDir(ctx),
         isolated: b.isolated,
         projectId: ctx.project.id,
       };
     }
     const project = await loadProject(this.#a.store, params.projectId);
-    if (!isProvider(params.provider)) throw this.#unknownProvider(params.provider);
+    const harness = harnessOf(params.provider);
+    if (!harness) throw this.#unknownProvider(params.provider);
     return {
-      provider: params.provider,
+      provider: harness,
       cwd: project.path,
       isolated: !!params.isolated,
       projectId: project.id,

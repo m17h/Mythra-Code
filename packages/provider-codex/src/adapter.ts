@@ -28,6 +28,7 @@ import { RpcReplyError } from "./connection.ts";
 import { findCodex, versionLess } from "./discovery.ts";
 import { codexChildEnv, effectiveHome, prepareIsolatedHome } from "./home.ts";
 import { describeStartFailure } from "./items.ts";
+import { type CodexRoute, checkRoutedProvider } from "./route.ts";
 import type { CodexRuntime, RuntimeProfile } from "./runtime.ts";
 import { defaultServerFolder, prepareServerFolder } from "./sandbox.ts";
 import { CodexSession } from "./session.ts";
@@ -56,10 +57,14 @@ export interface CodexAdapterOptions {
   clientVersion?: string;
   supervisor?: CodexSupervisor;
   supervisorOptions?: SupervisorOptions;
+  /** Another model provider for every thread, and who pays for it (OpenRouter). Shared mode only. */
+  route?: CodexRoute;
 }
 
 export interface CodexAdapter extends ProviderAdapter {
   readonly supervisor: CodexSupervisor;
+  /** Finds the executable and its version, starting nothing else. */
+  locate(ctx: DetectContext): Promise<{ path: string; version: string | null }>;
   /** Quota windows; null under API-key billing, which has none. */
   rateLimits(ctx: DetectContext): Promise<RateLimits | null>;
   /** The runtime profile key for an environment, for supervisor status and restarts. */
@@ -91,6 +96,9 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
   const billing: CodexBilling =
     mode === "shared" ? "subscription" : (options.billing ?? "subscription");
   const homeDir = options.homeDir ?? homedir();
+  const route = options.route;
+  if (route && mode !== "shared")
+    throw new ProviderError("unsupported", "a route needs shared mode");
   const platform = options.platform ?? process.platform;
   const supervisor = options.supervisor ?? new CodexSupervisor(options.supervisorOptions);
   // Models `model/list` says take no image input; any other model is assumed to.
@@ -126,6 +134,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       ...(options.isolatedHome === undefined ? {} : { isolatedHome: options.isolatedHome }),
       ...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
     });
+    if (route) Object.assign(childEnv, await route.env());
     const home = effectiveHome(childEnv, homeDir);
     if (mode === "isolated") prepareIsolatedHome(home, platform);
     // quirk: CODEX-057
@@ -154,7 +163,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
 
   const binding = (o: OpenOptions) =>
     createHash("sha256")
-      .update(JSON.stringify(threadParams(o)))
+      .update(JSON.stringify(threadParams(o, route?.thread(o))))
       .digest("hex");
 
   // A thread whose writable roots fail the guard is refused before any process or request, so
@@ -162,6 +171,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
   const checkRoots = (o: OpenOptions) => void sandboxPolicy(o.permissionMode, o.cwd, homeDir);
 
   const checkedAccount = async (rt: CodexRuntime) => {
+    if (route) return route.auth();
     // The account is read before the billed `thread/start|resume`. quirk: CODEX-003
     const account = await rt.readAccount();
     const refusal = billingRefusal(mode, billing, account);
@@ -188,8 +198,9 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         billing,
         accountFingerprint: account.fingerprint,
         homeDir,
+        ...(route ? { route } : {}),
       });
-      const params: JsonObject = { ...threadParams(o) };
+      const params: JsonObject = { ...threadParams(o, route?.thread(o)) };
       if (resumeId !== null) Object.assign(params, { threadId: resumeId, excludeTurns: true });
       // A one-off session (a title, the Find run command's turn) isn't written to
       // `~/.codex/sessions`, so it never shows in the user's own Codex history.
@@ -206,6 +217,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       }
       const threadId = isObject(result.thread) ? str(result.thread.id) : undefined;
       if (!threadId) throw new ProviderError("protocol", `${method} returned no thread id`);
+      if (route) checkRoutedProvider(route, str(result.modelProvider));
       session.bind(threadId);
       rt.attach(threadId, session, binding(o));
       session.init = {
@@ -213,7 +225,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         model: str(result.model) ?? o.model,
         version: rt.version,
         // quirk: CODEX-024
-        auth: threadAuth(account, str(result.modelProvider) ?? provider),
+        auth: route ? account : threadAuth(account, str(result.modelProvider) ?? provider),
         capabilities: capsFor(str(result.model) ?? o.model),
       };
       return session;
@@ -238,6 +250,11 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
     displayName: "Codex",
     logo: "codex",
     supervisor,
+
+    async locate(ctx) {
+      const c = await command(ctx.env, ctx.launcher);
+      return { path: c.path, version: c.version };
+    },
 
     async detect(ctx): Promise<DetectResult> {
       let p: RuntimeProfile;

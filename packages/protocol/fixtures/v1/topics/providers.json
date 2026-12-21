@@ -106,6 +106,79 @@
           }
         }
       ]
+    },
+    {
+      "subId": "sub_p",
+      "n": 2,
+      "watermark": "inst-7f3a.1044",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "provider",
+            "id": "openrouter"
+          },
+          "value": {
+            "id": "openrouter",
+            "displayName": "OpenRouter",
+            "logo": "openrouter",
+            "status": "needsSetup",
+            "version": "0.177.1",
+            "minVersion": "0.177.0",
+            "binaryPath": "C:\\Users\\morgan\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe",
+            "auth": {
+              "billing": "apiKey",
+              "label": "API key",
+              "fingerprint": ""
+            },
+            "isolated": false,
+            "capabilities": {
+              "steer": true,
+              "interrupt": true,
+              "resume": true,
+              "approvals": true,
+              "questions": true,
+              "images": true,
+              "permissionModes": [
+                {
+                  "id": "read-only",
+                  "label": "Read only",
+                  "level": "readOnly",
+                  "enforcement": "osSandbox"
+                },
+                {
+                  "id": "ask",
+                  "label": "Ask before changes",
+                  "level": "ask",
+                  "enforcement": "approvalOnly"
+                },
+                {
+                  "id": "auto",
+                  "label": "Auto in this checkout",
+                  "level": "autoEdit",
+                  "enforcement": "osSandbox"
+                },
+                {
+                  "id": "full",
+                  "label": "Full access",
+                  "level": "full",
+                  "enforcement": "none"
+                }
+              ],
+              "efforts": null,
+              "mythraTools": true,
+              "nativeSubagents": false,
+              "skills": "native"
+            },
+            "apiKey": {
+              "label": "OpenRouter API key",
+              "saved": false,
+              "getKeyUrl": "https://openrouter.ai/settings/keys",
+              "note": "Dictation can use this key too."
+            }
+          }
+        }
+      ]
     }
   ]
 }

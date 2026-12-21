@@ -42,7 +42,13 @@ export interface FakeServerScript {
   /** The `account/rateLimits/read` result. */
   rateLimits?: unknown;
   models?: unknown;
+  /** The thread's stored provider (`thread/read`, and `thread/resume` when its params name none). */
   modelProvider?: string;
+  /** The provider `thread/start|resume` answers with, whatever the params name. */
+  startProvider?: string;
+  /** The server's own argv, and these variables of its environment, are written here as JSON. */
+  probePath?: string;
+  probeEnv?: string[];
   /** Every method received is appended here, one per line. */
   logPath?: string;
   /** The folder the server process started in is written here. quirk: CODEX-057 */
