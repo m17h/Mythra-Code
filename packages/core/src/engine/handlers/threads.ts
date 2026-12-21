@@ -8,6 +8,7 @@ import type {
   Project,
   Task,
   Thread,
+  ThreadId,
   ThreadTitleSource,
   TurnInput,
 } from "@mythra/protocol";
@@ -20,13 +21,14 @@ import {
   verifyInput,
 } from "../../visuals/attachments.ts";
 import { bindingInput, resolveBinding } from "../binding.ts";
+import type { EngineCore } from "../core.ts";
 import { checkRev, invalidState, notFound } from "../errors.ts";
 import { leaseView } from "../leases.ts";
 import { dispatchQueue, enqueueInStep, reachedBudget } from "../queue.ts";
 import { loadCheckout, loadDraft, loadProject, parseDoc } from "../rows.ts";
 import { createTurnInStep } from "../turn-create.ts";
 import { turnEvent } from "../turns.ts";
-import { putDraft } from "../tx.ts";
+import { putDraft, type Tx } from "../tx.ts";
 import { ThreadStep } from "../view.ts";
 import { setupWorktree } from "../worktree.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal, onThread } from "./context.ts";
@@ -90,7 +92,10 @@ export function firstMessageTitle(text: string | undefined): string | null {
   return first ? first.slice(0, 80) : null;
 }
 
-function titleOf(a: CreateArgs): { title: string; titleSource: ThreadTitleSource } {
+function titleOf(a: { title?: string; message?: TurnInput }): {
+  title: string;
+  titleSource: ThreadTitleSource;
+} {
   if (a.title !== undefined) return { title: a.title, titleSource: "user" };
   const first = firstMessageTitle(a.message?.text);
   return first
@@ -98,83 +103,112 @@ function titleOf(a: CreateArgs): { title: string; titleSource: ThreadTitleSource
     : { title: "New task", titleSource: "placeholder" };
 }
 
+/** A root thread to write: its project and checkout, and what `thread.create` was given. */
+export interface RootThread {
+  project: Project;
+  checkout: Checkout;
+  /** The checkout is new in this transaction. */
+  isNew: boolean;
+  binding: BindingInput;
+  title?: string;
+  /** Already verified (`verifyInput`). */
+  message?: TurnInput;
+  /** Chosen before the lane (a chat's folder is named after it); a new id when absent. */
+  threadId?: ThreadId;
+}
+
+/**
+ * Writes a root thread in `tx`: its task, its checkout when new, and its first turn, or a held
+ * queue entry when a paid first message is over a reached budget (Q1b).
+ */
+export function writeRootThread(core: EngineCore, tx: Tx, at: string, r: RootThread) {
+  const { project, checkout } = r;
+  const ids = core.ports.ids;
+  const binding = resolveBinding(core.ports.providers, r.binding, checkout);
+  requireImages(core.ports, binding.provider, r.message);
+  const threadId = r.threadId ?? ids.next("ThreadId");
+  const taskId = ids.next("TaskId");
+  const itemId = ids.next("ItemId");
+  const { title, titleSource } = titleOf(r);
+  const task: Task = {
+    id: taskId,
+    rev: 0,
+    projectId: project.id,
+    title,
+    state: "open",
+    baseSnapshotId: null,
+    request: { itemId, text: r.message?.text ?? "" },
+    createdAt: at,
+  };
+  const thread: Thread = {
+    id: threadId,
+    rev: 0,
+    projectId: project.id,
+    taskId,
+    label: "A",
+    title,
+    titleSource,
+    binding,
+    checkoutId: checkout.id,
+    lineage: { kind: "root" },
+    state: "open",
+    review: "unreviewed",
+    activity: "idle",
+    hold: null,
+    activeTurnId: null,
+    latestReceiptId: null,
+    createdAt: at,
+    updatedAt: at,
+  };
+  const view = {
+    thread,
+    project,
+    checkout,
+    activeTurn: null,
+    requests: [],
+    queue: [],
+    latestTurn: null,
+  };
+  const env = { hostId: core.hostId, next: ids.next.bind(ids) };
+  const s = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, at, true);
+  if (r.isNew) s.create("checkout", checkout);
+  s.create("task", task);
+  const actor = core.actor(threadId);
+  const reached = r.message ? reachedBudget(core.ports, binding, threadId) : null;
+  if (r.message && reached !== null) enqueueInStep(s, r.message, binding, reached);
+  const turn =
+    r.message && reached === null
+      ? createTurnInStep(s, actor, { input: r.message, origin: "user", binding, itemId })
+      : null;
+  const built = s.finish();
+  tx.write(...built.writes);
+  for (const [i, c] of built.changes.entries()) tx.change(c, built.routes[i] ?? []);
+  Object.assign(tx.revs, built.revs);
+  for (const h of built.hooks) tx.afterCommit(h);
+  return { taskId, threadId, turnId: turn?.id ?? null };
+}
+
 async function createThread(ctx: HandlerCtx, args: CreateArgs) {
   const message = await verifyInput(ctx.core.ports.blobs, args.message);
-  const a: CreateArgs = { ...args, ...(message ? { message } : {}) };
   return onGlobal(ctx, async (tx, at) => {
     const { core } = ctx;
-    const ids = core.ports.ids;
-    const project = await loadProject(core.store, a.projectId);
-    if (!project) throw notFound("project", a.projectId);
+    const project = await loadProject(core.store, args.projectId);
+    if (!project) throw notFound("project", args.projectId);
     if (project.state !== "ready") throw invalidState(project.state, "the project isn't ready");
-    const { checkout, isNew } = await pickCheckout(ctx, project, a.checkout, at);
-    const binding = resolveBinding(core.ports.providers, a.binding, checkout);
-    requireImages(core.ports, binding.provider, a.message);
-    const threadId = ids.next("ThreadId");
-    const taskId = ids.next("TaskId");
-    const itemId = ids.next("ItemId");
-    const { title, titleSource } = titleOf(a);
-    const task: Task = {
-      id: taskId,
-      rev: 0,
-      projectId: project.id,
-      title,
-      state: "open",
-      baseSnapshotId: null,
-      request: { itemId, text: a.message?.text ?? "" },
-      createdAt: at,
-    };
-    const thread: Thread = {
-      id: threadId,
-      rev: 0,
-      projectId: project.id,
-      taskId,
-      label: "A",
-      title,
-      titleSource,
-      binding,
-      checkoutId: checkout.id,
-      lineage: { kind: "root" },
-      state: "open",
-      review: "unreviewed",
-      activity: "idle",
-      hold: null,
-      activeTurnId: null,
-      latestReceiptId: null,
-      createdAt: at,
-      updatedAt: at,
-    };
-    const view = {
-      thread,
+    const { checkout, isNew } = await pickCheckout(ctx, project, args.checkout, at);
+    const made = writeRootThread(core, tx, at, {
       project,
       checkout,
-      activeTurn: null,
-      requests: [],
-      queue: [],
-      latestTurn: null,
-    };
-    const env = { hostId: core.hostId, next: ids.next.bind(ids) };
-    const s = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, at, true);
-    if (isNew) s.create("checkout", checkout);
-    s.create("task", task);
-    const actor = core.actor(threadId);
-    // Q1b: a paid first message over a reached API-key budget waits as a held queue entry.
-    const reached = a.message ? reachedBudget(core.ports, binding, threadId) : null;
-    if (a.message && reached !== null) enqueueInStep(s, a.message, binding, reached);
-    const turn =
-      a.message && reached === null
-        ? createTurnInStep(s, actor, { input: a.message, origin: "user", binding, itemId })
-        : null;
-    const built = s.finish();
-    tx.write(...built.writes);
-    for (const [i, c] of built.changes.entries()) tx.change(c, built.routes[i] ?? []);
-    Object.assign(tx.revs, built.revs);
-    for (const h of built.hooks) tx.afterCommit(h);
-    if (a.checkout.kind === "newWorktree") {
-      const base = a.checkout.baseRef ?? "HEAD";
-      tx.afterCommit(() => setupWorktree(core, threadId, checkout.id, base));
+      isNew,
+      binding: args.binding,
+      ...(args.title === undefined ? {} : { title: args.title }),
+      ...(message ? { message } : {}),
+    });
+    if (args.checkout.kind === "newWorktree") {
+      const base = args.checkout.baseRef ?? "HEAD";
+      tx.afterCommit(() => setupWorktree(core, made.threadId, checkout.id, base));
     }
-    tx.result = { taskId, threadId, turnId: turn?.id ?? null };
+    tx.result = made;
   });
 }
 

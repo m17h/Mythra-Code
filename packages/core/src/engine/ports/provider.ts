@@ -107,6 +107,8 @@ export interface AgentSessionProfile {
   maxDepth: number;
   /** The thread's access level when the session opened: the ceiling for its children. */
   ceiling: AccessLevel;
+  /** The thread is a chat (`Project.builtin`): no project tools (Run, checks, launched threads). */
+  chat?: boolean;
 }
 
 /** What a session gets from the `/mcp` server; `release` revokes its credential. */

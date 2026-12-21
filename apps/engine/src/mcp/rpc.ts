@@ -2,7 +2,7 @@
 // tools/list and tools/call. Notifications get no reply. Tool names are unique and prefixed, and
 // the server is named `mythra` (quirk: CODEX-007).
 import { AGENT_TOOL_NAMES, type AgentToolName, agentToolJsonSchema } from "@mythra/protocol/mcp";
-import { ALWAYS_LOAD, DELEGATE_ONLY, TOOL_DESCRIPTIONS } from "./descriptions.ts";
+import { ALWAYS_LOAD, offeredTools, TOOL_DESCRIPTIONS } from "./descriptions.ts";
 import type { Credential } from "./registry.ts";
 import { type CallContext, callTool, isToolName, type McpEngine } from "./tools.ts";
 
@@ -46,7 +46,7 @@ export function toolDefinition(name: AgentToolName): object {
 }
 
 export function toolsFor(cred: Credential): AgentToolName[] {
-  return AGENT_TOOL_NAMES.filter((n) => cred.canDelegate || !DELEGATE_ONLY.includes(n));
+  return offeredTools(AGENT_TOOL_NAMES, cred);
 }
 
 /** One JSON-RPC message; null for notifications and responses (nothing to send back). */
@@ -79,7 +79,7 @@ export async function handleMessage(
     case "tools/call": {
       const name = params.name;
       if (!isToolName(name)) return error(m.id, -32602, `Unknown tool: ${String(name)}`);
-      // A hidden tool (delegation at maximum depth) still answers, with `depth_limit` (§6).
+      // A hidden tool still answers: `depth_limit` at maximum depth (§6), `refused` in a chat.
       return reply(m.id, await callTool(engine, name, params.arguments, ctx));
     }
     default:

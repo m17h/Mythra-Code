@@ -3,6 +3,7 @@
 // the new AGENTS.md (it must not exist yet: expectedRevision null) and, when asked, links CLAUDE.md.
 import type { ProjectId } from "@mythra/protocol";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { userProjects } from "../data/chats.ts";
 import { useClient, useProjects } from "../data/hooks.ts";
 import { Menu, MenuItem } from "../ui/Menu.tsx";
 import { starterInstructions } from "./config.ts";
@@ -83,7 +84,7 @@ function NewInstructions({
   const { project, runConfig } = useProjectTopic(projectId);
   const suggest = useEngineQuery("checks.suggest", { projectId });
   const { projects } = useProjects();
-  const others = [...projects.values()].filter((p) => p.id !== projectId && p.state === "ready");
+  const others = userProjects(projects).filter((p) => p.id !== projectId && p.state === "ready");
   const found = useMemo(
     () =>
       starterInstructions({

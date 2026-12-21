@@ -12,6 +12,7 @@ import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 import { sessionProfile } from "../delegation/profile.ts";
 import { readTurnImages } from "../visuals/attachments.ts";
 import { isResolved } from "./binding.ts";
+import { ensureChatFolder } from "./chats.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
 import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipeline.ts";
@@ -295,6 +296,7 @@ export class Runner implements PipelineHost {
   async #session(v: ThreadView): Promise<LiveSession> {
     const b = v.thread.binding;
     const cwd = workDir(v);
+    await ensureChatFolder(v.project, cwd);
     const context = await sessionContext(this.io, v, cwd, (m, e) => this.#host.log(m, e));
     const guidance = await readGuidance(this.io.store);
     const key = JSON.stringify([

@@ -19,8 +19,10 @@
 ```
 
 - **Sidebar** (`--sidebar-w` 256, resizable 220–360, `--bg-app`): brand row (◆ Mythra Code, ⌕ opens
-  Ctrl+K), New thread, Inbox, Add project, then **project › thread** (no machine grouping), Usage and
-  Settings at the foot. A sub-agent you are viewing nests under its thread (the only nested row).
+  Ctrl+K), New thread, Inbox, Add project, then **project › thread** (no machine grouping), then
+  **Chats** (M3.27: its label with a **+** for New chat, then the chats as thread rows; empty, one
+  `--text-3` line, "For questions that don't need a project"), Usage and Settings at the foot. A
+  sub-agent you are viewing nests under its thread (the only nested row).
 - **Toolbar** (`--toolbar-h` 44): spans the conversation *and* the Agents panel, so showing the panel
   moves no button. In order: sidebar toggle · crumb (project / **title ⌄**) · checkout chip · Run
   control · terminal · ⋯ · hairline · **Agents** with its count. Its right end leaves `--caption-zone`

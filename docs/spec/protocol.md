@@ -111,7 +111,8 @@ type Scope = "view" | "answer" | "stop" | "send" | "host";  // local principal h
 type EngineCapability =
   | "subagents" | "runSessions" | "runFind" | "terminal" | "voice" | "usage" | "spendingLimits" | "relay"
   | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "land" | "plans" | "pairing"
-  | "visuals";                                // visual and image items, and blob.read (§5.5a)
+  | "visuals"                                 // visual and image items, and blob.read (§5.5a)
+  | "chats";                                  // chat.create and the chats project (§5.3a)
 ```
 
 No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
@@ -406,6 +407,9 @@ interface Commands {
                                     | { kind: "projectFolder" } | { kind: "existing"; checkoutId: CheckoutId };
                             title?: string; message?: TurnInput };                                     // —      —    send
                           result: { taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
+  "chat.create":        { args: { binding: BindingInput; title?: string; message?: TurnInput };       // —      —    send
+                          result: { projectId: ProjectId; taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
+                          // a chat (§5.3a): a thread in the chats project, made on first use, in a new private folder
   "thread.update":      { args: { threadId: ThreadId; title?: string; binding?: Partial<BindingInput> }; // thread opt send
                           result: {} };                       // binding applies to the next send; queued entries keep theirs
   "thread.archive":     { args: { threadId: ThreadId; archived: boolean; stopChildren?: boolean }; result: {} }; // thread req send; INVALID_STATE while descendants are active unless stopChildren
@@ -664,6 +668,7 @@ interface Project {
   kind: "git" | "folder"; state: "ready" | "missing" | "removed"; trusted: boolean;
   worktreeSetupCommand: string | null; defaultProvider?: ProviderId; defaultModel?: string;
   createdAt: Iso;
+  builtin?: "chats";                                       // the engine's own chats project (§5.3a)
 }
 interface Checkout {
   id: CheckoutId; rev: number; projectId: ProjectId;
@@ -704,6 +709,33 @@ interface CheckRun {
 }
 type Freshness = { state: "current" } | { state: "stale"; reasons: ("treeChanged" | "definitionChanged" | "criterionChanged" | "baseChanged")[] } | { state: "unknown" /* tree hash being computed */ };
 ```
+
+### 5.3a Chats [A1] (decisions/0010)
+
+A chat is a thread with no project of the user's. Each host has one **chats project** (`builtin: "chats"`),
+which the engine makes on the first `chat.create` and keeps: `kind: "folder"`, never trusted, its `path` the
+chats folder beside the state folder (`~/.mythra/code-chats`, never inside it: CODEX-056). Each chat gets
+its own empty folder there, named after its thread id, as a `conversationOnly` checkout: no lease, no Git,
+no snapshots. The engine makes the folder again before a session opens if someone deleted it.
+
+- **No project tools.** `thread.create`, `project.update|trust|remove|restore|relink`,
+  `runConfig.set|find`, `runSession.start`, `checks.save|run`, `terminal.open`, `host.openTerminal`,
+  `instructions.write|link`, `projectConfig.update|setPersonal`, `checkout.remove`,
+  `attempt.keep|tryAnother` and `land.start` on the chats project or one of its threads fail with
+  `INVALID_STATE` and one calm reason. Everything else works as in a project: streaming,
+  requests, queue, hand-off to the same checkout, sub-agents (sharing the chat's folder; a worktree is
+  refused), visuals, archive.
+- **`/mcp`.** An agent in a chat is told so, isn't offered `mythra_thread_launch`, `mythra_followup_*`,
+  `mythra_run_*` or `mythra_checks_*`, and gets `refused` if it calls one anyway.
+- **Adopting.** `project.add` and `project.create` refuse the chats folder and anything inside it.
+- **Clients** tell the chats project by `builtin`, never by name or path. It is in the `projects` topic
+  like any project; clients list its threads as chats and leave it out wherever the user picks a project.
+- **Why a project, not an optional `projectId`.** Every thread keeps a project, so routes, `threads.list`,
+  the Desk, usage, hand-off, sub-agents, bulk cleanup (M3.30) and the 1.x import (M7.1) need nothing new,
+  and the wire change is additive (an optional field, a command, a capability). The gates that already
+  exist fail closed for it: an untrusted project gets no Run, checks or setup, and a folder that isn't Git
+  gets no worktrees, snapshots, Receipt, Keep or Land. A nullable `projectId` would have meant rebuilding
+  five tables and a protocol bump, and every reader asking "which project?" anew.
 
 ### 5.4 Tasks, criteria
 
@@ -847,7 +879,7 @@ interface ChartSpec {
   them through the same frame.
 - **Attachments.** Images the user attaches (`blob.put`, at most 10 per message, 6 MiB each, checked by their
   bytes) travel as `TurnInput.attachments`. The engine re-reads each one's type and size from the stored file
-  on `draft.set`, `turn.send`, `turn.steer`, `queue.edit` and `thread.create`, refuses a provider without
+  on `draft.set`, `turn.send`, `turn.steer`, `queue.edit`, `thread.create` and `chat.create`, refuses a provider without
   `capabilities.images` (`CAPABILITY_UNSUPPORTED`), and reads the bytes again before the send, so a missing
   file fails the turn as never sent. A draft, a queue entry and a turn each hold their attachments in
   `blob_refs`; the user's message is followed by one `image` item per attachment (source `attachment`, the

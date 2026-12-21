@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { goBack } from "../agents/back.ts";
 import { useAgentNames, useAgentsAtWork } from "../agents/data.ts";
 import { stopOnScreen } from "../composer/stopKey.ts";
+import { CHAT_NO_RUN, useIsChat } from "../data/chats.ts";
 import { useCanCall } from "../data/commands.ts";
 import { useInbox } from "../data/frame.ts";
 import { useSelector } from "../data/hooks.ts";
@@ -16,6 +17,7 @@ import { useFrame } from "../frame/state.tsx";
 import { useProjectNav } from "../project/nav.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { getAppearance, setAppearance } from "../theme/persist.ts";
+import { useCapability } from "../thread-about/data.ts";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import type { PaletteCommand, PaletteItem } from "./types.ts";
 
@@ -49,12 +51,27 @@ function drawnDark(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/** Run for the thread on screen, as its Run control offers it (F5, Shift+F5); an agent has none. */
-function useRunItems(projectId: string | undefined, threadId: string | undefined): PaletteItem[] {
+/**
+ * Run for the thread on screen, as its Run control offers it (F5, Shift+F5); an agent has none, and
+ * a chat says why it has none.
+ */
+function useRunItems(
+  projectId: string | undefined,
+  threadId: string | undefined,
+  chat: boolean,
+): PaletteItem[] {
   const actions = useRunActions(threadId ?? "");
-  const { config } = useRunConfig(threadId ? projectId : undefined);
+  const { config } = useRunConfig(threadId && !chat ? projectId : undefined);
   const ready = useSelector(selectConnection).phase === "ready";
   if (!threadId) return [];
+  if (chat) {
+    return [
+      action("run", "Run", icon("play"), () => {}, {
+        keywords: ["run", "start the app", "dev server", "launch"],
+        disabled: CHAT_NO_RUN,
+      }),
+    ];
+  }
   const command = config?.run ?? actions.run?.command;
   const cantStart = !ready ? AWAY : !actions.canStart ? "This device can't start Run" : undefined;
   const edit: PaletteCommand = { label: "edit the commands", run: () => openRunCommands(threadId) };
@@ -140,7 +157,9 @@ export function useActionItems(): PaletteItem[] {
     agentId?: string;
   };
   const parent = useSelector((s) => (agentId && threadId ? selectThread(s, threadId) : undefined));
-  const runItems = useRunItems(projectId, agentId ? undefined : threadId);
+  const chat = useIsChat(projectId);
+  const chatsOn = useCapability("chats");
+  const runItems = useRunItems(projectId, agentId ? undefined : threadId, chat);
   const stopItems = useStopItem(agentId ?? threadId, agentId !== undefined);
   const n = needs.length;
 
@@ -151,6 +170,17 @@ export function useActionItems(): PaletteItem[] {
       suggested: true,
       verb: "open",
     }),
+    ...(chatsOn
+      ? [
+          action(
+            "new-chat",
+            "New chat",
+            icon("chat"),
+            () => void navigate({ to: "/new", search: { chat: true } }),
+            { keywords: ["chat", "ask", "question", "no project"], verb: "open" },
+          ),
+        ]
+      : []),
     action("inbox", "Inbox", icon("inbox"), () => void navigate({ to: "/inbox" }), {
       sub: n ? `${n} ${n === 1 ? "needs" : "need"} you` : "Nothing needs you",
       keys: "Ctrl+1",
@@ -196,14 +226,22 @@ export function useActionItems(): PaletteItem[] {
         "Open a terminal",
         icon("terminal"),
         () => frame.toggleDrawer(threadId, true, onTerminal ? undefined : "terminal"),
-        { keys: "Ctrl+`", keywords: ["shell", "powershell", "command line", "console"] },
+        {
+          keys: "Ctrl+`",
+          keywords: ["shell", "powershell", "command line", "console"],
+          disabled: chat ? CHAT_NO_RUN : undefined,
+        },
       ),
       action(
         "drawer",
         drawer.open ? "Hide Run and Terminal" : "Show Run and Terminal",
         icon("terminal"),
         () => frame.toggleDrawer(threadId),
-        { keys: "Ctrl+J", keywords: ["drawer", "output", "logs"] },
+        {
+          keys: "Ctrl+J",
+          keywords: ["drawer", "output", "logs"],
+          disabled: chat ? CHAT_NO_RUN : undefined,
+        },
       ),
     );
   }

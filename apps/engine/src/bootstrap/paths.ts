@@ -19,6 +19,11 @@ export interface EnginePaths {
    * `command/exec`, so it is never the profile or a project. quirk: CODEX-057
    */
   codexServer: string;
+  /**
+   * Chats' private folders, one per chat, beside the state folder like `worktrees`
+   * (`~/.mythra/code-chats`) and for the same reason. quirk: CODEX-056
+   */
+  chats: string;
   /** `engine.json`, readable only by the user (protocol.md §1). */
   engineJson: string;
   logDir: string;
@@ -41,6 +46,7 @@ export function enginePaths(
     home,
     worktrees: join(dirname(home), `${basename(home)}-worktrees`),
     codexServer: join(dirname(home), `${basename(home)}-codex-server`),
+    chats: join(dirname(home), `${basename(home)}-chats`),
     engineJson: join(home, "engine.json"),
     logDir: join(home, "logs"),
     lockAddress: lockAddress(home, platform, env),

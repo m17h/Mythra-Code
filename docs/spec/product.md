@@ -28,6 +28,7 @@ and phone.
 | Run button / Run session | The project's saved run command, executing in a checkout. | `RunSession` |
 | Child | A managed sub-agent: a linked task + thread started by a parent run. | `ChildTask` |
 | Host | One machine's engine. Every entity lives on exactly one host. | `hostId` |
+| Chat | A thread with no project of the user's, in a private folder of its own (§2.21). | `Thread` in the `builtin: "chats"` `Project` |
 
 An ordinary chat **is** a task with one attempt and no criteria. The user never has to think about tasks
 until they pin a criterion or try another approach.
@@ -458,6 +459,28 @@ A setting, **When I close the window**: **Quit Mythra Code** (default) or **Keep
   engine keeps serving other devices (phone access needs this).
 - Tray **Quit** asks as before (lifecycle.md §10.2).
 
+### 2.21 Chats [A1, M3.27]
+
+Normal chats, without a project (decisions/0010): "most people would expect that."
+
+**Sees:** a **Chats** section in the sidebar below the projects, with **+ New chat**; on New thread, a
+**Project | Chat** choice next to the project picker (the welcome screen also offers **Start a chat**); in a
+chat, a calm **Chat** note where Run and the terminal would be.
+
+**Does:** everything a thread does that needs no project: stream, approvals and questions, Stop, steer,
+queue, sub-agents (they work in the chat's folder), visuals, rename, archive, hand off.
+
+Rules:
+- A chat gets its own empty working folder that Mythra owns, beside the state folder
+  (`~/.mythra/code-chats/<id>`), never inside it (CODEX-056) and never in a project. It is not a Git
+  checkout: no worktrees, snapshots, Run, checks, terminal, Receipt, Keep or Land.
+- Project tools are hidden or disabled with one reason ("Chats have no project…"), read from the
+  thread's project (`builtin`), never guessed. The engine refuses them too, and so does `/mcp`.
+- The engine keeps one chats project per host for them (protocol.md §5.3a); the user never sees it as a
+  project and can't adopt its folder as one.
+- Inbox, the Desk and usage include chats like any thread. Bulk cleanup (M3.30) selects them like threads,
+  and the 1.x import (M7.1) brings 1.x chats in as chats.
+
 ## 3. Alpha 1 scope
 
 Windows only, installed as `com.mythra.code.beta` next to 1.x.
@@ -480,6 +503,7 @@ Windows only, installed as `com.mythra.code.beta` next to 1.x.
 | `/mcp` tools: `mythra_report`, `mythra_show`, Run control, checks, sub-agent tools | |
 | Visuals (charts, diagrams, HTML) and images in the conversation, sandboxed | |
 | Tray counts, notifications, open in editor/terminal | |
+| Chats without a project, in a private folder (M3.27) | |
 | The new UI from the chosen design direction | |
 
 Wire shapes for M4 features are already defined in `protocol.md` so that Alpha 1's schema needs no breaking

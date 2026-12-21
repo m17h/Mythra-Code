@@ -18,10 +18,12 @@ import { handoffHandlers } from "../handoff/start.ts";
 import { commandPayloadHash } from "../store/hash.ts";
 import type { TransactionResult } from "../store/store.ts";
 import type { CommandMeta } from "./actor.ts";
+import { refuseProjectTools } from "./chats.ts";
 import type { AppliedReceipt, EngineCore } from "./core.ts";
 import { EngineError, type StoredRefusal, toEngineError, unsupported } from "./errors.ts";
 import { attemptHandlers } from "./handlers/attempts.ts";
 import { blobHandlers } from "./handlers/blobs.ts";
+import { chatHandlers } from "./handlers/chats.ts";
 import { checkoutHandlers } from "./handlers/checkouts.ts";
 import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts";
 import { projectHandlers } from "./handlers/projects.ts";
@@ -42,6 +44,7 @@ export type DispatchReply = { ok: true; result: unknown } | { ok: false; error: 
 const HANDLERS: HandlerTable = {
   ...projectHandlers,
   ...threadHandlers,
+  ...chatHandlers,
   ...turnHandlers,
   ...handoffHandlers,
   ...attemptHandlers,
@@ -68,6 +71,7 @@ const WHILE_DRAINING: ReadonlySet<string> = new Set([
 /** Commands that capture a binding (`resolveBinding`), so they need the providers detected. */
 const CAPTURES_BINDING: ReadonlySet<string> = new Set([
   "thread.create",
+  "chat.create",
   "thread.update",
   "turn.send",
   "turn.resolve",
@@ -190,6 +194,7 @@ async function route(
   args: unknown,
 ): Promise<Handled> {
   const ctx = { core, cmd: meta, expectRev: meta.expectRev };
+  await refuseProjectTools(core.store, method, args);
   const handler = HANDLERS[method];
   if (handler) return handler(ctx, args);
   const feature = featureFor(method);

@@ -60,6 +60,7 @@ const projectSpec: AggregateSpec<Project> = {
     kind: p.kind,
     state: p.state,
     created_at: p.createdAt,
+    builtin: p.builtin,
   }),
   update: (p) => ({ path: p.path, kind: p.kind, state: p.state }),
   routes: (p) => ["projects", `project:${p.id}`],

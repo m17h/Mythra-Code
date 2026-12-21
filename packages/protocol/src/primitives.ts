@@ -58,6 +58,8 @@ export const EngineCapability = z.enum([
   "pairing",
   /** Visual and image items, and `blob.read` for their content (decisions/0007). */
   "visuals",
+  /** `chat.create`: threads with no project, in a private folder (decisions/0010). */
+  "chats",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 

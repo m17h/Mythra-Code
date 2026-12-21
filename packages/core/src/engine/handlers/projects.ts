@@ -9,6 +9,7 @@ import {
   type Task,
 } from "@mythra/protocol";
 import { upsertRow } from "../../store/sql.ts";
+import { insideChats } from "../chats.ts";
 import { checkRev, EngineError, invalidState, notFound } from "../errors.ts";
 import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
 import { patch } from "../support.ts";
@@ -53,6 +54,16 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
   };
 }
 
+/** Chats' folders belong to the engine's chats project, never to a project of the user's. */
+function refuseChatsFolder(ctx: HandlerCtx, path: string): void {
+  if (insideChats(ctx.core, path)) {
+    throw new EngineError(
+      "INVALID_PARAMS",
+      "That folder holds Mythra's chats. Choose another one.",
+    );
+  }
+}
+
 /** The live project at `path`'s root, or a new one written in `tx`. */
 async function adopt(
   ctx: HandlerCtx,
@@ -70,6 +81,7 @@ async function adopt(
       cause: err,
     });
   }
+  refuseChatsFolder(ctx, probe.root);
   const existing = parseDoc<Project>(
     await ctx.core.store.get("SELECT doc FROM projects WHERE path = ? AND state != 'removed'", [
       probe.root,
@@ -100,6 +112,7 @@ export const projectHandlers: HandlerTable = {
 
   /** M3.16: a new folder (and repository), then adopted like `project.add`. */
   "project.create": async (ctx, a: { parent: string; name: string; git?: boolean }) => {
+    refuseChatsFolder(ctx, a.parent);
     const folder = await createProjectFolder(ctx.core.ports.git, a);
     return onGlobal(ctx, async (tx, at) => {
       const p = await adopt(ctx, tx, at, folder, a.name);

@@ -6,6 +6,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useAgentGroups } from "../agents/data.ts";
 import { AGENT_GLYPH, agentState } from "../agents/model.ts";
+import { userProjects } from "../data/chats.ts";
 import { useDeskByThread } from "../data/frame.ts";
 import { useProjects } from "../data/hooks.ts";
 import { useMinute } from "../frame/clock.ts";
@@ -111,11 +112,9 @@ export function usePaletteItems(active: boolean) {
       }
     }
 
-    // Projects as the sidebar lists them. Enter starts a new thread there (switch project).
-    const shown = [...projects.values()]
-      .filter((p) => p.state !== "removed")
-      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
-    shown.forEach((p, i) => {
+    // Projects as the sidebar lists them (not the engine's chats project). Enter starts a new
+    // thread there (switch project).
+    userProjects(projects).forEach((p, i) => {
       const id = String(p.id);
       items.push({
         id: `project:${id}`,

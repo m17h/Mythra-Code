@@ -82,25 +82,72 @@ export const DELEGATE_ONLY: readonly AgentToolName[] = [
   "mythra_delegate_targets",
 ];
 
+/** Tools about a project's Run, checks and threads: a chat has none (decisions/0010). */
+export const PROJECT_ONLY: readonly AgentToolName[] = [
+  "mythra_thread_launch",
+  "mythra_followup_create",
+  "mythra_followup_list",
+  "mythra_followup_cancel",
+  "mythra_run_start",
+  "mythra_run_stop",
+  "mythra_run_read",
+  "mythra_checks_run",
+  "mythra_checks_status",
+];
+
+/** What a chat's agent hears when it asks for one of them anyway. */
+export const CHAT_REFUSAL =
+  "This is a chat with no project: Run, checks and new project threads aren't available here.";
+
 export interface InstructionProfile {
   depth: number;
   maxDepth: number;
   canDelegate: boolean;
+  /** A chat: no project tools, and no worktrees for children. */
+  chat?: boolean;
+}
+
+/** The tools a session with this profile is offered. */
+export function offeredTools<T extends AgentToolName>(
+  all: readonly T[],
+  p: Pick<InstructionProfile, "canDelegate" | "chat">,
+): T[] {
+  return all.filter(
+    (n) => (p.canDelegate || !DELEGATE_ONLY.includes(n)) && !(p.chat && PROJECT_ONLY.includes(n)),
+  );
 }
 
 /** The §2.4 block, generated from what this session can do; always under 2 KB. */
 export function agentInstructions(p: InstructionProfile): string {
   const lines = ["## Mythra tools"];
-  if (p.canDelegate) {
+  if (p.chat) {
+    lines.push(
+      "- This is a chat, not a project: you work in a private folder of your own. Run, checks,",
+      "  worktrees and new project threads aren't available here.",
+    );
+  }
+  if (p.canDelegate && p.chat) {
+    lines.push(
+      "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
+      "  Use mythra_delegate for another provider or model, or work Morgan should be able to open",
+      "  and steer. Children work in this chat's folder.",
+    );
+  } else if (p.canDelegate) {
     lines.push(
       "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
       '  Use mythra_delegate for another provider or model, a separate checkout (isolation:"worktree"),',
       "  or work Morgan should be able to open and steer.",
+    );
+  }
+  if (p.canDelegate) {
+    lines.push(
       "- Call mythra_delegate_targets once before your first mythra_delegate.",
       '- The child sees only `task`: include the goal, files, constraints, what "done" means, and how to report.',
       "- Default mode is async. After delegating, continue other work and end your turn when none is left;",
       "  completion wakes you. Do not poll mythra_task_status or sleep.",
-      '- Reviewers: access:"read-only". Writers in parallel: isolation:"worktree".',
+      p.chat
+        ? '- Reviewers: access:"read-only".'
+        : '- Reviewers: access:"read-only". Writers in parallel: isolation:"worktree".',
       "- Stop children you no longer need with mythra_task_cancel.",
       "- Your children's approvals and questions come to you, never to Morgan. Answer each with",
       "  mythra_request_answer before you end your turn; unanswered ones are denied.",
@@ -108,7 +155,7 @@ export function agentInstructions(p: InstructionProfile): string {
   } else if (p.depth > 0) {
     lines.push("- You can't delegate further: you are at the maximum depth.");
   }
-  if (p.depth === 0) {
+  if (p.depth === 0 && !p.chat) {
     lines.push(
       "- mythra_thread_launch starts a separate top-level thread Morgan can see and work in. Its",
       "  follow-up wakes you with the outcome (when it finishes, when its checks pass, or after a",

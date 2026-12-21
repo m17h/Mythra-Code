@@ -8,8 +8,9 @@ export function NewThread({
   project,
   open,
 }: {
-  project: EntityOf<"project">;
-  open: (id: ThreadId) => void;
+  /** Null: a chat (no project). */
+  project: EntityOf<"project"> | null;
+  open: (id: ThreadId, projectId: string) => void;
 }) {
   return <NewThreadComposer project={project} open={open} />;
 }

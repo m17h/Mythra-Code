@@ -6,6 +6,11 @@ and this entry links to it.
 **Attempt.** One try at a task. It owns a checkout (a managed worktree by default) and a chain of
 provider sessions. A task can have several attempts side by side.
 
+**Chat.** A thread with no project of the user's (decisions/0010). It works in a private folder
+Mythra makes for it beside the state folder, has no project tools (Run, checks, terminal,
+worktrees, Keep, Land), and is listed under **Chats** in the sidebar. The engine keeps chats in
+one built-in *chats project* per host (`builtin: "chats"`, [protocol.md §5.3a](spec/protocol.md)).
+
 **Checks.** Commands Mythra runs itself after an agent stops, approved by Morgan and stored with
 their input hashes. *Candidate checks* run in the attempt's own worktree; *reproduction checks*
 also run against the base in a disposable tree.
