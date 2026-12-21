@@ -2065,3 +2065,65 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     the same time may see it until they restart (CURSOR-008). macOS paths are untested. PLAN.md's
     risk table still says "Cursor comes in 2.1".
   - **`pnpm check`:** passed in 22.9 s (142 test files, 1221 tests, 1 skipped).
+
+- **Bulk cleanup (M3.30 ticked; 2026-12-20, branch `t3/bulk-cleanup-sidebar-edit-mode`;
+  decisions/0010):** an edit mode in the sidebar removes projects, threads and chats from Mythra in
+  one click. It never deletes a project folder or a user's file.
+  - **What you see:** **Edit** at the end of the Projects label (shown when the engine reports
+    `cleanup` and there is something to remove). The nav becomes **Select all** (with a mixed
+    state) and **Cancel** (Esc); every project, thread and chat row becomes a checkbox in front of
+    its glyph. A project's box picks all its threads, and the Chats label picks all chats. The foot
+    shows "1 project, 4 threads and 1 chat selected" over one **Remove N** button. Its confirm,
+    "Remove from Mythra?", says the project folders and files stay where they are and that Mythra
+    deletes only the worktrees and chat folders it made. It lists what stays for now with the
+    reason (Needs you, Working, Checks running, Run or terminal open, Setting up, Waiting after a
+    restart, Busy with Git), what would lose changes nobody kept ("2 changed files", "3 files in
+    its folder") with a **Keep these threads** box, and a project that stays while a thread in it
+    stays. Afterwards a toast says what went; if something stayed, the dialog lists it with the
+    engine's reason. Removing the open thread goes to New thread.
+  - **Running work is skipped, not stopped.** The confirm lists it, and the user stops it through
+    the normal Stop, then removes it. Why: a command never waits on an agent (§4.1); a stop is
+    asynchronous and can stall, so "stop, then remove" would need new persisted state and recovery
+    for a half-done removal; and one click in a cleanup shouldn't end work by surprise. The engine
+    re-checks at removal, so work that started after the preview also stays (`THREAD_BUSY`).
+  - **Changes nobody kept:** a Mythra worktree with uncommitted changes, or a chat folder with
+    files, goes only with the thread's own `discard: true`, which the confirm sends unless **Keep
+    these threads** is ticked. Without it the engine refuses that thread (`INVALID_STATE`), and its
+    project stays. A worktree branch with unmerged commits is kept and reported (`keptBranches`).
+  - **Engine:** `cleanup.remove` (scope `host`, one command, claimed once; each target carries its
+    `rev`) and the query `cleanup.preview`, capability `cleanup`, with wire fixtures. Core's
+    `engine/cleanup/` (plan, preview, remove, folders, guard, removals): per thread it checks the
+    rev, work going on and unkept changes, takes a `remove` Git-op lease on each folder it owns,
+    closes idle runners (PLATFORM-028), deletes the folders (a worktree through the marker-checked
+    `removeWorktree`; a chat folder with its links removed, never followed), then marks the thread
+    and its sub-agents removed. Projects go last, only when none of their threads stays; a project's
+    archived threads go with it. The chats project always stays. A thread in the project folder
+    just leaves Mythra. Each item that stays is in `notRemoved` with a code and a reason; nothing is
+    dropped silently. `GitPort.uncommitted` counts the changed files.
+  - **No storage migration:** removal reuses the rows (a project's `state: "removed"`; a thread
+    archived with `removedAt`). `threads.list` never lists a removed thread, its snapshot and topic
+    answer `NOT_FOUND`, and every command that names it is refused, except the ones that end work.
+  - **Imports (M7.1):** core exports `removedBefore(store, candidate)`: a project is matched by its
+    resolved path (case-insensitive on Windows), a thread by `importedFrom`. The importer must ask it
+    before creating anything and set `importedFrom` on what it imports (protocol.md §5.3b).
+  - **Tests:** `packages/core/src/engine/cleanup.test.ts` (3, a real engine with Git and the fake
+    provider):
+    - the project folder, an untracked file and an edited one survive while the worktree goes;
+      unkept changes are reported, kept without consent, and go with it; after a restart nothing is
+      listed, unarchive answers `NOT_FOUND` and `removedBefore` matches the folder;
+    - running work stays with `THREAD_BUSY`, nothing is stopped, a resend with the same id gets the
+      stored answer; after Stop the thread, an archived one and the project all go;
+    - a chat's folder is deleted without following a junction out of it, and the chats project
+      stays.
+  - **Shots** (dev:ui, 1280×800, light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\cleanup\`:
+    `1-edit-mode`, `2-selection`, `3-confirm` (work going on and changes nobody kept) and
+    `4-empty-after-remove` (Select all, then Remove). In dev:ui the removal deleted only the
+    worktrees and chat folders Mythra made; both sample project folders were intact.
+  - **Docs:** protocol.md (§4.3, §4.4, §5.3b Bulk cleanup, `Thread.removedAt`, the capability, §6),
+    product.md (§2.1, §2.4, §2.22), layout.md, primitives.md (edit-mode rows, the Checkbox's mixed
+    state) and keyboard.md.
+  - **Left open:** a removed thread's snapshots and blobs stay until GC learns about removed
+    projects (it visits ready ones only). A follow-up watching an idle thread that is then removed
+    isn't re-evaluated until a turn ends, as with archive today. Stop-and-remove in one step isn't
+    offered.
+  - **`pnpm check`:** passed in 29.9 s (149 test files, 1255 tests, 1 skipped).

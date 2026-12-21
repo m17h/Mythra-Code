@@ -121,6 +121,11 @@ export const Thread = z.object({
   checkoutId: CheckoutId.nullable(),
   lineage: ThreadLineage,
   state: z.enum(["open", "handedOff", "archived"]),
+  /**
+   * Set when bulk cleanup took it out of Mythra (§5.3b); `state` is then `archived`. A removed
+   * thread is never listed, unarchived or sent to again, and an import never brings it back.
+   */
+  removedAt: Iso.optional(),
   review: z.enum(["unreviewed", "reviewed", "kept", "discarded"]),
   keptCommit: GitOid.optional(),
   keptStale: z.boolean().optional(),

@@ -8,6 +8,9 @@ import { useProjects } from "../data/hooks.ts";
 import { useThreads } from "../data/threads.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { IconButton } from "../ui/Button.tsx";
+import { StateGlyph } from "../ui/StateGlyph.tsx";
+import { PickAll, PickRow } from "./cleanup/EditBar.tsx";
+import { groupChecked, useCleanup } from "./cleanup/selection.tsx";
 import { useMinute, useThreadsVersion } from "./clock.ts";
 import { ThreadRow, useRovingRows } from "./ProjectList.tsx";
 import styles from "./Sidebar.module.css";
@@ -18,7 +21,8 @@ type Desk = ReadonlyMap<string, EntityOf<"deskEntry">[]>;
 /**
  * Chats (decisions/0010): threads with no project, below the projects. Their rows are thread rows;
  * + starts a new chat. The engine makes its chats project with the first chat, so until then the
- * section holds only its hint. One Tab stop, like the projects.
+ * section holds only its hint. One Tab stop, like the projects. In edit mode the label selects
+ * every chat, and the rows are checkboxes; the chats project itself always stays.
  */
 export function ChatList() {
   const { projects } = useProjects();
@@ -26,20 +30,34 @@ export function ChatList() {
   const navigate = useNavigate();
   const on = useCapability("chats");
   const space = chatsProject(projects);
+  const cleanup = useCleanup();
   const box = useRef<HTMLElement>(null);
   const onKey = useRovingRows(box);
   if (!on) return null;
+  const ids = space ? cleanup.shown(space.id) : [];
+  const all = groupChecked(ids, (id) => cleanup.picked.threads.has(id));
   return (
     <nav ref={box} className={styles.section} aria-label="Chats" onKeyDown={onKey}>
       <div className={styles.label}>
-        <span>Chats</span>
-        <IconButton
-          className={styles.labelAction}
-          size="sm"
-          icon="plus"
-          label="New chat"
-          onClick={() => void navigate({ to: "/new", search: { chat: true } })}
-        />
+        {cleanup.editing && ids.length > 0 ? (
+          <PickAll
+            quiet
+            checked={all}
+            label="Chats"
+            onToggle={() => cleanup.setThreads(ids, all !== true)}
+          />
+        ) : (
+          <span>Chats</span>
+        )}
+        {!cleanup.editing && (
+          <IconButton
+            className={styles.labelAction}
+            size="sm"
+            icon="plus"
+            label="New chat"
+            onClick={() => void navigate({ to: "/new", search: { chat: true } })}
+          />
+        )}
       </div>
       {space ? <ChatRows space={space} desk={desk} /> : <Hint />}
     </nav>
@@ -56,6 +74,16 @@ function ChatRows({ space, desk }: { space: EntityOf<"project">; desk: Desk }) {
   const version = useThreadsVersion();
   const now = useMinute();
   const rows = useMemo(() => sidebarThreads(threads), [threads]);
+  const cleanup = useCleanup();
+  const { show } = cleanup;
+  useEffect(
+    () =>
+      show(
+        space.id,
+        rows.map((t) => t.id),
+      ),
+    [show, space.id, rows],
+  );
 
   // ProjectList re-reads the lists when the Desk moves (bumpThreads); follow the same version.
   const seen = useRef(version);
@@ -67,6 +95,22 @@ function ChatRows({ space, desk }: { space: EntityOf<"project">; desk: Desk }) {
 
   if (error) return <p className={styles.rowError}>Couldn't load chats · {error}</p>;
   if (!rows.length) return <Hint />;
+  if (cleanup.editing) {
+    return (
+      <>
+        {rows.map((t) => (
+          <PickRow
+            key={t.id}
+            checked={cleanup.threadChecked(t.id, space.id)}
+            glyph={<StateGlyph kind={threadGlyph(t, desk.get(t.id))} />}
+            title={t.title}
+            meta={age(t.updatedAt, now)}
+            onToggle={() => cleanup.toggleThread(t.id, space.id)}
+          />
+        ))}
+      </>
+    );
+  }
   return (
     <>
       {rows.map((t) => (

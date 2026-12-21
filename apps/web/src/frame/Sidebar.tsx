@@ -12,6 +12,8 @@ import { Icon } from "../ui/Icon.tsx";
 import { SpendToday } from "../usage/SpendToday.tsx";
 import { useAddProject } from "./AddProject.tsx";
 import { ChatList } from "./ChatList.tsx";
+import { EditHeader, RemoveBar } from "./cleanup/EditBar.tsx";
+import { CleanupProvider, useCleanup } from "./cleanup/selection.tsx";
 import { ProjectList } from "./ProjectList.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import styles from "./Sidebar.module.css";
@@ -20,10 +22,20 @@ import { useFrame } from "./state.tsx";
 /**
  * The sidebar (layout.md, rule 13: Astra's order): brand · New thread, Inbox, Add project ·
  * project › thread, then Chats (threads with no project, decisions/0010) · Usage and Settings at
- * the foot. No machine grouping (decision 0008). The Inbox count is the only accent here.
+ * the foot. No machine grouping (decision 0008). The Inbox count is the only accent here. Edit
+ * (bulk cleanup) swaps the nav for Select all and the foot for Remove N until it's done or Esc.
  */
 export function Sidebar() {
+  return (
+    <CleanupProvider>
+      <SidebarBody />
+    </CleanupProvider>
+  );
+}
+
+function SidebarBody() {
   const frame = useFrame();
+  const cleanup = useCleanup();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { settings, chat } = useSearch({ strict: false }) as {
@@ -45,6 +57,11 @@ export function Sidebar() {
       data-state={state}
       aria-label="Sidebar"
       inert={state === "closed"}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !cleanup.editing || e.defaultPrevented) return;
+        e.preventDefault();
+        cleanup.stop();
+      }}
     >
       <div className={styles.brand} data-window-drag>
         <MythraMark size={18} />
@@ -58,48 +75,56 @@ export function Sidebar() {
           onClick={openPalette}
         />
       </div>
-      <nav className={styles.nav} aria-label="Main">
-        <NavRow
-          icon="compose"
-          label="New thread"
-          kbd="Ctrl+N"
-          current={here("/new") && !noProjects && !chat}
-          onClick={() => void navigate({ to: "/new" })}
-        />
-        <NavRow
-          icon="inbox"
-          label="Inbox"
-          current={here("/inbox")}
-          onClick={() => void navigate({ to: "/inbox" })}
-          end={
-            <NeedsCount
-              n={needs.length}
-              label={`${needs.length} ${needs.length === 1 ? "needs" : "need"} you`}
-            />
-          }
-        />
-        <NavRow icon="folder-plus" label="Add project" onClick={addProject.open} />
-      </nav>
+      {cleanup.editing ? (
+        <EditHeader />
+      ) : (
+        <nav className={styles.nav} aria-label="Main">
+          <NavRow
+            icon="compose"
+            label="New thread"
+            kbd="Ctrl+N"
+            current={here("/new") && !noProjects && !chat}
+            onClick={() => void navigate({ to: "/new" })}
+          />
+          <NavRow
+            icon="inbox"
+            label="Inbox"
+            current={here("/inbox")}
+            onClick={() => void navigate({ to: "/inbox" })}
+            end={
+              <NeedsCount
+                n={needs.length}
+                label={`${needs.length} ${needs.length === 1 ? "needs" : "need"} you`}
+              />
+            }
+          />
+          <NavRow icon="folder-plus" label="Add project" onClick={addProject.open} />
+        </nav>
+      )}
       <div className={styles.list}>
         <ProjectList />
         <ChatList />
       </div>
-      <div className={styles.foot}>
-        <NavRow
-          icon="gauge"
-          label="Usage"
-          current={here("/usage")}
-          onClick={() => void navigate({ to: "/usage" })}
-          end={<SpendToday className={styles.meta} />}
-        />
-        <NavRow
-          icon="gear"
-          label="Settings"
-          kbd="Ctrl+,"
-          current={settings !== undefined}
-          onClick={() => settingsNav.open()}
-        />
-      </div>
+      {cleanup.editing ? (
+        <RemoveBar />
+      ) : (
+        <div className={styles.foot}>
+          <NavRow
+            icon="gauge"
+            label="Usage"
+            current={here("/usage")}
+            onClick={() => void navigate({ to: "/usage" })}
+            end={<SpendToday className={styles.meta} />}
+          />
+          <NavRow
+            icon="gear"
+            label="Settings"
+            kbd="Ctrl+,"
+            current={settings !== undefined}
+            onClick={() => settingsNav.open()}
+          />
+        </div>
+      )}
       <ResizeHandle
         which="sidebarW"
         label="Resize the sidebar"

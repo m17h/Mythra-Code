@@ -43,7 +43,8 @@ until they pin a criterion or try another approach.
 managed worktrees with disk use. Sidebar groups threads by project (and by host in M6).
 
 **Does:** add a folder; rename; trust/untrust; set the worktree setup command ("Before each worktree");
-set Run commands; approve checks; remove (data kept, hidden).
+set Run commands; approve checks; remove (data kept, hidden); remove with its threads in bulk cleanup
+(§2.22).
 
 | State | Meaning | Allowed |
 | --- | --- | --- |
@@ -120,6 +121,9 @@ Lifecycle states (persisted):
 | `open` | Accepts sends. |
 | `handedOff` | Continued as another attempt in the same checkout; read-only. |
 | `archived` | Hidden; read-only until unarchived. |
+
+A thread bulk cleanup removed (§2.22) is `archived` with `removedAt`: gone from every list, never
+unarchived.
 
 Review states:
 
@@ -480,6 +484,32 @@ Rules:
   project and can't adopt its folder as one.
 - Inbox, the Desk and usage include chats like any thread. Bulk cleanup (M3.30) selects them like threads,
   and the 1.x import (M7.1) brings 1.x chats in as chats.
+
+### 2.22 Bulk cleanup [A1, M3.30]
+
+Clean up the sidebar in one go (decisions/0010): "select all threads and projects they want to remove and
+then removing all the selected ones with a single click", with Select all "in case someone wants to start
+from scratch at any time".
+
+**Sees:** **Edit** at the end of the sidebar's Projects label. In edit mode every project, thread and chat
+row is a checkbox; the nav becomes **Select all** and **Cancel** (Esc), and the foot shows what's selected
+("1 project, 4 threads and 1 chat selected") over one **Remove N** button. A project's checkbox selects it
+with all its threads (mixed when only some are), and the Chats label selects every chat. Remove N asks
+first: what goes; what stays for now and why ("Working", "Needs you"); and the changes nobody kept that
+removing would delete, with **Keep these threads** to leave them out. It always says the project folders
+and files stay. After removing, a toast says what went; anything that stayed anyway is listed with why.
+
+Rules:
+- Removing takes items out of Mythra only. The user's folders and files are never deleted. A removed
+  thread's managed worktree and a chat's own folder go with it, unless a thread that stays uses them.
+- Work still going on (a turn or a sub-agent working or waiting on you, checks, Run, a terminal, setup)
+  keeps its thread, and that thread's project, in Mythra. Removal stops nothing; stop it, then remove it.
+- Changes in a worktree or chat folder that nobody kept are listed first and go only when the user
+  confirms; unmerged commits keep their branch.
+- A project goes with all its threads (archived ones too), and only when every one of them could go.
+  Sub-agents go with the thread that started them. The Chats section itself always stays.
+- Removal is a soft delete that lasts: removed items stay removed after a restart and the 1.x import
+  leaves them out (protocol.md §5.3b). Nothing in the UI brings them back.
 
 ## 3. Alpha 1 scope
 

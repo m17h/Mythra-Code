@@ -3,6 +3,7 @@
 import type { z } from "zod";
 import { agentConfigCommands, agentConfigQueries } from "./methods/agent-config.ts";
 import { attemptCommands } from "./methods/attempts.ts";
+import { cleanupCommands, cleanupQueries } from "./methods/cleanup.ts";
 import type { CommandSpec, MethodSpec, QuerySpec, StreamSpec } from "./methods/define.ts";
 import { projectCommands } from "./methods/projects.ts";
 import { queries } from "./methods/queries.ts";
@@ -24,9 +25,10 @@ export const COMMANDS = {
   ...attemptCommands,
   ...systemCommands,
   ...agentConfigCommands,
+  ...cleanupCommands,
 } as const;
 
-export const QUERIES = { ...queries, ...agentConfigQueries } as const;
+export const QUERIES = { ...queries, ...agentConfigQueries, ...cleanupQueries } as const;
 export const STREAMS = streamCommands;
 
 /** Every method callable after `hello`. */

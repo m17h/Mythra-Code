@@ -113,7 +113,8 @@ type EngineCapability =
   | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "land" | "plans" | "pairing"
   | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
-  | "chats";                                  // chat.create and the chats project (§5.3a)
+  | "chats"                                   // chat.create and the chats project (§5.3a)
+  | "cleanup";                                // cleanup.preview and cleanup.remove (§5.3b)
 ```
 
 No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
@@ -485,6 +486,11 @@ interface Commands {
   "checkout.resolveQuarantine": { args: { checkoutId: CheckoutId; action: "recheck" | "terminate" };  // checkout req host
                           result: { state: "free" | "quarantined" } };
 
+  // ── Bulk cleanup [A1] (§5.3b) ──
+  "cleanup.remove":     { args: { targets: CleanupTarget[] /* 1–1000; revs per target */ };          // —      none host
+                          result: CleanupResult };
+                          // every target is removed or listed in notRemoved with why; nothing is stopped
+
   // ── Children (linkage; tools in subagents.md) [A1] ──
   "child.cancel":       { args: { childTaskId: ChildTaskId }; result: {} };                           // child   opt  stop  (cancels the subtree; subagents.md §5.3)
   "followUp.cancel":    { args: { followUpId: FollowUpId }; result: {} };                             // followUp opt stop  (followups.md §4, FU6)
@@ -554,6 +560,9 @@ interface Queries {
                           result: { items: Item[]; hasMore: boolean } };
   "thread.turns":       { params: { threadId: ThreadId; beforeSeq?: number; limit?: number /* ≤100 */ }; result: { turns: Turn[]; hasMore: boolean } };
   "threads.list":       { params: { projectId?: ProjectId; archived?: boolean; cursor?: string; limit?: number }; result: { threads: Thread[]; cursor?: string } };
+                          // never lists a removed thread (§5.3b), archived or not
+  "cleanup.preview":    { params: { projects: ProjectId[]; threads: ThreadId[] } /* ≤1000 each */;
+                          result: { projects: CleanupProject[]; threads: CleanupThread[] } };        // §5.3b
   "diff.summary":       { params: { threadId: ThreadId; scope: DiffScope }; result: DiffSummary };
   "diff.file":          { params: { threadId: ThreadId; scope: DiffScope; path: string; contextLines?: number /* default 3 */ };
                           result: FileDiff };                 // ≤ 2 MiB; else truncated: true
@@ -753,6 +762,66 @@ no snapshots. The engine makes the folder again before a session opens if someon
   gets no worktrees, snapshots, Receipt, Keep or Land. A nullable `projectId` would have meant rebuilding
   five tables and a protocol bump, and every reader asking "which project?" anew.
 
+### 5.3b Bulk cleanup [A1] (decisions/0010, PLAN M3.30)
+
+The sidebar's Edit mode selects projects, threads and chats and removes them in one command. Removing
+takes them **out of Mythra only**: the user's project folders and files are never deleted. The only
+folders that go are ones Mythra made for a removed thread (its managed worktree, through Git, which
+refuses one Mythra didn't make; a chat's own folder, whose links are removed as links and never followed),
+and only when no thread that stays uses them. A project folder (`projectFolder` checkout) is never touched.
+
+```ts
+type CleanupBlocked = "waiting" | "running" | "checks" | "run" | "setup" | "quarantined" | "busy";
+interface CleanupThread {
+  id: ThreadId; rev: number; projectId: ProjectId; title: string; state: Thread["state"];
+  subagents: number;                       // its sub-agent threads, which go with it
+  blocked?: CleanupBlocked;                // why it stays for now: work goes on in it or a sub-agent
+  loses?: { kind: "changes" | "files"; count: number };  // uncommitted files in its worktrees, files in a chat's folder
+}
+interface CleanupProject { id: ProjectId; rev: number; name: string; threads: CleanupThread[] /* every one not removed */ }
+type CleanupTarget =
+  | { type: "project"; id: ProjectId; rev: number }
+  | { type: "thread"; id: ThreadId; rev: number; discard?: boolean };  // discard: the user agreed to lose `loses`
+interface CleanupResult {
+  removed: { projects: number; threads: number };
+  notRemoved: { type: "project" | "thread"; id: ProjectId | ThreadId; code: ErrorCode; reason: string }[];
+  keptBranches: string[];                  // branches of removed worktrees with commits merged nowhere else
+  freedBytes: number;
+}
+```
+
+- **The confirm step reads `cleanup.preview`.** A selected project brings every thread in it that isn't
+  removed (archived and handed-off ones too); each top-level thread says what keeps it (`blocked`) or what
+  it would lose (`loses`). Sub-agent threads aren't targets: they go with the thread that started them.
+- **Work that's going on stays.** A thread whose turn, or a sub-agent's, is starting, running, stopping,
+  unresolved or waiting on the user, or that has checks, a Run session or a terminal going, a worktree
+  still being set up, or a quarantined or busy checkout, is not removed: `THREAD_BUSY`,
+  `CHECKOUT_QUARANTINED` or `LEASE_BUSY` with a reason. Removal never stops anything (a command result
+  never waits for an agent, §4.1); the user stops it the usual way, then removes it. A queued turn isn't
+  work yet: it's cancelled (T4) and held or pending queue entries are dropped, as when archiving.
+- **Unkept changes go only with consent.** Without `discard`, a thread whose folders would lose anything
+  stays (`INVALID_STATE`, "It has changes that weren't kept"); the check runs again at removal, so changes
+  made after the preview are never lost silently. Commits on a removed worktree's branch are never lost:
+  the branch stays when they're merged nowhere else (`keptBranches`).
+- **One command, each target on its own.** `cleanup.remove` is claimed once (§4.1). Threads go first, one
+  at a time: the revision checks against the preview's (`REVISION_CONFLICT` otherwise), the folders are
+  deleted under a Git-op lease with idle provider processes closed first (PLATFORM-028), then the thread
+  and its sub-agents are archived and marked `removedAt`, deepest first, each in its own transaction.
+  Projects go last with the receipt, and only when every thread in them is removed ("N threads in it
+  stay" otherwise); the chats project always stays (its chats can go). Every target that stays is in
+  `notRemoved`; a resend after a crash runs again and counts what's removed already as removed.
+- **Removed is a soft delete that lasts.** The rows stay as the record: a project in state `removed`
+  (hidden, as `project.remove`), a thread `archived` with `removedAt`. A removed thread is never listed by
+  `threads.list`, its topic reads as `NOT_FOUND`, and every command about it is refused as `NOT_FOUND`
+  except those that end work (`turn.stop`, `child.cancel`, `followUp.cancel`, `runSession.stop`,
+  `checks.cancel`, `terminal.close`, `request.answer`). Nothing restores it; adding the same folder again
+  makes a new project.
+- **Imports leave removed items out (hook for M7.1).** The importer calls `removedBefore(store, item)`
+  (`@mythra/core`, `engine/cleanup/removals.ts`) before it brings anything in, and skips what it answers
+  true for: a project whose folder is that of a removed project, or a thread whose `importedFrom` (the 1.x
+  id the importer must record on each thread it makes) is on a removed thread. It never clears `removedAt`
+  or restores a removed project, so a removal survives restarts and imports alike.
+
 ### 5.4 Tasks, criteria
 
 ```ts
@@ -791,6 +860,7 @@ interface Thread {
   lineage: { kind: "root" } | { kind: "sibling"; of: ThreadId } | { kind: "handoff"; from: ThreadId; snapshotId: SnapshotId | null /* null: no Git checkout */; briefingDigest: string /* of the briefing as sent */ }
          | { kind: "child"; parentThreadId: ThreadId; childTaskId: ChildTaskId };
   state: "open" | "handedOff" | "archived";
+  removedAt?: Iso;                                         // bulk cleanup took it out of Mythra (§5.3b); state is "archived"
   review: "unreviewed" | "reviewed" | "kept" | "discarded"; keptCommit?: string; keptStale?: boolean;
   activity: ThreadActivity;                                // derived by the engine; lifecycle.md §11
   hold: DispatchHold | null;
@@ -1201,6 +1271,7 @@ layer's `roles.main`; an explicit personal value wins.
   terminal is live (`THREAD_BUSY` / `LEASE_BUSY`) and, unless `discardUncommitted`, while it has uncommitted
   changes (`INVALID_STATE dirty`). Its branch is deleted only when every commit on it is on another branch;
   otherwise `branch.keptReason` says why it stayed. The checkout row stays with `removedAt`.
+- **`cleanup.remove`** never deletes a user's folder and never stops work: see §5.3b.
 - **`handoff.start`** refuses while the source or its children run (`THREAD_BUSY`). It pins a `handoff`
   snapshot of the source checkout; if its tree differs from `sourceTree`, or the source has run or its queue
   changed since `previewId`, → `STALE_SOURCE`. The new thread joins the source's task (next label, `A2`),

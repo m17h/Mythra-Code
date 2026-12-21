@@ -1,0 +1,54 @@
+{
+  "params": {
+    "projects": ["prj_01JFX0PR0JECT0000000000001"],
+    "threads": ["thr_01JFX0THREAD000000000000C1"]
+  },
+  "result": {
+    "projects": [
+      {
+        "id": "prj_01JFX0PR0JECT0000000000001",
+        "rev": 3,
+        "name": "acme-web",
+        "threads": [
+          {
+            "id": "thr_01JFX0THREAD0000000000001",
+            "rev": 7,
+            "projectId": "prj_01JFX0PR0JECT0000000000001",
+            "title": "Fix the login redirect",
+            "state": "open",
+            "subagents": 0,
+            "loses": { "kind": "changes", "count": 3 }
+          },
+          {
+            "id": "thr_01JFX0THREAD0000000000002",
+            "rev": 3,
+            "projectId": "prj_01JFX0PR0JECT0000000000001",
+            "title": "Tidy the footer",
+            "state": "archived",
+            "subagents": 0
+          },
+          {
+            "id": "thr_01JFX0THREAD0000000000003",
+            "rev": 12,
+            "projectId": "prj_01JFX0PR0JECT0000000000001",
+            "title": "Plan the 2.1 release",
+            "state": "open",
+            "subagents": 3,
+            "blocked": "running"
+          }
+        ]
+      }
+    ],
+    "threads": [
+      {
+        "id": "thr_01JFX0THREAD000000000000C1",
+        "rev": 4,
+        "projectId": "prj_01JFX0CHATS00000000000001",
+        "title": "Naming feature flags",
+        "state": "open",
+        "subagents": 0,
+        "loses": { "kind": "files", "count": 2 }
+      }
+    ]
+  }
+}

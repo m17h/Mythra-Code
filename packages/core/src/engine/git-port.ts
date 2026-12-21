@@ -121,6 +121,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
       });
       return { ...kept, branch: kept.branch?.replace(/^refs\/heads\//, "") ?? null };
     },
+    uncommitted: async (p) => (await readStatus(git, p)).length,
     async removeWorktree(o) {
       // Refused early (and again, inside removal) so a dirty worktree isn't walked for nothing.
       if (!o.discardUncommitted && existsSync(o.path)) {
