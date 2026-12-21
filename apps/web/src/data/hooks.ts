@@ -76,6 +76,8 @@ export function useThreadStatus(threadId: ThreadId) {
 export function useThreadUnavailable(threadId: string | undefined): boolean {
   return useSelector((s) => {
     if (!threadId) return false;
+    // Bulk cleanup took it out of Mythra (protocol.md §5.3b), maybe from another window.
+    if (selectThread(s, threadId as ThreadId)?.removedAt) return true;
     const phase = selectTopic(
       s,
       topicKey({ topic: "thread", threadId: threadId as ThreadId }),

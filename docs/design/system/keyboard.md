@@ -45,6 +45,7 @@ request has to be read first.
 | Agents panel | ↓ / ↑, J / K | move between agents (the panel is one Tab stop) |
 | Agents panel | Enter | open that agent's thread |
 | Sidebar, any list | ↓ / ↑, Home / End, Enter | move, jump, open |
+| Sidebar in edit mode | ↓ / ↑, Home / End, Space or Enter, Esc | move, jump, pick or unpick the row, leave edit mode (Select all, Cancel and Remove N are their own Tab stops) |
 | Palette | ↓ / ↑, Enter | move, run the item |
 | Palette | Ctrl+Enter | the item's second action (the footer says which) |
 | Drawer tabs, section lists | ← / → (↑ / ↓ vertical), Home / End | move and select |

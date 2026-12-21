@@ -1,0 +1,168 @@
+/* The sidebar's edit mode (bulk cleanup, decisions/0010): Edit in the Projects label, Select all
+ * and Cancel in place of the main nav, checkbox rows, and Remove N in place of the foot. */
+
+/* Quiet text like the label it sits in; ink on hover */
+.edit {
+  margin-left: auto;
+  margin-right: calc(-1 * var(--sp-4));
+  padding: 2px var(--sp-6);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-2);
+}
+
+.edit:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-2) var(--sp-8) var(--sp-8);
+}
+
+.pickAll {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+  height: var(--row-h);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-1);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  text-align: left;
+}
+
+.pickAll:disabled {
+  color: var(--text-3);
+}
+
+.pickAll:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+/* A section label that selects its section (Chats) keeps the label's quiet size */
+.label {
+  flex: 1;
+  height: 28px;
+  margin: 0 calc(-1 * var(--sp-8));
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+/* A picked row reads in ink; the box says it, so no fill that could pass for the current page */
+.pickRow > button[aria-checked="true"] {
+  color: var(--text-1);
+}
+
+.foot {
+  display: grid;
+  flex: none;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-16) var(--sp-16);
+  box-shadow: inset 0 1px 0 var(--line-1);
+}
+
+.count {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.remove {
+  width: 100%;
+}
+
+/* The confirm step */
+.sections {
+  display: grid;
+  gap: var(--sp-16);
+  max-height: min(52vh, 420px);
+  margin-top: var(--sp-16);
+  overflow-y: auto;
+}
+
+.sections section {
+  display: grid;
+  gap: var(--sp-8);
+}
+
+.lead {
+  margin: 0;
+  color: var(--text-1);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.items {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-12);
+  min-width: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+
+.why {
+  flex: none;
+  max-width: 60%;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  text-align: right;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: var(--sp-16) 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-ui);
+}
+
+.error {
+  margin: var(--sp-8) 0 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--negative);
+}

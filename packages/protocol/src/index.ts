@@ -8,6 +8,7 @@ export * from "./errors.ts";
 export * from "./http.ts";
 export * from "./ids.ts";
 export { ProjectConfigFile } from "./methods/agent-config.ts";
+export * from "./methods/cleanup.ts";
 export type {
   CommandSpec,
   ExpectRev,

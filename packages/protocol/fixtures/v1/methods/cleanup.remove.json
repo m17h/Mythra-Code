@@ -1,0 +1,41 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7030-8a5b-3c9d2e1f0c30"
+    },
+    "args": {
+      "targets": [
+        { "type": "thread", "id": "thr_01JFX0THREAD0000000000001", "rev": 7, "discard": true },
+        { "type": "thread", "id": "thr_01JFX0THREAD0000000000002", "rev": 3 },
+        { "type": "thread", "id": "thr_01JFX0THREAD0000000000003", "rev": 12 },
+        { "type": "project", "id": "prj_01JFX0PR0JECT0000000000001", "rev": 3 }
+      ]
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7030-8a5b-3c9d2e1f0c30",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:12:00.000Z",
+    "watermark": "inst-7f3a.1090",
+    "revs": {},
+    "result": {
+      "removed": { "projects": 0, "threads": 2 },
+      "notRemoved": [
+        {
+          "type": "thread",
+          "id": "thr_01JFX0THREAD0000000000003",
+          "code": "THREAD_BUSY",
+          "reason": "It's still running. Stop it, then remove it."
+        },
+        {
+          "type": "project",
+          "id": "prj_01JFX0PR0JECT0000000000001",
+          "code": "INVALID_STATE",
+          "reason": "1 thread in it stays."
+        }
+      ],
+      "keptBranches": ["mythra/fix-login-redirect"],
+      "freedBytes": 18432000
+    }
+  }
+}

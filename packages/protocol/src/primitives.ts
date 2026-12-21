@@ -63,6 +63,8 @@ export const EngineCapability = z.enum([
   "chats",
   /** Undo this turn: `undo.preview`, `turn.undo` and `turn.redo` (decisions/0010). */
   "undo",
+  /** `cleanup.preview` and `cleanup.remove`: bulk removal from Mythra (decisions/0010). */
+  "cleanup",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 

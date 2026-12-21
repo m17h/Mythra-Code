@@ -98,6 +98,8 @@ export interface GitPort {
     branch: string | null;
     indexReset: boolean;
   }>;
+  /** How many files in a worktree have changes that aren't committed (untracked ones included). */
+  uncommitted(path: string): Promise<number>;
   /**
    * Removes a worktree Mythra created (never another). Refuses uncommitted changes unless
    * `discardUncommitted`; deletes its branch only when no commit on it is missing elsewhere.

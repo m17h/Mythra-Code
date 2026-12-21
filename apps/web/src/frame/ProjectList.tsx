@@ -11,18 +11,21 @@ import {
   useState,
 } from "react";
 import { useAgentGlyph } from "../agents/data.ts";
-import { userProjects } from "../data/chats.ts";
+import { chatsProject, userProjects } from "../data/chats.ts";
 import { useCommand } from "../data/commands.ts";
 import { useDeskByThread } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { useThreads } from "../data/threads.ts";
 import { ProjectMenu } from "../project/ProjectMenu.tsx";
 import { threadPath } from "../routes/nav.ts";
+import { useCapability } from "../thread-about/data.ts";
 import { IconButton } from "../ui/Button.tsx";
 import { ListRow } from "../ui/ListRow.tsx";
 import { Menu, MenuItem } from "../ui/Menu.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { useToast } from "../ui/Toast.tsx";
+import { EditButton, PickRow } from "./cleanup/EditBar.tsx";
+import { useCleanup } from "./cleanup/selection.tsx";
 import { bumpThreads, useMinute, useThreadsVersion } from "./clock.ts";
 import styles from "./Sidebar.module.css";
 import { age, initials, sidebarThreads, threadGlyph } from "./threads.ts";
@@ -33,12 +36,17 @@ type Thread = EntityOf<"thread">;
 /**
  * Projects and their threads, from the engine (projects topic, threads.list per project, the Desk
  * for glyphs). The engine's own chats project isn't one of them (ChatList shows its threads). One
- * Tab stop: ↑/↓ move between rows, Home/End jump, → reaches a row's actions.
+ * Tab stop: ↑/↓ move between rows, Home/End jump, → reaches a row's actions. Edit (in the label)
+ * turns the rows into checkboxes for bulk cleanup.
  */
 export function ProjectList() {
   const { projects, status } = useProjects();
   const desk = useDeskByThread();
   const list = useMemo(() => userProjects(projects), [projects]);
+  const { shown } = useCleanup();
+  const chats = chatsProject(projects);
+  const canEdit =
+    useCapability("cleanup") && (list.length > 0 || (chats ? shown(chats.id).length > 0 : false));
 
   // The Desk moves when a thread starts, finishes or needs you: re-read the lists (coalesced).
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every Desk change, by design
@@ -63,7 +71,10 @@ export function ProjectList() {
   if (!list.length) {
     return (
       <nav className={styles.section} aria-label="Projects">
-        <div className={styles.label}>Projects</div>
+        <div className={styles.label}>
+          <span>Projects</span>
+          {canEdit && <EditButton />}
+        </div>
         <div className={styles.empty}>
           <p>No projects yet.</p>
           <p className={styles.emptyHint}>
@@ -75,7 +86,10 @@ export function ProjectList() {
   }
   return (
     <nav ref={box} className={styles.section} aria-label="Projects" onKeyDown={onKey}>
-      <div className={styles.label}>Projects</div>
+      <div className={styles.label}>
+        <span>Projects</span>
+        {canEdit && <EditButton />}
+      </div>
       {list.map((p) => (
         <ProjectGroup key={p.id} project={p} desk={desk} />
       ))}
@@ -134,6 +148,16 @@ function ProjectGroup({
   const now = useMinute();
   const [collapsed, setCollapsed] = useState(false);
   const rows = useMemo(() => sidebarThreads(threads), [threads]);
+  const cleanup = useCleanup();
+  const { editing, show } = cleanup;
+  useEffect(
+    () =>
+      show(
+        project.id,
+        rows.map((t) => t.id),
+      ),
+    [show, project.id, rows],
+  );
 
   const seen = useRef(version);
   useEffect(() => {
@@ -143,6 +167,38 @@ function ProjectGroup({
   }, [version, refresh]);
 
   const needsInside = collapsed && rows.some((t) => threadGlyph(t, desk.get(t.id)) === "needs");
+  const tile = (
+    <span className={styles.tile} aria-hidden="true">
+      {initials(project.name)}
+    </span>
+  );
+  if (editing) {
+    const checked = cleanup.projectChecked(project.id);
+    return (
+      <div className={styles.project}>
+        <PickRow
+          strong
+          checked={checked}
+          stale={project.state === "missing"}
+          glyph={tile}
+          title={project.name}
+          meta={collapsed ? rows.length : undefined}
+          onToggle={() => cleanup.setProject(project.id, checked !== true)}
+        />
+        {!collapsed &&
+          rows.map((t) => (
+            <PickRow
+              key={t.id}
+              checked={cleanup.threadChecked(t.id, project.id)}
+              glyph={<StateGlyph kind={threadGlyph(t, desk.get(t.id))} />}
+              title={t.title}
+              meta={age(t.updatedAt, now)}
+              onToggle={() => cleanup.toggleThread(t.id, project.id)}
+            />
+          ))}
+      </div>
+    );
+  }
   return (
     <div className={styles.project}>
       <ListRow
@@ -151,11 +207,7 @@ function ProjectGroup({
         tone="strong"
         aria-expanded={!collapsed}
         stale={project.state === "missing"}
-        glyph={
-          <span className={styles.tile} aria-hidden="true">
-            {initials(project.name)}
-          </span>
-        }
+        glyph={tile}
         title={project.name}
         meta={
           collapsed ? (
