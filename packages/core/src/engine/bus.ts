@@ -29,6 +29,7 @@ import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts
 import { projectHandlers } from "./handlers/projects.ts";
 import { threadHandlers } from "./handlers/threads.ts";
 import { turnHandlers } from "./handlers/turns.ts";
+import { undoHandlers } from "./handlers/undo.ts";
 import { joinInFlight } from "./inflight.ts";
 import { runQuery } from "./queries.ts";
 import { featureFor } from "./routes.ts";
@@ -50,6 +51,7 @@ const HANDLERS: HandlerTable = {
   ...attemptHandlers,
   ...checkoutHandlers,
   ...blobHandlers,
+  ...undoHandlers,
 };
 
 /**

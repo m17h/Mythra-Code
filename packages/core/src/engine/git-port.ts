@@ -19,7 +19,10 @@ import {
   readStatus,
   removeWorktree,
   resolveRealPath,
+  restorePaths,
   restoreSnapshot,
+  stagedPaths,
+  treeChanges,
 } from "@mythra/git";
 import type { GitPort } from "./ports.ts";
 
@@ -103,6 +106,12 @@ export function createGitPort(git: Git = createGit()): GitPort {
       return { deleted: (await pruneSnapshotRefs(git, repo, o)).deleted.length };
     },
     applyChanges: (p, o) => applyTreeChanges(git, p, o),
+    treeChanges: (p, from, to) => treeChanges(git, p, from, to),
+    stagedPaths: (p) => stagedPaths(git, p),
+    async restorePaths(p, o) {
+      const r = await restorePaths(git, p, o);
+      return { tree: r.tree, changed: r.changes.length };
+    },
     async keep(o) {
       const kept = await keepTree(git, {
         cwd: o.path,

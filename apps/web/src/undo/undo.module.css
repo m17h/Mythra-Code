@@ -1,0 +1,132 @@
+/* Undo this turn (decisions/0010): the quiet action beside your message, its confirm, and Redo on
+ * the undo's record. */
+
+/* Your message's line: the action waits left of the bubble and shows on hover or focus. */
+.line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+  width: 100%;
+}
+
+.action {
+  flex: none;
+  margin-top: var(--sp-6);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-1) linear;
+}
+
+.line:hover .action,
+.line:focus-within .action,
+.action[aria-expanded="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ── The confirm ── */
+.section {
+  margin-top: var(--sp-16);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  margin-bottom: var(--sp-6);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.files {
+  max-height: 216px;
+  margin: 0;
+  padding: var(--sp-4) 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-md);
+}
+
+.file {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-12);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-12);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change {
+  flex: none;
+  color: var(--text-3);
+}
+
+.edited {
+  color: var(--negative);
+}
+
+.more {
+  padding: var(--sp-2) var(--sp-12);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.note,
+.warn,
+.quiet {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-8);
+  margin: var(--sp-12) 0 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.quiet {
+  color: var(--text-3);
+}
+
+.glyph {
+  flex: none;
+  margin-top: var(--sp-2);
+  color: var(--text-3);
+}
+
+.warn .glyph {
+  color: var(--negative);
+}
+
+.note code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--text-1);
+}
+
+.error {
+  margin: var(--sp-12) 0 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--negative);
+}
+
+/* ── Redo on the undo's record ── */
+.redoError {
+  font-size: var(--fs-meta);
+  color: var(--negative);
+}

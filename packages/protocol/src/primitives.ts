@@ -60,6 +60,8 @@ export const EngineCapability = z.enum([
   "visuals",
   /** `chat.create`: threads with no project, in a private folder (decisions/0010). */
   "chats",
+  /** Undo this turn: `undo.preview`, `turn.undo` and `turn.redo` (decisions/0010). */
+  "undo",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 

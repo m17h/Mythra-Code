@@ -1874,3 +1874,58 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     chats as threads in the chats project, each with a folder of its own. **Migration v6** may meet
     another branch's v6 at merge; renumber the later one.
   - **`pnpm check`:** passed in 23.3 s (138 test files, 1174 tests, 1 skipped).
+
+- **Undo this turn (M3.28 ticked; 2026-12-20, branch `t3/undo-this-turn`):** replaces 1.x's
+  Checkpoints tab (decisions/0010). Redo of the last undo is in too.
+  - **What you see:** hovering (or focusing) your message in a thread shows a quiet undo button. Its
+    confirm lists the files that will change ("comes back", "removed", "changed back"), says when the
+    later turns are undone too, warns about files also changed outside the turns (marked "has other
+    edits"), names the changed files that stay, and is disabled, with the reason, while a turn,
+    checks, Run or a sub-agent works in the checkout. Afterwards an `undo` notice in the timeline
+    says what happened and carries a Redo button until another turn runs.
+  - **Engine:** `turn.undo`, `turn.redo` (scope `host`) and `undo.preview`, capability `undo`, with
+    wire fixtures. Core's `undo/` (plan, undo, redo, words) holds a new `undo` Git-op lease
+    throughout, refused while a Run session is open. Schema **v6** allows snapshot kind `undo`
+    (renumbered to v7 at merge: chats landed v6 first). Recovery marks an undo left `running` as
+    `interrupted`. Specs: protocol.md §4.3, §4.4, §5.3, §5.5, §5.6 and §6 ("Undo this turn");
+    lifecycle.md §6 and §10.4.
+  - **How it restores:** only paths the thread's own turns changed (start → end snapshots) go back,
+    to the turn's start snapshot, in place: never a reset, a commit, HEAD or the index. Before
+    touching a file it pins an `undo` snapshot (the backup) and writes the notice (`running`). The new
+    `@mythra/git` `restorePaths` re-hashes the listed paths against that backup and refuses
+    (`filesChanged`) if one changed. It also refuses links, junctions, files and non-empty folders in
+    the way (`inTheWay`; GIT-011 gains the `checkout-index -f` symptom, which deletes a folder standing
+    where a file goes back). It writes through a temporary index, verifies the result, and puts the
+    paths back if a write fails. A preview older than the thread's last run or its files is refused
+    (`STALE_SOURCE`). Receipts and check results then read stale by the existing freshness rules.
+  - **Chats without a project (M3.27):** the action shows only on a finished turn with a
+    `startSnapshotId`, which the engine takes only in a Git checkout. So it never shows there, by state
+    rather than by guess. The engine answers `NOT_GIT` too.
+  - **Tests:** `restore-paths.test.ts` (4) and `undo.test.ts` (4):
+    - several turns undone at once, with a hand edit warned about and replaced, a hand-made file
+      kept, then Redo;
+    - a stale preview, and a Redo over newer edits, change nothing;
+    - refused while checks, a Run session, a turn, or a sub-agent in the shared checkout runs;
+    - plus a `lease.test.ts` row.
+  - **Found, not fixed here (core lease bug):** a turn group loses its shared sub-agents' membership
+    when the group owner's own turn ends. `leaseState(row, own)` in `engine/leases.ts` rebuilds the
+    members as `[own.turnId]`, so the release frees the lease while a `shared` sub-agent still runs.
+    Seen in dev:ui: "Plan the 2.1 release" reads `free` while "Draft the release notes" works there.
+    Keep or a check run could then start under that sub-agent (I-L1). Undo doesn't trust the lease
+    for this: it asks the threads sharing the checkout directly (`blocked: "subagent"`). The new test
+    fails without that check. The fix (persist the member ids, or count them correctly) needs its own
+    item.
+  - **Limits:**
+    - The agent isn't told about an undo; the conversation stays as it is.
+    - The `afterTree` that Redo compares against isn't pinned by a ref. If Git's gc prunes it (two
+      weeks at the earliest), Redo fails (`GIT_FAILED`) without changing anything.
+    - The action shows on the turns the client has loaded.
+    - The `restore-partial` path has no test, since there is no deterministic way to fail mid-write.
+    - Child-wake turns have no message of their own. They are undone from an earlier message.
+  - **Shots** (dev:ui, light and dark) are in `%LOCALAPPDATA%\mythra-dev\shots\undo\`:
+    - `01-hover`: the action and its tip;
+    - `02-dialog`: the confirm with 3 files, a hand edit and a kept file;
+    - `03-undone`: the notice with Redo, and the toast;
+    - `04-redone`;
+    - `05-blocked`: a sub-agent at work.
+  - **`pnpm check`:** passed in 24.6 s (138 test files, 1178 tests, 1 skipped).

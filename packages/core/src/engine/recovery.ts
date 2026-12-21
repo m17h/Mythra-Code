@@ -4,9 +4,11 @@
 // 2. Threads: running turns end `interrupted` (engineLost); a send in flight becomes `unresolved`
 //    (delivery unknown, never resent); open requests expire, claimed ones become undelivered;
 //    queue entries are held after an unclean stop (Q11); pending worktrees are set up again.
+// 3. Undo: a notice still `running` was cut short; Redo can put its files back (undo/redo.ts).
 import type { Checkout, ThreadId } from "@mythra/protocol";
 import { reduceQueueEntry } from "../lifecycle/queue.ts";
 import { upsertRow } from "../store/sql.ts";
+import { recoverUndos } from "../undo/redo.ts";
 import type { EngineCore } from "./core.ts";
 import { applyLease, type LeaseRow } from "./leases.ts";
 import { mergeQueue, queueState } from "./queue.ts";
@@ -44,6 +46,7 @@ export async function recover(core: EngineCore): Promise<void> {
       core.log(`recovery of thread ${id} failed`, err),
     );
   }
+  await recoverUndos(core);
 }
 
 /**

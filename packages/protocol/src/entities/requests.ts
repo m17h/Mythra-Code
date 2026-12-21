@@ -13,6 +13,7 @@ import {
 } from "../primitives.ts";
 import { AgentReport } from "./receipts.ts";
 import { TurnOrigin } from "./threads.ts";
+import { UndoRecord } from "./undo.ts";
 import { ImageMime, ImageSource, VISUAL_LIMITS, VisualKind } from "./visuals.ts";
 
 export const RequestKind = z.enum(["approval", "question", "childLaunch", "runControl"]);
@@ -148,6 +149,9 @@ export const NoticeKind = z.enum([
   "limitWarning",
   "engineRestart",
   "info",
+  /** Undo this turn (decisions/0010): the item carries `undo`. */
+  "undo",
+  "redo",
 ]);
 
 const itemBase = {
@@ -190,6 +194,8 @@ export const Item = z.discriminatedUnion("type", [
     notice: NoticeKind,
     text: z.string(),
     refs: z.array(EntityRef).optional(),
+    /** On an `undo` notice: what Redo needs. */
+    undo: UndoRecord.optional(),
   }),
   /**
    * Agent-made HTML, SVG, Mermaid or a chart (`content` is then a ChartSpec as JSON). Exactly one of

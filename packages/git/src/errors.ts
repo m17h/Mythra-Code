@@ -14,7 +14,8 @@ export type GitErrorCode =
   | "dirty" // uncommitted changes would be lost
   | "unmerged" // commits only this worktree's branch holds would be lost
   | "head-moved" // a hook moved HEAD or the branch after Git succeeded
-  | "restore-mismatch"; // a restored tree doesn't match its snapshot by content
+  | "restore-mismatch" // a restored tree doesn't match its snapshot by content
+  | "restore-partial"; // an in-place restore stopped partway and couldn't put the files back
 
 export interface GitErrorDetails {
   args?: readonly string[];

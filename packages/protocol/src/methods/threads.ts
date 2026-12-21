@@ -6,6 +6,7 @@ import {
   CheckoutId,
   ChildTaskId,
   FollowUpId,
+  ItemId,
   ProjectId,
   QueueEntryId,
   RequestId,
@@ -134,6 +135,25 @@ export const threadCommands = {
     none,
     z.object({ threadId: ThreadId, turnId: TurnId.optional() }),
     z.object({ latched: z.boolean() }),
+  ),
+  /**
+   * Undo this turn (decisions/0010): the files this thread's turns changed from that turn on go
+   * back to how they were when it started; files changed only outside those turns stay. Changes
+   * files only, never HEAD, the branch or Git's index. STALE_SOURCE when the thread ran or the
+   * files changed since `previewId`; THREAD_BUSY while a turn, checks or a Run session runs there.
+   */
+  "turn.undo": command(
+    "host",
+    req("thread"),
+    z.object({ threadId: ThreadId, turnId: TurnId, previewId: z.string().min(1) }),
+    z.object({ itemId: ItemId, files: Count }),
+  ),
+  /** Puts back what an undo changed (`itemId`: its notice) while those files are as it left them. */
+  "turn.redo": command(
+    "host",
+    req("thread"),
+    z.object({ threadId: ThreadId, itemId: ItemId }),
+    z.object({ itemId: ItemId, files: Count }),
   ),
   /** Only for status `unresolved`. */
   "turn.resolve": command(

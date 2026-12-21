@@ -1,5 +1,5 @@
-// Git, behind a port: worktrees, snapshots, diffs and Keep.
-import type { DiffSummary as GitDiffSummary } from "@mythra/git";
+// Git, behind a port: worktrees, snapshots, diffs, Keep and undo.
+import type { DiffSummary as GitDiffSummary, TreeChange } from "@mythra/git";
 
 export interface RepoProbe {
   kind: "git" | "folder";
@@ -70,6 +70,21 @@ export interface GitPort {
   ): Promise<{ patch: string; truncated: boolean; binary: boolean }>;
   /** A commit's id, tree and parents (`rev` may be `HEAD`). */
   commitInfo(path: string, rev: string): Promise<{ id: string; tree: string; parents: string[] }>;
+  /** Every path that differs between two trees; a rename is a deletion plus an addition. */
+  treeChanges(path: string, fromTree: string, toTree: string): Promise<TreeChange[]>;
+  /** Paths whose staged content (Git's index) differs from HEAD. */
+  stagedPaths(path: string): Promise<string[]>;
+  /**
+   * Undo: sets `paths` in the working tree, in place, as `to` has them, provided they still hold
+   * what `from` has. A GitError `dirty` (one changed) or `invalid` (something in the way) means
+   * nothing was written; `restore-partial` that writing stopped and couldn't be put back. Never
+   * touches HEAD, the index, other paths or ignored files. Returns `from` with those paths from
+   * `to` (what the checkout now holds) and how many paths changed.
+   */
+  restorePaths(
+    path: string,
+    o: { from: string; to: string; paths: readonly string[] },
+  ): Promise<{ tree: string; changed: number }>;
   /** `onto` with the paths that differ between `from` and `to` set as `to` has them. */
   applyChanges(path: string, o: { onto: string; from: string; to: string }): Promise<string>;
   /**

@@ -25,6 +25,7 @@ export * from "./requests.ts";
 export * from "./run.ts";
 export * from "./tasks.ts";
 export * from "./threads.ts";
+export * from "./undo.ts";
 export * from "./usage.ts";
 export * from "./visuals.ts";
 

@@ -21,11 +21,12 @@ import {
   Request,
   Thread,
   Turn,
+  UndoPreview,
   UsageQuery,
   UsageRow,
   VoiceProviderId,
 } from "../entities/index.ts";
-import { CheckRunId, ItemId, OutputId, ProjectId, ReceiptId, ThreadId } from "../ids.ts";
+import { CheckRunId, ItemId, OutputId, ProjectId, ReceiptId, ThreadId, TurnId } from "../ids.ts";
 import { Count, Empty, ProviderId, Sha256Hex } from "../primitives.ts";
 import { SubCloseParams, SubOpenParams, SubOpenResult } from "../subscriptions.ts";
 import { MiB, query } from "./define.ts";
@@ -132,6 +133,8 @@ export const queries = {
     }),
     HandoffPreview,
   ),
+  /** What `turn.undo` would do for this turn right now (decisions/0010). */
+  "undo.preview": query(z.object({ threadId: ThreadId, turnId: TurnId }), UndoPreview),
   "land.preview": query(
     z.object({ threadId: ThreadId, mode: LandMode, target: z.string().min(1) }),
     LandPreview,

@@ -37,6 +37,8 @@ const PATHS = {
   sparkle: "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4",
   diagram: "M4 4h6v5H4zM14 15h6v5h-6zM7 9v4h10v2",
   block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
+  undo: "M9 4L4 9l5 5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
+  redo: "M15 4l5 5-5 5M20 9H9.5a5.5 5.5 0 0 0 0 11H13",
 } as const;
 
 export type IconName = keyof typeof PATHS;

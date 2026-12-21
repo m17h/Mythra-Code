@@ -226,9 +226,10 @@ Windows) + volume serial/file id of the root. Two `Checkout` rows with the same 
 
 Holders:
 - **Writer (exclusive):** a **turn group** = the turns of one thread plus the turns of its children with
-  `isolation = shared`; a **check run**; a **Git op** (`keep`, `handoff`, `remove`, `land`).
+  `isolation = shared`; a **check run**; a **Git op** (`keep`, `handoff`, `remove`, `land`, `undo`).
 - **Shared (non-exclusive, never block turns or checks):** Run sessions and terminals. The `remove` Git
-  op is refused (`LEASE_BUSY`) while any shared holder is live.
+  op is refused (`LEASE_BUSY`) while any shared holder is live, and `undo` while a Run session is (a
+  running app may be reading or writing the files undo puts back).
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
@@ -452,6 +453,7 @@ changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/RE
 | Child task non-terminal | — | follows its turn's row; ended ones → `interrupted` (C9); open wakes → `held`; `queued`/`awaitingLaunchApproval` stay |
 | Child request route (`child_requests`) not closed | — | `closed`, outcome `expired` ("the engine restarted"), before any wake is planned or held: its request expired with the child's session (row above), so it's never re-delivered (I-R6) |
 | Lease `held` | writer not alive | `free` |
+| Undo notice `running` (protocol.md §6 "Undo this turn") | — | `interrupted`: some files may have gone back; Redo puts them back from its backup snapshot |
 | Snapshot/temp-index files, half-made worktrees | — | garbage-collected; worktree creation is restartable |
 
 Clean drain marks the DB `cleanShutdown = true`; recovery only applies the `engineRestart` holds when that flag

@@ -199,6 +199,12 @@ describe("checkout leases (lifecycle.md §6)", () => {
       "LEASE_BUSY",
     ],
     [
+      "undo under a Run session",
+      after({ type: "sharedAcquire", kind: "runSession" }),
+      { type: "acquire", holder: { kind: "gitOp", op: "undo", opId: "op4" } },
+      "LEASE_BUSY",
+    ],
+    [
       "git op on quarantine",
       quarantined,
       { type: "acquire", holder: keep },

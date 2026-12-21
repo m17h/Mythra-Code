@@ -4,6 +4,7 @@ import { memo } from "react";
 import { AgentBrief, WakeLine } from "../agents/AgentLines.tsx";
 import { MessageFootnotes } from "../thread-about/Footnotes.tsx";
 import { LaunchRecord } from "../thread-about/LaunchRecord.tsx";
+import { MessageLine } from "../undo/UndoAction.tsx";
 import { AgentsRecord } from "./AgentsRecord.tsx";
 import { useTimelineEnv } from "./context.ts";
 import { Icon } from "./icons.tsx";
@@ -59,7 +60,9 @@ function UserMessage({ item }: { item: ItemOf<"user"> }) {
   const files = item.attachments.length;
   return (
     <div className={styles.user}>
-      <div className={styles.bubble}>{item.text}</div>
+      <MessageLine threadId={env.threadId} turnId={item.turnId} text={item.text}>
+        <div className={styles.bubble}>{item.text}</div>
+      </MessageLine>
       {files > 0 && (
         <div className={styles.attached}>
           {files} {files === 1 ? "attachment" : "attachments"}

@@ -163,12 +163,15 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Seen in: 1.x
 - Symptom: `git clean` or a naive restore deletes ignored neighbours inside untracked folders. A file
   absent from the safety tree but present on disk is ignored under current rules, and overwriting it
-  isn't recoverable. An ignored symlink can redirect writes outside the project.
+  isn't recoverable. An ignored symlink can redirect writes outside the project. `git checkout-index -f`
+  removes a whole folder, ignored files included, that stands where a file goes back.
 - Handling: Restore removes only paths listed in a verified safety tree (taken just before), never via
   `git clean`. Re-verify the source immediately before writing (an editor may have changed it). Check for
-  symlinks right before checkout.
+  symlinks right before checkout. 2.0's in-place restore (`restorePaths`, Undo this turn) re-hashes the
+  listed paths against the safety tree, and refuses a link or junction above a path, a file in the way
+  of a folder, or a folder in the way that holds anything it doesn't remove.
 - Proof: Git safety test with `build/` ignored inside an untracked folder and an ignored symlink to
-  `../outside`; restore leaves both untouched.
+  `../outside`; restore leaves both untouched. 2.0: `packages/git/src/restore-paths.test.ts`.
 - Last known versions: Git 2.4x
 - Removal condition: Never.
 - Source: project_git.rs:640-660, :754-810
