@@ -564,7 +564,7 @@ practical.**
 - [x] M2.11 Basic Receipt (diff stats, checks, risk flags) and Desk (needs you / ready / running), with Keep making a reviewed commit.
 - [x] M2.12 Shell: tray counts, notifications, open in editor/terminal.
 - [x] M2.13 [P] Run v1: saved Run and "Before each run" commands per project, run in the thread's checkout, a Run panel with live output, Stop, and survival across a window close.
-- [ ] M2.14 Dogfood week on the PC. Log every friction point as plan items, and hold a **re-scope review** with Morgan.
+- [ ] M2.14 Morgan's release-candidate test on the PC replaces the dogfood week (decisions/0014): findings become plan items, then a re-scope review.
 
 ### M3 · Claude, the Mac, and two providers
 Deliverable: Claude and Codex both work end to end on both machines, with Hand off between them.
@@ -606,7 +606,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.36 Usage page order (Morgan, 2026-12-21): plan-limit bars as a small row at the top, then the usage history as the page's main part, with an "API key" billing filter in place of the separate API-spend chart; spending limits move to Settings › Providers beside the API-key choice and show only for a provider billed to a key.
 - [x] M3.37 Plan limits, clearer and never blank (Morgan, 2026-12-21): each plan's windows (5-hour, weekly, per-model) as aligned, labelled rows that read at a glance; a "remaining or used" preference for every limit and budget, defaulting to remaining; last-known limits kept in the store and shown with their age instead of disappearing, read again at once on start, on a billing switch and after a turn; sub-agents of a key-billed turn count as API key.
 - [x] M3.38 More than one Claude and Codex account (decisions/0013): add, name and remove accounts, each signed in through the provider's own login into a Mythra-only folder (the user's own sign-in stays the first account, untouched); a default account and a per-thread choice; when a plan limit stops a turn, a one-click "Continue on <other account>" that carries the conversation over, never automatic; Usage shows each account's limits and history.
-- [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
+- [ ] M3.8 (Mac, after the PC green light; decisions/0014) Mac pass: build, sign locally, fix platform gaps.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)
 Deliverable: the acceptance demo passes on one machine.
@@ -630,16 +630,17 @@ Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents
 - [ ] M5.4 Tick after landing, on the base branch, revalidating the item first. Show the patch and require a decision if anything is ambiguous.
 
 ### M7 · Release 2.0
+Order (decisions/0014): every PC item and M4, M5 first; then Morgan's test (M7.8); then the Mac items (M0.9, M1.9 on the Mac, M3.8, M7.4); then M7.9 and M7.10 on Morgan's word.
 Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told to reinstall.
 
 - ~~M7.1 Import 1.x automatically on first run~~ Dropped by decisions/0011; M3.33 removes the importer.
-- [ ] M7.2 [P] Release tooling: `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
+- [ ] M7.2 [P] Release tooling (PC now, Mac halves after the green light): `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
 - [x] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
-- [ ] M7.4 [P] (Mac) Signing, notarizing and stapling the app with its sidecars, and the DMG.
-- [ ] M7.5 Staging kit and update drill on (PC) and (Mac), plus the fallback 1.38.0 bridge if needed.
+- [ ] M7.4 [P] (Mac, after the green light) Signing, notarizing and stapling the app with its sidecars, and the DMG.
+- [ ] M7.5 Staging kit and update drill on (PC) now and (Mac) after the green light, plus the fallback 1.38.0 bridge if needed.
 - [ ] M7.6 [P] Performance: 8 parallel streams and a 10,000-message thread on both webviews; input p95 under 100 ms.
 - [ ] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
-- [ ] M7.8 Two-week beta on both machines through the staging channel; triage.
+- [ ] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 
