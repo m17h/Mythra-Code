@@ -179,6 +179,84 @@
           }
         }
       ]
+    },
+    {
+      "subId": "sub_p",
+      "n": 3,
+      "watermark": "inst-7f3a.1045",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "provider",
+            "id": "claude"
+          },
+          "value": {
+            "id": "claude",
+            "displayName": "Claude Code",
+            "logo": "claude",
+            "status": "error",
+            "version": "2.1.346",
+            "minVersion": "2.1.300",
+            "binaryPath": "C:\\Users\\morgan\\.local\\bin\\claude.exe",
+            "auth": {
+              "billing": "apiKey",
+              "label": "API key",
+              "fingerprint": "claude:apiKey:5b1d0c9e2a7f4e13"
+            },
+            "isolated": false,
+            "capabilities": {
+              "steer": true,
+              "interrupt": true,
+              "resume": true,
+              "approvals": true,
+              "questions": true,
+              "images": true,
+              "permissionModes": [
+                {
+                  "id": "readOnly",
+                  "label": "Read-only",
+                  "level": "readOnly",
+                  "enforcement": "approvalOnly"
+                },
+                {
+                  "id": "default",
+                  "label": "Ask",
+                  "level": "ask",
+                  "enforcement": "approvalOnly"
+                },
+                {
+                  "id": "acceptEdits",
+                  "label": "Auto-edit",
+                  "level": "autoEdit",
+                  "enforcement": "approvalOnly"
+                },
+                {
+                  "id": "bypassPermissions",
+                  "label": "Full access",
+                  "level": "full",
+                  "enforcement": "none"
+                }
+              ],
+              "efforts": ["low", "medium", "high"],
+              "mythraTools": true,
+              "nativeSubagents": true,
+              "skills": "native"
+            },
+            "error": "Anthropic didn't accept the saved key (HTTP 401). Replace it in Settings › Providers.",
+            "apiKey": {
+              "label": "Anthropic API key",
+              "saved": true,
+              "getKeyUrl": "https://console.anthropic.com/settings/keys",
+              "rejected": true
+            },
+            "billingOptions": {
+              "selected": "apiKey",
+              "signInLabel": "Your Claude sign-in"
+            }
+          }
+        }
+      ]
     }
   ]
 }

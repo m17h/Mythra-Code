@@ -71,6 +71,10 @@
   color: var(--text-1);
 }
 
+.seg button:disabled {
+  opacity: var(--ghost);
+}
+
 .thumb {
   position: absolute;
   z-index: -1;

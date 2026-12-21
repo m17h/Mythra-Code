@@ -62,7 +62,13 @@ describe("checkBilling", () => {
       "subscription",
       "subscriptionMismatch",
     ],
-    ["API key chosen, none present", live, "apiKey", "noCredential"],
+    ["API key chosen, the sign-in would pay", live, "apiKey", "keyNotUsed"],
+    [
+      "API key chosen, signed out",
+      { tokenSource: "none", apiKeySource: "none" },
+      "apiKey",
+      "noCredential",
+    ],
     [
       "API key chosen, helper key",
       { ...live, apiKeySource: "apiKeyHelper" },

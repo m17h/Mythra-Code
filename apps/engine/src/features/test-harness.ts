@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engine } from "@mythra/core";
 import { createNodeSpawner } from "@mythra/exec";
-import { type CommandName, type Principal, Scope } from "@mythra/protocol";
+import { type CommandName, type Principal, type ProviderId, Scope } from "@mythra/protocol";
 import {
   buildProviderEnv,
   createFakeAdapter,
@@ -43,6 +43,8 @@ export interface HarnessOptions {
   launcher?: Launcher;
   /** The voice key's store (a fresh in-memory one otherwise), and what a key change calls. */
   voice?: { backend?: SecretBackend; keyChanged?: () => Promise<void> };
+  /** The entries of the keys Claude and Codex can bill (none otherwise). */
+  providerKeys?: Partial<Record<ProviderId, SecretBackend>>;
   /** Land's runners: a fake `gh` (the real `git` and `gh` from PATH otherwise). */
   land?: Partial<engine.LandTools>;
 }
@@ -67,6 +69,8 @@ export class FeatureHarness {
   readonly errors: { message: string; err?: unknown }[] = [];
   readonly upstream: UpstreamCall[] = [];
   readonly opened: OpenedCall[] = [];
+  /** The providers re-detected after their own key changed, in order. */
+  readonly keyChanges: ProviderId[] = [];
   /** What the fake voice upstream answers. */
   respond: () => Response | Promise<Response> = () => Response.json({ text: "hello there" });
   features!: Partial<engine.FeaturePorts>;
@@ -140,6 +144,12 @@ export class FeatureHarness {
         backend: this.#o.voice?.backend ?? memoryBackend(),
         fetch: fetch as typeof globalThis.fetch,
         ...(this.#o.voice?.keyChanged ? { keyChanged: this.#o.voice.keyChanged } : {}),
+      },
+      providerKeys: {
+        backends: this.#o.providerKeys ?? {},
+        changed: async (provider) => {
+          this.keyChanges.push(provider);
+        },
       },
       relay: { env: this.relayEnv, watch: false },
       timeZone: "UTC",

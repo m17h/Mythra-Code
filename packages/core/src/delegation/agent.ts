@@ -21,6 +21,7 @@ import {
   type ThreadSendArgs,
   type ThreadSendOutcome,
 } from "@mythra/protocol/mcp";
+import { freshBinding } from "../engine/binding.ts";
 import { enqueueInStep } from "../engine/queue.ts";
 import { loadProject, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
@@ -256,7 +257,9 @@ async function send(
     }
     if (a.mode === "steer")
       throw new ToolError("invalid_state", "That thread can't be steered right now.");
-    const q = await actor.step((s) => enqueueInStep(s, input, s.thread.binding));
+    const q = await actor.step((s) =>
+      enqueueInStep(s, input, freshBinding(d.core.ports.providers, s.thread, s.view.checkout)),
+    );
     return { threadId: target.id, runId: q.value.id, delivery: "queued" };
   }
   if (a.mode === "steer") throw new ToolError("invalid_state", "That thread isn't running.");
@@ -268,7 +271,7 @@ async function send(
     );
   }
   // A follow-up to a finished child is a new task on the same thread (I-C7), with the same limits.
-  refuseOverBudget(d.core, target.binding, target.id);
+  refuseOverBudget(d.core, freshBinding(d.core.ports.providers, target, null), target.id);
   const commandId = sha256Hex(`send\0${c.threadId}\0${a.clientRequestId ?? callId}`);
   const digest = sha256Hex(canonicalJson({ threadId: a.threadId, message: a.message }));
   const [prior] = await loadTasks(d.core.store, "command_id = ?", [commandId]);
@@ -298,7 +301,11 @@ async function send(
   }
   const started = await actor.step((s) => {
     if (s.view.activeTurn || s.thread.hold || s.view.queue.length > 0) return null;
-    return createTurnInStep(s, actor, { input, origin: "delegated", binding: s.thread.binding });
+    return createTurnInStep(s, actor, {
+      input,
+      origin: "delegated",
+      binding: freshBinding(d.core.ports.providers, s.thread, s.view.checkout),
+    });
   });
   const turn = started.value;
   if (!turn) throw new ToolError("invalid_state", "That child just got busy; try again.");

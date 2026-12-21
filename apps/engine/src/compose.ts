@@ -13,6 +13,7 @@ import type { EngineCapability, ProviderId } from "@mythra/protocol";
 import { createClaudeAdapter, MIN_CLAUDE_VERSION } from "@mythra/provider-claude";
 import {
   createCodexAdapter,
+  createCodexBillingAdapter,
   createOpenRouterAdapter,
   MIN_CODEX_VERSION,
   type OpenRouterAdapter,
@@ -25,7 +26,7 @@ import {
   type ProviderAdapter,
 } from "@mythra/provider-kit";
 import type { PricingTable } from "@mythra/usage";
-import type { SecretBackend } from "@mythra/voice";
+import { type KeyedProvider, readProviderKey, type SecretBackend } from "@mythra/voice";
 import {
   type Auth,
   type EnginePaths,
@@ -80,6 +81,11 @@ export interface ComposeOptions {
    * the engine has no OpenRouter provider.
    */
   keyStore?: SecretBackend;
+  /**
+   * The keychain entries of the API keys Claude and Codex can bill, one each (decisions/0011).
+   * Without one, that provider offers no billing choice and bills the user's sign-in.
+   */
+  providerKeys?: Partial<Record<KeyedProvider, SecretBackend>>;
   // Test seams.
   adapters?: Partial<Record<ProviderId, ProviderAdapter>>;
   /** Land's runners (the dev harness's fake `gh`); the real `git` and `gh` from PATH otherwise. */
@@ -100,6 +106,8 @@ export interface FeatureContext {
   pricing: () => PricingTable;
   /** Re-detects the providers that run on the shared key; voice calls it after a key change. */
   keyChanged: () => Promise<void>;
+  /** Re-detects a provider after its own key changed (Claude's, Codex's). */
+  providerKeyChanged: (provider: ProviderId) => Promise<void>;
 }
 
 export interface ComposedEngine {
@@ -138,18 +146,19 @@ function realAdapters(
   version: string,
   paths: EnginePaths,
   keyStore: SecretBackend | undefined,
+  providerKeys: ComposeOptions["providerKeys"],
 ): Partial<Record<ProviderId, ProviderAdapter>> {
-  // Billing and the Isolated switch come from settings once the settings UI exists; until then
-  // every provider runs on the user's own setup (D1): Claude subscription, Codex shared mode, and
-  // Cursor on the user's own sign-in (decisions/0010).
+  // Every provider runs on the user's own setup (D1): Claude and Codex bill the user's sign-in
+  // unless Settings chose their API key (decisions/0011), and Cursor its own sign-in (0010).
+  const claudeKey = providerKeys?.claude;
+  const codexKey = providerKeys?.codex;
+  // The app-server starts in an empty folder of the engine's, never the profile. quirk: CODEX-057
+  const codex = { clientVersion: version, serverFolder: paths.codexServer };
   return {
-    claude: createClaudeAdapter({ billing: () => "subscription" }),
-    // The app-server starts in an empty folder of the engine's, never the profile. quirk: CODEX-057
-    codex: createCodexAdapter({
-      mode: "shared",
-      clientVersion: version,
-      serverFolder: paths.codexServer,
-    }),
+    claude: createClaudeAdapter(claudeKey ? { apiKey: () => readProviderKey(claudeKey) } : {}),
+    codex: codexKey
+      ? createCodexBillingAdapter({ ...codex, apiKey: () => readProviderKey(codexKey) })
+      : createCodexAdapter({ mode: "shared", ...codex }),
     // OpenRouter runs on the same Codex, billed to the key dictation uses (decisions/0010).
     ...(keyStore
       ? {
@@ -176,7 +185,7 @@ function catalogOf(adapter: ProviderAdapter | undefined) {
 export async function startComposedEngine(o: ComposeOptions): Promise<ComposeResult> {
   const launcher = createProcessLauncher({ helperPath: o.spawnHelper });
   const spawner = o.spawnHelper ? createJobSpawner({ binary: o.spawnHelper }) : createNodeSpawner();
-  const adapters = o.adapters ?? realAdapters(o.version, o.paths, o.keyStore);
+  const adapters = o.adapters ?? realAdapters(o.version, o.paths, o.keyStore, o.providerKeys);
   const providers = core.createAdapterProviderPort({
     adapters,
     launcher,
@@ -205,6 +214,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         await engine.providersChanged();
       };
       const keyChanged = () => refresh("openrouter");
+      const providerKeyChanged = (provider: ProviderId) => refresh(provider);
       const features = {
         engineControl: engineControl({ drain: (mode) => lifecycle?.drain(mode), refresh }),
         ...(typeof o.features === "function"
@@ -216,6 +226,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
               launcher,
               pricing,
               keyChanged,
+              providerKeyChanged,
             })
           : o.features),
       };

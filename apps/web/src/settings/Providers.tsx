@@ -1,14 +1,16 @@
 // Settings › Providers (round 3.2 p-settings-providers): every provider the engine reports
-// (`providers` topic) with its logo, sign-in state and how it's paid for; a provider that runs on a
-// key Mythra keeps (`apiKey`, OpenRouter) gets its key controls under its row; plus the dictation
-// key. Spending limits live in Settings › Usage.
+// (`providers` topic) with its logo, sign-in state and how it's paid for; a provider that offers a
+// billing choice (`billingOptions`, Claude and Codex) gets it under its row, with its key; one that
+// runs on a key Mythra keeps (`apiKey`, OpenRouter) gets its key controls; plus the dictation key.
+// Spending limits live in Settings › Usage.
 import type { EntityOf } from "@mythra/client";
 import { Fragment, useState } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useProviders } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
-import { callFailure } from "./data.ts";
+import { Billing } from "./Billing.tsx";
+import { callFailure, useEngineSettings } from "./data.ts";
 import { ProviderKey } from "./ProviderKey.tsx";
 import { Group, Problem, Row, SectionHead, StatusLine } from "./parts.tsx";
 import styles from "./Settings.module.css";
@@ -19,10 +21,20 @@ type Provider = EntityOf<"provider">;
 /** What the engine says about a provider, in words: never a guess from a timer. */
 export function providerState(p: Provider): { ok: boolean; todo?: boolean; text: string } {
   const version = p.version ? ` · ${p.version}` : "";
+  // The provider refused the key it bills: the user has to replace it.
+  if (p.status !== "ready" && p.apiKey?.rejected) {
+    return { ok: false, text: `Key rejected. Replace your ${p.apiKey.label} below.` };
+  }
   switch (p.status) {
     case "ready":
+      if (p.billingOptions?.selected === "apiKey") {
+        return {
+          ok: true,
+          text: `Ready · Billed to your ${p.apiKey?.label ?? "API key"}${version}`,
+        };
+      }
       // A provider on a key Mythra keeps isn't signed in to anything: it has its key.
-      return p.apiKey
+      return p.apiKey && !p.billingOptions
         ? { ok: true, text: `Ready · ${p.auth.label || p.apiKey.label}${version}` }
         : { ok: true, text: `Signed in · ${p.auth.label || "unknown account"}${version}` };
     // Not a fault: a step that's the user's to take.
@@ -91,6 +103,7 @@ function ProviderRow({ provider }: { provider: Provider }) {
 
 export function Providers() {
   const { status, providers } = useProviders();
+  const { settings } = useEngineSettings();
   const list = [...providers.values()].sort((a, b) => String(a.id).localeCompare(String(b.id)));
   return (
     <>
@@ -99,7 +112,11 @@ export function Providers() {
         {list.map((p) => (
           <Fragment key={p.id}>
             <ProviderRow provider={p} />
-            {p.apiKey && <ProviderKey provider={p} />}
+            {p.billingOptions ? (
+              <Billing provider={p} settings={settings} />
+            ) : (
+              p.apiKey && <ProviderKey provider={p} />
+            )}
           </Fragment>
         ))}
         {!list.length && (

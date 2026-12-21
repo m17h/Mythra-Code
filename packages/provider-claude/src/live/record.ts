@@ -71,7 +71,8 @@ async function record(name: string, plan: Plan): Promise<void> {
     billing: "subscription",
     platform: process.platform,
   });
-  const adapter = createClaudeAdapter({ billing: () => "subscription", isolated: () => true });
+  // No billing choice: detection and the session bill the sign-in, never a key.
+  const adapter = createClaudeAdapter({ isolated: () => true });
   const found = await adapter.detect({
     env: process.env,
     platform: process.platform,

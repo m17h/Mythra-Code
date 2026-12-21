@@ -20,7 +20,7 @@ export interface ReportedAccount {
 }
 
 export type BillingRefusal =
-  "unreported" | "provider" | "credential" | "noCredential" | "subscriptionMismatch";
+  "unreported" | "provider" | "credential" | "noCredential" | "subscriptionMismatch" | "keyNotUsed";
 
 export type BillingCheck =
   { ok: true; auth: AuthSource } | { ok: false; refusal: BillingRefusal; message: string };
@@ -37,6 +37,8 @@ const MESSAGES: Record<BillingRefusal, string> = {
   noCredential: "Claude Code isn't signed in. Sign in, then try again. Nothing was sent.",
   subscriptionMismatch:
     "Claude Code is signed in, but not with a Claude subscription, so Mythra didn't send anything.",
+  keyNotUsed:
+    "Claude Code would bill your Claude sign-in instead of the API key you chose, so Mythra didn't send anything.",
 };
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -74,9 +76,10 @@ export function checkBilling(account: unknown, selected: ClaudeBilling): Billing
   if (selected === "apiKey") {
     // A stored claude.ai login still shows up as tokenSource beside an overriding key; that's fine.
     if (apiKeySource !== "ANTHROPIC_API_KEY") {
-      return apiKeySource === undefined || apiKeySource === "none"
-        ? refuse("noCredential")
-        : refuse("credential");
+      if (apiKeySource !== undefined && apiKeySource !== "none") return refuse("credential");
+      // The key never reached Claude Code: the sign-in would pay. Never a silent fall-back.
+      const signedIn = subscriptionType !== "" || tokenSource === "claude.ai" || who !== "";
+      return refuse(signedIn ? "keyNotUsed" : "noCredential");
     }
     return {
       ok: true,

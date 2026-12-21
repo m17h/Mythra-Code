@@ -81,8 +81,9 @@ export function threadAuth(account: AuthSource, modelProvider: string | undefine
 }
 
 /**
- * Refuses a billed request whose account doesn't match the profile's billing. Shared mode only
- * ever bills a ChatGPT subscription; API keys need Isolated mode. quirk: CODEX-003
+ * Refuses a billed request whose account doesn't match the profile's billing. Shared mode bills the
+ * ChatGPT sign-in; an API key goes through Mythra's own route (M3.32), never Codex's sign-in.
+ * quirk: CODEX-003
  */
 export function billingRefusal(
   mode: CodexMode,
@@ -94,7 +95,7 @@ export function billingRefusal(
   if (account.auth.billing === want) return null;
   const hint =
     mode === "shared" && account.auth.billing === "apiKey"
-      ? " Your Codex is signed in with an API key; turn on Isolated mode to bill an API key."
+      ? " Your Codex is signed in with an API key. To bill an API key, choose API key for Codex in Settings › Providers and save the key there."
       : "";
   return new ProviderError(
     "billingAmbiguous",

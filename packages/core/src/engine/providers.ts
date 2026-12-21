@@ -1,7 +1,7 @@
 // The ProviderPort over provider-kit adapters. The engine only sees this port; which adapters exist
 // (Claude, Codex, the scripted fake) is the caller's choice, so core never imports a provider.
 import { homedir } from "node:os";
-import type { ModelInfo, ProviderId, ProviderInfo } from "@mythra/protocol";
+import type { BillingChoice, ModelInfo, ProviderId, ProviderInfo } from "@mythra/protocol";
 import {
   type DetectContext,
   isProviderError,
@@ -23,15 +23,19 @@ export interface AdapterProviderOptions {
 export interface AdapterProviderPort extends ProviderPort {
   /** Re-runs passive detection (startup and `providers.refresh`). */
   refresh(provider?: ProviderId): Promise<void>;
+  setBilling(choices: Partial<Record<ProviderId, BillingChoice>>): void;
 }
 
 export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterProviderPort {
   const infos = new Map<ProviderId, ProviderInfo>();
-  const ctx = (): DetectContext => ({
+  // The user's choice per provider (settings); a provider without one bills its sign-in.
+  let billing: Partial<Record<ProviderId, BillingChoice>> = {};
+  const ctx = (provider: ProviderId): DetectContext => ({
     env: process.env,
     platform: process.platform,
     homeDir: homedir(),
     launcher: o.launcher,
+    ...(billing[provider] ? { billing: billing[provider] } : {}),
   });
   const entries = () =>
     Object.entries(o.adapters).filter((e): e is [ProviderId, ProviderAdapter] => !!e[1]);
@@ -41,9 +45,9 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
   async function detect(only?: ProviderId): Promise<void> {
     for (const [id, adapter] of entries()) {
       if (only && only !== id) continue;
-      const d = await adapter.detect(ctx());
+      const d = await adapter.detect(ctx(id));
       const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
-      const models = d.status === "ready" ? await adapter.models(ctx()) : [];
+      const models = d.status === "ready" ? await adapter.models(ctx(id)) : [];
       const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
       infos.set(id, {
         id,
@@ -58,6 +62,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         capabilities: toProtocolCapabilities(adapter.capabilities(model, auth)),
         ...(d.error === undefined ? {} : { error: d.error }),
         ...(d.apiKey === undefined ? {} : { apiKey: d.apiKey }),
+        ...(d.billingOptions === undefined ? {} : { billingOptions: d.billingOptions }),
       });
     }
   }
@@ -66,6 +71,10 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     info: (provider) => infos.get(provider) ?? null,
 
     whenDetected: () => first ?? Promise.resolve(),
+
+    setBilling(choices) {
+      billing = { ...choices };
+    },
 
     refresh(only) {
       const run = detect(only);
@@ -76,7 +85,9 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     async open(req) {
       const adapter = o.adapters[req.provider];
       if (!adapter) throw new Error(`no adapter for ${req.provider}`);
+      const bills = req.billing ?? billing[req.provider];
       const opts: OpenOptions = {
+        ...(bills ? { billing: bills } : {}),
         cwd: req.cwd,
         model: req.model,
         effort: req.effort,
@@ -104,7 +115,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
 
     async readLimits(provider) {
       const source = o.adapters[provider]?.limits;
-      return source ? source.read(ctx()) : null;
+      return source ? source.read(ctx(provider)) : null;
     },
 
     onLimits(listener) {
@@ -119,7 +130,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     async models(provider): Promise<ModelInfo[]> {
       const adapter = o.adapters[provider];
       if (!adapter) return [];
-      return (await adapter.models(ctx())).map((m) => ({ ...m, provider }));
+      return (await adapter.models(ctx(provider))).map((m) => ({ ...m, provider }));
     },
   };
 }

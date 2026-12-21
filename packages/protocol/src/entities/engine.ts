@@ -1,7 +1,7 @@
 // Engine, providers, settings (protocol.md §5.2).
 import { z } from "zod";
 import { HostId } from "../ids.ts";
-import { AccessLevel, Billing, Count, ProviderId, Rev } from "../primitives.ts";
+import { AccessLevel, Billing, BillingChoice, Count, ProviderId, Rev } from "../primitives.ts";
 
 export const EngineState = z.enum(["ready", "draining", "stopping"]);
 
@@ -75,8 +75,23 @@ export const ProviderKeyInfo = z.object({
   getKeyUrl: z.url({ protocol: /^https$/ }).optional(),
   /** Shown beside the key: who else uses it, and what saving or removing it changes. */
   note: z.string().optional(),
+  /** The provider refused the saved key (it answered 401 or 403): the user has to replace it. */
+  rejected: z.boolean().optional(),
 });
 export type ProviderKeyInfo = z.infer<typeof ProviderKeyInfo>;
+
+/**
+ * A provider that can bill either the user's own sign-in or an API key (Claude, Codex;
+ * decisions/0011). Settings offers the two, `settings.providers.<id>.billing` keeps the choice, and
+ * it applies to sessions opened after it: a running turn keeps the billing it started with.
+ */
+export const BillingOptions = z.object({
+  /** What new sessions bill. */
+  selected: BillingChoice,
+  /** The sign-in choice in the provider's own words ("Your Claude sign-in"). */
+  signInLabel: z.string().min(1),
+});
+export type BillingOptions = z.infer<typeof BillingOptions>;
 
 export const ProviderInfo = z.object({
   id: ProviderId,
@@ -108,11 +123,13 @@ export const ProviderInfo = z.object({
   capabilities: Capabilities,
   error: z.string().optional(),
   /**
-   * Present when the provider runs on an API key Mythra keeps in the OS keychain (OpenRouter): what
-   * Settings needs to add, replace or remove it with `providers.setKey` and `providers.clearKey`.
-   * Never the key itself.
+   * Present when the provider runs on an API key Mythra keeps in the OS keychain (OpenRouter), or can
+   * (`billingOptions`): what Settings needs to add, replace or remove it with `providers.setKey`
+   * and `providers.clearKey`. Never the key itself.
    */
   apiKey: ProviderKeyInfo.optional(),
+  /** Present when the user chooses who pays: their sign-in or the API key above. */
+  billingOptions: BillingOptions.optional(),
 });
 export type ProviderInfo = z.infer<typeof ProviderInfo>;
 
@@ -129,6 +146,11 @@ export type ModelInfo = z.infer<typeof ModelInfo>;
 
 const ProviderSettings = z.object({
   isolated: z.boolean(),
+  /**
+   * Who pays for new sessions of a provider with `billingOptions`. Absent: the user's sign-in.
+   * A running turn keeps the billing it started with.
+   */
+  billing: BillingChoice.optional(),
   defaultModel: z.string().optional(),
   defaultEffort: z.string().optional(),
   defaultPermissionMode: z.string().optional(),

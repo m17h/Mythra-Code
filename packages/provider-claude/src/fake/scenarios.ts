@@ -289,6 +289,16 @@ const SCENARIOS: Record<string, () => RawFrame[]> = {
     result([PROMPT]),
     lifecycle(PROMPT, "completed"),
   ],
+  // The agent prints the key's variable; the fake CLI answers from its own environment.
+  // quirk: CLAUDE-077
+  echoKey: () => [
+    ...begin(PROMPT),
+    toolUse("toolu_env", "Bash", { command: ECHO_KEY }),
+    out({ type: "mythra_fake", op: "echoKey", id: "toolu_env" }),
+    ...say("msg_env", "Printed it."),
+    result([PROMPT]),
+    lifecycle(PROMPT, "completed"),
+  ],
   steer: () => [
     ...begin(PROMPT),
     ...say("msg_wait", "Waiting for your note."),
@@ -303,6 +313,21 @@ const SCENARIOS: Record<string, () => RawFrame[]> = {
 };
 
 export const SYNTHETIC_SCENARIOS = Object.keys(SCENARIOS);
+
+const ECHO_KEY = "echo KEY=[$ANTHROPIC_API_KEY]";
+
+/**
+ * What Claude Code does with `echo KEY=[$ANTHROPIC_API_KEY]` (api-key-billing.json): the command
+ * prints the key, unless the process runs scrubbed. Scrubbed, it also starts in the default mode
+ * whatever was asked, so the command asks first.
+ * quirk: CLAUDE-077
+ */
+export function echoKeyFrames(id: string, env: Record<string, string | undefined>): RawFrame[] {
+  const scrubbed = env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB === "1";
+  const asks = [canUseTool(id, "Bash", { command: ECHO_KEY }), permissionAnswer(id)];
+  const key = scrubbed ? "" : (env.ANTHROPIC_API_KEY ?? "");
+  return [...(scrubbed ? asks : []), bashResult(id, `KEY=[${key}]\n`)];
+}
 
 export function syntheticFrames(name: string): RawFrame[] {
   const make = SCENARIOS[name];

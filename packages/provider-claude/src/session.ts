@@ -32,12 +32,7 @@ import {
 import { refuseImages, unconfirmed, userContent } from "./content.ts";
 import { classifySlash, claudeEffort } from "./options.ts";
 import { ClaudeParser, type Parsed } from "./parser.ts";
-import {
-  autoDecision,
-  type CanUseToolRequest,
-  canUseToolRequest,
-  permissionResult,
-} from "./permissions.ts";
+import { type CanUseToolRequest, canUseToolRequest, permissionResult } from "./permissions.ts";
 import { bridgeSpawn } from "./spawn-bridge.ts";
 import { outdatedCliMessage } from "./version.ts";
 
@@ -51,7 +46,8 @@ const QUIET_STEER_MS = 20_000;
 
 export interface ClaudeSessionConfig {
   launcher: ProcessLauncher;
-  modeId: string;
+  /** The answer to a request the session's mode decides by itself (permissions.ts). */
+  auto: (toolName: string, input: Record<string, unknown>) => PermissionResult | null;
   recorder: FrameRecorder | null;
   onSessionEvent: OpenOptions["onSessionEvent"];
   /** Plan-limit pushes from this session's stream. */
@@ -135,7 +131,7 @@ export class ClaudeSession implements ProviderSession {
   }
 
   canUseTool: CanUseTool = (toolName, input, options) => {
-    const auto = autoDecision(this.#c.modeId, toolName);
+    const auto = this.#c.auto(toolName, input);
     if (auto) return Promise.resolve(auto);
     const requestId = options.toolUseID ?? randomUUID();
     const req = canUseToolRequest(toolName, input, options);

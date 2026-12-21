@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // Settings' real risks: a dictation key showing up on screen once saved (or in an error), the
 // sub-agent guidance losing what the user typed: on a failed save, past the 2,000-character limit,
-// or when the engine's copy changes while they're still typing; and a provider shown by its raw id.
+// or when the engine's copy changes while they're still typing; a provider shown by its raw id;
+// and a provider switched to API-key billing before its key is saved.
 import type { MythraClient } from "@mythra/client";
 import { FakeEngine, FakeRpcError, makeSettings, waitFor } from "@mythra/client/test-support";
 import { act } from "react";
@@ -11,6 +12,7 @@ import { connectWeb } from "../data/connect.ts";
 import { EngineContext } from "../data/hooks.ts";
 import { General } from "./General.tsx";
 import { GUIDANCE_MAX, guidanceReducer, initialGuidance } from "./guidance.ts";
+import { Providers } from "./Providers.tsx";
 import { Subagents } from "./Subagents.tsx";
 import { VoiceKey } from "./VoiceKey.tsx";
 
@@ -179,31 +181,68 @@ it("doesn't let the engine's copy replace guidance that's still being typed", ()
   expect(s.draft).toBe("Changed elsewhere.");
 });
 
+const provider = (id: string, displayName: string, extra: object = {}) => ({
+  id,
+  displayName,
+  status: "ready",
+  minVersion: "1.0.0",
+  auth: { billing: "subscription", label: "Plan", fingerprint: `fp-${id}` },
+  isolated: false,
+  capabilities: {
+    ...{ steer: true, interrupt: true, resume: true, approvals: true, questions: true },
+    ...{ images: true, efforts: [], mythraTools: true, nativeSubagents: true, skills: "native" },
+    permissionModes: [{ id: "ask", label: "Ask", level: "ask" }],
+  },
+  ...extra,
+});
+
+it("asks for the key before billing it, and goes back to the sign-in in one click", async () => {
+  const label = "Anthropic API key";
+  engine.put(
+    "provider",
+    provider("claude", "Claude Code", {
+      apiKey: { label, saved: false },
+      billingOptions: { selected: "subscription", signInLabel: "Your Claude sign-in" },
+    }),
+  );
+  const order: string[] = [];
+  engine.handle("providers.setKey", (_args, ctx) => {
+    order.push("setKey");
+    ctx.update("provider", "claude", { apiKey: { label, saved: true } });
+    return {};
+  });
+  engine.handle("settings.update", (args, ctx) => {
+    order.push(JSON.stringify(args.patch));
+    ctx.update("settings", "_", args.patch as Record<string, unknown>);
+    return {};
+  });
+  const c = await mount(<Providers />);
+  await act(() => waitFor(c, (s) => s.topics.get("settings")?.phase === "live"));
+
+  // Nothing changes until there's a key to bill.
+  await act(async () => button("API key").click());
+  await settle();
+  expect(order).toEqual([]);
+  const field = host.querySelector<HTMLInputElement>('input[type="password"]');
+  await act(async () => setValue(field as HTMLInputElement, KEY));
+  await act(async () => button("Save key").click());
+  await settle();
+  expect(order).toEqual(["setKey", '{"providers":{"claude":{"billing":"apiKey"}}}']);
+  expect(everything()).not.toContain(KEY);
+
+  await act(async () => button("Your Claude sign-in").click());
+  await settle();
+  expect(order.at(-1)).toBe('{"providers":{"claude":{"billing":"subscription"}}}');
+  expect(calls("providers.clearKey")).toHaveLength(0);
+});
+
 it("says who writes titles by each provider's reported name, never its id", async () => {
   // QA saw "Haiku 5.5 for claude threads, GPT-6-Luna for codex threads".
   for (const [id, displayName] of [
     ["claude", "Claude Code"],
     ["codex", "Codex"],
   ]) {
-    engine.put("provider", {
-      id,
-      displayName,
-      status: "ready",
-      minVersion: "1.0.0",
-      auth: { billing: "subscription", label: "Plan", fingerprint: `fp-${id}` },
-      isolated: false,
-      capabilities: {
-        ...{ steer: true, interrupt: true, resume: true, approvals: true, questions: true },
-        ...{
-          images: true,
-          efforts: [],
-          mythraTools: true,
-          nativeSubagents: true,
-          skills: "native",
-        },
-        permissionModes: [{ id: "ask", label: "Ask", level: "ask" }],
-      },
-    });
+    engine.put("provider", provider(id as string, displayName as string));
   }
   engine.handle("titles.models", () => ({
     providers: [

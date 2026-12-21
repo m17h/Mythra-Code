@@ -3,7 +3,8 @@
 // log line or an error: @mythra/voice has no getter and scrubs upstream text, and nothing here
 // copies the command's args anywhere. The OpenRouter provider runs on the same entry (M3.25,
 // decisions/0010), so its `providers.setKey` and `providers.clearKey` are served here too, and any
-// change to the entry re-detects that provider once the command commits.
+// change to the entry re-detects that provider once the command commits. Claude's and Codex's keys
+// have entries of their own (provider-keys.ts).
 import type { engine } from "@mythra/core";
 import type { Settings } from "@mythra/protocol";
 import { createVoice, type SecretBackend, type Voice, VoiceError } from "@mythra/voice";
@@ -23,7 +24,7 @@ export interface VoiceDeps {
 const KEYED_PROVIDERS: ReadonlySet<string> = new Set(["openrouter"]);
 
 /** A VoiceError as the protocol error the voice package names; its message is already scrubbed. */
-function toEngineError(err: unknown): unknown {
+export function toEngineError(err: unknown): unknown {
   if (!(err instanceof VoiceError)) return err;
   const code = err.protocolCode;
   if (code === "INVALID_PARAMS") return new EngineError(code, err.message, { details: [] });

@@ -12,6 +12,7 @@ import {
   type ProviderAdapter,
 } from "@mythra/provider-kit";
 import { createClaudeAdapter } from "../adapter.ts";
+import type { ClaudeKeyOptions } from "../api-key.ts";
 
 export const FAKE_CLI_PATH = fileURLToPath(new URL("./fake-cli.ts", import.meta.url));
 export const FIXTURE_DIR = fileURLToPath(new URL("../../fixtures/claude/", import.meta.url));
@@ -44,9 +45,10 @@ export function fakeLauncher(spec: string): ProcessLauncher {
   };
 }
 
-export function fakeClaudeAdapter(): ProviderAdapter {
+/** The key options are for API-key billing (a saved key, Anthropic's key check). */
+export function fakeClaudeAdapter(key: ClaudeKeyOptions = {}): ProviderAdapter {
   return createClaudeAdapter({
-    billing: () => "subscription",
+    ...key,
     // Any existing file: the SDK checks the path, the launcher replaces the command.
     executablePath: process.execPath,
     isolated: () => true,

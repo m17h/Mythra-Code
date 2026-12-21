@@ -18,6 +18,9 @@ describe("findPrice", () => {
     ["claude", "claude-opus-5-5[1m]", "claude-opus-5-5"],
     ["claude", "claude-haiku-4-5-20251001", "claude-haiku-4-5"],
     ["claude", "anthropic/claude-sonnet-5-5", "claude-sonnet-5-5"],
+    // On an API key Claude Code lists only its aliases, so usage is recorded by alias (CLAUDE-076).
+    ["claude", "opus", "claude-opus-5-5"],
+    ["claude", "haiku", "claude-haiku-5-5"],
     ["codex", "GPT-5.3-Codex", "gpt-5.3-codex"],
     ["codex", "openai/gpt-6.2-sol-2026-11-01", "gpt-6.2-sol"],
   ] as const)("%s %s → %s", (provider, reported, id) => {

@@ -2,7 +2,9 @@
 // the next script the seeder queued (so every seeded thread tells its own story), and hands back
 // the `/mcp` server it was given, so the seeder can call agent tools as that session. Sessions
 // without `/mcp` (generated titles, Run find) and anything opened once the queue is empty play the
-// slot's default script.
+// slot's default script. A session bills what the engine opened it for (the Settings choice), as a
+// real provider's does.
+import type { BillingChoice } from "@mythra/protocol";
 import {
   createFakeAdapter,
   type FakeScript,
@@ -26,8 +28,12 @@ export class RoutedSlot {
     models: ProviderModel[],
     brand: { displayName: string; logo: string },
   ) {
-    const make = (script: FakeScript) =>
-      createFakeAdapter({ script: { ...base, ...script }, models, closeGraceMs: 300 });
+    const make = (script: Partial<FakeScript>, billing?: BillingChoice) =>
+      createFakeAdapter({
+        script: billed({ ...base, ...script }, billing),
+        models,
+        closeGraceMs: 300,
+      });
     const fallback = make(base);
     this.adapter = {
       ...fallback,
@@ -38,11 +44,10 @@ export class RoutedSlot {
       open: (o) => {
         const server = o.mcpServers?.[0] ?? null;
         const next = server ? this.#queue.shift() : undefined;
-        if (!next) return fallback.open(o);
-        next.opened(server);
-        return make(next.script).open(o);
+        next?.opened(server);
+        return make(next?.script ?? {}, o.billing).open(o);
       },
-      resume: (id, o) => fallback.resume(id, o),
+      resume: (id, o) => make({}, o.billing).resume(id, o),
     };
   }
 
@@ -54,4 +59,11 @@ export class RoutedSlot {
   get pending(): number {
     return this.#queue.length;
   }
+}
+
+/** The script with the billing the session was opened for, when that's another one. */
+function billed(script: FakeScript, billing: BillingChoice | undefined): FakeScript {
+  if (!billing || (script.session?.billing ?? "subscription") === billing) return script;
+  const authLabel = billing === "apiKey" ? "API key" : "Subscription";
+  return { ...script, session: { ...script.session, billing, authLabel } };
 }

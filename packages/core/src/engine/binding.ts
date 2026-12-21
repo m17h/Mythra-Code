@@ -38,6 +38,24 @@ export function resolveBinding(
   };
 }
 
+/**
+ * The thread's binding captured again now, for a turn Mythra starts or queues itself (a sub-agent
+ * message, a follow-up): the sign-in, the billing choice (decisions/0011) or the checkout may have
+ * changed since the thread's last send. As stored when the provider can't be read now; the queue
+ * revalidates that one before it runs (Q4).
+ */
+export function freshBinding(
+  providers: ProviderPort,
+  thread: { binding: Binding },
+  checkout: Checkout | null,
+): Binding {
+  try {
+    return resolveBinding(providers, bindingInput(thread.binding), checkout);
+  } catch {
+    return thread.binding;
+  }
+}
+
 /** The user-chosen half of a binding, to re-resolve it later. */
 export function bindingInput(b: Binding): BindingInput {
   return {

@@ -2,7 +2,7 @@
 // (0001 §2.4), with stdio on NUL, so everything worth knowing goes to the log file.
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { keyringBackend } from "@mythra/voice";
+import { keyringBackend, PROVIDER_KEY_ACCOUNTS } from "@mythra/voice";
 import {
   createFileLog,
   createShutdown,
@@ -32,10 +32,14 @@ process.on("unhandledRejection", (e) => {
 });
 
 // The voice key lives in the OS keychain under the build's own identity. The OpenRouter provider
-// runs on the same entry (decisions/0010).
-const keyStore = keyringBackend({
-  service: DEV_BUILD ? "com.mythra.code.dev" : "com.mythra.code.beta",
-});
+// runs on the same entry (decisions/0010). The API keys Claude and Codex can bill have an entry
+// each under the same identity (decisions/0011).
+const service = DEV_BUILD ? "com.mythra.code.dev" : "com.mythra.code.beta";
+const keyStore = keyringBackend({ service });
+const providerKeys = {
+  claude: keyringBackend({ service, account: PROVIDER_KEY_ACCOUNTS.claude }),
+  codex: keyringBackend({ service, account: PROVIDER_KEY_ACCOUNTS.codex }),
+};
 
 const exe = process.platform === "win32" ? "mythra-spawn.exe" : "mythra-spawn";
 const helper = process.env.MYTHRA_SPAWN || join(dirname(process.execPath), exe);
@@ -60,11 +64,13 @@ try {
     log,
     spawnHelper: haveHelper ? helper : null,
     keyStore,
+    providerKeys,
     features: (ctx) =>
       createFeaturePorts({
         dataDir: paths.home,
         spawner: ctx.spawner,
         voice: { backend: keyStore, keyChanged: ctx.keyChanged },
+        providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
         pricing: ctx.pricing,
       }),
     // The bundle ships the store's worker as its own entry point (0001 §2.3).

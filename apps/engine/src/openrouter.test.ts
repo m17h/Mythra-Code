@@ -39,8 +39,8 @@ describe("openrouter in the engine", () => {
     replies.push(await h.dispatch("providers.setKey", { provider: "openrouter", key }));
     expect(await openRouterKey(backend)).toMatchObject({ key });
     expect(await h.query("voice.status", {})).toMatchObject({ provider: "openrouter" });
-    // Only OpenRouter has a key Mythra keeps.
-    const refused = await h.dispatch("providers.setKey", { provider: "codex", key });
+    // Cursor has no key Mythra keeps.
+    const refused = await h.dispatch("providers.setKey", { provider: "cursor", key });
     expect(refused.ok).toBe(false);
     replies.push(refused);
     replies.push(await h.dispatch("providers.clearKey", { provider: "openrouter" }));

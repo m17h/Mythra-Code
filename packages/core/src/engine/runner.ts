@@ -291,10 +291,12 @@ export class Runner implements PipelineHost {
   /**
    * Reuses the live session when the binding, folder, injected context and sub-agent guidance
    * match; otherwise opens (or resumes) one. A Relay folder change or new guidance thus reaches a
-   * thread on its next turn, never a running one.
+   * thread on its next turn, never a running one. The binding is the turn's own, captured when it
+   * was sent: a billing or sign-in switched since then opens a session that bills the new one
+   * (decisions/0011), never reuses one that bills the old.
    */
   async #session(v: ThreadView): Promise<LiveSession> {
-    const b = v.thread.binding;
+    const b = v.activeTurn?.binding ?? v.thread.binding;
     const cwd = workDir(v);
     await ensureChatFolder(v.project, cwd);
     const context = await sessionContext(this.io, v, cwd, (m, e) => this.#host.log(m, e));
@@ -304,6 +306,8 @@ export class Runner implements PipelineHost {
       b.model,
       b.effort,
       b.permissionMode,
+      b.billing,
+      b.authFingerprint,
       cwd,
       context?.digest ?? null,
       guidance,
@@ -331,6 +335,7 @@ export class Runner implements PipelineHost {
         model: b.model,
         effort: b.effort,
         permissionMode: b.permissionMode,
+        ...(b.billing === "subscription" || b.billing === "apiKey" ? { billing: b.billing } : {}),
         cwd,
         generation,
         ...(resume ? { resumeSessionId: resume } : {}),
