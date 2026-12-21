@@ -66,6 +66,12 @@
   white-space: nowrap;
 }
 
+.segSm button {
+  height: calc(var(--control-h-sm) - 4px);
+  padding: 0 var(--sp-8);
+  font-size: var(--fs-meta);
+}
+
 .seg button:hover,
 .seg button[aria-checked="true"] {
   color: var(--text-1);

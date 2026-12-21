@@ -38,7 +38,10 @@ export async function applyBillingChoices(
   await publishProviders(core);
 }
 
-/** The `providers` topic hears the last detection, and queued turns retry T2. */
+/**
+ * The `providers` topic hears the last detection, queued turns retry T2, and the usage feature
+ * learns who bills what now (plan limits, M3.37).
+ */
 export async function publishProviders(core: EngineCore): Promise<void> {
   const tx = new Tx();
   for (const id of ProviderId.options) {
@@ -46,6 +49,7 @@ export async function publishProviders(core: EngineCore): Promise<void> {
     if (value) tx.change({ op: "upsert", ref: { type: "provider", id }, value }, ["providers"]);
   }
   await core.commit(tx);
+  core.ports.features.usage.providersChanged?.();
   const rows = await core.store.all<{ id: ThreadId }>(
     "SELECT thread_id AS id FROM turns WHERE status = 'queued'",
   );

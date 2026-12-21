@@ -21,9 +21,12 @@ export interface DevBilling {
   vendor: string;
   /** The plan's windows as the sign-in would report them, read when the engine asks. */
   windows: () => LimitWindowReport[];
+  /** Answer only the first read; later ones fail, as when the provider can't be reached. */
+  once?: boolean | undefined;
 }
 
 export function withBillingChoice(adapter: ProviderAdapter, o: DevBilling): ProviderAdapter {
+  let reads = 0;
   const signIn: AuthSource = {
     billing: "subscription",
     label: o.plan,
@@ -32,10 +35,11 @@ export function withBillingChoice(adapter: ProviderAdapter, o: DevBilling): Prov
   return {
     ...adapter,
     limits: {
-      read: async (ctx) =>
-        (ctx.billing ?? "subscription") === "subscription"
-          ? { kind: "snapshot", windows: o.windows() }
-          : null,
+      read: async (ctx) => {
+        if ((ctx.billing ?? "subscription") !== "subscription") return null;
+        if (o.once && reads++ > 0) throw new Error("the plan's limits didn't load (dev harness)");
+        return { kind: "snapshot", windows: o.windows() };
+      },
       subscribe: () => () => {},
     },
     async detect(ctx) {

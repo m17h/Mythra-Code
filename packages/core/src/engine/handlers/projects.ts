@@ -2,6 +2,7 @@
 import { basename } from "node:path";
 import {
   DEFAULT_TITLE_SETTINGS,
+  DEFAULT_USAGE_SHOW,
   DEFAULT_WINDOW_CLOSE,
   type Project,
   type Settings,
@@ -52,6 +53,7 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
     titles: patch(s.titles ?? DEFAULT_TITLE_SETTINGS, p.titles),
     window: patch(s.window ?? { onClose: DEFAULT_WINDOW_CLOSE }, p.window),
     subagentGuidance: p.subagentGuidance ?? s.subagentGuidance ?? "",
+    usage: patch(s.usage ?? { show: DEFAULT_USAGE_SHOW }, p.usage),
   };
 }
 

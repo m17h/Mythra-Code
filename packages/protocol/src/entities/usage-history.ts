@@ -137,6 +137,13 @@ export const UsageHistorySource = z.object({
   requests: Count,
   /** The oldest request on record. */
   since: Iso.nullable(),
+  /**
+   * Who paid for its use outside Mythra (M3.37). `logged`: its logs name the credential, so a session
+   * counts as plan or key as they say, and as plan where they don't; `plan`: its logs don't say
+   * whether a key paid, so that use counts as plan use; `key`: it bills only a key. Absent from
+   * engines before M3.37.
+   */
+  outside: z.enum(["logged", "plan", "key"]).optional(),
 });
 export type UsageHistorySource = z.infer<typeof UsageHistorySource>;
 

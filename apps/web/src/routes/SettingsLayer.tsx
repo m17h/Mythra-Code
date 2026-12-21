@@ -3,6 +3,7 @@ import { useFrame } from "../frame/state.tsx";
 import { IconButton } from "../ui/Button.tsx";
 import { usePresence } from "../ui/presence.ts";
 import { Tabs } from "../ui/Tabs.tsx";
+import { useRefreshLimits } from "../usage/data.ts";
 import { settingsClosed, useSettingsNav } from "./nav.ts";
 import styles from "./SettingsLayer.module.css";
 import { SectionBody } from "./SettingsSections.tsx";
@@ -21,6 +22,8 @@ export function SettingsLayer({ section }: { section?: SettingsSection | undefin
   const frame = useFrame();
   const open = section !== undefined;
   const { mounted, state } = usePresence(open, "dur-layer-exit");
+  // Opening Settings reads plan limits a minute old again, as the Usage page does (M3.37).
+  useRefreshLimits(open);
   // While it plays its exit, the layer keeps showing the section it closed on.
   const shown = useRef<SettingsSection>("general");
   if (section) shown.current = section;

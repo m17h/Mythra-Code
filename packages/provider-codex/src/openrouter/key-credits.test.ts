@@ -134,7 +134,7 @@ describe("OpenRouter's key and credits (OPENROUTER-009)", () => {
     const noLimit = key({ label: "k", limit: null, limit_remaining: null, usage: 3 });
 
     serve({ "/api/v1/key": noLimit, "/api/v1/credits": balance(20, 7.5) });
-    expect(await read()).toEqual({ remainingUsd: 12.5, bound: "account" });
+    expect(await read()).toEqual({ remainingUsd: 12.5, totalUsd: 20, bound: "account" });
     expect(seen.map((s) => [s.path, s.bearer]).sort()).toEqual([
       ["/api/v1/credits", true],
       ["/api/v1/key", true],
@@ -143,19 +143,24 @@ describe("OpenRouter's key and credits (OPENROUTER-009)", () => {
     // A key limit under the balance bounds it; a balance under the limit does.
     const limited = key({ limit: 10, limit_remaining: 4.25, limit_reset: "monthly" });
     serve({ "/api/v1/key": limited, "/api/v1/credits": balance(20, 7.5) });
-    expect(await read()).toEqual({ remainingUsd: 4.25, bound: "key", resets: "monthly" });
+    expect(await read()).toEqual({
+      remainingUsd: 4.25,
+      totalUsd: 10,
+      bound: "key",
+      resets: "monthly",
+    });
     serve({
       "/api/v1/key": key({ limit: 50, limit_remaining: 45 }),
       "/api/v1/credits": balance(20, 17),
     });
-    expect(await read()).toEqual({ remainingUsd: 3, bound: "account" });
+    expect(await read()).toEqual({ remainingUsd: 3, totalUsd: 20, bound: "account" });
 
     // An organization member's key can't read the balance (403): its own limit still tells.
     serve({
       "/api/v1/key": key({ limit: 10, limit_remaining: 6 }),
       "/api/v1/credits": { status: 403 },
     });
-    expect(await read()).toEqual({ remainingUsd: 6, bound: "key" });
+    expect(await read()).toEqual({ remainingUsd: 6, totalUsd: 10, bound: "key" });
 
     // No number that can be trusted: no limit and no balance, no answer about the key (a balance
     // alone could be more than its limit allows), or a refused key. The read fails; nothing is shown.

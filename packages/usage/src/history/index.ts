@@ -5,6 +5,7 @@
 export {
   type HistoryBilling,
   loggedBilling,
+  outsideBilling,
   runBilling,
   type SessionTurn,
   turnAt,
@@ -12,7 +13,7 @@ export {
 } from "./billing.ts";
 export { type CodexState, codexProvider } from "./codex-log.ts";
 export { defaultRoots, guessProject, type LogFile, type LogRoots, projectOf } from "./discover.ts";
-export type { LogFamily, UsageEvent } from "./events.ts";
+export type { LogFamily, LoggedBilling, SessionFacts, UsageEvent } from "./events.ts";
 export { type BucketSpan, bucketOf, historyBuckets, historyPeriod, MAX_BUCKETS } from "./range.ts";
 export {
   buildHistory,

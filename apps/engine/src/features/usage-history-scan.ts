@@ -109,6 +109,16 @@ function storeFile(f: ScannedFile): { sql: string; params: (string | number | nu
       params: [f.rows],
     },
     {
+      // What the log said about its sessions (M3.37): a sub-agent's root, who paid. A later read
+      // that says nothing keeps what an earlier one said.
+      sql: `INSERT INTO usage_history_sessions (session, root, billing)
+              SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?) WHERE true
+              ON CONFLICT (session) DO UPDATE SET
+                root = coalesce(excluded.root, root),
+                billing = coalesce(excluded.billing, billing)`,
+      params: [JSON.stringify(f.sessions)],
+    },
+    {
       sql: `INSERT INTO usage_history (id, at, provider, model, folder_id, session_id, input, output,
                 cache_read, cache_write, cache_write_long, reasoning)
               SELECT r.value ->> 0, r.value ->> 1, r.value ->> 2, r.value ->> 3,

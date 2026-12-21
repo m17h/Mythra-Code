@@ -18,6 +18,7 @@ import {
   type OpenOptions,
   type ProviderAdapter,
   type ProviderCreditsSource,
+  type ProviderLimitsSource,
 } from "@mythra/provider-kit";
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend, type SecretBackend } from "@mythra/voice";
@@ -51,6 +52,8 @@ export interface HarnessOptions {
   land?: Partial<engine.LandTools>;
   /** The credits left on the codex fake's key (it reports none otherwise). */
   credits?: ProviderCreditsSource;
+  /** The claude fake's plan limits (it reports none otherwise). */
+  limits?: ProviderLimitsSource;
   /** The usage history, on logs in the temp folder (off otherwise). */
   usageHistory?: UsageHistoryOptions;
 }
@@ -119,6 +122,7 @@ export class FeatureHarness {
       return {
         ...a,
         ...(provider === "codex" && this.#o.credits ? { credits: this.#o.credits } : {}),
+        ...(provider === "claude" && this.#o.limits ? { limits: this.#o.limits } : {}),
         open: (o) => {
           this.opened.push({ provider, resumeId: null, options: o });
           return a.open(o);
@@ -235,6 +239,12 @@ export class FeatureHarness {
       checkout: { kind: "projectFolder" },
       ...(text === undefined ? {} : { message: { text } }),
     });
+  }
+
+  /** Closes the engine and starts a new one on the same data folder, as a restart does. */
+  async restart(): Promise<void> {
+    await this.engine.close();
+    await this.boot();
   }
 
   async close(): Promise<void> {

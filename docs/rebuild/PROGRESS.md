@@ -2830,3 +2830,60 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - After switching a provider back to its sign-in, its plan shows "Its limits aren't reported"
       until the next limits read, up to 5 minutes later (M3.14's freshness rule).
   - **`pnpm check`:** passed in 38.0 s (168 test files, 1346 tests, 1 skipped).
+- **M3.37 Plan limits, clearer and never blank (2026-12-21, branch
+  `t3/clearer-never-blank-plan-limits`; Morgan's feedback on M3.36):**
+  - **Layout.** The top of Usage is one box with a grid every plan shares (CSS subgrid,
+    `usage/PlanRow.tsx`, `PlanRow.module.css`): the plan's name on the left, then one line per
+    window, "5-hour", "This week", "This week · Fable", with its meter, its figure and when it resets
+    in the same columns for every provider. OpenRouter's credits ("Key limit") and the spending limit
+    closest to its end (with Change) are lines in the same grid. Three layouts were tried in the real
+    app (`shots\limits\tried-*`): this grid, a card per plan side by side, and a column per window
+    kind. The grid won: each plan reads down one column of labels, and the cards put the weekly
+    windows far to the right again; the columns line up window kinds but leave a per-model window
+    in a column only one plan fills, and credits and spending limits don't fit them.
+  - **Remaining or used.** `settings.usage.show` (`"remaining"` by default), set in Settings ›
+    General › Usage or with the Left/Used toggle on the box. It applies to plan windows ("62% left"
+    or "38% used"), credits ("$4.25 left of $5.00" or "$0.75 of $5.00 used"), spending limits on Usage
+    and in Settings › Providers ("$0.09 left of $0.55", "16% left: near the limit"), and the budget
+    headroom a paid launch shows. Meters drain as limits are used up when showing what's left. The
+    warning (dot and accent) is read from what's used, ≥80% or the budget's own state, so it never
+    moves with the choice (`usage/shown.ts`). The composer's hold and the thread's limit notice name
+    no amounts, so they're unchanged.
+  - **Never blank.** The engine keeps each plan's last windows in its store (migration 12,
+    `provider_limits`, keyed by window and the sign-in's fingerprint) and shows them as soon as the
+    provider is detected at start, with "as of 3 min ago" once they're a minute old. It reads again
+    on start, when Usage or Settings opens (`usage.refreshLimits`), when billing switches back to the
+    sign-in, after each turn on that provider, and 30 s after a window's reset; at most once a minute
+    per sign-in, one read at a time. The five-minute gate is gone (it only rationed reads, and each
+    read is a passive probe with no model request): what's shown is at most a minute behind a
+    trigger, and never blank while a read runs or fails. A window whose reset passed shows "100%
+    left · reset at 2:40 PM" at once, also when it passed while Mythra was closed. Under an API key
+    a plan's windows are kept but hidden; another account's are never shown. A Claude probe that
+    can't read the account is now a failed read (values kept), not "no limits".
+  - **Who paid.** Codex sub-agents log under their own session id with the top session in
+    `session_id` (CODEX-066), so the history stores each session's root (migration 12 adds `root` and
+    `billing` to `usage_history_sessions` and rescans once) and a key-billed turn's sub-agents count
+    as the key. Claude Code logs the credential each session used (`api-request-route`, CLAUDE-079,
+    proven on a loopback recording with a decoy key): sessions outside Mythra on a key now count as
+    API-key spend. Codex's rollouts don't say (a missing `plan_type` also happens on plans), so its
+    use outside Mythra stays plan use, and the history's source line says so for each provider
+    (`sources[].outside`). OpenRouter's credits now carry `totalUsd` for "left of".
+  - **Tests:** 12 new. `plan-limits.test.ts` (4, rewritten): a push merges, a read replaces, no
+    limits clear; reads on start, on a refresh a minute old and after a turn, never twice a minute;
+    a passed reset shows as reset at once and is read 30 s later, also after a restart; a switch to
+    a key keeps the plan hidden and unread, and the switch back shows it before the read answers,
+    never to another account. `plan-limits-kept.test.ts` (1): limits survive a restart on the real
+    store and show at once, with their age, while the reads fail. `shown.test.ts` (6): both ways
+    for windows, credits, budgets and headroom; the warning doesn't move with the choice; labels;
+    reset and age text. `scan.test.ts` (2) and `usage-history.test.ts` (1): sub-agents and route
+    lines. `Settings.test.tsx` reads the spending limits both ways.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\limits\`: `tried-grid`,
+    `tried-cards`, `tried-columns`, then `final-left`, `final-used`, `final-kept` (from the new
+    `pnpm dev:ui --stale-limits`: figures two minutes old and a window that reset),
+    `settings-general`, `settings-providers-used` and `settings-providers-left`.
+  - **Left open:** Codex use outside Mythra on a key, and Claude Code on an `apiKeyHelper`
+    (`token`), still count as plan use: their logs don't say who paid. Codex's per-model buckets
+    aren't shown yet (CODEX-054). At start the kept windows wait for the provider's detection (a few
+    seconds), since only the sign-in says whose they are.
+  - **`pnpm check`:** passed in 62.0 s (170 test files, 1359 tests, 1 skipped), with the machine at
+    about 80% CPU from other work; the 12 new tests take about 1.5 s together.

@@ -109,6 +109,11 @@ export interface UsagePort extends FeaturePort {
    * the provider's key may have changed (M3.34).
    */
   providerTurnEnded?(e: { provider: ProviderId }): void;
+  /**
+   * Provider detection was published (start-up, a refresh, a billing or key change), after commit:
+   * a provider back on its sign-in shows its plan limits again and reads them (M3.37).
+   */
+  providersChanged?(): void;
 }
 
 export interface RelayPort extends FeaturePort {

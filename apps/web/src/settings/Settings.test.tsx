@@ -306,9 +306,15 @@ it("keeps a limit set before the move, and changes it without dropping the other
   await act(() => waitFor(c, (s) => s.topics.get("settings")?.phase === "live"));
   await act(() => waitFor(c, (s) => s.entities.budget.size === 2));
   await settle();
-  expect(host.textContent).toContain("$17.00 of $20");
+  // What's left, by default (M3.37); the warning is the engine's, whichever way it reads.
+  expect(host.textContent).toContain("$3.00 left of $20");
+  expect(host.textContent).toContain("15% left: near the limit");
+  expect(host.textContent).toContain("$160.00 left of $200");
+  await act(async () => engine.put("settings", makeSettings({ rev: 2, usage: { show: "used" } })));
+  await settle();
+  expect(host.textContent).toContain("$17.00 of $20 used");
   expect(host.textContent).toContain("85% used: near the limit");
-  expect(host.textContent).toContain("$40.00 of $200");
+  expect(host.textContent).toContain("$40.00 of $200 used");
 
   // The daily row comes first.
   await act(async () => button("Change").click());
@@ -325,5 +331,6 @@ it("keeps a limit set before the move, and changes it without dropping the other
       { id: "b-daily", scope: "daily", limitUsd: 25 },
     ],
   });
-  expect((sent[0]?.params.cmd as { expectRev?: number } | undefined)?.expectRev).toBe(1);
+  // The revision the client holds: the choice above moved it to 2.
+  expect((sent[0]?.params.cmd as { expectRev?: number } | undefined)?.expectRev).toBe(2);
 });

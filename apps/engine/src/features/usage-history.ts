@@ -279,11 +279,13 @@ export class UsageHistoryFeature {
       const logs = (family !== undefined && this.#found[family]) || (index?.requests ?? 0) > 0;
       const times = own.map((r) => Date.parse(r.at));
       if (index) times.push(index.since);
+      const outside = history.outsideBilling(provider);
       return {
         provider,
         record: logs ? "logs" : own.length > 0 ? "mythra" : "none",
         requests: (index?.requests ?? 0) + own.length,
         since: times.length > 0 ? new Date(Math.min(...times)).toISOString() : null,
+        ...(outside ? { outside } : {}),
       };
     });
   }

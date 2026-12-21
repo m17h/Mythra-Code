@@ -47,12 +47,15 @@ export function Segmented<T extends string>({
   value,
   onChange,
   disabled,
+  size,
 }: {
   label: string;
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   disabled?: boolean | undefined;
+  /** `sm`: the small control height, for a choice set inside a dense row. */
+  size?: "sm" | undefined;
 }) {
   const at = Math.max(
     0,
@@ -71,7 +74,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={styles.seg}
+      className={size === "sm" ? `${styles.seg} ${styles.segSm}` : styles.seg}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
       onKeyDown={onKey}
     >

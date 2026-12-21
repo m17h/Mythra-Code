@@ -1,0 +1,117 @@
+/* The limits box at the top of Usage (M3.37): one grid whose columns every plan shares (subgrid), so
+ * a window's label, meter, figure and reset line up from plan to plan. Quiet, like the strip it
+ * replaces: a hairline box, and hairlines between plans. Tokens only. */
+.box {
+  display: grid;
+  grid-template-columns:
+    minmax(128px, max-content) max-content minmax(96px, 200px) max-content minmax(0, 1fr)
+    max-content;
+  column-gap: var(--sp-16);
+  margin-top: var(--sp-20);
+  padding: var(--sp-8) var(--sp-16);
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.group {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding: var(--sp-6) 0;
+}
+
+.group + .group {
+  border-top: 1px solid var(--line-1);
+}
+
+/* The plan's name, and under it how old its figures are; it spans the plan's lines. */
+.name {
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding-top: var(--sp-4);
+}
+
+.nameText {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+  max-width: 200px;
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+/* A name without a logo keeps the room of one (14px, as ProviderLogo draws it), so names line up. */
+.logoSpace {
+  flex: none;
+  width: 14px;
+}
+
+.age {
+  padding-left: calc(14px + var(--sp-8));
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.line {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: var(--control-h-sm);
+}
+
+.label {
+  white-space: nowrap;
+}
+
+.figure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+
+.detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.action {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.near {
+  color: var(--accent-text);
+}
+
+.dot {
+  flex: none;
+  width: var(--dot-needs);
+  height: var(--dot-needs);
+  border-radius: var(--r-full);
+  background: var(--accent);
+}
+
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   type Checkout,
   DEFAULT_TITLE_SETTINGS,
+  DEFAULT_USAGE_SHOW,
   DEFAULT_WINDOW_CLOSE,
   type Draft,
   type Project,
@@ -81,6 +82,7 @@ export function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
     titles: DEFAULT_TITLE_SETTINGS,
     window: { onClose: DEFAULT_WINDOW_CLOSE },
     subagentGuidance: "",
+    usage: { show: DEFAULT_USAGE_SHOW },
   };
 }
 

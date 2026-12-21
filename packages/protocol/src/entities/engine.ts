@@ -192,6 +192,15 @@ export const SUBAGENT_GUIDANCE_MAX = 2_000;
  */
 export const SubagentGuidance = z.string().max(SUBAGENT_GUIDANCE_MAX);
 
+/**
+ * How plan limits, spending limits and credits read (M3.37): what's left ("62% left", "$0.09 left
+ * of $0.55") or what's used ("38% used", "$0.46 of $0.55 used"). Bars fill to match; warnings
+ * follow the real use either way. Absent (older stored settings) = `remaining`.
+ */
+export const UsageShow = z.enum(["remaining", "used"]);
+export type UsageShow = z.infer<typeof UsageShow>;
+export const DEFAULT_USAGE_SHOW: UsageShow = "remaining";
+
 const VoiceProvider = z.enum(["openai", "openrouter"]);
 export const VoiceProviderId = VoiceProvider;
 
@@ -217,6 +226,8 @@ const settingsShape = {
   window: z.object({ onClose: WindowCloseBehavior }).optional(),
   /** Sub-agent guidance (M3.24). Absent (older stored settings) = none. */
   subagentGuidance: SubagentGuidance.optional(),
+  /** Limits read as remaining or used (M3.37). Absent (older stored settings) = remaining. */
+  usage: z.object({ show: UsageShow }).optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -237,6 +248,7 @@ export const SettingsPatch = z
     titles: TitleSettings.partial(),
     window: z.object({ onClose: WindowCloseBehavior }).partial(),
     subagentGuidance: SubagentGuidance,
+    usage: z.object({ show: UsageShow }).partial(),
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;

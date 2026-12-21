@@ -247,3 +247,100 @@ it("counts a key-billed turn's logged requests as spend, and plan use apart, add
   });
   expect(key.sources).toEqual(all.sources);
 });
+
+/** A Codex rollout of one request; a sub-agent's names the session at the top (CODEX-066). */
+function codexRollout(id: string, at: string, response: string, root?: string): string {
+  const usage = { input_tokens: 5000, cached_input_tokens: 2000, output_tokens: 100 };
+  const meta = root
+    ? { id, session_id: root, parent_thread_id: root, thread_source: "subagent" }
+    : { id, session_id: id };
+  return [
+    {
+      type: "session_meta",
+      payload: { ...meta, timestamp: at, cwd: "C:\\work\\demo", model_provider: "openai" },
+    },
+    { type: "turn_context", payload: { cwd: "C:\\work\\demo", model: "gpt-6.3-astra" } },
+    {
+      type: "token_usage_record",
+      payload: {
+        thread_id: id,
+        session_id: root ?? id,
+        response_id: response,
+        model: "gpt-6.3-astra",
+        usage,
+      },
+    },
+  ]
+    .map((line) => `${JSON.stringify({ timestamp: at, ...line })}\n`)
+    .join("");
+}
+
+it("counts a key-billed turn's Codex sub-agents as the key, and outside sessions as their logs say", async () => {
+  logs = mkdtempSync(join(tmpdir(), "mythra-history-logs-"));
+  const folder = join(logs, "claude", "projects", "C--work-demo");
+  const rollouts = join(logs, "codex", "sessions", "2026", "12", "21");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(rollouts, { recursive: true });
+  const at = new Date().toISOString();
+  const parent = "019b2c3d-0000-7000-8000-00000000c0e1";
+  const child = "019b2c3d-0000-7000-8000-00000000c0e2";
+  // Mythra's Codex turn runs on a key in `parent`; the sub-agent it started logged its own rollout.
+  writeFileSync(join(rollouts, "rollout-parent.jsonl"), codexRollout(parent, at, "resp-p1"));
+  writeFileSync(join(rollouts, "rollout-child.jsonl"), codexRollout(child, at, "resp-c1", parent));
+  // Two Claude Code sessions outside Mythra: one on a key, one on the sign-in (CLAUDE-079).
+  const route = (session: string, credential: string) =>
+    `${JSON.stringify({ type: "api-request-route", provider: "anthropic", credential, sessionId: session })}\n`;
+  writeFileSync(
+    join(folder, `${OUTSIDE}.jsonl`),
+    route(OUTSIDE, "key") + claudeLine("b", OUTSIDE, at, 7, 9),
+  );
+  writeFileSync(
+    join(folder, `${LOGGED}.jsonl`),
+    route(LOGGED, "login") + claudeLine("a", LOGGED, at, 40, 50),
+  );
+  h = await FeatureHarness.start({
+    codex: {
+      session: { billing: "apiKey", sessionId: parent },
+      turns: [turn().text("ok").usage(5000, 100)],
+    },
+    usageHistory: {
+      roots: {
+        claude: [join(logs, "claude", "projects")],
+        codex: [join(logs, "codex", "sessions")],
+      },
+      firstScanDelayMs: 0,
+      staleAfterMs: 0,
+    },
+  });
+  const projectId = await h.project();
+  const keyThread = (await h.thread(projectId, "codex", "hello")).threadId;
+  const store = h.engine.store;
+  await until(
+    async () =>
+      (await store.get<{ n: number }>("SELECT count(*) AS n FROM usage_records"))?.n === 1,
+  );
+  await scanned(h, 4);
+
+  const key = await history(h, "apiKey");
+  const plan = await history(h, "subscription");
+  const requests = (x: UsageHistory) =>
+    x.providers.map((p) => [p.provider, p.amount.requests]).sort();
+  // The sub-agent's request is the key turn's, as its parent's is; the key session outside Mythra too.
+  expect(requests(key)).toEqual([
+    ["claude", 1],
+    ["codex", 2],
+  ]);
+  expect(requests(plan)).toEqual([["claude", 1]]);
+  expect(key.threads.map((t) => [t.threadId, t.amount.requests])).toEqual(
+    expect.arrayContaining([
+      [keyThread, 2],
+      [null, 1],
+    ]),
+  );
+  expect(key.sources.map((s) => [s.provider, s.outside])).toEqual([
+    ["claude", "logged"],
+    ["codex", "plan"],
+    ["openrouter", "key"],
+    ["cursor", undefined],
+  ]);
+});

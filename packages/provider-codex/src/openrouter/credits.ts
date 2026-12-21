@@ -37,10 +37,12 @@ const RESETS: readonly string[] = ["daily", "weekly", "monthly"];
 /** The key's own limit, when it has one: null when it has none. */
 function keyBound(data: Record<string, unknown>): CreditsReport | null {
   const left = amount(data.limit_remaining);
-  if (amount(data.limit) === null || left === null) return null;
+  const limit = amount(data.limit);
+  if (limit === null || left === null) return null;
   const reset = data.limit_reset;
   return {
     remainingUsd: Math.max(0, left),
+    totalUsd: Math.max(0, limit),
     bound: "key",
     ...(typeof reset === "string" && RESETS.includes(reset)
       ? { resets: reset as NonNullable<CreditsReport["resets"]> }
@@ -71,11 +73,20 @@ export async function readCredits(deps: CatalogDeps, key: string): Promise<Credi
     const total = amount(account.data.total_credits);
     const used = amount(account.data.total_usage);
     if (total !== null && used !== null) {
-      bounds.push({ remainingUsd: Math.max(0, total - used), bound: "account" });
+      bounds.push({
+        remainingUsd: Math.max(0, total - used),
+        totalUsd: Math.max(0, total),
+        bound: "account",
+      });
     }
   }
   const lowest = bounds.sort((a, b) => a.remainingUsd - b.remainingUsd)[0];
   if (!lowest) throw new Error("OpenRouter didn't report the credits left");
   // A float's tail isn't a fact: a millionth of a dollar is finer than anything shown.
-  return { ...lowest, remainingUsd: Math.round(lowest.remainingUsd * 1e6) / 1e6 };
+  const round = (usd: number) => Math.round(usd * 1e6) / 1e6;
+  return {
+    ...lowest,
+    remainingUsd: round(lowest.remainingUsd),
+    ...(lowest.totalUsd === undefined ? {} : { totalUsd: round(lowest.totalUsd) }),
+  };
 }

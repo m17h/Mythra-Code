@@ -9,7 +9,7 @@ import { closeSync, createReadStream, openSync, readSync, statSync } from "node:
 import { createZstdDecompress } from "node:zlib";
 import { CLAUDE_MARKERS, claudeEvent } from "./claude-log.ts";
 import { CODEX_MARKERS, type CodexState, codexEvent, newCodexState } from "./codex-log.ts";
-import { type LogFamily, mergeCopies, type UsageEvent } from "./events.ts";
+import { type LogFamily, mergeCopies, type SessionFacts, type UsageEvent } from "./events.ts";
 import { LineSplitter } from "./lines.ts";
 
 /** Where a log was read up to. Stored with the rows it produced, in one transaction. */
@@ -28,6 +28,8 @@ export interface FileCursor {
 export interface FileScan {
   /** One per request, copies within the file already merged. */
   readonly events: UsageEvent[];
+  /** What the lines read said about sessions (a sub-agent's root, who paid), by session. */
+  readonly sessions: ReadonlyMap<string, SessionFacts>;
   readonly cursor: FileCursor;
   /** Complete lines that had a marker but weren't JSON. */
   readonly malformed: number;
@@ -44,6 +46,7 @@ export const isCompressed = (path: string): boolean => path.endsWith(".zst");
 /** Collects a file's events, merging copies of one request. */
 class Collector {
   readonly events = new Map<number, UsageEvent>();
+  readonly sessions = new Map<string, SessionFacts>();
   malformed = 0;
   readonly state: CodexState | null;
   readonly #family: LogFamily;
@@ -56,7 +59,7 @@ class Collector {
   splitter(): LineSplitter {
     const codex = this.#family === "codex";
     return new LineSplitter(
-      { markers: codex ? CODEX_MARKERS : CLAUDE_MARKERS, match: codex ? "any" : "all" },
+      { markers: codex ? CODEX_MARKERS : CLAUDE_MARKERS, match: "any" },
       (line) => this.line(line),
     );
   }
@@ -69,7 +72,9 @@ class Collector {
       this.malformed++;
       return;
     }
-    const e = this.state ? codexEvent(json, this.state) : claudeEvent(json);
+    const facts = (session: string, f: SessionFacts) =>
+      this.sessions.set(session, { ...this.sessions.get(session), ...f });
+    const e = this.state ? codexEvent(json, this.state, facts) : claudeEvent(json, facts);
     if (!e) return;
     const seen = this.events.get(e.id);
     this.events.set(e.id, seen ? mergeCopies(seen, e) : e);
@@ -112,6 +117,7 @@ export async function scanFile(
     const offset = start + splitter.consumed;
     return {
       events: [...collector.events.values()],
+      sessions: collector.sessions,
       cursor: {
         size: stat.size,
         mtimeMs: stat.mtimeMs,
@@ -142,6 +148,7 @@ async function scanCompressed(
   for await (const chunk of input) splitter.push(chunk as Buffer);
   return {
     events: [...collector.events.values()],
+    sessions: collector.sessions,
     cursor: { size, mtimeMs, offset: size, tail: null, state: null },
     malformed: collector.malformed,
     oversized: splitter.oversized,

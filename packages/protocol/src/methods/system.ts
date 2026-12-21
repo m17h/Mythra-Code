@@ -80,6 +80,12 @@ export const systemCommands = {
    * now (M3.34). The answers arrive as `providerCredits` on the usage topic; the reply waits for none.
    */
   "usage.refreshCredits": command("host", none, Empty, Empty),
+  /**
+   * Reads the plan limits of each signed-in provider whose last read is a minute old or more, now
+   * (M3.37): the Usage page and Settings send it when they open. The answers arrive as
+   * `providerLimit` on the usage topic; the reply waits for none.
+   */
+  "usage.refreshLimits": command("host", none, Empty, Empty),
   "relay.syncNow": command(
     "host",
     none,

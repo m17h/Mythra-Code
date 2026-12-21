@@ -21,7 +21,10 @@
         "window": {
           "onClose": "tray"
         },
-        "subagentGuidance": ""
+        "subagentGuidance": "",
+        "usage": {
+          "show": "used"
+        }
       }
     }
   },

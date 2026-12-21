@@ -374,19 +374,22 @@
         "provider": "claude",
         "record": "logs",
         "requests": 40,
-        "since": "2026-11-24T08:00:00.000Z"
+        "since": "2026-11-24T08:00:00.000Z",
+        "outside": "logged"
       },
       {
         "provider": "codex",
         "record": "logs",
         "requests": 26,
-        "since": "2026-03-12T10:00:00.000Z"
+        "since": "2026-03-12T10:00:00.000Z",
+        "outside": "plan"
       },
       {
         "provider": "openrouter",
         "record": "mythra",
         "requests": 2,
-        "since": "2026-12-18T12:00:00.000Z"
+        "since": "2026-12-18T12:00:00.000Z",
+        "outside": "key"
       },
       {
         "provider": "cursor",

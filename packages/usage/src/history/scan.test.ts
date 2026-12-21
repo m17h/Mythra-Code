@@ -123,6 +123,47 @@ describe("Codex rollouts (CODEX-065)", () => {
   });
 });
 
+describe("who paid, and whose sub-agent (M3.37)", () => {
+  const PARENT = "019b2c3d-0000-7000-8000-00000000c0e1";
+  const CHILD = "019b2c3d-0000-7000-8000-00000000c0e2";
+
+  it("links a Codex sub-agent's rollout to the session that started it (CODEX-066)", async () => {
+    const r = await scanFile(fixture("codex-subagent.jsonl"), "codex", null);
+    expect(r.events.map((e) => [e.session, e.input, e.cacheRead, e.output])).toEqual([
+      [CHILD, 2000, 4000, 300],
+    ]);
+    expect([...r.sessions]).toEqual([[CHILD, { root: PARENT }]]);
+    // A thread at the top has no root, and its log doesn't say who paid.
+    expect((await scanFile(fixture("codex-records.jsonl"), "codex", null)).sessions.size).toBe(0);
+    // A rollout on Mythra's own key route was billed to the key (CODEX-062).
+    const path = join(temp(), "rollout-key.jsonl");
+    const records = readFileSync(fixture("codex-records.jsonl"), "utf8");
+    writeFileSync(
+      path,
+      records.replace('"model_provider":"openai"', '"model_provider":"mythra-openai"'),
+    );
+    expect([...(await scanFile(path, "codex", null)).sessions]).toEqual([
+      ["019b2c3d-0000-7000-8000-00000000c0d1", { billing: "apiKey" }],
+    ]);
+  });
+
+  it("reads who paid from Claude Code's route lines, never from quoted text (CLAUDE-079)", async () => {
+    const r = await scanFile(fixture("claude-key-session.jsonl"), "claude-code", null);
+    expect(r.events.map((e) => [e.input, e.output])).toEqual([[9, 70]]);
+    expect([...r.sessions]).toEqual([
+      ["6f0c1a2e-0000-4000-8000-00000000c1b1", { billing: "apiKey" }],
+    ]);
+    // The sign-in says `login`; a helper's token (`token`, as an OAuth token is) says nothing.
+    const route = (sessionId: string, credential: string) =>
+      JSON.stringify({ type: "api-request-route", provider: "anthropic", credential, sessionId });
+    const path = join(temp(), "routes.jsonl");
+    writeFileSync(path, `${route("s-login", "login")}\n${route("s-token", "token")}\n`);
+    expect([...(await scanFile(path, "claude-code", null)).sessions]).toEqual([
+      ["s-login", { billing: "subscription" }],
+    ]);
+  });
+});
+
 describe("incremental scans", () => {
   const lines = readFileSync(fixture("claude-session.jsonl"), "utf8").split("\n").filter(Boolean);
 

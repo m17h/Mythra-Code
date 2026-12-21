@@ -9,6 +9,11 @@ export interface CreditsReport {
   remainingUsd: number;
   /** Which bound that is: the key's own spending limit, or the account's balance. */
   bound: "key" | "account";
+  /**
+   * What `remainingUsd` is out of: the key's limit, or every credit bought on the account, so a
+   * client can show what's used (M3.37). Absent: the provider didn't say.
+   */
+  totalUsd?: number;
   /** When the key's limit starts over, if it's the bound and it does. */
   resets?: "daily" | "weekly" | "monthly";
 }

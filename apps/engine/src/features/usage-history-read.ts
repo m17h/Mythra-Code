@@ -31,6 +31,8 @@ interface GroupRow {
   session: number | null;
   /** The request's own time, in such a session whose turns differ in billing or thread. */
   split_at: number | null;
+  /** Who paid, where the session's log names the credential (outside Mythra's turns). */
+  logged: history.LoggedBilling | null;
   requests: number;
   input: number;
   output: number;
@@ -43,7 +45,8 @@ interface GroupRow {
 /**
  * Mythra's turns per logged provider session, oldest first: a request in one of these sessions was
  * one of Mythra's runs, and its turn says who paid (the turn's own binding, as its usage record has
- * it) and which thread it was. Only turns that started ran anything.
+ * it) and which thread it was. A sub-agent's session gets the turns of the session that started it
+ * (M3.37), so a key-billed turn's sub-agents count as the key. Only turns that started ran anything.
  */
 export async function sessionTurns(store: Store): Promise<Map<number, history.SessionTurn[]>> {
   const rows = await store.all<{
@@ -52,15 +55,21 @@ export async function sessionTurns(store: Store): Promise<Map<number, history.Se
     started: string;
     billing: Billing;
   }>(
-    `SELECT s.id AS session, t.thread_id AS thread, t.started_at AS started,
-        json_extract(t.doc, '$.binding.billing') AS billing
-      FROM turns t
-      JOIN threads th ON th.id = t.thread_id
-      JOIN usage_history_sessions s
-        ON s.session = coalesce(json_extract(t.doc, '$.runtime.sessionId'),
-                                json_extract(th.doc, '$.providerSession.sessionId'))
-      WHERE t.started_at IS NOT NULL
-      ORDER BY s.id, t.started_at, t.seq`,
+    `WITH mt AS (
+        SELECT t.thread_id AS thread, t.started_at AS started, t.seq AS seq,
+          json_extract(t.doc, '$.binding.billing') AS billing,
+          coalesce(json_extract(t.doc, '$.runtime.sessionId'),
+                   json_extract(th.doc, '$.providerSession.sessionId')) AS sid
+        FROM turns t
+        JOIN threads th ON th.id = t.thread_id
+        WHERE t.started_at IS NOT NULL)
+      SELECT s.id AS session, mt.thread AS thread, mt.started AS started, mt.billing AS billing,
+        mt.seq AS seq
+        FROM mt JOIN usage_history_sessions s ON s.session = mt.sid
+      UNION ALL
+      SELECT s.id, mt.thread, mt.started, mt.billing, mt.seq
+        FROM mt JOIN usage_history_sessions s ON s.root = mt.sid
+      ORDER BY session, started, seq`,
   );
   const out = new Map<number, history.SessionTurn[]>();
   for (const r of rows) {
@@ -80,7 +89,7 @@ export async function sessionTurns(store: Store): Promise<Map<number, history.Se
  * The index summed per group. The groups drive the loop, so each reads its range off the index.
  * Requests in a session Mythra ran turns in are grouped by that session too, and by their own time
  * where the session's turns differ, so each gets its turn's billing and thread; every other request
- * was logged outside Mythra (billing.ts says who paid).
+ * was logged outside Mythra: who paid is what its session's log names, else billing.ts's default.
  */
 export async function readGroups(
   store: Store,
@@ -96,14 +105,15 @@ export async function readGroups(
       SELECT b.key AS bucket, h.provider AS provider, h.model AS model, f.project AS project,
         CASE WHEN h.session_id IN mythra THEN h.session_id END AS session,
         CASE WHEN h.session_id IN split THEN h.at END AS split_at,
-        count(*) AS requests, sum(h.input) AS input, sum(h.output) AS output,
+        s.billing AS logged, count(*) AS requests, sum(h.input) AS input, sum(h.output) AS output,
         sum(h.cache_read) AS cache_read, sum(h.cache_write) AS cache_write,
         sum(h.cache_write_long) AS cache_write_long, sum(h.reasoning) AS reasoning
       FROM json_each(?) b
       CROSS JOIN usage_history h ON h.at >= (b.value ->> 0) AND h.at < (b.value ->> 1)
       LEFT JOIN usage_history_folders f ON f.id = h.folder_id
+      LEFT JOIN usage_history_sessions s ON s.id = h.session_id
       -- 5 and 6: the session and split_at columns above.
-      GROUP BY b.key, h.provider, h.model, f.project, 5, 6`,
+      GROUP BY b.key, h.provider, h.model, f.project, 5, 6, s.billing`,
     [JSON.stringify(mythra), JSON.stringify(split), spans],
   );
   return rows.map((r) => {
@@ -114,7 +124,7 @@ export async function readGroups(
       provider: r.provider,
       model: r.model,
       project: r.project,
-      billing: turn?.billing ?? history.loggedBilling(r.provider),
+      billing: turn?.billing ?? r.logged ?? history.loggedBilling(r.provider),
       thread: turn?.thread ?? null,
       requests: r.requests,
       input: r.input,

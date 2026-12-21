@@ -1,5 +1,6 @@
 // Settings › General (round 3.2 l-settings-general, m-title-model): what closing the window does
-// (M3.23), generated thread titles and who writes them (M3.22), and notifications (M2.12).
+// (M3.23), generated thread titles and who writes them (M3.22), notifications (M2.12), and whether
+// limits show what's left or what's used (M3.37).
 import {
   DEFAULT_TITLE_SETTINGS,
   DEFAULT_WINDOW_CLOSE,
@@ -9,6 +10,7 @@ import {
 } from "@mythra/protocol";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useProviders } from "../data/hooks.ts";
+import { Segmented } from "../ui/Field.tsx";
 import {
   Picker,
   PickerFoot,
@@ -16,6 +18,7 @@ import {
   PickerSection,
   PickerSeparator,
 } from "../ui/Picker/index.ts";
+import { useUsageShow } from "../usage/data.ts";
 import {
   type Settings,
   type TitleProvider,
@@ -296,17 +299,50 @@ function NotificationsGroup({ settings }: { settings: Settings | null }) {
   );
 }
 
+const SHOW_OPTIONS = [
+  { value: "remaining", label: "Remaining" },
+  { value: "used", label: "Used" },
+] as const;
+
+/** The same saved choice as the Usage page's toggle (`settings.usage.show`). */
+function UsageGroup() {
+  const choice = useUsageShow();
+  return (
+    <Group title="Usage">
+      <Row
+        title="Show limits as"
+        desc={
+          <>
+            Plan windows, credits and spending limits, on the Usage page and wherever a limit shows.
+            Warnings come at the same point either way.
+            <Problem>{choice.error}</Problem>
+          </>
+        }
+      >
+        <Segmented
+          label="Show limits as"
+          options={SHOW_OPTIONS}
+          value={choice.show}
+          disabled={choice.disabled}
+          onChange={choice.set}
+        />
+      </Row>
+    </Group>
+  );
+}
+
 export function General() {
   const { settings } = useEngineSettings();
   return (
     <>
       <SectionHead
         title="General"
-        sub="What closing the window does, how new threads get their names, and what Mythra tells you."
+        sub="What closing the window does, how new threads get their names, what Mythra tells you, and how limits read."
       />
       <WindowGroup settings={settings} />
       <TitlesGroup settings={settings} />
       <NotificationsGroup settings={settings} />
+      <UsageGroup />
     </>
   );
 }

@@ -104,8 +104,10 @@ export function openRouterDevAdapter(base: FakeScript, keyStore: SecretBackend):
         if (!key) return null;
         if (key.includes("down"))
           throw new Error("OpenRouter's key details didn't load (HTTP 502)");
-        if (key.includes("limit")) return { remainingUsd: 4.25, bound: "key", resets: "monthly" };
-        return { remainingUsd: 12.5, bound: "account" };
+        if (key.includes("limit")) {
+          return { remainingUsd: 4.25, totalUsd: 5, bound: "key", resets: "monthly" };
+        }
+        return { remainingUsd: 12.5, totalUsd: 20, bound: "account" };
       },
     },
   };
