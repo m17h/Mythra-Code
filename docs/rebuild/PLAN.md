@@ -603,6 +603,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.33 [P] Remove the 1.x importer: `packages/import-v1`, core `import/`, the Mythra 1.x settings panel, the `oldData` protocol surface and `removedBefore`; migrations stay forward-only (decisions/0011).
 - [x] M3.34 API-key follow-ups (decisions/0011): on a Claude key, Full access never asks and Edit files asks exactly what Claude's own Edit files mode asks (CLAUDE-077); OpenRouter shows "Key rejected" like Claude and Codex; the usage display for the active provider shows OpenRouter's remaining credits.
 - [x] M3.35 Usage history (decisions/0012): index the user's whole AI usage for Claude, Codex, OpenRouter and Cursor (provider logs read-only, OpenRouter's API), every token kind, estimated API cost for all of it; any date range (presets past 90 days, all time, custom from–to; by day, week or month), with graphs and breakdowns by provider, model and project.
+- [ ] M3.36 Usage page order (Morgan, 2026-12-21): plan-limit bars as a small row at the top, then the usage history as the page's main part, with an "API key" billing filter in place of the separate API-spend chart; spending limits move to Settings › Providers beside the API-key choice and show only for a provider billed to a key.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)
