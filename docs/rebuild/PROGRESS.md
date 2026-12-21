@@ -2127,3 +2127,94 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     isn't re-evaluated until a turn ends, as with archive today. Stop-and-remove in one step isn't
     offered.
   - **`pnpm check`:** passed in 29.9 s (149 test files, 1255 tests, 1 skipped).
+
+- **Import 1.x on first run (M7.1 ticked; 2026-12-21, branch `t3/import-1x-data-first-run`;
+  decisions/0010):** on its first start the engine brings over 1.x's projects, chats and threads with
+  their history, and only ever reads 1.x's data.
+  - **What you see:** 1.x's projects in the sidebar with their threads, its chats under Chats, its
+    archived threads archived; a project whose folder is gone is listed as missing. An imported
+    thread opens with a note ("Brought over from Mythra Code 1.x.") that says whether Claude Code
+    picks the conversation up, or the agent starts fresh and the history is for reading, or only the
+    title came over. The history shows as completed turns: messages, reasoning, and tools grouped
+    under "Worked for …". **Settings › Mythra 1.x** (palette: "import", "old data", "1.x",
+    "history"): the import's status with **Import again**, what's been brought over, 1.x's data
+    folder, the last run's counts, what wasn't brought over and why, and what stays with 1.x.
+  - **Reading 1.x (`packages/import-v1`, a leaf with no workspace imports; new depcruise rule):** in
+    a worker thread, SQLite's backup API copies `openkiwi.sqlite3` into `<dataDir>/import/` under one
+    read transaction. A closed database is opened `immutable=1` and a running one read-only, so no
+    file appears beside 1.x's data (PLATFORM-034). A first query tells a lock from damage, because
+    `backup()` loses SQLite's error code (PLATFORM-035). The copy is checked (`quick_check`,
+    `app_state`), read, and deleted when the run ends. The index follows 1.x's own rules: worktree
+    projects fold into their source project; threads come from `knownThreads`, `archivedThreads`
+    and transcripts no list names, placed through `threadWorktrees`, `threadProjects` and the cwd;
+    threads in 1.x's `normal-chats` are chats; sub-agents (`parentThreadId`, `threadSource`,
+    `childAgentLinks`) and threads outside any project are skipped. Transcripts follow 1.x's
+    legacy-row-or-chunks rule and `timelineOrder`.
+  - **Writing (core `import/`):** each project and each thread in its own transaction on the global
+    lane, so commands interleave and a stop leaves whole items. A thread gets a task, a checkout (the
+    project's folder checkout, or a chat's own `conversationOnly` checkout whose folder is made at
+    its first run), a binding resolved like a new thread's (1.x's model where the provider is the
+    same), its note, and its turns and items (rows, no change records). Projects come in untrusted.
+  - **Once, and never twice:** an `imports` row per run (the v1 schema's table), written before
+    `attach` returns. The automatic run happens only when no row exists; a run cut off by a stop is
+    marked `interrupted` on the next start and isn't restarted by itself. Every project and thread
+    records `importedFrom` (`v1:<1.x id>`): threads already here are skipped, and a project is found
+    by `importedFrom` (so a later relink can't duplicate it) or by its folder, and reused.
+  - **Removals stay removed:** the importer asks `removedBefore` (M3.30) before it makes any project,
+    chat or thread, and for each one imported before; a removed project's threads are skipped as
+    `projectRemoved`. Nothing is restored.
+  - **Resume:** a Claude thread keeps `providerSession` only when it ran in its project's own folder,
+    that folder is the 2.0 project's and is there, and its history has a reply. A session Claude no
+    longer has falls back to a fresh one (`resumeFailed`). Codex, OpenRouter, LM Studio and Cursor
+    threads, chats (their folder changes) and 1.x worktree threads start fresh.
+  - **Migration v8** (`imports`): an expression index on the threads' `importedFrom`, for the
+    per-thread lookups. The v1 schema's `import_map` table stays unused: the source id lives on the
+    entity, where `removedBefore` reads it.
+  - **Wire:** capability `oldData`, topic `oldData` (`{status: OldDataStatus}`, entity
+    `oldDataStatus`), command `oldData.import` (`{started}`; `INVALID_STATE` when 1.x's data isn't
+    there), `importedFrom` on Project and Thread, with fixtures for the topic and the command. The
+    client keeps the status as a singleton; the sidebar re-reads threads when the imported counts
+    change (`useImportRefresh`). The desktop bundle builds the reading thread as
+    `import-v1-worker.mjs`.
+  - **Dry run on the real 1.x data** (backup-API copies in the scratch folder, deleted after; counts
+    only): 158 MB, its WAL present, so the live path ran. Copy and index 0.7 s. 30 projects (every
+    folder there) and 126 threads: 79 in projects and 47 chats; 63 Claude, 61 Codex, 2 OpenRouter;
+    59 archived. Skipped: 318 sub-agent threads, 4 outside any project. 63 Claude transcripts read,
+    none failed: 42,249 entries (880 user messages, 8,179 replies, 32,751 tools, 354 reasoning, 85
+    notes), nothing dropped. A full import into a throwaway engine took 3.2 s and added 30 projects,
+    47 chats and 79 threads (880 turns, 42,375 items); 42 threads resumable, 63 without history
+    (Codex and OpenRouter), none unreadable, no engine errors. Left with 1.x: 716 checkpoints, 4
+    drafts. 1.x's folder listing and the database's and WAL's modified times didn't change.
+  - **Tests:**
+    - `packages/import-v1/src/snapshot.test.ts` (4): a closed database copies with the same bytes
+      and no file made beside it; with 1.x running, WAL-only data is copied and the database and WAL
+      are unchanged; locked → `locked`, damaged → `corrupt`, another program's database → `notV1`,
+      absent → `missing`, and no copy is left.
+    - `packages/import-v1/src/read.test.ts` (3): placement (chat, project, 1.x worktree, archived,
+      a transcript no list names; sub-agent and no-project skipped; left-behind counts), transcripts
+      (legacy row or chunks, order, a deleted transcript), and the worker reader deleting its copy.
+    - `packages/core/src/import/import.test.ts` (3, a real engine): it runs once by itself, a chat
+      lands in the chats project, a Claude thread keeps its session, the history is one completed
+      turn (note, user, tool, reply), 1.x's file has the same bytes and no new file beside it, a
+      restart doesn't run it again and Import again adds nothing; after `cleanup.remove` of a
+      thread, a chat and a project with its thread, Import again adds nothing and counts them as
+      removed; a damaged database fails with "damaged" and the engine still works.
+  - **Shots** (dev:ui with a synthetic 1.x folder, 1366×900, light and dark) in
+    `%LOCALAPPDATA%\mythra-dev\shots\import\`: `old-data-*` (Settings › Mythra 1.x after the
+    first-run import) and `imported-thread-*` (an imported Claude thread).
+  - **Docs:** protocol.md (the capability, topic, entity type and command, `importedFrom` on Project
+    and Thread, §5.3b's hook, new §5.3c), product.md §2.23, and PLATFORM-034 and PLATFORM-035 in
+    platform.md.
+  - **Left open:**
+    - PLAN §4's old-data cleanup (show the old data's size; move it to the Trash with the keychain
+      entries and the private codex-home) isn't built, because this item must never change 1.x's
+      data. It needs an item of its own.
+    - Images come over as a count. Codex threads come over with their titles only: Codex kept their
+      history in its own files.
+    - Imported turns take the thread's last 1.x activity as their time; a turn 1.x recorded no
+      duration for shows "Worked for 0s".
+    - Resuming an imported Claude session wasn't tried live (paid). If Claude no longer has the
+      session, the fresh-session fallback runs, and the note's "picks this conversation up" is wrong
+      for that thread.
+    - A chat's files in 1.x's `normal-chats` stay there; the 2.0 chat gets a new, empty folder.
+  - **`pnpm check`:** passed in 33.0 s (152 test files, 1267 tests, 1 skipped).

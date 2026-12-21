@@ -65,6 +65,8 @@ export const EngineCapability = z.enum([
   "undo",
   /** `cleanup.preview` and `cleanup.remove`: bulk removal from Mythra (decisions/0010). */
   "cleanup",
+  /** The 1.x import: the `oldData` topic and `oldData.import` (PLAN M7.1, decisions/0010). */
+  "oldData",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 
@@ -106,6 +108,7 @@ export const EntityType = z.enum([
   "providerLimit",
   "settings",
   "relayStatus",
+  "oldDataStatus",
 ]);
 export type EntityType = z.infer<typeof EntityType>;
 

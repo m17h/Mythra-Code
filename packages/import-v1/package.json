@@ -5,6 +5,7 @@
   "description": "Read-only importer for Mythra Code 1.x data.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   }
 }

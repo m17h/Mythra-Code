@@ -536,3 +536,41 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Source: tauri src/webview/mod.rs (`is_local_url`, `on_message`), wry src/lib.rs
   (`with_initialization_script_for_main_only`: "scripts are always added to subframes"), tauri
   scripts/ipc-protocol.js (falls back to postMessage)
+
+### PLATFORM-034 — Opening a WAL database read-only still makes files beside it
+- Status: active
+- Seen in: Windows 11 (10.0.26300), Node 22.18 (`node:sqlite`, SQLite 3.50.2), 2026-12-20, while copying
+  1.x's database for the import (M7.1)
+- Symptom: 1.x's database is in WAL mode. Opening it with `readOnly: true` when no `-wal` file is there
+  (1.x closed) creates `-wal` and `-shm` files next to it and leaves them behind: the import changes
+  1.x's folder although it only reads. Reading it while 1.x runs (a `-wal` exists) leaves the database
+  and the WAL byte for byte as they were; only the shared-memory index (`-shm`), which SQLite rewrites
+  for every reader, changes.
+- Handling: with no `-wal` beside it nobody has the database open, and the importer opens it as a
+  `file:` URI with `immutable=1`: no lock, no files made. With a `-wal` it's read like any live WAL
+  database, so the copy includes what's only in the WAL. If the database changed while the immutable
+  copy ran (1.x started), it's copied again the live way (`openSource` in
+  packages/import-v1/src/snapshot.ts).
+- Proof: packages/import-v1/src/snapshot.test.ts, "copies a closed 1.x database without changing a byte
+  or making a file beside it" and "copies what a running 1.x has only in its WAL, leaving the database and
+  the WAL as they were".
+- Last known versions: Node 22.18.0 (SQLite 3.50.2)
+- Removal condition: Never (it's how SQLite's WAL mode works), unless 1.x's data stops being read.
+- Source: new in 2.0 (SQLite: WAL mode, read-only databases; the `immutable` URI parameter)
+
+### PLATFORM-035 — `node:sqlite`'s `backup()` fails without SQLite's error code
+- Status: active
+- Seen in: Windows 11 (10.0.26300), Node 22.18 (`node:sqlite`, SQLite 3.50.2), 2026-12-20
+- Symptom: when the source is locked or damaged, the promise `backup()` returns rejects with `errcode`
+  0 and the message "not an error". The importer can't tell the user whether 1.x's database is locked
+  (try again) or damaged.
+- Handling: the copy first starts a read transaction on the source with `BEGIN` and a query on
+  `sqlite_master`. A lock or damage fails that query with SQLite's real code (5 BUSY or 6 LOCKED means
+  locked, 11 CORRUPT or 26 NOTADB means damaged), and the read transaction keeps the backup's pages
+  consistent (`copyOnce` in packages/import-v1/src/snapshot.ts).
+- Proof: packages/import-v1/src/snapshot.test.ts, "fails as locked while another program holds 1.x's
+  database, and leaves no copy" and "fails as corrupt for a damaged file and as notV1 for another
+  program's database".
+- Last known versions: Node 22.18.0 (SQLite 3.50.2)
+- Removal condition: `backup()` rejects with the SQLite code of the step that failed.
+- Source: new in 2.0 (seen in the locked-source test; Node's `sqlite.backup()`)
