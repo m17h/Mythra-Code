@@ -324,20 +324,15 @@ export class LandJob {
   }
 
   /**
-   * The folder where the target is checked out (usually the project folder): refused while a turn
-   * works there, and Land's Git-op lease taken on it when a thread uses it, so none starts meanwhile.
+   * The folder where the target is checked out (usually the project folder): Land's Git-op lease is
+   * taken on it when a thread uses it, so none starts meanwhile. Refused while a turn, its
+   * sub-agents (their group holds the lease), a check or another Git op works there.
    */
   async takeFolder(path: string, target: string): Promise<void> {
     const identity = await this.core.ports.git.realPath(path);
     if (identity === this.x.checkout.identity) return;
     const store = this.core.store;
     await this.core.actor(this.x.view.thread.id).step(async (s) => {
-      const busy = await store.get(
-        `SELECT 1 FROM threads t JOIN checkouts c ON c.id = t.checkout_id
-          WHERE c.identity = ? AND t.active_turn_id IS NOT NULL LIMIT 1`,
-        [identity],
-      );
-      if (busy) throw new LandStop(landWords.folderBusy(target));
       const [c] = parseDocs<Checkout>(
         await store.all(
           `SELECT doc FROM checkouts WHERE identity = ?

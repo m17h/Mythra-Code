@@ -25,7 +25,7 @@ import type {
 import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { EngineError, invalidState, notFound } from "../engine/errors.ts";
-import { leaseState, loadLeaseRow } from "../engine/leases.ts";
+import { heldByOwnGroup, leaseState, loadLeaseRow } from "../engine/leases.ts";
 import { parseDocs } from "../engine/rows.ts";
 import { loadView, type ThreadView } from "../engine/view.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
@@ -184,14 +184,9 @@ export async function landBlocked(
   if (t.land && ACTIVE_LAND.has(t.land.state)) return busy(landWords.running);
   if (v.activeTurn) return busy(BUSY_TEXT.turn);
   if ((v.review?.live.length ?? 0) > 0) return busy(BUSY_TEXT.checks);
-  const other = await core.store.get<{ lineage_kind: string }>(
-    `SELECT t.lineage_kind FROM threads t JOIN checkouts c ON c.id = t.checkout_id
-      WHERE c.identity = ? AND t.id <> ? AND t.active_turn_id IS NOT NULL
-      ORDER BY t.lineage_kind = 'child' DESC LIMIT 1`,
-    [x.checkout.identity, t.id],
-  );
-  if (other) return busy(other.lineage_kind === "child" ? BUSY_TEXT.subagent : BUSY_TEXT.busy);
+  // The lease answers for the rest: the thread's turn group holds it until its last sub-agent ends.
   const lease = leaseState(await loadLeaseRow(core.store, x.checkout.identity));
+  if (heldByOwnGroup(lease, t.id)) return busy(BUSY_TEXT.subagent);
   if (lease.state !== "free") return busy(BUSY_TEXT.busy);
   if (!facts.head || (facts.head !== t.keptCommit && facts.head !== t.land?.commit)) {
     return { busy: false, text: landWords.moved };

@@ -38,19 +38,14 @@ export async function keepReason(
   if (lease.shared.runSessions + lease.shared.terminals > 0) {
     return "A Run session or terminal is open in it.";
   }
-  const busy = await core.store.get<{ lineage_kind: string }>(
-    `SELECT t.lineage_kind FROM threads t JOIN checkouts c ON c.id = t.checkout_id
-      WHERE c.identity = ? AND (t.active_turn_id IS NOT NULL OR EXISTS (
-        SELECT 1 FROM queue_entries q WHERE q.thread_id = t.id
-           AND q.state IN ('pending', 'held', 'dispatching')))
-      ORDER BY t.lineage_kind = 'child' DESC LIMIT 1`,
+  // Land holds the checkout's lease, so no turn or sub-agent works here now; one may be waiting.
+  const queued = await core.store.get(
+    `SELECT 1 FROM threads t JOIN checkouts c ON c.id = t.checkout_id
+      WHERE c.identity = ? AND EXISTS (SELECT 1 FROM queue_entries q WHERE q.thread_id = t.id
+        AND q.state IN ('pending', 'held', 'dispatching')) LIMIT 1`,
     [c.identity],
   );
-  if (busy) {
-    return busy.lineage_kind === "child"
-      ? "A sub-agent is still working in it."
-      : "A turn is running or queued in it.";
-  }
+  if (queued) return "A message is waiting to run in it.";
   const git = core.ports.land.git;
   const dirty = await readStatus(git, c.path);
   if (dirty.length > 0) {

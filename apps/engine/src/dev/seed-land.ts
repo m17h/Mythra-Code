@@ -9,7 +9,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { engine } from "@mythra/core";
 import { type Principal, Scope, type ThreadSnapshot } from "@mythra/protocol";
-import type { Slots } from "./seed.ts";
+import type { RoutedSlot } from "./routed-adapter.ts";
+
+/** The fake provider's slots, as seed.ts holds them. */
+type Slots = Record<"codex" | "claude", { slot: RoutedSlot; model: string }>;
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
 const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;

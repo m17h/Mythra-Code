@@ -17,7 +17,7 @@ import {
 } from "@mythra/git";
 import type { LandRecord, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
-import { checkRev, invalidState } from "../engine/errors.ts";
+import { checkRev, EngineError, invalidState } from "../engine/errors.ts";
 import { acquireGitOp } from "../engine/git-ops.ts";
 import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
 import type { ThreadView } from "../engine/view.ts";
@@ -129,14 +129,18 @@ async function merged(
       if (!x) return null;
       const record = { ...land.pr, state: "merged" as const, url: pr.url, number: pr.number };
       const next = patchLand(s, landId, { state: "landing", step: "baseUpdate", pr: record });
-      let held = false;
-      if (!x.checkout.removedAt) {
-        held = await acquireGitOp(s, core.store, x.checkout, "land", landId).then(
-          () => true,
-          () => false,
+      // Cleanup needs the checkout's lease: refused while the agent or its sub-agents work there.
+      let busy: string | null = x.checkout.removedAt ? "It was already removed." : null;
+      if (!busy) {
+        busy = await acquireGitOp(s, core.store, x.checkout, "land", landId).then(
+          () => null,
+          (err) =>
+            err instanceof EngineError && err.code === "THREAD_BUSY"
+              ? "The agent or one of its sub-agents is working in it."
+              : "Another task is using it.",
         );
       }
-      return next ? { x, land: next, held } : null;
+      return next ? { x, land: next, held: busy === null, busy } : null;
     })
   ).value;
   if (!claim) return;
@@ -154,9 +158,7 @@ async function merged(
       const done = await job.cleanup({ into, intoName, pr: prKeep });
       ({ inventory, cleaned } = done);
     } else {
-      const why = claim.x.checkout.removedAt
-        ? "It was already removed."
-        : "Another task is using it.";
+      const why = claim.busy ?? "Another task is using it.";
       inventory = {
         removed: [],
         kept: [
