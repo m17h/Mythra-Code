@@ -1,6 +1,6 @@
 # 0010 · What 2.0 keeps from 1.x, and how: providers, chats, Land, undo, import and cleanup
 
-- **Status:** accepted
+- **Status:** accepted; its automatic import is superseded by [0011](0011-no-1x-import-api-key-billing.md)
 - **Date:** 2026-12-20
 - **Decided by:** Morgan, after the coordinator's review of what 1.x had that 2.0 didn't yet
 - **Changes:** PLAN.md sections 1 and 4; M3.25 to M3.31 added; M4.8 and M7.1 reworded; supersedes the

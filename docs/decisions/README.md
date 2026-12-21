@@ -22,6 +22,7 @@ Record a decision here when:
 | 0008 | [Round 3.1 UI approved; T3-style sub-agents; Claude and Codex only; phone later; Inbox](0008-ui-approved-scope-trims.md) | 2026-12-19 |
 | 0009 | [Codex's Ask first works like Claude's: no sandbox, and what you allow can act anywhere](0009-codex-ask-first-like-claude.md) | 2026-12-20 |
 | 0010 | [What 2.0 keeps from 1.x: OpenRouter and Cursor, chats, Land, Undo this turn, automatic import, bulk cleanup](0010-parity-review-providers-chats-cleanup.md) | 2026-12-20 |
+| 0011 | [No 1.x import; Claude and Codex can bill to the user's own API key](0011-no-1x-import-api-key-billing.md) | 2026-12-21 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.

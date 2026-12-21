@@ -146,6 +146,7 @@ Each of these is listed in the release notes.
 - **Providers:** 2.0 ships Claude, Codex, OpenRouter (through Codex) and Cursor (through its own agent CLI)
   (decisions/0010). LM Studio and custom endpoints for *agents* work only through the user's own Codex
   config, as best effort.
+- **Importing 1.x data:** 2.0 starts fresh; 1.x keeps its own data (decisions/0011).
 - **Sign-in:** providers handle sign-in for agents. Mythra shows which auth source is in use and refuses
   ambiguous billing.
 - **Comparison features:** no automatic second opinions (only on request), no Race at dispatch (Try another
@@ -217,7 +218,6 @@ packages/provider-claude · provider-codex · (provider-acp in 2.1)
 packages/git          worktrees, snapshots, diffs, keep/land, checks runner
 packages/relay        Agent Relay + skills/instructions resolution
 packages/plans        plan parser, item identity, tick-after-land
-packages/import-v1    read-only importer for 1.x data
 packages/client       connection, subscriptions, client store
 ```
 
@@ -390,20 +390,12 @@ and the UI says so honestly.
   has verified, and only then installs. It never kills a process by its name.
 - **The update drill runs at release time, not first.** A staging 1.37.3 build points at a
   `Mythra-Code-Staging` repo and is installed in a separate user account or a disposable VM. The drill checks
-  six things: the update installs, the app relaunches, the engine starts, the import works, a second update
+  six things: the update installs, the app relaunches, the engine starts, a second update
   works, and a fresh install works.
   - **Fallback if it fails:** a final 1.38.0 banner saying "Download Mythra Code 2", released from the Mac,
     while `latest.json` keeps serving the 1.x bridge.
-- **Importing 1.x data** happens automatically on first run (decisions/0010), and it only reads the old data.
-  - **Method:** the SQLite backup API makes a consistent copy of `openkiwi.sqlite3` (165 MB here, and 1.x may
-    still be running).
-  - **What comes over:** projects and thread metadata from `app_state` (the `kiwi.*` keys), plus
-    `local_transcript_*` history (Claude **and** Cursor), as searchable read-only archives.
-  - **What doesn't:** credentials, approvals, pairings, schedules or worktrees.
-  - **Continuing old threads:** an old thread continues through Hand off. Claude resume is offered only where
-    it has been verified to work.
-  - **Cleaning up:** a settings panel shows the old data's size and can move it to the Trash, keychain entries
-    and the private codex-home included.
+- **1.x data isn't imported** (decisions/0011). 2.0 starts empty, and 1.x's data stays on disk, untouched.
+  The release notes say so.
 - **Authenticode:** reinstalling means every user sees SmartScreen's "Unknown publisher" warning, now with a
   sidecar executable too. Decide before 2.0 whether to buy signing (decision D6).
 
@@ -606,6 +598,8 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.29 [P] @ file mentions in the message box: pick a file from the thread's checkout and pass it to the agent (decisions/0010).
 - [x] M3.30 [P] Bulk cleanup: an edit mode to select threads, chats and projects (with Select all) and remove them in one click, from Mythra only, never the user's files; warn about unkept changes and running work (decisions/0010).
 - [x] M3.31 Fix: a checkout lease stays held while any sub-agent of its turn group still works (lifecycle.md §6). Today `leaseState(row, own)` counts only the parent turn, so the checkout reads free once the parent turn ends, and Keep, a check or Undo could start under a working sub-agent. Found by M3.28; a bug fix in existing behaviour, not new scope.
+- [ ] M3.32 [P] API-key billing for Claude and Codex: in Settings › Providers, choose the provider's own sign-in or an API key saved in the OS keychain; Claude gets it as `ANTHROPIC_API_KEY` only on that choice (CLAUDE-001), Codex through the thread's model-provider override, never `codex login`, `auth.json` or `config.toml`; costs and spending limits apply (decisions/0011).
+- [ ] M3.33 [P] Remove the 1.x importer: `packages/import-v1`, core `import/`, the Mythra 1.x settings panel, the `oldData` protocol surface and `removedBefore`; migrations stay forward-only (decisions/0011).
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)
@@ -632,7 +626,7 @@ Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents
 ### M7 · Release 2.0
 Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told to reinstall.
 
-- [x] M7.1 [P] Import 1.x automatically on first run (projects, chats and threads; decisions/0010): backup-API copy, `app_state` and `local_transcript_*` tables, fixture tests, the report of what didn't come over, the old-data panel.
+- ~~M7.1 Import 1.x automatically on first run~~ Dropped by decisions/0011; M3.33 removes the importer.
 - [ ] M7.2 [P] Release tooling: `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
 - [x] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
 - [ ] M7.4 [P] (Mac) Signing, notarizing and stapling the app with its sidecars, and the DMG.
