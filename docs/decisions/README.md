@@ -24,6 +24,7 @@ Record a decision here when:
 | 0010 | [What 2.0 keeps from 1.x: OpenRouter and Cursor, chats, Land, Undo this turn, automatic import, bulk cleanup](0010-parity-review-providers-chats-cleanup.md) | 2026-12-20 |
 | 0011 | [No 1.x import; Claude and Codex can bill to the user's own API key](0011-no-1x-import-api-key-billing.md) | 2026-12-21 |
 | 0012 | [Usage history: all of the user's AI usage, any date range, estimated API cost](0012-usage-history.md) | 2026-12-21 |
+| 0013 | [More than one Claude or Codex account, switched by the user](0013-multiple-accounts.md) | 2026-12-21 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.
