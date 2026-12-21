@@ -2,7 +2,8 @@
 // core when a provider reports usage; this prices them with the maintained table, answers
 // `usage.query`, serves the `usage` topic, and keeps the budgets. Only `apiKey` spend counts: a
 // reached budget holds new paid turns (Q1b, Q7) and never stops a running one. Off by default.
-// The topic also carries provider plan limits (M3.14) and the credits left on a key (M3.34).
+// The topic also carries provider plan limits (M3.14, kept across restarts since M3.37) and the
+// credits left on a key (M3.34).
 import { randomUUID } from "node:crypto";
 import type { engine } from "@mythra/core";
 import type {
@@ -87,7 +88,7 @@ export class UsageFeature {
   }
 
   async attach(): Promise<void> {
-    this.#limits.attach();
+    await this.#limits.attach();
     this.#budgets = await this.#evaluate();
   }
 
@@ -113,8 +114,20 @@ export class UsageFeature {
     return {};
   }
 
+  /** `usage.refreshLimits`: the Usage page or Settings opened. The answers arrive as deltas. */
+  refreshLimits(tx: Tx): unknown {
+    tx.afterCommit(() => this.#limits.refresh());
+    return {};
+  }
+
   providerTurnEnded(provider: ProviderId): void {
     this.#credits.turnEnded(provider);
+    this.#limits.turnEnded(provider);
+  }
+
+  /** Detection was published: who bills what may have changed (a switch back to a sign-in). */
+  providersChanged(): void {
+    this.#limits.providersChanged();
   }
 
   /** A provider key was saved or removed, and detection ran again. */
@@ -134,8 +147,8 @@ export class UsageFeature {
     const monthStart = rangePeriod("month", now, this.#timeZone).start.toISOString();
     const records = await this.#records(monthStart);
     const summary = summarize(records, { table: this.#pricing(), timeZone: this.#timeZone, now });
-    // Provider-reported plan limits: what is known now; a stale read answers as a delta.
-    this.#limits.refreshStale();
+    // Provider-reported plan limits: the last known, at once; a read over a minute old follows.
+    this.#limits.refresh();
     const limits = this.#limits.list();
     const credits = this.#credits.list();
     return {

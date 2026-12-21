@@ -36,6 +36,23 @@ export interface UsageEvent {
   readonly reasoning: number;
 }
 
+/** Who a log says paid for a session's requests: the sign-in's plan, or an API key. */
+export type LoggedBilling = "subscription" | "apiKey";
+
+/** What a log says about a session besides its requests (M3.37). */
+export interface SessionFacts {
+  /**
+   * A sub-agent's: the session at the top that started it. Its requests belong to that session's
+   * turn, and are billed as it was.
+   */
+  readonly root?: string;
+  /** Who paid, where the log names the credential. */
+  readonly billing?: LoggedBilling;
+}
+
+/** Where a parser reports what a log says about a session; the scan stores it with the requests. */
+export type FactSink = (session: string, facts: SessionFacts) => void;
+
 /** A parser's verdict on one line: an event, nothing to count, or a line that isn't JSON. */
 export type LineResult = UsageEvent | null | "malformed";
 

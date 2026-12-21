@@ -157,6 +157,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       if (m.startsWith("voice.") || VoiceFeature.ownsKey(m)) return voice.command(call, tx);
       if (m === "limits.set") return usage.setLimits(call, tx);
       if (m === "usage.refreshCredits") return usage.refreshCredits(tx);
+      if (m === "usage.refreshLimits") return usage.refreshLimits(tx);
       if (m === "relay.syncNow") return relay.syncNowCommand(call, tx);
       if (
         m.startsWith("instructions.") ||
@@ -272,6 +273,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       usage.providerTurnEnded(e.provider);
       usageHistory?.providerTurnEnded();
     },
+    providersChanged: () => usage.providersChanged(),
     sessionContext: (req) => relay.sessionContext(req),
   };
 

@@ -9,6 +9,28 @@ import { usePendingRequests } from "./data/hooks.ts";
 import { type Questions, useRequest } from "./data/requests.ts";
 import styles from "./Requests.module.css";
 import { useRequestKeys } from "./requestKeys.ts";
+import { useUsage, useUsageShow } from "./usage/data.ts";
+import type { Budget } from "./usage/math.ts";
+import { headroomText } from "./usage/shown.ts";
+
+const BUDGET_NAME: Record<Budget["scope"], string> = {
+  daily: "Daily limit",
+  monthly: "Monthly limit",
+  thread: "Thread limit",
+  unknown: "Spending limit",
+};
+
+/** A spending limit's room for a paid launch, read as left or used like every limit (M3.37). */
+function Headroom({ budgetId, remainingUsd }: { budgetId: string; remainingUsd: number }) {
+  const { budgets } = useUsage();
+  const { show } = useUsageShow();
+  const budget = budgets.find((b) => b.id === budgetId);
+  return (
+    <p className={styles.meta}>
+      {BUDGET_NAME[budget?.scope ?? "unknown"]} · {headroomText(remainingUsd, budget, show)}
+    </p>
+  );
+}
 
 function QuestionFields({
   questions,
@@ -120,9 +142,7 @@ function Details({ prompt }: { prompt: Exclude<RequestPrompt, { kind: "question"
             {prompt.billingLabel} · {prompt.billing} {prompt.priceHint}
           </p>
           {prompt.budgetHeadroom?.map((b) => (
-            <p key={b.budgetId} className={styles.meta}>
-              {b.budgetId} · USD {b.remainingUsd} left
-            </p>
+            <Headroom key={b.budgetId} budgetId={b.budgetId} remainingUsd={b.remainingUsd} />
           ))}
         </>
       );

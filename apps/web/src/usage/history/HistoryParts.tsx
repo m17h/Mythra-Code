@@ -161,6 +161,13 @@ const SINCE = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 
+/** Who paid for a provider's use outside Mythra, as far as its logs tell (M3.37). */
+const OUTSIDE: Record<string, string> = {
+  logged: "Its logs say whether your sign-in or an API key paid.",
+  plan: "Use outside Mythra counts as plan use; its logs don't say whether a key paid.",
+  key: "It bills only its API key.",
+};
+
 function sourceText(s: HistorySource): string {
   const since = s.since ? `, since ${SINCE.format(new Date(s.since))}` : "";
   const count = `${s.requests.toLocaleString()} ${s.requests === 1 ? "request" : "requests"}`;
@@ -168,9 +175,12 @@ function sourceText(s: HistorySource): string {
   if (s.record === "mythra") {
     return `Only its runs in Mythra${since} · ${count}. It keeps no usage log on this computer.`;
   }
-  return s.requests > 0
-    ? `Usage logs on this computer and runs in Mythra${since} · ${count}`
-    : "No requests in the usage logs on this computer yet.";
+  const outside = s.outside ? OUTSIDE[s.outside] : undefined;
+  const logs =
+    s.requests > 0
+      ? `Usage logs on this computer and runs in Mythra${since} · ${count}.`
+      : "No requests in the usage logs on this computer yet.";
+  return outside ? `${logs} ${outside}` : logs;
 }
 
 /** Where each provider's numbers come from, whatever the range. */

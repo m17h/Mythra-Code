@@ -70,6 +70,7 @@ export class ProviderCreditsReader {
           provider,
           remainingUsd: report.remainingUsd,
           bound: report.bound,
+          ...(report.totalUsd === undefined ? {} : { totalUsd: report.totalUsd }),
           ...(report.resets ? { resets: report.resets } : {}),
           readAt,
         },

@@ -1,62 +1,113 @@
-// The top of Usage (M3.36): one compact row with each plan's limits as its provider reports them
-// ("Claude Max 16% this week · resets Dec 27"), the credits left on a key that reports them
-// (`capabilities.credits`, M3.34), and the spending limit closest to its end, which Settings ›
-// Providers changes. Only what the engine reports; nothing here reads a provider's name.
+// The top of Usage (M3.36, M3.37): every limit on what you can run, one aligned line per window.
+// Each plan's windows ("5-hour", "This week", a model's week) sit under its name, then the credits
+// left on a key that reports them (`capabilities.credits`, M3.34), then the spending limit closest to
+// its end, which Settings › Providers changes. Label, meter, figure and reset are columns, so the
+// same kind of window sits in the same place for every provider. Figures read as what's left or
+// what's used, as chosen here or in Settings › General. A plan's figures say how old they are once
+// that's a minute or more; the engine keeps them, so nothing goes blank while it reads again. Only
+// what the engine reports; nothing here reads a provider's name.
 import type { EntityOf } from "@mythra/client";
+import type { ReactNode } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
+import { useMinute } from "../frame/clock.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { Button } from "../ui/Button.tsx";
+import { Segmented } from "../ui/Field.tsx";
+import { useUsageShow } from "./data.ts";
 import { Meter } from "./Meter.tsx";
+import { type Budget, type Credits, pressingBudget } from "./math.ts";
+import s from "./PlanRow.module.css";
 import {
-  type Budget,
-  budgetPercent,
-  type Credits,
-  creditsNote,
-  formatLimit,
-  pressingBudget,
-} from "./math.ts";
-import styles from "./Usage.module.css";
+  ageText,
+  budgetShare,
+  byWindow,
+  creditsShare,
+  resetText,
+  type Share,
+  type UsageShow,
+  windowLabel,
+  windowShare,
+} from "./shown.ts";
 
 type Provider = EntityOf<"provider">;
 type Limit = EntityOf<"providerLimit">;
 
-/** "16% this week", "38% of the 5-hour window", and a per-model window: "Fable 0% this week". */
-function windowText(window: string, percent: number | null): string {
-  const pct = percent === null ? "unknown" : `${percent}%`;
-  switch (window) {
-    case "5h":
-      return `${pct} of the 5-hour window`;
-    case "weekly":
-      return `${pct} this week`;
-    case "daily":
-      return `${pct} today`;
-    case "monthly":
-      return `${pct} this month`;
-  }
-  const scoped = /^weekly (.+)$/.exec(window);
-  return scoped ? `${scoped[1]} ${pct} this week` : `${pct} · ${window}`;
+/** One line of the grid: what it is, how much, and when it changes. */
+interface Line {
+  key: string;
+  label: string;
+  share: Share;
+  detail?: string | null | undefined;
+  /** The detail says something needs you (a limit reached), so it takes the accent too. */
+  urgent?: boolean | undefined;
+  action?: ReactNode;
 }
 
-function resetLabel(iso: string | undefined, now = new Date()): string | null {
-  if (!iso) return null;
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return null;
-  if (at.toDateString() === now.toDateString()) {
-    return `resets ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
-  }
-  const days = (at.getTime() - now.getTime()) / 86_400_000;
-  if (days > 0 && days < 6) {
-    return `resets ${at.toLocaleDateString(undefined, { weekday: "long" })}`;
-  }
-  return `resets ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+interface Group {
+  key: string;
+  name: ReactNode;
+  age?: string | null | undefined;
+  lines: Line[];
 }
 
-const SCOPE_NAME: Record<Budget["scope"], string> = {
-  daily: "daily",
-  monthly: "monthly",
-  thread: "thread",
-  unknown: "",
+const SCOPE_LABEL: Record<Budget["scope"], string> = {
+  daily: "Daily",
+  monthly: "Monthly",
+  thread: "Thread",
+  unknown: "Limit",
 };
+
+const SHOW_OPTIONS = [
+  { value: "remaining", label: "Left" },
+  { value: "used", label: "Used" },
+] as const satisfies readonly { value: UsageShow; label: string }[];
+
+function planLines(windows: readonly Limit[], show: UsageShow, now: number): Line[] {
+  if (windows.length === 0) {
+    return [
+      { key: "none", label: "Limits", share: { text: "not reported", fill: null, near: false } },
+    ];
+  }
+  return byWindow(windows).map((l) => ({
+    key: l.window,
+    label: windowLabel(l.window),
+    share: windowShare(l, show),
+    detail: resetText(l, now),
+  }));
+}
+
+function creditsLine(c: Credits, show: UsageShow): Line {
+  const resets = c.bound === "key" && c.resets ? `resets ${c.resets}` : null;
+  const empty = c.remainingUsd !== null && c.remainingUsd <= 0;
+  return {
+    key: "credits",
+    label: c.bound === "key" ? "Key limit" : "Credits",
+    share: creditsShare(c, show),
+    detail: empty ? "New paid runs can't start" : resets,
+    urgent: empty,
+  };
+}
+
+function budgetLine(b: Budget, show: UsageShow, change: () => void): Line {
+  const share = budgetShare(b, show);
+  return {
+    key: b.id,
+    label: SCOPE_LABEL[b.scope],
+    share,
+    detail:
+      b.state === "reached"
+        ? "New paid runs are paused"
+        : b.state === "warning"
+          ? "Near the limit"
+          : null,
+    urgent: share.near,
+    action: (
+      <Button size="sm" variant="ghost" onClick={change}>
+        Change
+      </Button>
+    ),
+  };
+}
 
 export function PlanRow({
   providers,
@@ -70,85 +121,101 @@ export function PlanRow({
   budgets: readonly Budget[];
 }) {
   const settings = useSettingsNav();
-  const plans = providers.filter(
-    (p) => p.auth.billing === "subscription" || limits.some((l) => l.provider === p.id),
-  );
-  const keys = providers.flatMap((p) => {
+  const now = useMinute();
+  const choice = useUsageShow();
+  const show = choice.show;
+  const groups: Group[] = [];
+  for (const p of providers) {
+    const windows = limits.filter((l) => l.provider === p.id);
+    if (p.auth.billing !== "subscription" && windows.length === 0) continue;
+    groups.push({
+      key: p.id,
+      name: <Name logo={<ProviderLogo provider={p} />} text={p.auth.label} />,
+      age: ageText(
+        windows.map((w) => w.asOf),
+        now,
+      ),
+      lines: planLines(windows, show, now),
+    });
+  }
+  for (const p of providers) {
     const reports = p.status === "ready" && p.capabilities.credits === true;
     const own = reports ? credits.find((x) => x.provider === p.id) : undefined;
-    return own ? [{ p, own }] : [];
-  });
+    if (!own) continue;
+    groups.push({
+      key: `${p.id}:credits`,
+      name: <Name logo={<ProviderLogo provider={p} />} text={providerName(p)} />,
+      lines: [creditsLine(own, show)],
+    });
+  }
   const budget = pressingBudget(budgets);
-  if (plans.length === 0 && keys.length === 0 && !budget) return null;
+  if (budget) {
+    groups.push({
+      key: "budget",
+      name: <Name text="Spending limit" />,
+      lines: [budgetLine(budget, show, () => settings.open("providers"))],
+    });
+  }
+  const first = groups[0]?.lines[0];
+  if (!first) return null;
+  // The choice sits in the first line's last column: top right, beside what it changes.
+  const toggle = (
+    <Segmented
+      size="sm"
+      label="Show limits as"
+      options={SHOW_OPTIONS}
+      value={show}
+      disabled={choice.disabled}
+      onChange={choice.set}
+    />
+  );
+  first.action = first.action ? (
+    <>
+      {toggle}
+      {first.action}
+    </>
+  ) : (
+    toggle
+  );
   return (
-    <section className={styles.planRow} aria-label="Plan limits and credits">
-      {plans.map((p) => (
-        <Plan key={p.id} provider={p} windows={limits.filter((l) => l.provider === p.id)} />
-      ))}
-      {keys.map(({ p, own }) => {
-        const note = creditsNote(own);
-        return (
-          <div key={`${p.id}:credits`} className={styles.planItem}>
-            <span className={styles.planName}>
-              <ProviderLogo provider={p} />
-              <span className={styles.truncate}>{providerName(p)}</span>
-            </span>
-            <span className={note.empty ? styles.nearText : styles.planNote}>{note.text}</span>
+    <section className={s.box} aria-label="Plan limits and credits">
+      {groups.map((g) => (
+        <div key={g.key} className={s.group}>
+          <div className={s.name} style={{ gridRow: `span ${g.lines.length}` }}>
+            {g.name}
+            {g.age && <span className={s.age}>{g.age}</span>}
           </div>
-        );
-      })}
-      {budget && <Limit budget={budget} change={() => settings.open("providers")} />}
+          {g.lines.map((line) => (
+            <LineRow key={line.key} line={line} />
+          ))}
+        </div>
+      ))}
     </section>
   );
 }
 
-/** A plan and every window its provider reports; "aren't reported" when it reports none. */
-function Plan({ provider, windows }: { provider: Provider; windows: readonly Limit[] }) {
+function Name({ logo, text }: { logo?: ReactNode; text: string }) {
   return (
-    <div className={styles.planItem}>
-      <span className={styles.planName}>
-        <ProviderLogo provider={provider} />
-        <span className={styles.truncate}>{provider.auth.label}</span>
-      </span>
-      {windows.length === 0 ? (
-        <span className={styles.planNone}>Its limits aren't reported</span>
-      ) : (
-        windows.map((l) => {
-          const pct = l.usedPercent === null ? null : Math.round(l.usedPercent);
-          const reset = resetLabel(l.resetsAt);
-          return (
-            <span key={l.window} className={styles.window}>
-              <Meter percent={pct} width={48} />
-              <span>{windowText(l.window, pct)}</span>
-              {reset && <span className={styles.reset}>· {reset}</span>}
-            </span>
-          );
-        })
-      )}
-    </div>
+    <span className={s.nameText}>
+      {logo ?? <span className={s.logoSpace} aria-hidden="true" />}
+      <span className={s.truncate}>{text}</span>
+    </span>
   );
 }
 
-/** The spending limit closest to its end. Near it, a dot and the words in the accent. */
-function Limit({ budget, change }: { budget: Budget; change: () => void }) {
-  const pct = budgetPercent(budget) ?? 0;
-  const limit = formatLimit(budget.limitUsd ?? 0);
-  const scope = SCOPE_NAME[budget.scope];
-  const near = budget.state === "warning" || budget.state === "reached";
+/** Label, meter, figure, then when it changes. Near its end: a dot and the words in the accent. */
+function LineRow({ line }: { line: Line }) {
+  const { share } = line;
   return (
-    <div className={styles.planItem}>
-      <span className={styles.window}>
-        <Meter percent={pct} near={near} width={48} />
-        {near && <span className={styles.needsDot} aria-hidden="true" />}
-        <span className={near ? styles.nearText : undefined}>
-          {budget.state === "reached"
-            ? `Paused: your ${limit} ${scope} limit is reached`
-            : `${pct}% of your ${limit} ${scope} spending limit`}
-        </span>
+    <div className={s.line}>
+      <span className={s.label}>{line.label}</span>
+      <Meter percent={share.fill} near={share.near} />
+      <span className={share.near ? `${s.figure} ${s.near}` : s.figure}>
+        {share.near && <span className={s.dot} aria-hidden="true" />}
+        {share.text}
       </span>
-      <Button size="sm" variant="ghost" onClick={change}>
-        Change
-      </Button>
+      <span className={line.urgent ? `${s.detail} ${s.near}` : s.detail}>{line.detail}</span>
+      <span className={s.action}>{line.action}</span>
     </div>
   );
 }

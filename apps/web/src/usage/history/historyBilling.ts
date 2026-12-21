@@ -1,6 +1,7 @@
 // The usage history's billing filter (M3.36): everything, plan use, or what API keys were billed.
 // Use billed to a key is money spent, estimated from the pricing table; plan use priced at API
-// rates is an equivalent and never spend. Wherever a cost shows, its words say which it is.
+// rates is an equivalent and never spend. Wherever a cost shows, its words say which it is. Outside
+// Mythra, a session counts as its logs say who paid, and as plan use where they don't (M3.37).
 import type { UsageHistoryBilling } from "@mythra/protocol";
 
 export const BILLINGS: readonly { value: UsageHistoryBilling; label: string }[] = [
@@ -36,7 +37,7 @@ const WORDS: Record<UsageHistoryBilling, CostWords> = {
     sub: "Estimated at API prices",
     column: "Spent",
     basis:
-      "Money billed by the token: Mythra's runs on an API key, and every request to a provider that bills only a key.",
+      "Money billed by the token: Mythra's runs on an API key and the sub-agents they start, sessions whose logs say a key paid, and every request to a provider that bills only a key.",
     empty: "Nothing was billed to an API key in this range.",
   },
   subscription: {
@@ -44,7 +45,7 @@ const WORDS: Record<UsageHistoryBilling, CostWords> = {
     sub: "Not money spent",
     column: "Equivalent",
     basis:
-      "Use your plans cover, priced at what it would cost on an API key; it isn't money spent. Requests made outside Mythra count here unless their provider bills only a key: their logs don't say who paid.",
+      "Use your plans cover, priced at what it would cost on an API key; it isn't money spent. Use outside Mythra counts here unless its logs say a key paid; each provider's line below says whether they do.",
     empty: "No plan use in this range.",
   },
 };

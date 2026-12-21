@@ -46,11 +46,25 @@ export type UsageSummary = z.infer<typeof UsageSummary>;
 
 export const ProviderLimit = z.object({
   provider: ProviderId,
-  /** "5h", "weekly". */
+  /** "5h", "weekly", or one model's: "weekly Fable". */
   window: z.string(),
   usedPercent: z.number().min(0).nullable(),
+  /** When the window starts over; with `reset`, when it last did. */
   resetsAt: Iso.optional(),
   source: z.literal("provider"),
+  /**
+   * When `usedPercent` was last known: the provider's last report of it (a read, or a push during a
+   * turn), or the reset time of a `reset` window (M3.37). The engine keeps the last value across
+   * restarts and billing switches, so it can be older than the page showing it. Absent from
+   * engines before M3.37.
+   */
+  asOf: Iso.optional(),
+  /**
+   * The window's reset time passed after the provider last reported it: it started over, so
+   * `usedPercent` is 0 until the provider reports it again (the engine reads right after). Absent:
+   * it didn't.
+   */
+  reset: z.boolean().optional(),
 });
 export type ProviderLimit = z.infer<typeof ProviderLimit>;
 
@@ -65,6 +79,11 @@ export const ProviderCredits = z.object({
   remainingUsd: z.number().min(0).nullable(),
   /** What bounds it: the key's own spending limit, or the account's balance. */
   bound: z.enum(["key", "account"]).optional(),
+  /**
+   * What `remainingUsd` is out of: the key's limit, or every credit bought on the account (M3.37),
+   * so a client can say what's used. Absent: not reported.
+   */
+  totalUsd: z.number().min(0).optional(),
   /** When the key's limit starts over, when it's the bound and it does. */
   resets: z.enum(["daily", "weekly", "monthly"]).optional(),
   /** When the provider was asked. */

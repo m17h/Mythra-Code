@@ -2,12 +2,14 @@
 // archived ones zstd-compressed (`.jsonl.zst`). Since 0.1xx each model response writes a
 // `token_usage_record` keyed by its response id; older rollouts only have cumulative `token_count`
 // events, which count until a file's first record. Counts follow OpenAI's convention: cache reads
-// (and writes) are inside `input_tokens`, reasoning inside `output_tokens`.
+// (and writes) are inside `input_tokens`, reasoning inside `output_tokens`. A sub-agent's rollout
+// names the session at the top that started it, and one on Mythra's key route was billed to the key
+// (M3.37).
 //
 // quirk: CODEX-065
 //
 // Worker-loadable: Node built-ins and relative imports only.
-import { count, keyId, text, type UsageEvent } from "./events.ts";
+import { count, type FactSink, keyId, text, type UsageEvent } from "./events.ts";
 
 type Rec = Record<string, unknown>;
 const obj = (v: unknown): Rec | null =>
@@ -64,6 +66,10 @@ export function codexProvider(id: string | null): string | null {
   return "codex";
 }
 
+/** Mythra's own model provider for an OpenAI key (CODEX-062): its rollouts were billed to the key. */
+// quirk: CODEX-062
+const KEY_ROUTE = "mythra-openai";
+
 /** The model of a request logged before any line named one; it shows as a model with no price. */
 export const UNKNOWN_MODEL = "unknown";
 
@@ -95,7 +101,7 @@ function event(st: CodexState, key: string, at: number, model: string, c: number
 }
 
 /** Reads one parsed line into the state, returning the request it records, if any. */
-export function codexEvent(json: unknown, st: CodexState): UsageEvent | null {
+export function codexEvent(json: unknown, st: CodexState, facts?: FactSink): UsageEvent | null {
   const line = obj(json);
   const payload = obj(line?.payload);
   if (!line || !payload) return null;
@@ -109,6 +115,15 @@ export function codexEvent(json: unknown, st: CodexState): UsageEvent | null {
     const born = Date.parse(String(payload.timestamp));
     st.fork = text(payload.forked_from_id) !== null;
     st.forkedAt = st.fork && Number.isFinite(born) ? born : null;
+    const own = st.session;
+    if (own) {
+      // A sub-agent's own id is its thread's; `session_id` is the session at the top.
+      // quirk: CODEX-066
+      const top = text(payload.session_id);
+      const root = top && top !== own ? top : text(payload.parent_thread_id);
+      if (root && root !== own) facts?.(own, { root });
+      if (text(payload.model_provider) === KEY_ROUTE) facts?.(own, { billing: "apiKey" });
+    }
     return null;
   }
   if (line.type === "turn_context") {
@@ -128,6 +143,9 @@ export function codexEvent(json: unknown, st: CodexState): UsageEvent | null {
       ? `codex:response:${response}`
       : `codex:record:${text(payload.thread_id) ?? st.session}:${at}:${c.join(",")}`;
     const thread = text(payload.thread_id);
+    const top = text(payload.session_id);
+    // quirk: CODEX-066
+    if (thread && top && top !== thread) facts?.(thread, { root: top });
     return event(thread ? { ...st, session: thread } : st, key, at, model, c);
   }
   if (line.type === "event_msg" && payload.type === "token_count" && !st.records) {

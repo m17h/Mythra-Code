@@ -6,7 +6,7 @@
 // `usage-worker.mjs`).
 import { parentPort } from "node:worker_threads";
 import { type Discovery, discover, type LogRoots, projectOf } from "./discover.ts";
-import type { LogFamily, UsageEvent } from "./events.ts";
+import type { LogFamily, LoggedBilling, UsageEvent } from "./events.ts";
 import { type FileCursor, scanFile } from "./scan-file.ts";
 
 export type ScanRequest =
@@ -28,6 +28,8 @@ export interface ScannedFile {
   readonly cursor: FileCursor;
   /** Each logged folder, with the checkout it belongs to. */
   readonly projects: [folder: string, project: string][];
+  /** What the log said about sessions: a sub-agent's root session, and who paid. */
+  readonly sessions: [session: string, root: string | null, billing: LoggedBilling | null][];
   readonly malformed: number;
   readonly oversized: number;
   readonly restarted: boolean;
@@ -101,6 +103,7 @@ export async function handle(req: ScanRequest): Promise<ScanReply> {
         count: scan.events.length,
         cursor: scan.cursor,
         projects: pairs,
+        sessions: [...scan.sessions].map(([s, f]) => [s, f.root ?? null, f.billing ?? null]),
         malformed: scan.malformed,
         oversized: scan.oversized,
         restarted: scan.restarted,

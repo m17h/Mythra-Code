@@ -196,6 +196,10 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     const billing = "subscription";
     const p = await probe(ctx, bin, billing, null, true);
     const check = checkBilling(p.account, billing);
+    // An account the probe couldn't read is a failed read, not "no limits": the engine keeps the
+    // last ones it knew (M3.37) instead of clearing them.
+    if (!check.ok && check.refusal === "unreported")
+      throw new Error("Claude's account didn't load.");
     if (!check.ok || check.auth.billing !== "subscription") return null;
     if (p.usage === null || p.usage === undefined) throw new Error("Claude's usage read failed.");
     return usageReport(p.usage);

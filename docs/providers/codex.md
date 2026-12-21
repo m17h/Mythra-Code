@@ -1173,3 +1173,32 @@ Edit files has writable roots.
 - Removal condition: none while Mythra reads Codex's rollouts for usage. Re-check when the rollout
   format changes.
 - Source: `packages/usage/src/history/codex-log.ts`, `scan-file.ts`
+
+### CODEX-066 — A sub-agent writes its own rollout under its own id; no rollout says a key paid
+- Status: active
+- Seen in: this PC's Codex rollouts (2026-12-21), Codex 0.115 to 0.177.1: 221 sub-agent rollouts in
+  December 2026, all started by another app (Mythra pins Codex's own sub-agents off, CODEX-006), and
+  rate-limit snapshots in 822 files.
+- Symptom: A sub-agent's rollout has its own thread id in `session_meta.id`; `session_id` is the
+  session at the top that started it, also named by `parent_thread_id` and
+  `source.subagent.thread_spawn.parent_thread_id` (with its `depth`). Each of its
+  `token_usage_record`s has `thread_id` the sub-agent's and `session_id` the top session's. So a
+  sub-agent's requests look like another session's. On who paid: a plan session's `token_count`
+  events carry `rate_limits` with a `plan_type` ("plus", "pro", "prolite"), but plan sessions also
+  log `rate_limits: null` (199 events in 0.115, single ones in 0.136 and 0.147) and
+  `plan_type: null` (0.151), so a missing plan doesn't mean a key. `model_provider` is `openai` for
+  the sign-in and a key alike; only Mythra's own key route names `mythra-openai` (CODEX-062).
+- Handling: The usage history stores each session's root (from `session_meta`, or from a record
+  whose `session_id` differs from its `thread_id`), and a sub-agent's requests take the Mythra turn
+  of their root session, so a key-billed turn's sub-agents count as the key. A rollout on
+  `mythra-openai` counts as the key. Any other Codex use outside Mythra counts as plan use, and the
+  Usage page says its logs don't say whether a key paid.
+- Proof: `packages/usage/src/history/fixtures/codex-subagent.jsonl` (scrubbed, invented ids) in
+  `scan.test.ts`: the sub-agent's request names its root, a thread at the top names none, and a
+  `mythra-openai` rollout is the key's. `usage-history.test.ts` counts a key-billed turn's
+  sub-agent as API-key spend on that turn's thread.
+- Last known versions: Codex 0.177.1
+- Removal condition: none while Mythra reads Codex's rollouts for usage. Re-check when the rollout
+  format changes, or when Codex logs who paid.
+- Source: `packages/usage/src/history/codex-log.ts`, `billing.ts`,
+  `apps/engine/src/features/usage-history-read.ts`

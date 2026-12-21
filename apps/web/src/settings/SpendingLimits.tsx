@@ -3,7 +3,9 @@
 // still set so it can be turned off. Off by default. A limit counts API-key billing across every
 // provider together (a budget names no provider). At 80% it warns; at 100% new paid runs wait
 // (running ones finish) until the limit is raised, its period starts again, or a held run is allowed
-// once. All of it is what the engine reports; nothing here reads a provider's name.
+// once. Figures read as what's left or what's used, as chosen in Settings › General (M3.37); the
+// warning comes at the same point either way. All of it is what the engine reports; nothing here
+// reads a provider's name.
 import type { EntityOf } from "@mythra/client";
 import type { BudgetInput } from "@mythra/protocol";
 import { type FormEvent, type KeyboardEvent, useEffect, useState } from "react";
@@ -12,18 +14,18 @@ import { useCommand } from "../data/commands.ts";
 import { useClient, useDesk, useSelector } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { TextField } from "../ui/Field.tsx";
-import { useCapability, useUsage } from "../usage/data.ts";
+import { useCapability, useUsage, useUsageShow } from "../usage/data.ts";
 import { Meter } from "../usage/Meter.tsx";
 import {
   type Budget,
   billsKey,
   budgetPercent,
-  formatLimit,
   formatUsd,
   limitsOffered,
   nextBudgets,
   parseLimit,
 } from "../usage/math.ts";
+import { budgetShare, type UsageShow } from "../usage/shown.ts";
 import parts from "./Settings.module.css";
 import styles from "./SpendingLimits.module.css";
 
@@ -68,6 +70,7 @@ export function SpendingLimits({
   const supported = limitsCap === undefined ? undefined : limitsCap || usageCap;
   const { budgets } = useUsage();
   const { entries } = useDesk();
+  const { show } = useUsageShow();
   if (!limitsOffered(providers, budgets)) return null;
 
   const keyed = [...new Set(providers.filter(billsKey).map((p) => providerName(p)))];
@@ -91,6 +94,7 @@ export function SpendingLimits({
       held={heldFor(budget)}
       rev={rev}
       title={title}
+      show={show}
     />
   );
   const rows = [
@@ -133,6 +137,7 @@ function BudgetRow({
   held,
   rev,
   title,
+  show,
 }: {
   scope: Scope;
   budget: Budget | undefined;
@@ -140,6 +145,7 @@ function BudgetRow({
   held: readonly DeskEntry[];
   rev: number | undefined;
   title?: string | undefined;
+  show: UsageShow;
 }) {
   const set = useCommand("limits.set");
   const [draft, setDraft] = useState<string | null>(null);
@@ -147,7 +153,7 @@ function BudgetRow({
   const period = PERIOD[scope];
   const state = budget?.state ?? "off";
   const pct = budget ? budgetPercent(budget) : null;
-  const near = state === "warning" || state === "reached";
+  const share = budget ? budgetShare(budget, show) : null;
   const blocked =
     set.disabled || rev === undefined || nextBudgets(budgets, { scope, limitUsd: null }) === null;
 
@@ -188,12 +194,10 @@ function BudgetRow({
         </div>
         {draft === null ? (
           <>
-            {budget ? (
+            {share ? (
               <div className={styles.budgetBar}>
-                <Meter percent={pct} near={near} />
-                <span className={styles.budgetFigures}>
-                  {formatUsd(budget.spentUsd)} of {formatLimit(budget.limitUsd ?? 0)}
-                </span>
+                <Meter percent={share.fill} near={share.near} />
+                <span className={styles.budgetFigures}>{share.text}</span>
               </div>
             ) : (
               <span className={styles.budgetOff}>Off</span>
@@ -254,21 +258,35 @@ function BudgetRow({
           </form>
         )}
       </div>
-      {budget && state !== "off" && draft === null && <Status state={state} pct={pct} />}
+      {budget && state !== "off" && draft === null && (
+        <Status state={state} pct={pct} show={show} />
+      )}
       {set.error && <p className={styles.error}>{set.error}</p>}
       {held.length > 0 && <HeldRuns entries={held} reached={state === "reached"} />}
     </div>
   );
 }
 
-/** Status is a dot, a word and a colour together, never the colour alone. */
-function Status({ state, pct }: { state: Budget["state"]; pct: number | null }) {
+/**
+ * Status is a dot, a word and a colour together, never the colour alone. It comes from the engine's
+ * state, so the choice of what's left or used changes only its words.
+ */
+function Status({
+  state,
+  pct,
+  show,
+}: {
+  state: Budget["state"];
+  pct: number | null;
+  show: UsageShow;
+}) {
   if (state !== "warning" && state !== "reached") return null;
+  const share = show === "used" ? `${pct}% used` : `${Math.max(0, 100 - (pct ?? 0))}% left`;
   return (
     <p className={`${styles.status} ${styles.nearText}`}>
       <span className={styles.needsDot} aria-hidden="true" />
       {state === "warning"
-        ? `${pct}% used: near the limit. New paid runs still start.`
+        ? `${share}: near the limit. New paid runs still start.`
         : "Limit reached: new paid runs are paused. Running ones finish."}
     </p>
   );

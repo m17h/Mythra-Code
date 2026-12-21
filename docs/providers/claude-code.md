@@ -896,8 +896,10 @@ Linux; Mythra doesn't set or read it, so it never claims one.
   billing and after the running process confirms a subscription login. A missing method, a failure
   or a timeout reads as "not reported", never as a value. `model_scoped` rows become `weekly <name>`
   windows; overage and `extra_usage` are paid credit, not plan windows, and are left out. No
-  `/usage` text fallback. The engine reads rarely (`plan-limits.ts`: topic open when over five
-  minutes stale, and 30 s after a reported reset), relying on `rate_limit_event` pushes between.
+  `/usage` text fallback. The engine reads at most once a minute per sign-in (`plan-limits.ts`,
+  M3.37: on start, when Usage or Settings opens, after a turn, on a switch back to the sign-in, and
+  30 s after a reported reset), keeps the last answer in its store, and relies on
+  `rate_limit_event` pushes between.
 - Proof: `packages/provider-claude/src/limits.test.ts` on a scrubbed recording
   (`fixtures/claude/usage-read.json`).
 - Last known versions: CLI 2.1.346; SDK 0.3.353.
@@ -1497,3 +1499,29 @@ Linux; Mythra doesn't set or read it, so it never claims one.
 - Removal condition: none while Mythra reads Claude Code's logs for usage. Re-check when the log
   format changes.
 - Source: `packages/usage/src/history/claude-log.ts`, `scan-file.ts`
+
+### CLAUDE-079 — A session's log names the credential that paid: `login`, `key` or `token`
+- Status: active
+- Seen in: this PC's Claude Code session logs (2026-12-21), CLI 2.1.346: 12,254 route lines, all
+  `credential: "login"`; and a loopback recording with the installed CLI 2.1.346, a throwaway
+  config folder, a decoy key and a local stand-in for the Messages API (nothing left the machine).
+- Symptom: Before its requests Claude Code writes
+  `{"type":"api-request-route","provider":…,"credential":…,"sessionId":…}` into the session's log.
+  A sign-in writes `credential: "login"` (`provider: "anthropic"`); `ANTHROPIC_API_KEY` writes
+  `"key"` (`provider: "customEndpoint"` with another base URL); an `apiKeyHelper` writes `"token"`,
+  as an OAuth token would, so `token` doesn't say who paid. A sign-in's session also writes a
+  `session-owner` line naming the account; a key's doesn't. The key itself is never logged.
+- Handling: The usage history reads route lines beside usage lines (by the exact marker
+  `"type":"api-request-route"`, which quoted text can't match) and stores per session `key` as API
+  key and `login` as plan; `token` or no route line stores nothing, and the session counts as plan
+  use as before. Mythra's own turns keep their turn's billing. The `session-owner` line is never
+  read.
+- Proof: `packages/usage/src/history/fixtures/claude-key-session.jsonl` (scrubbed from the loopback
+  recording, invented ids) in `scan.test.ts`: the key session is the key's, a route line quoted in
+  a user's text says nothing, `login` is the plan's and `token` says nothing.
+  `usage-history.test.ts` shows a key session outside Mythra as API-key spend and a sign-in's as
+  plan use.
+- Last known versions: CLI 2.1.346
+- Removal condition: none while Mythra reads Claude Code's logs for usage. Re-check when the log
+  format changes.
+- Source: `packages/usage/src/history/claude-log.ts`, `billing.ts`

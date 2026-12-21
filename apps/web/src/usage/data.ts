@@ -1,13 +1,15 @@
 // What the Usage page reads from the engine: the `usage` topic (summary, budgets, provider-reported
-// limits and credits), the credits a key reports, the engine's capabilities, and thread titles for
-// the history's breakdown. Settings › Providers reads the budgets from here too. Nothing here
-// guesses a value.
+// limits and credits), the credits a key reports, the engine's capabilities, thread titles for the
+// history's breakdown, and whether limits show what's left or what's used. Settings reads the
+// budgets and that choice from here too. Nothing here guesses a value.
 import { type EntityOf, selectConnection, selectUsage } from "@mythra/client";
 import type { EngineCapability } from "@mythra/protocol";
 import { useEffect, useMemo, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
+import { useEngineSettings, useSettingsWrite } from "../settings/data.ts";
 import { spentUsd } from "./math.ts";
+import { showOf, type UsageShow } from "./shown.ts";
 
 /** The `usage` topic, opened while a caller is mounted. */
 export function useUsage() {
@@ -38,6 +40,33 @@ export function useRefreshCredits(providers: readonly EntityOf<"provider">[]): v
     // A failed ask leaves what the topic shows; the next open asks again.
     if (allowed && wanted) client.call("usage.refreshCredits", {}).catch(() => {});
   }, [client, allowed, wanted]);
+}
+
+/**
+ * Asks the engine to read plan limits again when the Usage page or Settings opens (M3.37). It reads
+ * only those a minute old or more; what it kept shows meanwhile, dated. Nothing here polls.
+ */
+export function useRefreshLimits(active = true): void {
+  const client = useClient();
+  const allowed = useCanCall("usage.refreshLimits");
+  useEffect(() => {
+    // An engine before M3.37 refuses it; the topic still shows what it has.
+    if (allowed && active) client.call("usage.refreshLimits", {}).catch(() => {});
+  }, [client, allowed, active]);
+}
+
+/**
+ * Whether limits show what's left or what's used (`settings.usage.show`, M3.37; remaining by
+ * default), and its setter: the Usage page's toggle and Settings › General change one saved setting.
+ */
+export function useUsageShow() {
+  const { settings } = useEngineSettings();
+  const w = useSettingsWrite<UsageShow>(settings);
+  const show = w.shown(showOf(settings));
+  const set = (v: UsageShow) => {
+    if (v !== show) void w.write(v, { usage: { show: v } });
+  };
+  return { show, set, disabled: w.disabled, error: w.error };
 }
 
 export function useCapability(name: EngineCapability): boolean | undefined {

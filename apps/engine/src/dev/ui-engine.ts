@@ -88,9 +88,12 @@ const openrouter = openRouterDevAdapter(
 
 // The keys Claude and Codex can bill: an entry each, as in the app. The seeder saves Codex's.
 const providerKeys = { claude: memoryBackend(), codex: memoryBackend() };
-// Plan windows for the sign-ins, reset times counted from when the engine reads them.
+// Plan windows for the sign-ins, reset times counted from when the engine reads them. With
+// `--stale-limits` only the first read answers, and Codex's 5-hour window resets 90 s after start.
 const later = (days: number, hours = 0) =>
   new Date(Date.now() + (days * 24 + hours) * 3_600_000).toISOString();
+const stale = process.env.MYTHRA_DEV_LIMITS === "stale";
+const soon = new Date(Date.now() + 90_000).toISOString();
 const adapters = {
   codex: withBillingChoice(slots.codex.slot.adapter, {
     keys: providerKeys.codex,
@@ -100,9 +103,12 @@ const adapters = {
     getKeyUrl: "https://platform.openai.com/api-keys",
     vendor: "OpenAI",
     windows: () => [
-      { window: "5h", usedPercent: 12, resetsAt: later(0, 3) },
+      stale
+        ? { window: "5h", usedPercent: 91, resetsAt: soon }
+        : { window: "5h", usedPercent: 12, resetsAt: later(0, 3) },
       { window: "weekly", usedPercent: 44, resetsAt: later(5) },
     ],
+    once: stale,
   }),
   claude: withBillingChoice(slots.claude.slot.adapter, {
     keys: providerKeys.claude,
@@ -114,7 +120,9 @@ const adapters = {
     windows: () => [
       { window: "5h", usedPercent: 38, resetsAt: later(0, 2) },
       { window: "weekly", usedPercent: 16, resetsAt: later(6) },
+      { window: "weekly Fable", usedPercent: 22, resetsAt: later(6) },
     ],
+    once: stale,
   }),
   openrouter,
 };

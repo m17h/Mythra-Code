@@ -1,16 +1,34 @@
 // Who paid for each request in the usage history (M3.36), so the history can show what API keys
 // spent apart from what plans used. Mythra knows its own runs' billing: a run on a plan is
 // `subscription`; any other is billed by the token (`apiKey`), as `spentUsd` and the cost basis
-// count it. A provider program's own sessions outside Mythra don't log who paid, so they count as
+// count it, and so are its sub-agents (M3.37). A provider program's own sessions outside Mythra
+// count as their log says where it names the credential (Claude Code's does), and otherwise as
 // `subscription`, except for a provider that bills only a key.
-import type { Billing } from "@mythra/protocol";
+import type { Billing, UsageHistorySource } from "@mythra/protocol";
 
 export type HistoryBilling = "subscription" | "apiKey";
 
 /** Providers that bill nothing but an API key's credits, wherever they run (decisions/0010). */
 const KEY_ONLY: ReadonlySet<string> = new Set(["openrouter"]);
 
-/** Who paid for a logged request that isn't one of Mythra's runs. */
+/**
+ * What a provider's logs say about who paid outside Mythra (M3.37): Claude Code's name the
+ * credential of each session; Codex's name the plan when there is one, and a session without one
+ * can still be a plan's, so they never say a key paid; OpenRouter bills only a key.
+ */
+const OUTSIDE: Readonly<Record<string, NonNullable<UsageHistorySource["outside"]>>> = {
+  // quirk: CLAUDE-079
+  claude: "logged",
+  // quirk: CODEX-066
+  codex: "plan",
+  openrouter: "key",
+};
+
+export function outsideBilling(provider: string): UsageHistorySource["outside"] {
+  return OUTSIDE[provider];
+}
+
+/** Who paid for a logged request that isn't one of Mythra's runs, when its log doesn't say. */
 export function loggedBilling(provider: string): HistoryBilling {
   return KEY_ONLY.has(provider) ? "apiKey" : "subscription";
 }

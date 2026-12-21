@@ -521,6 +521,9 @@ interface Commands {
   // Asks each ready provider with capabilities.credits for the credits left on its key, now (M3.34).
   // The answers arrive as providerCredits on the usage topic; the reply waits for none.
   "usage.refreshCredits": { args: {}; result: {} };                                                   // —      —    host
+  // Asks each plan Mythra is on for its limits, unless it answered in the last minute (M3.37). The
+  // answers arrive as providerLimit on the usage topic; the reply waits for none.
+  "usage.refreshLimits": { args: {}; result: {} };                                                    // —      —    host
 
   // ── Settings, providers, relay, engine [A1] ──
   "settings.update":    { args: { patch: SettingsPatch }; result: {} };                               // settings req host
@@ -701,6 +704,8 @@ interface Settings {
   window?: { onClose: "quit" | "tray" };                   // M3.23, read by the desktop shell; absent = "quit"
   subagentGuidance?: string;                               // M3.24, ≤ 2,000 chars; "" or absent = none. Added to the
                                                            // instructions of sessions that can delegate, from their next run
+  usage?: { show: "remaining" | "used" };                 // M3.37; absent = "remaining". How every limit and budget
+                                                           // reads; warnings come at the same point either way
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```
@@ -1257,10 +1262,13 @@ interface UsageAmount { inputTokens: number; outputTokens: number; cachedInputTo
 interface UsageQuery { range: "today" | "7d" | "30d" | "month" | { from: Iso; to: Iso }; groupBy: ("provider" | "model" | "project" | "thread" | "day")[]; filter?: { provider?: ProviderId; projectId?: ProjectId; threadId?: ThreadId } }
 interface UsageRow { keys: Partial<Record<"provider" | "model" | "project" | "thread" | "day", string>>; amount: UsageAmount; turns: number }
 interface UsageSummary { today: UsageAmount; month: UsageAmount; byProvider: Record<ProviderId, UsageAmount>; pricingTableDate: string }
-interface ProviderLimit { provider: ProviderId; window: string /* "5h", "weekly" */; usedPercent: number | null; resetsAt?: Iso; source: "provider" }
+// Id: "<provider>:<window>". asOf: when usedPercent was last known (M3.37); reset: resetsAt passed, so
+// usedPercent is 0 and asOf the reset time until the provider reports again (M3.37).
+interface ProviderLimit { provider: ProviderId; window: string /* "5h", "weekly", "weekly Fable" */; usedPercent: number | null; resetsAt?: Iso; asOf?: Iso; reset?: boolean; source: "provider" }
 // Id: the provider. remainingUsd null = the last read failed (shown as unavailable, never a guess);
-// bound says whether the key's own limit or the account's balance is the lower (M3.34).
-interface ProviderCredits { provider: ProviderId; remainingUsd: number | null; bound?: "key" | "account"; resets?: "daily" | "weekly" | "monthly"; readAt: Iso }
+// bound says whether the key's own limit or the account's balance is the lower (M3.34); totalUsd is
+// that bound's whole amount, so the UI can say "$4.25 left of $5.00" (M3.37).
+interface ProviderCredits { provider: ProviderId; remainingUsd: number | null; totalUsd?: number; bound?: "key" | "account"; resets?: "daily" | "weekly" | "monthly"; readAt: Iso }
 interface BudgetInput { id?: string; scope: "daily" | "monthly" | "thread"; threadId?: ThreadId; limitUsd: number | null /* null = off */ }
 interface Budget extends BudgetInput { id: string; spentUsd: number; state: "off" | "ok" | "warning" | "reached"; periodStart: Iso; periodEnd?: Iso }
 ```
@@ -1270,6 +1278,16 @@ Spending applies only to `billing: "apiKey"` usage. `warning` at ≥80%, `reache
 `ProviderCredits` (M3.34) exists for each provider whose `capabilities.credits` is true while its status is
 `ready`. The engine reads it when `usage.refreshCredits` asks and after a turn on that provider ends, one
 read at a time per provider; a failed read publishes `remainingUsd: null`, never the last number.
+
+**Plan limits** (M3.37). The engine keeps each plan's last-known windows in its store (migration 12,
+`provider_limits`, keyed by provider, window and the sign-in's fingerprint) and publishes them at once
+on start, so a limit never goes blank while it is read again. It reads a plan again on start, on
+`usage.refreshLimits` (Usage and Settings ask when they open), when billing switches back to the
+sign-in, after a turn on that provider ends, and 30 s after a window's reset passes; at most once a
+minute per sign-in (the read after a reset aside) and one read at a time per provider. A push merges
+into the kept windows; a read replaces them; a failed read keeps them, `asOf` saying how old they are.
+A reset that passes shows at once as `usedPercent: 0`, `reset: true`. Windows show only while the
+provider bills that sign-in: under a key they are kept but hidden, and another account never sees them.
 
 **Usage history** (M3.35, decisions/0012, capability `usageHistory`). Every request the user's AI
 providers logged on this computer (Claude Code's session logs and Codex's rollouts, read-only) plus
@@ -1306,7 +1324,8 @@ interface UsageHistory {
   models: { provider: ProviderId; model: string; label: string | null /* null = no price */; amount: UsageHistoryAmount }[];
   projects: { name: string | null; projectId: ProjectId | null; path: string | null; amount: UsageHistoryAmount }[];
   threads: { threadId: ThreadId | null /* null = outside Mythra */; amount: UsageHistoryAmount }[]; // [M3.36]
-  sources: { provider: ProviderId; record: "logs" | "mythra" | "none"; requests: number; since: Iso | null }[]; // whatever the billing
+  sources: { provider: ProviderId; record: "logs" | "mythra" | "none"; requests: number; since: Iso | null;
+             outside?: "logged" | "plan" | "key" /* [M3.37] how its use outside Mythra is billed */ }[]; // whatever the billing
   pricingTableDate: string;
 }
 // Singleton on the usage topic (id "usageHistory"): how the scan of the logs is doing.
@@ -1323,9 +1342,12 @@ checkout). A Mythra turn whose provider session appears in the logs is counted f
 A Mythra turn bills what its binding says: a plan is `subscription`, anything else (`apiKey`,
 `cloud`, `unknown`) is `apiKey`, as `UsageSummary` counts spend. A logged request in a provider session
 Mythra ran turns in takes the billing and thread of the latest turn that started at or before it
-(the first turn, for one before them all). A logged request outside Mythra is `apiKey` only for a
-provider that bills nothing but a key (OpenRouter, decisions/0010), else `subscription`: those logs
-don't say who paid. `threads` groups by that same thread, null outside Mythra.
+(the first turn, for one before them all); a Codex sub-agent's session counts with its root session
+(M3.37, CODEX-066). A logged request outside Mythra counts as its logs say when they say who paid
+(`outside: "logged"`: Claude Code logs the credential a session used, CLAUDE-079; a Codex rollout on
+Mythra's key route is `apiKey`), `apiKey` for a provider that bills nothing but a key (OpenRouter,
+decisions/0010, `outside: "key"`), else `subscription` (`outside: "plan"`: Codex's rollouts don't
+say). `threads` groups by that same thread, null outside Mythra.
 
 ### 5.10 Desk, relay
 
