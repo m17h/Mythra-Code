@@ -1333,6 +1333,9 @@ Linux; Mythra doesn't set or read it, so it never claims one.
 - Handling: the engine opens one-off sessions (generated titles, the Find run command's turn) with
   `ephemeral: true`, and `buildSessionOptions` maps that to `persistSession: false`. A thread's
   session keeps the default, because resume reads its transcript. The probe already passed it.
+- Residue: even with `persistSession: false`, the CLI still creates an empty
+  `~/.claude/projects/<folder>/memory/` folder for the working folder (seen by M3.29's recording,
+  2026-12-20). Harmless and empty; not handled.
 - Proof: "keeps no history of a one-off session, but a thread's session persists (CLAUDE-074)" in
   `packages/provider-claude/src/setup.test.ts`; "replace the first-message title once the first
   turn is accepted" in `apps/engine/src/features/titles.test.ts` checks the title opens ephemeral.
