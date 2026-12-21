@@ -40,7 +40,7 @@ export const LeaseWriter = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("checkRun"), checkRunId: CheckRunId }),
   z.object({
     kind: z.literal("gitOp"),
-    op: z.enum(["keep", "handoff", "remove", "land", "undo"]),
+    op: z.enum(["keep", "handoff", "remove", "land", "undo", "tick"]),
   }),
 ]);
 export type LeaseWriter = z.infer<typeof LeaseWriter>;

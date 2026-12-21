@@ -121,6 +121,8 @@ type EngineCapability =
   | "accounts";                               // accounts.* and thread.continueOnAccount (§5.2, M3.38)
 ```
 
+`plans` covers `plan.*`, `Task.planItem` and Land's `tickPlan` (§5.12, §6 "Plans").
+
 No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
 An older client shows "Update this device"; it never guesses.
 
@@ -477,7 +479,8 @@ interface Commands {
   "handoff.start":      { args: { sourceThreadId: ThreadId; previewId: string; sourceTree: string | null; // thread  req  send
                             briefing: string /* edited text, ≤ 256 KiB */; target: BindingInput; checkout: "same" | "newWorktree" };
                           result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
-  "land.start":         { args: { threadId: ThreadId; mode: LandMode; target: string /* LandPreview.target */; previewId: string };
+  "land.start":         { args: { threadId: ThreadId; mode: LandMode; target: string /* LandPreview.target */; previewId: string;
+                            tickPlan?: boolean /* [M5] merge only: tick its plan item once it's in (§6 "Plans") */ };
                           result: { landId: string } };                                                // thread  req  host  [M4.8]
   "land.refresh":       { args: { threadId: ThreadId }; result: { state: LandState } };              // thread  opt  host  [M4.8]
                           // looks again at a Land's pull request; never pushes or opens one (§6 "Land")
@@ -492,6 +495,17 @@ interface Commands {
   "criteria.override":  { args: { criterionId: CriterionId; threadId: ThreadId; tree: string; reason: string };
                           result: { evaluationId: string } };                                          // criterion req host
   "criteria.revoke":    { args: { evaluationId: string }; result: {} };                               // criterion req host
+
+  // ── Plans [M5] (§5.12, §6 "Plans") ──
+  "plan.dispatch":      { args: { projectId: ProjectId; path: string; binding: BindingInput;          // —      none send
+                            items: { key: string; digest: string }[] /* 1–10, as the board showed them */;
+                            note?: string /* ≤ 8000 characters, added to every item's message */ };
+                          result: { started: { key: string; taskId: TaskId; threadId: ThreadId; turnId: TurnId | null }[];
+                            refused: PlanRefusal[] } };       // turnId null: a spending limit holds it queued
+  "plan.tick":          { args: { taskId: TaskId; previewId: string; accept?: boolean;                // —      none host
+                            item?: string /* the user's pick from PlanTickPreview.choices */ };
+                          result: { commit: string | null /* null: it was ticked already */ } };
+  "plan.leaveOpen":     { args: { taskId: TaskId }; result: {} };                                     // —      none host
 
   // ── Checkouts [A1] ──
   "checkout.remove":    { args: { checkoutId: CheckoutId; discardUncommitted: boolean };              // checkout req host
@@ -616,6 +630,9 @@ interface Queries {
   "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
+  "plan.list":          { params: { projectId: ProjectId }; result: { plans: PlanFile[] /* ≤ 50, the likeliest first */ } }; // [M5] §5.12
+  "plan.read":          { params: { projectId: ProjectId; path: string }; result: PlanBoard };
+  "plan.tickPreview":   { params: { taskId: TaskId; item?: string /* a key from `choices` */ }; result: PlanTickPreview };
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
   "thread.agentContext": { params: { threadId: ThreadId }; result: AgentContext };       // §5.10, M3.6
   "providers.models":   { params: { provider: ProviderId }; result: { models: ModelInfo[] } };
@@ -763,7 +780,7 @@ interface Checkout {
 }
 interface CheckoutLease {
   state: "free" | "held" | "quarantined";
-  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" | "undo" };
+  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" | "undo" | "tick" };
   shared: { runSessions: number; terminals: number };
   quarantine?: { pid: number; exePath: string; since: Iso };
 }
@@ -882,6 +899,7 @@ interface Task {
   baseSnapshotId: SnapshotId | null;                       // null for non-Git
   request: { itemId: ItemId; text: string };               // the original first message
   parentChildTaskId?: ChildTaskId;                         // set when this task is a managed child
+  planItem?: TaskPlanItem;                                 // [M5] set when it was sent from a plan (§5.12)
   createdAt: Iso;
 }
 type CriterionKind = "statement" | "command" | "manual";   // [M4]
@@ -1149,6 +1167,8 @@ interface LandPreview {                                    // a pure read: pins 
   pr: LandChoice & { repo: string | null /* owner/name */; remote: string | null; base: string | null /* the target's upstream */ };
   blocked: string | null;                                  // why land.start is refused right now, in words
   dirty: string[];                                         // uncommitted paths in the attempt's folder, ≤ 20
+  planTick?: PlanTickPreview;                              // [M5] what `tickPlan` would do now; absent when no plan item waits
+                                                           // for its tick, and on a conflict
 }
 interface LandChoice { available: boolean; reason: string | null /* shown as is; null when available */ }
 interface LandRecord {                                     // Thread.land
@@ -1162,6 +1182,7 @@ interface LandRecord {                                     // Thread.land
   pr?: { state: "intent" | "open" | "merged" | "closed" | "unknown"; repo: string; base: string; url?: string; number?: number };
   baseUpdate?: { state: "updated" | "upToDate" | "skipped"; detail: string };  // after the pull request merged
   inventory?: { removed: LandInventoryEntry[]; kept: LandInventoryEntry[] };   // the retention inventory
+  tickPlan?: true;                                         // [M5] the user asked for the plan item's tick
   error?: string;                                          // why it stopped, shown as is
   startedAt: Iso; updatedAt: Iso;
 }
@@ -1459,6 +1480,58 @@ live in the project file, the user's own override per project and their presets 
 database (decisions/0004). `Project.defaultProvider` / `defaultModel` are the base of the personal
 layer's `roles.main`; an explicit personal value wins.
 
+### 5.12 Plans [M5]
+
+A plan is a Markdown file of the project with checkbox items (product.md §2.23). `packages/plans` parses
+it and finds items again; the engine adds the files, Git and the links. Nothing about a plan is stored but
+`Task.planItem`: which item that is now, and how far its work got, is worked out on every read.
+
+```ts
+interface PlanFile { path: string /* from the project folder, "/"-separated */; title: string | null; items: number; checked: number }
+interface PlanSection { title: string; level: number /* 1–6 */; path: string[] /* its headings, outermost first, without the document's title */;
+  intro: string /* the first paragraph under it, on one line */ }
+interface PlanItem {
+  key: string;                                             // names the item in this revision: its ID when no other item has it
+  id: string | null; parallel: boolean /* [P] */; tags: string[];
+  checked: boolean; text: string;                          // Markdown on one line, without the ID, [P] and tags
+  digest: string;                                          // of all it says, sub-items and notes too; not of which boxes are
+                                                           // ticked or how it's wrapped
+  section: number | null; parent: number | null;           // index in sections; index in items of the one it's nested in
+  line: number;
+}
+interface PlanBoard {
+  path: string; title: string | null; revision: string /* of the whole file */;
+  sections: PlanSection[]; items: PlanItem[];
+  links: PlanLink[];                                       // the latest first, at most one per item
+  blocked: string | null;                                  // why nothing here can be sent (not a Git project), in words
+}
+interface PlanLink {                                       // an item and the task that does it
+  taskId: TaskId; thread: Thread;                          // the attempt that landed, else the one that moved last
+  state: "active" /* an agent has it */ | "landed" /* on the user's branch, not ticked */ | "done" /* ticked since */;
+  item: string | null;                                     // its key now; null when the plan no longer has it
+  id: string | null; text: string;                         // as it was sent
+}
+interface TaskPlanItem {                                   // Task.planItem
+  path: string; revision: string; item: PlanAnchor;        // as it was sent
+  settled?: { as: "ticked" | "left"; commit?: string /* absent when it was ticked already */; at: Iso };
+}
+interface PlanAnchor {                                     // what finds the item again after edits
+  id?: string; text: string; digest: string; place: string /* its headings and parents, in words */;
+  before?: string; after?: string; twins?: number;         // its neighbours' hashes; how many others said the same
+}
+interface PlanRefusal { key: string; reason: string /* shown as is */ }
+interface PlanTickPreview {                                // a pure read: pins nothing
+  previewId: string;                                       // covers everything below; plan.tick refuses (STALE_SOURCE) once it differs
+  taskId: TaskId; path: string; branch: string | null;     // the branch the work landed on
+  state: "ready" | "decision" | "choose" | "ticked" | "blocked";
+  reasons: string[];                                       // shown as they are
+  item: { key: string; id: string | null; text: string; line: number } | null;  // as the branch has it now
+  was: string | null;                                      // what it said when it was sent, when that differs
+  patch: string | null;                                    // the exact change, a unified diff; only on ready and decision
+  choices: { key: string; id: string | null; text: string; line: number; checked: boolean }[];  // on choose
+}
+```
+
 ---
 
 ## 6. Behaviour notes that affect the wire
@@ -1572,6 +1645,50 @@ layer's `roles.main`; an explicit personal value wins.
   - **Restart.** A Land still `checking` or `landing` when the engine stopped becomes `interrupted` at
     the next start (lifecycle.md §10.4), with its leases freed; a push or pull request it had only started
     becomes `unknown`. Nothing is retried.
+- **Plans** (`plan.*`, capability `plans`, M5, product.md §2.23). The file is the user's: everything here
+  reads it, except `plan.tick` and Land's `tickPlan`.
+  - **Reading.** `plan.list` looks at the project's `.md` and `.markdown` files (Git's own list, or a walk
+    without Git) and returns those with checkbox items, `PLAN.md` first. `plan.read` gives the file as the
+    project folder has it, uncommitted edits included. A path must resolve, links and junctions followed,
+    to a Markdown file inside the project folder: `NOT_FOUND`, `TOO_LARGE` (over 1 MiB) or
+    `INVALID_PARAMS` (outside, not Markdown, not UTF-8) otherwise. The chats project has none
+    (`INVALID_STATE chat`). No topic carries a plan: a client reads again after its own commands, when
+    threads change and when its window comes back to the front.
+  - **Which item is which.** The same ID with the same words is the same item, wherever it is now. Repeats
+    are told apart by where they are, what's under them and what they're next to. Otherwise it's the item
+    with its words under another ID, or with its ID and other words; one without an ID that was edited in
+    place is itself while it still has a neighbour it had and about half its words. When several fit, a
+    link shows the likeliest and a tick asks (`choose`).
+  - **`plan.dispatch`** starts its items in one transaction of the global lane: for each, a task, a thread
+    and a new managed worktree, all from the project folder's HEAD. So a resend, a second click or a
+    crash never starts an item twice, or half of a batch. There, each item is checked against the plan and
+    the links as they are now. One that is gone, says something else than its `digest`, is ticked, is with
+    an agent, has landed work to settle, is part of such an item or of one being sent, or holds one an
+    agent has, is `refused` with why; the others start. When none can, the command fails
+    (`INVALID_STATE refused`), as it does without Git (`notGit`) or without a commit (`unborn`). What an
+    item asks for is pinned with `criteria.pin` after the commit, as the principal that sent it.
+  - **`plan.tickPreview`** reads the plan from the branch the work landed on (`Thread.land.target`), never
+    from a folder, and finds the item in it. `ready`: exactly what was sent, still open. `decision`: it can
+    be ticked, and `reasons` says what to look at first: another ID, other words, other notes, another
+    place, open sub-items that are ticked with it, that the user picked it, or that it landed by pull
+    request (the tick is then a local commit the remote doesn't have). `choose`: ask again with `item`.
+    `blocked`: nothing landed, left open, the branch gone or without the work, the plan or the item not on
+    it, the plan changed but not committed in the folder that branch is checked out in, or another writer
+    there.
+  - **`plan.tick`** works the preview out again: `STALE_SOURCE` when it isn't `previewId`'s, `INVALID_STATE`
+    on `blocked`, on `choose`, and on a `decision` without `accept`. Then it takes that folder's Git-op
+    lease `tick`, makes one commit on the branch that changes the boxes and not another byte of the file
+    ("Tick M5.1 in PLAN.md"), and moves the branch the way Land's merge does: by compare-and-set, its
+    folder following. The task is settled with a notice in the thread. A crash after the commit leaves the
+    item ticked in Git: the next preview says `ticked`, and ticking then only records it
+    (`commit: null`). Nothing is pushed.
+  - **`plan.leaveOpen`** settles the item as `left`, writes no file and frees it to be sent again. Before
+    anything landed it's refused (`INVALID_STATE notLanded`), and so is settling twice (`settled`).
+  - **With Land.** `LandPreview.planTick` is that preview for the tree the target would have. With
+    `tickPlan`, a merge ticks the item right after the target moved, while Land still holds that folder
+    (or takes it, if the target had the work already), and only when the preview is `ready` then.
+    Otherwise nothing is written and a notice says why; the Land ends `landed` either way. `mode: "pr"`
+    ignores `tickPlan`.
 - **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
   unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.
 - **Credentials, Keep, Land, settings, voice key, projects and checks** require scope `host`, which only the

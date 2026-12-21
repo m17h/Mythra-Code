@@ -624,10 +624,10 @@ Deliverable: the acceptance demo passes on one machine.
 ### M5 · Plans
 Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents from it.
 
-- [ ] M5.1 `packages/plans`: parser (headings, checkboxes, `[P]`, tags), item identity, source revision.
-- [ ] M5.2 [P] Board view; links between items and tasks; done criteria seeded from item text.
-- [ ] M5.3 [P] Single and batch dispatch, each item in its own worktree.
-- [ ] M5.4 Tick after landing, on the base branch, revalidating the item first. Show the patch and require a decision if anything is ambiguous.
+- [x] M5.1 `packages/plans`: parser (headings, checkboxes, `[P]`, tags), item identity, source revision.
+- [x] M5.2 [P] Board view; links between items and tasks; done criteria seeded from item text.
+- [x] M5.3 [P] Single and batch dispatch, each item in its own worktree.
+- [x] M5.4 Tick after landing, on the base branch, revalidating the item first. Show the patch and require a decision if anything is ambiguous.
 
 ### M7 · Release 2.0
 Order (decisions/0014): every PC item and M4, M5 first; then Morgan's test (M7.8); then the Mac items (M0.9, M1.9 on the Mac, M3.8, M7.4); then M7.9 and M7.10 on Morgan's word.

@@ -7,12 +7,14 @@ import type {
   HostId,
   ItemId,
   OutputId,
+  Principal,
   ProjectId,
   ProviderId,
   QueryName,
   RequestAnswer,
   RequestId,
   StreamName,
+  TaskId,
   ThreadId,
   TopicRef,
   TurnId,
@@ -211,6 +213,18 @@ export interface FeaturePorts {
   titles: TitlesPort;
 }
 
+/**
+ * Where a plan item's done criteria go (M5.2). Plans only say what they are; keeping them, and what
+ * proves them, belongs to the done criteria (M4.1).
+ */
+export interface CriteriaSeeder {
+  /**
+   * Gives a task just made from a plan item its first criteria, in order. Runs after the task
+   * committed, never throws, and does nothing in an engine without done criteria.
+   */
+  seed(e: { principal: Principal; taskId: TaskId; statements: readonly string[] }): Promise<void>;
+}
+
 export interface EnginePorts {
   providers: ProviderPort;
   git: GitPort;
@@ -225,4 +239,6 @@ export interface EnginePorts {
   /** Mythra's `/mcp` tools for each provider session; absent in tests that don't need them. */
   agentTools?: AgentToolsPort;
   agentConfig?: AgentConfigPort;
+  /** Default: `criteria.pin`, one command per statement (plans/criteria.ts). */
+  criteria?: CriteriaSeeder;
 }

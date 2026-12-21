@@ -29,6 +29,7 @@ and phone.
 | Child | A managed sub-agent: a linked task + thread started by a parent run. | `ChildTask` |
 | Host | One machine's engine. Every entity lives on exactly one host. | `hostId` |
 | Chat | A thread with no project of the user's, in a private folder of its own (§2.21). | `Thread` in the `builtin: "chats"` `Project` |
+| Plan | A Markdown file of the project with checkbox items, shown as a board (§2.23). | `PlanBoard`, `PlanItem` |
 
 An ordinary chat **is** a task with one attempt and no criteria. The user never has to think about tasks
 until they pin a criterion or try another approach.
@@ -305,8 +306,8 @@ other still works.
 
 States: `checking` → `landing` → `landed` | `prOpen` (→ `landed` or `prClosed`) | `conflict` (nothing
 changed) | `checksFailed` | `failed` (reason shown) | `interrupted` (the engine stopped; nothing is
-retried). One click never pushes or opens a pull request twice. With Plans (M5), ticks the plan item
-on the base after landing.
+retried). One click never pushes or opens a pull request twice. An attempt that was sent from a plan can
+tick its item once it landed (§2.23).
 
 ### 2.11 Try another approach [M4.3]
 
@@ -536,6 +537,61 @@ Rules:
   Sub-agents go with the thread that started them. The Chats section itself always stays.
 - Removal is a soft delete that lasts: removed items stay removed after a restart (protocol.md §5.3b).
   Nothing in the UI brings them back.
+
+### 2.23 Plans [M5]
+
+A plan is a Markdown file of the project with checkbox items, like this repo's `PLAN.md`. Mythra shows it
+as a board and sends its items to agents. The file stays the user's: Mythra reads it, and writes one
+thing to it, an item's tick, once that item's work landed.
+
+**Sees:** a **Plan** page per project (the project's ⋯ menu, or Plan in Ctrl+K). Its head has the plan's
+title, its file (a menu when the project has several plans) and how many items are done. Under it are
+three columns:
+
+| Column | Holds |
+| --- | --- |
+| **To do** | Open items no agent has, under their headings, with their tags and what that part of the plan delivers. |
+| **With agents** | Items whose work landed and that aren't ticked yet, then those an agent has, each with what its thread is doing. |
+| **Done** | Ticked items, folded per heading in a long plan, with the thread that did it when it was sent from here. |
+
+A thread that was sent from a plan names its item in About this thread and, once it landed, on its Receipt.
+
+**Does:** pick up to ten items and send them, with a model, access and account and an optional note for
+every agent; open an item's thread; tick an item whose work landed, or leave it open; open the file in the
+editor.
+
+Rules:
+- **An item** is a list entry that starts with `[ ]` or `[x]`. Its ID (`M5.1`), `[P]` and tags in brackets
+  (`(PC)`, `(Mac)`) count only at its start. Whatever is indented under it, notes and sub-items, belongs
+  to it. Code blocks, comments and quotes are skipped.
+- **Each item sent is a task with its own thread in its own new worktree**, all from the project folder's
+  current commit. The agent gets the item as the plan has it, where it stands there and the note, and is
+  told to do only that item and to leave its checkbox alone. What the item says becomes the task's done
+  criteria (§2.3): its open sub-items if it has any, else the parts of its sentence.
+- **`[P]` is advice, not a lock.** Sending several items that aren't all marked `[P]` says they may depend
+  on each other, and sends them.
+- **No item is worked on twice.** An item an agent has can't be sent again, nor one that is part of it or
+  holds it, nor one whose work landed and is still to be ticked. Neither can a ticked item, or one that
+  says something else than when it was picked. What can't start is listed with why, and the rest starts.
+  Discarding or archiving its thread lets go of an item.
+- **An agent's item is found again by what it said and where it was**, so editing, reordering or
+  renumbering the plan doesn't lose it. When several items could be it, the board shows the likeliest
+  and a tick asks which one it is.
+- **Ticking needs the user's word, every time.** The item is looked up again on the branch the work
+  landed on, and one commit there changes its box and nothing else. Two ways:
+  - **With Land:** "Tick M5.1 in PLAN.md once it lands", on by default, for a merge and only when the item
+    is exactly what was sent. If that changed by the time it landed, nothing is ticked and the thread
+    says why.
+  - **Afterwards,** from the board or the Receipt: a dialog with the exact change. It also says what to
+    look at first: the item was reworded, renumbered or moved, or has other notes; open sub-items are
+    ticked with it; several items could be it, so pick one; or the work landed by pull request, so the
+    tick is a local commit GitHub doesn't have until it's pushed.
+- **It can't be ticked** while the plan has uncommitted changes in the folder that branch is checked out in,
+  while something runs in that folder, or when the branch no longer has the plan, the item or the work.
+  The dialog says which.
+- **Leave it open** is the other answer. It writes nothing, and the item can be sent again.
+- The board shows the file as the project folder has it, uncommitted edits included. Without Git it can
+  be read but nothing can be sent. A chat has no plans.
 
 ## 3. Alpha 1 scope
 

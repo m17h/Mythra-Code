@@ -86,6 +86,8 @@ export const attemptCommands = {
       /** `LandPreview.target`: the branch the user saw. */
       target: z.string().min(1),
       previewId: z.string().min(1),
+      /** [M5] `merge` only: tick the plan item this task does once it's in, unless that needs a look. */
+      tickPlan: z.boolean().optional(),
     }),
     z.object({ landId: z.string() }),
   ),
