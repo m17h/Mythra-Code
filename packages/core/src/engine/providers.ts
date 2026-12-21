@@ -1,16 +1,28 @@
 // The ProviderPort over provider-kit adapters. The engine only sees this port; which adapters exist
 // (Claude, Codex, the scripted fake) is the caller's choice, so core never imports a provider.
+// A provider that can run more than one sign-in (M3.38) runs an extra one from its own folder: the
+// account's folder variable is the only thing that changes, and main runs exactly as before.
 import { homedir } from "node:os";
-import type { BillingChoice, ModelInfo, ProviderId, ProviderInfo } from "@mythra/protocol";
+import {
+  type BillingChoice,
+  MAIN_ACCOUNT,
+  type ModelInfo,
+  type ProviderAccount,
+  type ProviderId,
+  type ProviderInfo,
+} from "@mythra/protocol";
 import {
   type DetectContext,
+  type DetectResult,
   isProviderError,
   type OpenOptions,
   type ProcessLauncher,
   type ProviderAdapter,
+  ProviderError,
   toProtocolCapabilities,
 } from "@mythra/provider-kit";
-import type { ProviderPort } from "./ports.ts";
+import type { OpenedSession, ProviderAccountsPort, ProviderPort } from "./ports.ts";
+import { ProviderAccounts } from "./provider-accounts.ts";
 
 export interface AdapterProviderOptions {
   adapters: Partial<Record<ProviderId, ProviderAdapter>>;
@@ -18,20 +30,41 @@ export interface AdapterProviderOptions {
   /** The provider child environment, already scrubbed (`buildProviderEnv`). */
   env: Record<string, string>;
   minVersion?: Partial<Record<ProviderId, string>>;
+  /** Where extra accounts' folders go, `<root>/<provider>/<id>` (M3.38). Absent: no extra ones. */
+  accountsRoot?: string;
 }
 
 export interface AdapterProviderPort extends ProviderPort {
   /** Re-runs passive detection (startup and `providers.refresh`). */
   refresh(provider?: ProviderId): Promise<void>;
   setBilling(choices: Partial<Record<ProviderId, BillingChoice>>): void;
+  accounts: ProviderAccountsPort;
 }
+
+const SIGNED_OUT: DetectResult = { status: "signedOut" };
 
 export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterProviderPort {
   const infos = new Map<ProviderId, ProviderInfo>();
   // The user's choice per provider (settings); a provider without one bills its sign-in.
   let billing: Partial<Record<ProviderId, BillingChoice>> = {};
-  const ctx = (provider: ProviderId): DetectContext => ({
-    env: process.env,
+  const registry = new ProviderAccounts(o.accountsRoot ?? null);
+  /** Each extra account's last detection. Main's is the provider's own (`infos`). */
+  const detected = new Map<ProviderId, Map<string, DetectResult>>();
+  const support = (provider: ProviderId) => o.adapters[provider]?.accounts;
+  /** The environment with the account's folder variable set; main's is left as it was. */
+  const withHome = <E extends Record<string, string | undefined>>(
+    provider: ProviderId,
+    account: string,
+    env: E,
+  ): E => {
+    const s = support(provider);
+    if (!s || account === MAIN_ACCOUNT) return env;
+    const home = registry.home(provider, s, account);
+    if (!home) throw new ProviderError("signedOut", "That account was removed.");
+    return { ...env, [s.homeEnv]: home };
+  };
+  const ctx = (provider: ProviderId, account = MAIN_ACCOUNT): DetectContext => ({
+    env: withHome(provider, account, process.env),
     platform: process.platform,
     homeDir: homedir(),
     launcher: o.launcher,
@@ -42,6 +75,44 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
   // The first full detection; later refreshes keep the last result visible while they run.
   let first: Promise<void> | null = null;
 
+  /** `ProviderInfo.accounts`, from the last detections and what Settings calls them. */
+  function accountsOf(provider: ProviderId, main: ProviderInfo): ProviderAccount[] | undefined {
+    if (!support(provider) || !o.accountsRoot) return undefined;
+    const mine = detected.get(provider);
+    const own: DetectResult = mine?.get(MAIN_ACCOUNT) ?? { status: main.status, auth: main.auth };
+    return [
+      registry.entry(provider, MAIN_ACCOUNT, own),
+      ...registry
+        .records(provider)
+        .map((a) => registry.entry(provider, a.id, mine?.get(a.id) ?? SIGNED_OUT)),
+    ];
+  }
+
+  function republish(provider: ProviderId): void {
+    const info = infos.get(provider);
+    if (!info) return;
+    const accounts = accountsOf(provider, info);
+    const { accounts: _old, ...rest } = info;
+    infos.set(provider, accounts ? { ...rest, accounts } : rest);
+  }
+
+  async function detectAccount(provider: ProviderId, account: string): Promise<void> {
+    const adapter = o.adapters[provider];
+    const s = support(provider);
+    if (!adapter || !s || !registry.has(provider, account)) return;
+    let d: DetectResult;
+    try {
+      const home = registry.home(provider, s, account);
+      if (home && account !== MAIN_ACCOUNT) s.prepare(home, s.mainHome(process.env, homedir()));
+      d = await adapter.detect(ctx(provider, account));
+    } catch (err) {
+      d = { status: "error", error: err instanceof Error ? err.message : String(err) };
+    }
+    const mine = detected.get(provider) ?? new Map<string, DetectResult>();
+    mine.set(account, d);
+    detected.set(provider, mine);
+  }
+
   async function detect(only?: ProviderId): Promise<void> {
     for (const [id, adapter] of entries()) {
       if (only && only !== id) continue;
@@ -49,6 +120,12 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
       const models = d.status === "ready" ? await adapter.models(ctx(id)) : [];
       const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
+      if (support(id)) {
+        const mine = detected.get(id) ?? new Map<string, DetectResult>();
+        mine.set(MAIN_ACCOUNT, d);
+        detected.set(id, mine);
+        for (const a of registry.records(id)) await detectAccount(id, a.id);
+      }
       infos.set(id, {
         id,
         displayName: adapter.displayName,
@@ -67,8 +144,59 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         ...(d.apiKey === undefined ? {} : { apiKey: d.apiKey }),
         ...(d.billingOptions === undefined ? {} : { billingOptions: d.billingOptions }),
       });
+      republish(id);
     }
   }
+
+  async function openOn(adapter: ProviderAdapter, opts: OpenOptions, resume?: string) {
+    if (resume) {
+      try {
+        return await adapter.resume(resume, opts);
+      } catch (err) {
+        // The provider lost the session: start a new one. Native history is only for resume.
+        if (!isProviderError(err, "resumeFailed")) throw err;
+      }
+    }
+    return null;
+  }
+
+  const accounts: ProviderAccountsPort = {
+    set(lists) {
+      registry.set(lists);
+      for (const id of infos.keys()) republish(id);
+    },
+    supports: (provider) => !!support(provider) && !!o.accountsRoot,
+    prepare(provider, id) {
+      const s = support(provider);
+      const home = s ? registry.folder(provider, id) : null;
+      if (s && home) s.prepare(home, s.mainHome(process.env, homedir()));
+    },
+    remove: (provider, id) => registry.remove(provider, id, support(provider)),
+    async sweep() {
+      for (const [id] of entries()) {
+        for (const orphan of registry.orphans(id)) {
+          await registry.remove(id, orphan, support(id)).catch(() => {});
+        }
+      }
+    },
+    signIn(provider, id) {
+      const s = support(provider);
+      const info = infos.get(provider);
+      const home = s && id !== MAIN_ACCOUNT ? registry.home(provider, s, id) : null;
+      if (!s || !home || !info?.binaryPath) return null;
+      s.prepare(home, s.mainHome(process.env, homedir()));
+      const cmd = s.signIn(info.binaryPath);
+      return { ...cmd, env: { ...o.env, [s.homeEnv]: home }, cwd: home };
+    },
+    async refresh(provider, id) {
+      const list = id ? [id] : registry.records(provider).map((a) => a.id);
+      for (const a of list) await detectAccount(provider, a);
+      republish(provider);
+    },
+    canCarry: (provider) => !!support(provider)?.carry,
+    defaultOf: (provider) => registry.defaultOf(provider),
+    nameOf: (provider, id) => registry.nameOf(provider, id),
+  };
 
   return {
     info: (provider) => infos.get(provider) ?? null,
@@ -85,17 +213,26 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       return run;
     },
 
-    async open(req) {
+    accounts,
+
+    async open(req): Promise<OpenedSession> {
       const adapter = o.adapters[req.provider];
       if (!adapter) throw new Error(`no adapter for ${req.provider}`);
+      const account = req.account ?? MAIN_ACCOUNT;
       const bills = req.billing ?? billing[req.provider];
+      const s = support(req.provider);
+      const home = s ? registry.home(req.provider, s, account) : null;
+      if (s && account !== MAIN_ACCOUNT && home) {
+        // The shared settings are brought up to date before each session (M3.38).
+        s.prepare(home, s.mainHome(process.env, homedir()));
+      }
       const opts: OpenOptions = {
         ...(bills ? { billing: bills } : {}),
         cwd: req.cwd,
         model: req.model,
         effort: req.effort,
         permissionMode: req.permissionMode,
-        env: o.env,
+        env: withHome(req.provider, account, o.env),
         launcher: o.launcher,
         onSessionEvent: req.onSessionEvent,
         ...(req.mcpServers?.length ? { mcpServers: req.mcpServers } : {}),
@@ -103,22 +240,39 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         ...(req.skillRoots?.length ? { skillRoots: req.skillRoots } : {}),
         ...(req.ephemeral ? { ephemeral: true } : {}),
       };
-      if (req.resumeSessionId) {
-        try {
-          return { session: await adapter.resume(req.resumeSessionId, opts) };
-        } catch (err) {
-          // The provider lost the session: start a new one. Native history is only for resume.
-          if (!isProviderError(err, "resumeFailed")) throw err;
+      let opened: OpenedSession | null = null;
+      const carry = req.carry;
+      if (carry && s && home) {
+        // The conversation moves with the thread: its transcript when the provider can carry
+        // one, else (or when that resume fails) a session that starts from the briefing.
+        const from =
+          registry.home(req.provider, s, carry.from) ?? registry.folder(req.provider, carry.from);
+        const copied =
+          !!req.resumeSessionId && !!from && !!s.carry?.(req.resumeSessionId, from, home);
+        const session = copied ? await openOn(adapter, opts, req.resumeSessionId) : null;
+        if (session) opened = { session, carried: "transcript" };
+        else {
+          const instructions = [...(opts.instructions ?? []), carry.briefing];
+          opened = { session: await adapter.open({ ...opts, instructions }), carried: "briefing" };
         }
+      } else {
+        const session = await openOn(adapter, opts, req.resumeSessionId);
+        opened = { session: session ?? (await adapter.open(opts)) };
       }
-      return { session: await adapter.open(opts) };
+      const untrack = registry.track(req.provider, account, opened.session);
+      const close = opened.session.close.bind(opened.session);
+      opened.session.close = () => {
+        untrack();
+        return close();
+      };
+      return opened;
     },
 
     limitProviders: () => entries().flatMap(([id, a]) => (a.limits ? [id] : [])),
 
-    async readLimits(provider) {
+    async readLimits(provider, account = MAIN_ACCOUNT) {
       const source = o.adapters[provider]?.limits;
-      return source ? source.read(ctx(provider)) : null;
+      return source ? source.read(ctx(provider, account)) : null;
     },
 
     creditProviders: () => entries().flatMap(([id, a]) => (a.credits ? [id] : [])),
@@ -130,7 +284,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
 
     onLimits(listener) {
       const offs = entries().flatMap(([id, a]) =>
-        a.limits ? [a.limits.subscribe((r) => listener(id, r))] : [],
+        a.limits ? [a.limits.subscribe((r) => listener(id, r, registry.ofHome(id, r.home)))] : [],
       );
       return () => {
         for (const off of offs) off();

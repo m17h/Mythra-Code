@@ -271,9 +271,9 @@ describe("the estimate", () => {
   it("gives a logged request the billing of the Mythra turn it ran in", () => {
     // A thread on the plan, switched to an API key for its third turn, in one provider session.
     const turns: SessionTurn[] = [
-      { start: 1_000, billing: "subscription", thread: "thr_A" },
-      { start: 5_000, billing: "subscription", thread: "thr_A" },
-      { start: 9_000, billing: "apiKey", thread: "thr_A" },
+      { start: 1_000, billing: "subscription", thread: "thr_A", account: null },
+      { start: 5_000, billing: "subscription", thread: "thr_A", account: null },
+      { start: 9_000, billing: "apiKey", thread: "thr_A", account: null },
     ];
     expect(uniform(turns)).toBe(false);
     expect(uniform(turns.slice(0, 2))).toBe(true);
@@ -283,5 +283,28 @@ describe("the estimate", () => {
     expect(turnAt(turns, 60_000)?.billing).toBe("apiKey");
     // Logged before any turn started (clocks a hair apart): the first turn's.
     expect(turnAt(turns, 900)?.start).toBe(1_000);
+  });
+
+  it("counts a conversation carried to another account as the account each turn ran on", () => {
+    // M3.38: the user moved the thread from their own sign-in to Work, keeping the session, so
+    // both folders log its first requests. The turns say which account each request ran on.
+    const turns: SessionTurn[] = [
+      { start: 1_000, billing: "subscription", thread: "thr_A", account: null },
+      { start: 9_000, billing: "subscription", thread: "thr_A", account: "k7q2m9xa" },
+    ];
+    expect(uniform(turns)).toBe(false);
+    expect(turnAt(turns, 4_000)?.account).toBeNull();
+    expect(turnAt(turns, 9_500)?.account).toBe("k7q2m9xa");
+    const h = build([
+      g({ input: 10 }),
+      g({ account: "k7q2m9xa", input: 5 }),
+      g({ account: "main", input: 1 }),
+      g({ provider: "codex", model: "gpt-5.5", account: "p4w8n2cd", input: 2 }),
+    ]);
+    expect(h.accounts?.map((a) => [a.provider, a.account, a.amount.tokens.input])).toEqual([
+      ["claude", "main", 11],
+      ["claude", "k7q2m9xa", 5],
+      ["codex", "p4w8n2cd", 2],
+    ]);
   });
 });

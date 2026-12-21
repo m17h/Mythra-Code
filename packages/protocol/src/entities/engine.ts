@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { HostId } from "../ids.ts";
 import { AccessLevel, Billing, BillingChoice, Count, ProviderId, Rev } from "../primitives.ts";
+import { AccountId, AccountName, AccountRecord } from "./accounts.ts";
 
 export const EngineState = z.enum(["ready", "draining", "stopping"]);
 
@@ -98,6 +99,37 @@ export const BillingOptions = z.object({
 });
 export type BillingOptions = z.infer<typeof BillingOptions>;
 
+const ProviderStatus = z.enum([
+  "ready",
+  "notInstalled",
+  "tooOld",
+  "signedOut",
+  "billingAmbiguous",
+  "needsSetup",
+  "error",
+]);
+
+/** One sign-in of a provider, as the engine last detected it (decisions/0013, M3.38). */
+export const ProviderAccount = z.object({
+  id: AccountId,
+  /** "Work", "Personal": the user's name for it. */
+  name: z.string().min(1),
+  /** The user's own sign-in (`~/.claude`, `~/.codex`), which Mythra never changes. */
+  main: z.boolean(),
+  /** New threads of this provider use it. */
+  default: z.boolean(),
+  /** As `ProviderInfo.status`, for this account's sign-in. */
+  status: ProviderStatus,
+  auth: AuthSource,
+  /**
+   * The address the provider says this sign-in belongs to, from its own account info. Shown to the
+   * user only; the engine never logs it.
+   */
+  email: z.string().optional(),
+  error: z.string().optional(),
+});
+export type ProviderAccount = z.infer<typeof ProviderAccount>;
+
 export const ProviderInfo = z.object({
   id: ProviderId,
   /**
@@ -111,15 +143,7 @@ export const ProviderInfo = z.object({
    */
   logo: z.string().min(1).optional(),
   /** `needsSetup`: nothing is broken; the provider needs something from the user first (a key). */
-  status: z.enum([
-    "ready",
-    "notInstalled",
-    "tooOld",
-    "signedOut",
-    "billingAmbiguous",
-    "needsSetup",
-    "error",
-  ]),
+  status: ProviderStatus,
   version: z.string().optional(),
   minVersion: z.string(),
   binaryPath: z.string().optional(),
@@ -135,6 +159,11 @@ export const ProviderInfo = z.object({
   apiKey: ProviderKeyInfo.optional(),
   /** Present when the user chooses who pays: their sign-in or the API key above. */
   billingOptions: BillingOptions.optional(),
+  /**
+   * Present when the provider can run more than one sign-in (M3.38): the user's own first, then
+   * the extra ones in the order they were added. `status` and `auth` above are the first one's.
+   */
+  accounts: z.array(ProviderAccount).optional(),
 });
 export type ProviderInfo = z.infer<typeof ProviderInfo>;
 
@@ -159,7 +188,22 @@ const ProviderSettings = z.object({
   defaultModel: z.string().optional(),
   defaultEffort: z.string().optional(),
   defaultPermissionMode: z.string().optional(),
+  /**
+   * Extra sign-ins (M3.38), changed only by the `accounts.*` commands, never by `settings.update`.
+   * The user's own sign-in isn't listed: it is always there.
+   */
+  accounts: z.array(AccountRecord).optional(),
+  /** The user's name for their own sign-in. Absent: "Main". */
+  mainAccountName: AccountName.optional(),
+  /** The account new threads use. Absent: the user's own sign-in. */
+  defaultAccount: AccountId.optional(),
 });
+/** What `settings.update` may change in a provider's settings: not its accounts. */
+const ProviderSettingsPatch = ProviderSettings.omit({
+  accounts: true,
+  mainAccountName: true,
+  defaultAccount: true,
+}).partial();
 
 /**
  * Generated thread titles (M3.22, decisions/0007). `provider` and `model` null: the thread's own
@@ -236,7 +280,7 @@ export type Settings = z.infer<typeof Settings>;
 /** `DeepPartial<Omit<Settings, "rev">>`, written out so every level is partial. */
 export const SettingsPatch = z
   .object({
-    providers: z.partialRecord(ProviderId, ProviderSettings.partial()),
+    providers: z.partialRecord(ProviderId, ProviderSettingsPatch),
     engine: settingsShape.engine.partial(),
     editor: settingsShape.editor.partial(),
     terminal: settingsShape.terminal.partial(),

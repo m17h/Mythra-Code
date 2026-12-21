@@ -4,6 +4,7 @@
 import type { ThreadId } from "@mythra/protocol";
 import { useRef } from "react";
 import { useCapability } from "../thread-about/data.ts";
+import { AccountPicker } from "./AccountPicker.tsx";
 import { Box } from "./Box.tsx";
 import { isLevel } from "./binding.ts";
 import styles from "./Composer.module.css";
@@ -128,6 +129,22 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
           }
           disabled={c.blocked}
         />
+        {!subAgent && (
+          <AccountPicker
+            provider={provider}
+            // A thread made before it had a choice is on the user's own sign-in.
+            value={binding.account ?? "main"}
+            moves={!!thread.providerSession}
+            onPick={(accountId) =>
+              thread.providerSession
+                ? c.moveAccount(accountId)
+                : c.setBinding({ account: accountId })
+            }
+            disabled={
+              c.blocked ?? (c.running ? "Stop the running turn to change accounts" : undefined)
+            }
+          />
+        )}
         <span className={styles.spacer} />
         <VoiceControl voice={voice} />
         {c.running && <StopButton busy={c.stopping || !c.canStop} onStop={() => void c.stop()} />}

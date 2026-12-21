@@ -13,7 +13,8 @@ const T0 = Date.parse("2026-12-19T12:00:00Z");
 const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
-type Who = { billing: "subscription" | "apiKey"; account?: string };
+type Extra = { id: string; billing?: "subscription" | "apiKey" };
+type Who = { billing: "subscription" | "apiKey"; account?: string; accounts?: Extra[] };
 type Row = { id: string; provider: string; account: string; doc: string };
 
 /** A PlanLimits on a fake clock and a fake `provider_limits` table that outlives restarts. */
@@ -21,15 +22,27 @@ function rig(start: Partial<Record<ProviderId, Who>>) {
   let now = T0;
   const who = { ...start };
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
-  const reads: ProviderId[] = [];
-  const answers = new Map<ProviderId, LimitsReport | null | (() => Promise<LimitsReport>)>();
+  /** `claude`, or `claude@<account>` for an extra account (M3.38). */
+  const reads: string[] = [];
+  const answers = new Map<string, LimitsReport | null | (() => Promise<LimitsReport>)>();
   const table = new Map<string, Row>();
-  let push: ((p: ProviderId, r: LimitsReport) => void) | null = null;
+  let push: ((p: ProviderId, r: LimitsReport, account: string) => void) | null = null;
   const info = (id: ProviderId) => {
     const w = who[id];
     if (!w) return null;
     const auth = { billing: w.billing, label: id, fingerprint: w.account ?? `${id}-me` };
-    return { status: "ready", auth } as ProviderInfo;
+    const accounts = w.accounts && [
+      { id: "main", name: "Main", main: true, default: true, status: "ready", auth },
+      ...w.accounts.map((e) => ({
+        id: e.id,
+        name: e.id,
+        main: false,
+        default: false,
+        status: "ready",
+        auth: { billing: e.billing ?? "subscription", label: e.id, fingerprint: `${id}-${e.id}` },
+      })),
+    ];
+    return { status: "ready", auth, ...(accounts ? { accounts } : {}) } as ProviderInfo;
   };
   const store = (w: engine.Tx["writes"][number]) => {
     const p = (w.params ?? []) as string[];
@@ -59,9 +72,10 @@ function rig(start: Partial<Record<ProviderId, Who>>) {
           providers: {
             info,
             limitProviders: () => Object.keys(start) as ProviderId[],
-            readLimits: async (id: ProviderId) => {
-              reads.push(id);
-              const answer = answers.get(id) ?? null;
+            readLimits: async (id: ProviderId, account?: string) => {
+              const key = account ? `${id}@${account}` : id;
+              reads.push(key);
+              const answer = answers.get(key) ?? null;
               return typeof answer === "function" ? answer() : answer;
             },
             onLimits: (l: typeof push) => {
@@ -90,8 +104,8 @@ function rig(start: Partial<Record<ProviderId, Who>>) {
     table,
     settle,
     boot,
-    push: async (p: ProviderId, r: LimitsReport) => {
-      push?.(p, r);
+    push: async (p: ProviderId, r: LimitsReport, account = "main") => {
+      push?.(p, r, account);
       await settle();
     },
     advance: async (ms: number) => {
@@ -255,5 +269,47 @@ describe("plan limits", () => {
     await r.settle();
     expect(shown(limits)).toEqual(["claude:weekly:7"]);
     expect(r.table.get("claude:weekly")?.account).toBe("someone-else");
+  });
+  it("keeps each account's windows apart, and knows which one is at its limit (M3.38)", async () => {
+    const r = rig({ claude: { billing: "subscription", accounts: [{ id: "k7q2m9xa" }] } });
+    r.answers.set("claude", {
+      kind: "snapshot",
+      windows: [{ window: "5h", usedPercent: 40, resetsAt: iso(T0 + HOUR) }],
+    });
+    r.answers.set("claude@k7q2m9xa", {
+      kind: "snapshot",
+      windows: [{ window: "5h", usedPercent: 100, resetsAt: iso(T0 + 2 * HOUR) }],
+    });
+    const limits = await r.boot();
+    expect(r.reads.sort()).toEqual(["claude", "claude@k7q2m9xa"]);
+    const slots = () => limits.list().map((l) => [l.account ?? "main", l.window, l.usedPercent]);
+    expect(slots()).toEqual([
+      ["main", "5h", 40],
+      ["k7q2m9xa", "5h", 100],
+    ]);
+    expect(limits.atLimit("claude", "main")).toBe(false);
+    expect(limits.atLimit("claude", "k7q2m9xa")).toBe(true);
+
+    // A push from the extra account's process updates its window only.
+    await r.push(
+      "claude",
+      { kind: "update", windows: [{ window: "5h", usedPercent: 55 }] },
+      "main",
+    );
+    expect(slots()).toEqual([
+      ["main", "5h", 55],
+      ["k7q2m9xa", "5h", 100],
+    ]);
+    expect(limits.atLimit("claude", "k7q2m9xa")).toBe(true);
+
+    // Once its window resets, the account has room again.
+    await r.advance(2 * HOUR + RESET_GRACE_MS);
+    expect(limits.atLimit("claude", "k7q2m9xa")).toBe(false);
+
+    // A removed account's windows go.
+    r.who.claude = { billing: "subscription", accounts: [] };
+    limits.providersChanged();
+    await r.settle();
+    expect(slots().map(([account]) => account)).toEqual(["main"]);
   });
 });

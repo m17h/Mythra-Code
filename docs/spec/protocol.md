@@ -117,7 +117,8 @@ type EngineCapability =
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
   | "chats"                                   // chat.create and the chats project (§5.3a)
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
-  | "fileMentions";                           // files.search: the files a message can mention (§5.5b)
+  | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
+  | "accounts";                               // accounts.* and thread.continueOnAccount (§5.2, M3.38)
 ```
 
 No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
@@ -418,6 +419,14 @@ interface Commands {
                           // a chat (§5.3a): a thread in the chats project, made on first use, in a new private folder
   "thread.update":      { args: { threadId: ThreadId; title?: string; binding?: Partial<BindingInput> }; // thread opt send
                           result: {} };                       // binding applies to the next send; queued entries keep theirs
+                          // binding.account can't change once the thread has a provider session:
+                          // INVALID_STATE {state:"hasSession"}; only thread.continueOnAccount moves it (M3.38)
+  // The user moves an idle thread to another sign-in of its provider (M3.38, decisions/0013); never
+  // automatic. Its conversation goes along (Thread.carry), and with `continue` a turn asks the agent to
+  // pick up where it stopped. INVALID_STATE when that account isn't signed in, a key pays for it, or it
+  // is at its plan limit, or while a turn runs.
+  "thread.continueOnAccount": { args: { threadId: ThreadId; accountId: AccountId; continue: boolean }; // thread req send
+                          result: { turnId: TurnId | null } };
   "thread.archive":     { args: { threadId: ThreadId; archived: boolean; stopChildren?: boolean }; result: {} }; // thread req send; INVALID_STATE while descendants are active unless stopChildren
   "thread.releaseHold": { args: { threadId: ThreadId }; result: {} };                                 // thread  req  send
   "task.update":        { args: { taskId: TaskId; title?: string }; result: {} };                     // task    opt  send
@@ -533,6 +542,18 @@ interface Commands {
   // and Codex's keys have an entry each; OpenRouter's is the dictation key.
   "providers.setKey":   { args: { provider: ProviderId; key: string }; result: {} };                  // —      —    host
   "providers.clearKey": { args: { provider: ProviderId }; result: {} };                               // —      —    host
+  // Accounts (M3.38, decisions/0013): extra sign-ins of a provider whose ProviderInfo.accounts is set.
+  // The user's own ("main") is always there: it can be renamed and made the default, never removed.
+  // settings.providers.<id>.accounts, mainAccountName and defaultAccount change only through these.
+  "accounts.add":       { args: { provider: ProviderId; name: string /* 1–40 */ }; result: { accountId: AccountId } }; // settings req host
+  "accounts.rename":    { args: { provider: ProviderId; accountId: AccountId; name: string }; result: {} };  // settings req host
+  "accounts.setDefault": { args: { provider: ProviderId; accountId: AccountId }; result: {} };             // settings req host
+  "accounts.remove":    { args: { provider: ProviderId; accountId: AccountId }; result: {} };             // settings req host
+                          // deletes the account's folder and nothing it links to; INVALID_STATE {state:"busy"} while a turn runs on it
+  // The provider's own subscription sign-in for an extra account (never an API-key login), in a terminal
+  // driven like terminal.open's; the account is detected again when it exits. Mythra never sees a password.
+  "accounts.signIn":    { args: { provider: ProviderId; accountId: AccountId; cols: number; rows: number };     // —      —    host
+                          result: { terminalId: TerminalId; outputId: OutputId } };
   "relay.syncNow":      { args: {}; result: { exitCode: number; report: string } };                   // —      —    host
   "relay.dismissHint":  { args: {}; result: {} };                                                     // settings opt host
 
@@ -658,7 +679,14 @@ interface ProviderInfo {
   auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
   apiKey?: ProviderKeyInfo; // a key Mythra keeps in the OS keychain; set with providers.setKey/clearKey
   billingOptions?: BillingOptions; // the user chooses who pays: their sign-in or the key above
+  accounts?: ProviderAccount[];    // M3.38: it runs more than one sign-in; the user's own first. status and auth above are its
 }
+// One sign-in, as last detected (M3.38, decisions/0013). "main" is the user's own (~/.claude, ~/.codex,
+// or what CLAUDE_CONFIG_DIR / CODEX_HOME name), which Mythra never changes or signs out. email is shown
+// to the user only and never logged.
+type AccountId = string;          // "main", or [a-z0-9]{1,32}: an extra account, named after its folder
+interface ProviderAccount { id: AccountId; name: string; main: boolean; default: boolean; status: ProviderInfo["status"]; auth: AuthSource; email?: string; error?: string }
+interface AccountRecord { id: AccountId; name: string /* 1–40 */ }
 // Never the key. "note" says who else uses the key and what saving or removing it changes (the
 // OpenRouter key is the dictation key: the keychain keeps one). "rejected": the provider answered
 // 401 or 403 to the saved key, and the user has to replace it.
@@ -689,7 +717,10 @@ interface PermissionMode {
 interface ModelInfo { id: string; provider: ProviderId; label: string; efforts?: string[]; default?: boolean; contextWindow?: number; pricingKey?: string }
 interface Settings {
   rev: number;
-  providers: Record<ProviderId, { isolated: boolean; billing?: BillingChoice /* absent: the sign-in */; defaultModel?: string; defaultEffort?: string; defaultPermissionMode?: string }>;
+  providers: Record<ProviderId, { isolated: boolean; billing?: BillingChoice /* absent: the sign-in */; defaultModel?: string; defaultEffort?: string; defaultPermissionMode?: string;
+               accounts?: AccountRecord[]; mainAccountName?: string /* absent: "Main" */; defaultAccount?: AccountId /* absent: main */ }>;
+                                                           // M3.38: the three account fields change only through accounts.*;
+                                                           // settings.update can't set them
   engine: { keepRunningInBackground: boolean; idleExitMinutes: 10 };
   editor: { command?: string /* default: system association */ };
   terminal: { shell?: string };
@@ -866,10 +897,12 @@ interface CriterionEvaluation {                            // [M4]
 ### 5.5 Threads, turns, queue, requests, items
 
 ```ts
-interface BindingInput { provider: ProviderId; model: string; effort?: string | null; permissionMode: string }
-interface Binding extends Required<BindingInput> {
+interface BindingInput { provider: ProviderId; model: string; effort?: string | null; permissionMode: string;
+  account?: AccountId /* M3.38; absent: the provider's default account (a new thread) */ }
+interface Binding extends Required<Omit<BindingInput, "account">> {
   accessLevel: AccessLevel; authFingerprint: string; billing: AuthSource["billing"];
   checkoutId: CheckoutId | null; checkoutIdentity: string | null; isolated: boolean;
+  account?: AccountId;                                     // M3.38: the sign-in it runs on; absent: the user's own
 }
 interface Thread {
   id: ThreadId; rev: number; projectId: ProjectId; taskId: TaskId; label: string /* "A", "B", "A2" */; title: string;
@@ -886,9 +919,15 @@ interface Thread {
   activity: ThreadActivity;                                // derived by the engine; lifecycle.md §11
   hold: DispatchHold | null;
   activeTurnId: TurnId | null; latestReceiptId: ReceiptId | null;
-  providerSession?: { sessionId: string; runtimeGeneration: number };  // never shown as identity
+  providerSession?: { sessionId: string; runtimeGeneration: number; account?: AccountId };  // never shown as identity;
+                                                           // resumes only on the account it ran on (M3.38)
+  carry?: AccountCarry;                                    // M3.38: moved to another account, no turn there yet
   createdAt: Iso; updatedAt: Iso;
 }
+// How the conversation reaches the other account (M3.38). "transcript": the provider's own session record
+// is copied into that account's folder and resumed; "briefing": the new session starts from Hand off's
+// briefing (M3.7), also the fallback when a copied transcript won't resume. The prompt cache starts over.
+interface AccountCarry { from: AccountId; to: AccountId; via: "transcript" | "briefing"; briefing: string }
 type ThreadActivity = "idle" | "queued" | "starting" | "running" | "stopping" | "waitingOnYou" | "held" | "unresolved" | "checking" | "waitingChildren";
 interface DispatchHold { reason: "deliveryUnknown" | "engineRestart" | "checkoutQuarantined" | "providerUnavailable"; since: Iso; turnId?: TurnId }
 
@@ -951,7 +990,7 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
       command?: { cmd: string; cwd?: string; exitCode?: number }; outputId?: OutputId; paths?: string[]; childTaskId?: ChildTaskId }
   | { type: "request"; requestId: RequestId }
   | { type: "report"; report: AgentReport }
-  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land"; text: string; refs?: EntityRef[];
+  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */; text: string; refs?: EntityRef[];
       undo?: UndoRecord /* notice "undo" only (§5.6) */ }
   | { type: "visual"; title: string; kind: VisualKind; content?: string /* ≤ 16 KiB */; blob?: BlobRef /* exactly one of the two */;
       size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */ }     // §5.5a
@@ -1262,9 +1301,10 @@ interface UsageAmount { inputTokens: number; outputTokens: number; cachedInputTo
 interface UsageQuery { range: "today" | "7d" | "30d" | "month" | { from: Iso; to: Iso }; groupBy: ("provider" | "model" | "project" | "thread" | "day")[]; filter?: { provider?: ProviderId; projectId?: ProjectId; threadId?: ThreadId } }
 interface UsageRow { keys: Partial<Record<"provider" | "model" | "project" | "thread" | "day", string>>; amount: UsageAmount; turns: number }
 interface UsageSummary { today: UsageAmount; month: UsageAmount; byProvider: Record<ProviderId, UsageAmount>; pricingTableDate: string }
-// Id: "<provider>:<window>". asOf: when usedPercent was last known (M3.37); reset: resetsAt passed, so
-// usedPercent is 0 and asOf the reset time until the provider reports again (M3.37).
-interface ProviderLimit { provider: ProviderId; window: string /* "5h", "weekly", "weekly Fable" */; usedPercent: number | null; resetsAt?: Iso; asOf?: Iso; reset?: boolean; source: "provider" }
+// Id: "<provider>:<window>", or "<provider>@<account>:<window>" for an extra account (M3.38). asOf: when
+// usedPercent was last known (M3.37); reset: resetsAt passed, so usedPercent is 0 and asOf the reset time
+// until the provider reports again (M3.37). account: the extra sign-in it belongs to; absent: the user's own.
+interface ProviderLimit { provider: ProviderId; window: string /* "5h", "weekly", "weekly Fable" */; usedPercent: number | null; resetsAt?: Iso; asOf?: Iso; reset?: boolean; source: "provider"; account?: AccountId }
 // Id: the provider. remainingUsd null = the last read failed (shown as unavailable, never a guess);
 // bound says whether the key's own limit or the account's balance is the lower (M3.34); totalUsd is
 // that bound's whole amount, so the UI can say "$4.25 left of $5.00" (M3.37).
@@ -1288,6 +1328,9 @@ minute per sign-in (the read after a reset aside) and one read at a time per pro
 into the kept windows; a read replaces them; a failed read keeps them, `asOf` saying how old they are.
 A reset that passes shows at once as `usedPercent: 0`, `reset: true`. Windows show only while the
 provider bills that sign-in: under a key they are kept but hidden, and another account never sees them.
+Each extra account (M3.38) is read from its own folder and kept and published apart; a push says which
+folder it came from. The Usage page may add a provider's accounts together for display only (two
+accounts make 200%); that never moves a thread.
 
 **Usage history** (M3.35, decisions/0012, capability `usageHistory`). Every request the user's AI
 providers logged on this computer (Claude Code's session logs and Codex's rollouts, read-only) plus
@@ -1324,6 +1367,7 @@ interface UsageHistory {
   models: { provider: ProviderId; model: string; label: string | null /* null = no price */; amount: UsageHistoryAmount }[];
   projects: { name: string | null; projectId: ProjectId | null; path: string | null; amount: UsageHistoryAmount }[];
   threads: { threadId: ThreadId | null /* null = outside Mythra */; amount: UsageHistoryAmount }[]; // [M3.36]
+  accounts?: { provider: ProviderId; account: AccountId; amount: UsageHistoryAmount }[]; // [M3.38] by sign-in
   sources: { provider: ProviderId; record: "logs" | "mythra" | "none"; requests: number; since: Iso | null;
              outside?: "logged" | "plan" | "key" /* [M3.37] how its use outside Mythra is billed */ }[]; // whatever the billing
   pricingTableDate: string;
@@ -1348,6 +1392,12 @@ Mythra ran turns in takes the billing and thread of the latest turn that started
 Mythra's key route is `apiKey`), `apiKey` for a provider that bills nothing but a key (OpenRouter,
 decisions/0010, `outside: "key"`), else `subscription` (`outside: "plan"`: Codex's rollouts don't
 say). `threads` groups by that same thread, null outside Mythra.
+
+**Accounts** (M3.38). The scan also reads each extra account's folder (`<state>-accounts/<provider>/<id>`),
+and a logged request counts for the account whose folder logged it. A request in a Mythra session
+counts for the account its turn ran on (the binding's), whichever folder logged it, so a carried
+transcript's copy counts once; any other request logged in two folders counts once, for the user's own.
+`accounts` gives each sign-in's share; an account removed since shows by its id.
 
 ### 5.10 Desk, relay
 

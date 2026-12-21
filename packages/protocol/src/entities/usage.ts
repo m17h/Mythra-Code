@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { ProjectId, ThreadId } from "../ids.ts";
 import { Billing, Count, Iso, ProviderId } from "../primitives.ts";
+import { AccountId } from "./accounts.ts";
 
 export const UsageAmount = z.object({
   inputTokens: Count,
@@ -65,6 +66,11 @@ export const ProviderLimit = z.object({
    * it didn't.
    */
   reset: z.boolean().optional(),
+  /**
+   * The sign-in it belongs to, when the provider has more than one (M3.38): an extra account's id.
+   * Absent: the user's own sign-in. Its entity id is then `<provider>@<account>:<window>`.
+   */
+  account: AccountId.optional(),
 });
 export type ProviderLimit = z.infer<typeof ProviderLimit>;
 

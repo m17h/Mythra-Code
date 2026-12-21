@@ -20,7 +20,7 @@ import {
   verifyAttachments,
   verifyInput,
 } from "../../visuals/attachments.ts";
-import { bindingInput, resolveBinding } from "../binding.ts";
+import { mergeBindingInput, refuseAccountMove, resolveBinding } from "../binding.ts";
 import type { EngineCore } from "../core.ts";
 import { checkRev, invalidState, notFound } from "../errors.ts";
 import { leaseView } from "../leases.ts";
@@ -225,7 +225,10 @@ export const threadHandlers: HandlerTable = {
       let thread: Thread =
         a.title === undefined ? s.thread : { ...s.thread, title: a.title, titleSource: "user" };
       if (a.binding) {
-        const input = { ...bindingInput(thread.binding), ...a.binding };
+        const input = mergeBindingInput(thread.binding, a.binding);
+        // Another account for a conversation goes through `thread.continueOnAccount`, which
+        // carries the conversation; here only a thread with nothing to carry changes account.
+        refuseAccountMove(s.thread, input);
         thread = {
           ...thread,
           binding: resolveBinding(ctx.core.ports.providers, input, s.view.checkout),

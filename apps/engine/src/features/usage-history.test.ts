@@ -344,3 +344,40 @@ it("counts a key-billed turn's Codex sub-agents as the key, and outside sessions
     ["cursor", undefined],
   ]);
 });
+
+it("counts each request for the account whose folder logged it, a carried copy once (M3.38)", async () => {
+  logs = mkdtempSync(join(tmpdir(), "mythra-history-logs-"));
+  const main = join(logs, "claude", "projects", "C--work-demo");
+  const accountsRoot = join(logs, "accounts");
+  const work = join(accountsRoot, "claude", "k7q2m9xa", "projects", "C--work-demo");
+  mkdirSync(main, { recursive: true });
+  mkdirSync(work, { recursive: true });
+  // Not an account: a folder whose name isn't an account id is never read.
+  mkdirSync(join(accountsRoot, "claude", "Not An Id", "projects", "x"), { recursive: true });
+  const at = new Date().toISOString();
+  writeFileSync(join(main, `${OUTSIDE}.jsonl`), claudeLine("a", OUTSIDE, at, 10, 1));
+  // Work's copy of the conversation (a carry) holds request a too, then its own request b.
+  writeFileSync(
+    join(work, `${OUTSIDE}.jsonl`),
+    claudeLine("a", OUTSIDE, at, 10, 1) + claudeLine("b", OUTSIDE, at, 5, 1),
+  );
+  writeFileSync(
+    join(accountsRoot, "claude", "Not An Id", "projects", "x", "s.jsonl"),
+    claudeLine("z", OUTSIDE, at, 99, 1),
+  );
+  h = await FeatureHarness.start({
+    usageHistory: {
+      roots: { claude: [join(logs, "claude", "projects")], codex: [] },
+      accountsRoot,
+      firstScanDelayMs: 0,
+      staleAfterMs: 0,
+    },
+  });
+  await scanned(h, 2);
+  const hist = await history(h);
+  expect(provider(hist, "claude")?.tokens.input).toBe(15);
+  expect(hist.accounts?.map((a) => [a.provider, a.account, a.amount.tokens.input])).toEqual([
+    ["claude", "main", 10],
+    ["claude", "k7q2m9xa", 5],
+  ]);
+});

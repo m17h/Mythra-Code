@@ -22,6 +22,11 @@ export interface LimitsReport {
    */
   kind: "snapshot" | "update";
   windows: LimitWindowReport[];
+  /**
+   * The config folder of the sign-in that reported it (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), on a
+   * push, so the engine can tell its accounts apart (M3.38). Absent: the user's own.
+   */
+  home?: string;
 }
 
 export type LimitsListener = (report: LimitsReport) => void;

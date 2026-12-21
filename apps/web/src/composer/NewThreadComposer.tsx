@@ -7,6 +7,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useProviders, useSelector } from "../data/hooks.ts";
 import { useCapability } from "../thread-about/data.ts";
+import { AccountPicker } from "./AccountPicker.tsx";
 import { Box } from "./Box.tsx";
 import { accessChoices, agentName, unavailable } from "./binding.ts";
 import styles from "./Composer.module.css";
@@ -108,6 +109,8 @@ export function NewThreadComposer({
           model,
           effort,
           permissionMode,
+          // Absent: the provider's default account (M3.38).
+          ...(chosen.account ? { account: chosen.account } : {}),
         };
         const message = toInput({ text, attachments });
         if (project) {
@@ -165,7 +168,7 @@ export function NewThreadComposer({
           onChange={(next) =>
             setChosen((now) =>
               next.provider && next.provider !== providerId
-                ? { ...without(now, "permissionMode"), ...next }
+                ? { ...without(without(now, "permissionMode"), "account"), ...next }
                 : { ...now, ...next },
             )
           }
@@ -175,6 +178,12 @@ export function NewThreadComposer({
           provider={provider}
           permissionMode={permissionMode ?? ""}
           onChange={(id) => setChosen((now) => ({ ...now, permissionMode: id }))}
+          disabled={live ? undefined : "Waiting for the engine"}
+        />
+        <AccountPicker
+          provider={provider}
+          value={chosen.account}
+          onPick={(account) => setChosen((now) => ({ ...now, account }))}
           disabled={live ? undefined : "Waiting for the engine"}
         />
         <span className={styles.spacer} />

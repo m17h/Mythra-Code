@@ -14,6 +14,7 @@ import { QueueEntry, Thread, Turn } from "./threads.ts";
 import { Budget, ProviderCredits, ProviderLimit, UsageSummary } from "./usage.ts";
 import { UsageHistoryStatus } from "./usage-history.ts";
 
+export * from "./accounts.ts";
 export * from "./agent-context.ts";
 export * from "./children.ts";
 export * from "./desk.ts";
@@ -36,8 +37,8 @@ export * from "./visuals.ts";
 /**
  * The full entity carried by `{op:"upsert", ref:{type}}`. `ref.id` is the entity's own `id`, except for
  * entities without one (see NOTES.md): `engine` → hostId, `runConfig` → projectId, `draft` → threadId,
- * `providerLimit` → `<provider>:<window>`, and the singletons `settings`, `usageSummary`, `relayStatus`,
- * `usageHistoryStatus` → hostId.
+ * `providerLimit` → `<provider>:<window>` (`<provider>@<account>:<window>` for an extra sign-in),
+ * and the singletons `settings`, `usageSummary`, `relayStatus`, `usageHistoryStatus` → hostId.
  */
 export const ENTITY_SCHEMAS = {
   engine: EngineStatus,

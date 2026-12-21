@@ -1,18 +1,20 @@
 // Turns grouped usage-history rows into the `usage.history` answer: an estimated API cost for every
 // token kind, priced on the date of each group, with models the table doesn't know kept apart as
-// "no price" (never $0), and breakdowns by provider, model, project and Mythra thread. A billing
-// filter keeps the requests one way of paying covers; the two ways add up to all of them.
-import type {
-  ProjectId,
-  ProviderId,
-  ThreadId,
-  UsageHistory,
-  UsageHistoryAmount,
-  UsageHistoryBilling,
-  UsageHistoryGrouping,
-  UsageHistoryProject,
-  UsageHistoryShare,
-  UsageHistorySource,
+// "no price" (never $0), and breakdowns by provider, model, project, Mythra thread and account. A
+// billing filter keeps the requests one way of paying covers; the two ways add up to all of them.
+import {
+  type AccountId,
+  MAIN_ACCOUNT,
+  type ProjectId,
+  type ProviderId,
+  type ThreadId,
+  type UsageHistory,
+  type UsageHistoryAmount,
+  type UsageHistoryBilling,
+  type UsageHistoryGrouping,
+  type UsageHistoryProject,
+  type UsageHistoryShare,
+  type UsageHistorySource,
 } from "@mythra/protocol";
 import { findPrice, type PriceEntry, type PricingTable } from "../pricing.ts";
 import type { HistoryBilling } from "./billing.ts";
@@ -30,6 +32,8 @@ export interface HistoryGroup {
   readonly billing: HistoryBilling;
   /** The Mythra thread the requests ran in; null outside one. */
   readonly thread: string | null;
+  /** The account they ran on (M3.38); null or absent for the user's own sign-in. */
+  readonly account?: string | null | undefined;
   readonly requests: number;
   readonly input: number;
   readonly output: number;
@@ -204,6 +208,7 @@ export function buildHistory(input: HistoryInput): UsageHistory {
   const projects = new Map<string, { name: ProjectName | null; path: string | null; a: Acc }>();
   /** By thread id; "" for requests outside a Mythra thread. */
   const threads = new Map<string, Acc>();
+  const accounts = new Map<string, { provider: string; account: string; a: Acc }>();
   const prices = new Map<string, PriceEntry | null>();
 
   for (const g of input.groups) {
@@ -235,6 +240,15 @@ export function buildHistory(input: HistoryInput): UsageHistory {
     if (name?.projectId && !proj.name?.projectId) proj.name = name;
     add(proj.a, a);
     add(getOr(threads, g.thread ?? "", acc), a);
+    const account = g.account ?? MAIN_ACCOUNT;
+    add(
+      getOr(accounts, `${g.provider}\n${account}`, () => ({
+        provider: g.provider,
+        account,
+        a: acc(),
+      })).a,
+      a,
+    );
   }
 
   const shares = (m: Map<string, Acc>): UsageHistoryShare[] =>
@@ -277,6 +291,13 @@ export function buildHistory(input: HistoryInput): UsageHistory {
       .sort(byWeight),
     threads: [...threads]
       .map(([id, a]) => ({ threadId: id ? (id as ThreadId) : null, amount: amount(a) }))
+      .sort(byWeight),
+    accounts: [...accounts.values()]
+      .map((x) => ({
+        provider: x.provider as ProviderId,
+        account: x.account as AccountId,
+        amount: amount(x.a),
+      }))
       .sort(byWeight),
     sources: [...input.sources],
     pricingTableDate: table.tableDate,

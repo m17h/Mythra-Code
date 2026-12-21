@@ -13,6 +13,8 @@ export interface AccountInfo {
   auth: AuthSource | null;
   type: string | null;
   planType: string | null;
+  /** The ChatGPT sign-in's address, shown to the user only (M3.38). Never logged. */
+  email?: string;
 }
 
 const short = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
@@ -31,6 +33,7 @@ export function accountFromRead(result: unknown): AccountInfo {
       return {
         type,
         planType: plan,
+        ...(str(acc.email)?.includes("@") ? { email: str(acc.email) as string } : {}),
         auth: {
           billing: "subscription",
           label: plan ? `ChatGPT (${plan})` : "ChatGPT",

@@ -274,6 +274,23 @@ export const CHILD_TURNS: Record<"done" | "running" | "failed", FakeTurn> = {
   },
 };
 
+/** Work a plan limit stops halfway (M3.38): the thread then offers the provider's other account. */
+export function limitTurn(retryAt: string): FakeTurn {
+  return {
+    steps: [
+      ...tool("r1", "read", "Read src/invoice.ts", ["src/invoice.ts"]),
+      text("The guide needs a section per breaking change. Starting with how totals are computed."),
+      ...tool("e1", "edit", "Edit docs/migrating-to-2.md", ["docs/migrating-to-2.md"]),
+      usage(31_200, 1_840, null),
+      {
+        op: "end",
+        status: "failed",
+        error: { kind: "usageLimit", message: "You've reached your 5-hour limit.", retryAt },
+      },
+    ],
+  };
+}
+
 /** A chat's plain answer: no project, no files. */
 export const CHAT_FLAGS_TURN: FakeTurn = {
   steps: [

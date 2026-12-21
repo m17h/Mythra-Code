@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { ProjectId, ThreadId } from "../ids.ts";
 import { Count, Iso, ProviderId } from "../primitives.ts";
+import { AccountId } from "./accounts.ts";
 
 const Day = z.iso.date();
 const Usd = z.number().min(0);
@@ -126,6 +127,18 @@ export const UsageHistoryThread = z.object({
 });
 export type UsageHistoryThread = z.infer<typeof UsageHistoryThread>;
 
+/**
+ * One account's requests (M3.38). `main` is the user's own sign-in. A request logged outside
+ * Mythra counts as the account whose folder holds its log; one in a Mythra thread, as the account its
+ * turn ran on. An account removed since keeps its id here; the providers topic no longer names it.
+ */
+export const UsageHistoryAccount = z.object({
+  provider: ProviderId,
+  account: AccountId,
+  amount: UsageHistoryAmount,
+});
+export type UsageHistoryAccount = z.infer<typeof UsageHistoryAccount>;
+
 /** Where a provider's numbers come from; independent of the range asked for. */
 export const UsageHistorySource = z.object({
   provider: ProviderId,
@@ -162,6 +175,8 @@ export const UsageHistory = z.object({
   models: z.array(UsageHistoryModel),
   projects: z.array(UsageHistoryProject),
   threads: z.array(UsageHistoryThread),
+  /** Per provider and account (M3.38), largest first. Absent from engines before M3.38. */
+  accounts: z.array(UsageHistoryAccount).optional(),
   /** Independent of the range and the billing asked for. */
   sources: z.array(UsageHistorySource),
   pricingTableDate: z.string(),

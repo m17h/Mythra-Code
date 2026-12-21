@@ -23,6 +23,7 @@ import { refuseRemoved } from "./cleanup/guard.ts";
 import { cleanupRemove } from "./cleanup/remove.ts";
 import type { AppliedReceipt, EngineCore } from "./core.ts";
 import { EngineError, type StoredRefusal, toEngineError, unsupported } from "./errors.ts";
+import { accountHandlers } from "./handlers/accounts.ts";
 import { attemptHandlers } from "./handlers/attempts.ts";
 import { blobHandlers } from "./handlers/blobs.ts";
 import { chatHandlers } from "./handlers/chats.ts";
@@ -56,6 +57,7 @@ const HANDLERS: HandlerTable = {
   ...blobHandlers,
   ...undoHandlers,
   ...landHandlers,
+  ...accountHandlers,
   "cleanup.remove": cleanupRemove,
 };
 

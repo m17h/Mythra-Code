@@ -19,6 +19,7 @@ export { EngineError, toEngineError } from "./errors.ts";
 export { createGitPort } from "./git-port.ts";
 export { heldByOwnGroup } from "./leases.ts";
 export type * from "./ports.ts";
+export { type AccountLists, accountLists, MAIN_ACCOUNT_NAME } from "./provider-accounts.ts";
 export {
   type AdapterProviderOptions,
   type AdapterProviderPort,

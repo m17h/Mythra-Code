@@ -44,6 +44,8 @@ export interface SessionTurn {
   readonly start: number;
   readonly billing: HistoryBilling;
   readonly thread: string | null;
+  /** The account it ran on (M3.38); null for the user's own sign-in. */
+  readonly account: string | null;
 }
 
 /**
@@ -66,8 +68,14 @@ export function turnAt(turns: readonly SessionTurn[], at: number): SessionTurn |
   return turns[found];
 }
 
-/** Whether every turn of a session has one billing and one thread, so no request needs a lookup. */
+/**
+ * Whether every turn of a session has one billing, one thread and one account, so no request needs
+ * a lookup. A conversation carried to another account (M3.38) keeps its session, so it isn't.
+ */
 export function uniform(turns: readonly SessionTurn[]): boolean {
   const first = turns[0];
-  return turns.every((t) => t.billing === first?.billing && t.thread === first?.thread);
+  return turns.every(
+    (t) =>
+      t.billing === first?.billing && t.thread === first?.thread && t.account === first?.account,
+  );
 }

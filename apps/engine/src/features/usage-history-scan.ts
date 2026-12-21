@@ -69,6 +69,8 @@ class Pool {
 export interface ScanOptions {
   readonly workerUrl: URL;
   readonly roots: history.LogRoots;
+  /** The extra account (M3.38) whose folder holds a log; null for the user's own sign-in. */
+  readonly accountOf?: ((path: string) => string | null) | undefined;
   readonly workers?: number | undefined;
   /** Aborting it (the engine closing) ends the workers at once; unstored logs wait for next time. */
   readonly signal: AbortSignal;
@@ -93,8 +95,15 @@ export interface ScanOutcome {
 const changed = (f: LogFile, c: FileCursor | undefined) =>
   !c || c.size !== f.size || c.mtimeMs !== f.mtimeMs;
 
-/** Statements that store one scanned log, cursor included. */
-function storeFile(f: ScannedFile): { sql: string; params: (string | number | null)[] }[] {
+/**
+ * Statements that store one scanned log, cursor included. A request two accounts' folders hold (a
+ * conversation carried between them) keeps the account it was first stored with, and the user's own
+ * sign-in over an extra account's, so the answer doesn't depend on which log was read first.
+ */
+function storeFile(
+  f: ScannedFile,
+  account: string | null,
+): { sql: string; params: (string | number | null)[] }[] {
   return [
     {
       sql: `INSERT INTO usage_history_folders (path, project)
@@ -120,15 +129,16 @@ function storeFile(f: ScannedFile): { sql: string; params: (string | number | nu
     },
     {
       sql: `INSERT INTO usage_history (id, at, provider, model, folder_id, session_id, input, output,
-                cache_read, cache_write, cache_write_long, reasoning)
+                cache_read, cache_write, cache_write_long, reasoning, account)
               SELECT r.value ->> 0, r.value ->> 1, r.value ->> 2, r.value ->> 3,
                 (SELECT id FROM usage_history_folders WHERE path = r.value ->> 4),
                 (SELECT id FROM usage_history_sessions WHERE session = r.value ->> 5),
                 r.value ->> 6, r.value ->> 7, r.value ->> 8, r.value ->> 9, r.value ->> 10,
-                r.value ->> 11
+                r.value ->> 11, ?
               FROM json_each(?) r WHERE true
               ON CONFLICT (id) DO UPDATE SET
                 at = min(at, excluded.at),
+                account = CASE WHEN excluded.account IS NULL THEN NULL ELSE account END,
                 folder_id = coalesce(folder_id, excluded.folder_id),
                 session_id = coalesce(session_id, excluded.session_id),
                 input = max(input, excluded.input),
@@ -137,7 +147,7 @@ function storeFile(f: ScannedFile): { sql: string; params: (string | number | nu
                 cache_write = max(cache_write, excluded.cache_write),
                 cache_write_long = max(cache_write_long, excluded.cache_write_long),
                 reasoning = max(reasoning, excluded.reasoning)`,
-      params: [f.rows],
+      params: [account, f.rows],
     },
     {
       sql: `INSERT INTO usage_history_files (path, family, cursor) VALUES (?, ?, ?)
@@ -192,7 +202,7 @@ export async function runScan(
         .then(async () => {
           if (stopped() || writeError) return;
           await a.write((tx) => {
-            for (const f of batch) tx.write(...storeFile(f));
+            for (const f of batch) tx.write(...storeFile(f, o.accountOf?.(f.path) ?? null));
           });
           p.filesDone += batch.length;
           p.rows += batch.reduce((n, f) => n + f.count, 0);

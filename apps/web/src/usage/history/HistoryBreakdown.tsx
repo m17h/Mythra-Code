@@ -11,7 +11,7 @@ import styles from "./History.module.css";
 import type { History, HistoryAmount } from "./historyData.ts";
 import { totalTokens } from "./historyFormat.ts";
 
-type By = "provider" | "model" | "project" | "thread";
+type By = "provider" | "model" | "project" | "thread" | "account";
 type Col =
   "name" | "requests" | "input" | "output" | "reasoning" | "cacheRead" | "cacheWrite" | "cost";
 type Provider = EntityOf<"provider">;
@@ -22,6 +22,8 @@ const BY: readonly { value: By; label: string }[] = [
   { value: "project", label: "Project" },
   { value: "thread", label: "Thread" },
 ];
+/** With more than one sign-in of a provider (M3.38), usage also splits by account. */
+const BY_ACCOUNT = [...BY, { value: "account", label: "Account" }] as const;
 const COLS: readonly { key: Exclude<Col, "name">; label: string }[] = [
   { key: "requests", label: "Requests" },
   { key: "input", label: "Input" },
@@ -47,8 +49,9 @@ function value(a: HistoryAmount, col: Exclude<Col, "name">): number {
 }
 
 /**
- * The range's usage by provider, model, project or Mythra thread, sortable by any column (largest
- * cost first); the cost column is named for the billing shown. A model the pricing table doesn't
+ * The range's usage by provider, model, project, Mythra thread or (with more than one sign-in of a
+ * provider, M3.38) account, sortable by any column (largest cost first); the cost column is named
+ * for the billing shown. A model the pricing table doesn't
  * know shows "no price", never $0; a row that mixes priced and unpriced models is marked, and the
  * note under the table says what that means.
  */
@@ -61,7 +64,12 @@ export function HistoryBreakdown({
   providers: ReadonlyMap<string, Provider>;
   costLabel: string;
 }) {
-  const [by, setBy] = useState<By>("provider");
+  const [chosen, setBy] = useState<By>("provider");
+  // An engine before M3.38 sends no accounts; one sign-in each needs no account column.
+  const splits =
+    (history.accounts ?? []).some((a) => a.account !== "main") ||
+    [...providers.values()].some((p) => (p.accounts?.length ?? 0) > 1);
+  const by: By = chosen === "account" && !splits ? "provider" : chosen;
   const [sort, setSort] = useState<{ col: Col; desc: boolean }>({ col: "cost", desc: true });
   const [all, setAll] = useState(false);
   const ids = useMemo(() => [...providers.keys()].sort(), [providers]);
@@ -99,6 +107,20 @@ export function HistoryBreakdown({
           sortName: label,
           name: named(m.provider, label, label === m.model ? undefined : m.model),
           amount: m.amount,
+        };
+      });
+    }
+    if (by === "account") {
+      return (history.accounts ?? []).map((a) => {
+        const own = providers.get(a.provider)?.accounts?.find((x) => x.id === a.account);
+        // A removed account keeps its usage; it has no name any more.
+        const label =
+          own?.name ?? (a.account === "main" ? "Your own sign-in" : "A removed account");
+        return {
+          key: `${a.provider}/${a.account}`,
+          sortName: label,
+          name: named(a.provider, label, own?.email),
+          amount: a.amount,
         };
       });
     }
@@ -182,7 +204,12 @@ export function HistoryBreakdown({
         <h3 id="history-by" className={styles.blockTitle}>
           By {by}
         </h3>
-        <Segmented label="Break usage down by" options={BY} value={by} onChange={setBy} />
+        <Segmented
+          label="Break usage down by"
+          options={splits ? BY_ACCOUNT : BY}
+          value={by}
+          onChange={setBy}
+        />
       </div>
       {sorted.length === 0 ? (
         <p className={styles.empty}>No requests in this range.</p>
@@ -190,7 +217,7 @@ export function HistoryBreakdown({
         <table className={styles.tbl}>
           <thead>
             <tr>
-              {head("name", BY.find((b) => b.value === by)?.label ?? "")}
+              {head("name", BY_ACCOUNT.find((b) => b.value === by)?.label ?? "")}
               {COLS.map((c) => head(c.key, c.key === "cost" ? costLabel : c.label))}
             </tr>
           </thead>

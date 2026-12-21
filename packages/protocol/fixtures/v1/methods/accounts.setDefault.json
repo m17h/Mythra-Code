@@ -1,0 +1,20 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-71a3-8a5b-3c9d2e1f0a4b",
+      "expectRev": 14
+    },
+    "args": {
+      "provider": "claude",
+      "accountId": "k7q2m9xa"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-71a3-8a5b-3c9d2e1f0a4b",
+    "duplicate": false,
+    "appliedAt": "2026-12-21T10:07:00.000Z",
+    "watermark": "inst-7f3a.1042",
+    "revs": {},
+    "result": {}
+  }
+}

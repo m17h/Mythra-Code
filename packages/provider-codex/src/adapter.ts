@@ -23,6 +23,7 @@ import {
   type RateLimits,
   threadAuth,
 } from "./account.ts";
+import { codexAccounts } from "./accounts.ts";
 import { offeredEfforts, PERMISSION_MODES, sandboxPolicy, threadParams } from "./config.ts";
 import { RpcReplyError } from "./connection.ts";
 import { findCodex, versionLess } from "./discovery.ts";
@@ -157,6 +158,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       launcher,
       shared: mode === "shared",
       clientVersion: options.clientVersion ?? "2.0.0",
+      home,
     };
   };
 
@@ -260,6 +262,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
     displayName: "Codex",
     logo: "codex",
     supervisor,
+    accounts: { ...codexAccounts, release: (home) => supervisor.stopIdleHome(home) },
 
     async locate(ctx) {
       const c = await command(ctx.env, ctx.launcher);
@@ -292,6 +295,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
           ...base,
           auth: account.auth,
           ...(refusal ? { error: refusal.message } : {}),
+          ...(account.email ? { email: account.email } : {}),
         };
       } catch (err) {
         return {

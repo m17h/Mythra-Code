@@ -156,6 +156,17 @@ export class CodexSupervisor {
     return e.refs > 0 ? "busy" : "restarted";
   }
 
+  /**
+   * Stops now the idle processes that run from `home`, an account being removed (M3.38), so its
+   * folder can go. One still in use is left to finish.
+   */
+  async stopIdleHome(home: string): Promise<void> {
+    const keys = [...this.#entries].flatMap(([key, e]) =>
+      e.runtime?.profile.home === home ? [key] : [],
+    );
+    await Promise.all(keys.map((key) => this.restartWhenIdle(key)));
+  }
+
   async dispose(): Promise<void> {
     const all = [...this.#dedicated];
     for (const e of this.#entries.values()) {
@@ -219,7 +230,7 @@ export class CodexSupervisor {
     const rt = this.#o.create ? this.#o.create(profile) : new CodexRuntime(profile);
     rt.onRateLimits = (r) => {
       const report = limitsReport(r, "update");
-      if (report) this.limits.emit(report);
+      if (report) this.limits.emit(profile.home ? { ...report, home: profile.home } : report);
     };
     try {
       await rt.start();

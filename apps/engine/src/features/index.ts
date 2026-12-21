@@ -17,6 +17,7 @@ import type {
   UsageQuery,
 } from "@mythra/protocol";
 import type { PricingTable } from "@mythra/usage";
+import { AccountSignIns, type SignInOptions } from "./account-signin.ts";
 import { AgentConfigFeature } from "./agent-config.ts";
 import { Attached, unsupported } from "./base.ts";
 import { ChecksFeature } from "./checks-port.ts";
@@ -68,6 +69,8 @@ export interface FeatureDeps {
    * so tests never read the real ones; the app and `pnpm dev:ui --real-usage` turn it on.
    */
   usageHistory?: UsageHistoryOptions | undefined;
+  /** Signing extra Claude and Codex accounts in (M3.38): compose's `accountChanged`. */
+  accounts?: Pick<SignInOptions, "changed"> | undefined;
 }
 
 type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort & engine.TitlesPort;
@@ -83,6 +86,10 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
   const terminals = new Terminals(a, outputs, {
     ...(deps.env ? { env: deps.env } : {}),
     ...deps.terminal,
+  });
+  const signIns = new AccountSignIns(a, outputs, {
+    ...(deps.terminal?.loadPty ? { loadPty: deps.terminal.loadPty } : {}),
+    ...deps.accounts,
   });
   const usage = new UsageFeature(a, deps.timeZone, deps.pricing);
   const usageHistory = deps.usageHistory
@@ -152,6 +159,13 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       if (m === "runSession.stop") return run.stop(call, tx);
       if (m === "runSession.restart") return run.restart(call, tx);
       if (m === "terminal.open") return terminals.open(call, tx);
+      if (m === "accounts.signIn") return signIns.start(call, tx);
+      if (
+        m === "terminal.close" &&
+        signIns.owns((call.args as { terminalId: string }).terminalId)
+      ) {
+        return signIns.close(call, tx);
+      }
       if (m === "terminal.close") return terminals.close(call, tx);
       if (keys.owns(call)) return keys.command(call, tx);
       if (m.startsWith("voice.") || VoiceFeature.ownsKey(m)) return voice.command(call, tx);
@@ -208,7 +222,9 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
 
     stream(method, params) {
       if (method === "terminal.input" || method === "terminal.resize") {
-        terminals.stream(method, params);
+        const id = (params as { terminalId?: string }).terminalId;
+        if (signIns.owns(id)) signIns.stream(method, params);
+        else terminals.stream(method, params);
       }
     },
 
@@ -246,6 +262,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       await Promise.all([
         run.close(),
         terminals.dispose(),
+        signIns.dispose(),
         checks.close(),
         setups.close(),
         titles.close(),
@@ -259,6 +276,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     activeWork: () =>
       run.activeWork() +
       terminals.activeWork() +
+      signIns.activeWork() +
       checks.activeWork() +
       setups.activeWork() +
       titles.activeWork(),
@@ -270,10 +288,11 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     reachedBudgetId: (turn) => usage.reachedBudgetId(turn),
     usageRecorded: () => usage.usageRecorded(),
     providerTurnEnded: (e) => {
-      usage.providerTurnEnded(e.provider);
+      usage.providerTurnEnded(e.provider, e.account);
       usageHistory?.providerTurnEnded();
     },
     providersChanged: () => usage.providersChanged(),
+    accountAtLimit: (provider, account) => usage.accountAtLimit(provider, account),
     sessionContext: (req) => relay.sessionContext(req),
   };
 
@@ -291,6 +310,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     receipts,
     runSessions: port,
     terminal: port,
+    accounts: port,
     voice: port,
     usage: port,
     ...(usageHistory ? { usageHistory: port } : {}),

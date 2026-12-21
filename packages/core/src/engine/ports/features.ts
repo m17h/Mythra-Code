@@ -108,12 +108,17 @@ export interface UsagePort extends FeaturePort {
    * A turn on this provider ended (once, after commit), whatever its status: the credits left on
    * the provider's key may have changed (M3.34).
    */
-  providerTurnEnded?(e: { provider: ProviderId }): void;
+  providerTurnEnded?(e: { provider: ProviderId; account?: string }): void;
   /**
    * Provider detection was published (start-up, a refresh, a billing or key change), after commit:
    * a provider back on its sign-in shows its plan limits again and reads them (M3.37).
    */
   providersChanged?(): void;
+  /**
+   * Whether one of a provider's sign-ins is at its plan limit now, by what it last reported (M3.38):
+   * an account at its limit is never offered to continue a thread on, and the move is refused.
+   */
+  accountAtLimit?(provider: ProviderId, account: string): boolean;
 }
 
 export interface RelayPort extends FeaturePort {
@@ -190,6 +195,8 @@ export interface FeaturePorts {
   receipts: FeaturePort & TurnEndHooks;
   runSessions: FeaturePort;
   terminal: FeaturePort;
+  /** Signing extra Claude and Codex accounts in (`accounts.signIn`, M3.38). */
+  accounts: FeaturePort;
   voice: FeaturePort;
   usage: UsagePort;
   /** `usage.history` (decisions/0012); absent unless the engine reads the provider logs. */

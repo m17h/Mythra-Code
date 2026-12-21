@@ -22,6 +22,7 @@ import {
   Rev,
   Sha256Hex,
 } from "../primitives.ts";
+import { AccountCarry, AccountId } from "./accounts.ts";
 import { LandRecord } from "./land.ts";
 import { UsageAmount } from "./usage.ts";
 
@@ -31,6 +32,11 @@ export const BindingInput = z.object({
   effort: z.string().nullable().optional(),
   /** Provider-native permission mode id. */
   permissionMode: z.string().min(1),
+  /**
+   * Which of the provider's sign-ins runs it (M3.38). Absent: the provider's default account for a
+   * new thread; a thread re-captured later names its own, so it never moves by itself.
+   */
+  account: AccountId.optional(),
 });
 export type BindingInput = z.infer<typeof BindingInput>;
 
@@ -42,6 +48,8 @@ export const Binding = BindingInput.required().extend({
   checkoutId: CheckoutId.nullable(),
   checkoutIdentity: z.string().nullable(),
   isolated: z.boolean(),
+  /** The sign-in it runs on (M3.38). Absent: the user's own (`main`). */
+  account: AccountId.optional(),
 });
 export type Binding = z.infer<typeof Binding>;
 
@@ -56,6 +64,7 @@ export const BINDING_KEYS = [
   "checkoutId",
   "checkoutIdentity",
   "isolated",
+  "account",
 ] as const satisfies readonly (keyof Binding)[];
 
 export const ThreadActivity = z.enum([
@@ -137,8 +146,18 @@ export const Thread = z.object({
   hold: DispatchHold.nullable(),
   activeTurnId: TurnId.nullable(),
   latestReceiptId: ReceiptId.nullable(),
-  /** Never shown as identity. */
-  providerSession: z.object({ sessionId: z.string(), runtimeGeneration: Count }).optional(),
+  /**
+   * Never shown as identity. `account`: the sign-in the session ran on (absent: the user's own); it
+   * resumes only there (M3.38).
+   */
+  providerSession: z
+    .object({ sessionId: z.string(), runtimeGeneration: Count, account: AccountId.optional() })
+    .optional(),
+  /**
+   * Set when the user moved the thread to another account (`thread.continueOnAccount`) and no turn
+   * has started there yet: how its next session gets the conversation.
+   */
+  carry: AccountCarry.optional(),
   createdAt: Iso,
   updatedAt: Iso,
 });

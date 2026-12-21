@@ -154,6 +154,8 @@ export const NoticeKind = z.enum([
   "redo",
   /** Land (decisions/0010): it stopped, landed, or opened a pull request. */
   "land",
+  /** The user moved the thread to another of the provider's sign-ins (M3.38). */
+  "accountSwitch",
 ]);
 
 const itemBase = {

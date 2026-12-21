@@ -384,6 +384,32 @@ code.wlText {
   overflow-wrap: anywhere;
 }
 
+/* A plan limit stopped the turn: continue on another account (M3.38) */
+.offer {
+  margin: var(--sp-12) 0 0 var(--sp-24);
+  display: grid;
+  gap: var(--sp-8);
+  justify-items: start;
+}
+
+.offerText {
+  margin: 0;
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+}
+
+.offerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+
+.offerError {
+  margin: 0;
+  font-size: var(--fs-ui);
+  color: var(--negative);
+}
+
 /* ── The agents record ── */
 .dlg {
   display: grid;
