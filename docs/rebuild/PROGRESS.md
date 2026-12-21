@@ -2673,3 +2673,90 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - The Edit files emulation is still there for a CLI that won't take the mode.
     - `runner.ts` (409), `checks.ts` (438) and `parser.ts` (406) still warn on size.
   - **`pnpm check`:** passed in 36.6 s (164 test files, 1324 tests, 1 skipped).
+
+- **M3.35 Usage history (2026-12-21, branch `t3/usage-history`; decisions/0012):**
+  - **Research, before any code** (decisions/0012's two exceptions: provider logs read for numbers
+    only; 1.x and T3 Code studied for how they collect and price, never for the look):
+    - **1.x** kept a separate SQLite usage index: content-hash keys per request, file cursors
+      checked by head and tail hashes, threaded workers, Codex `token_count` epochs and fork
+      handling, unpriced models allowed, and ranges up to All time and Custom.
+    - **T3 Code** keeps a JSON scan cache, keys Claude by `message.id:requestId` taking each
+      count's largest value, prefers Codex's `token_usage_record`, scans on the main thread, offers
+      24 hours and 7, 30 and 90 days only, prices from LiteLLM, shows unknown models at $0
+      ("unpriced"), and has no OpenRouter and no project breakdown.
+    - **Taken:** both key schemes and the largest-value merge; incremental cursors checked by a
+      hash; worker threads (1.x); and beyond T3, project breakdowns, custom and all-time ranges,
+      and "no price" instead of $0.
+    - **This PC's records:** Claude Code's session logs (1,089 files, 8.6 GB, 243K lines with usage
+      for about 119K requests; Claude Code deletes them after 30 days); Codex's rollouts (495
+      `.jsonl`, 7.9 GB, and 327 `.jsonl.zst`, 2.5 GB compressed, 5.4 GB raw, one of them 1.3 GB);
+      Cursor keeps nothing usable (CURSOR-024); OpenRouter's per-day API needs a provisioning key
+      (OPENROUTER-010), so its requests come from Codex rollouts on Mythra's OpenRouter route and
+      Mythra's own turns.
+  - **The index** (migration 11, `v11-usage-history.ts`): `usage_history` (one row per request:
+    time, provider, model, folder, session, input, output, cache read, cache write, 1-hour cache
+    write, reasoning), `usage_history_folders` (folder → project), `usage_history_sessions` and
+    `usage_history_files` (each log's cursor). No message text is stored. The scan runs in a pool of
+    workers (`packages/usage/src/history/worker.ts`, bundled as `usage-worker.mjs`), biggest files
+    first, committing every 4,000 rows; it starts 3 s after the engine, when a query finds it older
+    than a minute, and 5 s after a provider turn ends, never blocks a command and is stopped on
+    shutdown. A plain log resumes from its cursor, checked by a hash of the 64 bytes before it (a
+    replaced file is read again from the start); a half-written last line waits for the next scan;
+    a `.zst` archive is read whole when it changes.
+  - **De-dup:** Claude requests by `message.id` + `requestId` (CLAUDE-078), Codex by response id or,
+    in older rollouts, by each new running total (CODEX-065); copies merge by each count's largest
+    value and the earliest time, so a resumed session or a log read again adds nothing. A fork's
+    replay of its parent counts nothing (on this PC's logs that was 92 requests with no model). A
+    Mythra turn whose provider session is in the logs is counted from the logs only; the rest come
+    from Mythra's own records. Model rows add up aliases and dated ids under the pricing table's id.
+  - **Measured** (i9-14900KF, NVMe): the first full scan through the engine took 10.5 s for 1,912
+    logs (19.0 GB) and indexed 244,122 requests, about 119K from Claude Code and 125K from Codex
+    (the workers alone took 6.0 s; discovery 166 ms; no malformed lines). A rescan of one grown
+    log took 205 ms. `usage.history` answered in 0.56 s for 30 days by day,
+    0.80 s for all time by week and 0.83 s for all time by day (285 groups).
+  - **Wire, additive:** capability `usageHistory`, query `usage.history` (presets today, 7/30/90
+    days, this and last month, this year, all time, or any from–to; by day, week from Monday, or
+    month, in the caller's time zone; at most 1,500 groups), entity `usageHistoryStatus` (singleton
+    `usageHistory`) in the usage topic's snapshot as `history`. protocol.md §5.9 has the shapes.
+  - **Costs:** every token kind is priced (input, output with reasoning inside it, cache reads,
+    5-minute and 1-hour cache writes) and labelled an estimate. Every model in this PC's logs has a
+    table price except `codex-auto-review` (Codex's review model, no public price), which shows "no
+    price" and stays out of the estimate; no table rows were needed. OpenRouter's routed models use
+    their maker's entry, `:free` ones cost nothing.
+  - **UI** (Usage page, under the existing sections, `apps/web/src/usage/history/`): "All AI usage on
+    this computer" with one filter row (range menu with a custom from–to, Day/Week/Month), seven
+    tiles, and two stacked column charts (estimated cost and tokens) stacked by token kind or by
+    provider. The legend hides or shows a series in both charts; a Chart/Table switch shows each
+    chart as a table. Hover or arrow keys (Home, End, Page Up/Down, Esc) pick a group; one tooltip
+    lists every series and a live region reads it. Breakdown tables by provider, model or project
+    sort by any column. Each provider says where its numbers come from, or that it keeps no usage
+    record. Series colours `--series-1..4` were checked with the dataviz validator: light passes
+    with a contrast warning for amber (2.05:1) and magenta (2.54:1), hence the legend and table
+    view, worst adjacent CVD ΔE 20.8; dark passes, worst 15.5. The UI reads the capability and the
+    data, never a provider name.
+  - **Tests:** 20 new. `packages/usage/src/history/scan.test.ts` (9): a request's blocks and its
+    resumed copy count once, `<synthetic>` and a quoted `"usage":{` count nothing, Codex records
+    over counts, OpenRouter and LM Studio rollouts, an old rollout's repeated totals and a fork's
+    replay, `.zst` equals plain, an appended log isn't counted again, a half-written last line is
+    left and a malformed one skipped, a replaced file is read again, and a line split across reads.
+    `report.test.ts` (9): New York's DST day, Kolkata's half-hour offset, a 1,029-day custom range
+    by day, week and month, last month and this year in Berlin, every token kind's cost, an unknown
+    model as "no price", aliases under one row, OpenRouter's routed and free models, and projects.
+    `apps/engine/src/features/usage-history.test.ts` (1): a Mythra turn its log holds counts once,
+    one it doesn't counts from Mythra, a grown log merges, and spending limits don't move. Plus the
+    `usage.history` protocol fixture. Checked failing without the fix: with the session exclusion
+    removed, the engine test counts 3 Claude requests instead of 2.
+  - **Shots** (1280 wide, light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\usage-history\`:
+    `30-days`, `all-time-by-week`, `custom-range-by-provider` (with a tooltip), `breakdown-by-model`
+    and `breakdown-by-project`. `pnpm dev:ui --real-usage` (new) reads this PC's logs, read-only.
+    The dev harness has no Cursor adapter, so Cursor's "keeps no usage record" line shows only in
+    the app, and its Codex slot names two models, so the rest show by id.
+  - **Left open:**
+    - The Claude adapter reports `inputTokens` with cache reads and writes folded in, beside
+      `cachedInputTokens` (`provider-claude/src/usage.ts`, `resultUsage`), so Mythra's own Claude
+      estimates and API-key budgets price cache reads twice. The history uses Mythra's Claude
+      records only for sessions Claude Code didn't log (rare, CLAUDE-074), which carry the same
+      over-count. Needs its own item.
+    - Server-tool and advisor sub-requests inside one Claude request aren't priced apart.
+    - Queries take 0.5–0.8 s on 244K requests; a daily roll-up would cut that if it grows.
+  - **`pnpm check`:** passed in 37.5 s (167 test files, 1344 tests, 1 skipped).

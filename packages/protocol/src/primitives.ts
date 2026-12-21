@@ -53,6 +53,8 @@ export const EngineCapability = z.enum([
   "terminal",
   "voice",
   "usage",
+  /** `usage.history` and the `usageHistoryStatus` scan status (decisions/0012). */
+  "usageHistory",
   "spendingLimits",
   "relay",
   "handoff",
@@ -114,6 +116,7 @@ export const EntityType = z.enum([
   "budget",
   "providerLimit",
   "providerCredits",
+  "usageHistoryStatus",
   "settings",
   "relayStatus",
 ]);

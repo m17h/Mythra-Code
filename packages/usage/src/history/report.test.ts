@@ -1,0 +1,213 @@
+// The usage history's ranges and estimate (decisions/0012): groups follow the user's local days
+// across DST and half-hour zones, any from–to works with no cap on how far back, and a model with
+// no price shows its tokens as "no price", never as $0 inside the estimate.
+import { describe, expect, it } from "vitest";
+import { PRICING_TABLE, type PricingTable } from "../pricing.ts";
+import { bucketOf, historyBuckets, historyPeriod, MAX_BUCKETS } from "./range.ts";
+import { buildHistory, type HistoryGroup } from "./report.ts";
+
+const iso = (d: Date) => d.toISOString();
+
+describe("ranges and groups", () => {
+  it("keeps local days in New York across the March DST change", () => {
+    const tz = "America/New_York";
+    const now = new Date("2026-03-09T15:00:00Z");
+    const days = historyBuckets(historyPeriod({ preset: "7d" }, now, tz, null), "day", tz);
+    expect(days.map((d) => d.key)).toEqual([
+      "2026-03-03",
+      "2026-03-04",
+      "2026-03-05",
+      "2026-03-06",
+      "2026-03-07",
+      "2026-03-08",
+      "2026-03-09",
+    ]);
+    const dst = days.find((d) => d.key === "2026-03-08");
+    expect(dst && dst.end.getTime() - dst.start.getTime()).toBe(23 * 3_600_000);
+    // 23:30 on Saturday the 7th in New York is already the 8th in UTC.
+    expect(days[bucketOf(days, Date.parse("2026-03-08T04:30:00Z"))]?.key).toBe("2026-03-07");
+    expect(days[bucketOf(days, Date.parse("2026-03-08T05:30:00Z"))]?.key).toBe("2026-03-08");
+  });
+
+  it("starts the day at local midnight in a half-hour zone", () => {
+    const tz = "Asia/Kolkata";
+    const days = historyBuckets(
+      historyPeriod({ from: "2026-12-20", to: "2026-12-21" }, new Date(), tz, null),
+      "day",
+      tz,
+    );
+    expect(days.map((d) => [d.key, iso(d.start)])).toEqual([
+      ["2026-12-20", "2026-12-19T18:30:00.000Z"],
+      ["2026-12-21", "2026-12-20T18:30:00.000Z"],
+    ]);
+    expect(days[bucketOf(days, Date.parse("2026-12-20T18:45:00Z"))]?.key).toBe("2026-12-21");
+  });
+
+  it("covers a custom range day for day, any length, in weeks from Monday or months", () => {
+    const tz = "UTC";
+    const period = historyPeriod({ from: "2024-02-27", to: "2026-12-21" }, new Date(), tz, null);
+    expect([iso(period.start), iso(period.end)]).toEqual([
+      "2024-02-27T00:00:00.000Z",
+      "2026-12-22T00:00:00.000Z",
+    ]);
+    const weeks = historyBuckets(period, "week", tz);
+    // Tuesday the 27th starts a short first week; every later one starts on a Monday.
+    expect(weeks[0]).toMatchObject({ key: "2024-02-27", end: new Date("2024-03-04T00:00:00Z") });
+    expect(weeks.slice(1).every((w) => w.start.getUTCDay() === 1)).toBe(true);
+    const months = historyBuckets(period, "month", tz);
+    expect([months[0]?.key, months.length, months.at(-1)?.key]).toEqual(["2024-02", 35, "2026-12"]);
+    expect(historyBuckets(period, "day", tz)).toHaveLength(1029);
+    expect(() =>
+      historyPeriod({ from: "2026-12-21", to: "2026-12-20" }, new Date(), tz, null),
+    ).toThrow(RangeError);
+    const long = historyPeriod({ from: "2020-01-01", to: "2026-12-21" }, new Date(), tz, null);
+    expect(() => historyBuckets(long, "day", tz)).toThrow(`more than ${MAX_BUCKETS}`);
+  });
+
+  it("resolves last month, this year and all time in the user's zone", () => {
+    const tz = "Europe/Berlin";
+    const now = new Date("2026-01-10T12:00:00Z");
+    const last = historyPeriod({ preset: "lastMonth" }, now, tz, null);
+    expect([iso(last.start), iso(last.end)]).toEqual([
+      "2025-11-30T23:00:00.000Z",
+      "2025-12-31T23:00:00.000Z",
+    ]);
+    expect(iso(historyPeriod({ preset: "year" }, now, tz, null).start)).toBe(
+      "2025-12-31T23:00:00.000Z",
+    );
+    const all = historyPeriod({ preset: "all" }, now, tz, new Date("2024-06-05T22:30:00Z"));
+    expect(iso(all.start)).toBe("2024-06-05T22:00:00.000Z");
+    expect(iso(all.end)).toBe("2026-01-10T23:00:00.000Z");
+  });
+});
+
+const g = (o: Partial<HistoryGroup>): HistoryGroup => ({
+  bucket: 0,
+  provider: "claude",
+  model: "claude-opus-5-5",
+  project: null,
+  requests: 1,
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  cacheWriteLong: 0,
+  reasoning: 0,
+  ...o,
+});
+
+const table: PricingTable = {
+  tableDate: "2026-12-19",
+  currency: "USD",
+  entries: [
+    {
+      provider: "claude",
+      model: "claude-opus-5-5",
+      label: "Claude Opus 5.5",
+      effectiveFrom: null,
+      verifiedOn: "2026-12-19",
+      estimate: false,
+      sourceUrl: "https://example.com/pricing",
+      input: 5,
+      output: 25,
+      cacheRead: 0.5,
+      cacheWrite: 6.25,
+      cacheWriteLong: 10,
+    },
+  ],
+};
+
+describe("the estimate", () => {
+  const buckets = historyBuckets(
+    historyPeriod({ preset: "today" }, new Date("2026-12-21T12:00:00Z"), "UTC", null),
+    "day",
+    "UTC",
+  );
+  const build = (groups: HistoryGroup[], t: PricingTable = table) =>
+    buildHistory({
+      buckets,
+      groups,
+      table: t,
+      timeZone: "UTC",
+      groupBy: "day",
+      projectName: (key) => ({ name: key.split("/").pop() ?? key, projectId: null }),
+      sources: [],
+    });
+
+  it("prices every token kind, reasoning inside output and long cache writes at their rate", () => {
+    const h = build([
+      g({
+        input: 1_000_000,
+        output: 1_000_000,
+        reasoning: 400_000,
+        cacheRead: 1_000_000,
+        cacheWrite: 1_000_000,
+        cacheWriteLong: 1_000_000,
+      }),
+    ]);
+    expect(h.total.cost).toEqual({
+      input: 5,
+      output: 25,
+      cacheRead: 0.5,
+      cacheWrite: 16.25,
+      reasoning: 10,
+    });
+    expect(h.total.costUsd).toBe(46.75);
+    expect(h.total.tokens.cacheWrite).toBe(2_000_000);
+  });
+
+  it("keeps a model with no price out of the estimate and says so, never $0", () => {
+    const h = build([
+      g({ input: 1_000_000 }),
+      g({ provider: "codex", model: "codex-auto-review", input: 700, output: 50 }),
+    ]);
+    expect(h.total.costUsd).toBe(5);
+    expect(h.total.unpricedTokens).toBe(750);
+    const unknown = h.models.find((m) => m.model === "codex-auto-review");
+    expect(unknown).toMatchObject({ label: null, amount: { costUsd: 0, unpricedTokens: 750 } });
+    expect(h.models.find((m) => m.model === "claude-opus-5-5")?.amount.unpricedTokens).toBe(0);
+  });
+
+  it("adds a model's alias and dated ids up under one row", () => {
+    const h = build(
+      [
+        g({ model: "opus", input: 1 }),
+        g({ model: "claude-opus-5-5", input: 2 }),
+        g({ model: "claude-haiku-4-5-20251001", input: 4 }),
+      ],
+      PRICING_TABLE,
+    );
+    expect(h.models.map((m) => [m.model, m.amount.requests, m.amount.tokens.input])).toEqual([
+      ["claude-opus-5-5", 2, 3],
+      ["claude-haiku-4-5", 1, 4],
+    ]);
+  });
+
+  it("prices a model OpenRouter routed by its maker's entry, and its free variants at nothing", () => {
+    const h = build(
+      [
+        g({ provider: "openrouter", model: "anthropic/claude-opus-5.5", input: 1_000_000 }),
+        g({ provider: "openrouter", model: "openai/gpt-oss-120b:free", input: 1_000_000 }),
+        g({ provider: "openrouter", model: "mistralai/unknown-model", input: 10 }),
+      ],
+      PRICING_TABLE,
+    );
+    const of = (m: string) => h.models.find((x) => x.model === m)?.amount;
+    expect(of("anthropic/claude-opus-5.5")?.costUsd).toBeGreaterThan(0);
+    expect(of("anthropic/claude-opus-5.5")?.unpricedTokens).toBe(0);
+    expect(of("openai/gpt-oss-120b:free")).toMatchObject({ costUsd: 0, unpricedTokens: 0 });
+    expect(of("mistralai/unknown-model")?.unpricedTokens).toBe(10);
+  });
+
+  it("adds a project's folders up under one name and keeps requests with no folder apart", () => {
+    const h = build([
+      g({ project: "/src/app", input: 10 }),
+      g({ project: "/wt/app", input: 5, model: "claude-haiku-x" }),
+      g({ project: null, input: 1 }),
+    ]);
+    expect(h.projects.map((p) => [p.name, p.amount.tokens.input])).toEqual([
+      ["app", 15],
+      [null, 1],
+    ]);
+  });
+});

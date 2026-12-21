@@ -187,6 +187,8 @@ export interface FeaturePorts {
   terminal: FeaturePort;
   voice: FeaturePort;
   usage: UsagePort;
+  /** `usage.history` (decisions/0012); absent unless the engine reads the provider logs. */
+  usageHistory: FeaturePort;
   handoff: FeaturePort;
   relay: RelayPort;
   /** Project instructions, per-project agent config and presets (M3.17, M3.18). */

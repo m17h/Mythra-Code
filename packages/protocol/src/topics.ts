@@ -32,6 +32,7 @@ import {
   Thread,
   ThreadLaunch,
   Turn,
+  UsageHistoryStatus,
   UsageSummary,
 } from "./entities/index.ts";
 import { OutputId, ProjectId, TaskId, ThreadId } from "./ids.ts";
@@ -186,8 +187,16 @@ export const TOPICS = {
       limits: z.array(ProviderLimit),
       /** Absent from engines before M3.34. */
       credits: z.array(ProviderCredits).optional(),
+      /** The usage-history scan; absent from engines before M3.35 or without `usageHistory`. */
+      history: UsageHistoryStatus.optional(),
     }),
-    entityTypes: ["usageSummary", "budget", "providerLimit", "providerCredits"],
+    entityTypes: [
+      "usageSummary",
+      "budget",
+      "providerLimit",
+      "providerCredits",
+      "usageHistoryStatus",
+    ],
     ops: ENTITY_OPS,
     tag: "A1",
   },

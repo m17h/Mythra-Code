@@ -1466,3 +1466,34 @@ Linux; Mythra doesn't set or read it, so it never claims one.
 - Source: `packages/provider-claude/src/env.ts`, `permissions.ts` (`takeMode`, `editInside`),
   `adapter.ts` (`start`, `auto`), `fake/fake-cli.ts`, `fake/mode-asks.ts`, `fake/scenarios.ts`
   (`echoKey`, `modeAsks`), `live/record-permissions.ts`, `live/stand-in.ts`.
+
+## Usage history
+
+### CLAUDE-078 — A request's usage is written once per content block, again on resume, and the logs expire
+- Status: active
+- Seen in: this PC's Claude Code session logs (2026-12-21), CLI 2.1.346: 1,089 files, 8.6 GB,
+  243K lines with usage for about 119K distinct requests.
+- Symptom: `<config>/projects/<folder>/<session>.jsonl` writes each content block of an assistant
+  message (thinking, text, each tool call) as its own `type: "assistant"` line, and every one
+  carries the whole request's `message.usage`; while a reply streams, an early line can hold a
+  smaller `output_tokens` than the last. A resumed or forked session copies earlier lines into its
+  new file, and sub-agents write under `<session>/subagents/`. Lines Claude Code writes itself (an
+  error, a stop) say `model: "<synthetic>"`. `cache_creation` splits cache writes into
+  `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`, priced differently. Thinking tokens
+  are inside `output_tokens`. Claude Code deletes session logs after `cleanupPeriodDays` (30 by
+  default), so the oldest usage disappears from disk.
+- Handling: The usage history (decisions/0012) keys a request by `message.id` and `requestId`
+  (`uuid` when there is no id), keeps each count's largest value across its copies, and skips
+  `<synthetic>`. Input is `input_tokens` alone; cache reads and the two kinds of cache write are
+  kept apart, the 1-hour part capped at the total. Rows stay in Mythra's own index after Claude
+  Code deletes the file, so the history reaches back to the first scan. Only counts, the model,
+  the time, the folder and the session id are stored; no message text.
+- Proof: `packages/usage/src/history/fixtures/claude-session.jsonl` and `claude-resumed.jsonl`
+  (scrubbed, invented ids) in `scan.test.ts`: one request written in two blocks counts once with
+  the larger output, the resumed copy adds nothing, and `<synthetic>` and a quoted `"usage":{` in
+  a user's text count nothing; the 1-hour part of a cache write is kept apart, and `report.test.ts`
+  prices it at its own rate.
+- Last known versions: CLI 2.1.346
+- Removal condition: none while Mythra reads Claude Code's logs for usage. Re-check when the log
+  format changes.
+- Source: `packages/usage/src/history/claude-log.ts`, `scan-file.ts`

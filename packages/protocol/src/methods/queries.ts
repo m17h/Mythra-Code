@@ -23,6 +23,8 @@ import {
   Thread,
   Turn,
   UndoPreview,
+  UsageHistory,
+  UsageHistoryQuery,
   UsageQuery,
   UsageRow,
   VoiceProviderId,
@@ -193,6 +195,8 @@ export const queries = {
     UsageQuery,
     z.object({ rows: z.array(UsageRow), pricingTableDate: z.string() }),
   ),
+  /** Needs the `usageHistory` capability (decisions/0012). */
+  "usage.history": query(UsageHistoryQuery, UsageHistory),
   "voice.status": query(
     Empty,
     z.object({ configured: z.boolean(), provider: VoiceProviderId.optional() }),

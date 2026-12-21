@@ -9,6 +9,7 @@ export {
   type UsageRecord,
   type UsageTokens,
 } from "./estimate.ts";
+export * as history from "./history/index.ts";
 export {
   type BudgetConfig,
   type BudgetSpendEvent,

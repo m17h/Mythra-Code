@@ -110,6 +110,7 @@ type Principal = {
 type Scope = "view" | "answer" | "stop" | "send" | "host";  // local principal has all five
 type EngineCapability =
   | "subagents" | "runSessions" | "runFind" | "terminal" | "voice" | "usage" | "spendingLimits" | "relay"
+  | "usageHistory"                            // usage.history and usageHistoryStatus (§5.9, decisions/0012)
   | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "plans" | "pairing"
   | "land"                                    // land.preview, land.start and land.refresh (§6 "Land")
   | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
@@ -179,7 +180,7 @@ type EntityType =
   | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
   | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "usageSummary" | "budget" | "providerLimit"
-  | "providerCredits" | "settings" | "relayStatus";
+  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus";
 ```
 
 The client applies ops in order. `upsert` replaces the whole entity (entities are small; large content lives in
@@ -224,7 +225,7 @@ type TopicRef =
 | `task` | `{task, criteria: Criterion[], evaluations: CriterionEvaluation[], threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* referenced by those receipts */}` | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
 | `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
-| `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[], credits?: ProviderCredits[] /* M3.34 */}` | `usageSummary`, `budget`, `providerLimit`, `providerCredits` |
+| `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[], credits?: ProviderCredits[] /* M3.34 */, history?: UsageHistoryStatus /* M3.35 */}` | `usageSummary`, `budget`, `providerLimit`, `providerCredits`, `usageHistoryStatus` |
 | `agents` | `{children: ChildTask[], threads: Thread[]}`: every non-terminal child task across all threads, plus the finished ones from a busy parent's latest launching turn, and their parent and child threads (the Agents panel, M3.12). A task whose threads it doesn't hear yet resnapshots it (`scopeChanged`) | `childTask`, `thread` |
 | `settings` | `{settings: Settings}` | `settings` |
 | `relay` | `{status: RelayStatus}` | `relayStatus` |
@@ -597,6 +598,7 @@ interface Queries {
   "titles.models":      { params: {}; result: { providers: { provider: ProviderId; models: ModelInfo[]; suggested: string | null }[] } };
                                                            // M3.22: ready providers with a read-only mode; `suggested` = used when unset
   "usage.query":        { params: UsageQuery; result: { rows: UsageRow[]; pricingTableDate: string } };
+  "usage.history":      { params: UsageHistoryQuery; result: UsageHistory };          // [M3.35] §5.9, capability usageHistory
   "voice.status":       { params: {}; result: { configured: boolean; provider?: "openai" | "openrouter" } };
   "instructions.overview": { params: { projectId: ProjectId }; result: InstructionsOverview };
   "instructions.read":  { params: { projectId: ProjectId; path: string /* relPath, or a path the overview lists */ };
@@ -1268,6 +1270,49 @@ Spending applies only to `billing: "apiKey"` usage. `warning` at ≥80%, `reache
 `ProviderCredits` (M3.34) exists for each provider whose `capabilities.credits` is true while its status is
 `ready`. The engine reads it when `usage.refreshCredits` asks and after a turn on that provider ends, one
 read at a time per provider; a failed read publishes `remainingUsd: null`, never the last number.
+
+**Usage history** (M3.35, decisions/0012, capability `usageHistory`). Every request the user's AI
+providers logged on this computer (Claude Code's session logs and Codex's rollouts, read-only) plus
+Mythra's own turns those logs don't hold, with an estimated API cost for every token kind. The engine
+indexes the logs incrementally into its own store (migration 11) in a worker, off the UI path: counts,
+model, time, folder and session only, never message text. A scan runs a few seconds after start, when
+`usage.history` finds the index older than a minute, and a few seconds after a turn ends; it never
+blocks a command and is stopped on shutdown. `usage.history` is a query; spending limits still count
+only Mythra's API-key turns.
+
+```ts
+type UsageHistoryPreset = "today" | "7d" | "30d" | "90d" | "month" | "lastMonth" | "year" | "all";
+interface UsageHistoryQuery {
+  range: { preset: UsageHistoryPreset } | { from: string; to: string /* local days, both included */ };
+  groupBy: "day" | "week" /* from Monday */ | "month";
+  timeZone?: string;                                   // IANA; the engine's own when absent
+}
+interface UsageHistoryTokens { input: number /* uncached */; output: number /* reasoning included */; cacheRead: number; cacheWrite: number; reasoning: number }
+interface UsageHistoryAmount {
+  requests: number; tokens: UsageHistoryTokens;
+  cost: UsageHistoryTokens /* USD per kind; reasoning is inside output */;
+  costUsd: number;                                     // the estimate; never includes unpriced tokens
+  unpricedTokens: number;                              // models with no price: counted, not estimated
+}
+interface UsageHistoryBucket { key: string /* "2026-12-21", a month "2026-12" */; start: Iso; end: Iso; amount: UsageHistoryAmount; providers: { provider: ProviderId; amount: UsageHistoryAmount }[] }
+interface UsageHistory {
+  start: Iso; end: Iso; timeZone: string; groupBy: UsageHistoryQuery["groupBy"];
+  total: UsageHistoryAmount;
+  buckets: UsageHistoryBucket[];                       // every group in the range, empty ones included
+  providers: { provider: ProviderId; amount: UsageHistoryAmount }[];
+  models: { provider: ProviderId; model: string; label: string | null /* null = no price */; amount: UsageHistoryAmount }[];
+  projects: { name: string | null; projectId: ProjectId | null; path: string | null; amount: UsageHistoryAmount }[];
+  sources: { provider: ProviderId; record: "logs" | "mythra" | "none"; requests: number; since: Iso | null }[];
+  pricingTableDate: string;
+}
+// Singleton on the usage topic (id "usageHistory"): how the scan of the logs is doing.
+interface UsageHistoryStatus { state: "idle" | "scanning"; files: number; filesDone: number; requests: number; scannedAt: Iso | null; scanMs: number | null; error: string | null }
+```
+
+A range that would make more than 1,500 groups is `INVALID_PARAMS` (group by week or month instead);
+`from` after `to` is too. Models and projects are sorted by estimate, then tokens. A project is the Mythra
+project whose checkout holds the folder, else the folder's Git checkout (a worktree counts with its main
+checkout). A Mythra turn whose provider session appears in the logs is counted from the logs only.
 
 ### 5.10 Desk, relay
 

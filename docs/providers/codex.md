@@ -1142,3 +1142,34 @@ Edit files has writable roots.
 - Last known versions: Codex 0.177.1
 - Removal condition: Codex keeps one thread's history apart from the credential that pays for it.
 - Source: `packages/provider-codex/src/adapter.ts` (`adopt`), `src/openai/adapter.ts`
+
+## Usage history
+
+### CODEX-065 — Rollouts record usage two ways, forks replay their parent, and old ones are compressed
+- Status: active
+- Seen in: this PC's Codex rollouts (2026-12-21): 495 `.jsonl` files (7.9 GB) and 327
+  `archived_sessions/*.jsonl.zst` (2.5 GB compressed, 5.4 GB raw), Codex 0.1xx to 0.177.1.
+- Symptom: Recent rollouts write a `token_usage_record` per model response, with its `response_id`;
+  older ones only have `event_msg` `token_count` events whose `total_token_usage` is a running total
+  (repeated unchanged several times, sometimes with `info: null`). A file can hold both. Counts
+  follow OpenAI's convention: cached input is inside `input_tokens` and reasoning inside
+  `output_tokens`. A forked thread or a sub-agent (0.148, 0.149) starts its file with its parent's
+  history, re-stamped with the fork's own time, before its first `turn_context`. `session_meta`
+  names the model provider: Mythra's OpenRouter route, a local one (`oss`, LM Studio, Ollama), or
+  OpenAI. Archived rollouts may be zstd-compressed; one decompresses to 1.3 GB.
+- Handling: The usage history counts `token_usage_record` by response id. A file's `token_count`
+  events count only until its first record: a repeated total is skipped, and each step uses
+  `last_token_usage` (else the growth of the total). In a fork, nothing counts before its first
+  `turn_context` or before the fork's time. Uncached input is input minus cache reads and writes;
+  output keeps reasoning, which is also shown on its own. A local model provider is left out
+  (LM Studio is out of the history), and an OpenRouter one counts as OpenRouter. `.zst` files are
+  stream-decompressed (Node's zstd) and read whole when they change; plain files resume from a
+  cursor checked by a hash of the bytes before it.
+- Proof: `packages/usage/src/history/fixtures/codex-*.jsonl` (scrubbed, invented ids) in
+  `scan.test.ts`: records win over counts, a repeated total adds nothing, the fork's replay adds
+  nothing, OpenRouter and LM Studio rollouts, and a `.zst` copy (compressed in the test) reads the
+  same as the plain file.
+- Last known versions: Codex 0.177.1
+- Removal condition: none while Mythra reads Codex's rollouts for usage. Re-check when the rollout
+  format changes.
+- Source: `packages/usage/src/history/codex-log.ts`, `scan-file.ts`
