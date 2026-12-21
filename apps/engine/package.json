@@ -15,7 +15,6 @@
     "@mythra/core": "workspace:*",
     "@mythra/exec": "workspace:*",
     "@mythra/git": "workspace:*",
-    "@mythra/import-v1": "workspace:*",
     "@mythra/plans": "workspace:*",
     "@mythra/project-config": "workspace:*",
     "@mythra/protocol": "workspace:*",

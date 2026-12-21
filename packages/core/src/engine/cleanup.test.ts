@@ -1,7 +1,7 @@
 // Bulk cleanup (decisions/0010, PLAN M3.30) on a real engine, Git and the scripted fake provider:
 // removal takes threads and projects out of Mythra and never deletes the user's folders; a worktree
 // with changes that weren't kept goes only with the user's consent; work still going on stays; and
-// what was removed stays removed across a restart, for an import too.
+// what was removed stays removed across a restart.
 import {
   existsSync,
   mkdirSync,
@@ -14,7 +14,6 @@ import { join } from "node:path";
 import type { CleanupResult, CleanupThread, Project, Thread } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
-import { removedBefore } from "./cleanup/removals.ts";
 import { BINDING, Harness, principal, until } from "./testing/harness.ts";
 
 const answer = turn().text("ok").end();
@@ -97,7 +96,7 @@ describe("bulk cleanup", () => {
     expect(readFileSync(join(x.projectDir, "README.md"), "utf8")).toBe("edited by the user\n");
     expect(existsSync(join(x.projectDir, ".git", "HEAD"))).toBe(true);
 
-    // Removed stays removed after a restart: never listed, never unarchived, and not imported.
+    // Removed stays removed after a restart: never listed and never unarchived.
     await x.crashAndRestart();
     expect(await listed(x, false)).toEqual([]);
     expect(await listed(x, true)).toEqual([]);
@@ -110,11 +109,6 @@ describe("bulk cleanup", () => {
     );
     expect(!unarchive.ok && unarchive.error.data.code).toBe("NOT_FOUND");
     await expect(x.thread(b.threadId)).rejects.toThrow();
-    const store = x.engine.store;
-    expect(await removedBefore(store, { kind: "project", path: x.projectDir })).toBe(true);
-    expect(await removedBefore(store, { kind: "project", path: join(x.projectDir, "..") })).toBe(
-      false,
-    );
   });
 
   it("leaves a thread with work going on, and its project, until the work is stopped; archived threads go with their project", async () => {

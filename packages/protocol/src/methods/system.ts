@@ -82,12 +82,6 @@ export const systemCommands = {
     z.object({ exitCode: z.int(), report: z.string() }),
   ),
   "relay.dismissHint": command("host", opt("settings"), Empty, Empty),
-  /**
-   * Imports what isn't yet imported from 1.x, in the background (§5.3c): `started` is false when an
-   * import is already going on. Removed items stay removed. Progress and the report are on the
-   * `oldData` topic.
-   */
-  "oldData.import": command("host", none, Empty, z.object({ started: z.boolean() })),
   "engine.drain": command("host", none, z.object({ mode: z.enum(["wait", "stop"]) }), Empty),
   "engine.setBackground": command(
     "host",

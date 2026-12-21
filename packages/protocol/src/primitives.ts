@@ -67,8 +67,6 @@ export const EngineCapability = z.enum([
   "cleanup",
   /** @ file mentions: `files.search` lists the files a message can mention (decisions/0010). */
   "fileMentions",
-  /** The 1.x import: the `oldData` topic and `oldData.import` (PLAN M7.1, decisions/0010). */
-  "oldData",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 
@@ -110,7 +108,6 @@ export const EntityType = z.enum([
   "providerLimit",
   "settings",
   "relayStatus",
-  "oldDataStatus",
 ]);
 export type EntityType = z.infer<typeof EntityType>;
 

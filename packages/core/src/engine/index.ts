@@ -3,7 +3,6 @@ export type { AgentApi } from "../delegation/agent.ts";
 export { type AgentCaller, ToolError } from "../delegation/context.ts";
 export { GUIDANCE_INTRO, guidanceBlock } from "../delegation/guidance.ts";
 export { DEFAULT_LIMITS as DEFAULT_SUBAGENT_LIMITS } from "../delegation/profile.ts";
-export type { OldDataOptions } from "../import/service.ts";
 export {
   drainWork,
   type EngineActivity,
@@ -13,7 +12,6 @@ export {
 } from "./activity.ts";
 export type { CommandMeta } from "./actor.ts";
 export type { DispatchReply, Envelope } from "./bus.ts";
-export { type ImportCandidate, removedBefore } from "./cleanup/removals.ts";
 export type { EngineState } from "./core.ts";
 export { diffSummary } from "./diffs.ts";
 export { createEngine, type Engine, type EngineOptions, type TopicParams } from "./engine.ts";

@@ -223,9 +223,6 @@ importers:
       '@mythra/git':
         specifier: workspace:*
         version: link:../../packages/git
-      '@mythra/import-v1':
-        specifier: workspace:*
-        version: link:../../packages/import-v1
       '@mythra/plans':
         specifier: workspace:*
         version: link:../../packages/plans
@@ -336,9 +333,6 @@ importers:
       '@mythra/git':
         specifier: workspace:*
         version: link:../git
-      '@mythra/import-v1':
-        specifier: workspace:*
-        version: link:../import-v1
       '@mythra/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -359,8 +353,6 @@ importers:
         version: 1.1.0
 
   packages/git: {}
-
-  packages/import-v1: {}
 
   packages/plans: {}
 

@@ -2453,3 +2453,63 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - Squash or rebase landing into the local branch isn't offered (decisions/0010 has two choices).
     - Remote branches are never deleted.
   - **`pnpm check`:** passed in 31.4 s after merging main twice (161 test files, 1305 tests, 1 skipped).
+
+- **Remove the 1.x importer (M3.33 ticked; 2026-12-21, branch `t3/remove-v1-importer`;
+  decisions/0011):** 2.0 brings nothing over from 1.x. It starts empty, and 1.x's data stays where
+  1.x keeps it.
+  - **Removed:**
+    - `packages/import-v1` (the reader, its worker and its test fixtures) and core's `import/` (the
+      run, the writer, the status and the first-run trigger).
+    - The engine's wiring: `oldData` in `createEngine`, `startComposedEngine` and `main.ts` (with the
+      `import-v1-worker.mjs` `workerUrl`), the desktop bundle's `import-v1-worker` entry, the dev UI's
+      sample 1.x folder (`v1-sample.ts`), and the depcruise rule `import-v1-imports-only-protocol`.
+    - The wire surface: capability `oldData`, topic `oldData`, entity type `oldDataStatus`
+      (`OldDataStatus` and its parts), command `oldData.import` and their two fixtures, and
+      `importedFrom` on Project and Thread. The client's `oldData` snapshot field, singleton and
+      `selectOldDataStatus` went too.
+    - Settings › Mythra 1.x (`OldData.tsx`, `useOldData`, its section and palette words) and the
+      sidebar's `useImportRefresh`. The "Brought over from Mythra Code 1.x" note was a notice item
+      the importer wrote, so no new thread gets one; no UI code was specific to it.
+    - Bulk cleanup's import hook: `removedBefore` and `ImportCandidate` (`engine/cleanup/removals.ts`).
+      Cleanup itself never called it; its test lost only the two `removedBefore` assertions.
+    - Leftovers: `chatFolderPath` folded back into `makeChatFolder`, and the harness's `oldData`
+      option.
+  - **Quirks:** PLATFORM-034, 035 and 036 are obsolete, not deleted. No registry has gaps in its IDs,
+    and these are named in this file and in commit messages. Nothing else does what they're about:
+    the store's backups use `VACUUM INTO`, not `backup()`, and the only read-only open is of the
+    engine's own database.
+  - **Migrations stay forward-only.** v9 (`imports`, the index on `importedFrom`) stays in the list
+    unchanged, so the beta's v9 database is never ahead of the code. **Migration v10**
+    (`drop_imports`) removes what only the importer used:
+    - `importedFrom` from project and thread documents, since a doc holds its entity as the protocol
+      schema shapes it;
+    - v9's index, which cost a JSON extract on every thread write;
+    - v1's `imports` and `import_map` tables.
+
+    What an import brought in stays: those projects, threads and their history are the user's, and
+    bulk cleanup removes them like any other.
+  - **A v9 database opens like any older one:** the store copies it first
+    (`backups/mythra.db.<stamp>.v9.bak`), then runs v10 in one transaction. If v10 fails, it rolls
+    back and the copy stays.
+  - **No protocol bump:** removing a capability, topic, command and entity type would bump N
+    (protocol.md §2). But this surface never shipped in a release, the engine and the UI ship in one
+    build, and no remote client (M6) exists yet. Receivers ignore unknown fields anyway.
+  - **Tests:** `packages/core/src/store/migrate.test.ts`, "opens a v9 database the 1.x import ran
+    on". A v9 database with an imported project and thread, an `imports` row and an `import_map` row
+    opens at the current version with a v9 backup, without the tables or the index, and with both
+    rows minus `importedFrom`. It fails if v10 skips a document. Gone: `import.test.ts` (3),
+    `read.test.ts` (3), `snapshot.test.ts` (4, and 1 skipped), and the fixture test's cases for
+    `oldData.import` and the `oldData` topic: 13 tests and about 1.7 s of worker time. The suite's
+    wall time on this PC moved within its noise (base 38.9 s and 32.0 s, this branch 31.3 s and
+    32.2 s, back to back).
+  - **Docs:** protocol.md (the capability, entity type, topic, command, both `importedFrom` fields,
+    §5.3b's import bullet and §5.3c), product.md (§2.23, and the import in §2.21, §2.22 and the Alpha
+    1 table), platform.md (the three quirks) and README.md's package list. PLAN.md's approved test
+    list strikes the importer test, in its own commit.
+  - **Left open:**
+    - The beta's state folder keeps the empty `import/` folder the importer made its copy in. No copy
+      is left in it on this PC, and nothing deletes the folder.
+    - If M3.32 also adds a migration, whichever merges second renumbers.
+    - The release notes (M7.7) still have to say that 2.0 starts empty and 1.x keeps its data.
+  - **`pnpm check`:** passed in 31.8 s (158 test files, 1294 tests, 1 skipped); the base had 161
+    files and 1305 tests, 2 skipped.

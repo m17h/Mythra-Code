@@ -142,8 +142,6 @@ async function bundleEngine(dev) {
       engine: join(repoRoot, "apps", "engine", "src", "main.ts"),
       // The store's SQLite worker runs as its own file; main.ts points the store at it.
       "db-worker": join(repoRoot, "packages", "core", "src", "store", "worker.ts"),
-      // So does the 1.x importer's reading thread (M7.1).
-      "import-v1-worker": join(repoRoot, "packages", "import-v1", "src", "worker.ts"),
     },
     outdir: out,
     bundle: true,

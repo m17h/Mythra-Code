@@ -4,7 +4,8 @@ import { MigrationFailed, SchemaTooNew } from "./errors.ts";
 import { listBackups, type Migration, migrate, schemaVersion } from "./migrate.ts";
 import { MIGRATIONS } from "./schema/index.ts";
 import { openStore } from "./store.ts";
-import { tempDir } from "./testing/seed.ts";
+import { seedThreadWrites, tempDir } from "./testing/seed.ts";
+import { openWriter, runWrite } from "./tx.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -82,6 +83,36 @@ describe("migrations", () => {
       expect(schemaVersion(copy)).toBe(last - 3 + i);
       copy.close();
     });
+  });
+
+  it("opens a v9 database the 1.x import ran on: its key, index and tables go, its rows stay", async () => {
+    // The installed Alpha 1 beta is at v9 (decisions/0011): v9 stays in the list and v10 tidies up.
+    const dataDir = dir();
+    const dbPath = `${dataDir}/mythra.db`;
+    const opts = { dbPath, backupDir: `${dataDir}/backups`, keepBackups: 3 };
+    const db = openWriter(dbPath);
+    migrate(db, MIGRATIONS.slice(0, 9), opts);
+    for (const w of seedThreadWrites().writes) runWrite(db, w.sql, w.params);
+    db.exec(`UPDATE projects SET doc = '{"name":"garden","importedFrom":"v1:p-1"}'`);
+    db.exec(`UPDATE threads SET doc = '{"title":"from 1.x","importedFrom":"v1:t-1"}'`);
+    db.exec(`INSERT INTO imports (id, source, source_path, state, started_at)
+             VALUES ('imp_1', 'v1', 'C:/old', 'done', '2026-12-20T10:00:00.000Z')`);
+    db.exec(`INSERT INTO import_map (source_kind, source_key, import_id, entity_type, entity_id)
+             VALUES ('thread', 't-1', 'imp_1', 'thread', 'thr_1')`);
+    db.close();
+
+    const store = await openStore({ dataDir });
+    expect(store.migration).toMatchObject({ from: 9, to: N });
+    expect(store.migration.backupPath).toMatch(/\.v9\.bak$/);
+    const left = await store.all(
+      "SELECT name FROM sqlite_schema WHERE name IN ('imports', 'import_map', 'threads_imported_from')",
+    );
+    expect(left).toEqual([]);
+    expect(await store.all("SELECT doc FROM projects")).toEqual([{ doc: '{"name":"garden"}' }]);
+    expect(await store.all("SELECT id, doc FROM threads")).toEqual([
+      { id: "thr_1", doc: '{"title":"from 1.x"}' },
+    ]);
+    await store.close();
   });
 
   it("refuses a database whose schema is newer than the code, and leaves it alone", async () => {

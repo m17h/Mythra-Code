@@ -2,7 +2,6 @@
 // (0001 §2.4), with stdio on NUL, so everything worth knowing goes to the log file.
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { defaultV1Dir } from "@mythra/import-v1";
 import { keyringBackend } from "@mythra/voice";
 import {
   createFileLog,
@@ -68,14 +67,8 @@ try {
         voice: { backend: keyStore, keyChanged: ctx.keyChanged },
         pricing: ctx.pricing,
       }),
-    // The bundle ships the store's worker as its own entry point (0001 §2.3), and the 1.x
-    // importer's reading thread as another.
+    // The bundle ships the store's worker as its own entry point (0001 §2.3).
     ...(BUNDLED ? { storeWorkerUrl: new URL("./db-worker.mjs", import.meta.url) } : {}),
-    // M7.1: the first start that finds Mythra Code 1.x's data imports it, read-only.
-    oldData: {
-      dir: defaultV1Dir(),
-      ...(BUNDLED ? { workerUrl: new URL("./import-v1-worker.mjs", import.meta.url) } : {}),
-    },
   });
   if (result.kind === "locked") {
     log(`another engine owns the lock (pid ${result.ownerPid ?? "unknown"}); exiting`);

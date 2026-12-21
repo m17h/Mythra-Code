@@ -123,14 +123,10 @@ export async function chatsProject(core: ChatsHost, tx: Tx, at: string): Promise
   return putAggregate(tx, "project", p, null);
 }
 
-/** A chat's private folder, named after its thread like a worktree (`slugFor`). */
-export function chatFolderPath(core: Pick<ChatsHost, "chatsRoot">, threadId: ThreadId): string {
-  return join(resolve(core.chatsRoot), threadId.slice(threadId.indexOf("_") + 1).toLowerCase());
-}
-
-/** A new chat's private folder, made now. */
+/** A new chat's private folder, named after its thread like a worktree (`slugFor`). */
 export async function makeChatFolder(core: ChatsHost, threadId: ThreadId): Promise<string> {
-  const folder = chatFolderPath(core, threadId);
+  const slug = threadId.slice(threadId.indexOf("_") + 1).toLowerCase();
+  const folder = join(resolve(core.chatsRoot), slug);
   await mkdir(folder, { recursive: true });
   return folder;
 }

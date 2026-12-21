@@ -45,7 +45,6 @@ packages/provider-claude, provider-codex
 packages/git          worktrees, snapshots, diffs, keep/land, checks runner
 packages/relay        Agent Relay + skills/instructions resolution
 packages/plans        plan parser, item identity, tick-after-land
-packages/import-v1    read-only importer for 1.x data
 packages/client       connection, subscriptions, client store
 scripts/              repo tooling (check runner, size and quirk checks, clean, cargo env)
 docs/                 plan, specs, provider quirks, decisions, design (see docs/README.md)

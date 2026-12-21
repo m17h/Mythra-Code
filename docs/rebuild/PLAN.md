@@ -452,7 +452,7 @@ Process:
   - SQLite fault injection and crash-boundary replay;
   - Git safety on temporary repos;
   - a Windows launch fixture (spaces, Unicode, rustup hard links, `PATH` for GUI apps);
-  - the importer against a scrubbed fixture;
+  - ~~the importer against a scrubbed fixture~~ (no importer since decisions/0011);
   - protocol N/N−1;
   - the continuity test;
   - a small interaction suite in real webviews;
@@ -599,7 +599,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.30 [P] Bulk cleanup: an edit mode to select threads, chats and projects (with Select all) and remove them in one click, from Mythra only, never the user's files; warn about unkept changes and running work (decisions/0010).
 - [x] M3.31 Fix: a checkout lease stays held while any sub-agent of its turn group still works (lifecycle.md §6). Today `leaseState(row, own)` counts only the parent turn, so the checkout reads free once the parent turn ends, and Keep, a check or Undo could start under a working sub-agent. Found by M3.28; a bug fix in existing behaviour, not new scope.
 - [ ] M3.32 [P] API-key billing for Claude and Codex: in Settings › Providers, choose the provider's own sign-in or an API key saved in the OS keychain; Claude gets it as `ANTHROPIC_API_KEY` only on that choice (CLAUDE-001), Codex through the thread's model-provider override, never `codex login`, `auth.json` or `config.toml`; costs and spending limits apply (decisions/0011).
-- [ ] M3.33 [P] Remove the 1.x importer: `packages/import-v1`, core `import/`, the Mythra 1.x settings panel, the `oldData` protocol surface and `removedBefore`; migrations stay forward-only (decisions/0011).
+- [x] M3.33 [P] Remove the 1.x importer: `packages/import-v1`, core `import/`, the Mythra 1.x settings panel, the `oldData` protocol surface and `removedBefore`; migrations stay forward-only (decisions/0011).
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)

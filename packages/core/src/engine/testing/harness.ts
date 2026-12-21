@@ -24,7 +24,6 @@ import {
   type TurnSend,
 } from "@mythra/provider-kit";
 import { TestRunner } from "vitest";
-import type { OldDataOptions } from "../../import/service.ts";
 import type { DispatchReply } from "../bus.ts";
 import { createEngine, type Engine } from "../engine.ts";
 import { createAdapterProviderPort } from "../providers.ts";
@@ -105,8 +104,6 @@ export class Harness {
   readonly #script: FakeScript;
   /** A second fake provider, registered as `claude` (hand-off between providers). */
   readonly #claude: FakeScript | undefined;
-  /** The 1.x import's folder (M7.1); tests without it never look for 1.x data. */
-  oldData: OldDataOptions | undefined;
   #gate: Promise<void> = Promise.resolve();
 
   private constructor(script: FakeScript, root: string, claude?: FakeScript) {
@@ -119,11 +116,9 @@ export class Harness {
 
   static async start(
     script: FakeScript,
-    o: { git?: boolean; claude?: FakeScript; oldData?: (root: string) => OldDataOptions } = {},
+    o: { git?: boolean; claude?: FakeScript } = {},
   ): Promise<Harness> {
-    const root = mkdtempSync(join(tmpdir(), "mythra-engine-"));
-    const h = new Harness(script, root, o.claude);
-    h.oldData = o.oldData?.(root);
+    const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o.claude);
     if (o.git) initRepo(h.projectDir);
     else writeFileSync(join(h.projectDir, "notes.txt"), "hello\n");
     await h.boot();
@@ -150,7 +145,6 @@ export class Harness {
       dataDir: this.dataDir,
       providers,
       exec: { isAlive: async () => false, killTree: async () => {} },
-      ...(this.oldData ? { oldData: this.oldData } : {}),
       onError: (message, err) => this.errors.push({ message, err }),
     });
   }

@@ -500,8 +500,7 @@ Rules:
   thread's project (`builtin`), never guessed. The engine refuses them too, and so does `/mcp`.
 - The engine keeps one chats project per host for them (protocol.md §5.3a); the user never sees it as a
   project and can't adopt its folder as one.
-- Inbox, the Desk and usage include chats like any thread. Bulk cleanup (M3.30) selects them like threads,
-  and the 1.x import (M7.1) brings 1.x chats in as chats.
+- Inbox, the Desk and usage include chats like any thread. Bulk cleanup (M3.30) selects them like threads.
 
 ### 2.22 Bulk cleanup [A1, M3.30]
 
@@ -526,35 +525,8 @@ Rules:
   confirms; unmerged commits keep their branch.
 - A project goes with all its threads (archived ones too), and only when every one of them could go.
   Sub-agents go with the thread that started them. The Chats section itself always stays.
-- Removal is a soft delete that lasts: removed items stay removed after a restart and the 1.x import
-  leaves them out (protocol.md §5.3b). Nothing in the UI brings them back.
-
-### 2.23 Bringing over 1.x [M7.1]
-
-Mythra Code 1.x's projects, chats and threads come over by themselves on the first start
-(decisions/0010).
-
-**Sees:** 1.x's projects in the sidebar with their threads, its chats under Chats, and its archived
-threads in the archive. An imported thread opens with a note that it came from 1.x, what came with it (its
-history, or only its title), and whether Claude Code carries on where it left off. **Settings › Mythra
-1.x** says when the import ran, what came over ("3 projects, 2 chats and 40 threads"), what it left out
-and why (sub-agent threads, threads that ran outside 1.x's projects, what the user removed), and what
-stays with 1.x (schedules, workflows, checkpoints, worktrees, Run commands, custom agents, queued
-messages, drafts, sign-ins, approvals, paired devices and settings). **Import again** brings in what
-isn't there yet.
-
-Rules:
-- Mythra only reads 1.x's data: it copies the database with SQLite's backup API and reads the copy. It
-  never writes, moves or locks 1.x's files, and 1.x can stay installed and running.
-- It runs once by itself. Import again never brings anything in twice and never brings back what the user
-  removed (§2.22).
-- 1.x's history is for reading. Claude and Cursor history comes over; Codex kept its own, so Codex threads
-  come over with their titles. Images come over as a count.
-- A Claude thread from its project's own folder carries on the same Claude Code conversation; every other
-  thread starts a new one with its next message.
-- A missing, locked or damaged 1.x database leaves the app working; the section says what went wrong, and
-  Import again tries again.
-- Imported projects start untrusted (§2.1).
+- Removal is a soft delete that lasts: removed items stay removed after a restart (protocol.md §5.3b).
+  Nothing in the UI brings them back.
 
 ## 3. Alpha 1 scope
 
@@ -570,7 +542,7 @@ Windows only, installed as `com.mythra.code.beta` next to 1.x.
 | Basic Receipt and Desk; Keep (reviewed commit); Discard; Mark reviewed | Second opinion (M4.7), Land (M4.8) |
 | Hand off with editable briefing and stale-source refusal | Plans (M5) |
 | Managed sub-agents across providers, roster, cascade stop | Other machine, phone, pairing (M6) |
-| Run button, Find run command, Run panel with clickable links | 1.x import (M7.1) |
+| Run button, Find run command, Run panel with clickable links | |
 | Optional terminal with clickable links | Automations and schedules (after 2.0) |
 | Voice dictation | Cursor/ACP (2.1) |
 | Agent Relay detection, Isolated switch, What this agent sees, Sync now | |

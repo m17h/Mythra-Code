@@ -190,8 +190,6 @@ export interface FeaturePorts {
   engineControl: FeaturePort;
   delegation: DelegationPort;
   titles: TitlesPort;
-  /** The 1.x import (M7.1); core's `import/` implements it when the engine has a 1.x folder. */
-  oldData: FeaturePort;
 }
 
 export interface EnginePorts {
