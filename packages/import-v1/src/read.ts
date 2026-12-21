@@ -50,8 +50,14 @@ function providerOf(raw: unknown): V1Provider | null {
   return p === "openai" || p === "openrouter" || p === "claude" || p === "cursor" ? p : null;
 }
 
-const isoOf = (ms: unknown): string | null =>
-  typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+/**
+ * 1.x's times are Unix seconds (a thread record's `updatedAt`, from Codex) or milliseconds
+ * (`archivedAt`). Below 1e11 is seconds: as ms that would be before 1974.
+ */
+const isoOf = (t: unknown): string | null => {
+  if (typeof t !== "number" || !Number.isFinite(t) || t <= 0) return null;
+  return new Date(t < 1e11 ? t * 1000 : t).toISOString();
+};
 
 const LEFT_BEHIND: readonly [V1LeftBehindKind, string][] = [
   ["schedules", "kiwi.scheduledTasks"],

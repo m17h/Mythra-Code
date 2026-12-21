@@ -37,6 +37,7 @@ export interface FixtureThread {
   /** 1.x's `modelProvider`; `claude` by default. */
   provider?: string;
   preview?: string;
+  /** Milliseconds. 1.x kept a thread record's `updatedAt` in seconds and `archivedAt` in ms. */
   updatedAt?: number;
   parentThreadId?: string;
   threadSource?: string;
@@ -66,7 +67,7 @@ function threadRecord(t: FixtureThread): Json {
     name: t.name ?? null,
     preview: t.preview ?? "",
     cwd: t.cwd,
-    updatedAt: t.updatedAt ?? T0,
+    updatedAt: Math.floor((t.updatedAt ?? T0) / 1000),
     modelProvider: t.provider ?? "claude",
     ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}),
     ...(t.threadSource ? { threadSource: t.threadSource } : {}),

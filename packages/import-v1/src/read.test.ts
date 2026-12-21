@@ -81,6 +81,9 @@ describe("readIndex", () => {
     expect(t["t-site"]).toMatchObject({ inProjectFolder: true, transcript: "claude" });
     expect(t["t-wt"]).toMatchObject({ inProjectFolder: false, transcript: null });
     expect(t["t-old"]).toMatchObject({ archived: true, title: "Old" });
+    // 1.x kept `updatedAt` in seconds and `archivedAt` in ms; both come back as the same day.
+    const day = new Date(Date.UTC(2026, 5, 1)).toISOString();
+    expect([t["t-site"]?.updatedAt, t["t-old"]?.updatedAt]).toEqual([day, day]);
     expect(index.skipped).toEqual([
       { kind: "thread", key: "t-lost", reason: "noProject" },
       { kind: "thread", key: "t-child", reason: "subagent" },
