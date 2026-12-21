@@ -12,6 +12,7 @@ import styles from "./History.module.css";
 import { HistoryBreakdown } from "./HistoryBreakdown.tsx";
 import { HistoryChart, type Pointer } from "./HistoryChart.tsx";
 import { BucketTable, HistorySources, HistoryTiles, Legend, ScanLine } from "./HistoryParts.tsx";
+import { BILLINGS, costWords } from "./historyBilling.ts";
 import {
   type HistoryView,
   queryOf,
@@ -47,9 +48,11 @@ const SHOW: readonly { value: "chart" | "table"; label: string }[] = [
 ];
 
 /**
- * All AI usage on this computer (decisions/0012): every request the user's AI tools logged here
- * plus Mythra's own runs, over any range, with what it would cost at API prices. The filters scope
- * everything under them; a refetch keeps the last answer on screen, dimmed.
+ * All AI usage on this computer (decisions/0012), the Usage page's main part: every request the
+ * user's AI tools logged here plus Mythra's own runs, over any range, priced from the pricing
+ * table. The billing filter (M3.36) splits it into plan use, an equivalent cost, and what API keys
+ * were billed, money spent; the words follow the answer on screen. The filters scope everything
+ * under them; a refetch keeps the last answer on screen, dimmed.
  */
 export function UsageHistorySection() {
   const supported = useCapability("usageHistory");
@@ -81,6 +84,9 @@ export function UsageHistorySection() {
       ),
     [view.stack, data?.sources, providers],
   );
+  if (supported === false) {
+    return <p className={styles.state}>This engine doesn't report the usage history yet.</p>;
+  }
   if (supported !== true) return null;
 
   const today = localDayKey(new Date());
@@ -96,6 +102,8 @@ export function UsageHistorySection() {
       return next;
     });
   const chartProps = { series, hidden, stack: view.stack, pointer, onPointer: setPointer };
+  // The words of the answer on screen; before the first one, of the filter asked for.
+  const words = costWords(data ? data.billing : view.billing);
 
   return (
     <section className={styles.section} aria-labelledby="history-title">
@@ -103,8 +111,7 @@ export function UsageHistorySection() {
         All AI usage on this computer
       </h2>
       <p className={styles.sub}>
-        Every request your AI tools logged on this computer, Mythra's runs included, priced as if it
-        ran on an API key.
+        Every request your AI tools logged on this computer, Mythra's runs included.
       </p>
       <ScanLine status={status} />
 
@@ -159,6 +166,12 @@ export function UsageHistorySection() {
           </span>
         )}
         <Segmented
+          label="Billing"
+          options={BILLINGS}
+          value={view.billing}
+          onChange={(billing) => update({ billing })}
+        />
+        <Segmented
           label="Group by"
           options={GROUPS}
           value={view.groupBy}
@@ -168,6 +181,7 @@ export function UsageHistorySection() {
           <span className={styles.span}>{rangeTitle(data.start, data.end, data.timeZone)}</span>
         )}
       </div>
+      <p className={styles.basis}>{words.basis}</p>
 
       {custom && !query ? (
         <p className={styles.state}>Pick a start day on or before the end day.</p>
@@ -190,11 +204,11 @@ export function UsageHistorySection() {
             <p className={styles.state}>
               {status?.state === "scanning"
                 ? "Still reading the usage logs on this computer…"
-                : "No AI usage on this computer in this range."}
+                : words.empty}
             </p>
           ) : (
             <>
-              <HistoryTiles history={data} />
+              <HistoryTiles history={data} words={words} />
               <div className={styles.chartsHead}>
                 <Legend series={series} hidden={hidden} onToggle={toggle} />
                 <div className={styles.toggles}>
@@ -212,19 +226,14 @@ export function UsageHistorySection() {
               </div>
               {show === "chart" ? (
                 <>
-                  <HistoryChart
-                    measure="cost"
-                    title="Estimated cost"
-                    {...chartProps}
-                    history={data}
-                  />
+                  <HistoryChart measure="cost" title={words.title} {...chartProps} history={data} />
                   <HistoryChart measure="tokens" title="Tokens" {...chartProps} history={data} />
                 </>
               ) : (
                 <>
                   <BucketTable
                     measure="cost"
-                    title="Estimated cost"
+                    title={words.title}
                     history={data}
                     series={series}
                     stack={view.stack}
@@ -238,7 +247,7 @@ export function UsageHistorySection() {
                   />
                 </>
               )}
-              <HistoryBreakdown history={data} providers={providers} />
+              <HistoryBreakdown history={data} providers={providers} costLabel={words.column} />
             </>
           )}
           <HistorySources

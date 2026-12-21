@@ -418,15 +418,21 @@ recording. Audio is not stored.
 
 ### 2.17 Usage and spending limits [A1]
 
-**Usage panel sees:** per provider, model, project and thread, over today / 7 days / 30 days / this month:
-input, output and cached tokens, runs, and **estimated cost** from a maintained pricing table (dated; an
-unknown model shows "unknown", never $0). Subscription billing shows the provider-reported limits (e.g.
-window usage and reset time) instead of dollars. A provider that reports the prepaid credits left on its key
-(OpenRouter) shows them: the account's balance or the key's own limit, whichever is lower, read when the panel
-opens and after each of its runs; a read that fails shows "unavailable", never an old number (M3.34). Each row
-shows its billing source.
+**Usage panel sees** (order since M3.36): first one compact row with each subscription plan's
+provider-reported limits (window usage and reset time), the prepaid credits left on a key that reports them
+(OpenRouter: the account's balance or the key's own limit, whichever is lower, read when the panel opens and
+after each of its runs; a read that fails shows "unavailable", never an old number, M3.34), and the spending
+limit closest to its end. Then, as the panel's main part, the usage history (M3.35, decisions/0012): every
+request the AI tools on this computer logged plus Mythra's runs, over any range, by provider, model, project
+and Mythra thread, with input, output, reasoning and cache tokens and the **estimated cost** from a maintained
+pricing table (dated; an unpriced model is counted but never shown as $0). A billing filter splits it: **All**,
+**Subscription** (plan use; its cost is labelled an equivalent at API prices, never spend) or **API key**
+(money billed by the token: Mythra's runs on a key, and providers that bill only a key). Subscription and API
+key add up to All.
 
-**Spending limits:** off by default, only for API-key billing. Budgets: daily, monthly, per-thread.
+**Spending limits** (in Settings › Providers, under the providers, since M3.36): off by default, only for
+API-key billing, and shown only while a provider is billed to a key (or a limit is still set, so it can be
+turned off). Budgets: daily, monthly, per-thread, counting every provider's API-key billing together.
 
 | Budget state | Effect |
 | --- | --- |

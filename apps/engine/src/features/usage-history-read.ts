@@ -1,8 +1,9 @@
 // What `usage.history` reads from the store: the index grouped by range group, provider, model and
-// project; Mythra's own usage records the logs don't hold; and the names to show for projects.
+// project, each request with who paid and its Mythra thread (M3.36); Mythra's own usage records the
+// logs don't hold; and the names to show for projects.
 import type { Store } from "@mythra/core";
-import type { ProjectId } from "@mythra/protocol";
-import type { history } from "@mythra/usage";
+import type { Billing, ProjectId } from "@mythra/protocol";
+import { history } from "@mythra/usage";
 
 /** A Mythra usage record the indexed logs don't hold, as a one-request group. */
 export interface MythraRow {
@@ -10,6 +11,8 @@ export interface MythraRow {
   readonly provider: string;
   readonly model: string;
   readonly project: string | null;
+  readonly billing: history.HistoryBilling;
+  readonly thread: string | null;
   readonly requests: number;
   readonly input: number;
   readonly output: number;
@@ -24,6 +27,10 @@ interface GroupRow {
   provider: string;
   model: string;
   project: string | null;
+  /** The logged session (usage_history_sessions.id) when Mythra ran turns in it. */
+  session: number | null;
+  /** The request's own time, in such a session whose turns differ in billing or thread. */
+  split_at: number | null;
   requests: number;
   input: number;
   output: number;
@@ -33,36 +40,91 @@ interface GroupRow {
   reasoning: number;
 }
 
-/** The index summed per group. The groups drive the loop, so each reads its range off the index. */
+/**
+ * Mythra's turns per logged provider session, oldest first: a request in one of these sessions was
+ * one of Mythra's runs, and its turn says who paid (the turn's own binding, as its usage record has
+ * it) and which thread it was. Only turns that started ran anything.
+ */
+export async function sessionTurns(store: Store): Promise<Map<number, history.SessionTurn[]>> {
+  const rows = await store.all<{
+    session: number;
+    thread: string;
+    started: string;
+    billing: Billing;
+  }>(
+    `SELECT s.id AS session, t.thread_id AS thread, t.started_at AS started,
+        json_extract(t.doc, '$.binding.billing') AS billing
+      FROM turns t
+      JOIN threads th ON th.id = t.thread_id
+      JOIN usage_history_sessions s
+        ON s.session = coalesce(json_extract(t.doc, '$.runtime.sessionId'),
+                                json_extract(th.doc, '$.providerSession.sessionId'))
+      WHERE t.started_at IS NOT NULL
+      ORDER BY s.id, t.started_at, t.seq`,
+  );
+  const out = new Map<number, history.SessionTurn[]>();
+  for (const r of rows) {
+    const turn = {
+      start: Date.parse(r.started),
+      billing: history.runBilling(r.billing),
+      thread: r.thread,
+    };
+    const list = out.get(r.session);
+    if (list) list.push(turn);
+    else out.set(r.session, [turn]);
+  }
+  return out;
+}
+
+/**
+ * The index summed per group. The groups drive the loop, so each reads its range off the index.
+ * Requests in a session Mythra ran turns in are grouped by that session too, and by their own time
+ * where the session's turns differ, so each gets its turn's billing and thread; every other request
+ * was logged outside Mythra (billing.ts says who paid).
+ */
 export async function readGroups(
   store: Store,
   buckets: readonly history.BucketSpan[],
+  sessions: ReadonlyMap<number, readonly history.SessionTurn[]>,
 ): Promise<history.HistoryGroup[]> {
   const spans = JSON.stringify(buckets.map((b) => [b.start.getTime(), b.end.getTime()]));
+  const mythra = [...sessions.keys()];
+  const split = mythra.filter((id) => !history.uniform(sessions.get(id) ?? []));
   const rows = await store.all<GroupRow>(
-    `SELECT b.key AS bucket, h.provider AS provider, h.model AS model, f.project AS project,
+    `WITH mythra(id) AS (SELECT value FROM json_each(?)),
+          split(id) AS (SELECT value FROM json_each(?))
+      SELECT b.key AS bucket, h.provider AS provider, h.model AS model, f.project AS project,
+        CASE WHEN h.session_id IN mythra THEN h.session_id END AS session,
+        CASE WHEN h.session_id IN split THEN h.at END AS split_at,
         count(*) AS requests, sum(h.input) AS input, sum(h.output) AS output,
         sum(h.cache_read) AS cache_read, sum(h.cache_write) AS cache_write,
         sum(h.cache_write_long) AS cache_write_long, sum(h.reasoning) AS reasoning
       FROM json_each(?) b
       CROSS JOIN usage_history h ON h.at >= (b.value ->> 0) AND h.at < (b.value ->> 1)
       LEFT JOIN usage_history_folders f ON f.id = h.folder_id
-      GROUP BY b.key, h.provider, h.model, f.project`,
-    [spans],
+      -- 5 and 6: the session and split_at columns above.
+      GROUP BY b.key, h.provider, h.model, f.project, 5, 6`,
+    [JSON.stringify(mythra), JSON.stringify(split), spans],
   );
-  return rows.map((r) => ({
-    bucket: r.bucket,
-    provider: r.provider,
-    model: r.model,
-    project: r.project,
-    requests: r.requests,
-    input: r.input,
-    output: r.output,
-    cacheRead: r.cache_read,
-    cacheWrite: r.cache_write,
-    cacheWriteLong: r.cache_write_long,
-    reasoning: r.reasoning,
-  }));
+  return rows.map((r) => {
+    const turns = r.session === null ? undefined : sessions.get(r.session);
+    const turn = turns && (r.split_at === null ? turns[0] : history.turnAt(turns, r.split_at));
+    return {
+      bucket: r.bucket,
+      provider: r.provider,
+      model: r.model,
+      project: r.project,
+      billing: turn?.billing ?? history.loggedBilling(r.provider),
+      thread: turn?.thread ?? null,
+      requests: r.requests,
+      input: r.input,
+      output: r.output,
+      cacheRead: r.cache_read,
+      cacheWrite: r.cache_write,
+      cacheWriteLong: r.cache_write_long,
+      reasoning: r.reasoning,
+    };
+  });
 }
 
 interface RecordRow {
@@ -70,6 +132,8 @@ interface RecordRow {
   provider: string;
   model: string;
   project: string | null;
+  billing: Billing;
+  thread_id: string | null;
   input_tokens: number;
   output_tokens: number;
   cached_input_tokens: number;
@@ -83,8 +147,8 @@ interface RecordRow {
  */
 export async function mythraOnly(store: Store): Promise<MythraRow[]> {
   const rows = await store.all<RecordRow>(
-    `SELECT r.at, r.provider, r.model, p.path AS project, r.input_tokens, r.output_tokens,
-        r.cached_input_tokens, r.reasoning_tokens
+    `SELECT r.at, r.provider, r.model, p.path AS project, r.billing, r.thread_id, r.input_tokens,
+        r.output_tokens, r.cached_input_tokens, r.reasoning_tokens
       FROM usage_records r
       LEFT JOIN turns t ON t.id = r.turn_id
       LEFT JOIN threads th ON th.id = r.thread_id
@@ -99,6 +163,8 @@ export async function mythraOnly(store: Store): Promise<MythraRow[]> {
     provider: r.provider,
     model: r.model,
     project: r.project,
+    billing: history.runBilling(r.billing),
+    thread: r.thread_id,
     requests: 1,
     input: r.input_tokens,
     output: r.output_tokens,

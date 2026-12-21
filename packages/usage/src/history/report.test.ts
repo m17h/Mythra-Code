@@ -1,8 +1,11 @@
 // The usage history's ranges and estimate (decisions/0012): groups follow the user's local days
 // across DST and half-hour zones, any from–to works with no cap on how far back, and a model with
-// no price shows its tokens as "no price", never as $0 inside the estimate.
+// no price shows its tokens as "no price", never as $0 inside the estimate. Subscription and API
+// key split every request, so the two add up to all (M3.36).
+import type { UsageHistoryAmount, UsageHistoryBilling } from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
 import { PRICING_TABLE, type PricingTable } from "../pricing.ts";
+import { type SessionTurn, turnAt, uniform } from "./billing.ts";
 import { bucketOf, historyBuckets, historyPeriod, MAX_BUCKETS } from "./range.ts";
 import { buildHistory, type HistoryGroup } from "./report.ts";
 
@@ -86,6 +89,8 @@ const g = (o: Partial<HistoryGroup>): HistoryGroup => ({
   provider: "claude",
   model: "claude-opus-5-5",
   project: null,
+  billing: "subscription",
+  thread: null,
   requests: 1,
   input: 0,
   output: 0,
@@ -123,7 +128,7 @@ describe("the estimate", () => {
     "day",
     "UTC",
   );
-  const build = (groups: HistoryGroup[], t: PricingTable = table) =>
+  const build = (groups: HistoryGroup[], t: PricingTable = table, billing?: UsageHistoryBilling) =>
     buildHistory({
       buckets,
       groups,
@@ -132,6 +137,7 @@ describe("the estimate", () => {
       groupBy: "day",
       projectName: (key) => ({ name: key.split("/").pop() ?? key, projectId: null }),
       sources: [],
+      billing,
     });
 
   it("prices every token kind, reasoning inside output and long cache writes at their rate", () => {
@@ -209,5 +215,73 @@ describe("the estimate", () => {
       ["app", 15],
       [null, 1],
     ]);
+  });
+
+  it("splits every request into subscription or API key, and the two add up to all", () => {
+    const groups = [
+      g({ billing: "apiKey", thread: "thr_A", input: 1_000_000, cacheWriteLong: 2_000 }),
+      g({ input: 3_000, output: 2_000, reasoning: 500, project: "/src/app" }),
+      g({ billing: "apiKey", provider: "openrouter", model: "anthropic/claude-opus-5.5" }),
+      g({ billing: "apiKey", provider: "codex", model: "codex-auto-review", input: 700 }),
+      g({ thread: "thr_A", output: 1_000, cacheRead: 9_000 }),
+    ];
+    const all = build(groups, PRICING_TABLE);
+    const key = build(groups, PRICING_TABLE, "apiKey");
+    const plan = build(groups, PRICING_TABLE, "subscription");
+    expect([all.billing, key.billing, plan.billing]).toEqual(["all", "apiKey", "subscription"]);
+    /** Two amounts add up to a third: counts exactly, dollars to the billionth. */
+    const addsUp = (x: UsageHistoryAmount, y: UsageHistoryAmount, sum: UsageHistoryAmount) => {
+      expect(x.requests + y.requests).toBe(sum.requests);
+      expect(x.unpricedTokens + y.unpricedTokens).toBe(sum.unpricedTokens);
+      for (const k of Object.keys(sum.tokens) as (keyof typeof sum.tokens)[]) {
+        expect(x.tokens[k] + y.tokens[k]).toBe(sum.tokens[k]);
+        expect(x.cost[k] + y.cost[k]).toBeCloseTo(sum.cost[k], 9);
+      }
+      expect(x.costUsd + y.costUsd).toBeCloseTo(sum.costUsd, 9);
+    };
+    addsUp(key.total, plan.total, all.total);
+    expect(key.total).toMatchObject({ requests: 3, unpricedTokens: 700 });
+    expect(key.total.costUsd).toBeGreaterThan(plan.total.costUsd);
+    expect(plan.total.requests).toBe(2);
+    const zero = build([], PRICING_TABLE).total;
+    const share = (h: typeof all, id: string) =>
+      h.providers.find((p) => p.provider === id)?.amount ?? zero;
+    for (const id of ["claude", "codex", "openrouter"]) {
+      addsUp(share(key, id), share(plan, id), share(all, id));
+    }
+    // The thread breakdown follows the filter; requests outside a thread are one row.
+    const threads = (h: typeof all) =>
+      h.threads
+        .map((t) => [t.threadId, t.amount.requests])
+        .sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+    expect(threads(all)).toEqual([
+      ["thr_A", 2],
+      [null, 3],
+    ]);
+    expect(threads(key)).toEqual([
+      ["thr_A", 1],
+      [null, 2],
+    ]);
+    expect(threads(plan)).toEqual([
+      ["thr_A", 1],
+      [null, 1],
+    ]);
+  });
+
+  it("gives a logged request the billing of the Mythra turn it ran in", () => {
+    // A thread on the plan, switched to an API key for its third turn, in one provider session.
+    const turns: SessionTurn[] = [
+      { start: 1_000, billing: "subscription", thread: "thr_A" },
+      { start: 5_000, billing: "subscription", thread: "thr_A" },
+      { start: 9_000, billing: "apiKey", thread: "thr_A" },
+    ];
+    expect(uniform(turns)).toBe(false);
+    expect(uniform(turns.slice(0, 2))).toBe(true);
+    expect(turnAt(turns, 9_000)?.billing).toBe("apiKey");
+    // A background sub-agent's request after its turn ended, until the next turn starts.
+    expect(turnAt(turns, 8_999)?.billing).toBe("subscription");
+    expect(turnAt(turns, 60_000)?.billing).toBe("apiKey");
+    // Logged before any turn started (clocks a hair apart): the first turn's.
+    expect(turnAt(turns, 900)?.start).toBe(1_000);
   });
 });

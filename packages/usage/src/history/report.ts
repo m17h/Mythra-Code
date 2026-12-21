@@ -1,17 +1,21 @@
 // Turns grouped usage-history rows into the `usage.history` answer: an estimated API cost for every
 // token kind, priced on the date of each group, with models the table doesn't know kept apart as
-// "no price" (never $0), and breakdowns by provider, model and project.
+// "no price" (never $0), and breakdowns by provider, model, project and Mythra thread. A billing
+// filter keeps the requests one way of paying covers; the two ways add up to all of them.
 import type {
   ProjectId,
   ProviderId,
+  ThreadId,
   UsageHistory,
   UsageHistoryAmount,
+  UsageHistoryBilling,
   UsageHistoryGrouping,
   UsageHistoryProject,
   UsageHistoryShare,
   UsageHistorySource,
 } from "@mythra/protocol";
 import { findPrice, type PriceEntry, type PricingTable } from "../pricing.ts";
+import type { HistoryBilling } from "./billing.ts";
 import type { BucketSpan } from "./range.ts";
 
 /** Requests summed by group, bucket, provider, model and project, as the store returns them. */
@@ -22,6 +26,10 @@ export interface HistoryGroup {
   readonly model: string;
   /** The project folder key (a checkout's path), or null when the log named no folder. */
   readonly project: string | null;
+  /** Who paid (billing.ts). */
+  readonly billing: HistoryBilling;
+  /** The Mythra thread the requests ran in; null outside one. */
+  readonly thread: string | null;
   readonly requests: number;
   readonly input: number;
   readonly output: number;
@@ -45,6 +53,8 @@ export interface HistoryInput {
   /** How a project folder key is shown: a Mythra project's name, else the folder's. */
   readonly projectName: (key: string) => ProjectName;
   readonly sources: readonly UsageHistorySource[];
+  /** The requests to count; `all` when absent. */
+  readonly billing?: UsageHistoryBilling | undefined;
 }
 
 /**
@@ -183,6 +193,7 @@ function getOr<K, V>(map: Map<K, V>, key: K, make: () => V): V {
 
 export function buildHistory(input: HistoryInput): UsageHistory {
   const { buckets, table } = input;
+  const billing = input.billing ?? "all";
   const total = acc();
   const perBucket = buckets.map(() => ({ all: acc(), providers: new Map<string, Acc>() }));
   const providers = new Map<string, Acc>();
@@ -191,12 +202,14 @@ export function buildHistory(input: HistoryInput): UsageHistory {
     { provider: string; model: string; label: string | null; a: Acc }
   >();
   const projects = new Map<string, { name: ProjectName | null; path: string | null; a: Acc }>();
+  /** By thread id; "" for requests outside a Mythra thread. */
+  const threads = new Map<string, Acc>();
   const prices = new Map<string, PriceEntry | null>();
 
   for (const g of input.groups) {
     const span = buckets[g.bucket];
     const b = perBucket[g.bucket];
-    if (!span || !b) continue;
+    if (!span || !b || (billing !== "all" && g.billing !== billing)) continue;
     const priceKey = `${g.provider}\n${g.model}\n${span.start.toISOString().slice(0, 10)}`;
     const p = getOr(prices, priceKey, () => historyPrice(table, g.provider, g.model, span.start));
     const a = priced(g, p);
@@ -221,6 +234,7 @@ export function buildHistory(input: HistoryInput): UsageHistory {
     const proj = getOr(projects, key, () => ({ name, path: g.project, a: acc() }));
     if (name?.projectId && !proj.name?.projectId) proj.name = name;
     add(proj.a, a);
+    add(getOr(threads, g.thread ?? "", acc), a);
   }
 
   const shares = (m: Map<string, Acc>): UsageHistoryShare[] =>
@@ -233,6 +247,7 @@ export function buildHistory(input: HistoryInput): UsageHistory {
     end: (buckets[buckets.length - 1]?.end ?? new Date(0)).toISOString(),
     timeZone: input.timeZone,
     groupBy: input.groupBy,
+    billing,
     total: amount(total),
     buckets: buckets.map((s, i) => ({
       key: s.key,
@@ -259,6 +274,9 @@ export function buildHistory(input: HistoryInput): UsageHistory {
           amount: amount(p.a),
         }),
       )
+      .sort(byWeight),
+    threads: [...threads]
+      .map(([id, a]) => ({ threadId: id ? (id as ThreadId) : null, amount: amount(a) }))
       .sort(byWeight),
     sources: [...input.sources],
     pricingTableDate: table.tableDate,

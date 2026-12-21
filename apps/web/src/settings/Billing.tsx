@@ -65,7 +65,7 @@ export function Billing({ provider, settings }: { provider: Provider; settings: 
         desc={
           <>
             {value === "apiKey"
-              ? "New sessions are billed to your API key by the token. Cost estimates and spending limits apply."
+              ? "New sessions are billed to your API key by the token, and the spending limits below apply."
               : `New sessions use ${signIn} and its plan.`}{" "}
             A running turn keeps the billing it started with.
             <Problem>{w.error}</Problem>

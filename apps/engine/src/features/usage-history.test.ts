@@ -1,10 +1,17 @@
 // The usage history in the engine (decisions/0012): a Mythra turn is counted once, from its
 // provider's log when the log holds its session and from Mythra's own record when none does; a log
 // read again merges into what was stored instead of adding to it; spending limits never read it.
+// Each request is API-key spend or plan use by the billing of the turn it ran in (M3.36).
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { UsageHistory, UsageHistoryStatus, UsageSummary } from "@mythra/protocol";
+import type {
+  UsageHistory,
+  UsageHistoryAmount,
+  UsageHistoryBilling,
+  UsageHistoryStatus,
+  UsageSummary,
+} from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, expect, it } from "vitest";
 import { FeatureHarness, until } from "./test-harness.ts";
@@ -41,11 +48,29 @@ function claudeLine(id: string, session: string, at: string, input: number, outp
   })}\n`;
 }
 
-const history = (f: FeatureHarness) =>
+/** A Codex rollout outside Mythra, routed to OpenRouter: one request. */
+function openRouterRollout(at: string): string {
+  const id = "019b2c3d-0000-7000-8000-00000000c0d9";
+  const model = "anthropic/claude-opus-5.5";
+  const usage = { input_tokens: 4000, cached_input_tokens: 1000, output_tokens: 300 };
+  return [
+    {
+      type: "session_meta",
+      payload: { id, timestamp: at, cwd: "C:\\work\\demo", model_provider: "openrouter" },
+    },
+    { type: "turn_context", payload: { cwd: "C:\\work\\demo", model } },
+    { type: "token_usage_record", payload: { thread_id: id, response_id: "gen-1", model, usage } },
+  ]
+    .map((line) => `${JSON.stringify({ timestamp: at, ...line })}\n`)
+    .join("");
+}
+
+const history = (f: FeatureHarness, billing?: UsageHistoryBilling) =>
   f.query<UsageHistory>("usage.history", {
     range: { preset: "all" },
     groupBy: "month",
     timeZone: "UTC",
+    ...(billing ? { billing } : {}),
   });
 
 async function scanned(f: FeatureHarness, requests: number): Promise<UsageHistoryStatus> {
@@ -125,4 +150,100 @@ it("counts a Mythra turn once, merges a log read again, and leaves spending limi
   // Spending limits and the summary still read Mythra's own records only.
   const usage = (await h.engine.snapshot("usage")).snapshot as { summary: UsageSummary };
   expect(usage.summary.byProvider.claude?.inputTokens).toBe(1040);
+});
+
+it("counts a key-billed turn's logged requests as spend, and plan use apart, adding up to all", async () => {
+  logs = mkdtempSync(join(tmpdir(), "mythra-history-logs-"));
+  const folder = join(logs, "claude", "projects", "C--work-demo");
+  const rollouts = join(logs, "codex", "sessions", "2026", "12", "21");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(rollouts, { recursive: true });
+  const at = new Date().toISOString();
+  // Mythra's Claude turn runs on an API key in LOGGED; OUTSIDE is the user's own Claude Code.
+  writeFileSync(join(folder, `${LOGGED}.jsonl`), claudeLine("a", LOGGED, at, 40, 50));
+  writeFileSync(join(folder, `${OUTSIDE}.jsonl`), claudeLine("b", OUTSIDE, at, 7, 9));
+  // OpenRouter bills only its key, wherever it runs.
+  writeFileSync(join(rollouts, "rollout-openrouter.jsonl"), openRouterRollout(at));
+  h = await FeatureHarness.start({
+    claude: {
+      session: { billing: "apiKey", sessionId: LOGGED },
+      turns: [turn().text("hi").usage(1040, 50)],
+    },
+    codex: {
+      session: { billing: "subscription", sessionId: "codex-thread-never-logged" },
+      turns: [turn().text("ok").usage(300, 20)],
+    },
+    usageHistory: {
+      roots: {
+        claude: [join(logs, "claude", "projects")],
+        codex: [join(logs, "codex", "sessions")],
+      },
+      firstScanDelayMs: 0,
+      staleAfterMs: 0,
+    },
+  });
+  const projectId = await h.project();
+  const keyThread = (await h.thread(projectId, "claude", "hello")).threadId;
+  const planThread = (await h.thread(projectId, "codex", "hello")).threadId;
+  const store = h.engine.store;
+  await until(
+    async () =>
+      (await store.get<{ n: number }>("SELECT count(*) AS n FROM usage_records"))?.n === 2,
+  );
+  await scanned(h, 3);
+
+  const all = await history(h);
+  const key = await history(h, "apiKey");
+  const plan = await history(h, "subscription");
+  expect([all.billing, key.billing, plan.billing]).toEqual(["all", "apiKey", "subscription"]);
+  const requests = (x: UsageHistory) =>
+    x.providers.map((p) => [p.provider, p.amount.requests]).sort();
+  // The key turn's request comes from Claude Code's log; OpenRouter's from the rollout.
+  expect(requests(key)).toEqual([
+    ["claude", 1],
+    ["openrouter", 1],
+  ]);
+  expect(key.providers.find((p) => p.provider === "claude")?.amount.tokens.input).toBe(40);
+  // The user's own Claude Code session, and the plan turn Mythra alone recorded.
+  expect(requests(plan)).toEqual([
+    ["claude", 1],
+    ["codex", 1],
+  ]);
+  const threads = (x: UsageHistory) => x.threads.map((t) => [t.threadId, t.amount.requests]);
+  expect(threads(key)).toEqual(
+    expect.arrayContaining([
+      [keyThread, 1],
+      [null, 1],
+    ]),
+  );
+  expect(threads(plan)).toEqual(
+    expect.arrayContaining([
+      [planThread, 1],
+      [null, 1],
+    ]),
+  );
+
+  // Subscription and API key add up to all, overall and in every group.
+  const sum = (x: UsageHistoryAmount, y: UsageHistoryAmount) => ({
+    requests: x.requests + y.requests,
+    tokens: Object.fromEntries(
+      Object.entries(x.tokens).map(([k, v]) => [k, v + y.tokens[k as keyof typeof x.tokens]]),
+    ),
+    unpricedTokens: x.unpricedTokens + y.unpricedTokens,
+  });
+  const facts = (x: UsageHistoryAmount) => ({
+    requests: x.requests,
+    tokens: x.tokens,
+    unpricedTokens: x.unpricedTokens,
+  });
+  expect(sum(key.total, plan.total)).toEqual(facts(all.total));
+  expect(key.total.costUsd + plan.total.costUsd).toBeCloseTo(all.total.costUsd, 9);
+  expect(key.total.costUsd).toBeGreaterThan(0);
+  all.buckets.forEach((b, i) => {
+    const k = key.buckets[i]?.amount;
+    const p = plan.buckets[i]?.amount;
+    if (!k || !p) throw new Error(`bucket ${b.key} is missing`);
+    expect(sum(k, p)).toEqual(facts(b.amount));
+  });
+  expect(key.sources).toEqual(all.sources);
 });

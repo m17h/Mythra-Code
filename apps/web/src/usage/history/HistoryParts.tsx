@@ -6,6 +6,7 @@ import { ProviderLogo, providerName } from "../../composer/ProviderLogo.tsx";
 import { formatTokens, formatUsd } from "../math.ts";
 import styles from "./History.module.css";
 import { formatValue } from "./HistoryChart.tsx";
+import type { CostWords } from "./historyBilling.ts";
 import type { History, HistorySource, Stack } from "./historyData.ts";
 import {
   amountValue,
@@ -17,17 +18,20 @@ import {
 
 type Provider = EntityOf<"provider">;
 
-/** The range in figures: the estimate, then each token kind with what it would cost. */
-export function HistoryTiles({ history }: { history: History }) {
+/**
+ * The range in figures: the cost, named for the billing it covers (money spent on keys, or what
+ * plan use would cost), then each token kind with what it would cost.
+ */
+export function HistoryTiles({ history, words }: { history: History; words: CostWords }) {
   const { tokens, cost, costUsd, unpricedTokens, requests } = history.total;
   const tiles = [
     {
-      label: "Estimated cost",
+      label: words.title,
       value: formatUsd(costUsd),
       sub:
         unpricedTokens > 0
           ? `Leaves out ${formatTokens(unpricedTokens)} tokens with no price`
-          : "At API prices",
+          : words.sub,
     },
     {
       label: "Requests",

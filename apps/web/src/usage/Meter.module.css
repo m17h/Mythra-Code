@@ -1,0 +1,30 @@
+/* A thin meter (tokens.md › usage meter). Tokens only. */
+.meter {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 6px;
+  min-width: 0;
+  border-radius: var(--r-full);
+  background: var(--fill-press);
+  overflow: hidden;
+}
+
+.meter > i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--text-2);
+  transform-origin: left center;
+  animation: grow-x var(--dur-5) var(--ease-glide) both;
+}
+
+.meter > i.near {
+  background: var(--accent);
+}
+
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
