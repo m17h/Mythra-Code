@@ -282,6 +282,13 @@ const SCENARIOS: Record<string, () => RawFrame[]> = {
     result([PROMPT]),
     lifecycle(PROMPT, "completed"),
   ],
+  // quirk: CLAUDE-075
+  mentions: () => [
+    ...begin(PROMPT),
+    out({ type: "mythra_fake", op: "describePrompt", msg: "msg_mention" }),
+    result([PROMPT]),
+    lifecycle(PROMPT, "completed"),
+  ],
   steer: () => [
     ...begin(PROMPT),
     ...say("msg_wait", "Waiting for your note."),

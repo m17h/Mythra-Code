@@ -602,7 +602,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.26 [P] Cursor as a provider through `cursor-agent` (ACP): `packages/provider-cursor`, its quirk registry, scrubbed fixtures, the contract suite, capabilities and permission modes (decisions/0010).
 - [x] M3.27 [P] Chats without a project: a private working folder, no project tools, in the sidebar and the new-thread flow (decisions/0010).
 - [x] M3.28 [P] Undo this turn: restore the checkout to the snapshot before a turn, from that turn in the chat, refusing while work runs (decisions/0010).
-- [ ] M3.29 [P] @ file mentions in the message box: pick a file from the thread's checkout and pass it to the agent (decisions/0010).
+- [x] M3.29 [P] @ file mentions in the message box: pick a file from the thread's checkout and pass it to the agent (decisions/0010).
 - [x] M3.30 [P] Bulk cleanup: an edit mode to select threads, chats and projects (with Select all) and remove them in one click, from Mythra only, never the user's files; warn about unkept changes and running work (decisions/0010).
 - [ ] M3.31 Fix: a checkout lease stays held while any sub-agent of its turn group still works (lifecycle.md §6). Today `leaseState(row, own)` counts only the parent turn, so the checkout reads free once the parent turn ends, and Keep, a check or Undo could start under a working sub-agent. Found by M3.28; a bug fix in existing behaviour, not new scope.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.

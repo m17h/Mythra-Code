@@ -9,7 +9,9 @@ import {
   ContextPreview,
   DiffScope,
   DiffSummary,
+  FILE_SEARCH_LIMITS,
   FileDiff,
+  FileSearchResult,
   FollowUp,
   FollowUpStatus,
   HandoffPreview,
@@ -30,6 +32,12 @@ import { CheckRunId, ItemId, OutputId, ProjectId, ReceiptId, ThreadId, TurnId } 
 import { Count, Empty, ProviderId, Sha256Hex } from "../primitives.ts";
 import { SubCloseParams, SubOpenParams, SubOpenResult } from "../subscriptions.ts";
 import { MiB, query } from "./define.ts";
+
+const fileQuery = {
+  query: z.string().max(FILE_SEARCH_LIMITS.queryChars),
+  /** Default `FILE_SEARCH_LIMITS.defaultResults`. */
+  limit: z.int().min(1).max(FILE_SEARCH_LIMITS.results).optional(),
+};
 
 export const queries = {
   "sub.open": query(SubOpenParams, SubOpenResult),
@@ -132,6 +140,18 @@ export const queries = {
       excerptItemIds: z.array(ItemId).optional(),
     }),
     HandoffPreview,
+  ),
+  /**
+   * The files a message can mention (decisions/0010, M3.29), best match first: in the folder the
+   * thread works in, or what a new thread of the project starts with (in Git, its tracked files).
+   * Git's ignore rules apply, and never a file whose real path is outside the folder.
+   */
+  "files.search": query(
+    z.union([
+      z.object({ threadId: ThreadId, ...fileQuery }),
+      z.object({ projectId: ProjectId, ...fileQuery }),
+    ]),
+    FileSearchResult,
   ),
   /** What `turn.undo` would do for this turn right now (decisions/0010). */
   "undo.preview": query(z.object({ threadId: ThreadId, turnId: TurnId }), UndoPreview),

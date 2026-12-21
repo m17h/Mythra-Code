@@ -256,8 +256,8 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostId: engine.hostId,
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
-          // createEngine installs delegation and core serves hand-off, visuals, chats, undo and bulk
-          // cleanup, so those are added by hand.
+          // createEngine installs delegation and core serves hand-off, visuals, chats, undo, bulk
+          // cleanup and file mentions, so those are added by hand.
           capabilities: o.capabilities ?? [
             ...new Set<EngineCapability>([
               "subagents",
@@ -266,6 +266,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
               "chats",
               "undo",
               "cleanup",
+              "fileMentions",
               ...capabilitiesOf(features),
             ]),
           ],

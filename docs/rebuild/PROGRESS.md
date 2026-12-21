@@ -2127,3 +2127,66 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     isn't re-evaluated until a turn ends, as with archive today. Stop-and-remove in one step isn't
     offered.
   - **`pnpm check`:** passed in 29.9 s (149 test files, 1255 tests, 1 skipped).
+
+- **@ file mentions (M3.29 ticked; 2026-12-20, branch `t3/composer-file-mentions`):** how a message
+  points the agent at a file, in place of 1.x's Files tab (decisions/0010).
+  - **What you see:** `@` at the start of a word in the message box opens a menu of files over the
+    box. It lists the folder the thread works in, or for a new thread its project's tracked files; a
+    new chat has none. Typing filters it, best match first. ↑/↓ move, Enter or Tab picks, Esc closes,
+    and a click picks. A pick puts `@path` in the text (`@"path"` when it has a space) and draws it as
+    a quiet chip. The picker shows only when the engine reports `fileMentions`.
+  - **How a mention reaches the agent:** as text, in the message as typed. There's no `TurnInput` or
+    draft field, and **no schema migration**.
+    - **Claude** reads each mentioned file into the turn itself (**CLAUDE-075**). Recorded live with
+      Haiku: two files, one in a folder with a space in its name, were answered from their contents
+      with no tool. A probe with an image attached did the same. A message that starts with a path is
+      sent `client_composed` (CLAUDE-013), which turns the reading off; there the model reads the
+      files with its tools.
+    - **Codex** gets `@path` in its one text input and opens the file itself. Its `mention` input
+      names apps and plugins, never files (**CODEX-061**). No live Codex turn was run, because a short
+      session can interrupt the user's background memory jobs.
+  - **Engine:** query `files.search` (`{ threadId }` or `{ projectId }`, a query, a limit up to 100)
+    and capability `fileMentions`, with a wire fixture. Core's `files/` (search, rank, walk) and
+    `@mythra/git`'s `listFiles` do the work:
+    - **In Git:** `ls-files --cached --others --exclude-standard`, so the ignore rules apply, capped at
+      50,000 files and 8 MiB of output. If finding the untracked files is too slow, the index is
+      listed alone. A new thread's project lists only its tracked files, since the thread starts in a
+      new worktree from HEAD.
+    - **Elsewhere** (a chat's folder, a folder project): a bounded walk that never follows or lists a
+      link or junction and skips `.git`, `node_modules`, `target` and the like.
+    - **Never outside the folder:** each returned path's real path must be a file inside the folder's
+      real path, because Git lists files through a junction and a link by its own name (**GIT-025**).
+    - **Refused:** the chats project (its folder holds every chat's folder), and a removed project or
+      worktree.
+    - Each folder's listing is kept 10 s, for up to 16 folders.
+  - **Specs:** protocol.md §2, §4.4 and §5.5b; keyboard.md › Composer; screens.md › Composer.
+  - **Tests:**
+    - `core/files/files.test.ts` (4):
+      - the ignore rules: tracked, untracked, ignored `dist/` and `.env`, a deleted tracked file;
+      - a junction and a file link to an outside folder are never returned, in Git or in a walked
+        folder;
+      - a chat lists its own folder, and the chats folder is refused;
+      - the ranking.
+    - `provider-claude/mentions.test.ts` (2): the adapter sends mentions as typed and not composed (the
+      fake CLI now reports the flag), and the recording.
+    - `provider-codex/mentions.test.ts` (1): one text input, no `mention` item.
+    - Web: `mentions/tokens.test.ts` (4), and a `Composer.test.tsx` case: Esc closes, Enter picks
+      instead of sending, and the next Enter sends. The fake engine's hello now takes a capability list
+      (`FAKE_CAPABILITIES`).
+  - **Found, not fixed here:** with `ephemeral: true` (CLAUDE-074), Claude Code 2.1.346 still makes an
+    empty `~/.claude/projects/<folder>/memory/` folder for each working folder. The recording and the
+    probe each left one (deleted). One-off sessions (titles, Find run command) probably do the same.
+    Worth a look under CLAUDE-074.
+  - **Limits:**
+    - Only mentions picked in this box are drawn as chips, remembered while the app runs. A sent
+      message shows `@path` as plain text in the timeline.
+    - A steer's mentions weren't recorded, so whether Claude reads them in is unchecked.
+    - OpenRouter (M3.25) and Cursor (M3.26) were merged to main after this branch's base. OpenRouter
+      goes through Codex, so CODEX-061 covers it. Cursor's adapter wasn't checked here; it gets the same
+      text.
+  - **Shots** (dev:ui, light and dark, 1280 and 1920) are in
+    `%LOCALAPPDATA%\mythra-dev\shots\mentions\`:
+    - `thread-picker`: `@theme` in a thread, with the second file active;
+    - `thread-chips`: two picked mentions, one with a space in its path;
+    - `new-thread-picker`: a new thread's tracked files.
+  - **`pnpm check`:** passed in 25.0 s (144 test files, 1200 tests, 1 skipped).

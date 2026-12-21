@@ -114,7 +114,8 @@ type EngineCapability =
   | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
   | "chats"                                   // chat.create and the chats project (§5.3a)
-  | "cleanup";                                // cleanup.preview and cleanup.remove (§5.3b)
+  | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
+  | "fileMentions";                           // files.search: the files a message can mention (§5.5b)
 ```
 
 No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
@@ -580,6 +581,8 @@ interface Queries {
   "checkout.list":      { params: { projectId: ProjectId }; result: { checkouts: Checkout[] } };
   "handoff.preview":    { params: { sourceThreadId: ThreadId; target: BindingInput; excerptItemIds?: ItemId[] }; result: HandoffPreview };
   "undo.preview":       { params: { threadId: ThreadId; turnId: TurnId }; result: UndoPreview };     // §6 "Undo this turn"
+  "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
+                          result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "land.preview":       { params: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string }; result: LandPreview };  // [M4]
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
   "thread.agentContext": { params: { threadId: ThreadId }; result: AgentContext };       // §5.10, M3.6
@@ -1007,6 +1010,38 @@ interface ChartSpec {
   Images render as `<img>` from a `blob:` URL of the bytes, never by opening the bytes as a document.
   `apps/web/src/visuals/` builds the frame (`buildVisualFrame`), hands it its document (`host.ts`) and
   reads its size and error messages (`readFrameMessage`).
+
+### 5.5b File mentions [A1] (decisions/0010, M3.29)
+
+To point the agent at a file, a message mentions it: `@path`, or `@"path"` when the path has whitespace,
+`/`-separated and relative to the folder the thread works in. The text is the whole record: no
+`TurnInput` field, no draft field and no migration. The message goes to the provider as typed:
+
+- **Claude** reads each mentioned file into the turn itself (CLAUDE-075). A message that starts with a
+  path is sent composed (CLAUDE-013), which turns that off; there the model opens the files with its
+  tools if it needs them.
+- **Codex** gets the path in its one text input and opens the file itself. Its `mention` input names an
+  app or a plugin, never a file (CODEX-061).
+
+`files.search` finds the files to offer. With `threadId`, the folder the thread works in: its worktree,
+the project folder, or a chat's own folder. With `projectId`, what a new thread of that project starts
+with: for a Git project only the tracked files (it starts in a new worktree from HEAD), otherwise the
+project folder's files. The chats project is refused (`INVALID_STATE`, `state: "chats"`): its folder
+holds every chat's own folder, and a new chat's doesn't exist yet. So is a removed project or worktree.
+
+- **Which files.** In Git, `git ls-files` with the repository's ignore rules: tracked files plus the
+  untracked ones `.gitignore` doesn't exclude (only the tracked ones when listing that is slow).
+  Elsewhere, a bounded walk that never follows a link or junction and skips version-control,
+  dependency and build folders (`.git`, `node_modules`, `target`, ...). At most 50,000 files are read.
+  More sets `truncated`.
+- **Never outside the folder.** Git lists files through a junction and links by their own name
+  (GIT-025), so every path returned was checked: its real path, every link and junction resolved, is a
+  file inside the folder's real path. Paths are relative, with no `..` segment.
+- **Order.** Best first: the file's own name matching what was typed (exactly, then as a prefix, then
+  anywhere), then the path, then the letters in order. Then shorter paths first. An empty query lists
+  the top-level files first.
+- **Clients** ask again as the user types (a listing is kept for 10 s). They show the picker only when
+  the engine reports `fileMentions`.
 
 ### 5.6 Receipts, diffs, handoff, land
 

@@ -215,6 +215,14 @@ sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (r
   (sends into the running turn); Ctrl+Enter with an empty field allows the request in front of you;
   Esc in a sub-agent with a draft leaves the field.
 - Pickers: model and effort, access. Their contents are in [primitives.md › Pickers](primitives.md#pickers).
+- **@ file mentions** (M3.29, decisions/0010): `@` at the start of a word opens a menu of files over the
+  box, anchored to its top-left corner: the folder the thread works in, or for a new thread its project's
+  tracked files (none in a new chat). Each row has a file icon, the name, and the folder in `--text-3`
+  `--fs-meta`. The menu shows 8 rows, then scrolls. Footnotes: "Looking for files…", "No files match
+  “…”", the engine's reason, or "A large folder: only part of it is searched." Picking puts `@path` in
+  the text (`@"path"` when it has a space) and draws it as a quiet chip (`--fill-press`, never the
+  accent). Only files picked in this box are drawn as chips. The message is sent as typed, and the
+  agent reads the file. Shown only when the engine reports `fileMentions`.
 
 ## About this thread
 

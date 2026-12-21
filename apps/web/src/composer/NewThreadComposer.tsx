@@ -37,6 +37,7 @@ export function NewThreadComposer({
   const models = useModels(list.map((p) => String(p.id)));
   const canCreate = useCanCall(project ? "thread.create" : "chat.create");
   const chats = useCapability("chats");
+  const fileMentions = useCapability("fileMentions");
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<BlobRef[]>([]);
   const [chosen, setChosen] = useState<Partial<BindingInput>>({});
@@ -143,6 +144,8 @@ export function NewThreadComposer({
         }
         label={project ? "Describe a task" : "Ask a question"}
         away={!live}
+        // A new chat's folder doesn't exist yet: nothing to mention.
+        mentions={fileMentions && live && project ? { projectId: project.id } : undefined}
         attachWhy={attachWhy}
         addFiles={(files) => uploads.add(files, attachWhy)}
         keys={{ enter: () => void create(), ctrlEnter: () => void create() }}

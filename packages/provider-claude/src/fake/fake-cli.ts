@@ -218,10 +218,12 @@ async function run(): Promise<void> {
     if (d.type === "mythra_fake") {
       if (d.op === "exit") process.exit(Number(d.code ?? 1));
       if (d.op === "restart") break;
-      // Answers with what the prompt carried, so a test sees the bytes that crossed stdin.
+      // Answers with what the prompt carried, so a test sees the bytes that crossed stdin, and
+      // whether it was marked composed (which turns off `@` file mentions, CLAUDE-075).
       if (d.op === "describePrompt") {
         const text = describeContent((lastUser?.message as Data | undefined)?.content);
-        for (const f of say(String(d.msg ?? "msg_describe"), text)) emit(f.data);
+        const composed = lastUser?.client_composed === true ? " | client_composed" : "";
+        for (const f of say(String(d.msg ?? "msg_describe"), text + composed)) emit(f.data);
       }
       continue;
     }

@@ -1,7 +1,11 @@
 // The composer's box: attached images, the auto-growing field, and the row of controls. It owns the
-// field's keys (keyboard.md › Composer) and the ways images come in: paste, drop and the + button.
+// field's keys (keyboard.md › Composer), the `@` file picker, and the ways images come in: paste,
+// drop and the + button.
 import { type KeyboardEvent, type ReactNode, type RefObject, useRef, useState } from "react";
 import styles from "./Composer.module.css";
+import { Highlight } from "./mentions/Highlight.tsx";
+import { MentionMenu, optionId } from "./mentions/MentionMenu.tsx";
+import { type MentionSource, useMentions } from "./mentions/useMentions.ts";
 import { AttachButton } from "./parts.tsx";
 import { filesIn } from "./uploads.ts";
 
@@ -26,6 +30,7 @@ export function Box({
   addFiles,
   thumbs,
   recording,
+  mentions,
   children,
 }: {
   fieldRef?: RefObject<HTMLTextAreaElement | null> | undefined;
@@ -42,14 +47,24 @@ export function Box({
   thumbs: ReactNode;
   /** The microphone is on (dictation): the box says so with a red edge. */
   recording?: boolean | undefined;
+  /** Where `@` finds files to mention; none turns the picker off. */
+  mentions?: MentionSource | undefined;
   /** The controls after +: chips, spacer, mic, stop, send. */
   children: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const own = useRef<HTMLTextAreaElement>(null);
+  const field = fieldRef ?? own;
   const [dropping, setDropping] = useState(false);
+  const m = useMentions({ source: mentions, field, text: value, setText: onChange });
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
+    if (m.onKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey) {
       event.preventDefault();
       // A held key never answers two requests (keyboard.md): ignore key repeat.
@@ -97,19 +112,34 @@ export function Box({
       }}
     >
       {thumbs}
-      <textarea
-        ref={fieldRef}
-        className={styles.field}
-        rows={1}
-        value={value}
-        placeholder={placeholder}
-        aria-label={label}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKeyDown}
-        onPaste={(event) => {
-          if (take(filesIn(event.clipboardData.files))) event.preventDefault();
-        }}
-      />
+      <div className={styles.fieldWrap}>
+        <Highlight field={field} text={value} picked={m.picked} />
+        <textarea
+          ref={field}
+          className={styles.field}
+          rows={1}
+          value={value}
+          placeholder={placeholder}
+          aria-label={label}
+          aria-autocomplete={mentions ? "list" : undefined}
+          aria-controls={m.open && m.files.length ? m.listId : undefined}
+          aria-activedescendant={
+            m.open && m.files.length ? optionId(m.listId, m.active) : undefined
+          }
+          onChange={(event) => {
+            onChange(event.target.value);
+            m.track(event.target);
+          }}
+          onSelect={(event) => m.track(event.currentTarget)}
+          onFocus={() => m.setFocused(true)}
+          onBlur={() => m.setFocused(false)}
+          onKeyDown={onKeyDown}
+          onPaste={(event) => {
+            if (take(filesIn(event.clipboardData.files))) event.preventDefault();
+          }}
+        />
+      </div>
+      {m.open && <MentionMenu m={m} />}
       <div className={styles.row}>
         <AttachButton why={attachWhy} pick={() => input.current?.click()} />
         <input

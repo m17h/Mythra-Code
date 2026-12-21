@@ -173,6 +173,10 @@ export function threadParams(o: OpenOptions, route?: ThreadRoute): JsonObject {
  * A message as `UserInput[]`: each attached image as a `data:` URL (`image`), then the text.
  * `localImage` would make Codex read a file by path, and the engine's blob files have no extension
  * to tell it the type, so the bytes travel inline. quirk: CODEX-053
+ *
+ * A file the user mentioned stays `@path` in the text, where the model reads the path and opens the
+ * file itself: Codex's `mention` input names an app or a plugin, not a file.
+ * quirk: CODEX-061
  */
 export function userInput(input: Pick<TurnSend, "text" | "images">): JsonObject[] {
   return [

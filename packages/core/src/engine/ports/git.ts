@@ -58,6 +58,16 @@ export interface GitPort {
   ): Promise<{ deleted: number }>;
   /** Hashes the working tree (tracked + non-ignored untracked) and pins it under a private ref. */
   snapshot(path: string, scope: string): Promise<{ head: string | null; tree: string }>;
+  /**
+   * What `git ls-files` lists from `path` (tracked plus untracked files the ignore rules don't
+   * exclude, or with `tracked` only the tracked ones), relative to it, at most `maxFiles`: the files
+   * a message can mention (M3.29). A path may still lead out of the folder through a link; callers
+   * check each one's real path (GIT-025).
+   */
+  listFiles?(
+    path: string,
+    o: { maxFiles: number; tracked?: boolean },
+  ): Promise<{ files: string[]; truncated: boolean }>;
   /** The working tree's tree id right now, without pinning it. */
   liveTree(path: string): Promise<string>;
   diff(path: string, fromTree: string, toTree: string): Promise<GitDiffSummary>;
