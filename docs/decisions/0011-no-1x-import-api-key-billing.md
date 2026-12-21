@@ -38,6 +38,14 @@ billing back.
      thread's own model-provider override and an environment variable, the way OpenRouter does.
    - **API-key billing turns on costs and spending limits** for that provider, as for OpenRouter.
 
+3. **Follow-ups after the first build (2026-12-21, M3.34).** Morgan: "If a user is working with Claude via
+   API key and are on full access, it should not ask for approvals. And fix the openrouter thing too
+   obviously. And where we show usage for the current active provider, openrouter should display
+   remaining credits too."
+   - A permission mode means the same on a key as on a sign-in: Full access never asks.
+   - OpenRouter reports a rejected key like the others.
+   - The usage display shows OpenRouter's remaining credits when OpenRouter is the active provider.
+
 ## Consequences
 
 - The scope stays the same size: the import's code and its open follow-ups (Codex history, the old-data
