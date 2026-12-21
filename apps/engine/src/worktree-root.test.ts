@@ -1,7 +1,8 @@
-// CODEX-056 on the composed engine: managed worktrees go beside the user-only state folder, never
-// inside it. Codex's Windows sandbox can't read the state folder (0001 §2.7), and a sandboxed
-// command whose working folder sits below a folder the sandbox can't read starts in `C:\`. Settings
-// an older engine saved hold its default, the state folder's own `worktrees`; that follows too.
+// CODEX-056 on the composed engine: managed worktrees and chats' folders go beside the user-only
+// state folder, never inside it. Codex's Windows sandbox can't read the state folder (0001 §2.7),
+// and a sandboxed command whose working folder sits below a folder the sandbox can't read starts in
+// `C:\`. Settings an older engine saved hold its default, the state folder's own `worktrees`; that
+// follows too.
 import { execFileSync } from "node:child_process";
 import { isAbsolute, join, relative } from "node:path";
 import type { Settings } from "@mythra/protocol";
@@ -65,6 +66,35 @@ describe("managed worktrees (CODEX-056)", () => {
     expect(checkout.setup).toBe("done");
     const path = checkout.path ?? "";
     expect(within(worktrees, path)).toBe(true);
+    expect(within(home, path)).toBe(false);
+  });
+});
+
+describe("chat folders (CODEX-056)", () => {
+  it("go beside the state folder, one per chat, and the agent works in its own", async () => {
+    const e = await startTestEngine({
+      script: {
+        turns: [
+          {
+            steps: [
+              { op: "text", text: "hi" },
+              { op: "end", status: "completed" },
+            ],
+          },
+        ],
+      },
+    });
+    running = e;
+    const { home, chats } = enginePaths(e.home);
+    const { threadId } = await ok<{ threadId: string }>(e, "chat.create", {
+      binding: BINDING,
+      message: { text: "What is a monad?" },
+    });
+    await until(async () =>
+      (await threadOf(e, threadId)).turns.find((t) => t.status === "completed"),
+    );
+    const path = (await threadOf(e, threadId)).checkout?.path ?? "";
+    expect(within(chats, path)).toBe(true);
     expect(within(home, path)).toBe(false);
   });
 });

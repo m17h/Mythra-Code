@@ -1,0 +1,32 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7018-8a5b-3c9d2e1f0c11"
+    },
+    "args": {
+      "binding": {
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "medium",
+        "permissionMode": "default"
+      },
+      "message": {
+        "text": "What's a good way to name feature flags?",
+        "attachments": []
+      }
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7018-8a5b-3c9d2e1f0c11",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:09:00.000Z",
+    "watermark": "inst-7f3a.1050",
+    "revs": {},
+    "result": {
+      "projectId": "prj_01JFX0CHATS00000000000001",
+      "taskId": "tsk_01JFX0TASK00000000000000C1",
+      "threadId": "thr_01JFX0THREAD000000000000C1",
+      "turnId": "trn_01JFX0TVRN000000000000C1"
+    }
+  }
+}

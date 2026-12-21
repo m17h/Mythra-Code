@@ -50,6 +50,7 @@ export function createMcpEndpoint(o: McpEndpointOptions): McpEndpoint {
     const url = o.url();
     if (!url || !attached) return null;
     const canDelegate = p.depth < p.maxDepth;
+    const chat = p.chat === true;
     return {
       mcpServers: [
         {
@@ -59,7 +60,9 @@ export function createMcpEndpoint(o: McpEndpointOptions): McpEndpoint {
           alwaysLoad: canDelegate ? [...ALWAYS_LOAD] : [...ALWAYS_LOAD_FOR_ALL],
         },
       ],
-      instructions: [agentInstructions({ depth: p.depth, maxDepth: p.maxDepth, canDelegate })],
+      instructions: [
+        agentInstructions({ depth: p.depth, maxDepth: p.maxDepth, canDelegate, chat }),
+      ],
     };
   };
 

@@ -35,6 +35,8 @@ export interface Counts {
   steers: number;
   /** Every send's input, as the adapter got it (images included). */
   sent: TurnSend[];
+  /** The working folder of every session opened or resumed, in order. */
+  cwds: string[];
 }
 
 function counted(
@@ -73,11 +75,13 @@ function counted(
     capabilities: (m, a) => adapter.capabilities(m, a),
     open: async (o) => {
       counts.opens++;
+      counts.cwds.push(o.cwd);
       await gate();
       return wrap(await adapter.open(o));
     },
     resume: async (id, o) => {
       counts.opens++;
+      counts.cwds.push(o.cwd);
       return wrap(await adapter.resume(id, o));
     },
   };
@@ -94,7 +98,7 @@ export const BINDING = { provider: "codex", model: "fake-model", permissionMode:
 export class Harness {
   readonly dataDir: string;
   readonly projectDir: string;
-  readonly counts: Counts = { opens: 0, sends: 0, responds: 0, steers: 0, sent: [] };
+  readonly counts: Counts = { opens: 0, sends: 0, responds: 0, steers: 0, sent: [], cwds: [] };
   readonly errors: unknown[] = [];
   engine!: Engine;
   readonly #script: FakeScript;

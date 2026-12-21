@@ -1,6 +1,7 @@
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { MythraMark } from "../brand/MythraMark.tsx";
+import { userProjects } from "../data/chats.ts";
 import { useInbox } from "../data/frame.ts";
 import { useProjects } from "../data/hooks.ts";
 import { openPalette } from "../palette/store.ts";
@@ -10,6 +11,7 @@ import { IconButton, Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { SpendToday } from "../usage/SpendToday.tsx";
 import { useAddProject } from "./AddProject.tsx";
+import { ChatList } from "./ChatList.tsx";
 import { ProjectList } from "./ProjectList.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import styles from "./Sidebar.module.css";
@@ -17,21 +19,24 @@ import { useFrame } from "./state.tsx";
 
 /**
  * The sidebar (layout.md, rule 13: Astra's order): brand · New thread, Inbox, Add project ·
- * project › thread · Usage and Settings at the foot. No machine grouping (decision 0008). The
- * Inbox count is the only accent here.
+ * project › thread, then Chats (threads with no project, decisions/0010) · Usage and Settings at
+ * the foot. No machine grouping (decision 0008). The Inbox count is the only accent here.
  */
 export function Sidebar() {
   const frame = useFrame();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { settings } = useSearch({ strict: false }) as { settings?: string };
+  const { settings, chat } = useSearch({ strict: false }) as {
+    settings?: string;
+    chat?: boolean;
+  };
   const { needs } = useInbox();
   const { projects, status } = useProjects();
   const addProject = useAddProject();
   const settingsNav = useSettingsNav();
   const state = frame.layout.sidebar;
   const here = (path: string) => !settings && pathname === path;
-  const noProjects = status?.phase === "live" && projects.size === 0;
+  const noProjects = status?.phase === "live" && userProjects(projects).length === 0;
 
   return (
     <aside
@@ -58,7 +63,7 @@ export function Sidebar() {
           icon="compose"
           label="New thread"
           kbd="Ctrl+N"
-          current={here("/new") && !noProjects}
+          current={here("/new") && !noProjects && !chat}
           onClick={() => void navigate({ to: "/new" })}
         />
         <NavRow
@@ -75,7 +80,10 @@ export function Sidebar() {
         />
         <NavRow icon="folder-plus" label="Add project" onClick={addProject.open} />
       </nav>
-      <ProjectList />
+      <div className={styles.list}>
+        <ProjectList />
+        <ChatList />
+      </div>
       <div className={styles.foot}>
         <NavRow
           icon="gauge"

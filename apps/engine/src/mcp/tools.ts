@@ -13,7 +13,7 @@ import {
   type McpToolError,
   type RequestAnswerArgs,
 } from "@mythra/protocol/mcp";
-import { DELEGATE_ONLY } from "./descriptions.ts";
+import { CHAT_REFUSAL, DELEGATE_ONLY, PROJECT_ONLY } from "./descriptions.ts";
 import type { Credential } from "./registry.ts";
 
 /** What the endpoint needs from the engine; `core.Engine` satisfies it. */
@@ -64,6 +64,7 @@ export async function callTool(
     if (!ctx.cred.canDelegate && DELEGATE_ONLY.includes(name)) {
       throw fail("depth_limit", "You are at the maximum depth and can't delegate.");
     }
+    if (ctx.cred.chat && PROJECT_ONLY.includes(name)) throw fail("refused", CHAT_REFUSAL);
     const parsed = AGENT_TOOLS[name].input.safeParse(rawArgs ?? {});
     if (!parsed.success) {
       throw fail("refused", `Invalid arguments: ${parsed.error.issues.map(issueText).join("; ")}`);

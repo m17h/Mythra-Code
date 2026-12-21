@@ -24,10 +24,20 @@ Centred in the main area, nothing else on screen:
 4. **The context row** under it: the project chip, the where-it-works chip ("New worktree from main"),
    and on the right, in `--text-3` `--fs-meta`, what the agent will read ("Reads AGENTS.md and 2 skills
    · Claude Max", tooltip "Instructions and skills this thread starts with").
+5. **Project or chat** (M3.27): a small Segmented **Project | Chat** leads the context row when the engine
+   has the `chats` capability. **Chat** swaps the heading for "What should we talk about?", the
+   placeholder for "Ask a question, or think something through", and the chips for one calm line: the
+   chat icon, "Its own private folder", and in `--text-3` "Run, checks and worktrees need a project".
+   The choice is remembered like the last project; `#/new?chat` (the sidebar's **+**) opens it on Chat.
+
+In a chat, the toolbar's Run control and terminal button give way to a quiet **Chat** note (chat icon,
+`--text-3`, tooltip "Chats have no project, so Run, the terminal, checks and worktrees aren't here. Add
+a project to use them."); the palette's Run, terminal and drawer actions are disabled with a short
+reason ("Chats have no Run or terminal"), and F5 and Ctrl+J do nothing.
 
 Sending: the composer glides from the middle to the bottom (shared element) and the thread appears at
-the top of its project in the sidebar. With no projects: the mark, "Welcome to Mythra Code", one
-sentence, **Add project** (key, lg) and Clone a repository.
+the top of its project (or of Chats) in the sidebar. With no projects: the mark, "Welcome to Mythra
+Code", one sentence, **Add project** (key, lg), Clone a repository and **Start a chat**.
 
 ## Running thread
 

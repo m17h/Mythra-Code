@@ -119,8 +119,8 @@ export async function loadThread(store: Store, threadId: string): Promise<Thread
   return { thread, project, checkout: parse<Checkout>(results[2]?.[0]) };
 }
 
-/** The folder a thread works in: its checkout, or the project folder for a chat without one. */
+/** The folder a thread works in: its checkout (a chat's private folder), or the project folder. */
 export function workDir(c: ThreadContext): string {
   const co = c.checkout;
-  return co && co.kind !== "conversationOnly" && co.path !== "" ? co.path : c.project.path;
+  return co && co.path !== "" ? co.path : c.project.path;
 }

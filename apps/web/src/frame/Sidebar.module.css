@@ -133,6 +133,16 @@
   padding: var(--sp-4) var(--sp-8) var(--sp-16);
 }
 
+/* Projects, then Chats (decisions/0010), in the one scrolling list */
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.section + .section {
+  margin-top: var(--sp-16);
+}
+
 /* The list's header (round 3.2 .sb-label): a quiet label, no machine grouping (decision 0008) */
 .label {
   display: flex;
@@ -140,6 +150,20 @@
   height: 28px;
   padding: 0 var(--sp-8);
   font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+/* Chats' + (New chat), at the label's end like a project row's own + */
+.labelAction {
+  margin-left: auto;
+  margin-right: calc(-1 * var(--sp-4));
+}
+
+.chatsHint {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-8) var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
   color: var(--text-3);
 }
 

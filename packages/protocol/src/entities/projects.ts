@@ -26,6 +26,12 @@ export const Project = z.object({
   defaultProvider: ProviderId.optional(),
   defaultModel: z.string().optional(),
   createdAt: Iso,
+  /**
+   * Set on the one project the engine owns for chats (`chat.create`): it holds every chat, each in
+   * its own private folder, and is never trusted, edited or removed. Lists of the user's projects
+   * leave it out and show its threads as Chats.
+   */
+  builtin: z.enum(["chats"]).optional(),
 });
 export type Project = z.infer<typeof Project>;
 

@@ -1,8 +1,17 @@
 import { type EntityOf, selectThread } from "@mythra/client";
 import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useAgentGlyph } from "../agents/data.ts";
+import { userProjects } from "../data/chats.ts";
 import { useCommand } from "../data/commands.ts";
 import { useDeskByThread } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
@@ -23,18 +32,13 @@ type Thread = EntityOf<"thread">;
 
 /**
  * Projects and their threads, from the engine (projects topic, threads.list per project, the Desk
- * for glyphs). One Tab stop: ↑/↓ move between rows, Home/End jump, → reaches a row's actions.
+ * for glyphs). The engine's own chats project isn't one of them (ChatList shows its threads). One
+ * Tab stop: ↑/↓ move between rows, Home/End jump, → reaches a row's actions.
  */
 export function ProjectList() {
   const { projects, status } = useProjects();
   const desk = useDeskByThread();
-  const list = useMemo(
-    () =>
-      [...projects.values()]
-        .filter((p) => p.state !== "removed")
-        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
-    [projects],
-  );
+  const list = useMemo(() => userProjects(projects), [projects]);
 
   // The Desk moves when a thread starts, finishes or needs you: re-read the lists (coalesced).
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every Desk change, by design
@@ -44,16 +48,11 @@ export function ProjectList() {
   }, [desk]);
 
   const box = useRef<HTMLElement>(null);
-  const onKey = (e: KeyboardEvent<HTMLElement>) => rove(box.current, e);
-  // Exactly one row is the list's Tab stop: the current thread, else the first row.
-  useLayoutEffect(() => {
-    const rows = [...(box.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
-    if (rows.length && !rows.some((r) => r.tabIndex === 0) && rows[0]) rows[0].tabIndex = 0;
-  });
+  const onKey = useRovingRows(box);
 
   if (!list.length && status?.phase !== "live") {
     return (
-      <nav className={styles.list} aria-busy="true" aria-label="Projects">
+      <nav className={styles.section} aria-busy="true" aria-label="Projects">
         <div className={styles.label}>Projects</div>
         <div className={styles.skeleton} />
         <div className={styles.skeleton} />
@@ -63,7 +62,7 @@ export function ProjectList() {
   }
   if (!list.length) {
     return (
-      <nav className={styles.list} aria-label="Projects">
+      <nav className={styles.section} aria-label="Projects">
         <div className={styles.label}>Projects</div>
         <div className={styles.empty}>
           <p>No projects yet.</p>
@@ -75,13 +74,25 @@ export function ProjectList() {
     );
   }
   return (
-    <nav ref={box} className={styles.list} aria-label="Projects" onKeyDown={onKey}>
+    <nav ref={box} className={styles.section} aria-label="Projects" onKeyDown={onKey}>
       <div className={styles.label}>Projects</div>
       {list.map((p) => (
         <ProjectGroup key={p.id} project={p} desk={desk} />
       ))}
     </nav>
   );
+}
+
+/**
+ * A list of rows that is one Tab stop: exactly one row takes Tab (the current thread, else the
+ * first), and the returned handler moves between them.
+ */
+export function useRovingRows(box: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
+    if (rows.length && !rows.some((r) => r.tabIndex === 0) && rows[0]) rows[0].tabIndex = 0;
+  });
+  return (e: KeyboardEvent<HTMLElement>) => rove(box.current, e);
 }
 
 /** Roving focus over the rows: the list is one Tab stop. */
@@ -186,7 +197,7 @@ function ProjectGroup({
   );
 }
 
-function ThreadRow({
+export function ThreadRow({
   thread,
   glyph,
   age: shownAge,

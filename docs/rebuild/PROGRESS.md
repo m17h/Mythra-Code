@@ -1828,3 +1828,49 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     until their one-hour leases ran out. Not checked: whether Mythra's short-lived Codex sessions
     (titles, one-offs) do the same.
   - **`pnpm check`:** passed in 31.4 s (136 test files, 1166 tests, 1 skipped).
+
+- **Chats without a project (M3.27, 2026-12-20, branch `t3/chats-without-project`):** Morgan: "I
+  would like to just have the normal chats bc most people would expect that" (decisions/0010).
+  - **Model: an explicit chat kind, built as one chats project per host** (`Project.builtin:
+    "chats"`, a folder project, never trusted). Each chat is a thread in it with a
+    `conversationOnly` checkout: its own folder, `~/.mythra/code-chats/<thread id>`, beside the
+    state folder and never inside it (CODEX-056). Why not an optional `projectId` (protocol.md
+    §5.3a): the gates that exist already fail closed (untrusted: no Run, checks or setup; not Git:
+    no worktrees, snapshots, Receipt, Keep or Land); the wire change is additive, so no protocol
+    bump; routes, `threads.list`, the Desk, usage, hand-off and sub-agents need nothing new. A
+    nullable `project_id` would have meant rebuilding five tables with foreign keys off.
+  - **Engine:** `chat.create` on the global lane makes the chats project the first time and the
+    folder before the lane, and removes the folder again if the command is refused or a repeat.
+    `refuseProjectTools` in the bus refuses the project tools for the chats project and its threads
+    (`INVALID_STATE`, stored like any refusal). `project.add` and `project.create` refuse the chats
+    folder. The runner makes a deleted chat folder again before a session opens. Migration v6 adds
+    `projects.builtin` with a unique index per host. The hello capability is `chats`.
+  - **`/mcp`:** agents in a chat, and their sub-agents, get `chat: true` in their profile. Their
+    instructions say it's a chat; thread launch, follow-ups, Run and checks are hidden, and refused if
+    called; a worktree sub-agent is refused (a shared one works in the chat's folder).
+  - **UI:** a **Chats** section below the projects (**+** for New chat, a hint when empty);
+    **Project | Chat** on New thread (its own heading, placeholder and note, remembered) and **Start a
+    chat** on the welcome screen; in a chat, a quiet **Chat** note replaces Run and the terminal (F5
+    and Ctrl+J do nothing), and the palette's Run, terminal and drawer say "Chats have no Run or
+    terminal". A **New chat** palette action. `userProjects` keeps the chats project out of every
+    project list. The Inbox and the palette's thread search include chats ("Chats › …").
+  - **Dev seed:** three chats: a Markdown answer; an approval, then a Mermaid diagram from
+    `mythra_show`; a question waiting for an answer.
+  - **Tests:** `packages/core/src/engine/chats.test.ts`: two chats at once share one chats project,
+    each in its own folder outside the data folder, and the provider runs there; a deleted folder is
+    made again; the refusal table; hand-off in the same folder, with no worktree offered; the chats
+    folder can't be adopted. `apps/engine/src/mcp/chats.test.ts`: the tools are hidden and refused,
+    worktree delegation is refused, a shared child works in the chat's folder, both are told it's a
+    chat. `worktree-root.test.ts`: on the composed engine the folder is beside the state folder. The
+    2 KB instructions test gains the chat profile.
+  - **Shots** (dev:ui, light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\chats\`: new-thread-choice,
+    new-chat, chat-thread (the diagram) and chat-question at 1280×800 and 1920×1080; chat-palette
+    and inbox-with-chat at 1280×800. Not shot: the welcome screen's Start a chat (the seed has
+    projects).
+  - **Docs:** protocol.md (§5.3a Chats, `chat.create`, `Project.builtin`, the capability),
+    product.md (§2.21, the glossary row, Alpha 1 scope), glossary.md, layout.md, screens.md.
+  - **For later items:** M3.30 can select chats as threads of the chats project; a chat's folder is
+    Mythra's own, so removing a chat may delete it (a project folder never). M7.1 can import 1.x
+    chats as threads in the chats project, each with a folder of its own. **Migration v6** may meet
+    another branch's v6 at merge; renumber the later one.
+  - **`pnpm check`:** passed in 23.3 s (138 test files, 1174 tests, 1 skipped).

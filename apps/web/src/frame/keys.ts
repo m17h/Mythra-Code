@@ -1,6 +1,7 @@
 import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { goBack, trailOf } from "../agents/back.ts";
+import { useIsChat } from "../data/chats.ts";
 import { togglePalette } from "../palette/store.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { matches, typingTarget } from "../ui/keys.ts";
@@ -25,8 +26,10 @@ export function useFrameKeys() {
     agentId?: string;
   };
   const { settings } = useSearch({ strict: false }) as { settings?: string };
-  const live = useRef({ frame, params, settings, navigate, router, settingsNav });
-  live.current = { frame, params, settings, navigate, router, settingsNav };
+  // A chat has no Run or terminal, so no drawer (decisions/0010).
+  const chat = useIsChat(params.projectId);
+  const live = useRef({ frame, params, settings, navigate, router, settingsNav, chat });
+  live.current = { frame, params, settings, navigate, router, settingsNav, chat };
 
   useEffect(() => {
     // Back from a sub-agent needs to know where you came from (agents/back.ts).
@@ -35,8 +38,8 @@ export function useFrameKeys() {
     let beforeDrawer: HTMLElement | null = null;
 
     const drawerKey = (open?: boolean, asked?: string) => {
-      const { frame, params } = live.current;
-      if (!params.threadId) return false;
+      const { frame, params, chat } = live.current;
+      if (!params.threadId || chat) return false;
       const was = frame.drawer(params.threadId).open;
       const want = open ?? !was;
       // Ctrl+` asks for a terminal; one already showing stays.

@@ -1,6 +1,7 @@
 // Seeds the UI dev harness's engine: two Git sample projects and threads in every state the UI
 // draws (a finished work log with commands, a picture and a chart; a Q&A with a diagram; stopped,
-// failed, waiting on an approval or a question; running; a parent with sub-agents). Threads are
+// failed, waiting on an approval or a question; running; a parent with sub-agents), and chats
+// with no project (an answer, one with a diagram, one waiting on a question). Threads are
 // created one at a time, so each session takes the script queued for it. Agent tools are called
 // through `/mcp` with the session's own credential, exactly as a provider would.
 import { execFileSync } from "node:child_process";
@@ -87,6 +88,37 @@ export class Seeder {
       wait: "running",
     });
     await this.#send(router.threadId, "Also update the docs when you're done.");
+    await this.#chats();
+  }
+
+  /** Chats: no project, each in its own folder (decisions/0010). */
+  async #chats(): Promise<void> {
+    await this.#thread(null, "claude", "How should we name feature flags?", [S.CHAT_FLAGS_TURN]);
+    const flow = await this.#thread(
+      null,
+      "codex",
+      "Sketch an OAuth sign-in flow",
+      S.CHAT_FLOW_TURNS,
+      {
+        wait: "request",
+      },
+    );
+    await this.#tool(flow.server, "mythra_show", {
+      title: "OAuth sign-in",
+      mermaid: [
+        "sequenceDiagram",
+        "  User->>App: Sign in",
+        "  App->>Provider: Redirect with state",
+        "  Provider->>App: Code",
+        "  App->>Provider: Code + verifier",
+        "  Provider->>App: Tokens",
+      ].join("\n"),
+    });
+    await this.#allow(flow.threadId);
+    await this.#until(flow.threadId, "completed");
+    await this.#thread(null, "claude", "Plan a team offsite", [S.CHAT_QUESTION_TURN], {
+      wait: "request",
+    });
   }
 
   async close(): Promise<void> {
@@ -156,8 +188,9 @@ export class Seeder {
     return projectId;
   }
 
+  /** A thread in the project, or a chat when `projectId` is null. */
   async #thread(
-    projectId: string,
+    projectId: string | null,
     provider: Provider,
     title: string,
     turns: FakeTurn[],
@@ -168,13 +201,19 @@ export class Seeder {
     const modes = slot.adapter.capabilities(model, NO_AUTH).permissionModes;
     const permissionMode = modes.find((m) => m.level === "ask")?.id ?? "ask";
     const opened = slot.next({ turns });
-    const { threadId } = await this.#ok<{ threadId: string }>("thread.create", {
-      projectId,
-      title,
-      binding: { provider, model, permissionMode },
-      checkout: o.worktree ? { kind: "newWorktree" } : { kind: "projectFolder" },
-      message: { text: firstMessage(title) },
-    });
+    const binding = { provider, model, permissionMode };
+    const { threadId } = await this.#ok<{ threadId: string }>(
+      projectId === null ? "chat.create" : "thread.create",
+      projectId === null
+        ? { binding, message: { text: title } }
+        : {
+            projectId,
+            title,
+            binding,
+            checkout: o.worktree ? { kind: "newWorktree" } : { kind: "projectFolder" },
+            message: { text: firstMessage(title) },
+          },
+    );
     const server = await opened;
     await this.#until(threadId, o.wait ?? "completed");
     this.#log(`seeded: ${title}`);

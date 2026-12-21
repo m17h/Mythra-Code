@@ -1,6 +1,6 @@
 // createEngine: opens the store, recovers from the last run (§10.4), then opens the dispatch gate.
 // The WebSocket server (M1.5) sits on top of `dispatch`, `subscribe` and `snapshot`.
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   type HostId,
   type Principal,
@@ -48,6 +48,11 @@ export interface EngineOptions {
    * The real engine passes a folder outside its user-only data folder (CODEX-056).
    */
   worktreeRoot?: string;
+  /**
+   * Where chats' private folders go: beside the data folder (`<dataDir>-chats`) if omitted, never
+   * inside it, since a sandboxed Codex can't work below the user-only data folder (CODEX-056).
+   */
+  chatsRoot?: string;
   /** Per-subscription pending bytes before a resnapshot (protocol default 2 MiB). */
   maxPendingBytes?: number;
   /** The DB worker entry; the bundled engine passes its own built file (0001 §2.3). */
@@ -145,6 +150,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     ports,
     hostId,
     worktreeRoots: { root: o.worktreeRoot ?? legacyRoot, legacy: legacyRoot },
+    chatsRoot: o.chatsRoot ?? `${resolve(o.dataDir)}-chats`,
     ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
     log: o.onError ?? (() => {}),
   });

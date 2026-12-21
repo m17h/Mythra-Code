@@ -9,6 +9,7 @@ import { type AgentCaller, commit, requireRun, ToolError } from "../delegation/c
 import { limitsFor } from "../delegation/profile.ts";
 import { refuseOverBudget, resolveTarget } from "../delegation/targets.ts";
 import { resolveBinding } from "../engine/binding.ts";
+import { isChats } from "../engine/chats.ts";
 import { leaseView } from "../engine/leases.ts";
 import { loadCheckout, loadProject, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
@@ -83,6 +84,13 @@ export async function launchThread(
   const launcher = await loadThread(core.store, c.threadId);
   const project = launcher && (await loadProject(core.store, launcher.projectId));
   if (!launcher || !project) throw new ToolError("not_found", "The calling thread is gone.");
+  if (isChats(project)) {
+    throw new ToolError(
+      "refused",
+      "This is a chat: it has no project to start threads in.",
+      "Delegate with mythra_delegate instead; the child works in this chat's folder.",
+    );
+  }
   const policy = await followUpPolicyFor(core.ports.agentConfig, project.path);
   const limits = await limitsFor(core.ports.agentConfig, project.path);
   const { plan, notes } = planFollowUp(

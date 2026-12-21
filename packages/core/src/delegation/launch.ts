@@ -14,6 +14,7 @@ import type {
 } from "@mythra/protocol";
 import { accessFromMcp, type DelegateArgs } from "@mythra/protocol/mcp";
 import { resolveBinding } from "../engine/binding.ts";
+import { isChats } from "../engine/chats.ts";
 import { leaseView } from "../engine/leases.ts";
 import { loadCheckout, loadProject, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
@@ -81,7 +82,12 @@ export async function delegate(
     });
   }
   if (args.isolation === "worktree" && project.kind !== "git") {
-    throw new ToolError("isolation_unavailable", "This project isn't a Git repository.");
+    const where = isChats(project) ? "This is a chat, with no" : "This project isn't a";
+    throw new ToolError(
+      "isolation_unavailable",
+      `${where} Git repository.`,
+      'Use isolation:"shared": the child works in the same folder.',
+    );
   }
   const launches = await loadTasks(core.store, "parent_run_id = ?", [turn.id]);
   const decision = launchChildTask({

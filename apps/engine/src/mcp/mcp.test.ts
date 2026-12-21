@@ -437,6 +437,7 @@ describe("/mcp tool definitions", () => {
     for (const p of [
       { depth: 0, maxDepth: 1, canDelegate: true },
       { depth: 1, maxDepth: 1, canDelegate: false },
+      { depth: 0, maxDepth: 1, canDelegate: true, chat: true },
     ]) {
       expect(Buffer.byteLength(agentInstructions(p))).toBeLessThan(2048);
     }

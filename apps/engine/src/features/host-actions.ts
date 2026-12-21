@@ -113,7 +113,7 @@ export class HostActions {
     for (const c of parseAll<Checkout>(results[1] ?? [])) {
       const projectPath = live.get(c.projectId);
       if (projectPath === undefined || c.removedAt) continue;
-      const at = c.kind === "conversationOnly" || c.path === "" ? projectPath : c.path;
+      const at = c.path === "" ? projectPath : c.path;
       checkouts.set(c.id, at);
       all.add(at);
     }

@@ -1,9 +1,10 @@
 import { type EntityOf, selectThread } from "@mythra/client";
-import { useLocation, useNavigate, useParams, useRouter } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { goBack } from "../agents/back.ts";
 import { useAgentsAtWork } from "../agents/data.ts";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
+import { userProjects } from "../data/chats.ts";
 import { useDeskByThread, useInbox } from "../data/frame.ts";
 import { useProjects, useSelector, useThreadUnavailable } from "../data/hooks.ts";
 import { threadPath } from "../routes/nav.ts";
@@ -106,6 +107,7 @@ function Crumb({
   params: { projectId?: string; threadId?: string; agentId?: string };
 }) {
   const { pathname } = useLocation();
+  const { chat } = useSearch({ strict: false }) as { chat?: boolean };
   const { projects, status } = useProjects();
   const thread = useSelector((s) =>
     params.threadId ? selectThread(s, params.threadId) : undefined,
@@ -159,16 +161,18 @@ function Crumb({
       </>
     );
   } else {
-    const noProjects = status?.phase === "live" && projects.size === 0;
+    const noProjects = status?.phase === "live" && userProjects(projects).length === 0;
     const title =
       pathname === "/inbox"
         ? "Inbox"
         : pathname === "/usage"
           ? "Usage"
           : pathname === "/new"
-            ? noProjects
-              ? "Welcome"
-              : "New thread"
+            ? chat
+              ? "New chat"
+              : noProjects
+                ? "Welcome"
+                : "New thread"
             : "";
     inner = <span className={styles.here}>{title}</span>;
   }

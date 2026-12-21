@@ -16,7 +16,7 @@ import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts"
 /**
  * Routes. The URL is the one source of where you are, so Back, Alt+← and a reload all agree.
  *
- *   /new?project=…                          new thread
+ *   /new?project=…  /new?chat=true          new thread, or a new chat (no project)
  *   /projects/$p/threads/$t                 a thread
  *   /projects/$p/threads/$t/agents/$agent   a sub-agent's thread, pushed over its thread (M3.12)
  *   /projects/$p/threads/$t/receipt?from=   the attempt's Receipt (M2.11)
@@ -62,8 +62,10 @@ const index = createRoute({
 export const newThreadRoute = createRoute({
   getParentRoute: () => root,
   path: "/new",
-  validateSearch: (search: Record<string, unknown>): { project?: string } =>
-    typeof search.project === "string" ? { project: search.project } : {},
+  validateSearch: (search: Record<string, unknown>): { project?: string; chat?: boolean } => ({
+    ...(typeof search.project === "string" ? { project: search.project } : {}),
+    ...(search.chat === true || search.chat === "true" ? { chat: true } : {}),
+  }),
   component: NewThreadPage,
 });
 

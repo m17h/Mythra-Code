@@ -41,6 +41,26 @@ export const threadCommands = {
     }),
     z.object({ taskId: TaskId, threadId: ThreadId, turnId: TurnId.nullable() }),
   ),
+  /**
+   * A chat: a thread with no project of the user's. It works in a new private folder the engine
+   * owns, so worktrees, Run, checks, Receipts and Land don't apply. `projectId` is the engine's
+   * chats project (`Project.builtin`), made the first time.
+   */
+  "chat.create": command(
+    "send",
+    none,
+    z.object({
+      binding: BindingInput,
+      title: z.string().optional(),
+      message: TurnInput.optional(),
+    }),
+    z.object({
+      projectId: ProjectId,
+      taskId: TaskId,
+      threadId: ThreadId,
+      turnId: TurnId.nullable(),
+    }),
+  ),
   /** `binding` applies to the next send; queued entries keep theirs. */
   "thread.update": command(
     "send",

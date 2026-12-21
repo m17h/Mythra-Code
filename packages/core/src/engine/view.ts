@@ -59,10 +59,13 @@ export interface ThreadView {
   followUps?: FollowUpDesk;
 }
 
-/** Where the thread's provider runs: its checkout, or the project folder without one. */
+/**
+ * Where the thread's provider runs: its checkout (a chat's is its private folder), or the project
+ * folder while a new worktree has no path yet.
+ */
 export function workDir(v: ThreadView): string {
   const c = v.checkout;
-  return c && c.kind !== "conversationOnly" && c.path !== "" ? c.path : v.project.path;
+  return c && c.path !== "" ? c.path : v.project.path;
 }
 
 export interface LoadedView {

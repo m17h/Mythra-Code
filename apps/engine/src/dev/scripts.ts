@@ -274,6 +274,51 @@ export const CHILD_TURNS: Record<"done" | "running" | "failed", FakeTurn> = {
   },
 };
 
+/** A chat's plain answer: no project, no files. */
+export const CHAT_FLAGS_TURN: FakeTurn = {
+  steps: [
+    text(
+      [
+        "Name a flag for **what it changes**, not for the ticket: `checkout.new-summary` says more",
+        "than `JIRA-1234` a year from now.",
+        "",
+        "- Start with the area: `billing.`, `search.`, `checkout.`",
+        "- Describe the new behaviour, so `on` means the new thing.",
+        "- Give each flag an owner and a date to remove it.",
+      ].join("\n"),
+    ),
+    usage(2_100, 180, null),
+    end(),
+  ],
+};
+
+/** A chat that shows a diagram: the seeder calls mythra_show while the approval waits. */
+export const CHAT_FLOW_TURNS: FakeTurn[] = [
+  {
+    steps: [
+      text("Here's the usual authorization-code flow with PKCE.", 200),
+      { op: "approval", id: "a1", title: "Show the sign-in diagram", action: "other" },
+      text("The verifier never leaves the app, so a stolen code is useless on its own."),
+      usage(3_400, 260, 0.009),
+      end(),
+    ],
+  },
+];
+
+/** A chat waiting on the user's answer. */
+export const CHAT_QUESTION_TURN: FakeTurn = {
+  steps: [
+    text("Happy to plan it. First:"),
+    {
+      op: "question",
+      id: "q1",
+      text: "How many days should the offsite be?",
+      options: ["One day", "Two days", "Three days"],
+    },
+    end(),
+  ],
+};
+
 /** Any thread created in the UI: a short answer with a command, so a send shows something. */
 export const DEFAULT_TURN: FakeTurn = {
   steps: [

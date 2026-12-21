@@ -46,6 +46,12 @@ const ICONS = {
     },
   ],
   sidebar: [{ r: [2, 2.75, 12, 10.5, 2] }, { d: "M6.25 2.75v10.5" }],
+  /** A chat (no project, decisions/0010): a speech bubble. */
+  chat: [
+    {
+      d: "M4.25 2.75h7.5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H8.5l-3.25 2.5v-2.5h-1a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z",
+    },
+  ],
   "chevron-right": [{ d: "M6.25 3.75 10.5 8l-4.25 4.25" }],
   "chevron-down": [{ d: "M3.75 6.25 8 10.5l4.25-4.25" }],
   play: [

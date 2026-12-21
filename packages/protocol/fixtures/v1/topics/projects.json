@@ -16,6 +16,19 @@
         "worktreeSetupCommand": "pnpm install",
         "defaultProvider": "claude",
         "createdAt": "2026-12-19T10:00:00.000Z"
+      },
+      {
+        "id": "prj_01JFX0CHATS00000000000001",
+        "rev": 0,
+        "name": "Chats",
+        "path": "C:\\Users\\morgan\\.mythra\\code-chats",
+        "hostId": "hst_01JFX0H0ST000000000000000A",
+        "kind": "folder",
+        "state": "ready",
+        "trusted": false,
+        "worktreeSetupCommand": null,
+        "createdAt": "2026-12-19T10:09:00.000Z",
+        "builtin": "chats"
       }
     ]
   },

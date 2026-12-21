@@ -1,6 +1,8 @@
 // What a provider session's `/mcp` credential binds (subagents.md §2.1): the thread, the session's
-// runtime generation, the thread's depth, the project's maximum depth and the access ceiling.
+// runtime generation, the thread's depth, the project's maximum depth, the access ceiling and
+// whether the thread is a chat (no project tools).
 import type { SubagentLimits } from "@mythra/protocol";
+import { isChats } from "../engine/chats.ts";
 import type { ActorIo } from "../engine/io.ts";
 import type { AgentConfigPort, AgentSessionProfile } from "../engine/ports.ts";
 import type { ThreadView } from "../engine/view.ts";
@@ -49,5 +51,6 @@ export async function sessionProfile(
     depth: Number(row?.depth ?? 0),
     maxDepth: limits.maxDepth,
     ceiling: v.thread.binding.accessLevel,
+    ...(isChats(v.project) ? { chat: true } : {}),
   };
 }

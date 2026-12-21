@@ -172,6 +172,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
       const engine = await core.createEngine({
         dataDir: o.paths.home,
         worktreeRoot: o.paths.worktrees,
+        chatsRoot: o.paths.chats,
         providers,
         exec: createExecPort(),
         features,
@@ -200,13 +201,14 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostId: engine.hostId,
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
-          // createEngine installs delegation and core serves hand-off and visuals, so those are
-          // added by hand.
+          // createEngine installs delegation and core serves hand-off, visuals and chats, so those
+          // are added by hand.
           capabilities: o.capabilities ?? [
             ...new Set<EngineCapability>([
               "subagents",
               "handoff",
               "visuals",
+              "chats",
               ...capabilitiesOf(features),
             ]),
           ],

@@ -20,6 +20,8 @@ export interface CoreOptions {
   ports: EnginePorts;
   hostId: HostId;
   worktreeRoots: WorktreeRoots;
+  /** Where chats' private folders go (chats.ts): beside the data folder, never inside it. */
+  chatsRoot: string;
   maxPendingBytes?: number;
   log: (message: string, err?: unknown) => void;
 }
@@ -35,6 +37,7 @@ export class EngineCore implements ActorHost {
   readonly ports: EnginePorts;
   readonly hostId: HostId;
   readonly worktreeRoots: WorktreeRoots;
+  readonly chatsRoot: string;
   readonly bus: PublishBus;
   /** Commands that aren't about one thread (projects, settings, thread creation). */
   readonly global = new Mailbox();
@@ -49,6 +52,7 @@ export class EngineCore implements ActorHost {
     this.ports = o.ports;
     this.hostId = o.hostId;
     this.worktreeRoots = o.worktreeRoots;
+    this.chatsRoot = o.chatsRoot;
     this.log = o.log;
     const ctx = {
       store: o.store,

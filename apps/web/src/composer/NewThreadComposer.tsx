@@ -1,11 +1,12 @@
 // The composer on a new thread (screens.md › New thread): the first message creates the thread with
-// it (`thread.create` with `message`), once. Model and access are chosen here and become the thread's
-// binding.
+// it (`thread.create` with `message`), once; with no project it starts a chat (`chat.create`, in a
+// private folder the engine makes). Model and access are chosen here and become the binding.
 import { type EntityOf, selectConnection, selectSettings } from "@mythra/client";
 import type { BindingInput, BlobRef, ThreadId } from "@mythra/protocol";
 import { type ReactNode, useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useProviders, useSelector } from "../data/hooks.ts";
+import { useCapability } from "../thread-about/data.ts";
 import { Box } from "./Box.tsx";
 import { accessChoices, agentName, unavailable } from "./binding.ts";
 import styles from "./Composer.module.css";
@@ -22,8 +23,9 @@ export function NewThreadComposer({
   open,
   context,
 }: {
-  project: EntityOf<"project">;
-  open: (id: ThreadId) => void;
+  /** Null: a chat, with no project. */
+  project: EntityOf<"project"> | null;
+  open: (id: ThreadId, projectId: string) => void;
   /** The context row under the box (M2.7's project and checkout chips). */
   context?: ReactNode | undefined;
 }) {
@@ -33,7 +35,8 @@ export function NewThreadComposer({
   const { status, providers } = useProviders();
   const list = [...providers.values()].filter((p) => p.id !== "unknown");
   const models = useModels(list.map((p) => String(p.id)));
-  const canCreate = useCanCall("thread.create");
+  const canCreate = useCanCall(project ? "thread.create" : "chat.create");
+  const chats = useCapability("chats");
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<BlobRef[]>([]);
   const [chosen, setChosen] = useState<Partial<BindingInput>>({});
@@ -41,7 +44,7 @@ export function NewThreadComposer({
   const [sending, setSending] = useState(false);
   const gate = useRef(new Gate()).current;
   const field = useRef<HTMLTextAreaElement>(null);
-  const voice = useVoice({ field, text, setText, scope: String(project.id) });
+  const voice = useVoice({ field, text, setText, scope: project ? String(project.id) : "chat" });
   const uploads = useUploads((blob) =>
     setAttachments((now) => (now.some((a) => a.digest === blob.digest) ? now : [...now, blob])),
   );
@@ -50,7 +53,7 @@ export function NewThreadComposer({
   // provider's own default model and its "Ask first" mode.
   const providerId =
     chosen.provider ??
-    project.defaultProvider ??
+    project?.defaultProvider ??
     list.find((p) => p.status === "ready")?.id ??
     list[0]?.id;
   const provider = providerId ? providers.get(providerId) : undefined;
@@ -60,7 +63,7 @@ export function NewThreadComposer({
   const options = models.get(String(providerId)) ?? [];
   const model =
     chosen.model ??
-    (project.defaultProvider === providerId ? project.defaultModel : undefined) ??
+    (project && project.defaultProvider === providerId ? project.defaultModel : undefined) ??
     defaults?.defaultModel ??
     options.find((m) => m.default)?.id ??
     options[0]?.id;
@@ -76,10 +79,12 @@ export function NewThreadComposer({
   const blocked = !live
     ? "Waiting for the engine"
     : !canCreate
-      ? "This device can't start threads"
-      : project.state !== "ready" || project.kind === "unknown"
-        ? "This project isn't ready"
-        : unavailable(provider);
+      ? `This device can't start ${project ? "threads" : "chats"}`
+      : !project && !chats
+        ? "This engine can't start chats yet"
+        : project && (project.state !== "ready" || project.kind === "unknown")
+          ? "This project isn't ready"
+          : unavailable(provider);
   const attachWhy =
     blocked ??
     (provider?.capabilities.images === true
@@ -97,18 +102,25 @@ export function NewThreadComposer({
       setSending(true);
       setError(undefined);
       try {
-        const { result } = await client.call("thread.create", {
-          projectId: project.id,
-          binding: {
-            provider: provider.id as BindingInput["provider"],
-            model,
-            effort,
-            permissionMode,
-          },
-          checkout: project.kind === "git" ? { kind: "newWorktree" } : { kind: "projectFolder" },
-          message: toInput({ text, attachments }),
-        });
-        open(result.threadId);
+        const binding = {
+          provider: provider.id as BindingInput["provider"],
+          model,
+          effort,
+          permissionMode,
+        };
+        const message = toInput({ text, attachments });
+        if (project) {
+          const { result } = await client.call("thread.create", {
+            projectId: project.id,
+            binding,
+            checkout: project.kind === "git" ? { kind: "newWorktree" } : { kind: "projectFolder" },
+            message,
+          });
+          open(result.threadId, project.id);
+        } else {
+          const { result } = await client.call("chat.create", { binding, message });
+          open(result.threadId, result.projectId);
+        }
       } catch (err) {
         setError(describe(err));
       } finally {
@@ -124,8 +136,12 @@ export function NewThreadComposer({
         recording={voice.phase === "recording"}
         value={text}
         onChange={setText}
-        placeholder="Describe a task, or ask about the code"
-        label="Describe a task"
+        placeholder={
+          project
+            ? "Describe a task, or ask about the code"
+            : "Ask a question, or think something through"
+        }
+        label={project ? "Describe a task" : "Ask a question"}
         away={!live}
         attachWhy={attachWhy}
         addFiles={(files) => uploads.add(files, attachWhy)}
