@@ -5,7 +5,9 @@
 //    (delivery unknown, never resent); open requests expire, claimed ones become undelivered;
 //    queue entries are held after an unclean stop (Q11); pending worktrees are set up again.
 // 3. Undo: a notice still `running` was cut short; Redo can put its files back (undo/redo.ts).
+// 4. Land: one still running was cut short; it becomes `interrupted` (land/recover.ts).
 import type { Checkout, ThreadId } from "@mythra/protocol";
+import { recoverLands } from "../land/recover.ts";
 import { reduceQueueEntry } from "../lifecycle/queue.ts";
 import { upsertRow } from "../store/sql.ts";
 import { recoverUndos } from "../undo/redo.ts";
@@ -47,6 +49,7 @@ export async function recover(core: EngineCore): Promise<void> {
     );
   }
   await recoverUndos(core);
+  await recoverLands(core);
 }
 
 /**

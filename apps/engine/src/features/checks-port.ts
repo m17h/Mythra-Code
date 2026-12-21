@@ -120,6 +120,17 @@ export class ChecksFeature {
     this.runs.supersede(e);
   }
 
+  /** Land (M4.8): every approved check on what will land; each run's check name and status. */
+  async landChecks(e: { threadId: ThreadId; tree: string }) {
+    const runs = await this.runs.runForLand(e.threadId, e.tree);
+    return Promise.all(
+      runs.map(async (r) => ({
+        name: (await this.defs.load(r.checkId).catch(() => null))?.name ?? r.command,
+        status: r.status,
+      })),
+    );
+  }
+
   async recover(): Promise<void> {
     await this.runs.recover();
     await this.finder.recover();

@@ -135,6 +135,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
         force: o.discardUncommitted,
         deleteBranch: true,
         unmerged: "keepBranch",
+        ...(o.mergedInto === undefined ? {} : { mergedInto: o.mergedInto }),
       });
       const name = r.branch.replace(/^refs\/heads\//, "");
       return {

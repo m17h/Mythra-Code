@@ -5,6 +5,7 @@ import { noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
 import { Requests } from "./Requests.tsx";
+import { useLandLook } from "./receipt/useLand.ts";
 import { threadPath } from "./routes/nav.ts";
 import styles from "./Thread.module.css";
 import { Timeline } from "./timeline/Timeline.tsx";
@@ -31,6 +32,8 @@ function useOpenAgent(projectId: ProjectId, threadId: ThreadId) {
  */
 export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
   const { thread, status, deliveryUnknown } = useThread(threadId);
+  // Returning to a thread whose pull request is open looks at it again (Land), never on a timer.
+  useLandLook(thread);
   const openAgent = useOpenAgent(projectId, threadId);
   const navigate = useNavigate();
   const startNew = (

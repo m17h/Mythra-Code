@@ -30,6 +30,8 @@ export interface PlanOptions {
   strict: boolean;
   /** This engine is already running checks on the thread. */
   running: boolean;
+  /** Land holds the checkout's Git-op lease for these runs, so its being held isn't a refusal. */
+  held?: boolean;
 }
 
 /** The thread checkout's live tree, or null when there's no Git checkout to read. */
@@ -74,7 +76,7 @@ export async function planRuns(
   );
   // I-K3: never while an agent can write the checkout.
   if (turn) return refuse(invalidState("turnActive", "a turn is running in this checkout"));
-  if (c.lease.state !== "free") {
+  if (!o.held && c.lease.state !== "free") {
     return refuse(
       new EngineError("LEASE_BUSY", "the checkout is in use", {
         details: { holder: c.lease.writer ?? c.lease.state },

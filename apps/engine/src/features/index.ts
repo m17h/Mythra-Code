@@ -220,6 +220,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     turnChanged: (e) => titles.turnChanged(e),
     turnEnded: (e) => checks.checksTurnEnded(e),
     supersede: (e) => checks.supersede(e),
+    landChecks: (e) => checks.landChecks(e),
 
     reachedBudgetId: (turn) => usage.reachedBudgetId(turn),
     usageRecorded: () => usage.usageRecorded(),

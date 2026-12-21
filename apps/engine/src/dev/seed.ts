@@ -1,9 +1,9 @@
 // Seeds the UI dev harness's engine: two Git sample projects and threads in every state the UI
 // draws (a finished work log with commands, a picture and a chart; a Q&A with a diagram; stopped,
-// failed, waiting on an approval or a question; running; a parent with sub-agents), and chats
-// with no project (an answer, one with a diagram, one waiting on a question). Threads are
-// created one at a time, so each session takes the script queued for it. Agent tools are called
-// through `/mcp` with the session's own credential, exactly as a provider would.
+// failed, waiting on an approval or a question; running; a parent with sub-agents), chats with
+// no project (an answer, one with a diagram, one waiting on a question), and Land's scenes
+// (seed-land.ts). Threads are created one at a time, so each session takes the script queued for
+// it. Agent tools are called through `/mcp` with the session's own credential, as a provider would.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -15,6 +15,7 @@ import { type Principal, Scope, type ThreadSnapshot } from "@mythra/protocol";
 import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
 import type { RoutedSlot } from "./routed-adapter.ts";
 import * as S from "./scripts.ts";
+import { seedLand } from "./seed-land.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
 const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
@@ -89,6 +90,12 @@ export class Seeder {
     });
     await this.#send(router.threadId, "Also update the docs when you're done.");
     await this.#chats();
+    // Land's scenes last: they move acme-web's main. A failure there leaves the rest usable.
+    const land = { e: this.#e, slots: this.#slots, projectId: web, log: this.#log };
+    const apiAt = { projectId: api, dir: join(projectsDir, "billing-api") };
+    await seedLand({ ...land, dir: join(projectsDir, "acme-web"), api: apiAt }).catch(
+      (err: Error) => this.#log(`seed: Land scenes skipped: ${err.message}`),
+    );
   }
 
   /** Chats: no project, each in its own folder (decisions/0010). */

@@ -18,6 +18,18 @@ export {
 export { type FolderBytes, folderBytes } from "./disk.ts";
 export { GitError, type GitErrorCode, isGitError } from "./errors.ts";
 export {
+  createGh,
+  createPullRequest,
+  findPullRequest,
+  type Gh,
+  GhError,
+  type GhOptions,
+  type GhStatus,
+  ghStatus,
+  type PullRequest,
+  viewPullRequest,
+} from "./gh.ts";
+export {
   applyTreeChanges,
   type CommitInfo,
   type KeepTreeOptions,
@@ -25,6 +37,18 @@ export {
   keepTree,
   readCommit,
 } from "./keep.ts";
+export {
+  commitTree,
+  fastForwardCheckout,
+  isAncestor,
+  type LandKind,
+  type LandPlan,
+  mergeTrees,
+  moveRef,
+  planLand,
+  treeOf,
+} from "./land.ts";
+export { type MergedHow, mergedInto } from "./merged.ts";
 export { parseStatusZ, type StatusEntry, splitNul } from "./parse.ts";
 export {
   checkoutLeaseKey,
@@ -34,6 +58,17 @@ export {
   samePath,
   toChildPath,
 } from "./paths.ts";
+export {
+  fetchBranch,
+  type GitHubRepo,
+  type PushResult,
+  parseGitHubUrl,
+  pushBranch,
+  type RemoteBranch,
+  remoteBranchTip,
+  remoteUrl,
+  upstreamOf,
+} from "./remote.ts";
 export {
   inspectRepo,
   locateRepo,

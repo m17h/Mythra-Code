@@ -1,6 +1,6 @@
 // Commands: attempts, handoff, land and criteria (protocol.md §4.3).
 import { z } from "zod";
-import { BindingInput, CriterionKind, LandMode, ReviewRef } from "../entities/index.ts";
+import { BindingInput, CriterionKind, LandMode, LandState, ReviewRef } from "../entities/index.ts";
 import {
   CheckId,
   CriterionId,
@@ -12,7 +12,7 @@ import {
   TurnId,
 } from "../ids.ts";
 import { Empty, GitOid } from "../primitives.ts";
-import { command, req } from "./define.ts";
+import { command, opt, req } from "./define.ts";
 
 export const attemptCommands = {
   "attempt.markReviewed": command(
@@ -73,17 +73,32 @@ export const attemptCommands = {
     }),
     z.object({ threadId: ThreadId, turnId: TurnId.nullable() }),
   ),
+  /**
+   * Land a kept attempt (protocol.md §6 "Land"): checks first, then merge into `target` or push and
+   * open a pull request. Answers once Land is claimed; it then runs, and `Thread.land` says how.
+   */
   "land.start": command(
     "host",
     req("thread"),
     z.object({
       threadId: ThreadId,
       mode: LandMode,
+      /** `LandPreview.target`: the branch the user saw. */
       target: z.string().min(1),
       previewId: z.string().min(1),
     }),
     z.object({ landId: z.string() }),
-    "M4",
+  ),
+  /**
+   * Looks again at a Land's pull request (on return to the thread, or when asked): once merged,
+   * the local branch fast-forwards and the attempt's worktree is cleaned up. Never pushes or opens
+   * anything.
+   */
+  "land.refresh": command(
+    "host",
+    opt("thread"),
+    z.object({ threadId: ThreadId }),
+    z.object({ state: LandState }),
   ),
 
   "criteria.pin": command(

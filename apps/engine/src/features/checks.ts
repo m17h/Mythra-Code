@@ -47,6 +47,8 @@ interface Batch {
   /** A turn wants the checkout: everything left in the batch gives way. */
   superseded: boolean;
   stopping: boolean;
+  /** Land holds the checkout's Git-op lease: the runs take none of their own. */
+  held: boolean;
   current: { id: string; abort: AbortController } | null;
   done: Promise<void>;
 }
@@ -114,7 +116,13 @@ export class CheckRuns {
   /** K1's guards and the runs to queue (see `planRuns`). */
   plan(
     threadId: ThreadId,
-    o: { checkIds?: CheckId[] | undefined; tree: string | null; turnId?: TurnId; strict: boolean },
+    o: {
+      checkIds?: CheckId[] | undefined;
+      tree: string | null;
+      turnId?: TurnId;
+      strict: boolean;
+      held?: boolean;
+    },
   ): Promise<PlannedRuns | null> {
     return planRuns(this.#a, this.#defs, threadId, { ...o, running: this.#batches.has(threadId) });
   }
@@ -148,15 +156,14 @@ export class CheckRuns {
     }
   }
 
-  /** Starts the batch once its rows are committed. */
-  launch(p: PlannedRuns): void {
+  /** Starts the batch once its rows are committed; resolves when it ended. */
+  launch(p: PlannedRuns, held = false): Promise<void> {
     // Closed: the rows stay queued and the next start ends them (K10).
-    if (p.runs.length === 0 || this.#a.closed) return;
+    if (p.runs.length === 0 || this.#a.closed) return Promise.resolve();
     const running = this.#batches.get(p.threadId);
     if (running) {
       // Two batches planned at once: this one waits its turn, so no row stays queued for ever.
-      void running.done.then(() => this.launch(p));
-      return;
+      return running.done.then(() => this.launch(p, held));
     }
     const b: Batch = {
       threadId: p.threadId,
@@ -164,6 +171,7 @@ export class CheckRuns {
       cancelled: new Map(),
       superseded: false,
       stopping: false,
+      held,
       current: null,
       done: Promise.resolve(),
     };
@@ -175,6 +183,28 @@ export class CheckRuns {
         this.#batches.delete(p.threadId);
         for (const r of p.runs) this.#byRun.delete(r.id);
       });
+    return b.done;
+  }
+
+  /**
+   * Land (M4.8): every approved check now, in the checkout whose Git-op lease Land holds (the runs
+   * take no lease of their own). Resolves with the runs as they ended.
+   */
+  async runForLand(threadId: ThreadId, tree: string): Promise<CheckRun[]> {
+    const planned = await this.plan(threadId, { tree, strict: true, held: true });
+    if (!planned || planned.runs.length === 0) return [];
+    await this.#inThread(threadId, (s) => {
+      this.insert(s.tx, planned, s.at);
+      for (const r of planned.runs) s.checkRunChanged(r);
+    });
+    await this.launch(planned, true);
+    const ids = JSON.stringify(planned.runs.map((r) => r.id));
+    return parseAll<CheckRun>(
+      await this.#a.store.all(
+        "SELECT doc FROM check_runs WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
+        [ids],
+      ),
+    );
   }
 
   /** K8 (`user`). A run that already ended is left as it is. */
@@ -272,16 +302,19 @@ export class CheckRuns {
       return;
     }
     let run: CheckRun = { ...queued, status: "running" };
-    // K2: the writer lease, with the run's start in the same transaction.
-    const got = await host.lease({
-      threadId: b.threadId,
-      op: { type: "acquireCheck", checkRunId: run.id },
-      write: (tx, at, _c, s) => {
-        run = { ...queued, status: "running", startedAt: at };
-        this.#put(tx, run);
-        s.checkRunChanged(run);
-      },
-    });
+    const start = (tx: Tx, at: string, s: engine.FeatureStep) => {
+      run = { ...queued, status: "running", startedAt: at };
+      this.#put(tx, run);
+      s.checkRunChanged(run);
+    };
+    // K2: the writer lease, with the run's start in the same transaction (Land holds it already).
+    const got = b.held
+      ? await this.#inThread(b.threadId, (s) => start(s.tx, s.at, s)).then(() => ({ ok: true }))
+      : await host.lease({
+          threadId: b.threadId,
+          op: { type: "acquireCheck", checkRunId: run.id },
+          write: (tx, at, _c, s) => start(tx, at, s),
+        });
     if (!got.ok) {
       // A turn got the checkout first (I-K3): the rest of the batch gives way too.
       b.superseded = true;
@@ -331,6 +364,10 @@ export class CheckRuns {
       b.current = null;
     }
     // K6-K9: the result and the lease's release in one transaction; the release wakes a waiting turn.
+    if (b.held) {
+      await this.#inThread(b.threadId, (s) => this.#endIn(s, final));
+      return;
+    }
     await host.lease({
       threadId: b.threadId,
       op: { type: "release", holderId: run.id },

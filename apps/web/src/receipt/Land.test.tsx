@@ -1,0 +1,152 @@
+// @vitest-environment happy-dom
+// Land's dialog (decisions/0010). Guards the bugs that would land twice or hide why a way can't
+// run: a double click on the start button sends one `land.start`, at the preview and thread
+// revision on screen; a refusal shows the engine's reason and nothing is sent again on its own;
+// with gh signed out the pull request choice is unavailable with gh's reason while merging stays
+// open.
+import type { MythraClient } from "@mythra/client";
+import {
+  connectToFake,
+  FakeEngine,
+  FakeRpcError,
+  makeThread,
+  waitFor,
+} from "@mythra/client/test-support";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { EngineContext } from "../data/hooks.ts";
+import { LandDialog } from "./Land.tsx";
+import { useLand } from "./useLand.ts";
+
+const kept = makeThread({
+  id: "thr_KEPT",
+  rev: 7,
+  review: "kept",
+  keptCommit: "8c1e2d3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d",
+});
+const preview = (n: number) => ({
+  previewId: `lp${n}`,
+  threadId: kept.id,
+  branch: "mythra/rate-limit",
+  source: kept.keptCommit,
+  target: "main",
+  behind: 2,
+  ahead: 1,
+  patchStat: { files: 2, insertions: 14, deletions: 3, binary: 0 },
+  conflicts: [],
+  checks: ["Typecheck", "Unit tests"],
+  merge: { available: true, reason: null },
+  pr: {
+    available: false,
+    reason: "The GitHub CLI isn't signed in to github.com.",
+    repo: "acme/web",
+    remote: "origin",
+    base: "main",
+  },
+  blocked: null,
+  dirty: [],
+});
+
+let engine: FakeEngine;
+let client: MythraClient;
+let root: Root;
+let host: HTMLDivElement;
+let previews = 0;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  engine = new FakeEngine();
+  engine.put("thread", kept);
+  previews = 0;
+  engine.handle("land.preview", () => preview(++previews));
+  client = connectToFake(engine).client;
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  client.close();
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+const button = (text: string) =>
+  [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+    b.textContent?.includes(text),
+  );
+
+async function until(pred: () => boolean) {
+  for (let i = 0; i < 200 && !pred(); i++) {
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+  }
+  expect(pred()).toBe(true);
+}
+
+/** The dialog as the Receipt opens it: the preview is asked for on the click that opens it. */
+function Loader({ onClose }: { onClose: () => void }) {
+  const h = useLand(kept);
+  return (
+    <>
+      <button type="button" onClick={() => void h.load()}>
+        load
+      </button>
+      <LandDialog thread={kept} h={h} open onClose={onClose} />
+    </>
+  );
+}
+
+async function showLoaded(onClose: () => void = () => {}) {
+  await act(() => waitFor(client, (s) => s.connection.phase === "ready"));
+  await act(async () => {
+    root.render(
+      <EngineContext value={client}>
+        <Loader onClose={onClose} />
+      </EngineContext>,
+    );
+  });
+  await act(async () => button("load")?.click());
+  await until(() => button("Merge into main")?.disabled === false);
+}
+
+it("sends one land.start for a double click, at the preview and revision on screen", async () => {
+  const closed = vi.fn();
+  engine.handle("land.start", () => ({ landId: "lnd_1" }));
+  await showLoaded(closed);
+
+  await act(async () => {
+    button("Merge into main")?.click();
+    button("Merge into main")?.click();
+  });
+  await until(() => closed.mock.calls.length > 0);
+  const starts = engine.requests.filter((r) => r.method === "land.start");
+  expect(starts).toHaveLength(1);
+  expect(starts[0]?.params).toMatchObject({
+    cmd: { expectRev: 7 },
+    args: { threadId: kept.id, mode: "merge", target: "main", previewId: "lp1" },
+  });
+});
+
+it("shows a refusal as the engine's reason and sends nothing more on its own", async () => {
+  engine.handle("land.start", () => {
+    throw new FakeRpcError("STALE_SOURCE", "main moved since this preview. Look again.");
+  });
+  await showLoaded();
+  await act(async () => button("Merge into main")?.click());
+  await until(() => document.body.textContent?.includes("main moved since this preview") ?? false);
+  expect(engine.requests.filter((r) => r.method === "land.start")).toHaveLength(1);
+});
+
+it("offers the pull request as unavailable with gh's reason, and merging stays open", async () => {
+  await showLoaded();
+  const radios = [...document.body.querySelectorAll<HTMLInputElement>("input[type=radio]")];
+  expect(radios.map((r) => [r.checked, r.disabled])).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  expect(document.body.textContent).toContain("The GitHub CLI isn't signed in to github.com.");
+  expect(document.body.textContent).toContain("Runs first: Typecheck, Unit tests.");
+  expect(button("Merge into main")?.disabled).toBe(false);
+});

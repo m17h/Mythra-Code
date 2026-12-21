@@ -1,0 +1,20 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7046-8a5b-3c9d2e1f0a4c"
+    },
+    "args": {
+      "threadId": "thr_01JFX0THREAD0000000000001"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7046-8a5b-3c9d2e1f0a4c",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T11:20:00.000Z",
+    "watermark": "inst-7f3a.1060",
+    "revs": {},
+    "result": {
+      "state": "landed"
+    }
+  }
+}

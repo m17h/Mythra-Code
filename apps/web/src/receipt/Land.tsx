@@ -1,0 +1,272 @@
+// The Land button on a kept attempt's Receipt (decisions/0010): one key button and a dialog with
+// the two ways to land, each shown unavailable with the engine's reason when it can't run (gh
+// missing or signed out, no GitHub remote, no branch checked out). Beside it: Check pull request
+// while one is open, and Hand to the agent after a conflict.
+import type { EntityOf } from "@mythra/client";
+import { type ReactNode, useState } from "react";
+import { useCapability } from "../thread-about/data.ts";
+import { Button } from "../ui/Button.tsx";
+import { Dialog } from "../ui/Dialog.tsx";
+import styles from "./Land.module.css";
+import {
+  firstChoice,
+  type LandMode,
+  type LandPreview,
+  landButton,
+  needsLook,
+  startBlocked,
+  startLabel,
+} from "./land.ts";
+import rc from "./Receipt.module.css";
+import { useLand } from "./useLand.ts";
+
+type Thread = EntityOf<"thread">;
+
+export function LandActions({
+  thread,
+  done,
+}: {
+  thread: Thread;
+  /** After the conflict went to the agent: what to say. */
+  done: (text: string) => void;
+}) {
+  const h = useLand(thread);
+  const supported = useCapability("land");
+  const [open, setOpen] = useState(false);
+  const button = landButton({
+    thread,
+    supported,
+    canCall: h.canStart,
+    starting: h.busy === "start",
+  });
+  const land = thread.land;
+  const conflict = land?.state === "conflict" && land.source === thread.keptCommit;
+  const look = supported && needsLook(land);
+
+  const show = () => {
+    h.clearError();
+    setOpen(true);
+    void h.load();
+  };
+  const hand = async () => {
+    if (await h.handToAgent()) done("Sent the conflict to the agent");
+  };
+
+  return (
+    <>
+      {conflict && (
+        <Button
+          variant="key"
+          busy={h.busy === "hand"}
+          disabled={!h.canSend || h.busy !== null || Boolean(thread.activeTurnId)}
+          onClick={() => void hand()}
+        >
+          Hand to the agent
+        </Button>
+      )}
+      {button.phase !== "hidden" && (
+        <Button
+          // After a conflict, handing it to the agent is the way on; Land stays for later.
+          variant={conflict ? "default" : "key"}
+          busy={button.phase === "running"}
+          disabled={button.phase !== "available"}
+          {...(button.phase === "blocked" ? { tip: button.reason } : {})}
+          onClick={show}
+        >
+          {button.phase === "running" ? "Landing" : "Land"}
+        </Button>
+      )}
+      {look && (
+        <Button
+          busy={h.busy === "refresh"}
+          disabled={!h.canLook || h.busy !== null}
+          onClick={() => void h.refresh()}
+        >
+          {land?.state === "prOpen" ? "Check pull request" : "Look again"}
+        </Button>
+      )}
+      {h.error && !open && (
+        <span className={rc.reasonNeg} role="status">
+          {h.error}
+        </span>
+      )}
+      <LandDialog thread={thread} h={h} open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** The two ways to land, the checks that run first, and what would stop it. */
+export function LandDialog({
+  thread,
+  h,
+  open,
+  onClose,
+}: {
+  thread: Thread;
+  h: ReturnType<typeof useLand>;
+  open: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`Land attempt ${thread.label || ""}`.trim()}
+      description="The project's checks run first, on exactly what would land. A conflict or a failed check stops it, with nothing landed."
+    >
+      {open && <Body h={h} close={onClose} />}
+    </Dialog>
+  );
+}
+
+function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }) {
+  const [chosen, setChosen] = useState<LandMode | null>(null);
+  const p = h.preview;
+  const mode = chosen ?? (p ? firstChoice(p) : null);
+  const blocked = p ? startBlocked(p, mode) : (h.loadError ?? "Looking at the attempt…");
+  const go = async () => {
+    if (mode && (await h.start(mode))) close();
+  };
+
+  return (
+    <div className={styles.body}>
+      {!p ? (
+        h.loadError ? (
+          <Notice title="Mythra couldn't look at this attempt" body={h.loadError}>
+            <Button size="sm" busy={h.loading} onClick={() => void h.load()}>
+              Try again
+            </Button>
+          </Notice>
+        ) : (
+          <p className={styles.quiet} role="status">
+            Looking at the attempt and your branch…
+          </p>
+        )
+      ) : (
+        <>
+          <Route p={p} />
+          <fieldset className={styles.choices}>
+            <legend className={styles.label}>How it lands</legend>
+            <Choice
+              checked={mode === "merge"}
+              available={p.merge.available}
+              title="Merge into my branch"
+              hint={
+                p.merge.available
+                  ? `Merges ${p.branch} into ${p.target} in your project folder. Nothing is pushed.`
+                  : (p.merge.reason ?? "Not available now")
+              }
+              onPick={() => setChosen("merge")}
+            />
+            <Choice
+              checked={mode === "pr"}
+              available={p.pr.available}
+              title="Push and open a pull request"
+              hint={
+                p.pr.available
+                  ? `Pushes ${p.branch} to ${p.pr.remote} and opens a pull request into ${p.pr.base} on ${p.pr.repo}, with gh.`
+                  : (p.pr.reason ?? "Not available now")
+              }
+              onPick={() => setChosen("pr")}
+            />
+          </fieldset>
+          <p className={styles.checks}>
+            {p.checks.length > 0
+              ? `Runs first: ${p.checks.join(", ")}.`
+              : "This project has no approved checks, so nothing runs first."}
+          </p>
+          {p.conflicts.length > 0 && (
+            <Notice
+              title={`${p.target} and this attempt both change ${p.conflicts.length === 1 ? "a file" : `${p.conflicts.length} files`}`}
+              body="Merging would stop on a conflict with nothing changed. Land it once the agent has resolved it."
+            >
+              <code className={styles.paths}>{p.conflicts.slice(0, 6).join("  ")}</code>
+            </Notice>
+          )}
+          {p.blocked && <Notice title="Land can't start now" body={p.blocked} />}
+        </>
+      )}
+      {h.error && (
+        <p className={rc.error} role="alert">
+          {h.error}
+        </p>
+      )}
+      <div className={styles.actions}>
+        <Button onClick={close}>Cancel</Button>
+        <Button
+          variant="key"
+          busy={h.busy === "start"}
+          disabled={!p || Boolean(blocked) || h.busy !== null || !h.canStart}
+          {...(blocked ? { tip: blocked } : {})}
+          onClick={() => void go()}
+        >
+          {startLabel(mode, p)}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Where it goes: the branch, the target, and how far apart they are. */
+function Route({ p }: { p: LandPreview }) {
+  const s = p.patchStat;
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  return (
+    <p className={styles.route}>
+      <code>{p.branch}</code>
+      <span aria-hidden="true">→</span>
+      <span className={styles.srOnly}>into</span>
+      <code>{p.target ?? "no branch"}</code>
+      <span className={styles.facts}>
+        {plural(s.files, "file")}, <span className={rc.pos}>+{s.insertions}</span>{" "}
+        <span className={rc.neg}>−{s.deletions}</span>
+        {p.behind > 0 && ` · ${p.target} has ${plural(p.behind, "commit")} it doesn't`}
+      </span>
+    </p>
+  );
+}
+
+function Choice({
+  checked,
+  available,
+  title,
+  hint,
+  onPick,
+}: {
+  checked: boolean;
+  available: boolean;
+  title: string;
+  hint: string;
+  onPick: () => void;
+}) {
+  return (
+    <label className={styles.choice} data-disabled={!available || undefined}>
+      <input
+        type="radio"
+        name="land-mode"
+        checked={checked && available}
+        disabled={!available}
+        onChange={onPick}
+      />
+      <span>
+        <span className={styles.choiceTitle}>{title}</span>
+        <span className={styles.choiceHint}>
+          {!available && <span className={styles.srOnly}>Unavailable: </span>}
+          {hint}
+        </span>
+      </span>
+    </label>
+  );
+}
+
+function Notice({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
+  return (
+    <div className={styles.notice} role="status">
+      <div className={styles.noticeText}>
+        <strong>{title}</strong>
+        <span>{body}</span>
+      </div>
+      {children}
+    </div>
+  );
+}

@@ -1,0 +1,74 @@
+// What Land did, on the Receipt: the engine's state as one line (glyph, word, plain words), the
+// pull request one click away, the conflicting paths, and the retention inventory: what cleanup
+// removed and what it kept, with why. Only what `Thread.land` says; the timeline has the notices.
+import type { EntityOf } from "@mythra/client";
+import { useCanCall } from "../data/commands.ts";
+import { useClient } from "../data/hooks.ts";
+import { Button } from "../ui/Button.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { StateGlyph } from "../ui/StateGlyph.tsx";
+import styles from "./Land.module.css";
+import { inventoryLines, type Land, landLine } from "./land.ts";
+import rc from "./Receipt.module.css";
+
+type Thread = EntityOf<"thread">;
+
+export function LandStatus({ thread }: { thread: Thread }) {
+  const land = thread.land;
+  if (!land) return null;
+  const line = landLine(land);
+  const inv = inventoryLines(land);
+  const how = land.mode === "pr" ? "Pull request" : `Merge into ${land.target}`;
+  return (
+    <section className={rc.sec} aria-labelledby="rc-land">
+      <h2 className={rc.secHead} id="rc-land">
+        Land <span className={rc.meta}>{how}</span>
+      </h2>
+      <div className={rc.rows}>
+        <div className={styles.line}>
+          <StateGlyph kind={line.glyph} label={line.word} />
+          <span className={styles.lineText} role="status">
+            {line.text}
+          </span>
+          <PullRequestLink land={land} />
+        </div>
+        {land.state === "conflict" && (land.conflicts?.length ?? 0) > 0 && (
+          <List title="Both change" items={land.conflicts ?? []} mono />
+        )}
+        {inv.removed.length > 0 && <List title="Removed" items={inv.removed} />}
+        {inv.kept.length > 0 && <List title="Kept" items={inv.kept} />}
+      </div>
+    </section>
+  );
+}
+
+function PullRequestLink({ land }: { land: Land }) {
+  const client = useClient();
+  const canOpen = useCanCall("host.openUrl");
+  const url = land.pr?.url;
+  if (!url) return null;
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={!canOpen}
+      onClick={() => void client.call("host.openUrl", { url }).catch(() => {})}
+    >
+      Open pull request
+      <Icon name="arrow-right" size={14} />
+    </Button>
+  );
+}
+
+function List({ title, items, mono }: { title: string; items: readonly string[]; mono?: boolean }) {
+  return (
+    <div className={styles.list}>
+      <span className={styles.listTitle}>{title}</span>
+      <ul className={mono ? styles.mono : undefined}>
+        {items.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}

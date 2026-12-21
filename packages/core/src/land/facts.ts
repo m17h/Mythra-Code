@@ -1,0 +1,276 @@
+// Land (decisions/0010, protocol.md §6 "Land"): which kept attempt can land, where ("my branch" is
+// the branch checked out in the project folder), and what Git and gh say about it right now. Reads
+// only: nothing here writes a file, a ref or a row.
+import {
+  type GitHubRepo,
+  ghStatus,
+  type LandPlan,
+  parseGitHubUrl,
+  planLand,
+  readBranch,
+  readHead,
+  readStatus,
+  remoteUrl,
+  resolveCommit,
+  splitNul,
+  upstreamOf,
+} from "@mythra/git";
+import type {
+  CheckDefinition,
+  Checkout,
+  LandPreview,
+  LandRecord,
+  ThreadId,
+} from "@mythra/protocol";
+import { isResolved } from "../engine/binding.ts";
+import type { EngineCore } from "../engine/core.ts";
+import { EngineError, invalidState, notFound } from "../engine/errors.ts";
+import { leaseState, loadLeaseRow } from "../engine/leases.ts";
+import { parseDocs } from "../engine/rows.ts";
+import { loadView, type ThreadView } from "../engine/view.ts";
+import { canonicalJson, sha256Hex } from "../store/hash.ts";
+import { BUSY_TEXT } from "../undo/plan.ts";
+import { landWords } from "./words.ts";
+
+type DiffStats = LandPreview["patchStat"];
+
+/** A Land that is still working; only one runs per attempt. */
+export const ACTIVE_LAND: ReadonlySet<LandRecord["state"]> = new Set(["checking", "landing"]);
+
+export interface Landable {
+  view: ThreadView;
+  /** The attempt's worktree. */
+  checkout: Checkout;
+  /** Its branch, `mythra/<slug>`. */
+  branch: string;
+  /** The project folder: the repository Land works in. */
+  repo: string;
+}
+
+/** The kept attempt in its own worktree that Land works on, or why there isn't one. */
+export function landable(v: ThreadView): Landable {
+  const t = v.thread;
+  const c = v.checkout;
+  if (t.state !== "open") throw invalidState(t.state, landWords.notOpen);
+  if (t.lineage.kind === "child") throw invalidState("child", landWords.child);
+  if (v.project.kind !== "git" || !c || c.kind === "conversationOnly") {
+    throw new EngineError("NOT_GIT", "Land needs a Git project.");
+  }
+  if (c.kind !== "worktree" || !c.branch) throw invalidState("notWorktree", landWords.notWorktree);
+  if (c.removedAt) throw invalidState("checkoutRemoved", landWords.removed);
+  if (!isResolved(c)) throw invalidState(c.setup, landWords.notReady);
+  if (t.review !== "kept" || !t.keptCommit) throw invalidState("notKept", landWords.notKept);
+  return { view: v, checkout: c, branch: c.branch, repo: v.project.path };
+}
+
+export interface LandFacts {
+  /** The attempt's HEAD now. */
+  head: string | null;
+  /** Its uncommitted paths. */
+  dirty: string[];
+  /** "My branch", or null when the project folder is detached. */
+  target: string | null;
+  targetTip: string | null;
+  /** Landing HEAD on the target, worked out in memory; null without both. */
+  plan: LandPlan | null;
+  stats: DiffStats;
+}
+
+const NO_STATS: DiffStats = { files: 0, insertions: 0, deletions: 0, binary: 0 };
+
+export function shortBranch(ref: string | null): string | null {
+  return ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
+}
+
+export async function landFacts(core: EngineCore, x: Landable): Promise<LandFacts> {
+  const git = core.ports.land.git;
+  const [head, status, ref] = await Promise.all([
+    readHead(git, x.checkout.path),
+    readStatus(git, x.checkout.path),
+    readBranch(git, x.repo),
+  ]);
+  const target = shortBranch(ref);
+  const targetTip = target
+    ? await resolveCommit(git, x.repo, `refs/heads/${target}`).catch(() => null)
+    : null;
+  const plan =
+    head && targetTip ? await planLand(git, x.repo, { target: targetTip, source: head }) : null;
+  const stats = plan ? await patchStats(core, x.repo, plan) : NO_STATS;
+  return { head, dirty: status.map((e) => e.path), target, targetTip, plan, stats };
+}
+
+/** What the attempt changes since it and the target parted (binary files counted apart). */
+async function patchStats(core: EngineCore, cwd: string, plan: LandPlan): Promise<DiffStats> {
+  const git = core.ports.land.git;
+  try {
+    const base = (await git.text(["merge-base", plan.target, plan.source], { cwd })).trim();
+    const r = await git.run(
+      [
+        "diff",
+        "--numstat",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        base,
+        plan.source,
+      ],
+      { cwd },
+    );
+    const s = { ...NO_STATS };
+    for (const rec of splitNul(r.stdout)) {
+      const [added, deleted] = rec.toString("utf8").split("\t");
+      s.files++;
+      if (added === "-") s.binary++;
+      else {
+        s.insertions += Number(added) || 0;
+        s.deletions += Number(deleted) || 0;
+      }
+    }
+    return s;
+  } catch {
+    return NO_STATS;
+  }
+}
+
+export interface PrFacts {
+  available: boolean;
+  reason: string | null;
+  repo: GitHubRepo | null;
+  remote: string | null;
+  /** The pull request's base: the target's upstream branch on the remote. */
+  base: string | null;
+}
+
+/** Whether "Push and open a pull request" can run: a GitHub remote, and gh there and signed in. */
+export async function prFacts(
+  core: EngineCore,
+  repoPath: string,
+  target: string | null,
+): Promise<PrFacts> {
+  const { git, gh } = core.ports.land;
+  const none = { available: false, repo: null, remote: null, base: null };
+  if (!target) return { ...none, reason: landWords.detached };
+  const up = await upstreamOf(git, repoPath, target);
+  if (!up) return { ...none, reason: landWords.noRemote };
+  const url = await remoteUrl(git, repoPath, up.remote);
+  const repo = url ? parseGitHubUrl(url) : null;
+  const where = { remote: up.remote, base: up.branch };
+  if (!repo) return { ...none, ...where, reason: landWords.notGitHub(up.remote) };
+  const status = await ghStatus(gh, repoPath, repo.host);
+  return status.state === "ready"
+    ? { available: true, reason: null, repo, ...where }
+    : { available: false, reason: status.reason, repo, ...where };
+}
+
+/** Why Land can't start now: `busy` while something works in the checkout. */
+export interface Blocked {
+  busy: boolean;
+  text: string;
+}
+
+/**
+ * Why Land can't start now, or null. Threads sharing the checkout are asked directly: once a
+ * parent's own turn ends, the lease can read free while a sub-agent it started there still writes.
+ */
+export async function landBlocked(
+  core: EngineCore,
+  x: Landable,
+  facts: Pick<LandFacts, "head" | "dirty">,
+): Promise<Blocked | null> {
+  const v = x.view;
+  const t = v.thread;
+  const busy = (text: string) => ({ busy: true, text });
+  if (t.land && ACTIVE_LAND.has(t.land.state)) return busy(landWords.running);
+  if (v.activeTurn) return busy(BUSY_TEXT.turn);
+  if ((v.review?.live.length ?? 0) > 0) return busy(BUSY_TEXT.checks);
+  const other = await core.store.get<{ lineage_kind: string }>(
+    `SELECT t.lineage_kind FROM threads t JOIN checkouts c ON c.id = t.checkout_id
+      WHERE c.identity = ? AND t.id <> ? AND t.active_turn_id IS NOT NULL
+      ORDER BY t.lineage_kind = 'child' DESC LIMIT 1`,
+    [x.checkout.identity, t.id],
+  );
+  if (other) return busy(other.lineage_kind === "child" ? BUSY_TEXT.subagent : BUSY_TEXT.busy);
+  const lease = leaseState(await loadLeaseRow(core.store, x.checkout.identity));
+  if (lease.state !== "free") return busy(BUSY_TEXT.busy);
+  if (!facts.head || (facts.head !== t.keptCommit && facts.head !== t.land?.commit)) {
+    return { busy: false, text: landWords.moved };
+  }
+  if (facts.dirty.length > 0) return { busy: false, text: landWords.dirty(facts.dirty) };
+  return null;
+}
+
+/** The attempt a Land left behind (`land.refresh`): no Keep or readiness checks. */
+export function attemptOf(v: ThreadView, branch: string): Landable | null {
+  const c = v.checkout;
+  if (c?.kind !== "worktree") return null;
+  return { view: v, checkout: c, branch: c.branch ?? branch, repo: v.project.path };
+}
+
+/** The approved checks Land runs first (none in an untrusted project), by name. */
+export async function landCheckNames(core: EngineCore, v: ThreadView): Promise<string[]> {
+  if (!v.project.trusted) return [];
+  const defs = parseDocs<CheckDefinition>(
+    await core.store.all("SELECT doc FROM check_definitions WHERE project_id = ? ORDER BY id", [
+      v.project.id,
+    ]),
+  );
+  return defs.filter((d) => d.state === "approved" && d.kind === "candidate").map((d) => d.name);
+}
+
+/** What a preview was built from; `land.start` refuses (STALE_SOURCE) once any of it changed. */
+export function landRevision(x: Landable, f: LandFacts): string {
+  const t = x.view.thread;
+  const what = {
+    v: 1,
+    head: f.head,
+    kept: t.keptCommit ?? null,
+    target: f.target,
+    tip: f.targetTip,
+    land: t.land ? [t.land.id, t.land.state] : null,
+  };
+  return `lp1_${sha256Hex(canonicalJson(what)).slice(0, 32)}`;
+}
+
+/** `land.preview`: both choices, and why either can't run now. A read. */
+export async function previewLand(
+  core: EngineCore,
+  p: { threadId: ThreadId },
+): Promise<LandPreview> {
+  const loaded = await loadView(core.store, p.threadId);
+  if (!loaded) throw notFound("thread", p.threadId);
+  const x = landable(loaded.view);
+  const facts = await landFacts(core, x);
+  const [pr, checks, blocked] = await Promise.all([
+    prFacts(core, x.repo, facts.target),
+    landCheckNames(core, x.view),
+    landBlocked(core, x, facts),
+  ]);
+  const merge = !facts.target
+    ? { available: false, reason: landWords.detached }
+    : facts.plan?.kind === "upToDate"
+      ? { available: false, reason: landWords.upToDate(facts.target) }
+      : { available: true, reason: null };
+  return {
+    previewId: landRevision(x, facts),
+    threadId: p.threadId,
+    branch: x.branch,
+    source: facts.head ?? (x.view.thread.keptCommit as string),
+    target: facts.target,
+    behind: facts.plan?.behind ?? 0,
+    ahead: facts.plan?.ahead ?? 0,
+    patchStat: facts.stats,
+    conflicts: facts.plan?.conflicts ?? [],
+    checks,
+    merge,
+    pr: {
+      available: pr.available,
+      reason: pr.reason,
+      repo: pr.repo ? `${pr.repo.owner}/${pr.repo.name}` : null,
+      remote: pr.remote,
+      base: pr.base,
+    },
+    blocked: blocked?.text ?? null,
+    dirty: facts.dirty.slice(0, 20),
+  };
+}

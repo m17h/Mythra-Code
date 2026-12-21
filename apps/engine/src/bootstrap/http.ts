@@ -28,7 +28,8 @@ export interface HttpOptions {
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 const TAURI_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
-const DEV_ORIGIN = "http://localhost:5173";
+/** The Vite dev server's origin: port 5173, or the one `pnpm dev:ui --port` was given. */
+const devOrigin = () => `http://localhost:${Number(process.env.MYTHRA_DEV_UI_PORT) || 5173}`;
 const MAX_BODY = 64 * 1024;
 
 export function createEngineHttpServer(options: HttpOptions): EngineHttpServer {
@@ -41,7 +42,7 @@ export function createEngineHttpServer(options: HttpOptions): EngineHttpServer {
     const origin = req.headers.origin;
     if (origin === undefined) return null;
     const allowed = [...TAURI_ORIGINS, `http://127.0.0.1:${port}`, `http://localhost:${port}`];
-    if (options.dev) allowed.push(DEV_ORIGIN);
+    if (options.dev) allowed.push(devOrigin());
     return allowed.includes(origin) ? null : 403;
   };
 

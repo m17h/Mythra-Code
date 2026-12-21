@@ -12,7 +12,9 @@ import { useToast } from "../ui/Toast.tsx";
 import { Actions } from "./Actions.tsx";
 import { Changes } from "./Changes.tsx";
 import { Checks } from "./Checks.tsx";
+import { LandStatus } from "./LandStatus.tsx";
 import styles from "./Receipt.module.css";
+import { useLandLook } from "./useLand.ts";
 import { duration, outcomeWord, riskWord } from "./words.ts";
 
 type Receipt = EntityOf<"receipt">;
@@ -47,6 +49,8 @@ function ReceiptFor({
   const navigate = useNavigate();
   const toast = useToast();
   const { thread, status } = useThread(threadId);
+  // An open pull request is looked at again each time its Receipt or thread opens.
+  useLandLook(thread);
   // Check names come from the project's check definitions.
   useEffect(() => client.subscribe("project", { projectId }).unsubscribe, [client, projectId]);
   const receipt = useSelector((s) =>
@@ -112,6 +116,7 @@ function ReceiptFor({
         <Risks receipt={receipt} />
         <AgentSays receipt={receipt} />
         <Changes receipt={receipt} />
+        <LandStatus thread={thread} />
         <Actions thread={thread} receipt={receipt} checkRuns={runs} done={done} />
       </div>
     </div>

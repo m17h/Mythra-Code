@@ -2,6 +2,7 @@
 // feature port that owns them, or fail with CAPABILITY_UNSUPPORTED.
 import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
 import { previewHandoff } from "../handoff/preview.ts";
+import { previewLand } from "../land/facts.ts";
 import { previewUndo } from "../undo/plan.ts";
 import { readBlob } from "../visuals/blob-read.ts";
 import { agentContext } from "./agent-context.ts";
@@ -69,6 +70,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return previewHandoff(core, p);
     case "undo.preview":
       return previewUndo(core, p);
+    case "land.preview":
+      return previewLand(core, p);
     case "blob.read":
       return readBlob(store, ports.blobs, p);
     case "providers.models": {

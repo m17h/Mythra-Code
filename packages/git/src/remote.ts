@@ -1,0 +1,163 @@
+// Remotes for Land's pull requests: which remote and branch a local branch tracks, where that
+// remote is, the remote branch's tip, and the push. Network commands never prompt and always have
+// a deadline; nothing here changes the user's Git config.
+import { randomBytes } from "node:crypto";
+import { GitError, isGitError } from "./errors.ts";
+import { isAncestor } from "./land.ts";
+import { resolveCommit } from "./repo.ts";
+import type { Env, Git } from "./run.ts";
+
+export interface RemoteBranch {
+  remote: string;
+  /** The branch's name on the remote, without `refs/heads/`. */
+  branch: string;
+}
+
+export interface GitHubRepo {
+  host: string;
+  owner: string;
+  name: string;
+}
+
+const NETWORK_TIMEOUT_MS = 120_000;
+
+// quirk: GIT-004
+// Network commands must never wait on a credential prompt nobody can see.
+const NO_PROMPT: Env = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "Never" };
+
+async function config(git: Git, cwd: string, key: string): Promise<string | null> {
+  const r = await git.run(["config", "--get", key], { cwd, okCodes: [0, 1] });
+  return r.code === 0 ? r.stdout.toString("utf8").trim() : null;
+}
+
+// quirk: GIT-014
+// The configured URL identifies the remote; `remote get-url` would apply `insteadOf` rewrites.
+export function remoteUrl(git: Git, cwd: string, remote: string): Promise<string | null> {
+  return config(git, cwd, `remote.${remote}.url`);
+}
+
+/**
+ * The remote branch `branch` (a short name) tracks, else the same name on `origin`, or on the only
+ * remote there is. Null when the repository has no remote to use.
+ */
+export async function upstreamOf(
+  git: Git,
+  cwd: string,
+  branch: string,
+): Promise<RemoteBranch | null> {
+  const [remote, merge] = await Promise.all([
+    config(git, cwd, `branch.${branch}.remote`),
+    config(git, cwd, `branch.${branch}.merge`),
+  ]);
+  if (remote && remote !== "." && merge?.startsWith("refs/heads/")) {
+    return { remote, branch: merge.slice("refs/heads/".length) };
+  }
+  const remotes = (await git.text(["remote"], { cwd })).split("\n").filter((r) => r !== "");
+  const pick = remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : null;
+  return pick ? { remote: pick, branch } : null;
+}
+
+/** `owner/name` on a GitHub host, from an https, ssh or scp-style URL; null for anything else. */
+export function parseGitHubUrl(url: string): GitHubRepo | null {
+  const m =
+    /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(
+      url,
+    ) ?? /^(?:[^@/]+@)?([^/:]+):([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url);
+  if (!m) return null;
+  const [, host = "", owner = "", name = ""] = m;
+  if (!/github/i.test(host) || owner === "" || name === "") return null;
+  return { host: host.toLowerCase(), owner, name };
+}
+
+// quirk: GIT-016
+/**
+ * The remote branch's tip, fetched into a uniquely named private ref that is removed again (by
+ * name and value); the caller merges exactly this object. Null when the branch isn't there.
+ */
+export async function fetchBranch(
+  git: Git,
+  cwd: string,
+  o: RemoteBranch & { timeoutMs?: number },
+): Promise<string | null> {
+  if (!(await remoteBranchTip(git, cwd, o))) return null;
+  const temp = `refs/mythra/fetch/${randomBytes(6).toString("hex")}`;
+  await git.run(
+    ["fetch", "--no-tags", "--no-write-fetch-head", o.remote, `+refs/heads/${o.branch}:${temp}`],
+    { cwd, env: NO_PROMPT, timeoutMs: o.timeoutMs ?? NETWORK_TIMEOUT_MS },
+  );
+  const tip = await resolveCommit(git, cwd, temp);
+  await git.run(["update-ref", "-d", temp, tip], { cwd, okCodes: [0, 1, 128] });
+  return tip;
+}
+
+/** The branch's tip on the remote right now (`ls-remote`), or null when it doesn't exist. */
+export async function remoteBranchTip(
+  git: Git,
+  cwd: string,
+  o: RemoteBranch & { timeoutMs?: number },
+): Promise<string | null> {
+  const ref = `refs/heads/${o.branch}`;
+  const out = await git.text(["ls-remote", "--heads", o.remote, ref], {
+    cwd,
+    env: NO_PROMPT,
+    timeoutMs: o.timeoutMs ?? NETWORK_TIMEOUT_MS,
+  });
+  for (const line of out.split("\n")) {
+    const [oid, name] = line.split("\t");
+    if (name === ref && oid) return oid;
+  }
+  return null;
+}
+
+export type PushResult = "pushed" | "rejected" | "unknown";
+
+// quirk: GIT-015
+/**
+ * Pushes `commit` to the remote branch with an exact lease: the branch must still be at `expected`
+ * (or absent, for null), so nothing someone else pushed is ever overwritten, and `commit` must
+ * follow `expected`. `rejected`: the remote moved, nothing changed. A push that timed out may have
+ * landed: the remote is asked, and `unknown` means it couldn't say. Never retried here.
+ */
+export async function pushBranch(
+  git: Git,
+  cwd: string,
+  o: RemoteBranch & { commit: string; expected: string | null; timeoutMs?: number },
+): Promise<PushResult> {
+  if (o.expected && !(await isAncestor(git, cwd, o.expected, o.commit))) {
+    throw new GitError("invalid", `The remote ${o.branch} has commits this branch doesn't`);
+  }
+  const ref = `refs/heads/${o.branch}`;
+  const args = [
+    "push",
+    "--porcelain",
+    "--no-verify",
+    `--force-with-lease=${ref}:${o.expected ?? ""}`,
+    o.remote,
+    `${o.commit}:${ref}`,
+  ];
+  try {
+    const r = await git.run(args, {
+      cwd,
+      env: NO_PROMPT,
+      timeoutMs: o.timeoutMs ?? NETWORK_TIMEOUT_MS,
+      okCodes: [0, 1],
+    });
+    if (r.code === 0) return "pushed";
+    if (/\[rejected\]|stale info|non-fast-forward/i.test(r.stdout.toString("utf8") + r.stderr)) {
+      return "rejected";
+    }
+    throw new GitError("git-failed", `git push: ${firstLine(r.stderr)}`, {
+      args,
+      exitCode: r.code,
+      stderr: r.stderr,
+    });
+  } catch (err) {
+    if (!isGitError(err, "timeout")) throw err;
+    const tip = await remoteBranchTip(git, cwd, o).catch(() => undefined);
+    return tip === o.commit ? "pushed" : "unknown";
+  }
+}
+
+function firstLine(s: string): string {
+  return s.split(/\r?\n/).find((l) => l.trim() !== "") ?? "failed";
+}
