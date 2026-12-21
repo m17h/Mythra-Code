@@ -379,3 +379,22 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   fake `gh`); `apps/engine/src/features/land.test.ts` (a double click opens one pull request).
 - Last known versions: gh 2.97.0
 - Removal condition: gh makes `pr create` idempotent for an existing head and base.
+
+### GIT-031 — `git worktree remove` deletes the files a junction leads to
+- Status: active (verified on Windows 11, 2026-12-21)
+- Seen in: building the disposable trees (M4.4), Git 2.53.0.windows.1
+- Symptom: Git for Windows walks into a junction as if it were a folder, also when it deletes. With an
+  ignored `node_modules` in a worktree that is a junction to the project's own (a common way to share
+  one install), `git worktree remove` empties the project's real `node_modules` and exits 0. It needs
+  no `--force`: the junction is ignored, so the worktree counts as clean.
+- Handling: Git never deletes a folder for Mythra. `deleteFolder` removes it with Node's `rm`, which
+  takes a junction or link away as a link and leaves what it leads to, and only then does
+  `git worktree remove --force` drop the registration of the folder that's gone. What Git's unforced
+  command refuses is checked first: changes, a locked worktree, and submodules checked out in it.
+  When a file can't be deleted, the registration stays, so Git never gets to walk what's left.
+- Proof: "removes a junction in a worktree as a link, never the files it leads to" in
+  `packages/git/src/worktrees.test.ts`.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git for Windows removes a junction without entering it, checked by that test
+  with `git worktree remove` doing the deleting.
+- Source: `packages/git/src/disk.ts`, `packages/git/src/worktrees.ts`.
