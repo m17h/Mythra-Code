@@ -452,7 +452,7 @@ Process:
   - SQLite fault injection and crash-boundary replay;
   - Git safety on temporary repos;
   - a Windows launch fixture (spaces, Unicode, rustup hard links, `PATH` for GUI apps);
-  - the importer against a scrubbed fixture;
+  - ~~the importer against a scrubbed fixture~~ (no importer since decisions/0011);
   - protocol N/N−1;
   - the continuity test;
   - a small interaction suite in real webviews;
