@@ -1,6 +1,5 @@
 // One `codex app-server` process: the handshake, the connection, and routing of every frame to
 // the session that owns its thread. Several sessions share a runtime when their profiles match.
-import { homedir } from "node:os";
 import type { AuthSource } from "@mythra/protocol";
 import type { ExitInfo, ProcessLauncher, ProviderProcess } from "@mythra/provider-kit";
 import {
@@ -19,6 +18,12 @@ export interface RuntimeProfile {
   key: string;
   command: string;
   args: readonly string[];
+  /**
+   * The folder the process starts in: an empty one of Mythra's own, never the profile or a
+   * project, since Codex treats it as a writable root for `command/exec`. Each thread names its
+   * own folder in its params. quirk: CODEX-057
+   */
+  cwd: string;
   env: Record<string, string>;
   launcher: ProcessLauncher;
   shared: boolean;
@@ -69,7 +74,7 @@ export class CodexRuntime {
     this.proc = profile.launcher.spawn({
       command: profile.command,
       args: profile.args,
-      cwd: homedir(),
+      cwd: profile.cwd,
       env: profile.env,
       onStderr: (text) => this.#onStderr(text),
     });

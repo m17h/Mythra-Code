@@ -1741,3 +1741,41 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   still persist, since resume reads them. Three tests fail without the fix. Not verified live: the
   Claude weekly limit was reached; the next live title call should leave no new project folder.
   Started by a delegate that stopped at the limit and finished by the coordinator.
+
+- **Codex starts in a neutral folder, writable roots are guarded, the Access picker says what each
+  level allows (2026-12-20, branch `t3/codex-neutral-cwd-writable-root-guard`, no plan box):**
+  follow-up to CODEX-057. Codex's Windows sandbox grants write per writable root, and the app-server
+  used to start in the home folder.
+  - **Neutral start folder (CODEX-057, still deferred):** `codex app-server` starts in
+    `enginePaths().codexServer` (`~/.mythra/code-codex-server`, beside the state folder and outside
+    it), or `<OS temp>\mythra-codex-server` without an engine. `prepareServerFolder` refuses a link,
+    a drive, the home folder and any folder above it. `thread/start` and `thread/resume` already sent
+    `cwd`; `turn/start` now sends it too.
+  - **Writable-root guard (CODEX-032):** new `provider-codex/src/sandbox.ts`. It refuses a root that
+    is a drive, the home folder or a folder above it (also through a junction), or outside the
+    checkout. A linked worktree's Git common dir counts only when Git's back-link confirms it, so a
+    rewritten `.git` file can't name another folder. Open, resume and send throw
+    `ProviderError("unsupported")` before any process or request, so the engine reports "nothing was
+    sent". The old filesystem-root check threw `protocol`, which the engine reads as delivery unknown.
+  - **What each level allows:** `PermissionMode` gains an optional `enforcement`
+    (`osSandbox` | `approvalOnly` | `none`; additive, no protocol bump). Codex reports `osSandbox`
+    below Full access, Claude `approvalOnly`, both `none` at Full access. The Access picker words its
+    notes and footnote from that and never from a provider name. The false notes "own worktree only"
+    and, for Codex, "asks before commands" are gone, and the project Permissions descriptions are
+    reworded for every provider. The dev-ui slots report the real providers' modes.
+  - **Found on the way:** a sandboxed Codex command can also write in the user's whole temp folder,
+    because the policy leaves `excludeTmpdirEnvVar` false (Codex's default). Probes with codex-cli
+    0.177.1 in throwaway folders under `%LOCALAPPDATA%\mythra-dev\spikes` (deleted) confirmed it:
+    excluding it denies temp writes, and read-only writes nowhere. The UI and docs say so; whether to
+    exclude it is left to Morgan. Claude's own settings' allow rules still run tools without asking,
+    in Read only too (documented in claude-code.md; CLAUDE-035's allowlist would close it).
+  - **Docs:** codex.md and claude-code.md gain "What each Access level allows"; CODEX-032 and
+    CODEX-057 are updated; protocol.md and primitives.md describe `enforcement` and the picker.
+  - **Tests:** `sandbox.test.ts` (the guard, the back-link check on a real linked worktree, the
+    fake server's start folder, a home-folder thread refused before any process),
+    `session.test.ts` (`turn/start` carries `cwd` and the roots), `binding.test.ts` (the picker's
+    words come from `enforcement`, and nothing is claimed without it). Making the fake start in the
+    home folder, or skipping the back-link check, fails them.
+  - **Shots** (dev:ui, light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\permissions\`: the
+    Access picker on a Codex and a Claude thread, and the project Permissions section.
+  - **`pnpm check`:** passed in 33.2 s (136 test files, 1163 tests, 1 skipped).

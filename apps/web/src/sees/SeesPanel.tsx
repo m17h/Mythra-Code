@@ -4,7 +4,7 @@
 import { selectRelayStatus } from "@mythra/client";
 import type { AgentContext, ProjectId, ThreadId } from "@mythra/protocol";
 import { useEffect } from "react";
-import { ACCESS, agentName } from "../composer/binding.ts";
+import { ACCESS, accessSub, agentName } from "../composer/binding.ts";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useModels } from "../composer/useModels.ts";
 import { useCommand } from "../data/commands.ts";
@@ -90,6 +90,8 @@ function Body({
   const name = providerName(provider ?? { id: c.provider });
   const models = useModels([String(c.provider)]);
   const model = agentName(models.get(String(c.provider)), c.model);
+  const mode = provider?.capabilities.permissionModes.find((m) => m.id === c.permissionMode);
+  const accessNote = accessSub({ level: c.accessLevel, enforcement: mode?.enforcement });
   const files = c.layers.filter((l) => FILE_KINDS.has(l.kind));
   const added = c.layers.filter((l) => !FILE_KINDS.has(l.kind));
   const moved = (f: AgentContext["bindingChanges"][number]) =>
@@ -123,8 +125,7 @@ function Body({
         <dt>Access</dt>
         <dd>
           {ACCESS[c.accessLevel].label}
-          {ACCESS[c.accessLevel].sub ? `, ${ACCESS[c.accessLevel].sub}` : ""}{" "}
-          {moved("accessLevel") ?? moved("permissionMode")}
+          {accessNote ? `, ${accessNote}` : ""} {moved("accessLevel") ?? moved("permissionMode")}
         </dd>
         <dt>Works in</dt>
         <dd>

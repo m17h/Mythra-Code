@@ -45,6 +45,8 @@ export interface FakeServerScript {
   modelProvider?: string;
   /** Every method received is appended here, one per line. */
   logPath?: string;
+  /** The folder the server process started in is written here. quirk: CODEX-057 */
+  cwdPath?: string;
   /** What `thread/backgroundTerminals/list` reports; `terminate` removes one. quirk: CODEX-051 */
   backgroundTerminals?: { itemId: string; processId: string; command?: string }[];
   /** Exit (code 3) this long after starting. */
@@ -297,6 +299,7 @@ export class FakeCodex {
         path: process.execPath,
         args: ["--disable-warning=ExperimentalWarning", FAKE_SERVER_PATH, path],
       },
+      serverFolder: join(this.dir, "server"),
       supervisorOptions: { idleMs: 0, closeGraceMs: 500, restartGraceMs: 20 },
       ...options,
     });

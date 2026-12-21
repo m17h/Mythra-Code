@@ -21,11 +21,16 @@ export interface CanUseToolRequest {
   blocked_path?: string;
 }
 
+/**
+ * Mythra runs Claude Code without an OS sandbox (and it has none on native Windows), so only its
+ * permission check holds a mode to its level: a command the user allows runs with the user's full
+ * access. Full access has no check either.
+ */
 export const CLAUDE_PERMISSION_MODES: PermissionMode[] = [
-  { id: "readOnly", label: "Read-only", level: "readOnly" },
-  { id: "default", label: "Ask", level: "ask" },
-  { id: "acceptEdits", label: "Auto-edit", level: "autoEdit" },
-  { id: "bypassPermissions", label: "Full access", level: "full" },
+  { id: "readOnly", label: "Read-only", level: "readOnly", enforcement: "approvalOnly" },
+  { id: "default", label: "Ask", level: "ask", enforcement: "approvalOnly" },
+  { id: "acceptEdits", label: "Auto-edit", level: "autoEdit", enforcement: "approvalOnly" },
+  { id: "bypassPermissions", label: "Full access", level: "full", enforcement: "none" },
 ];
 
 /**

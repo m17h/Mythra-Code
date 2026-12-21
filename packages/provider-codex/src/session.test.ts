@@ -123,6 +123,7 @@ describe("codex sessions", () => {
       );
     expect(params("initialize").capabilities).toMatchObject({ experimentalApi: true });
     expect(params("thread/start")).toMatchObject({
+      cwd: process.cwd(),
       approvalPolicy: "on-request",
       sandbox: "workspace-write",
       config: {
@@ -137,10 +138,16 @@ describe("codex sessions", () => {
         },
       },
     });
+    // The turn names its own folder, so it never runs where the app-server started.
+    // quirk: CODEX-057
     expect(params("turn/start")).toMatchObject({
+      cwd: process.cwd(),
       model: "fake-codex",
       effort: "low",
-      sandboxPolicy: { type: "workspaceWrite" },
+      sandboxPolicy: {
+        type: "workspaceWrite",
+        writableRoots: expect.arrayContaining([process.cwd()]),
+      },
     });
   });
 

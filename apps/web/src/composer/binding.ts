@@ -6,14 +6,15 @@ import type { AccessLevel, ModelInfo, PermissionMode } from "@mythra/protocol";
 
 export type Provider = EntityOf<"provider">;
 export type Model = ModelInfo;
+type ProviderMode = Provider["capabilities"]["permissionModes"][number];
 
 const LEVELS: readonly AccessLevel[] = ["readOnly", "ask", "autoEdit", "full"];
 
-export const ACCESS: Record<AccessLevel, { label: string; sub?: string }> = {
+export const ACCESS: Record<AccessLevel, { label: string }> = {
   readOnly: { label: "Read only" },
   ask: { label: "Ask first" },
-  autoEdit: { label: "Edit files", sub: "asks before commands" },
-  full: { label: "Full access", sub: "own worktree only" },
+  autoEdit: { label: "Edit files" },
+  full: { label: "Full access" },
 };
 
 export function isLevel(value: unknown): value is AccessLevel {
@@ -22,14 +23,55 @@ export function isLevel(value: unknown): value is AccessLevel {
 
 /** One choice per access level the provider offers, narrowest first. Unknown levels fail closed. */
 export function accessChoices(
-  modes: readonly EntityOf<"provider">["capabilities"]["permissionModes"][number][] | undefined,
+  modes: readonly ProviderMode[] | undefined,
 ): { level: AccessLevel; mode: PermissionMode }[] {
   const out: { level: AccessLevel; mode: PermissionMode }[] = [];
   for (const level of LEVELS) {
     const mode = modes?.find((m) => m.level === level);
-    if (mode) out.push({ level, mode: { id: mode.id, label: mode.label, level } });
+    if (!mode) continue;
+    // A value this client doesn't know claims nothing, like an absent one.
+    const { id, label, enforcement: e } = mode;
+    out.push({
+      level,
+      mode: { id, label, level, ...(e && e !== "unknown" ? { enforcement: e } : {}) },
+    });
   }
   return out;
+}
+
+/**
+ * The note beside a level, from what the provider says holds the mode to it. A mode that doesn't
+ * say gets no note: the picker never claims a limit the engine didn't report.
+ */
+export function accessSub(mode: {
+  level: AccessLevel;
+  enforcement?: ProviderMode["enforcement"];
+}): string | undefined {
+  const { level, enforcement } = mode;
+  if (level === "full") return enforcement === "none" ? "never asks" : undefined;
+  if (level !== "autoEdit") return undefined;
+  if (enforcement === "osSandbox") return "commands sandboxed";
+  return enforcement === "approvalOnly" ? "asks before commands" : undefined;
+}
+
+/**
+ * What the provider's limits are, in a line for the Access picker's foot: a sandbox that holds
+ * every level below Full access, or a permission check alone. Undefined when the modes don't all
+ * say the same, so nothing is claimed that one of them doesn't do.
+ */
+export function enforcementNote(modes: readonly ProviderMode[] | undefined): string | undefined {
+  const choices = accessChoices(modes);
+  const below = choices.filter((c) => c.level !== "full").map((c) => c.mode.enforcement);
+  const full = choices.find((c) => c.level === "full")?.mode.enforcement;
+  if (!below.length) return undefined;
+  if (below.every((e) => e === "osSandbox")) {
+    const rest = full === "none" ? " Full access has no sandbox." : "";
+    return `Commands run in a sandbox: they can read most of your disk but write only in this checkout, its Git data and your temp folder.${rest}`;
+  }
+  if (below.every((e) => e === "approvalOnly")) {
+    return "There's no sandbox: a command you allow runs with your account's full access.";
+  }
+  return undefined;
 }
 
 /** The provider's mode at `level`, or the widest one below it (a child never exceeds its parent). */

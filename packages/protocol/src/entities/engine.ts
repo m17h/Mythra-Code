@@ -33,7 +33,23 @@ export const AuthSource = z.object({
 });
 export type AuthSource = z.infer<typeof AuthSource>;
 
-export const PermissionMode = z.object({ id: z.string(), label: z.string(), level: AccessLevel });
+/**
+ * What holds a permission mode to its level, so clients can say what it allows without knowing the
+ * provider. `osSandbox`: the agent's commands run in an OS sandbox that can read most of the disk;
+ * a mode that writes can write only in the thread's checkout, its Git data and the user's temp
+ * folder. `approvalOnly`: only the agent's permission check, so a command the user allows runs with
+ * the user's full access. `none`: nothing; the agent can do anything the user's account can.
+ */
+export const ModeEnforcement = z.enum(["osSandbox", "approvalOnly", "none"]);
+export type ModeEnforcement = z.infer<typeof ModeEnforcement>;
+
+export const PermissionMode = z.object({
+  id: z.string(),
+  label: z.string(),
+  level: AccessLevel,
+  /** Absent from older engines and from adapters that don't say: clients claim nothing then. */
+  enforcement: ModeEnforcement.optional(),
+});
 export type PermissionMode = z.infer<typeof PermissionMode>;
 
 export const Capabilities = z.object({

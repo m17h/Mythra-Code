@@ -1,18 +1,12 @@
 // Pure pieces of the Codex adapter, each guarding a codex.md quirk.
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProcessLauncher, ProviderProcess } from "@mythra/provider-kit";
 import { afterAll, describe, expect, it } from "vitest";
 import { accountFromRead, billingRefusal, parseRateLimits, signedOutByUpdate } from "./account.ts";
 import { mapServerRequest } from "./approvals.ts";
-import {
-  assertNoDelegationOverride,
-  gitCommonDir,
-  offeredEfforts,
-  sandboxPolicy,
-  threadParams,
-} from "./config.ts";
+import { assertNoDelegationOverride, offeredEfforts, threadParams } from "./config.ts";
 import { codexCandidates, findCodex, probe } from "./discovery.ts";
 import { codexChildEnv, configStamp, expandHome, reconcileConfigToml } from "./home.ts";
 import { fakeOpenOptions } from "./testing/fake-script.ts";
@@ -36,29 +30,6 @@ describe("config and sandbox", () => {
     expect(() => assertNoDelegationOverride({ "features.multi_agent_v2": true })).toThrow();
     expect(offeredEfforts(["low", "ultra", "max"])).toEqual(["low", "max"]);
     expect(() => threadParams(fakeOpenOptions({ effort: "ultra" }))).toThrow();
-  });
-
-  // quirk: CODEX-032
-  it("writes the checkout and a linked worktree's common Git dir, nothing else", () => {
-    const root = tmp();
-    const main = join(root, "main");
-    const wt = join(root, "wt");
-    mkdirSync(join(main, ".git", "worktrees", "wt"), { recursive: true });
-    mkdirSync(wt);
-    writeFileSync(join(wt, ".git"), `gitdir: ${join(main, ".git", "worktrees", "wt")}\n`);
-    writeFileSync(join(main, ".git", "worktrees", "wt", "commondir"), "../..\n");
-    expect(gitCommonDir(main)).toBeNull();
-    expect(gitCommonDir(root)).toBeNull();
-    expect(sandboxPolicy("auto", wt, gitCommonDir(wt))).toMatchObject({
-      writableRoots: [wt, join(main, ".git")],
-    });
-    expect(sandboxPolicy("read-only", wt, null)).toEqual({
-      type: "readOnly",
-      networkAccess: false,
-    });
-    expect(() => sandboxPolicy("auto", process.platform === "win32" ? "C:\\" : "/", null)).toThrow(
-      /root/,
-    );
   });
 
   // quirk: CODEX-033

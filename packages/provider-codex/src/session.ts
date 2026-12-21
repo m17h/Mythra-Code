@@ -37,6 +37,8 @@ export interface SessionDeps {
   threadId: string;
   /** The account the session opened with; a different one later refuses billed requests. */
   accountFingerprint: string;
+  /** The user's home folder, which no writable root may be or hold. quirk: CODEX-032 */
+  homeDir: string;
 }
 
 interface Turn {
@@ -112,7 +114,13 @@ export class CodexSession implements ProviderSession, RuntimeSink {
       throw new ProviderError("protocol", "the message has malformed text; nothing was sent");
     }
     this.#refuseImages(input);
-    const params = turnParams(this.#threadId, input, this.#d.options, input.effort);
+    const params = turnParams(
+      this.#threadId,
+      input,
+      this.#d.options,
+      input.effort,
+      this.#d.homeDir,
+    );
     const turn: Turn = {
       queue: new AsyncQueue<NormalizedEvent>(),
       stop: "none",
