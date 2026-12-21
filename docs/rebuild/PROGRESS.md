@@ -2190,3 +2190,76 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - `thread-chips`: two picked mentions, one with a space in its path;
     - `new-thread-picker`: a new thread's tracked files.
   - **`pnpm check`:** passed in 25.0 s (144 test files, 1200 tests, 1 skipped).
+
+- **A checkout lease holds while sub-agents work (M3.31 ticked; 2026-12-21, branch
+  `t3/hold-lease-while-subagents-work`):** a bug fix found by M3.28 (lifecycle.md §6).
+  - **Root cause:** the reducer was right (L2 adds a member turn, L3 removes one, L4 frees with the
+    last); the engine lost the members. `checkout_leases` stored only their count, and
+    `leaseState(row, own)` rebuilt the ids as `[own.turnId]` for the group's own thread. So the
+    parent's own turn ending freed the lease whatever its `shared` sub-agents were doing, and a
+    sub-agent's own release was never among the rebuilt ids. Seen in dev:ui since M3.28: "Plan the
+    2.1 release" read `free` while "Draft the release notes" worked there. The parent's post-run
+    checks then took the checkout under the sub-agent (I-K3), another thread's turn started there
+    at once (I-L1), and Keep could run.
+  - **Fix:** schema **v8** (`v8-lease-members.ts`) adds `checkout_leases.member_ids`, the JSON array
+    of a turn group's member turn ids (`[]` for a check run or Git op, whose one holder is
+    `writer_ref`). `applyLease` stores the reducer's members and `leaseState(row)` reads them back;
+    the `own` parameter is gone (`actor.ts` acquire, `turns.ts` `leaveGroup` release). The reducer
+    is unchanged. New invariant **I-L6**; lifecycle.md L2, L3 and §10.4 and protocol.md (Keep, Undo)
+    say so.
+  - **Every caller that asks whether the checkout is free:**
+    - `heldByOwnGroup(lease, threadId)` (`engine/leases.ts`, exported from core): the thread's own
+      group holds the checkout, which, with no turn of the thread's own going, means a sub-agent at
+      work. Its callers answer `THREAD_BUSY` ("a sub-agent is still working in this checkout");
+      another thread's group stays `LEASE_BUSY`.
+    - `acquireGitOp` (`git-ops.ts`) asks it, so Keep, Undo and Redo, `checkout.remove` and bulk
+      cleanup all refuse the same way.
+    - Checks (`check-plan.ts`, K1): `checks.run` is refused. Post-run checks are skipped then, as K1
+      skips them under any held lease; the parent's child-wake turn runs them on the final tree when
+      it ends.
+    - Undo's `busyReason` (`undo/plan.ts`) drops M3.28's workaround (asking the threads sharing the
+      checkout directly) and reads the lease: its own group is `subagent`, any other holder `busy`.
+    - Cleanup's `blockedReason` (`cleanup/plan.ts`) reads `leaseState` instead of its own query
+      (same answers).
+    - The Receipt's action bar (`apps/web/src/receipt/keep.ts`, `Actions.tsx`, `ReceiptPage.tsx`)
+      now reads the checkout's lease: while it's held, Keep, Mark reviewed and Discard wait, with the
+      reason (a sub-agent at work here, another thread's agent, checks, a Git op, or a writer from
+      before a restart).
+    - Unchanged, now reading the fixed row: feature leases (a check run's `acquireCheck`, Run
+      sessions and terminals) and hand off (which refuses while children run, before its lease
+      check).
+    - **For Land (M4.8):** take the checkout through core's `acquireGitOp` (`THREAD_BUSY` under the
+      thread's own sub-agent), or, through a feature lease (refused `busy` with the lease), ask
+      `heldByOwnGroup(reply.lease, threadId)`.
+  - **Restart and recovery:** the members are stored, so a restart reads them. Recovery (§10.4)
+    frees a held lease whose recorded process isn't verified alive, members and all, then ends the
+    live turns `interrupted`, so a member whose turn died with the engine never holds the checkout.
+    A crashed sub-agent's turn (`failed`, `crash`) leaves the group like any other.
+  - **Tests:** `apps/engine/src/mcp/lease-group.test.ts` (3; the MCP fixture with the fake provider
+    and Git):
+    - the parent's turn ends while its shared sub-agent works: the row stays `held` with the
+      sub-agent's turn; Keep, `checks.run` and `turn.undo` get `THREAD_BUSY`, the preview says
+      `subagent`, and the parent's post-run checks never start; once the sub-agent and the wake turn
+      end, the lease is free and checks, Keep and Undo go through;
+    - another thread's turn in the same folder waits for the lease; the sub-agent's provider dies,
+      its turn fails, and the waiting turn gets the checkout;
+    - a restart in the middle reads the stored members (Keep still `THREAD_BUSY`); recovery ends the
+      sub-agent's turn `interrupted` and frees the lease; Keep then goes through.
+    - Without the fix (v8 in place, the old `leaseState`) all three fail: a parent check run takes
+      the lease under the sub-agent, the other thread's turn runs at once, and the lease reads `free`
+      before the restart.
+    - `lease.test.ts` gains reducer rows (the parent ends first, the parent's next turn joins its
+      child, the child is the last member, another thread waits, a Git op is refused under a child);
+      `keep.test.ts` gains the lease reasons. M3.28's sub-agent test in `undo.test.ts` is folded into
+      the first test above.
+  - **Seen in dev:ui:** "Plan the 2.1 release" now reads `held` by its own group, with "Draft the
+    release notes"'s turn as its one member, and its Receipt says "A sub-agent is still working in
+    this checkout". Shots (1280×800, light and dark) are in
+    `%LOCALAPPDATA%\mythra-dev\shots\lease-group\`.
+  - **Migration:** **v8**, additive (one column, default `[]`). The 1.x import branch may also take
+    v8; whichever merges second renumbers.
+  - **Limits:** the lease row records one provider process (the last member's `writeBegin`), so
+    recovery can't quarantine a group whose surviving process is another member's; today's adapter
+    records none, so recovery always frees. A shared sub-agent's own thread asking for Keep or checks
+    under its parent's group gets `LEASE_BUSY`, not `THREAD_BUSY` (Undo refuses child threads).
+  - **`pnpm check`:** passed in 28.0 s (150 test files, 1262 tests, 1 skipped).

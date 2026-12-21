@@ -1295,9 +1295,10 @@ layer's `roles.main`; an explicit personal value wins.
 - **`attempt.keep`** commits the receipt's `tree`, not the live worktree: HEAD with every path the receipt
   changed (from its `baseSnapshotId`) set as `tree` has it. When the task started from a clean checkout that is
   `tree` exactly; changes that were already uncommitted before the task stay uncommitted. Requires no active
-  turn, no running check and the checkout lease free (`THREAD_BUSY` / `LEASE_BUSY` otherwise), the receipt to
-  be the thread's latest (`INVALID_STATE notLatest`) and `HEAD == receipt snapshot head` in every checkout
-  (`INVALID_STATE headMoved`). It refuses when the live tree differs from the receipt's (`STALE_EVIDENCE`
+  turn, no running check and the checkout lease free (`THREAD_BUSY` / `LEASE_BUSY` otherwise; a `shared`
+  sub-agent still at work keeps the thread's own group holding it, `THREAD_BUSY`, lifecycle.md I-L6), the
+  receipt to be the thread's latest (`INVALID_STATE notLatest`) and `HEAD == receipt snapshot head` in every
+  checkout (`INVALID_STATE headMoved`). It refuses when the live tree differs from the receipt's (`STALE_EVIDENCE`
   unless `acceptStale`). The commit runs no hooks, moves the branch by compare-and-set and is never pushed; a
   retry after a crash that finds the commit already made records it without committing again. It never
   makes an empty commit: a receipt with no changed files is refused (`INVALID_STATE nothingToKeep`), and
@@ -1323,9 +1324,9 @@ layer's `roles.main`; an explicit personal value wins.
   outside the turns is undone too, and the preview marks it `edited`. Before touching a file it pins an
   `undo` snapshot of the live tree (the backup) and writes the `undo` notice (`state: "running"`), so a
   crash leaves a record (recovery marks it `interrupted`). Refused: a turn, check, Run session or sub-agent
-  at work in the checkout (`THREAD_BUSY`; the threads sharing it are asked directly, not only the lease),
-  another thread's turn or another writer there (`LEASE_BUSY`), the thread ran or its files
-  changed since `previewId` (`STALE_SOURCE`, `details.reason` `ran` or `files`), a turn not finished
+  at work in the checkout (`THREAD_BUSY`; the thread's turn group holds the lease until its last sub-agent's
+  turn ends, lifecycle.md I-L6), another thread's turn or another writer there (`LEASE_BUSY`), the thread
+  ran or its files changed since `previewId` (`STALE_SOURCE`, `details.reason` `ran` or `files`), a turn not finished
   (`THREAD_BUSY`), no Git checkout (`NOT_GIT`; chats without a project have no snapshots, and turns there
   carry no `startSnapshotId`), and `INVALID_STATE` for a thread that isn't open, a sub-agent's thread
   (`child`: undo from the parent's thread), a turn without a start snapshot (`noSnapshot`), an unborn branch (`unborn`), nothing to change

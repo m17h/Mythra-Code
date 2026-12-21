@@ -1,7 +1,9 @@
 // Checkout leases (lifecycle.md §6) on top of `reduceLease`. One row per checkout identity (the
 // resolved real path from git), so every alias of a folder reaches the same lease. Writes are a
 // compare-and-set on the row's revision: two actors racing for one folder can't both win (I-L1).
-import type { Checkout, CheckoutLease, ThreadId, TurnId } from "@mythra/protocol";
+// A turn group's member turns are stored with it (`member_ids`, schema v8): the parent's turns and
+// its `shared` sub-agents' alike, so the lease stays held until the last of them ends (I-L6).
+import type { Checkout, CheckoutLease, ThreadId } from "@mythra/protocol";
 import {
   FREE_LEASE,
   type LeaseEffect,
@@ -24,6 +26,8 @@ export interface LeaseRow extends Row {
   writer_kind: string | null;
   writer_ref: string | null;
   members: number;
+  /** A turn group's member turn ids, as JSON; `[]` for a check run or Git op. */
+  member_ids: string;
   shared_run_sessions: number;
   shared_terminals: number;
   process_pid: number | null;
@@ -36,8 +40,11 @@ export function loadLeaseRow(store: Store, identity: string): Promise<LeaseRow |
   return store.get<LeaseRow>("SELECT * FROM checkout_leases WHERE identity = ?", [identity]);
 }
 
-/** The reducer's state from a row. Turn-group members are known only for `own` (see NOTES.md). */
-export function leaseState(row: LeaseRow | undefined, own?: { threadId: string; turnId: string }) {
+/**
+ * The reducer's state from a row. A turn group's members are its stored turn ids. A check run or
+ * Git op is the writer's one member, read back by its `writer_ref` (a Git op by its name).
+ */
+export function leaseState(row: LeaseRow | undefined): LeaseState {
   if (!row) return FREE_LEASE;
   const shared = { runSessions: row.shared_run_sessions, terminals: row.shared_terminals };
   const base: LeaseState = { ...FREE_LEASE, state: row.state, shared };
@@ -60,9 +67,26 @@ export function leaseState(row: LeaseRow | undefined, own?: { threadId: string; 
       : row.writer_kind === "checkRun"
         ? { kind: "checkRun" as const, checkRunId: ref as never }
         : { kind: "gitOp" as const, op: ref as "keep" };
-  const members =
-    own && ref === own.threadId ? [own.turnId] : Array.from({ length: row.members }, () => ref);
+  const members = writer.kind === "turnGroup" ? memberIds(row.member_ids) : [ref];
   return { ...base, writer, members };
+}
+
+function memberIds(json: string): string[] {
+  const ids: unknown = JSON.parse(json);
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+}
+
+/**
+ * Whether the thread's own turn group holds the checkout. With no turn of the thread's own going
+ * (its callers refuse that first), a member is then a `shared` sub-agent still at work there:
+ * Keep, checks and Undo say so (`THREAD_BUSY`) instead of naming another writer.
+ */
+export function heldByOwnGroup(
+  lease: Pick<CheckoutLease, "state" | "writer">,
+  threadId: string,
+): boolean {
+  const w = lease.writer;
+  return lease.state === "held" && w?.kind === "turnGroup" && w.threadId === threadId;
 }
 
 export function leaseView(s: LeaseState, since?: string): CheckoutLease {
@@ -84,11 +108,10 @@ export async function applyLease(
   store: Store,
   checkout: Checkout,
   event: LeaseEvent | readonly LeaseEvent[],
-  own?: { threadId: ThreadId; turnId: TurnId },
 ): Promise<{ ok: boolean; effects: readonly LeaseEffect[]; state: LeaseState }> {
   if (!isResolved(checkout)) return { ok: false, effects: [], state: FREE_LEASE };
   const row = await loadLeaseRow(store, checkout.identity);
-  const prev = leaseState(row, own);
+  const prev = leaseState(row);
   let next = prev;
   const effects: LeaseEffect[] = [];
   for (const e of Array.isArray(event) ? event : [event as LeaseEvent]) {
@@ -118,6 +141,7 @@ export async function applyLease(
     writer_kind: next.writer?.kind ?? null,
     writer_ref: writerRef,
     members: next.members.length,
+    member_ids: JSON.stringify(next.writer?.kind === "turnGroup" ? next.members : []),
     shared_run_sessions: next.shared.runSessions,
     shared_terminals: next.shared.terminals,
     process_pid: next.quarantine?.pid ?? (keep ? (row?.process_pid ?? null) : null),

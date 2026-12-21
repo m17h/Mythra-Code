@@ -1,7 +1,7 @@
 // What a new set of check runs needs (lifecycle.md §9.1 K1): the guards, then the runs to queue in
 // the thread's checkout. Kept apart from `checks.ts`, which runs them.
 import path from "node:path";
-import type { engine } from "@mythra/core";
+import { engine } from "@mythra/core";
 import type { CheckDefinition, CheckId, CheckRun, ThreadId, TurnId } from "@mythra/protocol";
 import {
   type Attached,
@@ -72,8 +72,12 @@ export async function planRuns(
     `SELECT id FROM turns WHERE thread_id = ? AND status IN ${LIVE_TURN} LIMIT 1`,
     [threadId],
   );
-  // I-K3: never while an agent can write the checkout.
+  // I-K3: never while an agent can write the checkout, the thread's own sub-agents included: its
+  // turn group holds the lease until the last of them ends (lifecycle.md §6).
   if (turn) return refuse(invalidState("turnActive", "a turn is running in this checkout"));
+  if (engine.heldByOwnGroup(c.lease, threadId)) {
+    return refuse(new EngineError("THREAD_BUSY", "a sub-agent is still working in this checkout"));
+  }
   if (c.lease.state !== "free") {
     return refuse(
       new EngineError("LEASE_BUSY", "the checkout is in use", {
