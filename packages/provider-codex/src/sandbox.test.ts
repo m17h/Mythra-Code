@@ -76,10 +76,12 @@ describe("writable roots", () => {
     const link = join(top, "link-to-home");
     symlinkSync(home, link, process.platform === "win32" ? "junction" : "dir");
     expect(refusal(() => writableRoots(link, home))).toMatch(/it's your home folder/);
-    // Only the sandboxed write mode has roots to guard.
+    // Only the sandboxed write mode (Edit files) has roots to guard. Ask first has no sandbox,
+    // like Full access, so the guard never throws for it (decisions/0009).
     expect(sandboxPolicy("full", home, home)).toEqual({ type: "dangerFullAccess" });
+    expect(sandboxPolicy("ask", home, home)).toEqual({ type: "dangerFullAccess" });
     expect(sandboxPolicy("read-only", home, home)).toMatchObject({ type: "readOnly" });
-    expect(refusal(() => sandboxPolicy("ask", home, home))).toMatch(/Nothing was sent/);
+    expect(refusal(() => sandboxPolicy("auto", home, home))).toMatch(/Nothing was sent/);
   });
 
   it("adds a linked worktree's Git common dir only when Git's own back-link confirms it", () => {
@@ -138,8 +140,10 @@ describe("the app-server's start folder", () => {
       .catch((e: unknown) => e);
     expect(isProviderError(err, "unsupported")).toBe(true);
     expect(() => readFileSync(log)).toThrow();
-    // Full access has no sandbox and no roots to guard.
-    const s = await a.open(fakeOpenOptions({ cwd: home, permissionMode: "full" }));
-    await s.close();
+    // Ask first and Full access have no sandbox and no roots to guard.
+    for (const permissionMode of ["ask", "full"]) {
+      const s = await a.open(fakeOpenOptions({ cwd: home, permissionMode }));
+      await s.close();
+    }
   });
 });

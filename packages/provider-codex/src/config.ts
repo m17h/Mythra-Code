@@ -13,13 +13,15 @@ import { writableRoots } from "./sandbox.ts";
 import { isObject, type JsonObject } from "./wire.ts";
 
 /**
- * Read only, Ask and Auto run every command in Codex's OS sandbox, which reads most of the disk.
- * Read only writes nowhere; Ask and Auto write only in the guarded roots (the checkout and its Git
- * data) and the temp folder. Full access has no sandbox.
+ * Read only and Auto run every command in Codex's OS sandbox, which reads most of the disk. Read
+ * only writes nowhere; Auto writes only in the guarded roots (the checkout and its Git data) and
+ * the temp folder. Ask has no sandbox, like Claude Code's: Codex asks before each edit and each
+ * command its rules don't allow, and what the user allows can act anywhere their account can
+ * (decisions/0009). Full access has no sandbox and never asks.
  */
 export const PERMISSION_MODES: PermissionMode[] = [
   { id: "read-only", label: "Read only", level: "readOnly", enforcement: "osSandbox" },
-  { id: "ask", label: "Ask before changes", level: "ask", enforcement: "osSandbox" },
+  { id: "ask", label: "Ask before changes", level: "ask", enforcement: "approvalOnly" },
   { id: "auto", label: "Auto in this checkout", level: "autoEdit", enforcement: "osSandbox" },
   { id: "full", label: "Full access", level: "full", enforcement: "none" },
 ];
@@ -32,7 +34,11 @@ interface ModeSettings {
 const MODES: Record<string, ModeSettings> = {
   // subagents.md §5: read-only is `sandbox: read-only`, `approval_policy: never`.
   "read-only": { approvalPolicy: "never", sandbox: "read-only" },
-  ask: { approvalPolicy: "untrusted", sandbox: "workspace-write" },
+  // `untrusted` asks before every edit and every command Codex's rules don't allow, whatever the
+  // sandbox. With a sandbox, an approved command still ran in it and failed outside the checkout,
+  // so Ask has none (decisions/0009).
+  // quirk: CODEX-060
+  ask: { approvalPolicy: "untrusted", sandbox: "danger-full-access" },
   auto: { approvalPolicy: "on-request", sandbox: "workspace-write" },
   full: { approvalPolicy: "never", sandbox: "danger-full-access" },
 };
@@ -52,10 +58,11 @@ export function offeredEfforts(efforts: readonly string[]): string[] {
 }
 
 /**
- * An explicit sandbox policy for every turn: the checkout is writable, plus a linked worktree's
- * shared Git dir so `git commit` works. Each root passes `writableRoots`' guard (never a drive,
- * the home folder or a folder above it, or anything else outside the checkout); a refusal throws
- * `unsupported` before anything is written. quirk: CODEX-032
+ * An explicit sandbox policy for every turn. Ask and Full access have none, Read only writes
+ * nowhere, and Auto's checkout is writable, plus a linked worktree's shared Git dir so `git commit`
+ * works. Each of Auto's roots passes `writableRoots`' guard (never a drive, the home folder or a
+ * folder above it, or anything else outside the checkout); a refusal throws `unsupported` before
+ * anything is written. quirk: CODEX-032
  */
 export function sandboxPolicy(modeId: string, cwd: string, home: string): SandboxPolicy {
   const { sandbox } = modeSettings(modeId);

@@ -54,24 +54,43 @@ export function accessSub(mode: {
   return enforcement === "approvalOnly" ? "asks before commands" : undefined;
 }
 
+const SANDBOX_LIMITS =
+  "they can read most of your disk but write only in this checkout, its Git data and your temp folder";
+
+/** "Read only", "Read only and Edit files", "Read only, Ask first and Edit files". */
+function levelNames(levels: readonly AccessLevel[]): string {
+  const names = levels.map((l) => ACCESS[l].label);
+  return names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 /**
- * What the provider's limits are, in a line for the Access picker's foot: a sandbox that holds
- * every level below Full access, or a permission check alone. Undefined when the modes don't all
- * say the same, so nothing is claimed that one of them doesn't do.
+ * What the provider's limits are, for the Access picker's foot: a sandbox that holds every level
+ * below Full access, a permission check alone, or which levels have which when they differ (a
+ * sandboxed Read only and Edit files beside an Ask first with none). Undefined when a level below
+ * Full access reports nothing or reports no limit, so nothing is claimed that a mode doesn't do.
  */
 export function enforcementNote(modes: readonly ProviderMode[] | undefined): string | undefined {
   const choices = accessChoices(modes);
-  const below = choices.filter((c) => c.level !== "full").map((c) => c.mode.enforcement);
+  const below = choices.filter((c) => c.level !== "full");
   const full = choices.find((c) => c.level === "full")?.mode.enforcement;
-  if (!below.length) return undefined;
-  if (below.every((e) => e === "osSandbox")) {
-    const rest = full === "none" ? " Full access has no sandbox." : "";
-    return `Commands run in a sandbox: they can read most of your disk but write only in this checkout, its Git data and your temp folder.${rest}`;
-  }
-  if (below.every((e) => e === "approvalOnly")) {
+  const by = (e: PermissionMode["enforcement"]) =>
+    below.filter((c) => c.mode.enforcement === e).map((c) => c.level);
+  const sandboxed = by("osSandbox");
+  const checked = by("approvalOnly");
+  if (!below.length || sandboxed.length + checked.length < below.length) return undefined;
+  const rest = full === "none" ? " Full access has no sandbox." : "";
+  if (!checked.length) return `Commands run in a sandbox: ${SANDBOX_LIMITS}.${rest}`;
+  if (!sandboxed.length) {
     return "There's no sandbox: a command you allow runs with your account's full access.";
   }
-  return undefined;
+  const has = checked.length === 1 ? "has" : "have";
+  const run = sandboxed.length === 1 ? "runs" : "run";
+  return (
+    `${levelNames(checked)} ${has} no sandbox: what you allow can act anywhere your account can. ` +
+    `${levelNames(sandboxed)} ${run} commands in a sandbox: ${SANDBOX_LIMITS}.${rest}`
+  );
 }
 
 /** The provider's mode at `level`, or the widest one below it (a child never exceeds its parent). */

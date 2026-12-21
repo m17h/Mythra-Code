@@ -1779,3 +1779,52 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Shots** (dev:ui, light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\permissions\`: the
     Access picker on a Codex and a Claude thread, and the project Permissions section.
   - **`pnpm check`:** passed in 33.2 s (136 test files, 1163 tests, 1 skipped).
+
+- **Codex's Ask first works like Claude's (2026-12-20, branch
+  `t3/codex-ask-first-unsandboxed-approvals`, no plan box):** Morgan's decision, recorded as
+  [decisions/0009](../decisions/0009-codex-ask-first-like-claude.md). Ask first was `untrusted` with a
+  `workspaceWrite` sandbox, so a command Morgan allowed still ran in the sandbox and failed outside the
+  project.
+  - **Mapping:** Ask first sends `approvalPolicy: untrusted` with `sandbox: danger-full-access`
+    (`sandboxPolicy: dangerFullAccess` on every `turn/start`) and reports `enforcement: approvalOnly`.
+    Codex still asks before every edit and every command its rules don't allow, and what the user
+    allows can act anywhere their account can. Read only, Edit files and Full access don't change.
+    The writable-root guard (CODEX-032) now checks only Edit files, so an Ask first thread in the home
+    folder is no longer refused. approvals.ts is unchanged: the requests and answers are the same.
+  - **Verified live** with codex-cli 0.177.1 on Morgan's ChatGPT sign-in (no API key), in small turns
+    in throwaway folders under `%LOCALAPPDATA%\mythra-dev\spikes` (deleted):
+    - Old mapping: Codex asked before a `New-Item` into a folder outside the project. Once allowed,
+      it ran in the sandbox and failed with "Access to the path ... is denied" (exit 1), and Codex
+      didn't try again.
+    - New mapping: Codex asked before an `apply_patch` edit in the project and before the same
+      `New-Item`. Both were allowed, and both files were made.
+    - Reads: `Get-Content README.txt` asked under both mappings, so that isn't new.
+    - A `granular` policy can't ask before every edit, and no approval answer lifts the sandbox for
+      one command (both explained in 0009). Granular wasn't run live.
+  - **Quirk CODEX-060** is new, cited in config.ts, the parser test and the recorder. CODEX-032, 048
+    and 056 are updated.
+  - **Fixture:** `fixtures/codex/askfirst.jsonl`, recorded with `record-fixtures.ts askfirst`. The
+    recorder gains `MYTHRA_RECORD_ROOT` (keeps the test folders out of temp), `MYTHRA_SPAWN_HELPER`,
+    prompts built at run time and an `approveAll` act.
+  - **Tests:** `parser.test.ts` checks the recording against the adapter's Ask first mapping, the two
+    approvals and the command's exit 0. `sandbox.test.ts` checks that Ask first has no roots to
+    guard, also in the home folder. `binding.test.ts` checks the picker's footnote when levels
+    differ. Putting the old mapping back fails three tests: the parser one and two in
+    `sandbox.test.ts`.
+  - **UI:** the Access picker's footnote says which levels have a sandbox when they differ. For
+    Codex: "Ask first has no sandbox: what you allow can act anywhere your account can. Read only and
+    Edit files run commands in a sandbox: ... Full access has no sandbox." Claude's is unchanged.
+    Shots (dev:ui, light and dark) are in `%LOCALAPPDATA%\mythra-dev\shots\ask-first\`.
+  - **Docs:** codex.md "What each Access level allows", primitives.md (the picker), and protocol.md
+    (`enforcement` can differ by level).
+  - **Codex home:** Codex added trust entries for the five test folders to `~/.codex/config.toml`
+    (CODEX-048, once after an allowed `apply_patch` edit with no command). They were removed, and the
+    file is byte-identical to the backup. The five probe threads were deleted with Codex's own
+    `thread/delete`, which removes their rollouts and state rows. Left: two `cap_sid` entries for the
+    deleted probe folders (Codex's sandbox state; earlier probes' entries are there too).
+  - **Seen, not this branch's:** starting a thread in the user's Codex home starts Codex's
+    background memory jobs (stage-1 extraction of other threads and a global consolidation) under
+    that thread. The probes stopped the app-server after one turn, which left three jobs `running`
+    until their one-hour leases ran out. Not checked: whether Mythra's short-lived Codex sessions
+    (titles, one-offs) do the same.
+  - **`pnpm check`:** passed in 31.4 s (136 test files, 1166 tests, 1 skipped).

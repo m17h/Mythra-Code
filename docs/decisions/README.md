@@ -20,6 +20,7 @@ Record a decision here when:
 | 0006 | [Sub-agent approvals go to the parent agent, never to Morgan](0006-subagent-approvals-go-to-the-parent.md) | 2026-12-19 |
 | 0007 | [Visuals and images in the chat, generated titles, closing the window](0007-visuals-titles-and-closing.md) | 2026-12-19 |
 | 0008 | [Round 3.1 UI approved; T3-style sub-agents; Claude and Codex only; phone later; Inbox](0008-ui-approved-scope-trims.md) | 2026-12-19 |
+| 0009 | [Codex's Ask first works like Claude's: no sandbox, and what you allow can act anywhere](0009-codex-ask-first-like-claude.md) | 2026-12-20 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.

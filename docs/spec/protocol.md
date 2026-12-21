@@ -629,6 +629,8 @@ interface PermissionMode {
   // writes, writes only in the thread's checkout, its Git data and the user's temp folder.
   // "approvalOnly": only the agent's permission check; a command the user allows runs with the
   // user's full access. "none": nothing.
+  // Each mode says its own, so one provider's levels can differ: Codex's Ask first is
+  // "approvalOnly" while its Read only and Edit files are "osSandbox" (decisions/0009).
   // Absent (older engines, adapters that don't say): clients claim nothing.
   enforcement?: "osSandbox" | "approvalOnly" | "none";
 }
