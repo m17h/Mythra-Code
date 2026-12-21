@@ -138,6 +138,10 @@ export function unavailable(provider: Provider | undefined): string | undefined 
       return "Signed out";
     case "billingAmbiguous":
       return "Can't tell which account it would bill";
+    case "needsSetup":
+      return provider.apiKey
+        ? `Add your ${provider.apiKey.label} in Settings › Providers`
+        : "Needs setting up in Settings › Providers";
     default:
       return provider.error || "Unavailable";
   }

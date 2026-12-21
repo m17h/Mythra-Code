@@ -57,6 +57,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         isolated: false,
         capabilities: toProtocolCapabilities(adapter.capabilities(model, auth)),
         ...(d.error === undefined ? {} : { error: d.error }),
+        ...(d.apiKey === undefined ? {} : { apiKey: d.apiKey }),
       });
     }
   }

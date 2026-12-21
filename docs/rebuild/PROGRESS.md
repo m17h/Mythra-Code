@@ -1828,3 +1828,78 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     until their one-hour leases ran out. Not checked: whether Mythra's short-lived Codex sessions
     (titles, one-offs) do the same.
   - **`pnpm check`:** passed in 31.4 s (136 test files, 1166 tests, 1 skipped).
+
+- **M3.25 OpenRouter as a provider through Codex (2026-12-20, branch
+  `t3/openrouter-provider-via-codex`; decisions/0010):**
+  - **Provider:** `ProviderId` gains `openrouter` (additive, so the protocol stays at version 1).
+    `packages/provider-codex/src/openrouter/` holds the adapter and the model list. It runs on the
+    user's `codex app-server` in shared mode through a `CodexRoute` (`route.ts`). Each thread's params
+    name the model provider `mythra-openrouter` and carry its definition: base URL
+    `https://openrouter.ai/api/v1`, the Responses wire API, `env_key: MYTHRA_OPENROUTER_API_KEY`.
+    These are merged under Mythra's own pins (CODEX-006), and nothing is written to `config.toml`.
+    These threads turn off ChatGPT connectors, remote plugins, goals, image generation and the hosted
+    web search (OPENROUTER-002). They take `model_context_window` from the model list
+    (OPENROUTER-004). `thread/start|resume` must report `mythra-openrouter`, and every billed request
+    checks that the key is still the one the session opened with (OPENROUTER-005).
+  - **The key:** the dictation key's keychain entry, so there's one entry. `@mythra/voice` gains
+    `readOpenRouterKey`, which returns only a key stored for OpenRouter, never an OpenAI one. The key
+    sits in one variable of the app-server's environment, and every thread blanks that variable for
+    the agent's commands (OPENROUTER-001; CODEX-031 notes the exception). The voice feature serves two
+    new host commands, `providers.setKey` and `providers.clearKey`, with fixtures. Any change to the
+    entry re-detects OpenRouter once the command commits. Removing OpenRouter's key leaves an OpenAI
+    dictation key alone. Saving an OpenRouter key replaces an OpenAI one, and Settings says so.
+  - **States:** `ProviderInfo.status` gains `needsSetup`, and `ProviderInfo` gains `apiKey` (`label`,
+    `saved`, `getKeyUrl`, `note`). Without a key, OpenRouter needs setting up: nothing is fetched or
+    started, and the composer says to add the key in Settings › Providers.
+  - **Model list:** from OpenRouter's models API (OPENROUTER-006). Detection fetches `/models/user`
+    with the key; if that fails for any reason but a refused key, it fetches the public list
+    filtered to models with tools. The list is kept in `openrouter-models.json` in the engine's data
+    folder, and each detection ("Check again") refreshes it. With a kept list, detection waits at
+    most 2.5 s for a fresh one, so a slow network never holds up the other providers' first
+    detection. Reasoning models offer low, medium and high (OPENROUTER-007).
+  - **Billing:** API key, so cost estimates and spending limits apply. The engine adds OpenRouter's
+    list prices to the pricing table, as estimates matched by the exact id. `findPrice` now tries
+    the exact id before the normalized one. Titles never pick a free route on their own.
+  - **Sub-agents:** OpenRouter models are delegation targets like any provider's, because core lists
+    every `ProviderId`. Agent Relay treats an OpenRouter thread as a Codex harness.
+  - **UI:** Settings › Providers shows OpenRouter's row with the neutral tile, because no local
+    package has OpenRouter's mark. "Needs your OpenRouter API key" shows a dashed ring in the quiet
+    ink, not the fault colour. A key form sits under the row: add, replace or remove. It never shows
+    a saved key, and "Get a key" opens openrouter.ai. The dictation section asks `voice.status`
+    again when a keyed provider's key changes, so both sections agree at once. In the model picker,
+    any list of more than 12 models gets a search field and shows at most 40 rows. The menu now
+    caps its height to the window and scrolls. `useModels` asks for a provider's list again each
+    time the engine reports that provider, so a list refreshed by "Check again" reaches the picker.
+    The dev UI has an OpenRouter slot with 43 sample models, gated on its in-memory key.
+  - **Quirks:** a new registry, `docs/providers/openrouter.md`, has OPENROUTER-001 to 008, and its
+    citations are enforced. **OPENROUTER-003 is the open risk.** Codex always sends `namespace`
+    tools, and a public report (openai/codex#32318) says OpenRouter refuses them for models OpenAI
+    doesn't serve. It's unchecked, because no OpenRouter key was stored for 2.0.
+  - **Fixture:** `fixtures/openrouter/loopback.jsonl` is one turn through the real codex-cli 0.177.1,
+    with a throwaway `CODEX_HOME`, against a loopback stand-in for OpenRouter. There was no key in the
+    2.0 keychain; a 1.x entry exists and was left alone. The agent's command printed `KEY=[]`.
+    `loopback-upstream.json` lists the header names and tools Codex sent.
+    `record-openrouter.ts --live` records the same turn against OpenRouter (paid, opt-in).
+  - **What OpenRouter receives:** every request carries Codex's `x-codex-turn-metadata` header
+    (installation id, thread and turn ids, the local workspace path). It now reaches OpenRouter and
+    the model's provider too. openrouter.md lists it all.
+  - **Tests:** `provider-codex/src/openrouter/openrouter.test.ts` covers:
+    - the thread params;
+    - the key only in the fake app-server's environment, never in its argv, the frames, the
+      recording, events or the init;
+    - no key: needs setting up, with nothing fetched or started;
+    - a keychain error;
+    - a replaced or removed key, and an unrouted thread, refused before `turn/start`;
+    - the model list: the public-list fallback, a refused key, and the cache;
+    - the recorded turn.
+
+    `apps/engine/src/openrouter.test.ts` covers:
+    - the shared key through `providers.setKey|clearKey`, never in replies, rows or logs;
+    - prices by the exact id;
+    - titles skipping free models.
+  - **Codex home:** the recording and most spikes used throwaway homes. The spikes in the user's own
+    home ran ephemeral threads in a read-only sandbox, with no commands, against the stand-in.
+    `~/.codex/config.toml` stayed byte-identical to its backup, and no session files were added.
+    Spike folders were under `%LOCALAPPDATA%\mythra-dev\spikes` and have been deleted.
+  - **Shots** (dev:ui, light and dark) are in `%LOCALAPPDATA%\mythra-dev\shots\openrouter\`.
+  - **`pnpm check`:** passed in 22.6 s (138 test files, 1175 tests, 1 skipped).

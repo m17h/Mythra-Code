@@ -12,6 +12,8 @@
   font-size: var(--fs-row);
   line-height: var(--lh-row);
   outline: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   animation: pop-in var(--dur-2) var(--ease-out) both;
 }
 .menu[data-phase="closing"] {
@@ -92,6 +94,36 @@
   white-space: normal;
   max-width: calc(var(--menu-max-w) - var(--sp-16));
 }
+/* A search field over a long list (a provider with hundreds of models). It stays in view. */
+.search {
+  position: sticky;
+  top: calc(var(--sp-4) * -1);
+  z-index: 1;
+  padding: var(--sp-4);
+  margin: 0 calc(var(--sp-4) * -1);
+  background: var(--bg-overlay);
+}
+.search input {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-ui);
+}
+.search input::placeholder {
+  color: var(--text-3);
+}
+.search input:focus {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}
+
 .sep {
   border: 0;
   height: 1px;

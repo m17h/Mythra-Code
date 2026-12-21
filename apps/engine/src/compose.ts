@@ -1,21 +1,29 @@
 // Composes the real engine process: the bootstrap (lock, state folder, loopback HTTP, engine.json),
-// the engine over real ports (Claude and Codex adapters, Git, process verification, everything
-// started through mythra-spawn), the WebSocket server and the lifecycle (idle exit, drain).
+// the engine over real ports (Claude, Codex and OpenRouter adapters, Git, process verification,
+// everything started through mythra-spawn), the WebSocket server and the lifecycle (idle exit, drain).
 // The `/mcp` endpoint (managed sub-agents and the other agent tools) is always mounted. Features
 // other plan items build plug in through `features`; other endpoints through `extraRoutes`.
 import { hostname } from "node:os";
+import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { engine as core } from "@mythra/core";
 import { createJobSpawner, createNodeSpawner, type Spawner } from "@mythra/exec";
 import type { EngineCapability, ProviderId } from "@mythra/protocol";
 import { createClaudeAdapter, MIN_CLAUDE_VERSION } from "@mythra/provider-claude";
-import { createCodexAdapter, MIN_CODEX_VERSION } from "@mythra/provider-codex";
+import {
+  createCodexAdapter,
+  createOpenRouterAdapter,
+  MIN_CODEX_VERSION,
+  type OpenRouterAdapter,
+} from "@mythra/provider-codex";
 import {
   buildProviderEnv,
   createProcessLauncher,
   type ProcessLauncher,
   type ProviderAdapter,
 } from "@mythra/provider-kit";
+import type { PricingTable } from "@mythra/usage";
+import type { SecretBackend } from "@mythra/voice";
 import {
   type Auth,
   type EnginePaths,
@@ -30,6 +38,7 @@ import { engineControl } from "./engine-control.ts";
 import { createExecPort } from "./exec-port.ts";
 import { createLifecycle, type Lifecycle, type LifecycleTimings } from "./lifecycle.ts";
 import { createMcpEndpoint, projectAgentConfig } from "./mcp/index.ts";
+import { openRouterKey, pricingWith } from "./openrouter.ts";
 import { attachWsServer, type WsServer } from "./ws/server.ts";
 import type { Versions, WsLimits } from "./ws/types.ts";
 
@@ -64,6 +73,11 @@ export interface ComposeOptions {
   storeWorkerUrl?: URL;
   /** How long start-up may wait for provider detection before the port opens (default 0). */
   detectWaitMs?: number;
+  /**
+   * The OS keychain entry dictation and the OpenRouter provider share (decisions/0010). Without it
+   * the engine has no OpenRouter provider.
+   */
+  keyStore?: SecretBackend;
   // Test seams.
   adapters?: Partial<Record<ProviderId, ProviderAdapter>>;
   timings?: Partial<LifecycleTimings>;
@@ -78,6 +92,10 @@ export interface FeatureContext {
   providers: core.AdapterProviderPort;
   spawner: Spawner;
   launcher: ProcessLauncher;
+  /** The bundled prices plus OpenRouter's list (cost estimates, spending limits, title models). */
+  pricing: () => PricingTable;
+  /** Re-detects the providers that run on the shared key; voice calls it after a key change. */
+  keyChanged: () => Promise<void>;
 }
 
 export interface ComposedEngine {
@@ -115,6 +133,7 @@ function capabilitiesOf(features: Partial<FeaturePorts>): EngineCapability[] {
 function realAdapters(
   version: string,
   paths: EnginePaths,
+  keyStore: SecretBackend | undefined,
 ): Partial<Record<ProviderId, ProviderAdapter>> {
   // Billing and the Isolated switch come from settings once the settings UI exists; until then
   // both providers run on the user's own setup (D1): Claude subscription, Codex shared mode.
@@ -126,19 +145,41 @@ function realAdapters(
       clientVersion: version,
       serverFolder: paths.codexServer,
     }),
+    // OpenRouter runs on the same Codex, billed to the key dictation uses (decisions/0010).
+    ...(keyStore
+      ? {
+          openrouter: createOpenRouterAdapter({
+            key: () => openRouterKey(keyStore),
+            cacheFile: join(paths.home, "openrouter-models.json"),
+            clientVersion: version,
+            serverFolder: paths.codexServer,
+          }),
+        }
+      : {}),
   };
+}
+
+/** OpenRouter's current model list, from an adapter that keeps one (never a test's fake). */
+function catalogOf(adapter: ProviderAdapter | undefined) {
+  const a = adapter as Partial<OpenRouterAdapter> | undefined;
+  return typeof a?.catalog === "function" ? a.catalog() : null;
 }
 
 export async function startComposedEngine(o: ComposeOptions): Promise<ComposeResult> {
   const launcher = createProcessLauncher({ helperPath: o.spawnHelper });
   const spawner = o.spawnHelper ? createJobSpawner({ binary: o.spawnHelper }) : createNodeSpawner();
-  const adapters = o.adapters ?? realAdapters(o.version, o.paths);
+  const adapters = o.adapters ?? realAdapters(o.version, o.paths, o.keyStore);
   const providers = core.createAdapterProviderPort({
     adapters,
     launcher,
     env: buildProviderEnv({ parent: process.env }),
-    minVersion: { claude: MIN_CLAUDE_VERSION, codex: MIN_CODEX_VERSION },
+    minVersion: {
+      claude: MIN_CLAUDE_VERSION,
+      codex: MIN_CODEX_VERSION,
+      openrouter: MIN_CODEX_VERSION,
+    },
   });
+  const pricing = pricingWith(() => catalogOf(adapters.openrouter));
   let parts: Omit<ComposedEngine, "running" | "providers" | "spawner" | "launcher"> | null = null;
 
   const result = await startEngine({
@@ -150,16 +191,23 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
     log: o.log,
     async prepare({ http, tickets, instanceId }) {
       let lifecycle: Lifecycle | null = null;
+      const refresh = async (provider?: ProviderId) => {
+        await providers.refresh(provider);
+        await engine.providersChanged();
+      };
+      const keyChanged = () => refresh("openrouter");
       const features = {
-        engineControl: engineControl({
-          drain: (mode) => lifecycle?.drain(mode),
-          refresh: async (provider) => {
-            await providers.refresh(provider);
-            await engine.providersChanged();
-          },
-        }),
+        engineControl: engineControl({ drain: (mode) => lifecycle?.drain(mode), refresh }),
         ...(typeof o.features === "function"
-          ? o.features({ paths: o.paths, log: o.log, providers, spawner, launcher })
+          ? o.features({
+              paths: o.paths,
+              log: o.log,
+              providers,
+              spawner,
+              launcher,
+              pricing,
+              keyChanged,
+            })
           : o.features),
       };
       // Sessions read the URL when they open, after the port is bound.

@@ -1,10 +1,12 @@
 // The composer's two chips (screens.md › Composer, primitives.md › Pickers): model and effort, and
 // access. Built from what the engine reports: providers' capabilities, their models, the binding.
 import type { AccessLevel, BindingInput } from "@mythra/protocol";
+import { useState } from "react";
 import {
   Picker,
   PickerFoot,
   PickerItem,
+  PickerSearch,
   PickerSection,
   PickerSegmented,
   PickerSeparator,
@@ -25,6 +27,7 @@ import {
 } from "./binding.ts";
 import styles from "./Composer.module.css";
 import { Icon } from "./icons.tsx";
+import { SEARCH_FROM, searchModels } from "./modelSearch.ts";
 import { ProviderLogo, providerName } from "./ProviderLogo.tsx";
 
 export interface ModelValue {
@@ -55,6 +58,8 @@ export function ModelPicker({
   const efforts = effortsFor(model, provider);
   const name = agentName(list, value.model);
   const effort = value.effort && efforts.includes(value.effort) ? value.effort : undefined;
+  // One search for every provider whose list is long (OpenRouter's has hundreds).
+  const [query, setQuery] = useState("");
   return (
     <Picker
       label="Model and effort"
@@ -78,9 +83,21 @@ export function ModelPicker({
       {providers.map((p) => {
         const why = unavailable(p);
         const options = models.get(p.id) ?? [];
+        const long = !why && options.length > SEARCH_FROM;
+        const mine = p.id === value.provider ? value.model : undefined;
+        const { shown, matches } = long
+          ? searchModels(options, query, mine)
+          : { shown: options, matches: options.length };
         return (
           <PickerSection key={p.id} label={`${providerName(p)} · ${accountLabel(p)}`}>
-            {options.map((m) => (
+            {long && (
+              <PickerSearch
+                label={`Search ${options.length} models`}
+                value={query}
+                onChange={setQuery}
+              />
+            )}
+            {shown.map((m) => (
               <PickerItem
                 key={m.id}
                 checked={p.id === value.provider && m.id === value.model}
@@ -100,6 +117,12 @@ export function ModelPicker({
                 {m.label}
               </PickerItem>
             ))}
+            {long && matches > shown.length && (
+              <PickerFoot>
+                Showing {shown.length} of {matches}. Type to narrow the list.
+              </PickerFoot>
+            )}
+            {long && matches === 0 && <PickerFoot>No model matches “{query.trim()}”.</PickerFoot>}
             {!options.length && <PickerFoot>{why ?? "Loading models…"}</PickerFoot>}
           </PickerSection>
         );

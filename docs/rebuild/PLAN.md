@@ -598,7 +598,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007).
 - [x] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
 - [x] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
-- [ ] M3.25 [P] OpenRouter as a provider through Codex: the model provider in each thread's config override (never the user's `config.toml`), the voice OpenRouter key reused from the keychain, its model list, API-key billing with costs and spending limits (decisions/0010).
+- [x] M3.25 [P] OpenRouter as a provider through Codex: the model provider in each thread's config override (never the user's `config.toml`), the voice OpenRouter key reused from the keychain, its model list, API-key billing with costs and spending limits (decisions/0010).
 - [ ] M3.26 [P] Cursor as a provider through `cursor-agent` (ACP): `packages/provider-cursor`, its quirk registry, scrubbed fixtures, the contract suite, capabilities and permission modes (decisions/0010).
 - [ ] M3.27 [P] Chats without a project: a private working folder, no project tools, in the sidebar and the new-thread flow (decisions/0010).
 - [ ] M3.28 [P] Undo this turn: restore the checkout to the snapshot before a turn, from that turn in the chat, refusing while work runs (decisions/0010).

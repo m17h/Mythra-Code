@@ -1,13 +1,15 @@
-// Settings › Providers (round 3.2 p-settings-providers): Claude Code and Codex with their logos,
-// sign-in state and how each is paid for, as the engine reports them (`providers` topic), plus the
-// dictation key. Provider API keys and spending limits aren't engine settings yet (see PROGRESS.md).
+// Settings › Providers (round 3.2 p-settings-providers): every provider the engine reports
+// (`providers` topic) with its logo, sign-in state and how it's paid for; a provider that runs on a
+// key Mythra keeps (`apiKey`, OpenRouter) gets its key controls under its row; plus the dictation
+// key. Spending limits live in Settings › Usage.
 import type { EntityOf } from "@mythra/client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useProviders } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { callFailure } from "./data.ts";
+import { ProviderKey } from "./ProviderKey.tsx";
 import { Group, Problem, Row, SectionHead, StatusLine } from "./parts.tsx";
 import styles from "./Settings.module.css";
 import { VoiceKey } from "./VoiceKey.tsx";
@@ -15,11 +17,21 @@ import { VoiceKey } from "./VoiceKey.tsx";
 type Provider = EntityOf<"provider">;
 
 /** What the engine says about a provider, in words: never a guess from a timer. */
-export function providerState(p: Provider): { ok: boolean; text: string } {
+export function providerState(p: Provider): { ok: boolean; todo?: boolean; text: string } {
   const version = p.version ? ` · ${p.version}` : "";
   switch (p.status) {
     case "ready":
-      return { ok: true, text: `Signed in · ${p.auth.label || "unknown account"}${version}` };
+      // A provider on a key Mythra keeps isn't signed in to anything: it has its key.
+      return p.apiKey
+        ? { ok: true, text: `Ready · ${p.auth.label || p.apiKey.label}${version}` }
+        : { ok: true, text: `Signed in · ${p.auth.label || "unknown account"}${version}` };
+    // Not a fault: a step that's the user's to take.
+    case "needsSetup":
+      return {
+        ok: false,
+        todo: true,
+        text: p.apiKey ? `Needs your ${p.apiKey.label}. Add it below.` : "Needs setting up.",
+      };
     case "notInstalled":
       return { ok: false, text: "Not installed. Install it, then check again." };
     case "tooOld":
@@ -63,7 +75,9 @@ function ProviderRow({ provider }: { provider: Provider }) {
       title={providerName(provider)}
       desc={
         <>
-          <StatusLine ok={state.ok}>{state.text}</StatusLine>
+          <StatusLine ok={state.ok} todo={state.todo}>
+            {state.text}
+          </StatusLine>
           <Problem>{error}</Problem>
         </>
       }
@@ -83,7 +97,10 @@ export function Providers() {
       <SectionHead title="Providers" sub="The agents Mythra runs, and how each one is paid for." />
       <Group>
         {list.map((p) => (
-          <ProviderRow key={p.id} provider={p} />
+          <Fragment key={p.id}>
+            <ProviderRow provider={p} />
+            {p.apiKey && <ProviderKey provider={p} />}
+          </Fragment>
         ))}
         {!list.length && (
           <Row
@@ -92,7 +109,7 @@ export function Providers() {
             }
             desc={
               <span className={styles.muted}>
-                Claude Code and Codex show here once the engine reports them.
+                Claude Code, Codex and OpenRouter show here once the engine reports them.
               </span>
             }
           />

@@ -31,6 +31,12 @@ process.on("unhandledRejection", (e) => {
   log(`unhandled rejection: ${(e as Error)?.stack ?? e}`);
 });
 
+// The voice key lives in the OS keychain under the build's own identity. The OpenRouter provider
+// runs on the same entry (decisions/0010).
+const keyStore = keyringBackend({
+  service: DEV_BUILD ? "com.mythra.code.dev" : "com.mythra.code.beta",
+});
+
 const exe = process.platform === "win32" ? "mythra-spawn.exe" : "mythra-spawn";
 const helper = process.env.MYTHRA_SPAWN || join(dirname(process.execPath), exe);
 const haveHelper = BUNDLED || existsSync(helper);
@@ -53,16 +59,13 @@ try {
     shutdown,
     log,
     spawnHelper: haveHelper ? helper : null,
+    keyStore,
     features: (ctx) =>
       createFeaturePorts({
         dataDir: paths.home,
         spawner: ctx.spawner,
-        // The voice key lives in the OS keychain under the build's own identity.
-        voice: {
-          backend: keyringBackend({
-            service: DEV_BUILD ? "com.mythra.code.dev" : "com.mythra.code.beta",
-          }),
-        },
+        voice: { backend: keyStore, keyChanged: ctx.keyChanged },
+        pricing: ctx.pricing,
       }),
     // The bundle ships the store's worker as its own entry point (0001 §2.3).
     ...(BUNDLED ? { storeWorkerUrl: new URL("./db-worker.mjs", import.meta.url) } : {}),

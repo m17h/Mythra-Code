@@ -124,11 +124,34 @@ export function threadConfig(o: Pick<OpenOptions, "mcpServers">): JsonObject {
 }
 
 /**
+ * A model provider a thread is routed to (OpenRouter, decisions/0010): the `model_providers` id it
+ * names and the config it adds. Both travel in the thread's own params. quirk: CODEX-005
+ */
+export interface ThreadRoute {
+  modelProvider: string;
+  config: JsonObject;
+}
+
+/**
+ * A route's config under Mythra's own: a table both name is merged, and Mythra's keys win, so a
+ * route can never turn Codex's own delegation back on. quirk: CODEX-006
+ */
+export function mergeConfig(extra: JsonObject, own: JsonObject): JsonObject {
+  const out: JsonObject = { ...extra };
+  for (const [k, v] of Object.entries(own)) {
+    const e = out[k];
+    out[k] = isObject(e) && isObject(v) ? { ...e, ...v } : v;
+  }
+  assertNoDelegationOverride(out);
+  return out;
+}
+
+/**
  * Params shared by `thread/start` and `thread/resume`. Instructions are only the layers the engine
  * hands over: in shared mode Codex reads AGENTS.md itself, so the adapter never injects it.
  * quirk: CODEX-041
  */
-export function threadParams(o: OpenOptions): JsonObject {
+export function threadParams(o: OpenOptions, route?: ThreadRoute): JsonObject {
   const mode = modeSettings(o.permissionMode);
   if (o.effort === "ultra") throw new ProviderError("unsupported", 'effort "ultra" is not offered');
   const params: JsonObject = {
@@ -136,9 +159,10 @@ export function threadParams(o: OpenOptions): JsonObject {
     cwd: o.cwd,
     approvalPolicy: mode.approvalPolicy,
     sandbox: mode.sandbox,
-    config: threadConfig(o),
+    config: route ? mergeConfig(route.config, threadConfig(o)) : threadConfig(o),
     serviceName: "mythra_code",
   };
+  if (route) params.modelProvider = route.modelProvider;
   if (o.instructions && o.instructions.length > 0) {
     params.developerInstructions = o.instructions.join("\n\n");
   }

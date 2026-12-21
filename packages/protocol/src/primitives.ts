@@ -25,7 +25,8 @@ export const GitOid = z
 export const Watermark = z.string().min(1);
 export type Watermark = z.infer<typeof Watermark>;
 
-export const ProviderId = z.enum(["claude", "codex"]);
+/** "openrouter" runs on Codex with OpenRouter as its model provider (decisions/0010). */
+export const ProviderId = z.enum(["claude", "codex", "openrouter"]);
 export type ProviderId = z.infer<typeof ProviderId>;
 
 /** Mythra's ordering of provider permission modes, narrowest first. */

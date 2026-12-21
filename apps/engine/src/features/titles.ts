@@ -23,7 +23,7 @@ import {
   type Turn,
 } from "@mythra/protocol";
 import type { NormalizedEvent, TokenUsage } from "@mythra/provider-kit";
-import { findPrice, PRICING_TABLE } from "@mythra/usage";
+import { findPrice, PRICING_TABLE, type PricingTable } from "@mythra/usage";
 import type { Attached } from "./base.ts";
 
 export interface TitleOptions {
@@ -34,6 +34,8 @@ export interface TitleOptions {
   usageRecorded(): void;
   /** The whole call's time limit, model list included (default 30 s). */
   timeoutMs?: number;
+  /** Prices to pick the cheapest model by (default: the bundled table). */
+  pricing?: () => PricingTable;
 }
 
 /** What a title call ran on, for its usage record. */
@@ -96,13 +98,22 @@ function prompt(message: string): string {
   ].join("\n");
 }
 
-/** The provider's cheapest priced model, else its default; never a hard-coded name. */
-export function suggestedModel(provider: ProviderId, models: readonly ModelInfo[], at: Date) {
+/**
+ * The provider's cheapest priced model, else its default; never a hard-coded name. A model priced at
+ * nothing (an OpenRouter free route, whose provider may keep prompts) is never picked on its own.
+ */
+export function suggestedModel(
+  provider: ProviderId,
+  models: readonly ModelInfo[],
+  at: Date,
+  table: PricingTable = PRICING_TABLE,
+) {
   let best: { id: string; cost: number } | null = null;
   for (const m of models) {
-    const p = findPrice(PRICING_TABLE, provider, m.pricingKey ?? m.id, at);
+    const p = findPrice(table, provider, m.pricingKey ?? m.id, at);
     if (!p) continue;
     const cost = p.input + p.output;
+    if (cost <= 0) continue;
     if (!best || cost < best.cost) best = { id: m.id, cost };
   }
   return best?.id ?? models.find((m) => m.default)?.id ?? models[0]?.id ?? null;
@@ -145,7 +156,8 @@ export class TitleWriter {
       const info = providers.info(id);
       if (info?.status !== "ready" || !readOnlyMode(info.capabilities.permissionModes)) continue;
       const models = (await providers.models?.(id)) ?? [];
-      out.push({ provider: id, models, suggested: suggestedModel(id, models, this.#now()) });
+      const suggested = suggestedModel(id, models, this.#now(), this.#table());
+      out.push({ provider: id, models, suggested });
     }
     return { providers: out };
   }
@@ -278,7 +290,11 @@ export class TitleWriter {
     if (s.model) return s.model;
     const models = (await this.#a.host.ports.providers.models?.(provider)) ?? [];
     const own = provider === thread.binding.provider ? thread.binding.model : null;
-    return suggestedModel(provider, models, this.#now()) ?? own;
+    return suggestedModel(provider, models, this.#now(), this.#table()) ?? own;
+  }
+
+  #table(): PricingTable {
+    return this.#o.pricing?.() ?? PRICING_TABLE;
   }
 
   async #settings(): Promise<TitleSettings> {

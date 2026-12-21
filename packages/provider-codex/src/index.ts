@@ -1,4 +1,5 @@
-// @mythra/provider-codex: the Codex adapter over `codex app-server` (PLAN §2 "Provider layer").
+// @mythra/provider-codex: the Codex adapter over `codex app-server` (PLAN §2 "Provider layer"), and
+// OpenRouter, which runs on it with its own model provider (decisions/0010).
 export {
   accountFromRead,
   billingRefusal,
@@ -19,6 +20,20 @@ export { PERMISSION_MODES } from "./config.ts";
 export { DeliveryUnknownError, isDeliveryUnknown } from "./connection.ts";
 export { codexCandidates, type FoundCodex, findCodex } from "./discovery.ts";
 export { BINDINGS_VERSION } from "./generated/index.ts";
+export {
+  createOpenRouterAdapter,
+  OPENROUTER_KEY_ENV,
+  OPENROUTER_MODEL_PROVIDER,
+  type OpenRouterAdapter,
+  type OpenRouterAdapterOptions,
+  type OpenRouterKey,
+} from "./openrouter/adapter.ts";
+export {
+  type OpenRouterCatalog,
+  type OpenRouterModel,
+  type OpenRouterPrice,
+  parseCatalog,
+} from "./openrouter/catalog.ts";
 export { CodexParser } from "./parser.ts";
 export { CodexSupervisor, type SupervisorOptions, type SupervisorStatus } from "./supervisor.ts";
 

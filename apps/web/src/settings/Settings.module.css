@@ -107,7 +107,8 @@
 }
 
 .ok,
-.notOk {
+.notOk,
+.todo {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-6);
@@ -122,6 +123,11 @@
 .notOk svg {
   flex: none;
   color: var(--negative);
+}
+
+.todo svg {
+  flex: none;
+  color: var(--text-3);
 }
 
 .problem {

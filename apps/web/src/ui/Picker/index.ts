@@ -7,3 +7,4 @@ export {
   PickerSegmented,
   PickerSeparator,
 } from "./Picker.tsx";
+export { PickerSearch } from "./PickerSearch.tsx";

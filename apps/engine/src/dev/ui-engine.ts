@@ -1,5 +1,6 @@
 // The UI dev harness's engine process (started by dev-ui.ts, never bundled): the composed engine
-// with the scripted fake provider in both slots and `dev: true`, so the Vite dev origin is allowed.
+// with the scripted fake provider in every slot and `dev: true`, so the Vite dev origin is allowed.
+// OpenRouter's slot needs a key first, as the real one does (the harness's in-memory keychain).
 // It seeds sample data, prints MYTHRA_DEV_UI_READY, and stops when its stdin closes (the harness
 // exited or was killed), ending its own provider processes on the way out.
 //
@@ -20,6 +21,7 @@ import {
 } from "../bootstrap/index.ts";
 import { startComposedEngine } from "../compose.ts";
 import { createFeaturePorts } from "../features/index.ts";
+import { openRouterDevAdapter } from "./openrouter-slot.ts";
 import { RoutedSlot } from "./routed-adapter.ts";
 import { DEFAULT_TURN } from "./scripts.ts";
 import { Seeder } from "./seed.ts";
@@ -73,6 +75,13 @@ const slots = {
   },
 };
 
+// Dictation's key and OpenRouter's: one entry, as in the app.
+const keyStore = memoryBackend();
+const openrouter = openRouterDevAdapter(
+  base("apiKey", "anthropic/claude-sonnet-4.5", CODEX_PERMISSION_MODES),
+  keyStore,
+);
+
 const result = await startComposedEngine({
   paths,
   version: "0.0.0-dev-ui",
@@ -84,7 +93,7 @@ const result = await startComposedEngine({
   shutdown,
   log,
   spawnHelper: process.env.MYTHRA_SPAWN || null,
-  adapters: { codex: slots.codex.slot.adapter, claude: slots.claude.slot.adapter },
+  adapters: { codex: slots.codex.slot.adapter, claude: slots.claude.slot.adapter, openrouter },
   detectWaitMs: 5_000,
   // Nobody may be connected for a while; the harness decides when the engine stops.
   timings: { idleMs: 7 * 24 * 60 * 60_000 },
@@ -93,7 +102,8 @@ const result = await startComposedEngine({
       dataDir: paths.home,
       spawner: ctx.spawner,
       stopGraceMs: 300,
-      voice: { backend: memoryBackend() },
+      voice: { backend: keyStore, keyChanged: ctx.keyChanged },
+      pricing: ctx.pricing,
       relay: { env: { home: join(run, "user-home"), platform: process.platform }, watch: false },
     }),
 });

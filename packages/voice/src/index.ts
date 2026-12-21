@@ -14,6 +14,8 @@ export {
   type KeyringOptions,
   keyringBackend,
   memoryBackend,
+  type OpenRouterKeyRead,
+  readOpenRouterKey,
   type SecretBackend,
   type VoiceProvider,
 } from "./key-store.ts";

@@ -1,0 +1,60 @@
+[
+  {
+    "path": "/api/v1/responses",
+    "headers": [
+      "accept",
+      "accept-encoding",
+      "authorization",
+      "content-length",
+      "content-type",
+      "host",
+      "originator",
+      "session-id",
+      "thread-id",
+      "user-agent",
+      "x-client-request-id",
+      "x-codex-beta-features",
+      "x-codex-exclude",
+      "x-codex-exclude-stream-fields",
+      "x-codex-turn-metadata",
+      "x-codex-window-id",
+      "x-title"
+    ],
+    "bearerIsKey": true,
+    "tools": [
+      "function:exec_command",
+      "function:write_stdin",
+      "namespace:message_user[request_user_input]",
+      "function:view_image"
+    ]
+  },
+  {
+    "path": "/api/v1/responses",
+    "headers": [
+      "accept",
+      "accept-encoding",
+      "authorization",
+      "content-length",
+      "content-type",
+      "host",
+      "originator",
+      "session-id",
+      "thread-id",
+      "user-agent",
+      "x-client-request-id",
+      "x-codex-beta-features",
+      "x-codex-exclude",
+      "x-codex-exclude-stream-fields",
+      "x-codex-turn-metadata",
+      "x-codex-window-id",
+      "x-title"
+    ],
+    "bearerIsKey": true,
+    "tools": [
+      "function:exec_command",
+      "function:write_stdin",
+      "namespace:message_user[request_user_input]",
+      "function:view_image"
+    ]
+  }
+]

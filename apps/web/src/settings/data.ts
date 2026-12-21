@@ -111,11 +111,20 @@ export function useTitleModels() {
   return state;
 }
 
-/** `voice.status`: whether a dictation key is saved, and for which service. Never the key. */
+/**
+ * `voice.status`: whether a dictation key is saved, and for which service. Never the key. Asked
+ * again when a provider that runs on a key Mythra keeps (`apiKey`) reports another state, since
+ * that key can be the dictation key (OpenRouter's is), changed from its own row.
+ */
 export function useVoiceStatus() {
   const client = useClient();
   const connection = useSelector(selectConnection);
   const ready = connection.phase === "ready";
+  const keys = useSelector((st) =>
+    [...st.entities.provider.values()]
+      .flatMap((p) => (p.apiKey ? [`${p.id}:${p.apiKey.saved}`] : []))
+      .join(","),
+  );
   const [status, setStatus] = useState<{ configured: boolean; provider?: string }>();
   const [error, setError] = useState<string>();
   const ask = useRef(0);
@@ -134,7 +143,8 @@ export function useVoiceStatus() {
     );
   }, [client]);
   useEffect(() => {
+    void keys;
     if (ready) reload();
-  }, [ready, reload]);
+  }, [ready, reload, keys]);
   return { status, error, reload };
 }
