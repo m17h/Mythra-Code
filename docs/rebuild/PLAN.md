@@ -133,8 +133,8 @@ These are **deferred, not cut**. The architecture leaves room for each of them.
 
 - **Automations and schedules.** These need the engine running in the background, which 2.0 already
   supports.
-- **Other providers** (Cursor and others) only if an existing harness gives them agent abilities; no
-  harness of our own (decisions/0008). 2.0 ships Claude and Codex only.
+- **Other providers** beyond Claude, Codex, OpenRouter and Cursor, only if an existing harness gives them
+  agent abilities; no harness of our own (decisions/0008, 0010).
 
 ### Not planned
 
@@ -142,9 +142,10 @@ Each of these is listed in the release notes.
 
 - **IDE features:** no editor or file browser. "Open in editor" and "Open in terminal" launch your own
   tools.
-- **Orchestration:** no crews or workflow language.
-- **Providers:** OpenRouter, LM Studio and custom endpoints for *agents* work only through the user's own
-  Codex config, as best effort.
+- **Orchestration:** no crews, workflow language or saved workflows (decisions/0010).
+- **Providers:** 2.0 ships Claude, Codex, OpenRouter (through Codex) and Cursor (through its own agent CLI)
+  (decisions/0010). LM Studio and custom endpoints for *agents* work only through the user's own Codex
+  config, as best effort.
 - **Sign-in:** providers handle sign-in for agents. Mythra shows which auth source is in use and refuses
   ambiguous billing.
 - **Comparison features:** no automatic second opinions (only on request), no Race at dispatch (Try another
@@ -392,7 +393,7 @@ and the UI says so honestly.
   works, and a fresh install works.
   - **Fallback if it fails:** a final 1.38.0 banner saying "Download Mythra Code 2", released from the Mac,
     while `latest.json` keeps serving the 1.x bridge.
-- **Importing 1.x data** is opt-in on first run, and it only reads the old data.
+- **Importing 1.x data** happens automatically on first run (decisions/0010), and it only reads the old data.
   - **Method:** the SQLite backup API makes a consistent copy of `openkiwi.sqlite3` (165 MB here, and 1.x may
     still be running).
   - **What comes over:** projects and thread metadata from `app_state` (the `kiwi.*` keys), plus
@@ -597,6 +598,12 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007).
 - [x] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
 - [x] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
+- [ ] M3.25 [P] OpenRouter as a provider through Codex: the model provider in each thread's config override (never the user's `config.toml`), the voice OpenRouter key reused from the keychain, its model list, API-key billing with costs and spending limits (decisions/0010).
+- [ ] M3.26 [P] Cursor as a provider through `cursor-agent` (ACP): `packages/provider-cursor`, its quirk registry, scrubbed fixtures, the contract suite, capabilities and permission modes (decisions/0010).
+- [ ] M3.27 [P] Chats without a project: a private working folder, no project tools, in the sidebar and the new-thread flow (decisions/0010).
+- [ ] M3.28 [P] Undo this turn: restore the checkout to the snapshot before a turn, from that turn in the chat, refusing while work runs (decisions/0010).
+- [ ] M3.29 [P] @ file mentions in the message box: pick a file from the thread's checkout and pass it to the agent (decisions/0010).
+- [ ] M3.30 [P] Bulk cleanup: an edit mode to select threads, chats and projects (with Select all) and remove them in one click, from Mythra only, never the user's files; warn about unkept changes and running work (decisions/0010).
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)
@@ -609,7 +616,7 @@ Deliverable: the acceptance demo passes on one machine.
 - [ ] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
 - [ ] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
 - [ ] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
-- [ ] M4.8 Land: squash or merge into the base (abort on conflict), or push and open a PR via `gh`. Retention inventory and safe cleanup.
+- [ ] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).
 - [ ] M4.9 Run the acceptance demo in Mythra and in T3 Code; record the time taken, mistakes and missing evidence.
 
 ### M5 · Plans
@@ -623,7 +630,7 @@ Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents
 ### M7 · Release 2.0
 Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told to reinstall.
 
-- [ ] M7.1 [P] Import 1.x: backup-API copy, `app_state` and `local_transcript_*` tables, fixture tests, the report of what didn't come over, the old-data panel.
+- [ ] M7.1 [P] Import 1.x automatically on first run (projects, chats and threads; decisions/0010): backup-API copy, `app_state` and `local_transcript_*` tables, fixture tests, the report of what didn't come over, the old-data panel.
 - [ ] M7.2 [P] Release tooling: `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
 - [x] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
 - [ ] M7.4 [P] (Mac) Signing, notarizing and stapling the app with its sidecars, and the DMG.
@@ -637,9 +644,8 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
 ### After 2.0 (planned, not cut)
 - Other machine and phone access, M6 below (decisions/0008).
 - Automations and schedules, running in the background engine.
-- Other providers only through an existing harness, never our own (a maybe; decisions/0008).
+- Other providers beyond those in 2.0, only through an existing harness, never our own (decisions/0008, 0010).
 - Phone Web Push, and installing the phone view as an app.
-- First-class OpenRouter/LM Studio as agent providers, if they're still wanted.
 
 #### M6 (after 2.0) · Other machine and phone
 Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals work from the phone.
