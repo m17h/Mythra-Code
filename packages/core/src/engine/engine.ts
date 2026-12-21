@@ -12,6 +12,7 @@ import {
 } from "@mythra/protocol";
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
+import { OldDataImport, type OldDataOptions } from "../import/service.ts";
 import { drainLands } from "../land/run.ts";
 import { BlobStore } from "../store/blobs.ts";
 import { upsertRow } from "../store/sql.ts";
@@ -68,6 +69,11 @@ export interface EngineOptions {
   maxPendingBytes?: number;
   /** The DB worker entry; the bundled engine passes its own built file (0001 §2.3). */
   storeWorkerUrl?: URL;
+  /**
+   * Where Mythra Code 1.x keeps its data, to import it (PLAN M7.1). Absent: no import, and the
+   * engine never looks for 1.x's data (tests).
+   */
+  oldData?: OldDataOptions;
   onError?: (message: string, err?: unknown) => void;
 }
 
@@ -168,6 +174,9 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   });
   const delegation = new Delegation(core);
   if (!o.features?.delegation) ports.features.delegation = delegation;
+  if (o.oldData && !o.features?.oldData) {
+    ports.features.oldData = new OldDataImport(core, o.oldData, join(o.dataDir, "import"));
+  }
   core.state = "draining";
   await recover(core);
   const host = core.featureHost();

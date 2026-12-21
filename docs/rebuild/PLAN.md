@@ -631,7 +631,7 @@ Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents
 ### M7 · Release 2.0
 Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told to reinstall.
 
-- [ ] M7.1 [P] Import 1.x automatically on first run (projects, chats and threads; decisions/0010): backup-API copy, `app_state` and `local_transcript_*` tables, fixture tests, the report of what didn't come over, the old-data panel.
+- [x] M7.1 [P] Import 1.x automatically on first run (projects, chats and threads; decisions/0010): backup-API copy, `app_state` and `local_transcript_*` tables, fixture tests, the report of what didn't come over, the old-data panel.
 - [ ] M7.2 [P] Release tooling: `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
 - [x] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
 - [ ] M7.4 [P] (Mac) Signing, notarizing and stapling the app with its sidecars, and the DMG.

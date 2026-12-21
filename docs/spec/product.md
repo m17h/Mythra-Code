@@ -511,6 +511,33 @@ Rules:
 - Removal is a soft delete that lasts: removed items stay removed after a restart and the 1.x import
   leaves them out (protocol.md §5.3b). Nothing in the UI brings them back.
 
+### 2.23 Bringing over 1.x [M7.1]
+
+Mythra Code 1.x's projects, chats and threads come over by themselves on the first start
+(decisions/0010).
+
+**Sees:** 1.x's projects in the sidebar with their threads, its chats under Chats, and its archived
+threads in the archive. An imported thread opens with a note that it came from 1.x, what came with it (its
+history, or only its title), and whether Claude Code carries on where it left off. **Settings › Mythra
+1.x** says when the import ran, what came over ("3 projects, 2 chats and 40 threads"), what it left out
+and why (sub-agent threads, threads that ran outside 1.x's projects, what the user removed), and what
+stays with 1.x (schedules, workflows, checkpoints, worktrees, Run commands, custom agents, queued
+messages, drafts, sign-ins, approvals, paired devices and settings). **Import again** brings in what
+isn't there yet.
+
+Rules:
+- Mythra only reads 1.x's data: it copies the database with SQLite's backup API and reads the copy. It
+  never writes, moves or locks 1.x's files, and 1.x can stay installed and running.
+- It runs once by itself. Import again never brings anything in twice and never brings back what the user
+  removed (§2.22).
+- 1.x's history is for reading. Claude and Cursor history comes over; Codex kept its own, so Codex threads
+  come over with their titles. Images come over as a count.
+- A Claude thread from its project's own folder carries on the same Claude Code conversation; every other
+  thread starts a new one with its next message.
+- A missing, locked or damaged 1.x database leaves the app working; the section says what went wrong, and
+  Import again tries again.
+- Imported projects start untrusted (§2.1).
+
 ## 3. Alpha 1 scope
 
 Windows only, installed as `com.mythra.code.beta` next to 1.x.

@@ -127,6 +127,11 @@ export const Thread = z.object({
    * thread is never listed, unarchived or sent to again, and an import never brings it back.
    */
   removedAt: Iso.optional(),
+  /**
+   * Where it came from when an import brought it in: `v1:` and its Mythra Code 1.x id (§5.3c).
+   * Stable, so an import never brings it in twice and never brings back one that was removed.
+   */
+  importedFrom: z.string().min(1).optional(),
   review: z.enum(["unreviewed", "reviewed", "kept", "discarded"]),
   keptCommit: GitOid.optional(),
   keptStale: z.boolean().optional(),

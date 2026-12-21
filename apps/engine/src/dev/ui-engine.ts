@@ -26,6 +26,7 @@ import { openRouterDevAdapter } from "./openrouter-slot.ts";
 import { RoutedSlot } from "./routed-adapter.ts";
 import { DEFAULT_TURN } from "./scripts.ts";
 import { Seeder } from "./seed.ts";
+import { writeV1Sample } from "./v1-sample.ts";
 
 const run = process.env.MYTHRA_DEV_UI_RUN;
 if (!run || !process.env.MYTHRA_HOME) {
@@ -100,6 +101,8 @@ const result = await startComposedEngine({
   detectWaitMs: 5_000,
   // Nobody may be connected for a while; the harness decides when the engine stops.
   timings: { idleMs: 7 * 24 * 60 * 60_000 },
+  // A made-up 1.x folder, imported on the first start like the real one (M7.1).
+  oldData: { dir: writeV1Sample(run) },
   features: (ctx) =>
     createFeaturePorts({
       dataDir: paths.home,

@@ -39,6 +39,7 @@ const SECTION_WORDS: Record<SettingsSection, readonly string[]> = {
   providers: ["models", "accounts", "sign in"],
   subagents: ["agents", "guidance", "delegation"],
   relay: ["skills", "instructions", "sync"],
+  oldData: ["import", "old data", "1.x", "history"],
   keyboard: ["shortcuts", "keys"],
 };
 
