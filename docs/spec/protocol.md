@@ -114,6 +114,7 @@ type EngineCapability =
   | "handoff" | "checks" | "tryAnother" | "reproChecks" | "plans" | "pairing"
   | "criteria"                                // criteria.*, and the task topic's criteria and verdicts (§5.4)
   | "staleness"                               // freshness on verdicts, check runs and Receipts, pushed as files change (§5.4)
+  | "secondOpinion"                           // review.*, and the task topic's reviews (§5.4b)
   | "findings"                                // findings.*, attempt.requestChanges, attempt.changesPreview, attempt.totals (§5.4a)
   | "land"                                    // land.preview, land.start and land.refresh (§6 "Land")
   | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
@@ -228,7 +229,7 @@ type TopicRef =
 | `projects` | `{projects: Project[]}` | `project` |
 | `project` | `{project, checks: CheckDefinition[], checkouts: Checkout[], runConfig: RunConfig, runFind: RunFind \| null}` | `project`, `checkDefinition`, `checkout`, `runConfig`, `runFind` |
 | `desk` | `{entries: DeskEntry[]}` (all four buckets, ordered) | `deskEntry` |
-| `task` | `{task, criteria: Criterion[] /* not removed, in the order pinned */, evaluations: CriterionEvaluation[] /* theirs: the newest 50 per attempt and criterion */, threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* each thread's: running, the newest and the newest result of each check, and those the receipts list */, findings?: Finding[] /* every one on those threads, resolved ones too; absent before M4.5 */}` (§5.4, §5.4a) | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun`, `finding` |
+| `task` | `{task, criteria: Criterion[] /* not removed, in the order pinned */, evaluations: CriterionEvaluation[] /* theirs: the newest 50 per attempt and criterion */, threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* each thread's: running, the newest and the newest result of each check, and those the receipts list */, findings?: Finding[] /* every one on those threads, resolved ones too; absent before M4.5 */, reviewRuns?: ReviewRun[] /* the newest 10 per attempt, oldest first; absent before M4.7 */}` (§5.4, §5.4a, §5.4b) | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun`, `finding`, `reviewRun` |
 | `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
 | `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[], credits?: ProviderCredits[] /* M3.34 */, history?: UsageHistoryStatus /* M3.35 */}` | `usageSummary`, `budget`, `providerLimit`, `providerCredits`, `usageHistoryStatus` |
@@ -490,6 +491,13 @@ interface Commands {
   "land.refresh":       { args: { threadId: ThreadId }; result: { state: LandState } };              // thread  opt  host  [M4.8]
                           // looks again at a Land's pull request; never pushes or opens one (§6 "Land")
 
+  // ── Second opinions [M4.7] (§5.4b) ── review.start is refused for an `agent` principal, whatever its scopes (FORBIDDEN).
+  "review.start":       { args: { threadId: ThreadId; receiptId: ReceiptId /* the attempt's newest */;  // —       none send
+                            provider: ProviderId /* not the one that wrote the attempt */; model: string; effort?: string | null;
+                            account?: AccountId /* default: the provider's */; billing: AuthSource["billing"] /* who the user was told pays */ };
+                          result: { reviewRunId: ReviewRunId } };
+  "review.cancel":      { args: { reviewRunId: ReviewRunId }; result: {} };                           // —       none stop
+
   // ── Criteria [M4.1] (§5.4) ── Refused for an `agent` principal, whatever its scopes (FORBIDDEN).
   "criteria.pin":       { args: { taskId: TaskId; kind: CriterionKind; text: string /* ≤ 4000 */; sourceItemId?: ItemId; checkId?: CheckId };
                           result: { criterionId: CriterionId } };                                      // task    req  send
@@ -694,7 +702,7 @@ type ThreadId = `thr_${string}`; type TurnId = `trn_${string}`;   type QueueEntr
 type RequestId = `req_${string}`; type ItemId = `itm_${string}`;  type ReceiptId = `rcp_${string}`;
 type CheckId = `chk_${string}`;  type CheckRunId = `ckr_${string}`; type CheckoutId = `cko_${string}`;
 type SnapshotId = `snp_${string}`; type CriterionId = `crt_${string}`; type EvaluationId = `evl_${string}`;
-type FindingId = `fnd_${string}`;
+type FindingId = `fnd_${string}`; type ReviewRunId = `rvw_${string}`;
 type ChildTaskId = `dlg_${string}`; /* delegated tasks; see subagents.md §3.2 */
 type RunSessionId = `rns_${string}`; type RunFindId = `rnf_${string}`; type TerminalId = `trm_${string}`;
 type OutputId = `out_${string}`;
@@ -853,7 +861,7 @@ no snapshots. The engine makes the folder again before a session opens if someon
 - **No project tools.** `thread.create`, `project.update|trust|remove|restore|relink`,
   `runConfig.set|find`, `runSession.start`, `checks.save|run`, `terminal.open`, `host.openTerminal`,
   `instructions.write|link`, `projectConfig.update|setPersonal`, `checkout.remove`,
-  `attempt.keep|tryAnother` and `land.start` on the chats project or one of its threads fail with
+  `attempt.keep|tryAnother`, `review.start` and `land.start` on the chats project or one of its threads fail with
   `INVALID_STATE` and one calm reason. Everything else works as in a project: streaming,
   requests, queue, hand-off to the same checkout, sub-agents (sharing the chat's folder; a worktree is
   refused), visuals, archive. `criteria.pin` is refused too, as in any folder that isn't Git (`NOT_GIT`, §5.4).
@@ -921,7 +929,7 @@ interface CleanupResult {
   (hidden, as `project.remove`), a thread `archived` with `removedAt`. A removed thread is never listed by
   `threads.list`, its topic reads as `NOT_FOUND`, and every command about it is refused as `NOT_FOUND`
   except those that end work (`turn.stop`, `child.cancel`, `followUp.cancel`, `runSession.stop`,
-  `checks.cancel`, `terminal.close`, `request.answer`). Nothing restores it; adding the same folder again
+  `checks.cancel`, `review.cancel`, `terminal.close`, `request.answer`). Nothing restores it; adding the same folder again
   makes a new project.
 
 ### 5.4 Tasks, criteria
@@ -1027,11 +1035,12 @@ the task topic and calls `verdictOf` and `isMet` per attempt.
 type FindingSeverity = "blocker" | "shouldFix" | "note";   // how much it matters; none of them blocks Keep or Land
 interface Finding {                                        // a note on lines of one attempt's diff
   id: FindingId; taskId: TaskId; attemptThreadId: ThreadId;
-  path: string; startLine: number; endLine: number;        // where its lines are now; endLine is the last one
+  path: string; startLine: number; endLine: number;        // where its lines are now; endLine is the last one.
+                                                           // "" and 0: on no line (only a second opinion's)
   side: "new" | "old";                                     // new: lines of the attempt's files; old: lines it removed,
                                                            // numbered as the base has them
   severity: FindingSeverity; body: string;
-  source: "user" | "review"; reviewRunId?: string;         // review: the second opinion it came from (M4.7)
+  source: "user" | "review"; reviewRunId?: ReviewRunId;    // review: the second opinion it came from (M4.7)
   createdAt: Iso; resolvedAt?: Iso;
   // Set by the engine, never by who writes the finding:
   receiptId?: ReceiptId;                                   // the Receipt whose diff `path` and the lines are in
@@ -1041,7 +1050,7 @@ interface Finding {                                        // a note on lines of
 interface RequestChangesPreview { threadId: ThreadId; text: string /* "" when there's nothing to ask for */;
   refs: ReviewRef[] /* what it was written from, in its order */; findings: number; criteria: number }
 interface AttemptTotals { threadId: ThreadId; runs: number /* its own, ended */; durationMs: number /* theirs together */;
-  usage: UsageAmount | null /* its sub-agents' included; null: nothing reported */ }
+  usage: UsageAmount | null /* its sub-agents' included, second opinions on it not; null: nothing reported */ }
 ```
 
 A finding belongs to one attempt, and the `task` topic brings the findings of every attempt. It isn't an
@@ -1059,8 +1068,11 @@ aggregate: the commands say what it should be, so they take no `expectRev`, and 
 - **`findings.resolve`** and **`findings.reopen`** are the user's. A resolved finding rests where it was;
   reopened, it's followed to the newest Receipt.
 - **Inside the engine**, whoever else writes findings (a second opinion, M4.7) uses core's
-  `engine.locateFinding` outside any lane, since it asks Git, and `engine.addFinding` in its own transaction on the
-  global lane. Both take the same shape, with `source` and `reviewRunId`.
+  `engine.locateFinding` outside any lane, since it asks Git, and `engine.addFinding` in its own transaction.
+- **On no line.** A reviewer can also mean a file the attempt didn't change, name lines that aren't there, or
+  mean the change as a whole. `locateFinding` refuses those, and `engine.unpinnedFinding` keeps them: `path` is
+  empty, both lines are 0, and `body` starts with the place it named. It's listed, resolved and sent like any
+  other; there's nothing to follow, and it's never `outdated`. The user's own findings always have lines.
 
 **Request changes** sends what's open back to the attempt's agent, and never by itself.
 
@@ -1076,6 +1088,71 @@ aggregate: the commands say what it should be, so they take no `expectRev`, and 
   and a removed worktree (`INVALID_STATE`).
 - Sending resolves nothing. The findings stay open, and what the agent did shows on the next Receipt, with which
   the attempt is `unreviewed` again, a kept one too.
+
+### 5.4b Second opinions [M4.7]
+
+An agent of another provider reads the changes a Receipt describes and says what it would fix. Capability
+`secondOpinion`; the states are lifecycle.md §9.6.
+
+```ts
+interface ReviewRun {
+  id: ReviewRunId; taskId: TaskId; attemptThreadId: ThreadId;
+  receiptId: ReceiptId; tree: string;                      // the Receipt it read, and that Receipt's files
+  provider: ProviderId; model: string; effort: string | null;
+  account?: AccountId;                                     // absent: the user's own sign-in ("main")
+  billing: AuthSource["billing"];                          // who pays, as the user was shown it
+  status: "running" | "done" | "failed" | "cancelled";
+  error?: string;                                          // failed: why, for the user
+  summary?: string;                                        // what it says about the changes as a whole
+  rawText?: string;                                        // what couldn't be read of its answer as findings, word for word
+  refused: number;                                         // things it asked to do and was refused
+  usage?: UsageAmount; startedAt: Iso; endedAt?: Iso;
+}
+```
+
+- **Only `review.start` starts one, and only the user sends it.** Nothing in the engine starts, retries or
+  repeats a review: not a failure, not a restart, not a new Receipt.
+- **The reviewer** is any provider but `Receipt.provider` that is ready and has a `readOnly` permission mode.
+  The engine picks that mode, whatever it's called there. Clients find reviewers the same way, from
+  `ProviderInfo.capabilities`, never by name.
+- **It can only read.** It runs in a throwaway copy of the Receipt's files, outside the attempt's checkout, takes
+  no lease, and gets none of Mythra's agent tools. Whatever it asks for is denied and counted in `refused`; a
+  question is told that nobody will answer. If a file in the copy changed all the same, the review is `failed`.
+- **The author can't instruct its reviewer.** What an agent acts on by itself when it starts in a folder
+  (`.claude`, `.codex`, `.cursor`, `.agents`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`) is in the copy as it was
+  before the change. The diff still shows what the change does to those files.
+- **What it's told:** the task's first message, the done criteria and where each stands on those files, each
+  check's newest result on them, the reproduction checks before and after, and the diff with line numbers. The
+  parts are bounded and say what they leave out. The author's own report isn't among them.
+- **Billing.** `billing` is what the user was shown. If the sign-in bills something else by then, nothing
+  starts (`BILLING_AMBIGUOUS`), and if the session itself reports something else, nothing is sent and the
+  review is `failed`. Its usage counts against the attempt's thread, also when it's cancelled or fails after
+  the message went out. `attempt.totals` leaves it out: that's what the attempt itself took.
+- **Its answer becomes findings** when the review ends `done` or `failed`: a JSON object with `summary` and
+  `findings`, also inside a code fence, with prose around it, or cut off halfway. Each has `source: "review"`
+  and the review's ID, and is an ordinary finding of the attempt from then on (§5.4a). `createdAt` keeps
+  them in the order it listed them.
+- **Nothing it wrote is lost.** An entry that can't be read, or a whole answer without a list, is kept word for
+  word in `rawText` (up to 50,000 characters): show it with the review, as one note. Only a cancelled review
+  keeps nothing.
+- **The topic** has the newest 10 reviews per attempt. The findings of an older one stay, like all findings.
+
+| Refused with | `details.state` | When |
+| --- | --- | --- |
+| `FORBIDDEN` | | an agent asks |
+| `INVALID_STATE` | `child` | a sub-agent's thread: review the parent's |
+| | `discarded` | the attempt was discarded |
+| | `newReceipt` | `receiptId` isn't the attempt's newest any more |
+| | `noChanges`, `noTree` | the Receipt lists no changed files, or its files aren't kept any more |
+| | `reviewRunning` | this attempt has a review running already |
+| | `sameProvider` | the reviewer is the provider that wrote the attempt |
+| | `atLimit` | the sign-in has nothing left on its plan |
+| `PROVIDER_UNAVAILABLE` | | the provider or that sign-in isn't ready |
+| `CAPABILITY_UNSUPPORTED` | | it has no mode that only reads |
+| `BILLING_AMBIGUOUS` | | who pays isn't what `billing` says |
+| `SPENDING_LIMIT_REACHED` | | a reached spending limit pauses this attempt's paid runs |
+
+`review.cancel` on a review that ended already answers `{}` and changes nothing.
 
 ### 5.5 Threads, turns, queue, requests, items
 

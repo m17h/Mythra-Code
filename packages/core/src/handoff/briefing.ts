@@ -40,7 +40,7 @@ const SECTIONS: readonly [HandoffSectionId, string][] = [
 export function renderBriefing(f: SourceFacts): Briefing {
   const body: Record<HandoffSectionId, string[] | null> = {
     request: goal(f),
-    criteria: criteria(f),
+    criteria: criteriaLines(f.criteria),
     progress: progress(f),
     changes: changes(f),
     checks: checks(f.checks),
@@ -76,10 +76,11 @@ function goal(f: SourceFacts): string[] {
   return [request ? clip(request, MAX_GOAL) : "(No request was recorded.)"];
 }
 
-function criteria(f: SourceFacts): string[] | null {
-  if (f.criteria.length === 0) return null;
+/** The done criteria and where each stands, for an agent to read; null without any. */
+export function criteriaLines(all: readonly Standing[]): string[] | null {
+  if (all.length === 0) return null;
   return list(
-    f.criteria.map((s) => {
+    all.map((s) => {
       const { kind, text } = s.criterion;
       return `- (${kind}, ${standing(s)}) ${clip(oneLine(text), MAX_LINE)}`;
     }),

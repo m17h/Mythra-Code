@@ -12,6 +12,7 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   // How long attempts ran and what they used is read from the usage records.
   ["attempt.totals", "usage"],
   ["attempt.", "receipts"],
+  ["review.", "reviews"],
   ["runSession.", "runSessions"],
   ["output.", "runSessions"],
   ["terminal.", "terminal"],

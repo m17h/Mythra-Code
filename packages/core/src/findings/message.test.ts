@@ -113,6 +113,21 @@ describe("Request changes", () => {
       ],
     ],
     [
+      "lets one that's on no line speak for itself",
+      [
+        finding({
+          severity: "shouldFix",
+          path: "",
+          startLine: 0,
+          endLine: 0,
+          quote: undefined,
+          body: "src/cart.js, line 4: Still adds the tax itself.",
+        }),
+      ],
+      [],
+      [ASK, "", "1. Should fix", "   src/cart.js, line 4: Still adds the tax itself."],
+    ],
+    [
       "adds the checks that fail",
       [finding({ quote: "x" })],
       [failing("node --test", 1), failing("pnpm  lint")],

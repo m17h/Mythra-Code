@@ -6,6 +6,7 @@ export function unsupportedFeatures(): FeaturePorts {
   return {
     checks: {},
     receipts: {},
+    reviews: {},
     runSessions: {},
     terminal: {},
     accounts: {},

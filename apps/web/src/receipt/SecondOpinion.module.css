@@ -1,0 +1,98 @@
+/* The Receipt's second opinions: one well per review. Its line is the checks' line (glyph, who, how it
+ * stands, facts, one action), with what it says as a whole under it on the same column. */
+
+/* As tall as its button, which goes while a review runs. */
+.head {
+  min-height: var(--control-h-sm);
+}
+
+/* Its focus ring goes around the well. */
+.review {
+  border-radius: var(--r-lg);
+}
+
+.review + .review {
+  margin-top: var(--sp-8);
+}
+
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.stands {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+/* About files the attempt has changed since: a ghost, like a check's result from before. */
+.earlier > :first-child,
+.earlier > .stands {
+  opacity: var(--ghost);
+}
+
+.said {
+  max-width: var(--measure);
+  margin: 0 0 var(--sp-4) calc(var(--glyph-col) + var(--sp-8));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-prose);
+}
+
+.why {
+  color: var(--negative);
+}
+
+/* Its answer as it wrote it, in a well like a check's output. Mostly prose, so in the text font. */
+.raw {
+  max-width: var(--measure);
+  margin: var(--sp-4) 0 var(--sp-8) calc(var(--glyph-col) + var(--sp-8));
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}
+
+.raw p {
+  margin: 0 0 var(--sp-6);
+  color: var(--text-3);
+}
+
+.raw pre {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--sp-8) var(--sp-12);
+  overflow: auto;
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-prose);
+}
+
+/* ── The dialog ── */
+
+.payer {
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.payer strong {
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.refused {
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--negative);
+}

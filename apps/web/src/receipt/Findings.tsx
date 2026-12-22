@@ -103,11 +103,15 @@ function Row({ finding: f, show }: { finding: Finding; show: (() => void) | null
     <div className={styles.finding} data-resolved={f.resolvedAt ? "" : undefined}>
       <div className={styles.top}>
         <Severity finding={f} />
-        <span className={styles.place}>
-          {gone && "Outdated: this was about "}
-          <code>{f.path}</code>, {rangeWords(f)}
-          {gone && ", before it changed"}
-        </span>
+        {f.path ? (
+          <span className={styles.place}>
+            {gone && "Outdated: this was about "}
+            <code>{f.path}</code>, {rangeWords(f)}
+            {gone && ", before it changed"}
+          </span>
+        ) : (
+          <span className={styles.place}>Not on a line of the changes</span>
+        )}
       </div>
       <div className={styles.acts}>
         {show && (

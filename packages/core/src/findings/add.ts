@@ -1,6 +1,6 @@
 // Writing a finding (protocol.md §5.4a): the user's from the Receipt (commands.ts), or a second
 // opinion's (M4.7). First its lines are looked up in the Receipt's diff, which asks Git, so outside
-// any lane; then the caller's own transaction writes it, on the global lane.
+// any lane; then the caller's own transaction writes it.
 import { FINDING_BODY_MAX, type Finding, type Receipt, type ReceiptId } from "@mythra/protocol";
 import { parsePatch, snap } from "../engine/diffs.ts";
 import { EngineError, notFound } from "../engine/errors.ts";
@@ -27,7 +27,7 @@ export interface NewFinding
   receiptId: ReceiptId;
 }
 
-/** One whose lines are in its Receipt's diff, ready to be written. */
+/** Ready to be written: its lines are in its Receipt's diff, or it's on none (`unpinnedFinding`). */
 export interface LocatedFinding {
   readonly finding: Omit<PlacedFinding, "id" | "createdAt">;
   readonly anchor: StoredAnchor;
@@ -98,8 +98,20 @@ export async function locateFinding(host: FindingsHost, n: NewFinding): Promise<
 }
 
 /**
- * On the global lane, in the caller's transaction. It's placed on the Receipt it was written on;
- * when that isn't the newest any more, the follower moves it on right after the commit.
+ * What a second opinion says that's on no line of the diff: about a file the attempt didn't change,
+ * lines that aren't there, or the change as a whole. There's nothing to look up and nothing to
+ * follow, so its text has to say what it's about.
+ */
+export function unpinnedFinding(
+  f: Omit<LocatedFinding["finding"], "path" | "side" | "startLine" | "endLine" | "quote">,
+): LocatedFinding {
+  const nowhere = { path: "", side: "new", startLine: 0, endLine: 0 } as const;
+  return { finding: { ...f, ...nowhere }, anchor: { ...nowhere, tree: "", lines: [] } };
+}
+
+/**
+ * In the caller's transaction. It's placed on the Receipt it was written on; when that isn't the
+ * newest any more, the follower moves it on right after the commit.
  */
 export function addFinding(
   host: Pick<FindingsHost, "ports">,

@@ -118,7 +118,8 @@ export async function blockedReason(
   if (
     (await any(`SELECT 1 FROM turns WHERE ${inThreads}
                   AND status IN ('starting', 'running', 'stopping', 'unresolved')`)) ||
-    (await any(`SELECT 1 FROM queue_entries WHERE ${inThreads} AND state = 'dispatching'`))
+    (await any(`SELECT 1 FROM queue_entries WHERE ${inThreads} AND state = 'dispatching'`)) ||
+    (await any(`SELECT 1 FROM review_runs WHERE ${inThreads} AND status = 'running'`))
   ) {
     return "running";
   }

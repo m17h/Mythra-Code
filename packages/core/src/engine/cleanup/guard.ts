@@ -10,6 +10,7 @@ const ENDS_WORK: ReadonlySet<string> = new Set([
   "followUp.cancel",
   "runSession.stop",
   "checks.cancel",
+  "review.cancel",
   "terminal.close",
   "request.answer",
   "cleanup.remove",
