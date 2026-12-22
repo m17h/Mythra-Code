@@ -89,6 +89,12 @@ recorded under each.
 13. **G13 · The animated logo.** Added by Morgan later on 2026-12-22. The `>` blinks in light mode as it does in
     dark. Every so often the logo's pieces drift gently apart and settle back together, as the original logo
     animation on the Mythra website did; the hover animation stays as it is.
+    - Cause: the `>` is a hole in the mark, filled cream when "on"; on a near-white background on and off looked
+      the same. In light mode it now fills with the theme's ink (`--text-1`).
+    - The original (website `88a28dc`, `@keyframes breathe`): a 5.6 s ease-in-out cycle, pieces 0.35 s apart, each
+      drifting a few logo units. The app already had it, but at 120 px it moved about 2 px and was off under
+      Reduced motion. It now drifts 2.5 times as far (`--mythra-logo-breath`), ignores the motion setting, eases
+      back to rest when hover starts and resumes 1.3 s after the pointer leaves, and stops while hidden.
 
 ## What it rules out
 
