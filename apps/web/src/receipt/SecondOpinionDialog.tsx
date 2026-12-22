@@ -1,6 +1,8 @@
 // Asking for a second opinion (product.md §2.6, M4.7): who reviews, who pays for it and what's left
 // there, and what the reviewer gets, all before anything starts. One press sends one command with the
-// billing shown here; the engine refuses it if that isn't so any more.
+// billing shown here; the engine refuses it if that isn't so any more. A review is an extra paid
+// run, so it asks the same way Try another approach does (usage/StartCheck.tsx): billed to a key, or a
+// plan that may not have the room, needs a tick first.
 import type { EntityOf } from "@mythra/client";
 import type { Billing, BindingInput, ReceiptId, ThreadId } from "@mythra/protocol";
 import { useState } from "react";
@@ -19,6 +21,7 @@ import { Dialog } from "../ui/Dialog.tsx";
 import { useUsage } from "../usage/data.ts";
 import { Headroom } from "../usage/Headroom.tsx";
 import { pressingBudget } from "../usage/math.ts";
+import { StartNotice, useStartGate } from "../usage/StartCheck.tsx";
 import { isStale } from "./evidence.ts";
 import styles from "./SecondOpinion.module.css";
 
@@ -79,6 +82,14 @@ function Body({ thread, receipt, reviewers, onClose, onStarted }: Props) {
   const signIn = accountOf(provider, account);
   const auth = (signIn.account ?? provider)?.auth;
   const atItsLimit = provider !== undefined && full(provider, account);
+  const gate = useStartGate({
+    provider: target && !atItsLimit ? provider : undefined,
+    account,
+    model: target?.model,
+    models,
+    projectId: thread.projectId,
+    runs: 1,
+  });
   const blocked = target ? unavailable(provider) : undefined;
   // What pays is said here, so the meters show only where there's something to measure.
   const measured =
@@ -87,7 +98,7 @@ function Body({ thread, receipt, reviewers, onClose, onStarted }: Props) {
       (credits.some((c) => c.provider === provider?.id) || pressingBudget(budgets) !== null));
 
   const go = async () => {
-    if (!target || !auth) return;
+    if (!target || !auth || gate.waits) return;
     const started = await start.run({
       threadId: thread.id as ThreadId,
       receiptId: receipt.id as ReceiptId,
@@ -130,6 +141,7 @@ function Body({ thread, receipt, reviewers, onClose, onStarted }: Props) {
               This plan is at its limit. Pick another reviewer or account, or wait until it resets.
             </p>
           )}
+          <StartNotice gate={gate} yes="Start the review anyway" plain />
         </div>
       )}
 
@@ -154,7 +166,7 @@ function Body({ thread, receipt, reviewers, onClose, onStarted }: Props) {
         <Button
           variant="key"
           busy={start.pending}
-          disabled={!target || !auth || !!blocked || atItsLimit || start.disabled}
+          disabled={!target || !auth || !!blocked || atItsLimit || gate.waits || start.disabled}
           {...(blocked ? { tip: blocked } : {})}
           onClick={() => void go()}
         >

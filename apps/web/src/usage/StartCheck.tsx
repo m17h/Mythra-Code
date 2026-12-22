@@ -1,7 +1,7 @@
 // Before an extra run starts (M4.6, product.md §2.11): the reasons to think twice, and one checkbox
-// that has to be ticked first. Try another approach and sending plan items share it, so both ask the
-// same way: a run billed to a key, a plan that may not have the room, and a disk budget it would go
-// over. The user can pick another model or account beside it; nothing here does.
+// that has to be ticked first. Try another approach, sending plan items and a second opinion share
+// it, so all ask the same way: a run billed to a key, a plan that may not have the room, and a disk
+// budget it would go over. The user can pick another model or account beside it; nothing here does.
 import type { EntityOf } from "@mythra/client";
 import { useId, useRef, useState } from "react";
 import { accountOf, MAIN } from "../composer/accounts.ts";
