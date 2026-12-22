@@ -159,6 +159,13 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
 17. **F17 · Share a thread as a web page.** Added by Morgan later on 2026-12-22. A Share button saves the thread as
     one self-contained HTML file that looks like the thread in the app (fonts, colours, code, images), so it can be
     sent to anyone and opened in any browser, with nothing to install and nothing uploaded.
+    - As built: Share is on the thread toolbar, in the "…" menu and in the command palette. A dialog shows the
+      title, message count and size, with Include work details and Hide your home folder (both on) and Light or
+      Dark; Save opens the system Save dialog in Downloads, then offers Open and Show in folder. The page is drawn
+      from the app's own timeline rows, styles and fonts, so it matches the app; folds still open without
+      scripts, charts become pictures, HTML visuals become script-free snapshots. Controls, open requests and the
+      live line are left out, command output keeps its last 32 KB, and anything that looks like a key, token or
+      password becomes ‹removed› (the dialog says how many). Typical size 25–60 KB, about 350 KB with code.
 
 18. **F18 · Feedback on a passage of an agent's answer, and copy and paste that always work.** Added by Morgan
     later on 2026-12-22; Feedback is a 1.x feature brought back with a new design. Selecting text in an agent's
