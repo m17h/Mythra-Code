@@ -1,9 +1,9 @@
-# 0019 · Thirteen changes from Morgan's second look at the dev build
+# 0019 · Sixteen changes from Morgan's second look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings G1–G13 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
+- **Changes:** M7.8 findings G1–G16 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
   panel, the sidebar project menu, Inbox, the sidebar footer, adding a project); Settings › Updates
 
 ## Context
@@ -108,6 +108,18 @@ recorded under each.
       drifting a few logo units. The app already had it, but at 120 px it moved about 2 px and was off under
       Reduced motion. It now drifts 2.5 times as far (`--mythra-logo-breath`), ignores the motion setting, eases
       back to rest when hover starts and resumes 1.3 s after the pointer leaves, and stops while hidden.
+
+14. **G14 · An animated welcome scene.** Added by Morgan later on 2026-12-22. Onboarding opens on a crafted,
+    original animation: a bunch of flowers, the camera tilting up to look down on them, the flowers forming the
+    Mythra Code logo, which turns to leaves, grass, circuit boards and drafting tools, then settles. Skippable at
+    any moment.
+15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
+    inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
+    updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a
+    reply as the user (questions, G16, are the way to ask).
+16. **G16 · Links and questions in the chat.** Added by Morgan later on 2026-12-22. Web and `localhost` links an
+    agent writes open in the user's browser. Agents on every provider can ask the user questions (choices,
+    several at once, free text) and get the answers, at every access level.
 
 ## What it rules out
 
