@@ -285,11 +285,18 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Status: active
 - Seen in: 1.x
 - Symptom: `git init` copies template hooks; a malformed `.git` can be reported as "not a repository" and
-  "repaired" into a nested repo; another process can init the same folder concurrently.
-- Handling: Init only on request, with `--template=` (empty), no commit/remote/network. Detect with
+  "repaired" into a nested repo; another process can init the same folder concurrently. `git init` makes no
+  commit, so a worktree can't start there ("No such commit: HEAD"), and neither can one in any repository
+  whose branch has no commit yet.
+- Handling: Init only on request, with `--template=` (empty). A new project then gets an empty first commit as
+  the user (`mktree`, `commit-tree`, `update-ref`: no hook runs), with `user.useConfigOnly` so Git doesn't guess
+  an identity; without one there's no commit and the project is still made. A new thread that asks for a
+  worktree while HEAD has no commit gets the project folder and a notice instead. Detect with
   `rev-parse --absolute-git-dir` (handles bare repos and linked worktrees). Keep any `.git` marker as
   found. Reserve the metadata folder atomically; never delete a partial init.
-- Proof: Git safety test with a dangling `.git` file.
+- Proof: Git safety test with a dangling `.git` file; `packages/core/src/engine/project-create.test.ts`, "gives
+  a new project's first thread a worktree" and "works in the project folder, and says so, while there's no
+  commit".
 - Last known versions: Git 2.4x
 - Removal condition: Never.
 - Source: project_git.rs:1302-1400; git_workspace.rs:1800-1802; commit `df3eb06`
@@ -542,13 +549,17 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Seen in: 2.0 (M7.8 F1, 2026-12-22), gh 2.97 (from gh's source and documented behaviour; not run for real)
 - Symptom: `gh repo create <name> --source . --remote origin` first makes the repository, then prints its URL,
   then runs `git remote add`. If the last step fails it exits non-zero although the repository exists. A call
-  that timed out or lost its connection may have made one too. `--push` fails in a repository without a commit,
-  and a name that starts with `-` is read as an option.
+  that timed out or lost its connection may have made one too. With `--push`, a failed push looks the same as
+  the failures before it. A name that starts with `-` is read as an option.
 - Handling: Called once, with a 60 s limit, and never retried. A URL on stdout means it was made, whatever the
-  exit code. No answer is `unsure`, and the UI says so. No `--push`: a new project has no commit. Names are
-  checked first (`repoNameProblem`).
+  exit code. No answer is `unsure`, and the UI says so. No `--push`: the first
+  commit is pushed by a `git push -u` of its own, once, with a 60 s limit, signed in through
+  `gh auth git-credential` for that command only (Git may have no sign-in where `gh` has one). When that
+  fails the repository is still `created`, with a problem that says nothing was pushed. Names are checked first
+  (`repoNameProblem`).
 - Proof: `packages/core/src/engine/project-create.test.ts`, "still makes the project when GitHub refuses or
-  never answers, and asks only once"; `packages/protocol/src/github-name.test.ts`.
+  never answers, and asks only once" and "pushes the first commit, and says so when it couldn't";
+  `packages/protocol/src/github-name.test.ts`.
 - Last known versions: gh 2.97.0
 - Removal condition: gh makes `repo create` idempotent.
 - Source: `packages/git/src/gh.ts`

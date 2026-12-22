@@ -50,7 +50,7 @@ Code", one sentence, **Add project** (key, lg), Clone a repository and **Start a
 [`?setup=new`; M3.16, decisions/0017]
 
 Two cards: **A folder you have** (added as it is; Mythra never runs `git init` in it) and **A new folder**
-(Create in, Folder name). A new folder is always a Git repository, so nothing asks about it. Under its name:
+(Create in, Folder name). A new folder is always a Git repository, with an empty first commit, so nothing asks about it. Under its name:
 
 - **Make a private repository on GitHub**, a switch, off by default. On, it shows **Repository name**, which
   follows the folder's name (spaces become `-`, accents come off, what GitHub refuses is dropped) until the
@@ -59,7 +59,9 @@ Two cards: **A folder you have** (added as it is; Mythra never runs `git init` i
   isn't signed in. Run `gh auth login` in a terminal."), and **Check again** stands beside it.
 - **When the repository isn't made**, the project still is. The next page is its Folder step, with "Your
   project is ready, but the GitHub repository wasn't made" and the reason at the top. When GitHub never
-  answered, it says the repository may or may not exist. When it was made, a toast says so and setup goes on.
+  answered, it says the repository may or may not exist. When it was made but the first commit isn't on it, it
+  says "Your project is ready, but its GitHub repository isn't set up yet" and what to run. When all of it
+  worked, a toast says so and setup goes on.
 
 ## Running thread
 

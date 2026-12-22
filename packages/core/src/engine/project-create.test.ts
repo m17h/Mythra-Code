@@ -1,18 +1,47 @@
 // project.create (M3.16, decisions/0017): a new folder under a chosen parent, always a fresh Git
-// repository and optionally a private one on GitHub (a scripted `gh`, never the real one), adopted as
-// a project. An existing folder is used only when empty, so nothing is adopted by accident.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+// repository with a first commit, and optionally a private one on GitHub (a scripted `gh` and a local
+// folder as the remote, never the real ones), adopted as a project; and where its threads work. An existing folder is used only when empty, so nothing is adopted by accident.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Gh, GhError, type GhResult } from "@mythra/git";
 import type { Project, ProjectGitHub } from "@mythra/protocol";
-import { afterEach, expect, it } from "vitest";
+import { turn } from "@mythra/provider-kit";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { folderNameProblem } from "./handlers/project-folder.ts";
-import { Harness } from "./testing/harness.ts";
+import { Harness, until } from "./testing/harness.ts";
 
 let h: Harness;
+let home: string;
+/** The user's global Git config: this test's own, so the real one is neither read nor needed. */
+const setIdentity = (config: string) => writeFileSync(join(home, ".gitconfig"), config);
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "mythra-home-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("XDG_CONFIG_HOME", join(home, "xdg"));
+  setIdentity("[user]\n\tname = Sam\n\temail = sam@example.invalid\n");
+});
 afterEach(async () => {
   await h?.close();
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 });
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+
+/** Starts a thread as New thread does, waits for its turn, and gives what the user would see. */
+async function firstThread(projectId: string) {
+  const t = await h.newThread(projectId, "hello", { kind: "newWorktree" });
+  const status = await until(async () => {
+    const s = (await h.turn(t.threadId, t.turnId as string)).status;
+    return ["queued", "starting", "running"].includes(s) ? null : s;
+  });
+  const s = await h.thread(t.threadId);
+  const notices = s.items.flatMap((i) => (i.type === "notice" ? [i.text] : []));
+  return { status, checkout: s.checkout, notices };
+}
 
 const project = async (id: string) =>
   JSON.parse(
@@ -69,10 +98,10 @@ it("still makes the project when GitHub refuses or never answers, and asks only 
   expect(taken).toMatchObject({ state: "notCreated", url: null });
   expect(taken.problem).toContain("already have a repository named one");
   expect(await create("two")).toMatchObject({ state: "unsure", url: null });
-  expect(await create("three")).toEqual({
+  // This fake adds no remote, so the push after it fails; the repository still counts as made.
+  expect(await create("three")).toMatchObject({
     state: "created",
     url: "https://github.com/sam/three",
-    problem: null,
   });
   const four = await create("four");
   expect(four).toMatchObject({ state: "created", url: "https://github.com/sam/four" });
@@ -118,4 +147,75 @@ it("refuses an existing folder that isn't empty, and names that aren't one folde
     expect(folderNameProblem(bad), bad).not.toBeNull();
   }
   expect(folderNameProblem("my-app.v2")).toBeNull();
+});
+
+it("gives a new project's first thread a worktree", async () => {
+  h = await Harness.start({ turns: [turn().text("hi").end()] });
+  const r = await h.ok<{ projectId: string; path: string }>("project.create", {
+    parent: dirname(h.projectDir),
+    name: "fresh",
+  });
+  expect(git(r.path, "log", "--format=%an <%ae> %s")).toBe("Sam <sam@example.invalid> Start fresh");
+  expect(await firstThread(r.projectId)).toMatchObject({
+    status: "completed",
+    checkout: { kind: "worktree", setup: "done" },
+    notices: [],
+  });
+});
+
+it("works in the project folder, and says so, while there's no commit", async () => {
+  setIdentity("");
+  h = await Harness.start({ turns: [turn().text("hi").end()] });
+  const r = await h.ok<{ projectId: string; path: string }>("project.create", {
+    parent: dirname(h.projectDir),
+    name: "fresh",
+  });
+  const first = await firstThread(r.projectId);
+  expect(first).toMatchObject({ status: "completed", checkout: { kind: "projectFolder" } });
+  expect(first.notices).toEqual([expect.stringContaining("no commits yet")]);
+
+  // With a commit, new threads get worktrees again.
+  setIdentity("[user]\n\tname = Sam\n\temail = sam@example.invalid\n");
+  git(r.path, "commit", "-q", "--allow-empty", "-m", "first");
+  expect(await firstThread(r.projectId)).toMatchObject({
+    status: "completed",
+    checkout: { kind: "worktree" },
+    notices: [],
+  });
+});
+
+it("pushes the first commit, and says so when it couldn't", async () => {
+  let remote = "";
+  const gh: Gh = {
+    async run(_args, { cwd }) {
+      git(cwd, "remote", "add", "origin", remote);
+      return { code: 0, stdout: "https://github.com/sam/x\n", stderr: "" };
+    },
+  };
+  h = await Harness.start({ turns: [] }, { gh });
+  const parent = dirname(h.projectDir);
+  const create = (name: string) =>
+    h.ok<{ path: string; github: ProjectGitHub }>("project.create", {
+      parent,
+      name,
+      github: { name },
+    });
+
+  remote = join(parent, "remote.git");
+  git(parent, "init", "-q", "--bare", remote);
+  const one = await create("one");
+  expect(one.github).toMatchObject({ state: "created", problem: null });
+  expect(git(remote, "for-each-ref", "--format=%(objectname)")).toBe(
+    git(one.path, "rev-parse", "HEAD"),
+  );
+  expect(git(one.path, "rev-parse", "@{upstream}")).toBe(git(one.path, "rev-parse", "HEAD"));
+
+  remote = join(parent, "gone.git");
+  const two = await create("two");
+  expect(two.github.state).toBe("created");
+  expect(two.github.problem).toContain("wasn't pushed");
+
+  // No identity, so no commit: the repository is there and empty, and it says that.
+  setIdentity("");
+  expect((await create("three")).github.problem).toContain("it's empty");
 });

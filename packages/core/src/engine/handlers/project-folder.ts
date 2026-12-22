@@ -1,12 +1,12 @@
 // `project.create`'s folder (M3.16): a new empty folder under a parent the user chose, always a fresh
-// Git repository, and optionally a private one on GitHub (decisions/0017). Runs before the global
+// Git repository with a first commit, and optionally a private one on GitHub (decisions/0017). Runs before the global
 // lane; the project row is written by the handler.
 import { lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
-import { createPrivateRepo, type Gh } from "@mythra/git";
+import { createPrivateRepo, pushFirstCommit } from "@mythra/git";
 import type { ProjectGitHub } from "@mythra/protocol";
 import { EngineError } from "../errors.ts";
-import type { GitPort } from "../ports.ts";
+import type { GitPort, LandTools } from "../ports.ts";
 
 const refuse = (message: string, cause?: unknown) =>
   new EngineError("INVALID_PARAMS", message, cause === undefined ? {} : { cause });
@@ -25,14 +25,17 @@ export function folderNameProblem(name: string): string | null {
 }
 
 /**
- * Creates `<parent>/<name>`, runs `git init` in it and returns its path. The parent must be absolute and exist; its real
- * path is used, so the new folder is where it looks. An existing target is used only when it's an
+ * Creates `<parent>/<name>`, runs `git init` in it and makes an empty first commit, so threads can
+ * have worktrees from the start. `committed` is false when Git wouldn't (the user has no name and
+ * email set); the project is made anyway, and its threads work in the folder until there's a commit.
+ * The parent must be absolute and exist; its real path is used, so the new folder is where it looks. An existing target is used only when it's an
  * empty folder, so a retry after a failed `git init` works and nothing is ever adopted by accident.
  */
 export async function createProjectFolder(
   git: GitPort,
   a: { parent: string; name: string },
-): Promise<string> {
+  log: (message: string, err: unknown) => void,
+): Promise<{ folder: string; committed: boolean }> {
   const problem = folderNameProblem(a.name);
   if (problem) throw refuse(problem);
   if (!path.isAbsolute(a.parent)) throw refuse("choose the folder to create it in");
@@ -67,25 +70,55 @@ export async function createProjectFolder(
       },
     });
   });
-  return target;
+  try {
+    if (!git.firstCommit) return { folder: target, committed: false };
+    await git.firstCommit(target, `Start ${a.name}`);
+    return { folder: target, committed: true };
+  } catch (err) {
+    log(`no first commit in ${target}`, err);
+    return { folder: target, committed: false };
+  }
 }
 
-/** Makes the private GitHub repository for a new project's folder, and says what became of it. */
+/**
+ * Makes the private GitHub repository for a new project's folder, pushes the first commit to it, and
+ * says what became of both.
+ */
 export async function createProjectRepo(
-  gh: Gh,
-  folder: string,
+  tools: LandTools,
+  made: { folder: string; committed: boolean },
   name: string,
 ): Promise<ProjectGitHub> {
-  const r = await createPrivateRepo(gh, folder, name);
+  const r = await createPrivateRepo(tools.gh, made.folder, name);
   if (r.state === "unsure") {
     const problem = `GitHub didn't answer, so ${name} may or may not have been made. Look on GitHub before you make it again.`;
     return { state: "unsure", url: null, problem };
   }
   if (r.state === "created") {
-    const problem = r.connected
-      ? null
-      : `${name} is on GitHub, but the project's folder couldn't be connected to it.`;
-    return { state: "created", url: r.url, problem };
+    const created = (problem: string | null): ProjectGitHub => ({
+      state: "created",
+      url: r.url,
+      problem,
+    });
+    if (!r.connected) {
+      return created(
+        `${name} is on GitHub, but the project's folder couldn't be connected to it, so nothing was pushed.`,
+      );
+    }
+    if (!made.committed) {
+      return created(
+        `${name} is on GitHub, but it's empty: the project has no commits yet, so there was nothing to push.`,
+      );
+    }
+    const pushed = await pushFirstCommit(tools.git, made.folder, { url: r.url });
+    if (pushed === "pushed") return created(null);
+    const what =
+      pushed === "failed"
+        ? "the project's first commit wasn't pushed to it"
+        : "pushing the project's first commit took too long, so it may still be empty";
+    return created(
+      `${name} is on GitHub, but ${what}. To push it, run git push -u origin HEAD in the project's folder.`,
+    );
   }
   const why = {
     taken: `You already have a repository named ${name} on GitHub.`,

@@ -24,6 +24,10 @@ Morgan added a sixth later the same day.
      is missing or not signed in, the switch is off and greyed, and it says why and what to do.
    - If GitHub refuses (the name is taken, or there's no network), the project is still made on disk. Mythra says
      plainly that the repository wasn't made and why. It never reports a repository that doesn't exist.
+   - Fixed later on 2026-12-22 (the coordinator's decision): the first message in a new project failed, because a
+     worktree needs a commit and `git init` makes none. A new project now gets an empty first commit, "Start
+     <name>", under the user's own Git identity, and it's pushed to the GitHub repository when there is one. With
+     no identity, or in any repository without commits, a new thread works in the project folder and says so.
 2. **F2 · The sidebar footer stops showing "$0.00 today".** Turns run on a Claude or ChatGPT plan cost nothing by
    the token, so that figure was always $0 for them, and it was the same for Codex. Instead:
    - The footer shows how much of the plan is left, for the tightest limit Mythra knows (for example

@@ -37,6 +37,7 @@ export {
   type ListFilesOptions,
   listFiles,
 } from "./files.ts";
+export { makeFirstCommit, pushFirstCommit } from "./first-commit.ts";
 export {
   type CreatedRepo,
   createGh,

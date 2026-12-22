@@ -20,8 +20,10 @@ import {
   listFiles,
   locateHead,
   locateRepo,
+  makeFirstCommit,
   pruneSnapshotRefs,
   readCommit,
+  readHead,
   readStatus,
   removeWorktree,
   resolveRealPath,
@@ -52,8 +54,13 @@ export function createGitPort(git: Git = createGit()): GitPort {
       }
     },
     async init(p) {
-      await git.run(["init", "-q"], { cwd: p });
+      // quirk: GIT-019
+      await git.run(["init", "-q", "--template="], { cwd: p });
     },
+    async firstCommit(p, message) {
+      await makeFirstCommit(git, p, message);
+    },
+    headCommit: (p) => readHead(git, p),
     async createWorktree(o) {
       const wt = await createWorktree(git, o);
       return {

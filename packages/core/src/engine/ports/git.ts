@@ -20,6 +20,13 @@ export interface GitPort {
   probe(path: string): Promise<RepoProbe>;
   /** `git init` in an existing empty folder (`project.create`). */
   init?(path: string): Promise<void>;
+  /**
+   * An empty first commit in a repository without one, with the user's own Git identity. Throws when
+   * they have none (`project.create`).
+   */
+  firstCommit?(path: string, message: string): Promise<void>;
+  /** HEAD's commit, or null while its branch has none (a worktree can't start there). */
+  headCommit?(path: string): Promise<string | null>;
   createWorktree(o: {
     repo: string;
     root: string;

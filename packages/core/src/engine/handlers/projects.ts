@@ -126,7 +126,7 @@ export const projectHandlers: HandlerTable = {
     }),
 
   /**
-   * M3.16: a new folder and repository, then adopted like `project.add`. A GitHub repository that
+   * M3.16: a new folder and repository with a first commit, then adopted like `project.add`. A GitHub repository that
    * couldn't be made never fails the command. If the engine dies on the way, a resend finds a folder
    * that isn't empty and is refused, so `gh` never runs twice for one command.
    */
@@ -134,12 +134,12 @@ export const projectHandlers: HandlerTable = {
     refuseChatsFolder(ctx, a.parent);
     const problem = a.github && repoNameProblem(a.github.name);
     if (problem) throw new EngineError("INVALID_PARAMS", `GitHub repository: ${problem}`);
-    const folder = await createProjectFolder(ctx.core.ports.git, a);
+    const made = await createProjectFolder(ctx.core.ports.git, a, ctx.core.log);
     const github = a.github
-      ? await createProjectRepo(ctx.core.ports.land.gh, folder, a.github.name)
+      ? await createProjectRepo(ctx.core.ports.land, made, a.github.name)
       : undefined;
     return onGlobal(ctx, async (tx, at) => {
-      const p = await adopt(ctx, tx, at, folder, a.name);
+      const p = await adopt(ctx, tx, at, made.folder, a.name);
       tx.result = { projectId: p.id, path: p.path, ...(github ? { github } : {}) };
     });
   },
