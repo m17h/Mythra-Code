@@ -4,11 +4,11 @@
 //!   --installer-erase <identifier>
 //!       Exit code 0 when all of it is gone, 24 when something is left. The output names each folder.
 //!
-//! The release has 1.x's identifier, so what's named after it isn't 2.0's alone. 1.x has its threads
-//! and settings in `%APPDATA%\com.kiwi.harness`, and both versions' windows keep their files in the
-//! same folder in `%LOCALAPPDATA%\com.kiwi.harness`. Those two are what Tauri's own checkbox deletes.
-//! The hooks never let it, and nothing here names them: 1.x's data stays (decisions/0011).
-// quirk: PLATFORM-043
+//! The release has 1.x's identifier, so the folders named after it are 1.x's: its threads and settings
+//! in `%APPDATA%\com.kiwi.harness`, its window's files in `%LOCALAPPDATA%\com.kiwi.harness`. Those two
+//! are what Tauri's own checkbox deletes. The hooks never let it, 2.0 keeps nothing in them, and nothing
+//! here names them: 1.x's data stays (decisions/0011).
+// quirk: PLATFORM-043, PLATFORM-044
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -16,11 +16,11 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use crate::engine_http::read_engine_json;
-use crate::paths::data_root;
+use crate::paths::{beside, data_root, window_files};
 use crate::process;
 
 // scripts/uninstaller.test.mjs compares these lists with the code that makes the data.
-/// The folders beside the data root, `<data root>-<this>`.
+/// The engine's folders beside the data root, `<data root>-<this>`.
 const BESIDE: [&str; 6] = [
     "worktrees",
     "codex-server",
@@ -31,8 +31,6 @@ const BESIDE: [&str; 6] = [
 ];
 /// 2.0's keys in Credential Manager. 1.x's are under the same identifier, with other names.
 const KEYS: [&str; 3] = ["voice-api-key", "claude-api-key", "codex-api-key"];
-/// The one installed build whose identifier 1.x never had, so its window's folder is its own.
-const OWN_WINDOW_FILES: &str = "com.mythra.code.beta";
 
 const LEFT: i32 = 24;
 /// How long a folder may stay in use.
@@ -74,15 +72,11 @@ pub fn run(identifier: &str) -> i32 {
 /// The folders that hold this build's data and nothing else.
 fn folders(identifier: &str, home: &Path, local: &Path) -> Vec<PathBuf> {
     let root = data_root(identifier, home);
+    // Last, because WebView2's processes may take a moment longer than the app to end.
+    let window = window_files(identifier, &root).unwrap_or_else(|| local.join(identifier));
     let mut all = vec![root.clone()];
-    for name in BESIDE {
-        let mut beside = root.clone().into_os_string();
-        beside.push(format!("-{name}"));
-        all.push(beside.into());
-    }
-    if identifier == OWN_WINDOW_FILES {
-        all.push(local.join(identifier));
-    }
+    all.extend(BESIDE.map(|name| beside(&root, name)));
+    all.push(window);
     all
 }
 
@@ -171,6 +165,7 @@ mod tests {
             r".mythra\code-cursor\cli-config.json",
             r".mythra\code-notes\mine.txt",
             r".mythra\code-reviews\one\README.md",
+            r".mythra\code-window\EBWebView\Local State",
             r".mythra\code-worktrees\app\fix\README.md",
             r".mythra\library\skills\tidy\SKILL.md",
             r"AppData\Local\com.kiwi.harness\EBWebView\Local State",
