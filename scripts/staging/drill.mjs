@@ -1,18 +1,19 @@
 // `pnpm staging:drill`: the update drill (PLAN.md section 4) on this PC, with the staging kit. A real
 // 1.37.3 updates itself to 2.0, that 2.0 updates itself twice more, once with work running, and the
-// last version is installed fresh. The app opens on screen by itself for about two minutes.
+// last version is uninstalled, without its data and with it, and installed fresh. The app opens on
+// screen by itself for about two minutes.
 //
 //   --reuse   use the 2.0 installers of the last run instead of building this checkout's
 //
 // The staging app has its own identity and data, and the feed is on this machine. If a step fails,
 // everything stays as it is for a look; `pnpm staging:clean` removes it all.
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { isMain } from "../lib/proc.mjs";
 import { createSteps, runMain } from "../lib/steps.mjs";
 import * as app from "./app.mjs";
+import * as data from "./data.mjs";
 import * as engine from "./engine.mjs";
 import { startFeed } from "./feed.mjs";
 import { ensureBuild, ensureLegacy, IDENTITY, manifestFor, removeBuilds, workDir } from "./kit.mjs";
@@ -21,9 +22,8 @@ import { changedOthers, others } from "./others.mjs";
 
 const MIN = 60_000;
 const [FIRST, SECOND, THIRD] = ["2.0.0", "2.0.1", "2.0.2"];
-const roaming = process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
 const shortcut = join(
-  roaming,
+  data.roaming,
   "Microsoft",
   "Windows",
   "Start Menu",
@@ -66,6 +66,11 @@ async function drill({ steps, feed, legacy, fresh }) {
 
   await steps.task("remove what an earlier drill left", 3 * MIN, app.removeEverything);
   const before = await steps.task("note the real app and the beta", MIN, others);
+  await steps.task("put data where a real 1.x has it", MIN, data.addLegacyData);
+  const nothingLost = async () => {
+    const lost = await data.lost();
+    check(lost.length === 0, `gone or changed:\n${lost.join("\n")}`);
+  };
 
   await app.install(steps, "install 1.37.3", legacy);
   const crashes = await steps.task(`1.37.3 offers ${FIRST}`, 3 * MIN, async (step) => {
@@ -144,17 +149,37 @@ async function drill({ steps, feed, legacy, fresh }) {
   note(`shell ${third.shell.pid}, engine ${third.engine.pid}, the thread is still there`);
   const updated = installedFiles();
 
-  await steps.task("uninstall, which keeps the data", 3 * MIN, async (step) => {
+  const open = async (step) => {
+    await app.start(`explorer.exe "${shortcut}"`, step);
+    return running(THIRD, step);
+  };
+  await steps.task("uninstall, which keeps all data", 3 * MIN, async (step) => {
+    await data.addOwnData();
     await app.uninstall(step);
-    check(existsSync(join(app.dataRoot, "mythra.db")), "the data is gone");
+    const kept = await data.ownData();
+    check(kept.length === data.ALL_OWN_DATA, `2.0 has only ${kept.join(", ")}`);
+    await nothingLost();
   });
-  await steps.task("remove the data too", 2 * MIN, app.removeEverything);
+  await app.install(steps, `install ${THIRD} again`, fresh);
+  await steps.task("the thread is still there", 3 * MIN, async (step) => {
+    await open(step);
+    check((await engine.threadTitle(thread, step)) === "Update drill", "the thread is gone");
+  });
+  const deleting = "uninstall and delete 2.0's data, which keeps 1.x's";
+  const asked = await steps.task(deleting, 4 * MIN, async (step) => {
+    const shots = { page: "8-uninstall", question: "9-delete-the-data", done: "10-uninstalled" };
+    const said = await app.uninstallWithData(step, shots);
+    const left = await data.ownData();
+    check(left.length === 0, `2.0 still has ${left.join(", ")}`);
+    await nothingLost();
+    return said;
+  });
+  note(`the box: "${asked.box}"`);
   await app.install(steps, `install ${THIRD} fresh`, fresh);
   const clean = await steps.task(`${THIRD} opens from the Start menu`, 3 * MIN, async (step) => {
-    await app.start(`explorer.exe "${shortcut}"`, step);
-    const now = await running(THIRD, step);
+    const now = await open(step);
     check((await engine.projectCount(step)) === 0, "it isn't empty");
-    await app.capture("8-fresh-install", step);
+    await app.capture("11-fresh-install", step);
     return now;
   });
   note(`shell ${clean.shell.pid}, engine ${clean.engine.pid}, no projects`);
@@ -167,7 +192,7 @@ async function drill({ steps, feed, legacy, fresh }) {
 
   await steps.task("remove the staging app", 3 * MIN, async (step) => {
     await app.removeEverything(step);
-    check(app.leftovers().length === 0, `left behind: ${app.leftovers().join(", ")}`);
+    check(data.leftovers().length === 0, `left behind: ${data.leftovers().join(", ")}`);
   });
   await steps.task("the real app and the beta are as they were", MIN, async (step) => {
     const changed = await changedOthers(before, step);

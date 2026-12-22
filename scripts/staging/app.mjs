@@ -1,23 +1,24 @@
 // The staging app on this PC, as the drill sees it: installing it, starting it, what's running, its
 // message boxes, and removing every trace of it. Nothing here kills a process: the app is asked to
 // quit and its engine to drain, the way setup does it.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { exec } from "../lib/steps.mjs";
+import { dataRoot, leftovers, local, removeKeys } from "./data.mjs";
 import { IDENTITY, workDir } from "./kit.mjs";
 
 const MIN = 60_000;
-const local = process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local");
 const { productName, mainBinaryName, identifier } = IDENTITY;
 
 export const installDir = join(local, productName);
 export const exe = join(installDir, `${mainBinaryName}.exe`);
-export const dataRoot = join(homedir(), ".mythra", "code-staging");
 export const shotsDir = join(workDir, "shots");
 /** Where the updater puts the installers it downloads. */
 const downloads = join(tmpdir(), `${productName}-*`);
+/** An uninstaller goes on from a copy of itself in here, so that it can delete the original. */
+const uninstallers = join(tmpdir(), "~nsu*.tmp");
 const WINDOWS = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion";
 const UNINSTALL = `${WINDOWS}\\Uninstall\\${productName}`;
 /** The registry keys an uninstall leaves: the installer's own, and what Windows notes on its toasts. */
@@ -57,17 +58,19 @@ export async function bothConnected(port, step) {
 /** Runs a command line the way the user would: in their session, not as a child of the drill. */
 export const start = (command, step) => windows("start", step, { Command: command });
 
-/** The app window's own picture, in `shots/`. */
-export function capture(name, step) {
+/** Asks `windows` for a picture in `shots/`, if there's a name for one. */
+function picture(name) {
+  if (!name) return {};
   mkdirSync(shotsDir, { recursive: true });
-  return windows("capture", step, { File: join(shotsDir, `${name}.png`) });
+  return { File: join(shotsDir, `${name}.png`) };
 }
+
+/** The app window's own picture. */
+export const capture = (name, step) => windows("capture", step, picture(name));
 
 /** Presses `button` if a message box with it is open now. Returns what the box said. */
 export async function press(button, step, shot) {
-  mkdirSync(shotsDir, { recursive: true });
-  const File = shot ? { File: join(shotsDir, `${shot}.png`) } : {};
-  const box = await windows("dialog", step, { Button: button, ...File });
+  const box = await windows("dialog", step, { Button: button, ...picture(shot) });
   return box?.pressed && box;
 }
 
@@ -128,31 +131,42 @@ async function stop(step) {
   if (code !== 0) throw new Error(`the staging app didn't stop (code ${code})`);
 }
 
-/** Uninstalls the app the way Settings › Apps does. Its data stays. */
+const uninstaller = join(installDir, "uninstall.exe");
+/** The uninstaller goes on from its copy, so the exit of the one that was started says nothing. */
+const uninstalled = (step) =>
+  until(async () => !existsSync(exe) && !(await installedVersion(step)), step);
+
+/** Uninstalls the app without a window. Its data stays. */
 export async function uninstall(step) {
   await stop(step);
-  const uninstaller = join(installDir, "uninstall.exe");
   if (!existsSync(uninstaller)) return;
   await windows("clear-toasts", step, { AppId: identifier });
-  // The uninstaller goes on from a copy of itself, so its own exit says nothing.
   await exec(uninstaller, ["/S"], step);
-  await until(async () => !existsSync(exe) && !(await installedVersion(step)), step);
+  await uninstalled(step);
 }
 
-/** Everything the staging app keeps outside its program folder. */
-export function leftovers() {
-  const inFolder = (dir, prefix) =>
-    existsSync(dir)
-      ? readdirSync(dir)
-          .filter((name) => name.startsWith(prefix))
-          .map((name) => join(dir, name))
-      : [];
-  return [
-    ...inFolder(join(homedir(), ".mythra"), "code-staging"),
-    ...inFolder(local, identifier),
-    ...inFolder(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), identifier),
-    ...inFolder(tmpdir(), `${productName}-`),
-  ];
+/** Presses `button` in the uninstaller's window as soon as it can be. Returns what the window said. */
+const pressInUninstaller = (button, step, params) =>
+  until(async () => {
+    const window = { Folders: uninstallers, Title: `${productName} Uninstall` };
+    const now = await windows("uninstaller", step, { ...window, Button: button, ...params });
+    return now?.pressed && now;
+  }, step);
+
+/**
+ * Uninstalls the running app in the window that Settings › Apps opens, with the box ticked that deletes
+ * the data too. Returns what the box says, and the question that follows.
+ */
+export async function uninstallWithData(step, shots) {
+  await windows("clear-toasts", step, { AppId: identifier });
+  await exec(uninstaller, [], step);
+  const ticked = { Tick: "yes", ...picture(shots.page) };
+  const { box } = await pressInUninstaller("Uninstall", step, ticked);
+  const question = await pressInUninstaller("Yes", step, picture(shots.question));
+  await pressInUninstaller("Show details", step);
+  await pressInUninstaller("Close", step, picture(shots.done));
+  await uninstalled(step);
+  return { box, question: question.texts.join("\n") };
 }
 
 /** Uninstalls the app and deletes its data: nothing of it is left on this PC. */
@@ -164,4 +178,5 @@ export async function removeEverything(step) {
     rmSync(path, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   }
   for (const key of KEYS) await reg(["delete", key, "/f"], step);
+  await removeKeys();
 }
