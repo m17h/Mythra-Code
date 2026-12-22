@@ -2,7 +2,7 @@
 
 /** The helper's answer to `end`: pid:parentPid:base64(command line), separated by commas. */
 export function readEnded(answer) {
-  return answer
+  const ended = answer
     .split(",")
     .filter(Boolean)
     .map((entry) => {
@@ -12,8 +12,10 @@ export function readEnded(answer) {
         parentPid: Number(parentPid),
         command: Buffer.from(command, "base64").toString("utf8").trim(),
       };
-    })
-    .filter((p) => !/\bconhost\.exe\b/i.test(p.command)); // the console host of one of the others
+    });
+  // A console host belongs to one of the others. On its own it's what was left: a terminal's.
+  const others = ended.filter((p) => !/\bconhost\.exe\b/i.test(p.command));
+  return others.length > 0 ? others : ended;
 }
 
 /**

@@ -401,15 +401,22 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 
 ### PLATFORM-027 — node-pty leaves a worker and a pipe open after the shell exits by itself
 - Status: active
-- Seen in: node-pty 1.1.0, Windows 11, 2026-12-19
-- Symptom: when a terminal's shell exits by itself, node-pty keeps a worker thread and a pipe open. A
-  later `kill()` then falls back to signalling the shell's old PID, which PLATFORM-002 forbids.
-- Handling: `releaseAfterExit` in packages/exec/src/terminal.ts frees those handles through node-pty's
-  internals after exit, and never signals by PID.
-- Proof: a terminal test where the shell exits by itself, followed by close
+- Seen in: node-pty 1.1.0, Windows 11, 2026-12-19 and 2026-12-21
+- Symptom: when a terminal's shell exits by itself, node-pty keeps a worker thread and a pipe open. And
+  every `kill()` ends up signalling a PID that is no longer the shell's, which PLATFORM-002 forbids: it
+  signals what a helper process finds attached to the console, but the console has usually closed before
+  the helper runs (`AttachConsole failed`, which it prints to the engine's stderr), and five seconds
+  later node-pty signals the shell's PID instead. By then it may belong to any other program.
+- Handling: after an exit, `releaseAfterExit` frees those handles through node-pty's internals, with no
+  `kill()`. For a close, `guardPty` takes the shell's PID out of the helper's answer once node-pty has seen
+  the shell end; what else the helper finds is still ended at once, also a program that ignores the
+  close (Windows alone needs five seconds for one).
+- Proof: `packages/exec/src/terminal.test.ts`, "runs a real shell through node-pty" (the shell exits by
+  itself) and "never signals the shell's PID once the shell has ended".
 - Last known versions: node-pty 1.1.0
-- Removal condition: node-pty releases its handles on exit by itself
-- Source: packages/exec/src/terminal.ts (releaseAfterExit)
+- Removal condition: node-pty releases its handles on exit by itself, and signals no PID after its process
+  has ended.
+- Source: `packages/exec/src/node-pty.ts`
 
 ### PLATFORM-028 — A folder a live process runs in can't be deleted
 - Status: active
@@ -650,3 +657,29 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Node 22.18.0 (SQLite 3.50.2)
 - Removal condition: Never (SQLite documents that an interrupted `VACUUM INTO` may leave a corrupt file).
 - Source: packages/core/src/store/migrate.ts
+
+### PLATFORM-042 — node-pty's errors reach nobody, so a closing terminal ended the engine
+- Status: active
+- Seen in: node-pty 1.1.0, Windows 11: once in `pnpm dev:ui` (M4.1, 2026-12-21, the CPU at 97%), then
+  forced with real shells (M1.9)
+- Symptom: the engine stops with an uncaught error as a terminal ends. Two ways:
+  - `EPIPE` ("This socket has been ended by the other party", or "write EPIPE"). A terminal's output goes
+    through a worker thread that pipes it to a socket with no error handler. One second after a shell's
+    last output node-pty closes the engine's end of that socket; output that comes right then makes the
+    worker fail, and nobody listens for the worker's `error`. The input pipe has no handler either.
+  - `Cannot resize a pty that has already exited`. A resize asked for before the first output is kept and
+    run inside the event that brings that output. When the command has ended by then, it throws there. The
+    window sends its size 60 ms after it opens a terminal, so a sign-in command that failed at once could do
+    this: 7 of 8 such terminals did.
+- Handling: `guardPty`, called for every terminal as it starts, listens for errors of both pipes and of the
+  worker (the engine logs them) and drops a resize once the shell has ended. The terminal then ends by
+  itself. When its pipe broke while the shell still ran, `releaseAfterExit` closes the shell and its
+  console too, which would otherwise stay until the engine ends. Not covered: Windows refusing to start
+  the helper that `kill()` runs (PLATFORM-027), whose error is out of reach.
+- Proof: `packages/exec/src/terminal.test.ts`, "logs a pipe that breaks, and the terminal just ends" (it
+  also closes the pipe under a shell that prints) and "takes a new size for a command that ends before its
+  first output is heard", both on the real node-pty.
+- Last known versions: node-pty 1.1.0
+- Removal condition: node-pty reports errors of its pipes and its worker to its user, and a kept resize
+  can't throw.
+- Source: `packages/exec/src/node-pty.ts`
