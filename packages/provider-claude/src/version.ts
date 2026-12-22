@@ -9,7 +9,30 @@
 // 2.1.322, ...) is below it, so none needs its own check.
 // quirk: CLAUDE-053, CLAUDE-038
 
+import type { NewerModels } from "@mythra/protocol";
+
 export const MIN_CLAUDE_VERSION = "2.1.326";
+
+/**
+ * Which Claude Code first ran each model released since the minimum. Claude Code lists only the models
+ * its own version knows, and refuses a newer one, so an older one's list just lacks them. This only
+ * says why: the list itself is always Claude Code's own.
+ * quirk: CLAUDE-085
+ */
+const MODEL_RELEASES: readonly { version: string; models: readonly string[] }[] = [
+  { version: "2.1.354", models: ["Opus 5.6", "Sonnet 5.6"] },
+];
+
+/** The released models `version` is too old for, and the first version with all of them. */
+export function newerModels(version: string): NewerModels | undefined {
+  const missing = MODEL_RELEASES.filter((r) => compareVersions(version, r.version) < 0);
+  const last = missing
+    .map((r) => r.version)
+    .sort(compareVersions)
+    .at(-1);
+  if (!last) return undefined;
+  return { models: missing.flatMap((r) => r.models), version: last, update: "claude update" };
+}
 
 export type Version = readonly [number, number, number];
 

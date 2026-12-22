@@ -635,6 +635,8 @@ interface Commands {
   // Files carry their own revision (sha256 of the bytes), passed in args, not cmd.expectRev; a
   // mismatch is REVISION_CONFLICT with no details. A patch that leaves a section invalid is
   // INVALID_PARAMS; a project file written by a newer Mythra is INVALID_STATE {state:"newerVersion"}.
+  // instructions.write takes only the instruction file names, inside the project. A file that is a link
+  // to one outside it is read-only: write and link refuse it with INVALID_PARAMS.
   "instructions.write": { args: { projectId: ProjectId; relPath: string; text: string /* ≤ 1 MiB */; expectedRevision: string | null };
                           result: { path: string; revision: string } };                               // —      —    host
   "instructions.link":  { args: { projectId: ProjectId; dir: string; expected: { agents: string | null; claude: string | null };
@@ -775,6 +777,9 @@ interface ProviderInfo {
   // "needsSetup": nothing is broken; the user has to give it something first (OpenRouter, or Claude
   // and Codex on API-key billing: a key).
   version?: string; minVersion: string; binaryPath?: string;
+  // Released models the installed program is too old for ("Opus 5.6"), the first version that has them,
+  // and the command that updates it. Absent: none that Mythra knows of.
+  newerModels?: { models: string[]; version: string; update?: string };
   auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
   apiKey?: ProviderKeyInfo; // a key Mythra keeps in the OS keychain; set with providers.setKey/clearKey
   billingOptions?: BillingOptions; // the user chooses who pays: their sign-in or the key above

@@ -57,15 +57,7 @@ export function ModelPicker({
       effort={value.effort}
       onEffort={(e) => onChange({ effort: e })}
       onPick={(pick) => onChange({ ...pick, provider: pick.provider as BindingInput["provider"] })}
-      foot={
-        subAgent
-          ? "Applies to this sub-agent only."
-          : efforts.some((e) => e.toLowerCase() === "max")
-            ? "Higher effort thinks longer before it acts. Max is slower and uses more of your plan."
-            : efforts.length
-              ? "Higher effort thinks longer before it acts."
-              : undefined
-      }
+      foot={subAgent ? "Applies to this sub-agent only." : undefined}
       opener={(props) => (
         <button
           {...props}

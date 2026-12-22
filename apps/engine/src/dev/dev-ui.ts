@@ -21,6 +21,8 @@ if (process.argv.includes("--real-usage")) process.env.MYTHRA_DEV_REAL_USAGE = "
 if (process.argv.includes("--stale-limits")) process.env.MYTHRA_DEV_LIMITS = "stale";
 // `--all-providers`: Cursor and OpenRouter are set up too, so every provider's logo and models show.
 if (process.argv.includes("--all-providers")) process.env.MYTHRA_DEV_ALL_PROVIDERS = "1";
+// `--old-claude`: Claude Code is a version too old for the newest models, so the picker says so.
+if (process.argv.includes("--old-claude")) process.env.MYTHRA_DEV_OLD_CLAUDE = "1";
 // `--port 5180`: Vite's port (5173 by default), for a second harness beside one already running.
 const portAt = process.argv.indexOf("--port");
 const PORT = Number(portAt > 0 ? process.argv[portAt + 1] : process.env.MYTHRA_DEV_UI_PORT) || 5173;

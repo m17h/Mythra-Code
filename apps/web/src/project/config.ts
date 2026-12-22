@@ -127,6 +127,12 @@ export function isAgentsImport(line: string): boolean {
   return /^\s*@(\.\/)?AGENTS\.md\s*$/.test(line);
 }
 
+/** Whether a CLAUDE.md says nothing of its own: all it does is import AGENTS.md. */
+export function onlyImportsAgents(text: string): boolean {
+  const lines = text.split("\n").filter((l) => l.trim());
+  return lines.length > 0 && lines.every((l) => /^\s*@(\.{1,2}\/)?AGENTS\.md\s*$/.test(l));
+}
+
 /**
  * Turning sync off: CLAUDE.md gets its own copy of AGENTS.md's text in place of the import, so
  * Claude Code keeps reading the same rules today, and any Claude-only text below the import stays.

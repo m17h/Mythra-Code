@@ -177,15 +177,15 @@ describe("the estimate", () => {
   it("adds a model's alias and dated ids up under one row", () => {
     const h = build(
       [
-        g({ model: "opus", input: 1 }),
-        g({ model: "claude-opus-5-5", input: 2 }),
+        g({ model: "haiku", input: 1 }),
+        g({ model: "claude-haiku-5-5", input: 2 }),
         g({ model: "claude-haiku-4-5-20251001", input: 4 }),
       ],
       PRICING_TABLE,
     );
     expect(h.models.map((m) => [m.model, m.amount.requests, m.amount.tokens.input])).toEqual([
-      ["claude-opus-5-5", 2, 3],
       ["claude-haiku-4-5", 1, 4],
+      ["claude-haiku-5-5", 2, 3],
     ]);
   });
 

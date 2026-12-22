@@ -684,19 +684,22 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] F17 Share saves a thread as one self-contained HTML file that looks like the thread in the app.
   - [x] F18 Feedback: select part of an agent's answer and attach it to the next message as quoted context; copy and paste work everywhere.
   - Findings from Morgan's second look, 2026-12-22 ([0019](../decisions/0019-dev-build-findings-round-2.md)):
-  - [ ] G1 The model picker's effort explanation is replaced by one line: right-click a level to make it the default.
+  - [x] G1 The model picker's effort explanation is replaced by one line: right-click a level to make it the default.
   - [x] G2 Every sub-agent goes through Mythra and shows in the app; the Agents panel lists only the viewed thread's sub-agents, and new ones glide in.
   - [x] G3 Agents can show better-looking HTML and CSS in the chat, with the sandbox as strict as before.
   - [x] G4 Files an agent mentions are links that show the file in File Explorer or Finder.
-  - [ ] G5 New Claude models (Opus 5.6, Sonnet 5.6) appear in the model picker.
+  - [x] G5 New Claude models (Opus 5.6, Sonnet 5.6) appear in the model picker.
   - [x] G6 Settings › Updates: check for Mythra updates, and update Claude Code and Codex.
   - [x] G7 The Inbox has no subtitle.
-  - [ ] G8 Project instructions are edited and saved in the app, with a switch between AGENTS.md and CLAUDE.md.
-  - [ ] G9 A project's access level can be changed later, for its new threads.
+  - [x] G8 Project instructions are edited and saved in the app, with a switch between AGENTS.md and CLAUDE.md.
+  - [x] G9 A project's access level can be changed later, for its new threads.
   - [x] G10 The project menu has Show in File Explorer and Remove from Mythra (the folder stays).
   - [x] G11 In a thread, the usage footer shows that thread's provider unless the user switches it.
   - [ ] G12 A welcoming first-run flow: connect a provider, optionally GitHub, a first project, and a short tour of how to work in Mythra; skippable, resumable, rerunnable.
   - [x] G13 The animated logo's `>` blinks in light mode too, and every so often the logo's pieces drift apart and back together, as on the original website; hover stays as it is.
+  - [ ] G14 An animated welcome scene opens onboarding: flowers seen from above form the Mythra logo, which turns to leaves, grass, circuits and drafting tools, then settles.
+  - [ ] G15 Agents' pages get interactive charts, links that open in the browser after a prompt, a picture of themselves for the agent, updates in place, and project images.
+  - [ ] G16 Web and localhost links in the chat open in the browser, and agents on every provider can ask the user questions.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 
