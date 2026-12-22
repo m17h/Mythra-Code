@@ -305,6 +305,8 @@ over its thread, with Back.
 - **The selected request opens in place** as the request card, so most requests are answered without leaving
   (Ctrl+Enter, Ctrl+Backspace). Its ⋯ is at the top right. A card that opened because the one before it was
   answered takes no answer for half a second, so a second quick press or click never allows what nobody has read.
+  A double click opens the row it began on. Its second half does nothing else, because the card that opened
+  moved the rows, and "Allow once" may be under the pointer by then.
 - **A held message opens in place too:** what it says (up to three lines), why it waits, and the held card's
   choices. Ctrl+Enter sends one that was never sent and Ctrl+Backspace drops it. One that may have arrived takes
   no key.

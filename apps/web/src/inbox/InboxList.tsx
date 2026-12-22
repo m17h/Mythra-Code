@@ -247,10 +247,6 @@ function Row({
         if ((e.target as HTMLElement).closest("button")) return;
         ctx.select(row.id);
       }}
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
-        ctx.act(row, "open");
-      }}
     >
       {/* Under its own section's title the glyph says nothing new; pinned rows are of every kind. */}
       <StateGlyph kind={words.glyph} {...(kind === row.section ? { label: "" } : {})} />

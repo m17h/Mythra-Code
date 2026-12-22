@@ -21,6 +21,7 @@ import { type InboxRow, SECTIONS, type SectionKind, type Sections } from "./orde
 import type { CardKeys } from "./RequestCard.tsx";
 import { PAGE_ROWS, stopsOf } from "./stops.ts";
 import { useRowActions } from "./useActions.ts";
+import { useDoubleClick } from "./useDoubleClick.ts";
 import { useInboxKeys } from "./useInboxKeys.ts";
 import { useInboxRows } from "./useRows.ts";
 import { useOpenFolds, useSelection } from "./view.ts";
@@ -105,6 +106,10 @@ export function InboxPage() {
     card,
     seen: selected.seen,
     help: () => setHelp(true),
+  });
+  useDoubleClick((id) => {
+    const on = stops.find((s) => s.id === id)?.row;
+    if (on) act(on, "open");
   });
   useOffered({
     row,
