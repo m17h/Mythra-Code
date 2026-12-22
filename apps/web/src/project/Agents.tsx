@@ -34,7 +34,7 @@ export function useAgents(projectId: ProjectId, scope: Scope) {
 
 type Model = ReturnType<typeof useAgents>;
 
-export function PresetGroup({ m, title = "Preset" }: { m: Model; title?: string }) {
+export function PresetGroup({ m }: { m: Model }) {
   const resolved = m.config.data?.resolved;
   const list = m.presets.data?.presets ?? [];
   const overrides = overridesInLayer(m.layer);
@@ -42,7 +42,7 @@ export function PresetGroup({ m, title = "Preset" }: { m: Model; title?: string 
   const userPreset = list.find((p) => p.id === chosen && !p.builtin);
   return (
     <Group
-      title={title}
+      title="How agents work here"
       meta={resolved && <SavePreset effective={resolved.effective} onSaved={m.presets.refresh} />}
     >
       {m.presets.error && <Problem text={m.presets.error} retry={m.presets.refresh} />}
@@ -88,6 +88,11 @@ export function PresetGroup({ m, title = "Preset" }: { m: Model; title?: string 
           </>
         )}
         {userPreset && <RemovePreset id={userPreset.id} onRemoved={m.presets.refresh} />}
+      </p>
+      <p className={parts.src}>
+        A preset sets what new threads start with: access, model and effort. Threads you already
+        have keep theirs. Its limits on sub-agents and follow-ups count in every thread here from
+        now on.
       </p>
     </Group>
   );

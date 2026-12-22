@@ -10,6 +10,7 @@ import type { engine } from "@mythra/core";
 import {
   BUILTIN_PRESETS,
   discoverInstructions,
+  leadsOutside,
   linkInstructions,
   ownAccessAfter,
   readInstructionFile,
@@ -102,7 +103,7 @@ export class AgentConfigFeature {
       if (!inside(root, target) || !INSTRUCTION_NAMES.includes(basename(target).toLowerCase())) {
         throw refused("path", "not an instruction file inside the project");
       }
-      readOnly = false;
+      readOnly = await leadsOutside(root, target);
     }
     const f = await readInstructionFile(target);
     return {
@@ -233,6 +234,11 @@ export class AgentConfigFeature {
     const root = resolve(project.path);
     const dir = resolve(root, a.dir);
     if (!inside(root, dir)) throw refused("dir", "the folder is outside the project");
+    for (const name of ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md"]) {
+      if (await leadsOutside(root, resolve(dir, name))) {
+        throw refused("dir", `${name} is a link to a file outside the project`);
+      }
+    }
     const r = await linkInstructions(dir, {
       expected: a.expected,
       ...(a.resolution ? { resolution: a.resolution } : {}),

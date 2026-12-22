@@ -12,6 +12,7 @@
 // Nothing is overwritten silently: two files with different text are `diverged`, and linking them
 // needs an explicit resolution plus the revisions the user saw.
 
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { InstructionsSyncState, InstructionsSyncStatus } from "@mythra/protocol";
@@ -49,6 +50,11 @@ export function importLine(claudePath: string, agentsPath: string): string {
   return `@${rel}`;
 }
 
+async function sameFile(a: string, b: string): Promise<boolean> {
+  const [x, y] = await Promise.all([a, b].map((p) => realpath(p).catch(() => null)));
+  return !!x && !!y && samePath(x, y);
+}
+
 function sameText(a: string, b: string): boolean {
   const norm = (s: string) => s.replace(/[ \t]+$/gm, "").trim();
   return norm(a) === norm(b);
@@ -72,6 +78,8 @@ export async function readSyncFiles(dir: string): Promise<SyncFiles> {
   if (!agents.exists) state = claude.exists ? "claudeOnly" : "none";
   else if (!claude.exists) state = "agentsOnly";
   else if (importsFile(claude, agents.path)) state = "linked";
+  // One is a link to the other: writing the import would go through it and replace the rules.
+  else if (await sameFile(agents.path, claude.path)) state = "linked";
   else if (agents.editable && claude.editable && sameText(agents.text, claude.text))
     state = "mirrored";
   else state = "diverged";

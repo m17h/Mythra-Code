@@ -1,7 +1,7 @@
 // Guards: edits never rewrite a file's line endings or BOM; a stale revision never overwrites; the
 // write API can't be pointed outside the project's instruction files; AGENTS.md and CLAUDE.md that
 // differ are never linked without an explicit choice.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +14,19 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "mythra-pc-"));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+// Windows makes file links only in developer mode or as an admin; those tests run where it can.
+function canLink(): boolean {
+  const at = mkdtempSync(join(tmpdir(), "mythra-link-"));
+  try {
+    symlinkSync("a", join(at, "b"), "file");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+}
 
 const BOM = "﻿";
 
@@ -47,6 +60,17 @@ describe("text files", () => {
     expect(await refused(".git/CLAUDE.md")).toBe("refused");
     expect(await refused("pkg/.claude/CLAUDE.md")).toBe("written");
   });
+
+  it.skipIf(!canLink())("never writes through a link that leaves the project", async () => {
+    const project = join(dir, "project");
+    mkdirSync(project);
+    writeFileSync(join(dir, "outside.md"), "someone else's\n");
+    symlinkSync(join(dir, "outside.md"), join(project, "AGENTS.md"), "file");
+    const seen = await readTextFile(join(project, "AGENTS.md"));
+    const r = await writeInstructionFile(project, "AGENTS.md", "mine\n", seen.revision);
+    expect(r.status).toBe("refused");
+    expect(readFileSync(join(dir, "outside.md"), "utf8")).toBe("someone else's\n");
+  });
 });
 
 describe("AGENTS.md and CLAUDE.md sync", () => {
@@ -69,6 +93,18 @@ describe("AGENTS.md and CLAUDE.md sync", () => {
     expect(readFileSync(join(dir, "CLAUDE.md"), "utf8")).toBe("@AGENTS.md\n\nclaude-only notes\n");
     expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toBe("shared rules\n");
   });
+
+  it.skipIf(!canLink())(
+    "leaves the rules alone when CLAUDE.md is a link to AGENTS.md",
+    async () => {
+      writeFileSync(join(dir, "AGENTS.md"), "shared rules\n");
+      symlinkSync("AGENTS.md", join(dir, "CLAUDE.md"), "file");
+      const { status } = await readSyncFiles(dir);
+      const expected = { agents: status.agents.revision, claude: status.claude.revision };
+      expect((await linkInstructions(dir, { expected })).status).toBe("unchanged");
+      expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toBe("shared rules\n");
+    },
+  );
 
   it("shows AGENTS.md as imported for Claude once CLAUDE.md links it", async () => {
     writeFileSync(join(dir, "AGENTS.md"), "rules\r\n");

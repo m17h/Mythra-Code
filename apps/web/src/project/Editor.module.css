@@ -6,7 +6,7 @@
   border-radius: var(--r-lg);
   overflow: hidden;
   background: var(--bg-content);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  border: 1px solid var(--line-2);
 }
 
 .head {
@@ -77,6 +77,15 @@
   field-sizing: content;
 }
 
+/* While it can be typed in: the page's own surface instead of the sunken preview */
+.editor[data-editing] {
+  border-color: var(--accent-line);
+}
+
+.editor[data-editing] .body {
+  background: var(--bg-content);
+}
+
 .text[readonly] {
   color: var(--text-2);
 }
@@ -117,6 +126,55 @@
 .noteText {
   flex: 1;
   min-width: 240px;
+}
+
+.failed,
+.pointer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.failed {
+  color: var(--negative);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-right: var(--sp-4);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* The files in the project's folder, above the one shown (RootFiles.tsx) */
+.files {
+  margin-bottom: var(--sp-8);
+}
+
+.readers {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-12);
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.readers li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
 }
 
 .calm {
