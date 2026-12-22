@@ -31,8 +31,11 @@ recorded under each.
      own fork, CLAUDE-082) is shown in the thread and panel, marked "Run by Claude Code itself". The panel lists
      the open thread's sub-agents, newest first (a sub-agent's page shows its parent's); Ctrl+K still finds
      working agents everywhere. New rows fade in sliding down 8 px while the others glide down a spot. Two real
-     Haiku runs asked to start a sub-agent both used `mythra_delegate`. Cursor's native sub-agents are not
-     turned off yet.
+     Haiku runs asked to start a sub-agent both used `mythra_delegate`.
+   - Cursor: its Task tool can't be turned off in the mode Mythra uses (CURSOR-025), so its sub-agents are shown,
+     marked "Run by Cursor itself" (CURSOR-026), and Cursor sessions now get the same `mythra_delegate` guidance
+     through Mythra's MCP server (CURSOR-018). Its follow-up requests no longer show as denied. Not yet tried on a
+     live Cursor turn: the CLI on Morgan's PC is signed out.
 3. **G3 · Agents can show better HTML and CSS in the chat.** Improve what agents can show (the app's look inside
    the visual, sizing, guidance, a clear fallback) without loosening the sandbox. Bigger ideas come back to Morgan.
    - Before: almost no guidance, so pages came out bare, unreadable in dark mode, too tall (`100vh`), cut off
