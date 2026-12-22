@@ -678,6 +678,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [ ] F11 "What is Agent Relay?" in Settings › Agent Relay when it isn't installed, with a link to mythra.work.
   - [ ] F12 The Inbox drops its list of keyboard shortcuts; the shortcuts button shows them.
   - [ ] F13 The top favorite is the default model for new threads (drag to reorder, marked Default); the picker shows only providers that are set up, each with its real logo.
+  - [ ] F14 Choosing an effort keeps the model picker open; right-click sets the default effort (Medium to start).
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 

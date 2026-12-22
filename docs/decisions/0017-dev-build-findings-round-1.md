@@ -1,16 +1,16 @@
-# 0017 · Thirteen changes from Morgan's first look at the dev build
+# 0017 · Fourteen changes from Morgan's first look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings F1–F13 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+- **Changes:** M7.8 findings F1–F14 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
   model picker, the sidebar footer);
   Settings › Appearance (design/system)
 
 ## Context
 
 Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
-Morgan added F6 and F7 later the same day, and F8 to F13 after looking at the dev build again.
+Morgan added F6 and F7 later the same day, and F8 to F14 after looking at the dev build again.
 
 ## Decisions
 
@@ -111,6 +111,11 @@ Morgan added F6 and F7 later the same day, and F8 to F13 after looking at the de
     - Providers that aren't set up (OpenRouter and Cursor until the user adds them, or any provider that isn't ready)
       don't appear in the model picker. A favorite whose provider isn't set up is skipped for the default.
     - Every provider shows its real logo, OpenRouter's and Cursor's included.
+
+14. **F14 · Picking a reasoning effort keeps the model picker open, and the user can set a default effort.** Added
+    by Morgan later on 2026-12-22. Clicking an effort level applies it and leaves the picker open; clicking outside
+    it (or Esc) closes it. Right-clicking a level makes it the default for new threads, and the picker marks it.
+    The app's default is **Medium**. A model without the default level uses its nearest one.
 
 ## What it rules out
 
