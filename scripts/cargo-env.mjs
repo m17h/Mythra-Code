@@ -9,20 +9,24 @@ import { posix, win32 } from "node:path";
 import { isMain } from "./lib/proc.mjs";
 
 /**
+ * This project's per-user folder for build output, caches and release files, outside every checkout.
  * @param {NodeJS.ProcessEnv} env
  * @param {NodeJS.Platform} platform
  * @param {string} home
  */
-export function cargoTargetDir(env = process.env, platform = process.platform, home = homedir()) {
-  if (env.CARGO_TARGET_DIR) return env.CARGO_TARGET_DIR;
+export function devDir(env = process.env, platform = process.platform, home = homedir()) {
   if (platform === "win32") {
-    const localAppData = env.LOCALAPPDATA || win32.join(home, "AppData", "Local");
-    return win32.join(localAppData, "mythra-dev", "cargo-target");
+    return win32.join(env.LOCALAPPDATA || win32.join(home, "AppData", "Local"), "mythra-dev");
   }
-  if (platform === "darwin") {
-    return posix.join(home, "Library", "Caches", "mythra-dev", "cargo-target");
-  }
-  return posix.join(env.XDG_CACHE_HOME || posix.join(home, ".cache"), "mythra-dev", "cargo-target");
+  if (platform === "darwin") return posix.join(home, "Library", "Caches", "mythra-dev");
+  return posix.join(env.XDG_CACHE_HOME || posix.join(home, ".cache"), "mythra-dev");
+}
+
+/** @param {Parameters<typeof devDir>} args */
+export function cargoTargetDir(...args) {
+  const [env = process.env, platform = process.platform] = args;
+  if (env.CARGO_TARGET_DIR) return env.CARGO_TARGET_DIR;
+  return (platform === "win32" ? win32 : posix).join(devDir(...args), "cargo-target");
 }
 
 /** A copy of `env` with CARGO_TARGET_DIR set. */

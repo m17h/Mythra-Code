@@ -3,8 +3,11 @@
 //   stage [--dev]   Node (pinned, SHA-256 checked, cached outside the repo), mythra-spawn and the
 //                   esbuild engine bundle, staged in src-tauri/binaries/ (git-ignored)
 //   dev             stage --dev, then `tauri dev` with the dev identity (com.mythra.code.dev)
-//   build           stage, then `tauri build`: the NSIS installer (com.mythra.code.beta). Older
-//                   installers of this product are deleted first, so only the latest stays.
+//   build [--flavor beta|release|staging] [--config <file>]...
+//                   stage, then `tauri build`: the NSIS installer. Older installers of this product
+//                   are deleted first, so only the latest stays. The flavor is the identity it's
+//                   built with (beta by default); `pnpm release:build` and the staging kit use the
+//                   others. Extra config files are merged last.
 //
 // Every cargo and tauri command gets the shared CARGO_TARGET_DIR. Steps have hard time limits.
 import { spawn } from "node:child_process";
@@ -24,12 +27,14 @@ import {
   statSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
+import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import { cargoEnv, cargoTargetDir } from "../../../scripts/cargo-env.mjs";
+import { parseArgs } from "node:util";
+import { cargoEnv, cargoTargetDir, devDir } from "../../../scripts/cargo-env.mjs";
+import { isMain, killTree } from "../../../scripts/lib/proc.mjs";
 
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = resolve(desktopDir, "..", "..");
@@ -50,7 +55,41 @@ const NODE = {
 };
 
 const MIN = 60_000;
-const tauriConf = () => JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8"));
+
+/**
+ * The identities a build can have: config files merged over tauri.conf.json, which is the beta.
+ * Only the release and staging builds have an update feed (PLAN.md section 4).
+ */
+const FLAVORS = {
+  dev: ["tauri.dev.conf.json"],
+  beta: [],
+  release: [
+    "tauri.release.conf.json",
+    `tauri.release.${process.platform === "darwin" ? "macos" : "windows"}.conf.json`,
+  ],
+  staging: ["tauri.staging.conf.json"],
+};
+
+/** JSON Merge Patch (RFC 7396), which is how Tauri merges `--config` files. */
+function merge(into, patch) {
+  const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const out = { ...into };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete out[key];
+    else out[key] = isObject(value) ? merge(isObject(out[key]) ? out[key] : {}, value) : value;
+  }
+  return out;
+}
+
+/** tauri.conf.json with `configs` (paths, or names in src-tauri) merged over it. */
+export function readConf(configs = []) {
+  return ["tauri.conf.json", ...configs]
+    .map((file) => JSON.parse(readFileSync(resolve(tauriDir, file), "utf8")))
+    .reduce(merge);
+}
+
+/** The full config of a flavor's build. */
+export const flavorConf = (flavor, configs = []) => readConf([...FLAVORS[flavor], ...configs]);
 
 function platformKey() {
   const key = `${process.platform}-${process.arch}`;
@@ -60,13 +99,7 @@ function platformKey() {
   return key;
 }
 
-function cacheDir() {
-  if (process.platform === "win32") {
-    const local = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
-    return join(local, "mythra-dev", "cache");
-  }
-  return join(homedir(), "Library", "Caches", "mythra-dev", "cache");
-}
+const cacheDir = () => join(devDir(), "cache");
 
 async function sha256(path) {
   const hash = createHash("sha256");
@@ -110,7 +143,7 @@ function run(step, cmd, args, { cwd = desktopDir, env = process.env, timeoutMs }
       timeoutMs &&
       setTimeout(() => {
         console.error(`✖ ${step}: stopped after ${timeoutMs / MIN} min`);
-        child.kill();
+        killTree(child);
       }, timeoutMs);
     child.on("error", fail);
     child.on("exit", (code) => {
@@ -131,11 +164,10 @@ async function buildSpawn(triple) {
   copyFileSync(built, join(binDir, `mythra-spawn-${triple}${exe}`));
 }
 
-async function bundleEngine(dev) {
+async function bundleEngine({ version, identifier }, dev) {
   const { build } = require("esbuild");
   const out = join(binDir, "engine");
   rmSync(out, { recursive: true, force: true });
-  const version = tauriConf().version;
   await build({
     absWorkingDir: repoRoot,
     entryPoints: {
@@ -160,6 +192,7 @@ async function bundleEngine(dev) {
     },
     define: {
       __MYTHRA_ENGINE_VERSION__: JSON.stringify(version),
+      __MYTHRA_APP_ID__: JSON.stringify(identifier),
       __MYTHRA_DEV_BUILD__: String(dev),
     },
     // Native modules esbuild can't inline; stageNative copies them next to engine.mjs.
@@ -167,7 +200,7 @@ async function bundleEngine(dev) {
     logLevel: "warning",
   });
   stageNative(join(out, "node_modules"));
-  console.log(`engine ${version}${dev ? " (dev)" : ""} bundled into ${out}`);
+  console.log(`engine ${version} for ${identifier}${dev ? " (dev)" : ""} bundled into ${out}`);
 }
 
 // Packages the engine loads at runtime with a `.node` binary (packages/voice/README.md for the
@@ -211,63 +244,108 @@ function stageNative(modules) {
   }
 }
 
-async function stage(dev) {
+async function stage(conf, dev = false) {
   const pin = NODE[platformKey()];
   mkdirSync(binDir, { recursive: true });
-  const [node] = await Promise.all([ensureNode(), buildSpawn(pin.triple), bundleEngine(dev)]);
+  const [node] = await Promise.all([ensureNode(), buildSpawn(pin.triple), bundleEngine(conf, dev)]);
   const exe = process.platform === "win32" ? ".exe" : "";
   const target = join(binDir, `mythra-node-${pin.triple}${exe}`);
   if (!existsSync(target) || statSync(target).size !== pin.size) copyFileSync(node, target);
   console.log(`staged Node ${NODE.version}, mythra-spawn and the engine in ${binDir}`);
 }
 
-function tauriBin() {
+export function tauriBin() {
   const pkg = require("@tauri-apps/cli/package.json");
   const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin.tauri;
   return join(dirname(require.resolve("@tauri-apps/cli/package.json")), bin);
 }
 
 /** Keep only the latest installer: delete this product's older NSIS bundles first. */
-function removeOldInstallers() {
+function removeOldInstallers({ productName }) {
   const dir = join(cargoTargetDir(), "release", "bundle", "nsis");
   if (!existsSync(dir)) return;
-  const prefix = `${tauriConf().productName}_`;
   for (const name of readdirSync(dir)) {
-    if (name.startsWith(prefix)) rmSync(join(dir, name), { force: true });
+    if (name.startsWith(`${productName}_`)) rmSync(join(dir, name), { force: true });
   }
 }
 
-function latestInstaller() {
-  const dir = join(cargoTargetDir(), "release", "bundle", "nsis");
-  const prefix = `${tauriConf().productName}_`;
-  const found = existsSync(dir) ? readdirSync(dir).filter((n) => n.startsWith(prefix)) : [];
-  return found.map((n) => join(dir, n));
+const installerPath = ({ productName, version }) =>
+  join(cargoTargetDir(), "release", "bundle", "nsis", `${productName}_${version}_x64-setup.exe`);
+
+/**
+ * One packaging run at a time on this machine. The Cargo target is shared, and Tauri's bundler works
+ * at fixed paths inside it (the exe, installer.nsi), so two runs at once could put one build's
+ * files into the other's installer. A loopback port is the lock: the OS frees it when we exit.
+ */
+async function takePackagingLock(limitMs = 40 * MIN) {
+  const deadline = Date.now() + limitMs;
+  for (let waiting = false; ; waiting = true) {
+    const server = createServer();
+    const taken = await new Promise((done) => {
+      server.once("error", () => done(false));
+      server.listen({ host: "127.0.0.1", port: 47_371, exclusive: true }, () => done(true));
+    });
+    if (taken) return server.unref();
+    if (Date.now() > deadline) {
+      throw new Error(`packaging lock: another build still holds it after ${limitMs / MIN} min`);
+    }
+    if (!waiting) console.log("waiting for another packaging run to finish");
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+async function buildFlavor(flavor, configs) {
+  const conf = flavorConf(flavor, configs);
+  await takePackagingLock();
+  await stage(conf);
+  removeOldInstallers(conf);
+  const files = [...FLAVORS[flavor], ...configs].map((file) => resolve(tauriDir, file));
+  const args = [tauriBin(), "build", ...files.flatMap((file) => ["--config", file])];
+  await run("tauri build", process.execPath, args, { env: cargoEnv(), timeoutMs: 20 * MIN });
+  const installer = installerPath(conf);
+  console.log(`installer: ${installer} (${(statSync(installer).size / 2 ** 20).toFixed(1)} MiB)`);
+}
+
+/**
+ * For other scripts: `build` as one named step with its output in the step's log. Returns the
+ * installer's path.
+ */
+export async function buildInstaller(steps, { flavor, configs = [] }) {
+  const conf = flavorConf(flavor, configs);
+  const script = fileURLToPath(import.meta.url);
+  const args = [script, "build", "--flavor", flavor, ...configs.flatMap((c) => ["--config", c])];
+  await steps.run(`build ${conf.productName} ${conf.version}`, process.execPath, args, {
+    cwd: desktopDir,
+    limitMs: 75 * MIN,
+  });
+  return installerPath(conf);
 }
 
 async function main() {
-  const [command] = process.argv.slice(2);
-  if (command === "stage") return stage(process.argv.includes("--dev"));
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      dev: { type: "boolean", default: false },
+      flavor: { type: "string", default: "beta" },
+      config: { type: "string", multiple: true, default: [] },
+    },
+  });
+  const [command] = positionals;
+  if (command === "stage") return stage(flavorConf(values.dev ? "dev" : "beta"), values.dev);
   if (command === "dev") {
-    await stage(true);
+    await stage(flavorConf("dev"), true);
     const config = join(tauriDir, "tauri.dev.conf.json");
     return run("tauri dev", process.execPath, [tauriBin(), "dev", "--config", config], {
       env: cargoEnv(),
     });
   }
-  if (command === "build") {
-    await stage(false);
-    removeOldInstallers();
-    await run("tauri build", process.execPath, [tauriBin(), "build"], {
-      env: cargoEnv(),
-      timeoutMs: 20 * MIN,
-    });
-    for (const file of latestInstaller()) {
-      console.log(`installer: ${file} (${(statSync(file).size / 2 ** 20).toFixed(1)} MiB)`);
-    }
-    return;
+  if (command === "build" && values.flavor !== "dev" && Object.hasOwn(FLAVORS, values.flavor)) {
+    return buildFlavor(values.flavor, values.config);
   }
-  console.error("usage: node scripts/desktop.mjs stage [--dev] | dev | build");
+  console.error(
+    "usage: node scripts/desktop.mjs stage [--dev] | dev | build [--flavor beta|release|staging]",
+  );
   process.exitCode = 64;
 }
 
-await main();
+if (isMain(import.meta.url)) await main();
