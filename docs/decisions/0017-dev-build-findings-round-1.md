@@ -110,6 +110,11 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
       Mono), 1.64 MB added. Interface defaults to Figtree, the closest match to Segoe UI Variable; Chat defaults
       to "Same as interface"; Code stays Cascadia Mono. Segoe UI, Bahnschrift and Consolas are gone, and a saved
       choice of one becomes the default.
+    - Visuals follow too: diagrams, charts and HTML visuals get the Chat font (the Code font for code) embedded as
+      `data:` fonts in their sandbox, whose rules are unchanged; system fonts an agent's page names are swapped
+      for the chosen ones, open visuals redraw when the font changes, and shared pages (F17) carry the same
+      fonts. Scripts no bundled font covers (Chinese, Japanese, Arabic and others) and emoji still use the
+      computer's fonts.
 11. **F11 · Settings › Agent Relay explains Agent Relay when it isn't installed.** A "What is Agent Relay?" button
     opens a window that shows the app and says what it does, how it works with Mythra Code, and why it's useful
     on its own. It links to [mythra.work](https://mythra.work) to download it.
