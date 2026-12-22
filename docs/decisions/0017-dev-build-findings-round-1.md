@@ -1,16 +1,16 @@
-# 0017 · Seven changes from Morgan's first look at the dev build
+# 0017 · Twelve changes from Morgan's first look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings F1–F7 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+- **Changes:** M7.8 findings F1–F12 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
   model picker, the sidebar footer);
   Settings › Appearance (design/system)
 
 ## Context
 
 Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
-Morgan added a sixth and a seventh later the same day.
+Morgan added F6 and F7 later the same day, and F8 to F12 after looking at the dev build again.
 
 ## Decisions
 
@@ -85,6 +85,23 @@ Morgan added a sixth and a seventh later the same day.
    - New repositories are made with this sign-in only; `gh` isn't used for them any more. Pull requests still use `gh`.
    - A project Mythra makes gets the account's name and GitHub no-reply address, in that repository only, when Git
      has no identity. Mythra never uses the account's real email address for this.
+
+8. **F8 · Settings › Providers is redesigned to be scanned, not read.** Added by Morgan later on 2026-12-22: it
+   "has what we need but it feels like a wall of text". Each provider shows its state at a glance (ready, needs
+   sign-in, not installed), with the few things people change in reach. The rest (accounts, keys, billing,
+   details) is a click away, not all on one page. Nothing it can do today is lost.
+9. **F9 · Automatic thread titles are on by default when a provider can make them.** The default model is the
+   newest GPT Luna model when Codex is available, otherwise the newest Claude Haiku when Claude Code is. If both
+   are, Luna. If neither is, titles stay off. A choice the user made themselves is never changed.
+10. **F10 · More fonts, built in, and a third font setting for the conversation.** Interface, Code and the new
+    Chat font (the messages between the user and the agents) all offer the same list. Every font on it ships
+    inside Mythra, so it looks the same on a computer that doesn't have the font installed. Only fonts whose
+    licences allow that are offered.
+11. **F11 · Settings › Agent Relay explains Agent Relay when it isn't installed.** A "What is Agent Relay?" button
+    opens a window that shows the app and says what it does, how it works with Mythra Code, and why it's useful
+    on its own. It links to [mythra.work](https://mythra.work) to download it.
+12. **F12 · The Inbox stops listing keyboard shortcuts.** The shortcuts button at the top right already shows them.
+    The Inbox keeps at most one quiet hint.
 
 ## What it rules out
 
