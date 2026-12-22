@@ -9,6 +9,7 @@ import {
   type DetectContext,
   type FrameRecorder,
   isProviderError,
+  MCP_INSTRUCTIONS_HEADER,
   type RawFrame,
   TurnReader,
 } from "@mythra/provider-kit";
@@ -20,6 +21,7 @@ import {
   FakeCursor,
   type FakeStep,
   fakeOpenOptions,
+  fixtureTurn,
   request,
   say,
 } from "./testing/fake-script.ts";
@@ -66,6 +68,16 @@ it("sends feedback as quotes ahead of the text", async () => {
   await s.close();
   const text = "Feedback on this part of your earlier reply:\n\n> Tests pass.\n\nOne failed.";
   expect(sent(logPath, "session/prompt")[0]?.params?.prompt).toEqual([{ type: "text", text }]);
+});
+
+it("answers what Cursor only tells it with an empty result, not a refusal", async () => {
+  // quirk: CURSOR-026
+  const logPath = fake.path("native-task.log");
+  const { sessionId, turn } = fixtureTurn("native-task");
+  const s = await fake.adapter({ logPath, sessionId, turns: [turn] }).open(fakeOpenOptions(fake));
+  await new TurnReader(s.send({ text: "Go" })).finish(WAIT);
+  await s.close();
+  expect([0, 1, 2].map((id) => answer(logPath, id))).toEqual([{}, {}, {}]);
 });
 
 describe("permission modes", () => {
@@ -149,7 +161,11 @@ describe("permission modes", () => {
         type: "http",
         name: "mythra",
         url: mcp.url,
-        headers: [{ name: "Authorization", value: "Bearer tok-123" }],
+        headers: [
+          { name: "Authorization", value: "Bearer tok-123" },
+          // quirk: CURSOR-018
+          { name: MCP_INSTRUCTIONS_HEADER, value: "1" },
+        ],
       },
     ]);
     expect(frames.length).toBeGreaterThan(0);

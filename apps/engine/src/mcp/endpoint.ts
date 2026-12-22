@@ -5,6 +5,7 @@
 // before this handler runs; the handler checks the token itself (route auth "none").
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { engine } from "@mythra/core";
+import { MCP_INSTRUCTIONS_HEADER } from "@mythra/provider-kit";
 import { ALWAYS_LOAD, ALWAYS_LOAD_FOR_ALL, agentInstructions } from "./descriptions.ts";
 import {
   bearerOf,
@@ -118,7 +119,8 @@ export function createMcpEndpoint(o: McpEndpointOptions): McpEndpoint {
     res.on("close", () => {
       if (!res.writableFinished) abort.abort();
     });
-    const ctx = { cred, signal: abort.signal, log, version: o.version };
+    const instruct = req.headers[MCP_INSTRUCTIONS_HEADER] !== undefined;
+    const ctx = { cred, signal: abort.signal, log, version: o.version, instruct };
     const engine = attached;
     const batch = Array.isArray(parsed);
     const replies: JsonRpcReply[] = [];

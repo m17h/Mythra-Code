@@ -317,7 +317,8 @@ lines at maximum depth.
 (CLAUDE-081, CODEX-006), children included: one started that way has no thread to open, steer or stop. A
 few can't be turned off, such as a Claude Code skill marked `context: fork` (CLAUDE-082). Those show in
 the conversation and in the Agents panel, marked as run by the provider itself, with nothing to open.
-Cursor's stay on for now: no switch for them in its CLI has been checked. They show the same way.
+Cursor's can't be turned off either (CURSOR-025), and show the same way. It takes no instructions from
+Mythra directly, so it gets this block and the guidance below from the `/mcp` server (CURSOR-018).
 
 Children also get: `You are a sub-agent (depth N of M). Report with mythra_report when done.`
 

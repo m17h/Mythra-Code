@@ -204,6 +204,42 @@ describe("turn content", () => {
   });
 });
 
+describe("sub-agents Cursor starts itself", () => {
+  it("gives each one row, from its start to its end, and no refusals", () => {
+    // quirk: CURSOR-025, CURSOR-026
+    const events = replayFixture(fixture("native-task"), new CursorParser());
+    expect(turnStreamProblems(events)).toEqual([]);
+    const rows = events.filter((e) => e.type.startsWith("tool.") || e.type === "text.delta");
+    expect(rows).toMatchObject([
+      {
+        type: "tool.started",
+        itemId: "call_task_1",
+        tool: "subagent",
+        title: "List the commands",
+        subagent: { description: "List the commands", agentType: "explore" },
+      },
+      { type: "tool.completed", itemId: "call_task_1", status: "done" },
+      // Cursor announced it before it had a name, and it goes on after its call returned.
+      { type: "tool.started", itemId: "call_task_2", tool: "subagent", title: "Cursor sub-agent" },
+      { type: "tool.started", itemId: "call_task_3", subagent: { agentType: "linkcheck" } },
+      { type: "tool.completed", itemId: "call_task_3", status: "failed" },
+      { type: "text.delta" },
+      { type: "tool.completed", itemId: "call_task_2", status: "done" },
+    ]);
+    expect(types(events)).not.toContain("request.unsupported");
+  });
+
+  it("stops one in the background with the turn", () => {
+    const frames = fixture("native-task").frames.slice(0, -2);
+    const events = replayFrames([...frames, reply(5, "cancelled")], new CursorParser());
+    expect(events.at(-2)).toEqual({
+      type: "tool.completed",
+      itemId: "call_task_2",
+      status: "cancelled",
+    });
+  });
+});
+
 describe("permission requests", () => {
   it("a shell command asks with Mythra's options; ids differ per process", () => {
     const frames = [

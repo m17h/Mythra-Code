@@ -8,6 +8,7 @@ import {
   buildProviderEnv,
   type DetectContext,
   type DetectResult,
+  MCP_INSTRUCTIONS_HEADER,
   type McpServerConfig,
   type OpenOptions,
   type ProviderAdapter,
@@ -73,22 +74,30 @@ export function cursorCapabilities(
     images: o.images ?? true,
     permissionModes: CURSOR_PERMISSION_MODES,
     efforts: o.efforts ?? null,
+    // Cursor's Task tool can't be turned off here; what it starts is shown.
+    // quirk: CURSOR-025
     nativeSubagents: true,
     mcp: { supported: true, injection: "sessionOption" },
     skills: "native",
-    // ACP has no system channel, and Cursor reads AGENTS.md and its rules itself.
+    // ACP has no system channel, but Cursor passes on what an MCP server says about itself. It
+    // reads AGENTS.md and its rules by itself.
     // quirk: CURSOR-018
-    instructions: { injection: "none" },
+    instructions: { injection: "mcpServer" },
   };
 }
 
-/** Mythra's MCP servers in ACP's shape. */
+/**
+ * Mythra's MCP servers in ACP's shape, asked to give the agent its instructions themselves.
+ * quirk: CURSOR-018
+ */
 function acpMcpServers(list: readonly McpServerConfig[] | undefined): JsonObject[] {
   return (list ?? []).map((s) => ({
     type: "http",
     name: s.name,
     url: s.url,
-    headers: Object.entries(s.headers).map(([name, value]) => ({ name, value })),
+    headers: Object.entries({ ...s.headers, [MCP_INSTRUCTIONS_HEADER]: "1" }).map(
+      ([name, value]) => ({ name, value }),
+    ),
   }));
 }
 

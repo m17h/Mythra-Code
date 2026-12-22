@@ -1,8 +1,9 @@
 // The MCP methods the `/mcp` server answers (Streamable HTTP, stateless): initialize, ping,
 // tools/list and tools/call. Notifications get no reply. Tool names are unique and prefixed, and
 // the server is named `mythra` (quirk: CODEX-007).
+import { engine as core } from "@mythra/core";
 import { AGENT_TOOL_NAMES, type AgentToolName, agentToolJsonSchema } from "@mythra/protocol/mcp";
-import { ALWAYS_LOAD, offeredTools, TOOL_DESCRIPTIONS } from "./descriptions.ts";
+import { ALWAYS_LOAD, agentInstructions, offeredTools, TOOL_DESCRIPTIONS } from "./descriptions.ts";
 import type { Credential } from "./registry.ts";
 import { type CallContext, callTool, isToolName, type McpEngine } from "./tools.ts";
 
@@ -49,11 +50,20 @@ export function toolsFor(cred: Credential): AgentToolName[] {
   return offeredTools(AGENT_TOOL_NAMES, cred);
 }
 
+/**
+ * What a session's agent is told about the tools, for a provider that takes no instructions but
+ * passes on its MCP servers' (quirk: CURSOR-018): the same blocks the others get in the prompt.
+ */
+async function serverInstructions(engine: McpEngine, cred: Credential): Promise<string> {
+  const guidance = core.guidanceBlock(await core.readGuidance(engine.store), cred);
+  return [agentInstructions(cred), ...(guidance ? [guidance] : [])].join("\n\n");
+}
+
 /** One JSON-RPC message; null for notifications and responses (nothing to send back). */
 export async function handleMessage(
   msg: unknown,
   engine: McpEngine,
-  ctx: CallContext & { version: string },
+  ctx: CallContext & { version: string; instruct: boolean },
 ): Promise<JsonRpcReply | null> {
   if (!msg || typeof msg !== "object" || Array.isArray(msg))
     return error(null, -32600, "Invalid Request");
@@ -70,6 +80,7 @@ export async function handleMessage(
         protocolVersion: SUPPORTED_VERSIONS.includes(asked) ? asked : LATEST,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: SERVER_NAME, version: ctx.version },
+        ...(ctx.instruct ? { instructions: await serverInstructions(engine, ctx.cred) } : {}),
       });
     }
     case "ping":

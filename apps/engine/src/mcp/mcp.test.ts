@@ -10,7 +10,7 @@ import {
   SUBAGENT_GUIDANCE_MAX,
 } from "@mythra/protocol";
 import { checkToolDescription } from "@mythra/provider-claude";
-import type { FakeScript } from "@mythra/provider-kit";
+import { type FakeScript, MCP_INSTRUCTIONS_HEADER } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
 import { ALWAYS_LOAD, agentInstructions, TOOL_DESCRIPTIONS } from "./descriptions.ts";
 import { call, McpFixture, until } from "./testing.ts";
@@ -396,6 +396,11 @@ describe("/mcp managed sub-agents", () => {
     // The parent can delegate, so it gets the user's sub-agent guidance (M3.24).
     expect(f.parentInstructions[0]?.join("\n")).toContain(`${GUIDANCE_INTRO}\n${GUIDANCE}`);
     const agent = await f.client(parent.server);
+    // It got them in the prompt. A provider without one (quirk: CURSOR-018) asks the server.
+    expect(agent.getInstructions()).toBeUndefined();
+    const asking = { ...parent.server.headers, [MCP_INSTRUCTIONS_HEADER]: "1" };
+    const told = (await f.client({ ...parent.server, headers: asking })).getInstructions();
+    expect(told).toBe(f.parentInstructions[0]?.join("\n\n"));
     const args = { task: "A", target: { providerId: "claude" }, clientRequestId: "req-1" };
     const first = await call<{ taskId: string }>(agent, "mythra_delegate", args);
     const again = await call<{ taskId: string }>(agent, "mythra_delegate", args);
