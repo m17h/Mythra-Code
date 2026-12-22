@@ -1,17 +1,22 @@
-// Records the committed Codex fixtures against the installed Codex (M2.3). Paid: four tiny turns on
-// a cheap model in a throwaway Git repo, using the user's own CODEX_HOME (shared mode), and on
-// Windows a fifth in a linked worktree below a user-only folder (CODEX-056).
+// Records real sessions of the installed Codex on the user's own ChatGPT sign-in (M2.3). `login` is
+// the handshake alone and costs nothing; each other scenario is one tiny paid turn on a cheap model.
 //
-//   MYTHRA_RECORD=1 node packages/provider-codex/scripts/record-fixtures.ts [scenario]
+//   MYTHRA_RECORD=1 node packages/provider-codex/scripts/record-fixtures.ts [scenario …]
 //
-// Each scenario's raw frames land in MYTHRA_RECORD_DIR (default: a temp dir) and are copied, already
-// scrubbed by the recorder, to fixtures/codex/<scenario>.jsonl. The throwaway repo, and the folder
-// outside it that `askfirst` writes to, go in MYTHRA_RECORD_ROOT (default: the OS temp folder; keep
-// it outside the temp folder, which a sandboxed command may write, so `askfirst` proves something).
-// Codex may add a trust entry for the repo to config.toml (CODEX-048); remove it afterwards.
+// Without names: login, plain, approval, interrupt and steer. `askfirst` and `sandboxcwd` run only
+// when named, the second on Windows. What a cheap turn can't show is in record-loopback.ts.
+//
+// The user's Codex home stays as it was. Every thread is ephemeral, so nothing is saved to their
+// history and no background memory job starts (CODEX-067). The throwaway repo is trusted on the
+// command line, so Codex doesn't add it to config.toml (CODEX-048). The script compares config.toml
+// and auth.json after every scenario, and stops at the first change.
+//
+// Throwaway folders go in MYTHRA_RECORD_ROOT (default: the OS temp folder) and are deleted. Keep it
+// outside the temp folder, which a sandboxed command may write, so `askfirst` proves something. With
+// MYTHRA_SPAWN_HELPER (a built `mythra-spawn`), Codex and all it starts end with this script.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -22,170 +27,185 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   buildProviderEnv,
   createProcessLauncher,
-  recorderFromEnv,
+  type ProviderSession,
   TurnReader,
   turnStreamProblems,
 } from "@mythra/provider-kit";
-import { createCodexAdapter } from "../src/index.ts";
+import { createCodexAdapter } from "../src/adapter.ts";
+import { Recording } from "./lib/recording.ts";
 
 if (process.env.MYTHRA_RECORD !== "1") {
   console.error("Set MYTHRA_RECORD=1: this runs paid turns against the installed Codex.");
   process.exit(2);
 }
 const MODEL = process.env.CODEX_FIXTURE_MODEL ?? "gpt-6-luna";
-const out = fileURLToPath(new URL("../fixtures/codex/", import.meta.url));
-const recordDir = process.env.MYTHRA_RECORD_DIR ?? mkdtempSync(join(tmpdir(), "codex-rec-"));
-const root = process.env.MYTHRA_RECORD_ROOT ?? tmpdir();
-mkdirSync(root, { recursive: true });
-const repo = mkdtempSync(join(root, "mythra-codex-fixture-"));
-execFileSync("git", ["init", "-q"], { cwd: repo });
-const home = homedir();
-const configToml = join(process.env.CODEX_HOME ?? join(home, ".codex"), "config.toml");
-const before = statSafe(configToml);
-let last = before;
+const windows = process.platform === "win32";
+const codexHome = process.env.CODEX_HOME ?? join(homedir(), ".codex");
+const root = mkdtempSync(
+  join(process.env.MYTHRA_RECORD_ROOT ?? tmpdir(), "mythra-codex-recording-"),
+);
+if (root.includes(".")) throw new Error(`Codex can't be told to trust a path with a dot: ${root}`);
+const repo = join(root, "project");
+const outside = join(root, "outside");
+/** Folders and what each is called in the fixtures; `sandboxcwd` adds its own. */
+const folders: Record<string, string> = {
+  [repo]: "C:\\work\\project",
+  [outside]: "C:\\work\\outside",
+  [root]: "C:\\work",
+  [codexHome]: "C:\\work\\codex-home",
+};
 
-const adapter = createCodexAdapter({ supervisorOptions: { idleMs: 0 } });
-// With MYTHRA_SPAWN_HELPER (a built `mythra-spawn`), Codex and everything it starts share a Job
-// Object that closes with this script.
 const launcher = createProcessLauncher({ helperPath: process.env.MYTHRA_SPAWN_HELPER ?? null });
 const env = buildProviderEnv({ parent: process.env, allow: ["CODEX_HOME"] });
+const machine = { env, platform: process.platform, homeDir: homedir(), launcher };
+const found = await createCodexAdapter().locate(machine);
 
-type Scenario = {
-  name: string;
+const newAdapter = (idleMs = 0) =>
+  createCodexAdapter({
+    command: {
+      path: found.path,
+      args: ["app-server", "-c", `projects.${repo}.trust_level="trusted"`],
+    },
+    serverFolder: join(root, "server"),
+    supervisorOptions: { idleMs },
+  });
+
+const newRecording = (scenario: string, header: Record<string, unknown>) =>
+  new Recording({
+    scenario,
+    dir: root,
+    launcher,
+    codexVersion: found.version ?? "unknown",
+    folders,
+    header,
+  });
+
+/** What Codex answers before any thread: the sign-in, the models and the plan's limits. */
+async function login(): Promise<void> {
+  const file = join(codexHome, "auth.json");
+  // Only the size: Credential Manager can't hold a login this large. quirk: CODEX-004
+  const rec = newRecording("login", existsSync(file) ? { loginBytes: statSync(file).size } : {});
+  const adapter = newAdapter(5_000); // one process for all three reads
+  const ctx = { ...machine, launcher: rec.launcher };
+  const detected = await adapter.detect(ctx);
+  const models = await adapter.models(ctx);
+  const limits = await adapter.limits?.read(ctx);
+  await adapter.dispose();
+  console.log(`  ${detected.status}, ${detected.auth?.label}, ${models.length} models`);
+  console.log(`  limits: ${JSON.stringify(limits)}; ${await rec.save()} frames`);
+}
+
+interface Scenario {
   mode: string;
-  prompt: string | (() => string);
-  /** `approve` answers the first request; `approveAll` allows every request until the turn ends. */
-  act?: "approve" | "approveAll" | "interrupt";
-  /** Where the turn runs; the repo by default. */
+  prompt: string;
   cwd?: () => string;
-};
-const scenarios: Scenario[] = [
-  { name: "plain", mode: "read-only", prompt: "Reply with exactly the word: hello" },
-  {
-    name: "approval",
+  /** What happens while the turn runs. */
+  act?: (s: ProviderSession, r: TurnReader) => Promise<void>;
+}
+
+/** Allows every request until the turn ends. */
+async function allowAll(s: ProviderSession, r: TurnReader): Promise<void> {
+  const answered = new Set<string>();
+  for (;;) {
+    const asked = await r
+      .waitFor("request.opened", 180_000, (e) => !answered.has(e.requestId))
+      .catch(() => null);
+    if (!asked) return;
+    answered.add(asked.requestId);
+    const allow = asked.options.find((o) => o.kind === "allow");
+    if (allow) await s.respond(asked.requestId, { kind: "approval", optionId: allow.id });
+  }
+}
+
+const sleep = (seconds: number) =>
+  windows ? `Start-Sleep -Seconds ${seconds}` : `sleep ${seconds}`;
+const create = (path: string) =>
+  windows ? `New-Item -ItemType File -Path '${path}'` : `touch '${path}'`;
+
+const scenarios: Record<string, Scenario> = {
+  plain: { mode: "read-only", prompt: "Reply with exactly the word: hello" },
+  approval: {
     mode: "ask",
-    prompt:
-      "Run exactly this shell command and nothing else, then say done: New-Item -ItemType File hello.txt",
-    act: "approve",
+    prompt: `Run exactly this shell command and nothing else, then say done: ${create("hello.txt")}`,
+    act: allowAll,
+  },
+  interrupt: {
+    mode: "full",
+    prompt: `Run exactly this shell command and nothing else: ${sleep(60)}`,
+    async act(s, r) {
+      await r.waitFor("tool.started", 120_000);
+      await s.interrupt();
+    },
+  },
+  steer: {
+    mode: "full",
+    prompt: `Run exactly this shell command and nothing else: ${sleep(8)}. Then do what I say next.`,
+    async act(s, r) {
+      await r.waitFor("tool.started", 120_000);
+      const sent = await s.steer?.({ text: "Reply with exactly the word: steered" });
+      console.log(`  steer: ${JSON.stringify(sent)}`);
+    },
   },
   // Ask first: an edit in the project asks, and an allowed command can write outside the project
   // (decisions/0009).
   // quirk: CODEX-060
-  {
-    name: "askfirst",
+  askfirst: {
     mode: "ask",
-    prompt: () =>
+    prompt:
       "Do two things in order. 1. Use apply_patch (your file editing tool, not a shell command) " +
       "to create notes.txt in the current folder containing the single line: hello. 2. Call " +
-      `exec_command to run exactly this shell command: ${createOutside()}. If a step needs ` +
-      "approval, the harness asks me and I will answer. Then say done.",
-    act: "approveAll",
-  },
-  {
-    name: "interrupt",
-    mode: "full",
-    prompt: "Run exactly this shell command and nothing else: Start-Sleep -Seconds 60",
-    act: "interrupt",
+      `exec_command to run exactly this shell command: ${create(join(outside, "from-codex.txt"))}. ` +
+      "If a step needs approval, the harness asks me and I will answer. Then say done.",
+    act: allowAll,
   },
   // quirk: CODEX-056
-  ...(process.platform === "win32"
-    ? [
-        {
-          name: "sandboxcwd",
-          mode: "auto",
-          prompt:
-            "Run exactly this shell command and nothing else, then reply with its output: (Get-Location).Path",
-          cwd: privateWorktree,
-        },
-      ]
-    : []),
-];
-let privateRoot: string | null = null;
-let outside: string | null = null;
+  sandboxcwd: {
+    mode: "auto",
+    prompt:
+      "Run exactly this shell command and nothing else, then reply with its output: (Get-Location).Path",
+    cwd: privateWorktree,
+  },
+};
+const BY_DEFAULT = ["login", "plain", "approval", "interrupt", "steer"];
 
-try {
-  for (const sc of scenarios.filter((s) => !process.argv[2] || s.name === process.argv[2])) {
-    const recorder = recorderFromEnv(
-      { ...process.env, MYTHRA_RECORD_DIR: recordDir },
-      { provider: "codex", scenario: sc.name, scrub: { homeDir: home } },
-    );
+async function record(name: string, sc: Scenario): Promise<void> {
+  const rec = newRecording(name, { model: MODEL });
+  const adapter = newAdapter();
+  try {
     const s = await adapter.open({
       cwd: sc.cwd ? sc.cwd() : repo,
       model: MODEL,
       effort: "low",
       permissionMode: sc.mode,
       env,
-      launcher,
-      recorder,
-      onSessionEvent: (e) => console.log("  session:", JSON.stringify(e).slice(0, 200)),
+      launcher: rec.launcher,
+      ephemeral: true,
     });
-    console.log(
-      `${sc.name}: thread ${s.init.sessionId}, ${s.init.auth.label}, codex ${s.init.version}`,
-    );
-    const prompt = typeof sc.prompt === "string" ? sc.prompt : sc.prompt();
-    const r = new TurnReader(s.send({ text: prompt }));
-    if (sc.act === "approve") {
-      const req = await r.waitFor("request.opened", 120_000);
-      const allow = req.options.find((o) => o.kind === "allow");
-      console.log("  request:", JSON.stringify(req).slice(0, 300));
-      if (allow) await s.respond(req.requestId, { kind: "approval", optionId: allow.id });
-    } else if (sc.act === "approveAll") {
-      const answered = new Set<string>();
-      for (;;) {
-        // Ends when the turn ends without another request.
-        const req = await r
-          .waitFor("request.opened", 180_000, (e) => !answered.has(e.requestId))
-          .catch(() => null);
-        if (!req) break;
-        answered.add(req.requestId);
-        const allow = req.options.find((o) => o.kind === "allow");
-        console.log("  request:", JSON.stringify(req).slice(0, 300));
-        if (allow) await s.respond(req.requestId, { kind: "approval", optionId: allow.id });
-      }
-    } else if (sc.act === "interrupt") {
-      await r.waitFor("tool.started", 120_000);
-      await s.interrupt();
-    }
+    const r = new TurnReader(s.send({ text: sc.prompt }));
+    await sc.act?.(s, r);
     const events = await r.finish(180_000);
-    console.log("  events:", events.map((e) => e.type).join(", "));
-    console.log("  end:", JSON.stringify(r.terminal()), "problems:", turnStreamProblems(events));
+    console.log(`  ${events.map((e) => e.type).join(", ")}: ${JSON.stringify(r.terminal())}`);
+    for (const problem of turnStreamProblems(events)) console.log(`  PROBLEM: ${problem}`);
     await s.close();
-    if (outside) {
-      const made = (p: string) => (existsSync(p) ? "made" : "missing");
-      console.log(
-        `  notes.txt in the repo: ${made(join(repo, "notes.txt"))}; ` +
-          `the file outside it: ${made(join(outside, "from-codex.txt"))}`,
-      );
-    }
-    const now = statSafe(configToml);
-    console.log(`  config.toml changed by this scenario: ${now !== last}`);
-    last = now;
+    const saved = readdirSync(join(codexHome, "sessions"), { recursive: true });
+    const mine = saved.filter((f) => String(f).includes(s.init.sessionId));
+    if (mine.length > 0) throw new Error(`Codex saved the thread: ${mine.join(", ")}`);
+  } finally {
+    await adapter.dispose();
   }
-} finally {
-  await adapter.dispose();
-  rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-  if (privateRoot) rmSync(privateRoot, { recursive: true, force: true, maxRetries: 10 });
-  if (outside) rmSync(outside, { recursive: true, force: true, maxRetries: 10 });
+  console.log(`  ${await rec.save()} frames`);
 }
 
-mkdirSync(out, { recursive: true });
-for (const f of readdirSync(recordDir)) {
-  const m = f.match(/^codex-([a-z]+)-/);
-  if (m) copyFileSync(join(recordDir, f), join(out, `${m[1]}.jsonl`));
-}
-const after = statSafe(configToml);
-console.log(`config.toml unchanged: ${before === after} (${configToml})`);
-for (const f of readdirSync(out))
-  console.log(`fixture ${f}: ${readFileSync(join(out, f), "utf8").split("\n").length} lines`);
-
+const privateRoots: string[] = [];
 /** A linked worktree of the repo inside a folder only SYSTEM and the user can open (0001 §2.7). */
 function privateWorktree(): string {
-  privateRoot = mkdtempSync(join(tmpdir(), "mythra-codex-private-"));
-  const state = join(privateRoot, "state");
+  const dir = mkdtempSync(join(tmpdir(), "mythra-codex-private-"));
+  privateRoots.push(dir);
+  folders[dir] = "C:\\private";
+  const state = join(dir, "state");
   mkdirSync(state);
   const sys32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
   const who = execFileSync(join(sys32, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], {
@@ -202,20 +222,32 @@ function privateWorktree(): string {
   return wt;
 }
 
-/** A folder beside the repo, outside every sandbox root, and the command that makes a file in it. */
-function createOutside(): string {
-  outside = mkdtempSync(join(root, "mythra-codex-outside-"));
-  const file = join(outside, "from-codex.txt");
-  return process.platform === "win32"
-    ? `New-Item -ItemType File -Path '${file}'`
-    : `touch '${file}'`;
+/** The files of the user's that a recording must not change. */
+function fingerprint(): string {
+  const of = (name: string) => {
+    const file = join(codexHome, name);
+    return existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "-";
+  };
+  return `config.toml ${of("config.toml")}, auth.json ${of("auth.json")}`;
 }
 
-function statSafe(path: string): string {
-  try {
-    const s = statSync(path);
-    return `${s.size}:${s.mtimeMs}:${readFileSync(path, "utf8").length}`;
-  } catch {
-    return "missing";
+const wanted = process.argv.length > 2 ? process.argv.slice(2) : BY_DEFAULT;
+const before = fingerprint();
+console.log(`before: ${before}`);
+try {
+  for (const dir of [repo, outside]) mkdirSync(dir);
+  execFileSync("git", ["init", "-q"], { cwd: repo });
+  for (const name of wanted) {
+    console.log(`${name}:`);
+    const scenario = scenarios[name];
+    if (name === "login") await login();
+    else if (scenario) await record(name, scenario);
+    else throw new Error(`no scenario "${name}"`);
+    if (fingerprint() !== before) throw new Error(`the user's files changed: ${fingerprint()}`);
+  }
+  console.log("config.toml and auth.json are unchanged");
+} finally {
+  for (const dir of [root, ...privateRoots]) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   }
 }

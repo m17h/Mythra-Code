@@ -175,7 +175,14 @@ it("has the other provider read the pinned files, and keeps what it finds", asyn
   const before: Receipt | null = (await snap(threadId)).latestReceipt ?? null;
   const answer = JSON.stringify({ summary: "It greets the world.", findings: [ELSEWHERE, SAID] });
   const { run, found } = await ended(
-    await review(turn().approval("a1", "Edit it?").usage(1200, 80, 0.02).text(answer).end()),
+    await review(
+      turn()
+        .usage(300, 20) // and then all it used, this included
+        .approval("a1", "Edit it?")
+        .usage(1200, 80, 0.02)
+        .text(answer)
+        .end(),
+    ),
   );
   expect(run).toMatchObject({
     status: "done",
@@ -233,10 +240,13 @@ it("keeps every word of an answer it can't read, and fails a review that changed
 
 it("stops when the user cancels, and nobody but the user starts it again", async () => {
   await attempt();
-  const slow = turn().text("Half a thought").sleep(60_000).end();
+  const slow = turn().usage(700, 40).text("Half a thought").sleep(60_000).end();
   const before = opened().length;
   const first = await review(slow);
   await until(() => opened().length === before + 1);
+  // What it used counts while it works, so a crash can't lose it.
+  const counted = "SELECT input_tokens FROM usage_records WHERE id = ?";
+  await until(async () => (await h.engine.store.get(counted, [first]))?.input_tokens === 700);
   const second = await h.dispatch("review.start", await args());
   expect(second).toMatchObject({ ok: false, error: { data: { code: "INVALID_STATE" } } });
   await h.ok("review.cancel", { reviewRunId: first });

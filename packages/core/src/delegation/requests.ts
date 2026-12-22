@@ -1,10 +1,23 @@
 // The paid-launch approval (subagents.md §5.4, lifecycle.md C2): a `childLaunch` request on the
 // parent's run. Only Morgan answers it (scope `answer`); the engine applies the answer itself.
-import type { Request, RequestId } from "@mythra/protocol";
+import type { Request, RequestId, Task } from "@mythra/protocol";
 import { requestEvent } from "../engine/requests.ts";
 import { loadRequest } from "../engine/rows.ts";
+import type { Store } from "../store/store.ts";
 import type { DelegationCtx } from "./context.ts";
 import { loadTask, type TaskRecord, updateTask } from "./tasks.ts";
+
+/** The brief, kept on the child's own task until its launch is approved (§5.4). */
+export async function briefOf(
+  store: Store,
+  childThreadId: string,
+): Promise<Task["request"] | null> {
+  const r = await store.get<{ doc: string }>(
+    "SELECT doc FROM tasks WHERE id = (SELECT task_id FROM threads WHERE id = ?)",
+    [childThreadId],
+  );
+  return r ? (JSON.parse(r.doc) as Task).request : null;
+}
 
 export async function openLaunchRequest(
   ctx: DelegationCtx,

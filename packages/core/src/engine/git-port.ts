@@ -4,6 +4,7 @@ import {
   applyTreeChanges,
   captureSnapshot,
   captureTrees,
+  clearCutWorktree,
   createGit,
   createWorktree,
   diffTrees,
@@ -28,6 +29,7 @@ import {
   restoreSnapshot,
   snapshotBytes,
   stagedPaths,
+  syncIndexToKept,
   treeChanges,
 } from "@mythra/git";
 import type { GitPort } from "./ports.ts";
@@ -60,6 +62,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
         baseCommit: wt.base,
       };
     },
+    clearCutWorktree: (o) => clearCutWorktree(git, o),
     async forkWorktree(o) {
       const snap = await captureSnapshot(git, o.from, { scope: o.scope ?? "delegation" });
       const wt = await restoreSnapshot(git, {
@@ -133,6 +136,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
       });
       return { ...kept, branch: kept.branch?.replace(/^refs\/heads\//, "") ?? null };
     },
+    syncIndex: (o) => syncIndexToKept(git, o.path, o.parent, o.commit),
     uncommitted: async (p) => (await readStatus(git, p)).length,
     folderBytes: (p, signal) => folderBytes(p, { ...MEASURE, signal }),
     snapshotBytes: (repo, scopePrefix, signal) => snapshotBytes(git, repo, { scopePrefix, signal }),

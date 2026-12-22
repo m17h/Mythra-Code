@@ -3,7 +3,7 @@
 // (PLAN.md section 2 "Persistence", lifecycle.md I-E8). The version lives in `PRAGMA user_version`.
 //
 // Runs inside the DB worker, so it may import only Node built-ins and relative files.
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { classifySqliteError, MigrationFailed, SchemaTooNew } from "./errors.ts";
@@ -101,6 +101,8 @@ function hasMigrationsTable(db: DatabaseSync): boolean {
 }
 
 const BACKUP_SUFFIX = ".bak";
+/** Added to a copy's name until it's whole. */
+const PARTIAL_SUFFIX = ".partial";
 
 function stamp(d: Date): string {
   // 2026-12-19T10:15:00.123Z → 20261219T101500123Z: sorts by time and is a valid file name everywhere.
@@ -109,7 +111,9 @@ function stamp(d: Date): string {
 
 /**
  * Copies the live database with `VACUUM INTO` (consistent, includes the WAL) to
- * `<backupDir>/<db name>.<stamp>.<label>.bak`, then deletes all but the newest `keepBackups`.
+ * `<backupDir>/<db name>.<stamp>.<label>.bak`, then deletes all but the newest `keepBackups`. The
+ * copy gets that name once it's whole, so one the engine died in never counts as a backup; the next
+ * backup removes it.
  */
 export function backupDatabase(
   db: DatabaseSync,
@@ -118,19 +122,51 @@ export function backupDatabase(
 ): string {
   mkdirSync(opts.backupDir, { recursive: true });
   const prefix = `${basename(opts.dbPath)}.`;
+  removePartials(opts.backupDir, prefix);
   const existing = new Set(readdirSync(opts.backupDir));
   let name = `${prefix}${stamp(now)}.${opts.label}${BACKUP_SUFFIX}`;
   for (let n = 2; existing.has(name); n++) {
     name = `${prefix}${stamp(now)}-${n}.${opts.label}${BACKUP_SUFFIX}`;
   }
   const path = join(opts.backupDir, name);
+  const partial = `${path}${PARTIAL_SUFFIX}`;
   try {
-    db.prepare("VACUUM INTO ?").run(path);
+    db.prepare("VACUUM INTO ?").run(partial);
+    renameWhole(partial, path);
   } catch (err) {
+    removePartials(opts.backupDir, prefix);
     throw classifySqliteError(err);
   }
   pruneBackups(opts.backupDir, prefix, opts.keepBackups);
   return path;
+}
+
+// quirk: PLATFORM-029
+// Whatever looks at new files (an indexer, a virus scanner) can hold the copy for a moment.
+function renameWhole(partial: string, path: string): void {
+  for (const until = Date.now() + 3_000; ; ) {
+    try {
+      renameSync(partial, path);
+      return;
+    } catch (err) {
+      const { code } = err as NodeJS.ErrnoException;
+      const held = code === "EPERM" || code === "EACCES" || code === "EBUSY";
+      if (!held || Date.now() > until) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
+/** Copies that were cut short, and their journals. One that can't be removed now is next time. */
+function removePartials(backupDir: string, prefix: string): void {
+  for (const n of readdirSync(backupDir)) {
+    if (!n.startsWith(prefix) || !n.includes(`${BACKUP_SUFFIX}${PARTIAL_SUFFIX}`)) continue;
+    try {
+      rmSync(join(backupDir, n), { force: true });
+    } catch {
+      // Something still has it open.
+    }
+  }
 }
 
 export function listBackups(backupDir: string, dbPath: string): string[] {

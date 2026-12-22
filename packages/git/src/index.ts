@@ -8,6 +8,7 @@ export {
   commitFile,
   readCommittedFile,
 } from "./committed-file.ts";
+export { clearCutWorktree } from "./cut-worktree.ts";
 export {
   type DiffLimits,
   type DiffSummary,
@@ -56,6 +57,7 @@ export {
   type KeptTree,
   keepTree,
   readCommit,
+  syncIndexToKept,
   treeWithEntries,
 } from "./keep.ts";
 export {
@@ -68,6 +70,7 @@ export {
   moveRef,
   planLand,
   treeOf,
+  undoCutMove,
 } from "./land.ts";
 export { type MergedHow, mergedInto } from "./merged.ts";
 export { parseStatusZ, type StatusEntry, splitNul } from "./parse.ts";

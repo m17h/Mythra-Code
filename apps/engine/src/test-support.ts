@@ -1,5 +1,6 @@
 // Test support: the composed engine in-process on a temporary home, with the fake provider (a real
-// child process speaking the fake wire format) as Codex. No paid calls, no mythra-spawn.
+// child process speaking the fake wire format) as Codex. No paid calls, and no mythra-spawn unless
+// a test names one.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -10,7 +11,9 @@ import { type Principal, Scope, type ThreadSnapshot } from "@mythra/protocol";
 import {
   createFakeAdapter,
   type FakeScript,
+  type OpenOptions,
   type ProviderAdapter,
+  type ProviderProcess,
   type ProviderSession,
 } from "@mythra/provider-kit";
 import { TestRunner } from "vitest";
@@ -26,8 +29,27 @@ export interface Counts {
   responds: number;
 }
 
-/** Counts session opens, sends and answers, to prove nothing was resent on its own. */
-function counted(adapter: ProviderAdapter, counts: Counts, detectDelayMs = 0): ProviderAdapter {
+/**
+ * Counts session opens, sends and answers, to prove nothing was resent on its own, and keeps the
+ * processes the sessions started.
+ */
+function counted(
+  adapter: ProviderAdapter,
+  counts: Counts,
+  processes: ProviderProcess[],
+  detectDelayMs = 0,
+): ProviderAdapter {
+  const kept = (o: OpenOptions): OpenOptions => ({
+    ...o,
+    launcher: {
+      contained: o.launcher.contained,
+      spawn(spec) {
+        const p = o.launcher.spawn(spec);
+        processes.push(p);
+        return p;
+      },
+    },
+  });
   const wrap = (s: ProviderSession): ProviderSession =>
     new Proxy(s, {
       get(target, prop) {
@@ -57,11 +79,11 @@ function counted(adapter: ProviderAdapter, counts: Counts, detectDelayMs = 0): P
     capabilities: (m, a) => adapter.capabilities(m, a),
     open: async (o) => {
       counts.opens++;
-      return wrap(await adapter.open(o));
+      return wrap(await adapter.open(kept(o)));
     },
     resume: async (id, o) => {
       counts.opens++;
-      return wrap(await adapter.resume(id, o));
+      return wrap(await adapter.resume(id, kept(o)));
     },
   };
 }
@@ -75,6 +97,8 @@ export interface TestEngineOptions
   detectDelayMs?: number;
   /** Reuse a home (a restart); a new one by default. */
   home?: string;
+  /** mythra-spawn (findSpawnHelper), so every session is a process tree in a job of its own. */
+  spawnHelper?: string;
 }
 
 export interface TestEngine {
@@ -84,6 +108,8 @@ export interface TestEngine {
   composed: ComposedEngine;
   shutdown: Shutdown;
   counts: Counts;
+  /** The process each session opened so far runs in, oldest first (mythra-spawn's, with one). */
+  processes: ProviderProcess[];
   /** Reasons the engine stopped for (idle, drain(wait), ...); the process exit is a no-op. */
   stops: string[];
   /** Raw HTTP on loopback; `secret` adds the bootstrap secret. */
@@ -121,6 +147,7 @@ export async function startTestEngine(o: TestEngineOptions): Promise<TestEngine>
     stops.push(reason);
   });
   const counts: Counts = { opens: 0, sends: 0, responds: 0 };
+  const processes: ProviderProcess[] = [];
   const result = await startComposedEngine({
     paths: enginePaths(home),
     version: "9.9.9-test",
@@ -128,11 +155,12 @@ export async function startTestEngine(o: TestEngineOptions): Promise<TestEngine>
     secureDir: async () => {},
     shutdown,
     log: () => {},
-    spawnHelper: null,
+    spawnHelper: o.spawnHelper ?? null,
     adapters: {
       codex: counted(
         createFakeAdapter({ script: o.script, closeGraceMs: 300 }),
         counts,
+        processes,
         o.detectDelayMs,
       ),
     },
@@ -180,6 +208,7 @@ export async function startTestEngine(o: TestEngineOptions): Promise<TestEngine>
     composed,
     shutdown,
     counts,
+    processes,
     stops,
     http,
     ticket,

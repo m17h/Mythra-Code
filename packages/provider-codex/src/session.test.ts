@@ -72,6 +72,25 @@ describe("codex sessions", () => {
     expect(crash.methods().filter((m) => m === "model/list")).toHaveLength(2);
   });
 
+  // quirk: CODEX-015
+  it("ends a turn Codex broke off and never completed, with the reason Codex gave", async () => {
+    const error = { message: "You've hit your limit.", codexErrorInfo: "usageLimitExceeded" };
+    const steps = [
+      started("u1"),
+      note("thread/status/changed", { status: { type: "systemError" } }),
+      note("error", { turnId: "u1", willRetry: false, error }),
+      { awaitInterrupt: true as const },
+    ];
+    const a = fake.adapter({ turns: [{ id: "u1", steps }] }, { failGraceMs: 50 });
+    const s = await a.open(fakeOpenOptions());
+    const end = (await new TurnReader(s.send({ text: "go" })).finish(5_000)).at(-1);
+    expect(end).toMatchObject({
+      status: "failed",
+      error: { kind: "usageLimit", message: "You've hit your limit." },
+    });
+    await s.close();
+  });
+
   // quirk: CODEX-003
   it("shared mode refuses an API-key account before thread/start, and never signs in or out", async () => {
     const log = logged({
@@ -151,6 +170,7 @@ describe("codex sessions", () => {
     });
   });
 
+  // quirk: CODEX-067
   it("starts a one-off session ephemeral, so it isn't saved to the user's Codex history", async () => {
     const started = async (ephemeral: boolean) => {
       const log = logged({ turns: [] });

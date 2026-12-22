@@ -9,7 +9,8 @@ import { mergedInto } from "./merged.ts";
 import { parseWorktreeList, type WorktreeRecord } from "./parse.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
 import { locateRepo, readBranch, readHead, readStatus, resolveCommit } from "./repo.ts";
-import type { Git } from "./run.ts";
+import { inRepoLane } from "./repo-lane.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 export const BRANCH_PREFIX = "mythra/";
 /** Lives in the worktree's admin dir (`.git/worktrees/<name>/`), never in the working tree. */
@@ -114,10 +115,15 @@ export async function createWorktree(git: Git, o: CreateWorktreeOptions): Promis
   }
   const wtPath = path.join(root, id);
 
-  // quirk: GIT-009
-  // A folder deleted outside Mythra leaves a registration that blocks its branch; prune first.
-  await git.run(["worktree", "prune"], { cwd: repo });
-  await git.run(["worktree", "add", "--quiet", "-b", shortBranch, wtPath, base], { cwd: repo });
+  await inRepoLane(git, repo, async () => {
+    // quirk: GIT-009
+    // A folder deleted outside Mythra leaves a registration that blocks its branch; prune first.
+    await git.run(["worktree", "prune"], { cwd: repo });
+    await git.run(["worktree", "add", "--quiet", "-b", shortBranch, wtPath, base], {
+      cwd: repo,
+      timeoutMs: CHECKOUT_TIMEOUT_MS,
+    });
+  });
 
   const adminDir = normalizePath(
     await git.text(["rev-parse", "--absolute-git-dir"], { cwd: wtPath }),
@@ -175,16 +181,16 @@ export async function runSetup(
   }
 }
 
+/** Where Git keeps a linked worktree's own files; null for the main one, or one that has no folder. */
+export async function adminDirOf(wtPath: string): Promise<string | null> {
+  const dotGit = await readFile(path.join(wtPath, ".git"), "utf8").catch(() => "");
+  const match = /^gitdir: (.+?)\r?\n?$/.exec(dotGit);
+  return match?.[1] ? path.resolve(wtPath, match[1]) : null;
+}
+
 async function readMarker(record: WorktreeRecord): Promise<WorktreeMarker | null> {
-  try {
-    const dotGit = await readFile(path.join(record.path, ".git"), "utf8");
-    const match = /^gitdir: (.+?)\r?\n?$/.exec(dotGit);
-    if (!match?.[1]) return null;
-    const adminDir = path.resolve(record.path, match[1]);
-    return await loadMarker(adminDir, record.path);
-  } catch {
-    return null;
-  }
+  const adminDir = await adminDirOf(record.path);
+  return adminDir ? loadMarker(adminDir, record.path) : null;
 }
 
 async function loadMarker(adminDir: string, wtPath: string): Promise<WorktreeMarker | null> {
@@ -207,7 +213,12 @@ async function loadMarker(adminDir: string, wtPath: string): Promise<WorktreeMar
 }
 
 /** Every worktree of the repository, with Mythra's marker where there is one. */
-export async function listWorktrees(git: Git, repo: string): Promise<WorktreeEntry[]> {
+export function listWorktrees(git: Git, repo: string): Promise<WorktreeEntry[]> {
+  return inRepoLane(git, repo, () => readWorktrees(git, repo));
+}
+
+/** `listWorktrees`, for one that has the repository's lane. */
+async function readWorktrees(git: Git, repo: string): Promise<WorktreeEntry[]> {
   const r = await git.run(["worktree", "list", "--porcelain", "-z"], { cwd: normalizePath(repo) });
   const records = parseWorktreeList(r.stdout);
   return Promise.all(
@@ -221,7 +232,13 @@ export async function listWorktrees(git: Git, repo: string): Promise<WorktreeEnt
 }
 
 /** Commits reachable from `tips` that neither the base nor any other local branch holds. */
-async function unmergedCount(git: Git, cwd: string, tips: string[], base: string, branch: string) {
+export async function unmergedCount(
+  git: Git,
+  cwd: string,
+  tips: string[],
+  base: string,
+  branch: string,
+) {
   if (tips.length === 0) return 0;
   const out = await git.text(
     // `--exclude` before `--branches` matches names without the `refs/heads/` prefix.
@@ -239,7 +256,7 @@ async function unmergedCount(git: Git, cwd: string, tips: string[], base: string
   return Number.parseInt(out, 10);
 }
 
-async function branchTip(git: Git, cwd: string, ref: string): Promise<string | null> {
+export async function branchTip(git: Git, cwd: string, ref: string): Promise<string | null> {
   const r = await git.run(["rev-parse", "-q", "--verify", `${ref}^{commit}`], {
     cwd,
     okCodes: [0, 1],
@@ -255,7 +272,15 @@ async function branchTip(git: Git, cwd: string, ref: string): Promise<string | n
 export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promise<RemoveResult> {
   const repo = normalizePath(o.repo);
   if (samePath(repo, o.path)) throw new GitError("invalid", "Run removal from another checkout");
-  const entries = await listWorktrees(git, repo);
+  return inRepoLane(git, repo, () => removeInLane(git, repo, o));
+}
+
+async function removeInLane(
+  git: Git,
+  repo: string,
+  o: RemoveWorktreeOptions,
+): Promise<RemoveResult> {
+  const entries = await readWorktrees(git, repo);
   const entry = entries.find((e) => samePath(e.path, o.path));
   if (!entry) throw new GitError("not-found", `Not a worktree of this repository: ${o.path}`);
   // The marker is read before the folder's state is (the prunable case has no folder to read).

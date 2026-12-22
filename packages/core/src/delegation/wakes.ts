@@ -20,6 +20,7 @@ import {
 } from "../followups/wake-items.ts";
 import { planWake as choose } from "../lifecycle/wake.ts";
 import { insertRow, updateRows } from "../store/sql.ts";
+import type { Store } from "../store/store.ts";
 import {
   claimRoutes,
   denyWakeRequests,
@@ -60,6 +61,14 @@ async function openWake(ctx: DelegationCtx, parentThreadId: string): Promise<Wak
   );
 }
 
+/** The newest wake held for Morgan to deliver or dismiss. */
+export function heldWakeOf(store: Store, parentThreadId: string): Promise<WakeRow | undefined> {
+  return store.get<WakeRow>(
+    "SELECT * FROM parent_wakes WHERE parent_thread_id = ? AND state = 'held' ORDER BY generation DESC LIMIT 1",
+    [parentThreadId],
+  );
+}
+
 function setWake(tx: Tx, w: WakeRow, patch: Partial<WakeRow>, at: string): void {
   if (w.state === "held" || patch.state === "held") touchDesk(tx, w.parent_thread_id);
   tx.write(
@@ -69,7 +78,10 @@ function setWake(tx: Tx, w: WakeRow, patch: Partial<WakeRow>, at: string): void 
 
 const now = (ctx: DelegationCtx) => new Date(ctx.core.ports.clock.now()).toISOString();
 
-/** §4.1 step 3: claim every pending task the policy allows into a new wake. Lane only. */
+/**
+ * §4.1 step 3: claim every pending task the policy allows into a new wake; after a restart
+ * (`held`), into the one the parent already has held, so Deliver sends all of them. Lane only.
+ */
 export async function plan(
   ctx: DelegationCtx,
   parentThreadId: string,
@@ -94,28 +106,38 @@ export async function plan(
   // Requests are never held (after a restart there are none: recovery closed them).
   const requests = held ? [] : await pendingRoutes(ctx.core.store, parentThreadId);
   if (claimed.length === 0 && followUps.length === 0 && requests.length === 0) return null;
-  const gen = await ctx.core.store.get<{ g: number }>(
-    "SELECT coalesce(max(generation), 0) AS g FROM parent_wakes WHERE parent_thread_id = ?",
-    [parentThreadId],
-  );
-  const id = ctx.core.ports.ids.next("ItemId"); // the wake's id is its message's id (§3.3)
   const at = now(ctx);
   const tx = new Tx();
-  tx.write(
-    insertRow("parent_wakes", {
-      id,
-      parent_thread_id: parentThreadId,
-      generation: Number(gen?.g ?? 0) + 1,
-      task_ids: JSON.stringify(claimed),
-      follow_up_ids: JSON.stringify(followUps.map((f) => f.id)),
-      request_ids: JSON.stringify(requests.map((r) => r.request_id)),
-      state: held ? "held" : "planned",
-      via: "new_run",
-      created_at: at,
-      updated_at: at,
-    }),
-  );
-  if (held) touchDesk(tx, parentThreadId);
+  const kept = held ? await heldWakeOf(ctx.core.store, parentThreadId) : undefined;
+  const id = kept?.id ?? ctx.core.ports.ids.next("ItemId"); // the wake's id is its message's id (§3.3)
+  const carries = {
+    task_ids: JSON.stringify([...(kept ? ids(kept) : []), ...claimed]),
+    follow_up_ids: JSON.stringify([
+      ...(kept ? followUpIdsOf(kept) : []),
+      ...followUps.map((f) => f.id),
+    ]),
+  };
+  if (kept) setWake(tx, kept, carries, at);
+  else {
+    const gen = await ctx.core.store.get<{ g: number }>(
+      "SELECT coalesce(max(generation), 0) AS g FROM parent_wakes WHERE parent_thread_id = ?",
+      [parentThreadId],
+    );
+    tx.write(
+      insertRow("parent_wakes", {
+        id,
+        parent_thread_id: parentThreadId,
+        generation: Number(gen?.g ?? 0) + 1,
+        ...carries,
+        request_ids: JSON.stringify(requests.map((r) => r.request_id)),
+        state: held ? "held" : "planned",
+        via: "new_run",
+        created_at: at,
+        updated_at: at,
+      }),
+    );
+    if (held) touchDesk(tx, parentThreadId);
+  }
   for (const t of pending.filter((p) => claimed.includes(p.id))) {
     updateTask(tx, t, { ...t, delivery: "claimed", wakeId: id });
   }
@@ -209,7 +231,10 @@ function midTurnSafe(ctx: DelegationCtx, parent: Thread): boolean {
   return ctx.core.actor(parent.id).runner.midTurnSafe;
 }
 
-/** A new parent run carrying the wake. Returns its turn id, or null when the parent got busy. */
+/**
+ * A new parent run carrying the wake, which is `dispatched` in the commit that creates the run: a
+ * crash can't leave it held as well. Returns its turn id, or null when the parent got busy.
+ */
 export async function startWakeRun(
   ctx: DelegationCtx,
   w: WakeRow,
@@ -225,17 +250,36 @@ export async function startWakeRun(
       bindingInput(v.thread.binding),
       v.checkout,
     );
-    return createTurnInStep(s, actor, { input: { text }, origin: "childWake", binding }).id;
+    const run = createTurnInStep(s, actor, { input: { text }, origin: "childWake", binding });
+    setWake(s.tx, w, { state: "dispatched", via: "new_run", run_id: run.id }, s.at);
+    return run.id;
   });
   return r.value;
 }
 
-/** Records how a dispatch went. `runId` null with `accepted`: a steer the provider confirmed. */
+/**
+ * After a restart (§4.6): results that waited, or were being steered into the parent's turn, wait
+ * for Morgan. A run that carries its wake says itself what became of it, and requests expired.
+ */
+export async function holdWakes(ctx: DelegationCtx): Promise<void> {
+  const open = await ctx.core.store.all<WakeRow>(
+    "SELECT * FROM parent_wakes WHERE state IN ('planned', 'dispatched')",
+  );
+  const tx = new Tx();
+  for (const w of open) {
+    const carried = w.state === "dispatched" && w.via === "new_run";
+    const empty = ids(w).length + followUpIdsOf(w).length === 0;
+    const state = carried ? "delivery_unknown" : empty ? "superseded" : "held";
+    setWake(tx, w, { state }, now(ctx));
+  }
+  await commit(ctx, tx);
+}
+
+/** Records how a dispatch went; `accepted` also for a steer the provider confirmed. */
 export async function settleWake(
   ctx: DelegationCtx,
   wakeId: string,
-  outcome: "dispatched" | "accepted" | "back" | "held" | "deliveryUnknown",
-  runId: string | null = null,
+  outcome: "accepted" | "back" | "held" | "deliveryUnknown",
 ): Promise<boolean> {
   const { store } = ctx.core;
   const w = await store.get<WakeRow>("SELECT * FROM parent_wakes WHERE id = ?", [wakeId]);
@@ -243,10 +287,6 @@ export async function settleWake(
   const at = now(ctx);
   const tx = new Tx();
   switch (outcome) {
-    case "dispatched":
-      if (w.state !== "planned") return false;
-      setWake(tx, w, { state: "dispatched", via: "new_run", run_id: runId }, at);
-      break;
     case "back":
       if (w.state !== "dispatched") return false;
       setWake(tx, w, { state: "planned", run_id: null }, at);
@@ -269,7 +309,7 @@ export async function settleWake(
     }
   }
   await commit(ctx, tx);
-  if (outcome === "accepted") await wakeAccepted(ctx, { ...w, run_id: runId ?? w.run_id });
+  if (outcome === "accepted") await wakeAccepted(ctx, w);
   if (outcome === "held") await releaseHeldRequests(ctx, w);
   return true;
 }

@@ -3,9 +3,9 @@
 // setup command ("Before each worktree") and is trusted, it runs next, through mythra-spawn, with
 // its output in the timeline (setup `running`, still unresolved). Then a step resolves the
 // checkout and pins the task's base. Until then the thread's turn waits (T3). A failed setup stops
-// that first turn before anything is sent; recovery re-runs a pending creation and fails a setup
-// the engine died in. A hand-off's worktree restores the source's pinned snapshot exactly, and a
-// sibling attempt's the task's original base.
+// that first turn before anything is sent; recovery makes a pending worktree again, from the start,
+// and fails a setup the engine died in. A hand-off's worktree restores the source's pinned snapshot
+// exactly, and a sibling attempt's the task's original base.
 import type { CheckoutId, Item, Project, Task, Thread, ThreadId } from "@mythra/protocol";
 import type { ThreadActor } from "./actor.ts";
 import type { EngineCore } from "./core.ts";
@@ -33,11 +33,13 @@ interface Made {
 
 type Outcome = { ok: true } | { ok: false; reason: string };
 
+/** `again`: recovery makes it from the start, and what the cut-short try left goes first. */
 export async function setupWorktree(
   core: EngineCore,
   threadId: ThreadId,
   checkoutId: CheckoutId,
   base: WorktreeBase | null,
+  again?: { note: string | null },
 ): Promise<void> {
   const actor = core.actor(threadId);
   try {
@@ -52,6 +54,7 @@ export async function setupWorktree(
     const { settings } = await loadSettings(core.store, core.worktreeRoots);
     const { git } = core.ports;
     const where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
+    if (again) await git.clearCutWorktree(where);
     const made =
       typeof base === "string"
         ? await git.createWorktree({ ...where, base })
@@ -68,9 +71,9 @@ export async function setupWorktree(
     const command = project.worktreeSetupCommand?.trim() || null;
     const start = core.ports.features.host.startWorktreeSetup;
     let outcome: Outcome = { ok: true };
-    let skipped: string | null = null;
+    const notes = again?.note ? [again.note] : [];
     if (command && !project.trusted) {
-      skipped = "The project isn't trusted, so its worktree setup command didn't run.";
+      notes.push("The project isn't trusted, so its worktree setup command didn't run.");
     } else if (command && start) {
       const placed = await actor.step((s) => {
         const c = s.view.checkout;
@@ -81,7 +84,7 @@ export async function setupWorktree(
       if (!placed.value) return;
       outcome = await runSetup(core, actor, { threadId, checkoutId, cwd: wt.path, command });
     }
-    await resolve(core, actor, checkoutId, wt, outcome, skipped);
+    await resolve(core, actor, checkoutId, wt, outcome, notes);
   } catch (err) {
     core.log(`worktree for ${threadId} failed`, err);
     const message = err instanceof Error ? err.message : String(err);
@@ -150,7 +153,7 @@ async function resolve(
   checkoutId: CheckoutId,
   wt: Made,
   outcome: Outcome,
-  skipped: string | null,
+  notes: readonly string[],
 ): Promise<void> {
   const identity = await core.ports.git.realPath(wt.path);
   await actor.step(async (s) => {
@@ -159,7 +162,7 @@ async function resolve(
     s.setCheckout({ ...c, ...wt, identity, setup: outcome.ok ? "done" : "failed" });
     s.view.thread = { ...s.thread, binding: { ...s.thread.binding, checkoutIdentity: identity } };
     await pinBase(s, actor, core);
-    if (skipped) s.addItem({ type: "notice", turnId: null, notice: "info", text: skipped });
+    for (const text of notes) s.addItem({ type: "notice", turnId: null, notice: "info", text });
     if (!outcome.ok) {
       await stopFirstTurn(
         s,
@@ -182,31 +185,55 @@ export async function setupInterrupted(
   if (!c || c.id !== checkoutId || c.setup !== "running" || !c.path || !c.branch) return;
   const wt = { path: c.path, branch: c.branch, baseCommit: c.baseCommit ?? "" };
   const reason = "The engine stopped while the worktree's setup command ran.";
-  await resolve(core, actor, checkoutId, wt, { ok: false, reason }, null);
+  await resolve(core, actor, checkoutId, wt, { ok: false, reason }, []);
 }
 
 /**
- * What a pending worktree starts from when recovery sets it up again: a hand-off's pinned snapshot,
- * a sibling attempt's original base (never the branch's tip, which may have moved on), else HEAD.
- * Null when that snapshot is gone: the setup then fails rather than start from other files.
+ * What a pending worktree starts from when recovery makes it again, as when it was asked for: a
+ * hand-off's pinned snapshot; a sibling attempt's original base (never the branch's tip, which may
+ * have moved on); the folder of the thread that started a sub-agent or launched a thread; else HEAD.
+ * Null when that snapshot is gone: the setup then fails rather than start from other files. A launch
+ * doesn't record which of its launcher's files were meant, so `note` says which it got.
  */
 export async function pendingBase(
-  core: Pick<EngineCore, "store">,
-  thread: Pick<Thread, "lineage" | "taskId">,
-): Promise<WorktreeBase | null> {
+  core: { store: EngineCore["store"]; ports: Pick<EngineCore["ports"], "git"> },
+  thread: Pick<Thread, "id" | "lineage" | "taskId">,
+): Promise<{ base: WorktreeBase | null; note: string | null }> {
   const l = thread.lineage;
-  const id =
+  const pinned =
     l.kind === "handoff"
       ? l.snapshotId
       : l.kind === "sibling"
         ? (await loadTask(core.store, thread.taskId))?.baseSnapshotId
         : null;
-  if (!id) return "HEAD";
-  const snap = await core.store.get<{ head: string; tree: string }>(
-    "SELECT head, tree FROM snapshots WHERE id = ?",
-    [id],
+  if (pinned) {
+    const snap = await core.store.get<{ head: string; tree: string }>(
+      "SELECT head, tree FROM snapshots WHERE id = ?",
+      [pinned],
+    );
+    return { base: snap ? { head: snap.head, tree: snap.tree } : null, note: null };
+  }
+  const from = await core.store.get<{ path: string; base: string; launched: number }>(
+    `SELECT json_extract(c.doc, '$.path') AS path, x.base, x.launched
+       FROM (SELECT parent_thread_id AS starter, coalesce(base_kind, 'snapshot') AS base,
+                    0 AS launched, created_at
+               FROM delegated_tasks WHERE child_thread_id = ?
+             UNION ALL
+             SELECT launcher_thread_id, 'snapshot', 1, created_at
+               FROM thread_launches WHERE thread_id = ?) x
+       JOIN threads t ON t.id = x.starter
+       JOIN checkouts c ON c.id = t.checkout_id
+      ORDER BY x.created_at LIMIT 1`,
+    [thread.id, thread.id],
   );
-  return snap ? { head: snap.head, tree: snap.tree } : null;
+  if (!from?.path) return { base: "HEAD", note: null };
+  if (from.base === "head") {
+    return { base: (await core.ports.git.commitInfo(from.path, "HEAD")).id, note: null };
+  }
+  const note = from.launched
+    ? "The engine stopped while this worktree was being made, so it was made again, with the launching thread's files as they were then."
+    : null;
+  return { base: { snapshotOf: from.path }, note };
 }
 
 /** The task's base snapshot, which cumulative diffs start from. */

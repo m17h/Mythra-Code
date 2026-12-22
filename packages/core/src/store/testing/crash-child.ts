@@ -1,16 +1,28 @@
-// Run by crash.test.ts as `node crash-child.ts <dbPath>`. It runs a real command transaction through
-// `runTransaction` and kills its own process (TerminateProcess on Windows, SIGKILL elsewhere) from
-// inside it: a trigger fires after the domain rows and some change records are written but before
-// COMMIT. Nothing gets a chance to roll back or close the connection.
-import { writeSync } from "node:fs";
+// Run by crash.test.ts as `node crash-child.ts <dbPath> [<backupDir>]`. It runs a real command
+// transaction through `runTransaction` and kills its own process (TerminateProcess on Windows,
+// SIGKILL elsewhere) from inside it: a trigger fires after the domain rows and some change records
+// are written but before COMMIT. Nothing gets a chance to roll back or close the connection. With a
+// `backupDir` it dies inside `backupDatabase` instead, before the copy gets its name.
+import fs, { writeSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import type { TxMessage } from "../messages.ts";
+import { backupDatabase } from "../migrate.ts";
 import { openWriter, runTransaction } from "../tx.ts";
 import { itemWrite } from "./seed.ts";
 
-const dbPath = process.argv[2];
-if (!dbPath) throw new Error("usage: crash-child.ts <dbPath>");
+const [dbPath, backupDir] = process.argv.slice(2);
+if (!dbPath) throw new Error("usage: crash-child.ts <dbPath> [<backupDir>]");
 
 const db = openWriter(dbPath);
+if (backupDir) {
+  fs.renameSync = () => {
+    writeSync(1, "killing mid-backup\n");
+    process.kill(process.pid, "SIGKILL");
+  };
+  syncBuiltinESMExports();
+  backupDatabase(db, { dbPath, backupDir, keepBackups: 3, label: "cut" }, new Date());
+  throw new Error("the backup finished");
+}
 db.function("crash_now", () => {
   writeSync(1, "killing mid-transaction\n");
   process.kill(process.pid, "SIGKILL");

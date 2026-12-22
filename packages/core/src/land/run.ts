@@ -1,6 +1,7 @@
 // The Land job (protocol.md §6 "Land"), after `land.start` claimed the attempt: its Git-op lease
 // held and `Thread.land` in `checking`. Every move is a compare-and-set that re-reads what it moved,
-// and each state is committed before the next side effect starts.
+// and each state is committed before the next side effect starts, so recover.ts can tell from Git
+// how far a Land got that the engine died in.
 //
 // merge: the plan, in memory (a conflict stops here with nothing changed) → the commit that lands
 //   (the kept commit, or a merge of the target into it, which the attempt's branch fast-forwards

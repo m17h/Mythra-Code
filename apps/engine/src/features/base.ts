@@ -32,6 +32,11 @@ export class Attached {
     this.#host = host;
   }
 
+  /** False while the engine recovers: it ends the turns a crash cut short before features attach. */
+  get attached(): boolean {
+    return this.#host !== null;
+  }
+
   get host(): FeatureHost {
     if (!this.#host) throw new Error("the feature isn't attached to an engine yet");
     return this.#host;

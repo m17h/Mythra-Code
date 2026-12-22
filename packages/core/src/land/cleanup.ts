@@ -157,6 +157,42 @@ export async function cleanUp(core: EngineCore, x: Landable, t: CleanupTarget): 
       });
     }
   }
+  kept.push(...(await alwaysKept(core, c)));
+  return { cleaned: !why, inventory: { removed, kept } };
+}
+
+/**
+ * The inventory of a Land that landed but whose cleanup the engine died before or in: recovery only
+ * looks at what's left and removes nothing. `began`: the cleanup had, so a missing worktree is one
+ * it removed.
+ */
+export async function cutInventory(
+  core: EngineCore,
+  x: Landable,
+  began: boolean,
+): Promise<Cleanup> {
+  const gone = began && !existsSync(x.checkout.path);
+  const removed: LandInventoryEntry[] = [];
+  const kept: LandInventoryEntry[] = [];
+  const cut = "The engine stopped before it was removed.";
+  const { path } = x.checkout;
+  if (gone) {
+    removed.push({ kind: "worktree", label: "Worktree folder", detail: path });
+    await markRemoved(core, x);
+  } else {
+    kept.push({ kind: "worktree", label: "Worktree folder", detail: `${path}. ${cut}` });
+  }
+  const tip = await resolveCommit(core.ports.land.git, x.repo, `refs/heads/${x.branch}`).catch(
+    () => null,
+  );
+  if (tip) kept.push({ kind: "branch", label: `Branch ${x.branch}`, detail: cut });
+  kept.push(...(await alwaysKept(core, x.checkout)));
+  return { cleaned: gone, inventory: { removed, kept } };
+}
+
+/** What Land never removes. */
+async function alwaysKept(core: EngineCore, c: Checkout): Promise<LandInventoryEntry[]> {
+  const kept: LandInventoryEntry[] = [];
   const snaps = await core.store.get<{ n: number }>(
     "SELECT count(*) AS n FROM snapshots WHERE checkout_id = ?",
     [c.id],
@@ -174,7 +210,7 @@ export async function cleanUp(core: EngineCore, x: Landable, t: CleanupTarget): 
     label: "This thread and its transcript",
     detail: "They stay until you delete the thread.",
   });
-  return { cleaned: !why, inventory: { removed, kept } };
+  return kept;
 }
 
 /** Every checkout row of the folder is marked removed; the rows stay for history. */

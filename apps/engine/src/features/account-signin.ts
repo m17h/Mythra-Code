@@ -44,7 +44,10 @@ export class AccountSignIns {
     this.#a = a;
     this.#outputs = outputs;
     this.#o = o;
-    this.#manager = new TerminalManager(o.loadPty ? { loadPty: o.loadPty } : {});
+    this.#manager = new TerminalManager({
+      ...(o.loadPty ? { loadPty: o.loadPty } : {}),
+      log: (message, err) => a.log(message, err),
+    });
     this.#manager.on((e) => this.#onEvent(e));
   }
 

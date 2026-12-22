@@ -47,6 +47,7 @@ export {
   type LinkDetectorOptions,
   type LinkSpan,
 } from "./links.ts";
+export { loadNodePty, type PtyLoader, type PtyModule, type PtyProcess } from "./node-pty.ts";
 export { OutputBuffer, type OutputBufferOptions } from "./output.ts";
 export {
   type RunEvent,
@@ -70,11 +71,7 @@ export {
 } from "./spawner.ts";
 export {
   defaultShell,
-  loadNodePty,
   type OpenTerminalOptions,
-  type PtyLoader,
-  type PtyModule,
-  type PtyProcess,
   type TerminalEvent,
   TerminalManager,
   type TerminalManagerOptions,

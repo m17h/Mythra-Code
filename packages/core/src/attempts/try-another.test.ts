@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { SnapshotOf } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, expect, it } from "vitest";
+import { createGitPort } from "../engine/git-port.ts";
 import { Harness, until } from "../engine/testing/harness.ts";
 import { pendingBase } from "../engine/worktree.ts";
 
@@ -60,6 +61,8 @@ it("starts from the task's first message and files, while the first attempt stil
   expect(file.trim()).toBe("not committed yet");
   expect((await h.thread(a)).thread.activity).toBe("running");
   // A restart before the worktree was made creates it from the same files, not from the tip.
-  const base = await pendingBase({ store: engine.store }, b);
-  expect(base).toMatchObject({ tree: expect.stringMatching(/^[0-9a-f]{40}$/) });
+  const core = { store: engine.store, ports: { git: createGitPort() } };
+  expect(await pendingBase(core, b)).toMatchObject({
+    base: { tree: expect.stringMatching(/^[0-9a-f]{40}$/) },
+  });
 });

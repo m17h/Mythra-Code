@@ -112,12 +112,18 @@ export function httpCall(
   });
 }
 
+/** What the engine on `home` wrote for its clients; throws while there's none. */
+export const readEngineInfo = (home: string): EngineInfo =>
+  JSON.parse(readFileSync(join(home, "engine.json"), "utf8")) as EngineInfo;
+
 /** Starts `main` with MYTHRA_HOME = `home` and waits until `/health` says ready. */
 export async function startEngineProcess(o: {
   main: string;
   home: string;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  /** Called with the process as soon as it runs, long before it's ready. */
+  spawned?: (child: ChildProcess) => void;
 }): Promise<EngineProcess> {
   const env: NodeJS.ProcessEnv = { ...process.env, ...o.env, MYTHRA_HOME: o.home };
   const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", o.main], {
@@ -127,6 +133,7 @@ export async function startEngineProcess(o: {
   });
   const pid = child.pid;
   if (!pid) throw new Error("the engine didn't start");
+  o.spawned?.(child);
   // An uncaught start-up error only reaches stderr; keep its end for the failure message.
   let stderr = "";
   child.stderr?.setEncoding("utf8");
@@ -137,7 +144,7 @@ export async function startEngineProcess(o: {
   const end = Date.now() + (o.timeoutMs ?? 20_000);
   let info: EngineInfo | null = null;
   while (!info) {
-    if (child.exitCode !== null) {
+    if (child.exitCode !== null || child.signalCode !== null) {
       await exited;
       throw new Error(`engine ${pid} exited ${child.exitCode}${diagnosis(o.home, pid, stderr)}`);
     }
@@ -146,7 +153,7 @@ export async function startEngineProcess(o: {
       throw new Error(`engine ${pid} not ready${diagnosis(o.home, pid, stderr)}`);
     }
     try {
-      const j = JSON.parse(readFileSync(join(o.home, "engine.json"), "utf8")) as EngineInfo;
+      const j = readEngineInfo(o.home);
       if (j.pid === pid) {
         const h = await httpCall(j.port, j.bootstrapSecret, "GET", "/health");
         if ((h.body as { state?: string } | null)?.state === "ready") info = j;
@@ -169,7 +176,7 @@ export async function startEngineProcess(o: {
     http: (m, p, opts) => httpCall(i.port, i.bootstrapSecret, m, p, opts),
     kill,
     async stop(ms = 30_000) {
-      if (child.exitCode !== null) return child.exitCode;
+      if (child.exitCode !== null || child.signalCode !== null) return child.exitCode;
       await httpCall(i.port, i.bootstrapSecret, "POST", "/admin/drain", {
         secret: true,
         body: { mode: "stop" },
@@ -185,8 +192,8 @@ export async function startEngineProcess(o: {
   };
 }
 
-/** The engine's stderr and its own log lines, for a start-up failure that's hard to reproduce. */
-function diagnosis(home: string, pid: number, stderr: string): string {
+/** The last lines this engine logged, for a failure that's hard to reproduce. */
+export function engineLog(home: string, pid: number): string {
   let log = "";
   try {
     log = readFileSync(join(home, "logs", "engine.log"), "utf8")
@@ -197,8 +204,11 @@ function diagnosis(home: string, pid: number, stderr: string): string {
   } catch {
     log = "(no engine.log)";
   }
-  return `\n--- stderr ---\n${stderr.trim() || "(empty)"}\n--- engine.log (this pid) ---\n${log || "(nothing)"}`;
+  return `--- engine.log (this pid) ---\n${log || "(nothing)"}`;
 }
+
+const diagnosis = (home: string, pid: number, stderr: string): string =>
+  `\n--- stderr ---\n${stderr.trim() || "(empty)"}\n${engineLog(home, pid)}`;
 
 /**
  * The real client the way the shell connects it: every attempt reads `engine.json` again and gets a
@@ -207,7 +217,7 @@ function diagnosis(home: string, pid: number, stderr: string): string {
 export function connectClient(home: string, warn?: (m: string) => void): MythraClient {
   return connect({
     endpoint: async () => {
-      const j = JSON.parse(readFileSync(join(home, "engine.json"), "utf8")) as EngineInfo;
+      const j = readEngineInfo(home);
       const r = await httpCall(j.port, j.bootstrapSecret, "POST", "/auth/ticket", { secret: true });
       if (r.status !== 200) throw new Error(`ticket: HTTP ${r.status}`);
       return {
@@ -312,14 +322,21 @@ export function describeProcs(procs: ProcInfo[]): string {
     .join("\n");
 }
 
-/** Until every recorded process is gone (PID and creation time), or the list of orphans. */
+/**
+ * Until every recorded process is gone (PID and creation time), or the list of orphans. A killed
+ * tree is gone within milliseconds, and the process table takes a second or two on a busy PC: it is
+ * asked only about a PID that is still in use after a second, by an orphan or by a new process.
+ */
 export async function untilGone(recorded: ProcInfo[], timeoutMs = 10_000): Promise<ProcInfo[]> {
-  const end = Date.now() + timeoutMs;
+  const start = Date.now();
   for (;;) {
     if (!anyPidAlive(recorded)) return [];
-    const left = survivors(recorded);
-    if (left.length === 0 || Date.now() > end) return left;
-    await new Promise((r) => setTimeout(r, 200));
+    const waited = Date.now() - start;
+    if (waited > 1_000) {
+      const left = survivors(recorded);
+      if (left.length === 0 || waited > timeoutMs) return left;
+    }
+    await new Promise((r) => setTimeout(r, 20));
   }
 }
 

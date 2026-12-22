@@ -24,9 +24,10 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   250 ms without queueing on the child lock). After the exit, read already-written output for at most
   2 s, then end the transport. Retire the stderr reader 1 s after the transport ends. Kill the whole tree
   through the Job Object, not just the child.
-- Proof: subprocess fake that spawns a grandchild holding stdout open, writes a final line and exits;
-  assert the final line is delivered and the run ends within ~2.5 s.
-- Last known versions: Windows 11, macOS 14, 1.x 1.37.3
+- Proof: packages/provider-kit/src/process/process.test.ts, "ends stdout soon after exit while a
+  grandchild still holds the pipe" (the grandchild is detached on Windows, where Node would end it
+  with the child).
+- Last known versions: Windows 11 (10.0.26300), macOS 14, 1.x 1.37.3
 - Removal condition: Never.
 - Source: lib.rs:10359-10483 (`direct_child_exit`, `ProviderOutput`), lib.rs:10397-10407;
   src-tauri/src/git_workspace.rs:2029-2034
@@ -38,8 +39,9 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   unrelated process. `taskkill /T /F` is itself a process that can stall.
 - Handling: In 2.0, close the Job Object handle (kill-on-close) and never kill by PID or image name. If a
   PID fallback is unavoidable, check that the PID is still the engine's direct child with the same start
-  time, and only while the child isn't reaped. Bound every fallback kill (1.x: each on its own thread, 3 s
-  total). The same reuse affects `ParentProcessId`: Windows keeps a dead parent's PID there, so a
+  time, and only while the child isn't reaped. Bound the wait for a fallback kill (1.x: each on its own
+  thread, 3 s total), but never cut the tree kill itself short (PLATFORM-037). The same reuse affects
+  `ParentProcessId`: Windows keeps a dead parent's PID there, so a
   tree walked by parent PID counts a child only if it was created after its parent; otherwise a
   process started on a recycled PID adopts unrelated older processes (this made the M1.9
   kill-and-reopen test report survivors that were never the engine's).
@@ -75,14 +77,20 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Handling: `mythra-spawn` sets `CREATE_NO_WINDOW` on every background child. A provider sign-in that
   needs a terminal uses `CREATE_NEW_CONSOLE` (or 2.0 opens the user's own terminal). Node's
   `windowsHide: true` alone isn't enough for grandchildren that the provider starts itself.
-  Git is the one exception: `packages/git` leaves the flag off, so its commands share the hidden
-  console `mythra-spawn --detach` gives the engine. With the flag, each command gets a console of its
-  own, whose `conhost.exe` takes almost as long to start as Git does (62 ms a command against 35 on a
-  busy PC), and every turn runs about 20 of them. Providers, checks, Run and `gh` keep the flag: what
-  they send to their console (Ctrl+C, a new title) must not reach the engine's.
+  Git is the one exception: `packages/git` leaves the flag off. With it, each command gets a console of
+  its own, whose `conhost.exe` takes almost as long to start as Git does (62 ms a command against 35 on
+  a busy PC), and every turn runs about 20 of them. The commands that start the user's programs again
+  and again (filters, SSH, GnuPG) share the hidden console `mythra-spawn --detach` gives the engine.
+  The ones that have to outlive the engine get none (`detached`, PLATFORM-038), and there a window is
+  still possible: when a filter is a single word, Git starts it without its shell, and if that
+  program starts another console program, that one opens a window for a moment. Providers, checks, Run
+  and `gh` keep the flag: what they send to their console (Ctrl+C, a new title) must not reach the
+  engine's.
 - Proof: Windows launch fixture: spawn `cmd /c echo` through `mythra-spawn` and assert no window via
-  `EnumWindows` for the child PID. Git, 2026-12-21: 80 commands run by a program that the release
-  `mythra-spawn --detach` had started, with `EnumWindows` polled every 0.3 ms: no console window.
+  `EnumWindows` for the child PID. Git, 2026-12-21, by hand: a program with a hidden console ran Git
+  commands with `EnumWindows` polled meanwhile. Detached ones whose hooks, filter and alias start Node,
+  cmd, PowerShell and Git again, and a remote over HTTPS: no window. A one-word filter that starts
+  `cmd`: no window with the shared console, one with none.
 - Last known versions: Windows 11
 - Removal condition: Never.
 - Source: src-tauri/src/process_launch.rs:5-53
@@ -289,13 +297,14 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   :277-300; commit `71f40d6` body
 
 ### PLATFORM-018 — 2,560-byte limit of a Windows generic credential
-- Status: active (Isolated Codex home only)
-- Seen in: 1.x
+- Status: active (the Codex homes Mythra prepares)
+- Seen in: 1.x; Codex 0.177.1 on the PC (M2.3)
 - Symptom: A credential larger than 2,560 bytes can't be stored; ChatGPT token bundles are larger.
 - Handling: See CODEX-004. Anything Mythra stores in Credential Manager (voice-input keys, device tokens)
   must stay under 2,560 bytes or be split / stored as an encrypted file with only the key in the store.
-- Proof: unit test that refuses to store a secret over the limit with a clear error.
-- Last known versions: Windows 11
+- Proof: Codex's own error, recorded in packages/provider-codex/fixtures/codex/windowslogin.json, and
+  the homes in which such a login works (packages/provider-codex/src/recordings.test.ts).
+- Last known versions: Windows 11 (10.0.26300)
 - Removal condition: Never.
 - Source: lib.rs:4172-4182
 
@@ -420,15 +429,22 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 
 ### PLATFORM-027 — node-pty leaves a worker and a pipe open after the shell exits by itself
 - Status: active
-- Seen in: node-pty 1.1.0, Windows 11, 2026-12-19
-- Symptom: when a terminal's shell exits by itself, node-pty keeps a worker thread and a pipe open. A
-  later `kill()` then falls back to signalling the shell's old PID, which PLATFORM-002 forbids.
-- Handling: `releaseAfterExit` in packages/exec/src/terminal.ts frees those handles through node-pty's
-  internals after exit, and never signals by PID.
-- Proof: a terminal test where the shell exits by itself, followed by close
+- Seen in: node-pty 1.1.0, Windows 11, 2026-12-19 and 2026-12-21
+- Symptom: when a terminal's shell exits by itself, node-pty keeps a worker thread and a pipe open. And
+  every `kill()` ends up signalling a PID that is no longer the shell's, which PLATFORM-002 forbids: it
+  signals what a helper process finds attached to the console, but the console has usually closed before
+  the helper runs (`AttachConsole failed`, which it prints to the engine's stderr), and five seconds
+  later node-pty signals the shell's PID instead. By then it may belong to any other program.
+- Handling: after an exit, `releaseAfterExit` frees those handles through node-pty's internals, with no
+  `kill()`. For a close, `guardPty` takes the shell's PID out of the helper's answer once node-pty has seen
+  the shell end; what else the helper finds is still ended at once, also a program that ignores the
+  close (Windows alone needs five seconds for one).
+- Proof: `packages/exec/src/terminal.test.ts`, "runs a real shell through node-pty" (the shell exits by
+  itself) and "never signals the shell's PID once the shell has ended".
 - Last known versions: node-pty 1.1.0
-- Removal condition: node-pty releases its handles on exit by itself
-- Source: packages/exec/src/terminal.ts (releaseAfterExit)
+- Removal condition: node-pty releases its handles on exit by itself, and signals no PID after its process
+  has ended.
+- Source: `packages/exec/src/node-pty.ts`
 
 ### PLATFORM-028 — A folder a live process runs in can't be deleted
 - Status: active
@@ -617,6 +633,65 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Removal condition: none needed; the positive count works on every supported Node.
 - Source: new in 2.0 (found smoke-testing the installed build).
 
+### PLATFORM-037 — `taskkill /T` cut short orphans the rest of the tree
+- Status: active
+- Seen in: test runs on the PC (36 idle node processes found two days after a run on 2026-12-19);
+  reproduced on 2026-12-21, Windows 11 (10.0.26300), Node 22.18
+- Symptom: `taskkill /PID <pid> /T /F` finds a tree through the parent PIDs and ends the deepest
+  process first and the root last (0.4 s for three processes). The Node spawner gave it 3 s, then
+  ended taskkill and the root. On a busy PC taskkill hadn't got anywhere by then, so only the root
+  died, and everything below it lived on with nothing left that leads to it.
+- Handling: `killTree()` still waits at most 3 s, but taskkill goes on, and the root is ended only
+  once taskkill is over (30 s at most). When the root is gone its PID isn't ours any more
+  (PLATFORM-002), so a taskkill still running is ended. Only the Node fallback needs this:
+  `mythra-spawn` ends a Job Object.
+- Proof: packages/exec/src/spawner.test.ts, which never ends on the old code; and every test file, since
+  `scripts/leak-guard` fails one that leaves a process behind.
+- Last known versions: Windows 11 (10.0.26300)
+- Removal condition: the Node fallback spawner goes.
+- Source: packages/exec/src/spawner.ts
+
+### PLATFORM-038 — A Git command outlives the engine that started it
+- Status: active
+- Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Windows 11 (10.0.26300), Node 22.18, Git
+  2.53.0.windows.1
+- Symptom: The engine starts Git itself, not through `mythra-spawn`. When the engine is killed,
+  Windows ends its direct children with it (Node keeps them in a kill-on-close job) but not theirs.
+  A Git ended like that leaves the user's repository locked (`index.lock`), files half moved, and the
+  one it was at gone. Through the launcher on the PATH (`Git\cmd\git.exe`) the real Git was a
+  grandchild and lived on; since the engine starts the real one (GIT-027) it's a direct child.
+- Handling: On Windows `packages/git` starts every command that may write to the user's files, index or
+  branches `detached`, which keeps it out of Node's job, so it goes on and finishes: that leaves a
+  whole step, which recovery knows how to put right. The few that leave nothing half done
+  (`ENDS_WITH_ENGINE` in run.ts) still end with the engine. A command may still be writing when the next
+  engine starts, so recovery waits for it first: `undoCutMove` for the folder's `index.lock` (up to
+  10 s), `clearCutWorktree` for the lock Git holds on a worktree it's making, or on the index of one
+  it's filling (up to 60 s). Every ref moves by compare-and-set, and a push or pull request is only
+  ever looked up (GIT-015, GIT-026).
+- Proof: apps/engine/src/kill-reopen-land.test.ts, "Land, with Git still moving the project folder's
+  files", where Git is in the middle of writing a file when the engine dies; packages/git/src/land.test.ts,
+  "a move cut short is undone once, after the Git still at it, and never over later edits";
+  packages/git/src/worktrees.test.ts, "clears a worktree whose making was cut short, so it can be made
+  again, but never commits".
+- Last known versions: Windows 11 (10.0.26300), Git 2.53.0.windows.1
+- Removal condition: the engine starts Git contained, and still lets the command it's at finish.
+- Source: packages/git/src/run.ts, packages/git/src/land.ts, packages/git/src/cut-worktree.ts
+
+### PLATFORM-039 — `VACUUM INTO` cut short leaves a broken file under the name it was given
+- Status: active
+- Seen in: a spike for M1.9 on 2026-12-21, Windows 11 (10.0.26300), Node 22.18 (SQLite 3.50.2)
+- Symptom: Killed half way through copying a 246 MB database, it left a 56 MB file and a `-journal`
+  beside it, which can't be opened read-only. The store's backup before a migration went straight to
+  its final `.bak` name, so a cut copy looked like a backup and counted as one of the three kept: a few
+  crashes in a row would have pushed every good one out.
+- Handling: The copy is written as `<name>.bak.partial` and renamed once it's whole. A partial one is
+  never listed or counted, and the next backup removes it (packages/core/src/store/migrate.ts).
+- Proof: packages/core/src/store/crash.test.ts, "never passes the cut copy off as a backup; the next one
+  is whole and removes it".
+- Last known versions: Node 22.18.0 (SQLite 3.50.2)
+- Removal condition: Never (SQLite documents that an interrupted `VACUUM INTO` may leave a corrupt file).
+- Source: packages/core/src/store/migrate.ts
+
 ### PLATFORM-040 — Tauri's updater leaves every setup it downloads in the temp folder
 - Status: active
 - Seen in: Windows 11 (10.0.26300), tauri-plugin-updater 2.14.1 and 2.10.1 (1.37.3), 2026-12-21
@@ -643,3 +718,29 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Tauri 2.13.1
 - Removal condition: Tauri's template removes the previous version's files on an update.
 - Source: tauri-bundler's installer.nsi (`UpdateMode` skips the reinstall page and the uninstaller)
+
+### PLATFORM-042 — node-pty's errors reach nobody, so a closing terminal ended the engine
+- Status: active
+- Seen in: node-pty 1.1.0, Windows 11: once in `pnpm dev:ui` (M4.1, 2026-12-21, the CPU at 97%), then
+  forced with real shells (M1.9)
+- Symptom: the engine stops with an uncaught error as a terminal ends. Two ways:
+  - `EPIPE` ("This socket has been ended by the other party", or "write EPIPE"). A terminal's output goes
+    through a worker thread that pipes it to a socket with no error handler. One second after a shell's
+    last output node-pty closes the engine's end of that socket; output that comes right then makes the
+    worker fail, and nobody listens for the worker's `error`. The input pipe has no handler either.
+  - `Cannot resize a pty that has already exited`. A resize asked for before the first output is kept and
+    run inside the event that brings that output. When the command has ended by then, it throws there. The
+    window sends its size 60 ms after it opens a terminal, so a sign-in command that failed at once could do
+    this: 7 of 8 such terminals did.
+- Handling: `guardPty`, called for every terminal as it starts, listens for errors of both pipes and of the
+  worker (the engine logs them) and drops a resize once the shell has ended. The terminal then ends by
+  itself. When its pipe broke while the shell still ran, `releaseAfterExit` closes the shell and its
+  console too, which would otherwise stay until the engine ends. Not covered: Windows refusing to start
+  the helper that `kill()` runs (PLATFORM-027), whose error is out of reach.
+- Proof: `packages/exec/src/terminal.test.ts`, "logs a pipe that breaks, and the terminal just ends" (it
+  also closes the pipe under a shell that prints) and "takes a new size for a command that ends before its
+  first output is heard", both on the real node-pty.
+- Last known versions: node-pty 1.1.0
+- Removal condition: node-pty reports errors of its pipes and its worker to its user, and a kept resize
+  can't throw.
+- Source: `packages/exec/src/node-pty.ts`

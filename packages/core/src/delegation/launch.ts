@@ -28,7 +28,7 @@ import { updateRows } from "../store/sql.ts";
 import { resolveChildAccess } from "./access.ts";
 import { type AgentCaller, commit, type DelegationCtx, requireRun, ToolError } from "./context.ts";
 import { limitsFor } from "./profile.ts";
-import { openLaunchRequest } from "./requests.ts";
+import { briefOf, openLaunchRequest } from "./requests.ts";
 import { refuseOverBudget, refuseOverDiskBudget, resolveTarget } from "./targets.ts";
 import { activeChildCount, insertTask, loadTasks, type TaskRecord } from "./tasks.ts";
 
@@ -357,7 +357,7 @@ async function headOf(ctx: DelegationCtx, path: string): Promise<string> {
   return snap?.head ?? "HEAD";
 }
 
-/** C2 approved: the child's first turn, from the brief kept on its task (§5.4). */
+/** C2 approved: the child's first turn, from its brief, and then its checkout. */
 export async function startApprovedChild(
   ctx: DelegationCtx,
   task: TaskRecord,
@@ -366,10 +366,7 @@ export async function startApprovedChild(
   const actor = core.actor(task.childThreadId);
   const r = await actor.step(async (s) => {
     if (s.view.activeTurn || s.view.latestTurn) return null;
-    const t = await core.store.get<{ doc: string }>("SELECT doc FROM tasks WHERE id = ?", [
-      s.thread.taskId,
-    ]);
-    const brief = t ? (JSON.parse(t.doc) as Task).request : null;
+    const brief = await briefOf(core.store, s.thread.id);
     if (!brief) return null;
     return createTurnInStep(s, actor, {
       input: { text: brief.text },

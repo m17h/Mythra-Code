@@ -1,13 +1,13 @@
 // Git safety tests for Land (M4.8) on temporary repositories and a local bare remote.
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
 import { createGh, createPullRequest, ghStatus } from "./gh.ts";
-import { commitTree, fastForwardCheckout, planLand } from "./land.ts";
+import { commitTree, fastForwardCheckout, planLand, undoCutMove } from "./land.ts";
 import { mergedInto } from "./merged.ts";
 import { pushBranch, remoteBranchTip } from "./remote.ts";
-import { createGit } from "./run.ts";
+import { createGit, type Git } from "./run.ts";
 import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
 import { createWorktree, removeWorktree } from "./worktrees.ts";
 
@@ -93,6 +93,37 @@ describe("land", () => {
     expect(repo.read("f.txt")).toBe("a\nfrom feat\nc\n");
     expect(repo.read("notes.txt")).toBe("kept\n");
     expect(repo.git(["status", "--porcelain"])).toBe("?? notes.txt");
+  });
+
+  // quirk: GIT-032
+  it("a move cut short is undone once, after the Git still at it, and never over later edits", async () => {
+    const { repo, feat } = forked(null, "from feat");
+    const from = repo.git(["rev-parse", "main"]);
+    repo.write("staged.txt", "the user's\n");
+    repo.git(["add", "staged.txt"]);
+    const before = state(repo);
+    // The engine dies with the files moved and the branch not.
+    const dies: Git = {
+      ...git,
+      run: (args, o) =>
+        args.includes("--stdin") ? Promise.reject(new Error("died")) : git.run(args, o),
+    };
+    const cut = () => fastForwardCheckout(dies, { cwd: repo.dir, from, to: feat, message: "land" });
+    await expect(cut()).rejects.toThrow("died");
+    expect(repo.read("f.txt")).toBe("a\nfrom feat\nc\n");
+
+    // quirk: PLATFORM-038
+    const lock = repo.write(".git/index.lock", "");
+    setTimeout(() => rmSync(lock), 100);
+    expect(await undoCutMove(git, repo.dir)).toBe(true);
+    expect(state(repo)).toEqual(before);
+    expect(await undoCutMove(git, repo.dir)).toBe(false);
+
+    await expect(cut()).rejects.toThrow("died");
+    repo.write("f.txt", "edited since\n");
+    expect(isGitError(await rejection(undoCutMove(git, repo.dir)), "dirty")).toBe(true);
+    expect(repo.read("f.txt")).toBe("edited since\n");
+    expect(await undoCutMove(git, repo.dir)).toBe(false);
   });
 });
 

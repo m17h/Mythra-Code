@@ -13,6 +13,7 @@ import {
   type ReviewRun,
   type ReviewRunId,
 } from "@mythra/protocol";
+import type { TokenUsage } from "@mythra/provider-kit";
 import type { PricingTable } from "@mythra/usage";
 import { type Attached, EngineError, loadThread, notFound, type Tx } from "./base.ts";
 import { latestReceipt, snapshotOf } from "./repro-scripts.ts";
@@ -21,10 +22,10 @@ import { reviewFiles } from "./second-opinion-copy.ts";
 import { readReply } from "./second-opinion-reply.ts";
 import {
   insertReview,
-  insertUsage,
   loadReview,
   placeFinding,
   putReview,
+  putUsage,
   runningReviews,
   usageOf,
 } from "./second-opinion-rows.ts";
@@ -196,7 +197,7 @@ export class SecondOpinions {
       head: own.head,
       mode,
       projectId: project.id,
-      reviewer: new Reviewer(),
+      reviewer: new Reviewer((tokens) => this.#used(run, project.id, tokens)),
       abort: new AbortController(),
       state: step.state,
       dir: "",
@@ -272,7 +273,7 @@ export class SecondOpinions {
       }
     } finally {
       clearTimeout(timer);
-      if (reviewer.sent) await this.#ranOn(job);
+      if (reviewer.sent) this.#o.usage.providerTurnEnded(run.provider, run.account);
       await job.saved;
     }
   }
@@ -342,17 +343,13 @@ export class SecondOpinions {
     });
   }
 
-  /** The provider ran, so what it used counts, whatever became of the review. */
-  async #ranOn({ run, reviewer, projectId }: Job): Promise<void> {
-    const { usage } = this.#o;
-    const { tokens } = reviewer;
-    if (tokens) {
-      await this.#a.write((tx, at) => {
-        insertUsage(tx, run, projectId, tokens, at);
-        tx.afterCommit(() => usage.usageRecorded());
-      });
-    }
-    usage.providerTurnEnded(run.provider, run.account);
+  /** What it used counts as soon as its provider says so, whatever becomes of the review or the engine. */
+  #used(run: ReviewRun, projectId: string, tokens: TokenUsage): void {
+    const counted = this.#a.write((tx, at) => {
+      putUsage(tx, run, projectId, tokens, at);
+      tx.afterCommit(() => this.#o.usage.usageRecorded());
+    });
+    this.#track(counted);
   }
 
   /** Never rejects, so `close` waits for all of it. */

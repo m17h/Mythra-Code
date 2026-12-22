@@ -43,12 +43,32 @@ export interface Git {
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;
+/** For commands that write a work tree. A big one takes long, and the limit cuts them off halfway. */
+export const CHECKOUT_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_MAX_OUTPUT = 64 * 1024 * 1024;
 const MAX_STDERR = 64 * 1024;
 /** How long to keep reading pipes after git itself exited. */
 const PIPE_GRACE_MS = 2_000;
 export const WINDOWS_COMMAND_LINE_LIMIT = 32_767;
 const COMMAND_LINE_MARGIN = 2_048;
+
+// quirk: PLATFORM-038
+/**
+ * On Windows these end with the engine when it's killed; every other command goes on and finishes,
+ * as it may be halfway through the user's files, index or branches. Cut short, these leave nothing
+ * half done: they read, fill an index of Mythra's own, make an object, or talk to a remote. They
+ * also start the user's own programs (filters, SSH, GnuPG), some of them after every turn, and those
+ * may open a window unless Git has a console to share with them (PLATFORM-004).
+ */
+const ENDS_WITH_ENGINE: ReadonlySet<string> = new Set([
+  "add",
+  "commit-tree",
+  "fetch",
+  "ls-remote",
+  "push",
+  "status",
+  "write-tree",
+]);
 
 // quirk: GIT-002
 // Every command runs with these, so a repository's config can't start a program on a read.
@@ -161,13 +181,17 @@ function runGit(
   const timeoutMs = o.timeoutMs ?? defaultTimeout;
 
   return new Promise<RunResult>((resolve, reject) => {
-    // quirk: PLATFORM-004
-    // No `windowsHide` on purpose: Git shares the engine's own hidden console. With it, Windows
-    // starts a console host for every command, which takes almost as long as the command does.
     const child = spawn(binary, argv, {
       cwd: toChildPath(o.cwd),
       env: gitChildEnv(baseEnv, o.env),
       stdio: ["pipe", "pipe", "pipe"],
+      // quirk: PLATFORM-038
+      // Node ends its direct children with the engine on Windows, except detached ones.
+      // quirk: PLATFORM-004
+      // Those have no console, and the others share the engine's own hidden one. Not `windowsHide`:
+      // with that, Windows starts a console host for every command, which takes almost as long as
+      // the command does.
+      detached: process.platform === "win32" && !ENDS_WITH_ENGINE.has(args[0] ?? ""),
     });
     const out: Buffer[] = [];
     const err: Buffer[] = [];

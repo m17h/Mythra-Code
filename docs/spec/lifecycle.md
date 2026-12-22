@@ -318,7 +318,7 @@ the camelCase forms in `protocol.md` §5.7.
 | C6 | `running` | child turn ends, own children still active | — | `waitingChildren` | — |
 | C7 | `running`/`waitingChildren` | child turn terminal and subtree settled | — | `completed`/`failed`/`interrupted` | record result; `delivery = pending` unless acknowledged; plan a **wake** (subagents.md §4) |
 | C8 | non-terminal | `mythra_task_cancel`, `child.cancel`, user Stop on the parent (cascade) or the child | ceiling check on every node (agent paths only) | `cancelled` after the child's turn is terminal | stop latched/interrupt per §2; pending launches → `launchDenied` |
-| C9 | engine recovery | child turn ended by §10.4 | — | `interrupted` (`engineRestart`) | `delivery = pending`; open wakes → `held` |
+| C9 | engine recovery | child turn ended by §10.4 / `queued` again | — | `interrupted` (`engineRestart`) / `queued` | the result joins the parent's held wake, never a run of its own / — |
 
 Wakes are ordinary parent sends: they pass queue revalidation (§4), the paid gate (§4.4) and the delivery
 machine (§3). One open wake per parent thread at a time.
@@ -524,7 +524,7 @@ States: `running → {done, failed, cancelled}`.
 | O2 | `running` | the reviewer's turn completed, it wrote something, and its copy is as it was | — | `done` | close the session; what it wrote becomes findings (N1) |
 | O3 | `running` | the copy, the session or the turn failed; it wrote nothing; a file in its copy changed; the session bills something else than O1 said (nothing is sent then); `T_review` | — | `failed`, with the reason | as O2, for what it had written by then |
 | O4 | `running` | `review.cancel` | — | `cancelled` | close the session; what it wrote is dropped |
-| O5 | `running` | the engine stops, or finds it `running` at its next start | — | `failed` ("The engine stopped during the review.") | as O3; after a crash there's nothing left to keep |
+| O5 | `running` | the engine stops, or finds it `running` at its next start | — | `failed` ("The engine stopped during the review.") | as O3; after a crash there's nothing left to keep, but what it used is counted already |
 
 The first event ends the run, and any later one changes nothing: a cancel and an answer that cross can't both
 win. The copy is deleted however the run ends. One that a crash or a file still in use left behind goes before
@@ -629,7 +629,7 @@ Details: [apps/desktop/README.md](../../apps/desktop/README.md#updates-m75).
 | Turn `running`/`stopping` | provider process gone | `interrupted` (`engineLost`); terminal effects; Desk entry |
 | Turn `running`/`stopping` | provider process alive (verified) | `interrupted` (`engineLost`); checkout `quarantined` (L7) |
 | Turn `unresolved` | — | unchanged |
-| Request `open`/`claimed` | — | `expired` / `undelivered` |
+| Request `open`/`claimed` | — | `expired` / `undelivered`. A paid launch's approval (C2) stays `open` while the launch waits: the engine asked for it and answers it itself |
 | Queue entry `pending` | thread had a non-terminal turn | `held` (`engineRestart`) |
 | Queue entry `pending` after clean drain | — | `pending` (Q12) |
 | Queue entry `dispatching` | — | `pending` (the transaction never committed a turn) |
@@ -638,12 +638,16 @@ Details: [apps/desktop/README.md](../../apps/desktop/README.md#updates-m75).
 | Second opinion `running` (§9.6) | — | `failed` (O5); never started again |
 | Run session non-terminal | — | `lost` |
 | Terminal non-terminal | — | `closed` |
-| Child task non-terminal | — | follows its turn's row; ended ones → `interrupted` (C9); open wakes → `held`; `queued`/`awaitingLaunchApproval` stay |
+| Child task non-terminal | — | follows its child's turn: ended by the rows above → `interrupted` (C9); `queued` again, since nothing had been sent → `queued`; ended before the engine died → that outcome. `awaitingLaunchApproval` stays; an approval given and not yet acted on is applied, and the turn it creates waits behind the `engineRestart` hold |
+| Wake `planned`/`dispatched` (subagents.md §4.6) | — | `planned`, or being steered into the parent's turn → `held`; its run created → `delivery_unknown`, and that turn's row says what became of it; nothing in it but requests → `superseded`. Results and fired follow-ups no wake had claimed join the parent's held wake |
 | Child request route (`child_requests`) not closed | — | `closed`, outcome `expired` ("the engine restarted"), before any wake is planned or held: its request expired with the child's session (row above), so it's never re-delivered (I-R6) |
 | Lease `held` | writer not alive | `free`, with its stored members: the rows above end their turns |
 | Undo notice `running` (protocol.md §6 "Undo this turn") | — | `interrupted`: some files may have gone back; Redo puts them back from its backup snapshot |
-| `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | `interrupted`, its leases freed with the others; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Each move was a compare-and-set, so nothing is half-moved |
-| Snapshot/temp-index files, half-made worktrees | — | garbage-collected; worktree creation is restartable, a sibling attempt's from the task's base and never the branch's tip |
+| `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | A folder whose files had moved and its branch not yet is put back first (GIT-032). A merge whose target has the commit did land → `landed`, its cleanup not done and the inventory saying so, and a notice when the plan item it was to tick isn't ticked. Any other → `interrupted`; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Its leases are freed with the others |
+| A plan item's tick (`plan.tick`, protocol.md §6 "Plans") | — | The same: a plan's folder that had moved and its branch not yet is put back (GIT-032), and the item can be ticked again |
+| Snapshot ref without a row | — | garbage-collected once it's an hour old |
+| Temporary index (a snapshot's, Keep's, Undo's) | — | its folder in the temp folder goes once it's a day old, with the next engine's first one |
+| Checkout `setup = pending` | — | what was made of the worktree goes, and it's made again (GIT-028) from the base it was asked for: a sub-agent's from its parent's folder, a hand-off's from its pinned snapshot, a sibling attempt's from the task's base and never the branch's tip, a plan item's from the commit it was sent from |
 | Disposable trees (I-K8) | — | deleted, with Git's registration of them |
 
 Clean drain marks the DB `cleanShutdown = true`; recovery only applies the `engineRestart` holds when that flag

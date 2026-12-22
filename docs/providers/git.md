@@ -121,19 +121,27 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 
 ### GIT-008 — Linked worktrees share one repository: lock by the common dir
 - Status: active
-- Seen in: 1.x
+- Seen in: 1.x; 2.0 (M1.9's kill tests, 2026-12-21), Git 2.53.0.windows.1
 - Symptom: Two worktrees of one repository write the same refs, packed-refs and config. Locking per
-  worktree path lets two mutations race.
-- Handling: Key the engine's Git mutation lock by the canonical `git rev-parse --git-common-dir`, after
-  normalizing verbatim prefixes (PLATFORM-009). The lease rule in PLAN (one writer per physical checkout)
-  is separate and still needed. Moving a user's branch (Land, a plan item's tick) goes through
-  `packages/core/src/land/branch.ts`, one move at a time per common dir: a project folder no thread uses
-  has no lease, and of two moves there at once, the one that loses would put the winner's files back.
-- Proof: concurrency test: Keep in two worktrees of one repo at once → serialized, both succeed. A tick
-  clicked twice makes one commit, with the folder at it (`apps/engine/src/features/plans.test.ts`).
-- Last known versions: Git 2.4x
+  worktree path lets two mutations race. In 2.0, making several at once (a parent's parallel
+  sub-agents, or a restart that makes them again) failed about once in 1,000 on a busy PC: `could not
+  open '.git/worktrees/<id>/gitdir' for writing`, where `worktree prune` had deleted what another
+  `worktree add` had just begun, or `failed to read .git/worktrees/<id>/commondir`, where a command read
+  one that was half gone. That thread then had no worktree, and its first message wasn't sent.
+- Handling: Making, listing, clearing and removing worktrees runs one at a time per repository
+  (`inRepoLane`), keyed by the canonical `git rev-parse --git-common-dir`, after normalizing verbatim
+  prefixes (PLATFORM-009). Moving a user's branch (Land, a plan item's tick) goes through
+  `packages/core/src/land/branch.ts`, one move at a time per common dir too: a project folder no thread
+  uses has no lease, and of two moves there at once, the one that loses would put the winner's files
+  back. Keep needs no lane: it moves its own branch, and Git locks a ref while it writes it. The lease
+  rule in PLAN (one writer per physical checkout) is separate and still needed. Not covered: a
+  `git worktree` command that an agent or the user runs at that very moment.
+- Proof: `packages/git/src/worktrees.test.ts`, "works on the worktrees of one repository one at a time,
+  whichever checkout asks". A tick clicked twice makes one commit, with the folder at it
+  (`apps/engine/src/features/plans.test.ts`).
+- Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
-- Source: git_workspace.rs:164-185 (`repository_lock`); project_git.rs:952
+- Source: git_workspace.rs:164-185 (`repository_lock`); project_git.rs:952; `packages/git/src/repo-lane.ts`
 
 ### GIT-009 — Worktree paths: no `\\?\`, prune stale registrations first
 - Status: active
@@ -399,6 +407,28 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Removal condition: Git for Windows puts the real program on the PATH.
 - Source: `packages/git/src/run.ts`.
 
+### GIT-028 — A worktree whose making was cut short blocks making it again
+- Status: active
+- Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Git 2.53.0.windows.1
+- Symptom: `git worktree add -b mythra/<slug>` makes the branch first, then the folder. When the engine
+  died after that and before it had recorded the worktree, the next start tried again and Git refused
+  (`a branch named 'mythra/<slug>' already exists`): the new thread's first message couldn't run, and a
+  worktree without Mythra's marker stayed on disk, which cleanup never removes.
+- Handling: Recovery first removes what is left on that thread's own branch (`clearCutWorktree`): the
+  folder (GIT-031), its registration with `--force --force`, since a Git that was killed leaves it
+  locked, then the branch, bound to the tip it saw (GIT-021). It does so only for a checkout that is
+  still `pending`, where nothing has run yet, and only for a folder right under the worktree root: a
+  half-made one has no marker to say it's Mythra's, and the user may have switched another folder to
+  that branch. It never does when the branch holds commits no other branch has.
+- Proof: `packages/git/src/worktrees.test.ts`, "clears a worktree whose making was cut short, so it can be
+  made again, but never commits" and "never clears a folder that isn't Mythra's, the project's own
+  included, for having the branch"; `apps/engine/src/kill-reopen-land.test.ts`, "a plan's item, with its
+  worktree half made", made again from the commit it was sent from; `apps/engine/src/kill-reopen.test.ts`,
+  the same for a sub-agent and for a thread an agent launched, made again from the parent's files.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/cut-worktree.ts`, `packages/core/src/engine/worktree.ts`
+
 ### GIT-029 — `check-ignore` refuses the literal pathspecs every other command runs with
 - Status: active (verified on Windows 11, 2026-12-21)
 - Seen in: building staleness (M4.2), Git 2.53.0.windows.1
@@ -447,6 +477,47 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Removal condition: Git for Windows removes a junction without entering it, checked by that test
   with `git worktree remove` doing the deleting.
 - Source: `packages/git/src/disk.ts`, `packages/git/src/worktrees.ts`.
+
+### GIT-032 — A folder's files move before its branch, so a crash in between leaves them apart
+- Status: active
+- Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Git 2.53.0.windows.1
+- Symptom: Land, and a plan item's tick, move a checked-out branch with two Git commands: the files and
+  the index (`read-tree -m -u`), then the branch (`update-ref`). With the engine killed between them, all
+  that was coming in shows as staged changes. In the project folder those are changes the user never
+  made, and the item couldn't be ticked any more. In the attempt's own folder Land then refused
+  ("uncommitted changes") and so did Keep ("already kept"), so the attempt was stuck.
+- Handling: Before the files move, `refs/worktree/mythra/move` (private to that worktree) is set to the
+  commit they move to; one `update-ref --stdin` transaction then moves the branch and deletes that ref.
+  At the next start recovery looks in the attempt's folder and in the one that has the target, for a Land
+  that was cut short, and in the one an item landed in that isn't ticked yet (`recoverTicks`): where the
+  ref is still there, `read-tree -m -u <that commit> HEAD` takes the files to what HEAD has
+  (`undoCutMove`). That changes only paths still as the move left them, refuses as a whole when one was
+  edited since (Land's notice then says so), and is tried once. Not covered: Git itself ended while it
+  writes files (the PC loses power), which leaves what a killed `git merge` leaves.
+- Proof: `packages/git/src/land.test.ts`, "a move cut short is undone once, after the Git still at it, and
+  never over later edits"; `apps/engine/src/kill-reopen-land.test.ts`, the attempt's folder, the project
+  folder and a plan's tick.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: none; no Git command moves both at once.
+- Source: `packages/git/src/land.ts`, `packages/core/src/land/recover.ts`,
+  `packages/core/src/plans/tick.ts`
+
+### GIT-033 — On Windows, two Git processes storing the same new file at once: one fails
+- Status: active
+- Seen in: 2.0 (M1.9, 2026-12-21), Git 2.53.0.windows.1
+- Symptom: `git add` or `write-tree` stops with `unable to write file .git/objects/…: Permission denied`.
+  Git for Windows puts a new object in place by renaming a temporary file, and that fails while another
+  process is putting the same object there. It takes several snapshots of one folder at the same moment,
+  as when an agent that has new files starts sub-agents in worktrees of their own: with 60 new files, 18
+  of 90 snapshots taken three at a time failed. Each of those sub-agents had no worktree and didn't start.
+- Handling: A snapshot runs `add` and `write-tree` again, up to five times with a short pause (`storing`).
+  They only add objects, to an index of the snapshot's own, and what the other process stored is skipped
+  the next time. Any other failure is reported at once.
+- Proof: `packages/git/src/snapshots.test.ts`, "goes on when another Git was storing the same new file, and
+  fails at once on anything else". With it, none of 250 snapshots taken three and eight at a time failed.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git for Windows takes an object that is already there for stored.
+- Source: `packages/git/src/snapshots.ts`
 
 ### GIT-034 — A clean `git status` hides work that goes with a worktree's folder
 - Status: active
