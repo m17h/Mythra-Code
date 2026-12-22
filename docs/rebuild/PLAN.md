@@ -611,8 +611,8 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 ### M4 · The evidence layer (what makes Mythra better than T3)
 Deliverable: the acceptance demo passes on one machine.
 
-- [ ] M4.1 Done criteria: pin from any message, versioned, inherited by attempts, with explicit manual sign-off.
-- [ ] M4.2 Staleness: invalidate verdicts when the tree or a criterion changes; keep history; overrides never display as passes.
+- [x] M4.1 Done criteria: pin from any message, versioned, inherited by attempts, with explicit manual sign-off.
+- [x] M4.2 Staleness: invalidate verdicts when the tree or a criterion changes; keep history; overrides never display as passes.
 - [ ] M4.3 [P] Try another approach: a sibling attempt at the original base, with the same request and criteria.
 - [ ] M4.4 [P] Reproduction checks: base vs. attempt in a disposable tree, scripts pinned by digest, and flags on edited tests.
 - [ ] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.

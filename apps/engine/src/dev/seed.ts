@@ -5,6 +5,7 @@
 // Claude and Codex with a thread stopped at a plan limit (seed-accounts.ts), and Land's scenes
 // (seed-land.ts). Threads are created one at a time, so each session takes the script queued for
 // it. Agent tools are called through `/mcp` with the session's own credential, as a provider would.
+// Done when, in each of its states, is in seed-criteria.ts.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -17,6 +18,7 @@ import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
 import type { RoutedSlot } from "./routed-adapter.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
+import { seedCriteria } from "./seed-criteria.ts";
 import { seedLand } from "./seed-land.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
@@ -93,6 +95,10 @@ export class Seeder {
     });
     await this.#send(router.threadId, "Also update the docs when you're done.");
     await this.#chats();
+    const doneWhen = { e: this.#e, slots: this.#slots, projectId: web, log: this.#log };
+    await seedCriteria({ ...doneWhen, dir: join(projectsDir, "acme-web") }).catch((err: Error) =>
+      this.#log(`seed: Done when scenes cut short: ${err.message}`),
+    );
     // Claude's Personal 5-hour window resets in 2 hours (ui-engine.ts).
     const retryAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
     await seedAccounts({ e: this.#e, slots: this.#slots, projectId: api, retryAt, log: this.#log });

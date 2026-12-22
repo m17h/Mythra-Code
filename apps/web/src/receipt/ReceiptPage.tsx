@@ -5,6 +5,7 @@ import { useEffect, useMemo } from "react";
 import { agentName } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
 import { useClient, useSelector, useThread } from "../data/hooks.ts";
+import { checkRunsOf } from "../done-when/data.ts";
 import { threadPath } from "../routes/nav.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -12,6 +13,8 @@ import { useToast } from "../ui/Toast.tsx";
 import { Actions } from "./Actions.tsx";
 import { Changes } from "./Changes.tsx";
 import { Checks } from "./Checks.tsx";
+import { DoneWhen } from "./DoneWhen.tsx";
+import { isStale, runsNow } from "./evidence.ts";
 import { LandStatus } from "./LandStatus.tsx";
 import styles from "./Receipt.module.css";
 import { useLandLook } from "./useLand.ts";
@@ -60,12 +63,9 @@ function ReceiptFor({
   const lease = useSelector((s) =>
     thread?.checkoutId ? s.entities.checkout.get(thread.checkoutId)?.lease : undefined,
   );
-  const allRuns = useSelector((s) => s.entities.checkRun);
+  const allRuns = useSelector((s) => checkRunsOf(s.entities.checkRun, threadId));
   const defs = useSelector((s) => s.entities.checkDefinition);
-  const runs = useMemo(
-    () => (receipt?.checkRunIds ?? []).flatMap((id) => allRuns.get(id) ?? []),
-    [receipt, allRuns],
-  );
+  const runs = useMemo(() => (receipt ? runsNow(receipt, allRuns) : []), [receipt, allRuns]);
   const names = useMemo(() => {
     const m = new Map<string, string>();
     for (const d of defs.values()) m.set(d.id, d.name);
@@ -116,7 +116,14 @@ function ReceiptFor({
           </Button>
         </div>
         <Outcome receipt={receipt} label={thread.label} />
-        <Checks runs={runs} names={names} />
+        {isStale(receipt) && (
+          <p className={styles.stale} role="status">
+            <Icon name="clock" size={14} className={styles.staleIcon} />
+            The files changed after this Receipt. Its risks and changes are from before that.
+          </p>
+        )}
+        <DoneWhen threadId={threadId} />
+        <Checks runs={runs} names={names} threadId={threadId} open={thread.state === "open"} />
         <Risks receipt={receipt} />
         <AgentSays receipt={receipt} />
         <Changes receipt={receipt} />

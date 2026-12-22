@@ -124,7 +124,8 @@ export function useProjectTopic(projectId: ProjectId | undefined) {
   const checks = useMemo(
     () =>
       [...defs.values()]
-        .filter((c) => c.projectId === projectId)
+        // One made for a single task's Done when belongs to that task (M4.1), not to this list.
+        .filter((c) => c.projectId === projectId && !c.taskId)
         .sort((a, b) => a.name.localeCompare(b.name)),
     [defs, projectId],
   );

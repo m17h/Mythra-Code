@@ -3,9 +3,12 @@ import type { ReceiptId, ThreadId } from "@mythra/protocol";
 import { useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { useStandings } from "../done-when/data.ts";
+import { metLine } from "../done-when/model.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { isStale } from "./evidence.ts";
 import { canStart, keepDraft, keepState } from "./keep.ts";
 import { LandActions } from "./Land.tsx";
 import styles from "./Receipt.module.css";
@@ -44,6 +47,9 @@ export function Actions({
   // The draft follows the thread's title until the message is edited.
   const [edited, setMessage] = useState<string | null>(null);
   const message = edited ?? keepDraft(receipt.keepMessage, thread);
+  // The files moved on since the Receipt: Keep still commits what it shows, once you've said so.
+  const stale = isStale(receipt);
+  const standings = useStandings(thread.id);
 
   const keep = keepState({
     thread,
@@ -67,7 +73,8 @@ export function Actions({
     const at = { expectRev: thread.rev };
     try {
       if (act === "keep") {
-        const r = await client.call("attempt.keep", { threadId, receiptId, message }, at);
+        const args = { threadId, receiptId, message, ...(stale ? { acceptStale: true } : {}) };
+        const r = await client.call("attempt.keep", args, at);
         setDialog(null);
         done(act, `Kept as ${r.result.commit.slice(0, 7)} on ${r.result.branch}`);
       } else if (act === "discard") {
@@ -164,7 +171,11 @@ export function Actions({
         open={dialog === "keep"}
         onClose={() => setDialog(null)}
         title={`Keep attempt ${label}`}
-        description="Makes a reviewed commit on this attempt's branch with exactly the files this Receipt shows. Changes made after it stay uncommitted. Nothing is pushed or merged."
+        description={
+          stale
+            ? "The files changed after this Receipt. Keep commits them as the Receipt shows them, on this attempt's branch; what changed since stays uncommitted. Nothing is pushed or merged."
+            : "Makes a reviewed commit on this attempt's branch with exactly the files this Receipt shows. Changes made after it stay uncommitted. Nothing is pushed or merged."
+        }
         actions={
           <>
             <Button onClick={() => setDialog(null)}>Cancel</Button>
@@ -174,7 +185,7 @@ export function Actions({
               disabled={!message.trim() || !canStart(keep) || pending !== null}
               onClick={() => void run("keep")}
             >
-              {keep.phase === "committing" ? "Committing" : "Keep"}
+              {keep.phase === "committing" ? "Committing" : stale ? "Keep it anyway" : "Keep"}
             </Button>
           </>
         }
@@ -190,6 +201,11 @@ export function Actions({
           rows={5}
           onChange={(e) => setMessage(e.target.value)}
         />
+        {standings.length > 0 && (
+          <p className={styles.note}>
+            Done when: {metLine(standings)} on the files as they are now.
+          </p>
+        )}
         {errors.keep && (
           <p className={styles.error} role="alert">
             {errors.keep}

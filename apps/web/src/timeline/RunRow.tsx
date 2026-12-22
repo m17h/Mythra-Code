@@ -5,8 +5,11 @@
 // step; a command's output opens inline under its row. Times come from the engine's timestamps; a
 // timer only counts.
 import { selectOutput } from "@mythra/client";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useClient, useSelector } from "../data/hooks.ts";
+import dw from "../done-when/doneWhen.module.css";
+import { DoneWhenUnder } from "../done-when/Lines.tsx";
+import { PinAction } from "../done-when/PinAction.tsx";
 import { useOpen, useTimelineEnv } from "./context.ts";
 import { Icon, type IconName, Spinner } from "./icons.tsx";
 import { OutputLog } from "./output/OutputLog.tsx";
@@ -38,6 +41,7 @@ export function RunRow({
   work: readonly WorkItem[];
 }) {
   const [open, toggle] = useOpen(rowKey);
+  const { threadId } = useTimelineEnv();
   const running = !!turn && ACTIVE.has(turn.status);
   // Never a clock while running: the live line already counts (QA found "Working for 1m" twice).
   const elapsed = useElapsed(
@@ -80,6 +84,7 @@ export function RunRow({
           ))}
         </div>
       )}
+      <DoneWhenUnder threadId={threadId} itemIds={work.map((w) => w.id).join(" ")} />
     </div>
   );
 }
@@ -147,18 +152,37 @@ function WorkRow({ item }: { item: WorkItem }) {
       {meta !== null && <span className={styles.meta}>{meta}</span>}
     </>
   );
+  const line = expandable ? (
+    <button type="button" className={styles.wl} aria-expanded={open} onClick={toggle}>
+      {body}
+    </button>
+  ) : (
+    <div className={styles.wl}>{body}</div>
+  );
   return (
     <>
-      {expandable ? (
-        <button type="button" className={styles.wl} aria-expanded={open} onClick={toggle}>
-          {body}
-        </button>
+      {item.command && !item.command.cmd.includes("\n") ? (
+        <Pinnable item={item.id} cmd={item.command.cmd} line={line} />
       ) : (
-        <div className={styles.wl}>{body}</div>
+        line
       )}
       {open && item.outputId && <CommandOutput outputId={item.outputId} />}
       {open && !item.outputId && item.summary && <p className={styles.thought}>{item.summary}</p>}
     </>
+  );
+}
+
+/** A command that ran can be what done means: its row has the pin. (A script of several lines can't:
+ * a check runs one line.) */
+function Pinnable({ item, cmd, line }: { item: string; cmd: string; line: ReactNode }) {
+  const { threadId } = useTimelineEnv();
+  const box = useRef<HTMLDivElement>(null);
+  const pin = { threadId, itemId: item, text: () => cmd, from: box, command: true };
+  return (
+    <div ref={box} className={dw.source}>
+      {line}
+      <PinAction {...pin} className={dw.gutter} />
+    </div>
   );
 }
 

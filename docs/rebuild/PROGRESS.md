@@ -2992,3 +2992,98 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     harness's fake has no transcript carry, so its notice shows the briefing path.
   - **`pnpm check`:** passed in 69.8 s (177 test files, 1384 tests, 1 skipped), with other sessions
     running on the machine; the new tests take about 3 s together.
+- **M4.1 Done criteria (2026-12-21, branch `t3/done-criteria-and-staleness`):**
+  - **What you see.** A pin, **Add to Done when**, beside your message, beside the paragraph of a reply
+    under the pointer, and beside a command in the Work log. It takes what you selected there (else the
+    paragraph) to a small dialog: Statement, Command or Manual check, the text, and one sentence on what
+    will prove it. What you pinned hangs under that message as **Done when**, one line per criterion: its
+    glyph, its words, how it was shown ("passed 05:52 PM · 829 ms", "signed off 05:52 PM", "failed ·
+    accepted 05:55 PM: that rule goes away with the next config update"), and what you can do about it:
+    Re-run, Sign off, Accept… (with a reason), Approve again; under ⋯ Edit…, History…, take back your
+    word, Remove (with "Add it back"). The Receipt starts with the same lines and "2 of 5 met"; About
+    this thread shows the count, and **Show** scrolls to the lines (ia.md §8: one place to act).
+  - **The rules, in one place each.** Criteria belong to the task, verdicts to one attempt, criterion
+    version and tree. Nothing is copied to a new attempt, so it inherits the criteria and none of the
+    verdicts. `verdictOf` and `isMet` (`@mythra/protocol`) are the only tests of "done", for the engine
+    and the UI: an override, an agent's claim, a stale pass and an unknown one are never met. The state
+    machine is `reduceCriterion` (`core/lifecycle/criterion.ts`, V1 to V8 in lifecycle.md §9.4).
+  - **Engine** (`packages/core/src/criteria/`). `criteria.pin`, `.edit`, `.remove`, `.signOff`,
+    `.override` and `.revoke`, the query `criteria.history`, capability `criteria`. An agent can do none of
+    it. A pinned command uses the project's check with that command, or gets one of its own that runs for
+    this task only (`CheckDefinition.taskId`) and is turned off with its last criterion. The engine
+    writes a check's verdict by comparing (the newest result of the criterion's check has none yet), so
+    a crash between a run's end and its verdict loses nothing. No verdict is ever deleted or changed; a
+    take-back adds `revokedAt`.
+  - **For other items** (protocol.md §5.4):
+    - M4.3: a new attempt needs the `taskId` and nothing else. The `task` topic has the criteria, the
+      verdicts, the threads, their latest Receipts and check runs, for every attempt.
+    - M4.4: `verdictOfRun` decides what a run proves. A run with `target: "base"` gives no verdict, is
+      held against its own tree, and the Inbox and the lines pass over it. `criteria.pin` refuses a
+      reproduction check as proof, because its pass says nothing without the base's result; for one to
+      prove a criterion, `verdictOfRun` needs both. `evidenceQueries` still picks the newest run of a
+      check whatever its `target`.
+    - M4.5: `useStandings`, `Lines` and `metLine` (`web/done-when/`), `runsNow` (`web/receipt/evidence.ts`).
+    - M5.2: `criteria.pin` after `thread.create`, or `engine.pinCriterion` in the same transaction. In a
+      trial merge with M5 (`d2634be9`), what an item asks for hangs under the message the board sent, and
+      About this thread and the Receipt count it.
+  - **Migration v14** (`criterion_versions`, `criterion_evaluations`). The brief said v12 is the last one;
+    v13 was already there (M3.38).
+  - **Found on the way, and fixed:**
+    - Approving a changed check again pinned its files as they are in the project's folder, not in the
+      worktree that changed them, so it could never pass there. `checks.reapprove` now pins those of
+      the checkout it last ran in.
+    - A turn that changed nothing got a Receipt that said "No checks ran for this attempt", and the Inbox
+      forgot the failure: checks that already have a result for this tree don't run again, and the new
+      Receipt didn't list them. Now it does.
+    - A check that passed on Re-run left its thread under "Failed checks". The Inbox and the Receipt now
+      go by a check's newest run on the attempt.
+  - **Tests:** `protocol/verdicts.test.ts` (13 rows) and `core/lifecycle/criterion.test.ts` (17: V1 to V8
+    and the refusals). `apps/engine/features/criteria.test.ts` (3, a real engine with Git, checks and the
+    file watcher, one task through all three): a verdict holds for the files and the version it judged,
+    and a crash loses none; every attempt inherits the criteria and none of the verdicts, other tasks
+    neither; an override never reads as met, dies with the files it accepted, and stays in the history.
+    `engine/desk.test.ts` (4: a check run again counts by its newest result), `checks.test.ts` (the
+    second Receipt lists the standing result), `handoff/briefing.test.ts` (an accepted failure is told
+    as one). Web: `done-when/model.test.ts` (9), `Lines.test.tsx` (a double click on Sign off sends one,
+    for the files as they are now, and a refusal is shown, not resent), `receipt/evidence.test.ts` (6).
+  - **Shots** (1280×800, light and dark; `lines` and `receipt` at 1920×1080 too) in
+    `%LOCALAPPDATA%\mythra-dev\shots\criteria\`: `lines`, `lines-hover`, `menu`, `pin-reply`, `add`,
+    `accept`, `history`, `about`, `receipt`, and M4.2's `stale-lines` and `stale-receipt`. `pnpm dev:ui`
+    seeds both threads (`dev/seed-criteria.ts`).
+  - **One step from the prototype:** the lines' actions stand in one column on the right, not after the
+    words, because real criteria wrap.
+  - **Left open:** the attempts side by side (M4.5); a note on a sign-off (the wire has `note`, the UI
+    doesn't ask).
+- **M4.2 Staleness (2026-12-21, branch `t3/done-criteria-and-staleness`):**
+  - **What you see.** Change a file, a criterion or a check, and what was found before goes back to an
+    open ring that says what it was and why it no longer counts: "passed 05:52 PM · 685 ms, before the
+    files changed", "signed off 05:52 PM, before you edited this". Put the files back and it counts
+    again. The Receipt says "The files changed after this Receipt. Its risks and changes are from before
+    that.", dims the old check results ("1 out of date") and keeps Re-run at hand; Keep then asks once
+    ("Keep it anyway"). History… has every version and every verdict.
+  - **Freshness is computed, never stored** (lifecycle.md §9.3), by one pure function: a Receipt depends
+    on its tree, a check run on its tree and its check, a verdict on those and the criterion's version.
+    Every Receipt, run and verdict the engine serves carries it (capability `staleness`).
+  - **It's pushed.** While someone has a thread or its task open, and for a minute after, the engine
+    watches that checkout (`core/evidence/`) and sends what changed. It reads the tree 300 ms after the
+    last edit, and never for files Git ignores. Once everything is stale it reads less often, and then
+    not at all while an agent writes: the end of the turn tells it. A read leaves nothing in the
+    repository (GIT-030). Everything that names a tree (`criteria.signOff`, `.override`) reads the files
+    first and refuses one you haven't seen (`STALE_EVIDENCE`); `checkout.liveTree` gives the UI what's
+    there now.
+  - **New Git quirks:** GIT-029 (`check-ignore` refuses literal pathspecs) and GIT-030 (hashing a work
+    tree fills the repository with loose objects). They were 027 and 028 in `082e813a`; the branch
+    `t3/kill-reopen-tests-codex-fixtures` uses those numbers for two others.
+  - **Cost.** With no client open, the same tests start exactly as many processes as before (counted on
+    the review, lease, hand-off and Land tests, against `d7d097fe`). With a thread open, a pause in the
+    edits costs one read of the tree: six short Git processes.
+  - **Tests:** `core/evidence/live-trees.test.ts` (2) and `read.test.ts` (1: a run on the base isn't held
+    against the attempt's files), `git/snapshots.test.ts` (2: the hash leaves no object behind, ignored
+    paths), `lifecycle/check-run.test.ts` (freshness rows), and the engine tests above, which edit real
+    files and wait for the watcher.
+  - **Left open:** ordering the Inbox by stale results (M4.6).
+  - **Slow tests on a loaded PC, not stuck ones.** While other sessions held the CPU at 100%, six older
+    engine tests (in `lease-group`, `followups`, `review` and `undo`) went over the 30 s limit in 2 of 11
+    rounds. With a 120 s limit, 12 runs of those files all finished at 67 to 99% CPU, no test over 18.2 s.
+  - **`pnpm check`:** passed in 60.1 s (184 test files, 1445 tests, 1 skipped). After the two guards for
+    M4.4 that came last, only types, lint and their tests ran again.

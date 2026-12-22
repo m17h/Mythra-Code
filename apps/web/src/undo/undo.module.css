@@ -1,7 +1,7 @@
 /* Undo this turn (decisions/0010): the quiet action beside your message, its confirm, and Redo on
  * the undo's record. */
 
-/* Your message's line: the action waits left of the bubble and shows on hover or focus. */
+/* Your message's line: its actions wait left of the bubble and show on hover or focus. */
 .line {
   display: flex;
   align-items: flex-start;
@@ -10,17 +10,19 @@
   width: 100%;
 }
 
-.action {
+.actions {
+  display: flex;
   flex: none;
+  gap: var(--sp-2);
   margin-top: var(--sp-6);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur-1) linear;
 }
 
-.line:hover .action,
-.line:focus-within .action,
-.action[aria-expanded="true"] {
+.actions:has([aria-expanded="true"]),
+.line:hover .actions,
+.line:focus-within .actions {
   opacity: 1;
   pointer-events: auto;
 }

@@ -48,8 +48,8 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
 1. **Your message**: a bubble on the right (`--bg-bubble`, `--r-lg`, 8 × 16 px, `--fs-body`, at most
    86% or 600 px).
 2. **What you set with it**, hung under the bubble like a footnote, right-aligned, `--fs-meta`: "Done
-   when" then one line per criterion with its glyph; "Follow-up" then its title (a link) and when it
-   starts. Labels in `--text-3`.
+   when" then one line per criterion ([below](#done-when)); "Follow-up" then its title (a link) and
+   when it starts. Labels in `--text-3`.
 3. **The condensed run** (below), then the reply in `--fs-body` / `--lh-body`, `--text-prose`.
 4. **The agents record**, where the agent started sub-agents (below).
 5. **The request card**, only ever for the thread's own agent (decision 0006): `--accent-soft`, hairline
@@ -93,6 +93,35 @@ files, 1 edit", since the live line carries the state and the time). Hover:
 Searched) · the file or command (code at 12 px, `--text-1`, cut with tooltip) · meta on the right
 (`+12 −3`, `exit 0`, `1.2 s`). The chevron turns (snap); rows fade in, what follows moves down (FLIP).
 Each view remembers its own open logs. Command output opens inline under its row as a log block.
+
+## Done when
+
+[`../round3.2/`, `#/thread/queue?pins=1`; shot `u-done-when-1280`; M4.1, M4.2]
+
+What must be true before the task is done. **The lines are the one place to act on it**, under the
+message, the reply or the run whose Work log they were pinned from; the ones pinned from nowhere, or in
+another attempt, hang under the thread's first message.
+
+- **A line:** glyph · what it says (a command as code, then "passes") · how it was shown, in `--text-3`
+  ("passed 10:44 · 4.1 s", "failed 10:44 · exit 1", "signed off 10:44", "not run yet") · its actions.
+  The words wrap; the actions stand in one column on the right, there while the block is hovered or has
+  focus (always on the Receipt and on touch).
+- **Actions:** Re-run, Sign off (what no command proves), Accept… (a failure), Approve again (its script
+  changed). Under ⋯: Edit…, History…, Take back your sign-off or Stop accepting this failure, Remove
+  (the toast offers "Add it back"). A + on a block's last line adds one there. While the thread's agent
+  works they wait, and their tooltip says so.
+- **What no longer counts** goes back to the ring and says what it was and why: "passed 10:44, before the
+  files changed", "signed off 10:44, before you edited this". Quieter, never a warning colour. While
+  Mythra reads the files again, the last mark stays as a ghost (`--ghost`).
+- **An accepted failure** keeps a grey ⊗ and its reason: "failed · accepted 10:50: it fails on main too".
+  It never gets the tick, and "1 of 3 met" leaves it out.
+- **Pinning:** the pin, **Add to Done when**, beside your message (left of the bubble, with Undo), beside
+  the paragraph under the pointer (a reply; in the right gutter), or beside a command in the Work log.
+  It takes what you selected there, else that paragraph or a short message, to the dialog: Statement,
+  Command or Manual check, the text, and in one sentence what will prove it. A command offers the
+  project's own checks. Nothing is pinned before Add.
+- **History…** lists what it said, newest first, and under each what was found while it said that; what
+  no longer counts is a ghost with its reason.
 
 ## A sub-agent's thread, with Back
 
@@ -170,7 +199,12 @@ agent has its own worktree. Idle Run tab: "Nothing is running in this checkout" 
 The evidence for a task's attempts, side by side, at `--receipt-max`:
 
 - Page head: "Receipt", the Done-when criteria and the base it started from (`--fs-ui`, labels in
-  `--text-3`).
+  `--text-3`). Until the matrix (M4.5), **Done when** is the first section: "2 of 5 met", Add, and the
+  [same lines](#done-when) as they stand on the files now, their actions always there.
+- **Stale** (M4.2): under the head, "The files changed after this Receipt. Its risks and changes are from
+  before that." A check's result from before is a ghost with its reason, and counts as "out of date".
+  Re-run, on the Checks head, runs them on the files as they are now; the newer result takes the old
+  one's place. Keep still commits what the Receipt shows, once you press "Keep it anyway".
 - **The matrix**, in one bordered well (`--r-lg`, hairline): sticky row labels (Reproduce, Typecheck,
   Unit suite, Statement, Risks, Changes); one column per attempt with its letter tile, provider and
   model; the chosen column tinted `--fill-selected`. Cells carry glyphs and short facts; a running cell
@@ -231,7 +265,9 @@ sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (r
 A 400 px sheet under the title button. Three sections, 12 px semibold heads, glyph rows with actions on
 the right:
 
-- **Done when:** each criterion, how it was proven, Re-run, Sign off, Add a criterion.
+- **Done when:** how much is met ("1 of 2 met"), and **Show**, which scrolls to the lines and lets them
+  glow once ([Done when](#done-when) is where you act). With nothing pinned: what it's for, and Add a
+  criterion.
 - **Agents:** "12 started · up to 4 at once", their states in the five words, "They ask Opus, never you",
   Show agents, Find in conversation.
 - **Follow-up:** its title, Open, Start now, Edit, Cancel.

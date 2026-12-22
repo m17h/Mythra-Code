@@ -7,6 +7,7 @@ import type { ThreadId } from "@mythra/protocol";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCommand } from "../data/commands.ts";
+import { useScrollToShown } from "../done-when/reveal.ts";
 import { Disclosure, TimelineContext, type TimelineEnv, Viewer as ViewerState } from "./context.ts";
 import { Icon } from "./icons.tsx";
 import { LiveLine, liveLine } from "./LiveLine.tsx";
@@ -171,6 +172,19 @@ export function Timeline({
     lastTop.current = el.scrollTop;
     if (el.scrollTop < OLDER_AT && canLoadOlder && !olderError) void older();
   };
+
+  useScrollToShown({
+    threadId,
+    rows,
+    hasMore,
+    loadOlder: canLoadOlder && !olderError ? () => void older() : null,
+    leave: () => {
+      dispatch({ type: "leave" });
+      // Nothing to scroll in a short thread: then it's still at the end, and follows it again.
+      requestAnimationFrame(onScroll);
+    },
+    scrollTo: (i) => list.scrollToIndex(i, { align: "center" }),
+  });
 
   const jump = () => {
     dispatch({ type: "jump" });

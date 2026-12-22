@@ -6,6 +6,7 @@ import { AgentMenu } from "../agents/AgentMenu.tsx";
 import { NO_PROJECT_TOOLS, useIsChat } from "../data/chats.ts";
 import { useCanCall, useCommand } from "../data/commands.ts";
 import { useSelector, useThreadUnavailable } from "../data/hooks.ts";
+import { DoneWhenHost } from "../done-when/DoneWhenHost.tsx";
 import { RunControl } from "../drawer/RunControl.tsx";
 import { HandoffHost, handoffBlocked } from "../handoff/HandoffHost.tsx";
 import { openHandoff } from "../handoff/open.ts";
@@ -68,6 +69,7 @@ export function ThreadControls({
       )}
       {agent ? <AgentMenu threadId={threadId} /> : <ThreadMenu threadId={threadId as ThreadId} />}
       {!agent && <HandoffHost threadId={threadId} />}
+      {!agent && !chat && <DoneWhenHost threadId={threadId} />}
     </div>
   );
 }
