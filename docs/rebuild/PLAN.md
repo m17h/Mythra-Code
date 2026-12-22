@@ -668,8 +668,8 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [ ] F1 A new project is always a Git repository; a switch makes a private GitHub repository, named after the project unless the user renames it.
   - [ ] F2 The sidebar footer shows the plan left, and dollars only for API-key billing; never a meaningless $0.00.
   - [ ] F3 A two-pane model picker (providers, then their models) with starred Favorites at the top, kept by the engine.
-  - [ ] F4 No Project/Chat switch on the new-thread screen; New thread offers Chat or a project.
-  - [ ] F5 The first send glides the composer down while the logo and heading fade.
+  - [x] F4 No Project/Chat switch on the new-thread screen; New thread offers Chat or a project.
+  - [x] F5 The first send glides the composer down while the logo and heading fade.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 

@@ -8,6 +8,11 @@
   min-height: 0;
 }
 
+/* The new-thread screen is still in view, about to glide into this thread (frame/glide.ts) */
+:global([data-gliding]) .loading {
+  visibility: hidden;
+}
+
 .conversation {
   display: flex;
   flex-direction: column;

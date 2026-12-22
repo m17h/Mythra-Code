@@ -85,7 +85,8 @@
   text-align: left;
 }
 
-.navRow:hover {
+.navRow:hover,
+.navRow[aria-expanded="true"] {
   background: var(--fill-hover);
 }
 

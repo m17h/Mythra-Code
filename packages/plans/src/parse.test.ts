@@ -26,6 +26,8 @@ describe("parsePlan", () => {
       if (item.id === null) continue;
       expect(item.key).toBe(item.id);
       const heading = plan.sections[item.section ?? -1]?.title;
+      // A finding (`F1`, decisions/0017) is numbered under its item, not its milestone.
+      if (/^F\d+$/.test(item.id) && parent) continue;
       expect(heading?.split(" ")[0]).toBe(item.id.split(".")[0]);
     }
     expect(plan.sections.find((s) => s.title.startsWith("M5 "))?.intro).toMatch(/^Deliverable: /);

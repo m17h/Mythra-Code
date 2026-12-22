@@ -12,6 +12,7 @@ import { TitleButton } from "../thread-about/TitleButton.tsx";
 import { CountPill } from "../ui/Badge.tsx";
 import { IconButton } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { NewThreadMenu } from "./NewThreadMenu.tsx";
 import { useFrame } from "./state.tsx";
 import { ThreadControls } from "./ThreadControls.tsx";
 import styles from "./Toolbar.module.css";
@@ -47,12 +48,16 @@ export function Toolbar() {
         />
         {!open && (
           <>
-            <IconButton
-              className={styles.arrive}
-              icon="compose"
-              label="New thread"
-              kbd="Ctrl+N"
-              onClick={() => void navigate({ to: "/new" })}
+            <NewThreadMenu
+              trigger={(p) => (
+                <IconButton
+                  className={styles.arrive}
+                  icon="compose"
+                  label="New thread"
+                  kbd="Ctrl+N"
+                  {...p}
+                />
+              )}
             />
             <IconButton
               className={styles.arrive}

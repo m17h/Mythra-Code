@@ -1,16 +1,16 @@
 import type { EntityOf } from "@mythra/client";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AnimatedMythraLogo } from "../brand/AnimatedMythraLogo.tsx";
 import { CHAT_NOTE, userProjects } from "../data/chats.ts";
 import { useProjects } from "../data/hooks.ts";
 import { useAddProject } from "../frame/AddProject.tsx";
 import { bumpThreads } from "../frame/clock.ts";
+import { armGlide, holdGlide } from "../frame/glide.ts";
 import { initials } from "../frame/threads.ts";
 import { NewThread } from "../NewThread.tsx";
 import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
-import { Segmented } from "../ui/Field.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../ui/Menu.tsx";
 import styles from "./NewThreadPage.module.css";
@@ -39,9 +39,11 @@ function remember(choice: string): void {
 
 /**
  * New thread (screens.md › New thread): centred in the main area, nothing else on screen. The
- * animated mark, "What should we build?", the composer, and the context row: Project or Chat, then
- * the project. A chat has no project: it works in a private folder the engine makes (decisions/0010).
- * With no projects: the welcome, Add project and Start a chat.
+ * animated mark, "What should we build?", the composer, and the context row: the project chip and
+ * where it works. A chat has no project: it works in a private folder the engine makes
+ * (decisions/0010). New thread chose between them (frame/NewThreadMenu.tsx, decisions/0017); with no
+ * choice in the URL (Ctrl+N), it's the last one. With no projects: the welcome, Add project and
+ * Start a chat.
  */
 export function NewThreadPage() {
   const { project: wanted, chat: chatAsked } = useSearch({ from: "/new" });
@@ -57,28 +59,33 @@ export function NewThreadPage() {
   const loading = status?.phase !== "live" && !list.length;
   const welcome = !chat && status?.phase === "live" && !list.length;
 
-  const choose = (p: Project) => {
-    remember(p.id);
+  // What was asked for by name is what Ctrl+N opens next time.
+  const asked = chatAsked ? chatsOn && CHAT : pick(wanted)?.id;
+  useEffect(() => {
+    if (asked) remember(asked);
+  }, [asked]);
+
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = page.current;
+    return () => holdGlide(el);
+  }, []);
+
+  const choose = (p: Project) =>
     void navigate({ to: "/new", search: { project: p.id }, replace: true });
-  };
-  const toChat = (on: boolean) => {
-    if (on) remember(CHAT);
-    else if (project) remember(project.id);
-    void navigate({
-      to: "/new",
-      search: on ? { chat: true } : project ? { project: project.id } : {},
-      replace: true,
-    });
-  };
   const opened = (threadId: string, projectId: string) => {
     bumpThreads();
+    // Only from here: the user may have gone elsewhere while the engine answered.
+    if (page.current) armGlide(threadId);
     void navigate(threadPath(projectId, threadId));
   };
 
   return (
-    <div className={styles.scroll}>
+    <div ref={page} className={styles.scroll}>
       <div className={styles.center} data-flip="new-thread" data-flip-x="center">
-        <AnimatedMythraLogo className={styles.mark} />
+        <div data-glide-part="lift">
+          <AnimatedMythraLogo className={styles.mark} />
+        </div>
         {welcome ? (
           <>
             <h1 className={styles.title}>Welcome to Mythra Code</h1>
@@ -90,7 +97,13 @@ export function NewThreadPage() {
                 Add project
               </Button>
               {chatsOn && (
-                <Button size="lg" icon="chat" onClick={() => toChat(true)}>
+                <Button
+                  size="lg"
+                  icon="chat"
+                  onClick={() =>
+                    void navigate({ to: "/new", search: { chat: true }, replace: true })
+                  }
+                >
                   Start a chat
                 </Button>
               )}
@@ -98,7 +111,7 @@ export function NewThreadPage() {
           </>
         ) : (
           <>
-            <h1 className={styles.title}>
+            <h1 className={styles.title} data-glide-part="lift">
               {chat ? "What should we talk about?" : "What should we build?"}
             </h1>
             <div className={styles.composer}>
@@ -113,18 +126,7 @@ export function NewThreadPage() {
               )}
             </div>
             {(chat || project) && (
-              <div className={styles.context}>
-                {chatsOn && (
-                  <Segmented
-                    label="Start"
-                    options={[
-                      { value: "project", label: "Project" },
-                      { value: "chat", label: "Chat" },
-                    ]}
-                    value={chat ? "chat" : "project"}
-                    onChange={(v) => toChat(v === "chat")}
-                  />
-                )}
+              <div className={styles.context} data-glide-part="clear">
                 {chat ? (
                   <>
                     <span className={styles.where}>

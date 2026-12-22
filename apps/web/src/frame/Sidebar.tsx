@@ -9,11 +9,13 @@ import { useSettingsNav } from "../routes/nav.ts";
 import { NeedsCount } from "../ui/Badge.tsx";
 import { IconButton, Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import type { TriggerProps } from "../ui/Menu.tsx";
 import { SpendToday } from "../usage/SpendToday.tsx";
 import { useAddProject } from "./AddProject.tsx";
 import { ChatList } from "./ChatList.tsx";
 import { EditHeader, RemoveBar } from "./cleanup/EditBar.tsx";
 import { CleanupProvider, useCleanup } from "./cleanup/selection.tsx";
+import { NewThreadMenu } from "./NewThreadMenu.tsx";
 import { ProjectList } from "./ProjectList.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import styles from "./Sidebar.module.css";
@@ -79,12 +81,16 @@ function SidebarBody() {
         <EditHeader />
       ) : (
         <nav className={styles.nav} aria-label="Main">
-          <NavRow
-            icon="compose"
-            label="New thread"
-            kbd="Ctrl+N"
-            current={here("/new") && !noProjects && !chat}
-            onClick={() => void navigate({ to: "/new" })}
+          <NewThreadMenu
+            trigger={(p) => (
+              <NavRow
+                icon="compose"
+                label="New thread"
+                kbd="Ctrl+N"
+                current={here("/new") && (!noProjects || chat === true)}
+                {...p}
+              />
+            )}
           />
           <NavRow
             icon="inbox"
@@ -144,6 +150,7 @@ function NavRow({
   current,
   end,
   onClick,
+  ...menu
 }: {
   icon: Parameters<typeof Icon>[0]["name"];
   label: string;
@@ -151,9 +158,10 @@ function NavRow({
   current?: boolean;
   end?: ReactNode;
   onClick: () => void;
-}) {
+} & Partial<TriggerProps>) {
   return (
     <button
+      {...menu}
       type="button"
       className={styles.navRow}
       aria-current={current ? "page" : undefined}

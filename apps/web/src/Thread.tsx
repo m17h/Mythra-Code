@@ -1,9 +1,10 @@
 import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
+import { dropGlide, landGlide } from "./frame/glide.ts";
 import { useStarting } from "./frame/opening.ts";
 import { HeldCard } from "./held/HeldCard.tsx";
 import { Requests } from "./Requests.tsx";
@@ -52,6 +53,13 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
     if (gone && reopenedOnGone(`/projects/${projectId}/threads/${threadId}`))
       void navigate({ to: "/new", replace: true });
   }, [gone, projectId, threadId, navigate]);
+  // Sent from New thread: its composer glides to where this one is, once this one is here.
+  const view = useRef<HTMLDivElement>(null);
+  const shown = thread?.projectId === projectId && !starting;
+  useLayoutEffect(() => {
+    if (shown && view.current) landGlide(threadId, view.current);
+  }, [shown, threadId]);
+  useLayoutEffect(() => () => dropGlide(threadId), [threadId]);
   if (gone)
     return (
       <Problem title="This thread isn't here any more" action={startNew}>
@@ -79,7 +87,7 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
       </Problem>
     );
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div ref={view} className="flex h-full min-h-0 flex-col gap-3">
       <Timeline threadId={threadId} openThread={openAgent} />
       <HeldCard threadId={threadId} />
       <Requests threadId={threadId} />

@@ -6,6 +6,8 @@
   left: 0;
   min-width: var(--menu-min-w);
   max-width: 440px;
+  max-height: calc(100vh - 2 * var(--sp-8));
+  overflow-y: auto;
   padding: var(--sp-4);
   border: 1px solid var(--line-2);
   border-radius: var(--r-md);
