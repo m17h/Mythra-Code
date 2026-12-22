@@ -21,6 +21,7 @@ import { AccountSignIns, type SignInOptions } from "./account-signin.ts";
 import { AgentConfigFeature } from "./agent-config.ts";
 import { Attached, unsupported } from "./base.ts";
 import { ChecksFeature } from "./checks-port.ts";
+import { type GitHubDeps, GitHubFeature } from "./github.ts";
 import { HostActions } from "./host-actions.ts";
 import { hostPlatform, type Launcher, nodeLauncher } from "./host-open.ts";
 import { Outputs } from "./outputs.ts";
@@ -50,6 +51,8 @@ export interface FeatureDeps {
   voice: VoiceDeps;
   /** The keys Claude and Codex can bill, one keychain entry each (none: no key commands for them). */
   providerKeys?: ProviderKeysDeps | undefined;
+  /** Mythra's sign-in to GitHub (decisions/0017). Off when absent, so tests never reach GitHub. */
+  github?: GitHubDeps | undefined;
   relay?: Omit<RelayFeatureOptions, "disabledSkills"> | undefined;
   /** The user's time zone for daily and monthly budgets (default: the system's). */
   timeZone?: string | undefined;
@@ -112,6 +115,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       usage.keyChanged();
     },
   });
+  const github = deps.github ? new GitHubFeature(a, git, deps.github) : null;
   const keys = new ProviderKeys(a, deps.providerKeys ?? { backends: {} });
   const agentConfig = new AgentConfigFeature(a, deps.relay?.env);
   const relay = new RelayFeature(a, {
@@ -281,6 +285,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
         run.close(),
         terminals.dispose(),
         signIns.dispose(),
+        github?.close(),
         checks.close(),
         reviews.close(),
         setups.close(),
@@ -296,6 +301,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       run.activeWork() +
       terminals.activeWork() +
       signIns.activeWork() +
+      (github?.activeWork() ?? 0) +
       checks.activeWork() +
       reviews.activeWork() +
       setups.activeWork() +
@@ -338,6 +344,16 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     voice: port,
     usage: port,
     ...(usageHistory ? { usageHistory: port } : {}),
+    ...(github
+      ? {
+          github: {
+            command: (call, tx) => github.command(call, tx),
+            topic: () => github.topic(),
+            identity: () => github.identity(),
+            makeRepository: (e) => github.makeRepository(e),
+          },
+        }
+      : {}),
     relay: port,
     agentConfig: port,
     titles: port,

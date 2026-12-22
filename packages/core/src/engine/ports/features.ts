@@ -11,6 +11,7 @@ import type {
   OutputId,
   OverBudget,
   Principal,
+  ProjectGitHub,
   ProjectId,
   ProviderId,
   QueryName,
@@ -38,7 +39,7 @@ import type {
   TurnEndHooks,
   WorktreeSetupResult,
 } from "./calls.ts";
-import type { GitPort, LandTools } from "./git.ts";
+import type { GitIdentity, GitPort, LandTools } from "./git.ts";
 import type { AgentConfigPort, AgentToolsPort, ProviderPort, SessionContext } from "./provider.ts";
 
 /**
@@ -192,6 +193,17 @@ export interface DiskPort extends FeaturePort {
   overBudget?(more: { projectId: ProjectId; count: number }): Promise<OverBudget | null>;
 }
 
+/** Mythra's own sign-in to GitHub (decisions/0017, 7). Its token never comes out of the feature. */
+export interface GitHubPort extends FeaturePort {
+  /** Who commits in a new project when the user has no Git identity; null when not signed in. */
+  identity?(): Promise<GitIdentity | null>;
+  /**
+   * Makes the private repository `name` as `folder`'s `origin`, pushes its first commit when it has
+   * one, and says what became of both. Asks GitHub once; never throws for what GitHub answers.
+   */
+  makeRepository?(e: { folder: string; name: string; committed: boolean }): Promise<ProjectGitHub>;
+}
+
 /** Managed sub-agents (subagents.md); core's `delegation/` implements it. */
 export interface DelegationPort extends FeaturePort {
   /** Any turn's status or delivery changed: child task status, and wake acceptance. */
@@ -259,6 +271,7 @@ export interface FeaturePorts {
   delegation: DelegationPort;
   titles: TitlesPort;
   disk: DiskPort;
+  github: GitHubPort;
 }
 
 /**

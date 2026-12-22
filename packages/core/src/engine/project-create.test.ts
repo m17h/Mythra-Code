@@ -1,12 +1,12 @@
 // project.create (M3.16, decisions/0017): a new folder under a chosen parent, always a fresh Git
-// repository with a first commit, and optionally a private one on GitHub (a scripted `gh` and a local
-// folder as the remote, never the real ones), adopted as a project; and where its threads work. An existing folder is used only when empty, so nothing is adopted by accident.
+// repository with a first commit, adopted as a project; and where its threads work. An existing folder
+// is used only when empty, so nothing is adopted by accident. Its private repository on GitHub is
+// tested with the sign-in that makes it (apps/engine, features/github.test.ts).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { type Gh, GhError, type GhResult } from "@mythra/git";
-import type { Project, ProjectGitHub } from "@mythra/protocol";
+import type { Project } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { folderNameProblem } from "./handlers/project-folder.ts";
@@ -60,67 +60,6 @@ it("creates the folder and a repository, and adopts it", async () => {
   const p = await project(r.projectId);
   expect(p).toMatchObject({ name: "fresh", kind: "git", path: r.path });
   expect(r.path.toLowerCase()).toBe(join(parent, "fresh").toLowerCase());
-});
-
-it("still makes the project when GitHub refuses or never answers, and asks only once", async () => {
-  const calls: string[] = [];
-  const answers: (() => Promise<GhResult>)[] = [
-    async () => ({
-      code: 1,
-      stdout: "",
-      stderr: "GraphQL: Name already exists on this account (createRepository)\n",
-    }),
-    async () => {
-      throw new GhError("timeout", "gh repo didn't answer in time");
-    },
-    async () => ({ code: 0, stdout: "https://github.com/sam/three\n", stderr: "" }),
-    // Made, then `git remote add` failed.
-    async () => ({ code: 1, stdout: "https://github.com/sam/four\n", stderr: "remote exists" }),
-  ];
-  const gh: Gh = {
-    run(args) {
-      calls.push(args.join(" "));
-      return (answers[calls.length - 1] as () => Promise<GhResult>)();
-    },
-  };
-  h = await Harness.start({ turns: [] }, { gh });
-  const parent = dirname(h.projectDir);
-  const create = async (name: string) => {
-    const r = await h.ok<{ projectId: string; github: ProjectGitHub }>("project.create", {
-      parent,
-      name,
-      github: { name },
-    });
-    expect((await project(r.projectId)).kind).toBe("git");
-    return r.github;
-  };
-  const taken = await create("one");
-  expect(taken).toMatchObject({ state: "notCreated", url: null });
-  expect(taken.problem).toContain("already have a repository named one");
-  expect(await create("two")).toMatchObject({ state: "unsure", url: null });
-  // This fake adds no remote, so the push after it fails; the repository still counts as made.
-  expect(await create("three")).toMatchObject({
-    state: "created",
-    url: "https://github.com/sam/three",
-  });
-  const four = await create("four");
-  expect(four).toMatchObject({ state: "created", url: "https://github.com/sam/four" });
-  expect(four.problem).not.toBeNull();
-  expect(calls).toEqual(
-    ["one", "two", "three", "four"].map(
-      (n) => `repo create ${n} --private --source . --remote origin`,
-    ),
-  );
-
-  // A name gh would read as an option is refused before anything is made.
-  const bad = await h.dispatch("project.create", {
-    parent,
-    name: "x",
-    github: { name: "--public" },
-  });
-  expect(bad.ok).toBe(false);
-  expect(existsSync(join(parent, "x"))).toBe(false);
-  expect(calls).toHaveLength(4);
 });
 
 it("refuses an existing folder that isn't empty, and names that aren't one folder", async () => {
@@ -182,40 +121,4 @@ it("works in the project folder, and says so, while there's no commit", async ()
     checkout: { kind: "worktree" },
     notices: [],
   });
-});
-
-it("pushes the first commit, and says so when it couldn't", async () => {
-  let remote = "";
-  const gh: Gh = {
-    async run(_args, { cwd }) {
-      git(cwd, "remote", "add", "origin", remote);
-      return { code: 0, stdout: "https://github.com/sam/x\n", stderr: "" };
-    },
-  };
-  h = await Harness.start({ turns: [] }, { gh });
-  const parent = dirname(h.projectDir);
-  const create = (name: string) =>
-    h.ok<{ path: string; github: ProjectGitHub }>("project.create", {
-      parent,
-      name,
-      github: { name },
-    });
-
-  remote = join(parent, "remote.git");
-  git(parent, "init", "-q", "--bare", remote);
-  const one = await create("one");
-  expect(one.github).toMatchObject({ state: "created", problem: null });
-  expect(git(remote, "for-each-ref", "--format=%(objectname)")).toBe(
-    git(one.path, "rev-parse", "HEAD"),
-  );
-  expect(git(one.path, "rev-parse", "@{upstream}")).toBe(git(one.path, "rev-parse", "HEAD"));
-
-  remote = join(parent, "gone.git");
-  const two = await create("two");
-  expect(two.github.state).toBe("created");
-  expect(two.github.problem).toContain("wasn't pushed");
-
-  // No identity, so no commit: the repository is there and empty, and it says that.
-  setIdentity("");
-  expect((await create("three")).github.problem).toContain("it's empty");
 });

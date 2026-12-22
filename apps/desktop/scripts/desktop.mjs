@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { cargoEnv, cargoTargetDir, devDir } from "../../../scripts/cargo-env.mjs";
 import { isMain, killTree } from "../../../scripts/lib/proc.mjs";
+import { readOAuthApp } from "../../engine/src/github/oauth-app.ts";
 
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = resolve(desktopDir, "..", "..");
@@ -166,8 +167,20 @@ async function buildSpawn(triple) {
   copyFileSync(built, join(binDir, `mythra-spawn-${triple}${exe}`));
 }
 
+/**
+ * Says so when the engine is about to be built without Mythra's GitHub OAuth App (decisions/0017). The
+ * build goes on: signing in to GitHub is off in it. Never prints the ID or the secret.
+ */
+export function warnWithoutGitHub(print = console.warn) {
+  const { problem } = readOAuthApp();
+  if (problem)
+    print(`\n⚠ GITHUB SIGN-IN IS OFF IN THIS BUILD: ${problem}. See apps/desktop/README.md.\n`);
+}
+
 async function bundleEngine({ version, identifier }, dev) {
   const { build } = require("esbuild");
+  const github = readOAuthApp().app;
+  warnWithoutGitHub();
   const out = join(binDir, "engine");
   rmSync(out, { recursive: true, force: true });
   await build({
@@ -196,6 +209,9 @@ async function bundleEngine({ version, identifier }, dev) {
       __MYTHRA_ENGINE_VERSION__: JSON.stringify(version),
       __MYTHRA_APP_ID__: JSON.stringify(identifier),
       __MYTHRA_DEV_BUILD__: String(dev),
+      // Only ever in the bundle, which is git-ignored.
+      __MYTHRA_GITHUB_CLIENT_ID__: JSON.stringify(github?.clientId ?? ""),
+      __MYTHRA_GITHUB_CLIENT_SECRET__: JSON.stringify(github?.clientSecret ?? ""),
     },
     // Native modules esbuild can't inline; stageNative copies them next to engine.mjs.
     external: NATIVE.map((n) => n.name),

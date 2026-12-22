@@ -52,6 +52,10 @@ logs/<command>/      one file per step
 `half.json` records the commit, the time, and each file's size and SHA-256, so a half that was changed
 or only partly copied is refused. A new build deletes the older versions' folders.
 
+**GitHub sign-in:** the release needs Mythra's OAuth App in `.mythra-dev/github-oauth.json` in your home folder on each
+machine (`apps/desktop/README.md`). Without it `release:build` still works, but ends with a warning, and users of that
+build can't sign in to GitHub.
+
 ## Signing
 
 The updater keys are the ones 1.x was released with, because they're the only ones its installs trust.

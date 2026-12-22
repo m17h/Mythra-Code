@@ -2,7 +2,7 @@
 // (0001 §2.4), with stdio on NUL, so everything worth knowing goes to the log file.
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { keyringBackend, PROVIDER_KEY_ACCOUNTS } from "@mythra/voice";
+import { GITHUB_ACCOUNT, keyringBackend, PROVIDER_KEY_ACCOUNTS } from "@mythra/voice";
 import {
   createFileLog,
   createShutdown,
@@ -15,7 +15,7 @@ import {
 } from "./bootstrap/index.ts";
 import { startComposedEngine } from "./compose.ts";
 import { createFeaturePorts } from "./features/index.ts";
-import { APP_ID, BUNDLED, DEV_BUILD, ENGINE_VERSION } from "./version.ts";
+import { APP_ID, BUNDLED, DEV_BUILD, ENGINE_VERSION, githubApp } from "./version.ts";
 
 const paths = enginePaths(resolveHome());
 const log = createFileLog(paths.logDir);
@@ -40,6 +40,15 @@ const providerKeys = {
   claude: keyringBackend({ service: APP_ID, account: PROVIDER_KEY_ACCOUNTS.claude }),
   codex: keyringBackend({ service: APP_ID, account: PROVIDER_KEY_ACCOUNTS.codex }),
 };
+
+// Mythra's sign-in to GitHub, in an entry of its own (decisions/0017).
+const github = {
+  backend: keyringBackend({ service: APP_ID, account: GITHUB_ACCOUNT }),
+  app: githubApp(),
+};
+// Agents and Git inherit the engine's environment.
+delete process.env.MYTHRA_GITHUB_CLIENT_ID;
+delete process.env.MYTHRA_GITHUB_CLIENT_SECRET;
 
 const exe = process.platform === "win32" ? "mythra-spawn.exe" : "mythra-spawn";
 const helper = process.env.MYTHRA_SPAWN || join(dirname(process.execPath), exe);
@@ -73,6 +82,7 @@ try {
         voice: { backend: keyStore, keyChanged: ctx.keyChanged },
         providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
         accounts: { changed: ctx.accountChanged },
+        github,
         pricing: ctx.pricing,
         // The provider logs, read-only (decisions/0012), extra accounts' included (M3.38); the
         // bundle ships the scan worker apart.

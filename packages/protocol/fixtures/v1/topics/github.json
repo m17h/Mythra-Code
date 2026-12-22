@@ -1,0 +1,38 @@
+{
+  "ref": {
+    "topic": "github"
+  },
+  "snapshot": {
+    "status": {
+      "state": "waiting",
+      "available": true,
+      "account": null,
+      "problem": null
+    }
+  },
+  "deltas": [
+    {
+      "subId": "sub_gh",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "githubStatus",
+            "id": "hst_01JFX0H0ST000000000000000A"
+          },
+          "value": {
+            "state": "signedIn",
+            "available": true,
+            "account": {
+              "login": "sam-example",
+              "name": "Sam"
+            },
+            "problem": null
+          }
+        }
+      ]
+    }
+  ]
+}

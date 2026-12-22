@@ -11,6 +11,7 @@ Mythra keeps your work on your own computer. There's no Mythra account, and the 
 | Your voice | OpenAI or OpenRouter, whichever key you saved | Only when you dictate |
 | Your API key | The provider it belongs to | When you save it, and when it's used |
 | Your changes | GitHub | Only when you choose **Push and open a pull request** |
+| A new project's name and its empty first commit, with your name and email | GitHub | Only when you turn on **Make a private repository on GitHub** |
 
 Mythra also asks GitHub whether there's a new version, and your providers which models they have and how much
 is left on your plan or key. Nothing of your work goes along with those questions.
@@ -21,6 +22,8 @@ Good to know:
   they keep their own records on your computer.
 - Agents can use the internet, for example to look something up or install a package.
 - With OpenRouter, a few technical details go along, such as the path of your project folder.
+- If you sign in to GitHub, Mythra asks GitHub for your account's name and number, and now and then whether the
+  sign-in still works. You sign in on GitHub's own page, so Mythra never sees your password.
 
 ## Where your data is
 
@@ -41,6 +44,10 @@ Your keys are in Windows Credential Manager, the safe place Windows has for pass
 files, and Mythra never shows a saved key again. To take one out, press **Remove key** in
 **Settings › Providers**.
 
+If you sign in to GitHub, that sign-in is in Windows Credential Manager too. To take it out, press **Sign out** in
+**Settings › GitHub**. Uninstalling with your keys deletes it as well. To see or end what you allowed on GitHub's
+side, look for **Mythra Code** under **Applications** in your GitHub settings.
+
 An agent with **Full access** can do anything your own account can, on your whole computer. Give it only to
 work you trust.
 
@@ -55,7 +62,7 @@ threads, settings and keys (1.x data is kept)**. That deletes:
 - your threads, settings and logs, and the files from chats;
 - Mythra's copies of your projects, with any changes in them that nobody kept;
 - the accounts you added;
-- the API keys you saved in Mythra;
+- the API keys you saved in Mythra, and your GitHub sign-in;
 - the window's own files, which hold how Mythra looks, what you had open last, and what was in your Inbox then.
 
 You can't undo it. If you want to go on with an empty Mythra, install it again.

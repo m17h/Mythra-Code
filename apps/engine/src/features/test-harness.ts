@@ -23,6 +23,7 @@ import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend, type SecretBackend } from "@mythra/voice";
 import { TestRunner } from "vitest";
 import { initRepo } from "../testing/repo.ts";
+import type { GitHubDeps } from "./github.ts";
 import type { Launcher } from "./host-open.ts";
 import { createFeaturePorts } from "./index.ts";
 import type { UsageHistoryOptions } from "./usage-history.ts";
@@ -48,6 +49,8 @@ export interface HarnessOptions {
   voice?: { backend?: SecretBackend; keyChanged?: () => Promise<void> };
   /** The entries of the keys Claude and Codex can bill (none otherwise). */
   providerKeys?: Partial<Record<ProviderId, SecretBackend>>;
+  /** Mythra's sign-in to GitHub, at a stand-in for it (off otherwise). */
+  github?: GitHubDeps;
   /** Land's runners: a fake `gh` (the real `git` and `gh` from PATH otherwise). */
   land?: Partial<engine.LandTools>;
   /** The credits left on the codex fake's key (it reports none otherwise). */
@@ -170,6 +173,7 @@ export class FeatureHarness {
       titleTimeoutMs: this.#o.titleTimeoutMs,
       launcher: this.#o.launcher,
       usageHistory: this.#o.usageHistory,
+      github: this.#o.github,
     });
     // One object serves the ports; catch the host it's attached to.
     const port = this.features.checks as engine.FeaturePort;

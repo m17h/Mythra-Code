@@ -3,7 +3,7 @@
 // the public key in this repo. It runs no tests and publishes nothing.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { buildInstaller } from "../../apps/desktop/scripts/desktop.mjs";
+import { buildInstaller, warnWithoutGitHub } from "../../apps/desktop/scripts/desktop.mjs";
 import { isMain, repoRoot } from "../lib/proc.mjs";
 import { createSteps, runMain } from "../lib/steps.mjs";
 import { assetName, releaseApp, releaseRoot, writeHalf } from "./half.mjs";
@@ -69,6 +69,8 @@ async function main() {
   });
   removeOlderReleases(app.version);
   console.log(`\n${app.productName} ${app.version} for ${platform}, built and signed:\n${dir}`);
+  // The build's own warning is in the step's log.
+  warnWithoutGitHub();
 }
 
 if (isMain(import.meta.url)) await runMain(main);

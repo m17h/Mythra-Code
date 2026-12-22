@@ -55,8 +55,11 @@ Two cards: **A folder you have** (added as it is; Mythra never runs `git init` i
 - **Make a private repository on GitHub**, a switch, off by default. On, it shows **Repository name**, which
   follows the folder's name (spaces become `-`, accents come off, what GitHub refuses is dropped) until the
   user types in it. A name GitHub refuses says why under the field, and Add project waits.
-- **When `gh` can't do it** the switch is off and greyed, its line says why and what to do ("The GitHub CLI
-  isn't signed in. Run `gh auth login` in a terminal."), and **Check again** stands beside it.
+- **When Mythra isn't signed in to GitHub**, **Sign in to GitHub** stands in the switch's place, and works as in
+  Settings › GitHub. The switch comes when it's done, still off.
+- **When Git has no name and email**, a quiet line under the row says so: signed out, that the project can't get
+  its first commit and signing in to GitHub fixes that; signed in, that its commits use the GitHub name and
+  no-reply address.
 - **When the repository isn't made**, the project still is. The next page is its Folder step, with "Your
   project is ready, but the GitHub repository wasn't made" and the reason at the top. When GitHub never
   answered, it says the repository may or may not exist. When it was made but the first commit isn't on it, it
@@ -519,7 +522,7 @@ One quiet figure at the end of the **Usage** row in the sidebar's foot (decision
 ## Settings
 
 **Waiting on round 3.2** (rule 25; M3.20, M3.22, M3.23, M3.24). Known shape from round 3: a layer
-(Ctrl+,) with a section list (General, Appearance, Providers, Agent Relay, Keyboard), rows of label and
+(Ctrl+,) with a section list (General, Appearance, Providers, GitHub, Sub-agents, Agent Relay, Keyboard), rows of label and
 hint on the left and the control on the right (`.srow`), each group one bordered list under a 13 px
 semibold title, never a card in a card. Appearance's hooks are in [tokens.md](tokens.md#appearance-hooks-for-m320); none of
 its settings has a "System" choice (decisions/0017).
@@ -528,3 +531,11 @@ titles and their model, and the sub-agent guidance text box. General has **Help*
 row: "User guide", **Open user guide**. It opens in the browser, also while the engine is away, and "User
 guide" is in Ctrl+K too (typing "help" finds it). General ends with **Updates** (decision 0015): the
 version, "Check for updates", and "Update to 2.0.1…" as the row's key button once there is one.
+
+**GitHub** (decisions/0017, 7) is one Account row, and what the sign-in is for:
+
+- **Signed out:** "Not signed in", **Sign in to GitHub**, and in red why the last try didn't work. In a build without
+  Mythra's OAuth App the button is off and the line says "GitHub sign-in isn't set up in this build."
+- **Waiting for your browser:** **Cancel** and **Open GitHub again**. The browser ends on a page that says "You're
+  signed in to Mythra Code. You can close this tab.", and Mythra's window comes to the front.
+- **Signed in:** the name, "Signed in as @login", and **Sign out**, which asks first.

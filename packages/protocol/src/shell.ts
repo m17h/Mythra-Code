@@ -91,6 +91,8 @@ export const SHELL_COMMANDS = {
   windowState: "shell_window_state",
   /** No args. This and the window commands below are for when the app draws the frame. */
   windowMinimize: "shell_window_minimize",
+  /** No args. Brings the window to the front: the browser is done with a sign-in. */
+  windowShow: "shell_window_show",
   /** No args. Maximizes the window, or restores it when it's maximized. */
   windowToggleMaximize: "shell_window_toggle_maximize",
   /**

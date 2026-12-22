@@ -1,12 +1,22 @@
 // Git, behind a port: worktrees, snapshots, diffs, Keep and undo; and Land's runners.
-import type { FolderBytes, Gh, Git, DiffSummary as GitDiffSummary, TreeChange } from "@mythra/git";
+import type {
+  FolderBytes,
+  Gh,
+  Git,
+  DiffSummary as GitDiffSummary,
+  GitIdentity,
+  TreeChange,
+} from "@mythra/git";
 
 /** Land (src/land) drives @mythra/git's land, remote and gh functions with these runners. */
 export interface LandTools {
   git: Git;
-  /** The GitHub CLI, also for a new project's repository; tests point it at a fake. */
+  /** The GitHub CLI; tests point it at a fake. */
   gh: Gh;
 }
+
+/** A name and email to commit with. */
+export type { GitIdentity };
 
 export interface RepoProbe {
   kind: "git" | "folder";
@@ -20,9 +30,16 @@ export interface GitPort {
   probe(path: string): Promise<RepoProbe>;
   /** `git init` in an existing empty folder (`project.create`). */
   init?(path: string): Promise<void>;
+  /** Whether the user has a name and email to commit with, wherever Git keeps them. */
+  hasIdentity?(): Promise<boolean>;
   /**
-   * An empty first commit in a repository without one, with the user's own Git identity. Throws when
-   * they have none (`project.create`).
+   * Writes what's missing of the user's name and email to this repository's own config, and nowhere
+   * else. Only for a repository Mythra just made (`project.create`).
+   */
+  fillIdentity?(path: string, who: GitIdentity): Promise<void>;
+  /**
+   * An empty first commit in a repository without one, with the identity Git finds there. Throws when
+   * there is none (`project.create`).
    */
   firstCommit?(path: string, message: string): Promise<void>;
   /** HEAD's commit, or null while its branch has none (a worktree can't start there). */

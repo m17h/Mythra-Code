@@ -123,7 +123,8 @@ type EngineCapability =
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
   | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
   | "accounts"                                // accounts.* and thread.continueOnAccount (§5.2, M3.38)
-  | "disk";                                   // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
+  | "disk"                                    // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
+  | "github";                                 // the github topic and github.* commands (§5.10c, decisions/0017)
 ```
 
 `plans` covers `plan.*`, `Task.planItem` and Land's `tickPlan` (§5.12, §6 "Plans").
@@ -188,7 +189,7 @@ type EntityType =
   | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation" | "finding"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
   | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "finishedWork" | "usageSummary" | "budget" | "providerLimit"
-  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus" | "diskUsage";
+  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus" | "diskUsage" | "githubStatus";
 ```
 
 The client applies ops in order. `upsert` replaces the whole entity (entities are small; large content lives in
@@ -221,7 +222,8 @@ type TopicRef =
   | { topic: "agents" }                              // [A1] M3.12
   | { topic: "settings" }                            // [A1]
   | { topic: "relay" }                               // [A1]
-  | { topic: "disk" };                               // [M4.6]
+  | { topic: "disk" }                                // [M4.6]
+  | { topic: "github" };                             // [A1] M7.8 F7
 ```
 
 | Topic | Snapshot | Entity types in deltas |
@@ -239,6 +241,7 @@ type TopicRef =
 | `settings` | `{settings: Settings}` | `settings` |
 | `relay` | `{status: RelayStatus}` | `relayStatus` |
 | `disk` | `{usage: DiskUsage}`: the last sizes at once; opening it measures what changed since, and the answers follow as deltas (§5.10b) | `diskUsage` |
+| `github` | `{status: GitHubStatus}`; opening it checks, at most every 10 minutes, that GitHub still takes the sign-in (§5.10c) | `githubStatus` |
 
 ```ts
 interface ThreadSnapshot {
@@ -391,7 +394,7 @@ interface Commands {
   "project.add":        { args: { path: string; name?: string };                                       // —      —    host
                           result: { projectId: ProjectId } };
   "project.create":     { args: { parent: string; name: string; github?: { name: string } };           // —      —    host
-                          result: { projectId: ProjectId; path: string; github?: ProjectGitHub } };  // new empty folder `name` in `parent` (absolute, existing), `git init` and an empty first commit (none when the user has no Git identity), then adopted; an existing target only when empty
+                          result: { projectId: ProjectId; path: string; github?: ProjectGitHub } };  // new empty folder `name` in `parent` (absolute, existing), `git init` and an empty first commit (with the GitHub account's identity, kept in this repository only, when the user has none; without either there's no commit), then adopted; an existing target only when empty
                           // `github` also makes a private repository with the user's `gh`, as `origin`, and pushes that commit
                           // (decisions/0017). When any of it fails the project is still made. ProjectGitHub = { state: "created" | "notCreated" | "unsure";
                           // url: string | null; problem: string | null /* a sentence to show */ }; `unsure`: gh never answered (GIT-035);
@@ -557,6 +560,10 @@ interface Commands {
                           // every target is removed or listed in notRemoved with why; nothing is stopped
 
   // ── Disk use [M4.6] (§5.10b) ──
+  // Signing in to GitHub (§5.10c). How it goes arrives on the github topic.
+  "github.signIn":       { args: {}; result: {} };                                                   // —      none host
+  "github.cancelSignIn": { args: {}; result: {} };                                                   // —      none host
+  "github.signOut":      { args: {}; result: {} };                                                   // —      none host
   "disk.measure":       { args: {}; result: {} };                                                    // —      none host  (every folder again, in the background)
   "disk.clean":         { args: { worktrees: { checkoutId: CheckoutId; rev: number }[] /* 1–500 */ }; // —     none host
                           result: { inventory: LandInventory; freedBytes: number } };
@@ -684,7 +691,7 @@ interface Queries {
   "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
-  "github.status":      { params: {}; result: { state: "ready" | "missing" | "signedOut" | "error" } }; // the user's `gh`, on github.com (decisions/0017)
+  "github.status":      { params: {}; result: { identity: "own" | "github" | "none" } };              // who a new project's commits would be made as (§5.10c)
   "plan.list":          { params: { projectId: ProjectId }; result: { plans: PlanFile[] /* ≤ 50, the likeliest first */ } }; // [M5] §5.12
   "plan.read":          { params: { projectId: ProjectId; path: string }; result: PlanBoard };
   "plan.tickPreview":   { params: { taskId: TaskId; item?: string /* a key from `choices` */ }; result: PlanTickPreview };
@@ -1819,6 +1826,29 @@ interface DiskFolder {                                     // one worktree Mythr
   hand is recorded as gone, unless the folder around it isn't there either (a drive that isn't connected). Each goes under its own Git-op lease with a check of its revision,
   so a resend after a crash finds what's gone and goes on. A thread whose folder went says so, and nothing can
   be sent in it any more.
+
+### 5.10c GitHub [A1]
+
+Mythra's own sign-in to GitHub, for a new project's private repository and its identity for commits (M7.8 F7,
+decisions/0017). Capability `github`. Land's pull requests don't use it: they stay with `gh` (§6 "Land").
+
+```ts
+interface GitHubStatus {                                   // the `github` topic
+  state: "signedOut" | "waiting" | "signedIn";             // waiting: GitHub's page is open in the user's browser
+  available: boolean;                                      // false in a build without Mythra's OAuth App
+  account: { login: string; name: string | null } | null;  // while signed in
+  problem: string | null;                                  // why the last sign-in didn't work, or ended by itself
+}
+```
+
+- **`github.signIn`** opens GitHub's page in the browser of the engine's computer and listens on 127.0.0.1 for it to come
+  back (GIT-037), for up to 5 minutes. While one waits, it opens the same page again. INVALID_STATE when not
+  `available`. **`github.cancelSignIn`** closes the listener.
+- **The tokens** are in the OS keychain (`github-token`, under the build's identifier like the keys) and in
+  the engine's memory. No status, event, receipt, log line or error has one. The engine renews them (GIT-038).
+- **`github.signOut`** deletes them, then asks GitHub once to end the access token. That may fail unseen.
+- **The scope is `repo`**, the smallest an OAuth App can make a private repository with.
+- **The OAuth App's ID and secret** are built into the engine and never in the repository (`apps/desktop/README.md`).
 
 ### 5.11 Project instructions and agent config [A1]
 

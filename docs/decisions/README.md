@@ -28,7 +28,7 @@ Record a decision here when:
 | 0014 | [The release path: build everything now, Morgan tests once, the Mac comes last](0014-release-path.md) | 2026-12-21 |
 | 0015 | [App updates: a check one second after opening, and a button in Settings](0015-app-updates.md) | 2026-12-21 |
 | 0016 | [The approved script's pass counts, and Ask first asks before Codex uses your own tools](0016-approved-script-counts-ask-first-asks.md) | 2026-12-22 |
-| 0017 | [Six changes from Morgan's first look at the dev build](0017-dev-build-findings-round-1.md) (M7.8 F1–F6) | 2026-12-22 |
+| 0017 | [Seven changes from Morgan's first look at the dev build](0017-dev-build-findings-round-1.md) (M7.8 F1–F7) | 2026-12-22 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.

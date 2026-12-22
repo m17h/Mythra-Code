@@ -1,16 +1,16 @@
-# 0017 · Six changes from Morgan's first look at the dev build
+# 0017 · Seven changes from Morgan's first look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings F1–F6 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+- **Changes:** M7.8 findings F1–F7 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
   model picker, the sidebar footer);
   Settings › Appearance (design/system)
 
 ## Context
 
 Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
-Morgan added a sixth later the same day.
+Morgan added a sixth and a seventh later the same day.
 
 ## Decisions
 
@@ -20,13 +20,14 @@ Morgan added a sixth later the same day.
    - In its place is a switch, **off by default**: "Make a private repository on GitHub". Under it is the
      repository's name. It follows the project's name as the user types (spaces become `-`, and characters
      GitHub refuses are dropped), until the user edits the repository name themselves.
-   - Mythra makes the repository with the user's own GitHub CLI (`gh`), private, and sets it as `origin`. When `gh`
-     is missing or not signed in, the switch is off and greyed, and it says why and what to do.
+   - Mythra makes the repository with the user's own GitHub CLI (`gh`), private, and sets it as `origin`. When
+     Mythra isn't signed in to GitHub, signing in is offered in its place (decision 7).
    - If GitHub refuses (the name is taken, or there's no network), the project is still made on disk. Mythra says
      plainly that the repository wasn't made and why. It never reports a repository that doesn't exist.
    - Fixed later on 2026-12-22 (the coordinator's decision): the first message in a new project failed, because a
      worktree needs a commit and `git init` makes none. A new project now gets an empty first commit, "Start
-     <name>", under the user's own Git identity, and it's pushed to the GitHub repository when there is one. With
+     <name>", under the user's own Git identity (or the GitHub account's, decision 7), and it's pushed to the
+     GitHub repository when there is one. With
      no identity, or in any repository without commits, a new thread works in the project folder and says so.
 2. **F2 · The sidebar footer stops showing "$0.00 today".** Turns run on a Claude or ChatGPT plan cost nothing by
    the token, so that figure was always $0 for them, and it was the same for Codex. Instead:
@@ -66,9 +67,25 @@ Morgan added a sixth later the same day.
      computer's region. The time zone stays the computer's own, because that's where the user is.
    - A saved "System" becomes the default, and the other saved choices stay.
    - Display scaling (DPI) still applies: it's about the screen, not a preference.
+7. **F7 · Sign in to GitHub in Mythra Code.** Added by Morgan later on 2026-12-22: "Users should be able to sign
+   into GitHub through Mythra Code", and "click Sign in and it just opens the browser allowing me to sign into
+   GitHub for Mythra Code". Morgan looked at a code to type in and at going through the GitHub CLI first, and
+   chose this.
+   - **Sign in to GitHub**, in Settings › GitHub and on the new-project screen, opens GitHub's page in the browser.
+     It says "Mythra Code", because Mythra has an OAuth App of its own. The browser then comes back to Mythra.
+   - The app's ID and secret are built into Mythra and never committed. A desktop app can't keep a secret from its
+     own user, so the sign-in is also protected by PKCE, a random `state` and a listener only this computer reaches.
+     A build without them has the button off and says so.
+   - Mythra asks for `repo`, the smallest permission that can make a private repository.
+   - The sign-in is kept in the system's keychain, renewed when it runs out, and deleted by **Sign out** (which also
+     asks GitHub to end it) and by an uninstall that deletes the keys.
+   - New repositories are made with this sign-in only; `gh` isn't used for them any more. Pull requests still use `gh`.
+   - A project Mythra makes gets the account's name and GitHub no-reply address, in that repository only, when Git
+     has no identity. Mythra never uses the account's real email address for this.
 
 ## What it rules out
 
+- Committing the OAuth App's secret, using another app's ID, or writing a GitHub sign-in into Git's config.
 - Reading an OS preference in the UI, or formatting by the computer's locale. A test fails if one comes back.
 
 - Running `git init` in an existing folder without being asked.

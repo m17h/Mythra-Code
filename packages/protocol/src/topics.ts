@@ -16,6 +16,7 @@ import {
   Finding,
   FinishedWork,
   FollowUp,
+  GitHubStatus,
   Item,
   OutputInfo,
   Project,
@@ -258,6 +259,14 @@ export const TOPICS = {
     ops: ENTITY_OPS,
     tag: "M4",
   },
+  /** Mythra's sign-in to GitHub. Opening it checks, now and then, that GitHub still takes it. */
+  github: {
+    ref: ref("github"),
+    snapshot: z.object({ status: GitHubStatus }),
+    entityTypes: ["githubStatus"],
+    ops: ENTITY_OPS,
+    tag: "A1",
+  },
 } as const satisfies Record<string, TopicSpec>;
 
 export type TopicName = keyof typeof TOPICS;
@@ -277,6 +286,7 @@ export const TopicRef = z.discriminatedUnion("topic", [
   TOPICS.settings.ref,
   TOPICS.relay.ref,
   TOPICS.disk.ref,
+  TOPICS.github.ref,
 ]);
 export type TopicRef = z.infer<typeof TopicRef>;
 
@@ -295,6 +305,7 @@ export const TopicSnapshot = z.union([
   TOPICS.settings.snapshot,
   TOPICS.relay.snapshot,
   TOPICS.disk.snapshot,
+  TOPICS.github.snapshot,
 ]);
 export type TopicSnapshot = z.infer<typeof TopicSnapshot>;
 

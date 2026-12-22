@@ -28,9 +28,10 @@ export const projectCommands = {
   ),
   /**
    * Creates the empty folder `name` in `parent` (absolute, existing), runs `git init` in it, makes
-   * an empty first commit when the user has a Git identity, and adopts it as `project.add` would. An
-   * existing folder is used only when it's empty. With `github`, also makes a private repository of
-   * that name with the user's `gh`, as `origin`, and pushes that commit; when that fails the project
+   * an empty first commit, and adopts it as `project.add` would. A user without a Git identity gets
+   * the GitHub account's, in this repository only; with neither there's no commit. An existing folder
+   * is used only when it's empty. With `github`, also makes a private repository of that name on the
+   * account Mythra is signed in to, as `origin`, and pushes that commit; when that fails the project
    * is still made, and the result's `github` says so.
    */
   "project.create": command(

@@ -164,6 +164,12 @@ pub fn shell_window_state(window: WebviewWindow) -> WindowState {
     })
 }
 
+/// The browser is done with a sign-in the app started, so the user comes back here.
+#[tauri::command]
+pub fn shell_window_show(app: AppHandle) {
+    tray::show_main(&app);
+}
+
 #[tauri::command]
 pub fn shell_window_minimize(window: WebviewWindow) {
     let _ = window.minimize();

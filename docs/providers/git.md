@@ -276,7 +276,12 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   Writing a global or repo identity changes the user's config.
 - Handling: Snapshot commits use a command-local identity (`GIT_AUTHOR_*`/`GIT_COMMITTER_*` env). Keep
   commits use the user's identity when complete, otherwise a command-local one, never written to config.
-- Proof: Git safety test with `HOME` pointed at an empty folder.
+  The one exception is a repository Mythra just made for a new project: when Git finds no identity (`git var`
+  with `user.useConfigOnly`) and Mythra is signed in to GitHub, what's missing goes into that repository's own
+  config, the account's name (else its login) and `<id>+<login>@users.noreply.github.com`. Never the global
+  config, never a folder the user added.
+- Proof: Git safety test with `HOME` pointed at an empty folder; `apps/engine/src/features/github.test.ts`,
+  "gives a project it makes the account's identity, and touches no other config".
 - Last known versions: Git 2.4x
 - Removal condition: Never.
 - Source: project_git.rs:570-580, :1956-1960; git_workspace.rs:1268-1271
@@ -289,7 +294,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   commit, so a worktree can't start there ("No such commit: HEAD"), and neither can one in any repository
   whose branch has no commit yet.
 - Handling: Init only on request, with `--template=` (empty). A new project then gets an empty first commit as
-  the user (`mktree`, `commit-tree`, `update-ref`: no hook runs), with `user.useConfigOnly` so Git doesn't guess
+  the user, or with the GitHub account's identity when Git has none (GIT-018) (`mktree`, `commit-tree`, `update-ref`: no hook runs), with `user.useConfigOnly` so Git doesn't guess
   an identity; without one there's no commit and the project is still made. A new thread that asks for a
   worktree while HEAD has no commit gets the project folder and a notice instead. Detect with
   `rev-parse --absolute-git-dir` (handles bare repos and linked worktrees). Keep any `.git` marker as
@@ -544,22 +549,71 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Removal condition: none; Git treats both as nothing to lose.
 - Source: `packages/git/src/hidden-work.ts`, `packages/core/src/land/cleanup.ts`.
 
-### GIT-035 — `gh repo create` isn't idempotent, and can fail after it made the repository
+### GIT-035 — Making a GitHub repository isn't idempotent, and can fail after it was made
 - Status: active
-- Seen in: 2.0 (M7.8 F1, 2026-12-22), gh 2.97 (from gh's source and documented behaviour; not run for real)
-- Symptom: `gh repo create <name> --source . --remote origin` first makes the repository, then prints its URL,
-  then runs `git remote add`. If the last step fails it exits non-zero although the repository exists. A call
-  that timed out or lost its connection may have made one too. With `--push`, a failed push looks the same as
-  the failures before it. A name that starts with `-` is read as an option.
-- Handling: Called once, with a 60 s limit, and never retried. A URL on stdout means it was made, whatever the
-  exit code. No answer is `unsure`, and the UI says so. No `--push`: the first
-  commit is pushed by a `git push -u` of its own, once, with a 60 s limit, signed in through
-  `gh auth git-credential` for that command only (Git may have no sign-in where `gh` has one). When that
-  fails the repository is still `created`, with a problem that says nothing was pushed. Names are checked first
-  (`repoNameProblem`).
-- Proof: `packages/core/src/engine/project-create.test.ts`, "still makes the project when GitHub refuses or
-  never answers, and asks only once" and "pushes the first commit, and says so when it couldn't";
-  `packages/protocol/src/github-name.test.ts`.
-- Last known versions: gh 2.97.0
-- Removal condition: gh makes `repo create` idempotent.
-- Source: `packages/git/src/gh.ts`
+- Seen in: 2.0 (M7.8 F1 and F7, 2026-12-22), from GitHub's documented behaviour; not run for real
+- Symptom: `POST /user/repos` makes the repository and then answers. A call that timed out, lost its connection
+  or met a gateway error may have made one, and asking again then says the name is taken. Adding the remote and
+  the first push come after it, and can each fail while the repository exists.
+- Handling: Asked once, with a 60 s limit. No answer or a 5xx is `unsure`, and the UI says to look on GitHub first.
+  Only a 401, where nothing was made, is asked once more, with a renewed token (GIT-038). A connection that was
+  never made is `notCreated`. The remote is added and the first commit pushed by a `git push -u` of its own,
+  once, with a 60 s limit (GIT-036). When that fails the repository is still `created`, with a problem that says
+  nothing was pushed. Names are checked first (`repoNameProblem`).
+- Proof: `apps/engine/src/features/github.test.ts`, "says what became of the repository, and asks GitHub only
+  once"; `packages/protocol/src/github-name.test.ts`.
+- Last known versions: GitHub REST API, 2026-12
+- Removal condition: GitHub makes creating a repository idempotent.
+- Source: `apps/engine/src/github/repository.ts`
+
+### GIT-036 — Git has no sign-in for a repository Mythra made
+- Status: active
+- Seen in: 2.0 (M7.8 F7, 2026-12-22)
+- Symptom: Git may have no sign-in for github.com, or another account's, and then an HTTPS push asks or fails. A
+  token in the URL ends up in `.git/config`, one in `-c http.extraHeader` on a command line. The user's own helpers
+  store what worked.
+- Handling: For the one push, `credential.<site>.helper` is set through `GIT_CONFIG_COUNT` in the command's
+  environment (the same as `git -c`): an empty value first, which drops the user's own helpers, so none of them
+  keeps the token, then a shell function that answers `get` with the variable the token is in. The helper's text
+  has only the variable's name. The token is never on a command line, in a file or in config, and only that
+  command's own processes have it in their environment. `--no-verify`, so no hook runs with it.
+- Proof: `apps/engine/src/features/github.test.ts`, "makes a private repository and pushes to it, with no secret
+  anywhere else" (Git's real `http-backend` behind the token).
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: none.
+- Source: `packages/git/src/first-commit.ts`
+
+### GIT-037 — GitHub's browser sign-in comes back to a port of this computer
+- Status: active
+- Seen in: 2.0 (M7.8 F7, 2026-12-22), from GitHub's docs; a real sign-in wasn't run
+- Symptom: A desktop app has no web address to be sent back to. GitHub allows a loopback `redirect_uri` with any
+  port: "The `redirect_uri` does not need to match the port specified in the callback URL for the app." The path must
+  match, and the docs advise `127.0.0.1` over `localhost`. Anything on the computer, web pages included, can call
+  that port. A user who closes the tab never comes back, and GitHub's code can be used once, within 10 minutes.
+- Handling: The app is registered with `http://127.0.0.1/callback`, no wildcard. Each sign-in listens on a port the
+  system picks, on 127.0.0.1 only, and sends that port along, with a random `state` and a PKCE challenge
+  (`S256`). Another path, `state` or `Host` gets a 400 and changes nothing. The first right callback closes the
+  listener to everyone else, and the page it gets says how the sign-in really went. Cancel, and a limit of 5
+  minutes, close it too. Pressing Sign in again meanwhile opens the same page again. Nothing is retried.
+- Proof: `apps/engine/src/features/github.test.ts`, "signs in through the browser, takes one callback, and signs
+  out" and "ends a sign-in that was refused, cancelled or left, …", against `apps/engine/src/dev/fake-github.ts`.
+- Last known versions: GitHub, 2026-12
+- Removal condition: none.
+- Source: `apps/engine/src/github/browser-flow.ts`;
+  https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#loopback-redirect-urls
+
+### GIT-038 — GitHub's tokens end after 8 hours, and a refresh token works once
+- Status: active
+- Seen in: 2.0 (M7.8 F7, 2026-12-22), from GitHub's docs
+- Symptom: With "Expire user access tokens" on (the only choice for apps registered from 2027-01-05), the access token
+  ends after 8 hours. Its refresh token ends after 6 months without use, and using it ends both old tokens. An answer
+  that gets lost loses the sign-in, and two renewals at once make one of them fail.
+- Handling: Both tokens and their ends are in one keychain entry (`github-token`), written in one go. The pair is
+  renewed when a request comes within 10 minutes of the end, or after a 401, at most once per request and one
+  at a time. A 401 after that, `bad_refresh_token`, or a refresh token past its end signs Mythra out with the reason.
+  No connection, or an error about the app itself, leaves the sign-in as it was. Works without expiry too.
+- Proof: `apps/engine/src/features/github.test.ts`, "renews a token that's about to end or was refused, once, and
+  keeps the new pair" and "signs out, with the reason, when the sign-in can't be renewed".
+- Last known versions: GitHub, 2026-12
+- Removal condition: none.
+- Source: `apps/engine/src/github/tokens.ts`, `apps/engine/src/features/github.ts`

@@ -11,6 +11,7 @@ export {
 } from "./http.ts";
 export {
   DEFAULT_ACCOUNT,
+  GITHUB_ACCOUNT,
   type KeyedProvider,
   type KeyringOptions,
   keyringBackend,

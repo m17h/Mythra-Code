@@ -63,6 +63,7 @@ fn main() {
             updater::shell_check_for_updates,
             updater::shell_update,
             chrome::shell_window_state,
+            chrome::shell_window_show,
             chrome::shell_window_minimize,
             chrome::shell_window_toggle_maximize,
             chrome::shell_window_close,

@@ -9,11 +9,13 @@ import {
   createWorktree,
   diffTrees,
   filePatch,
+  fillIdentity,
   folderBytes,
   freeBytes,
   type Git,
   GitError,
   hashTree,
+  hasIdentity,
   ignoredPaths,
   isGitError,
   keepTree,
@@ -57,6 +59,8 @@ export function createGitPort(git: Git = createGit()): GitPort {
       // quirk: GIT-019
       await git.run(["init", "-q", "--template="], { cwd: p });
     },
+    hasIdentity: () => hasIdentity(git),
+    fillIdentity: (p, who) => fillIdentity(git, p, who),
     async firstCommit(p, message) {
       await makeFirstCommit(git, p, message);
     },

@@ -29,8 +29,14 @@ const BESIDE: [&str; 6] = [
     "accounts",
     "reviews",
 ];
-/// 2.0's keys in Credential Manager. 1.x's are under the same identifier, with other names.
-const KEYS: [&str; 3] = ["voice-api-key", "claude-api-key", "codex-api-key"];
+/// 2.0's keys and its GitHub sign-in in Credential Manager. 1.x's are under the same identifier, with
+/// other names.
+const KEYS: [&str; 4] = [
+    "voice-api-key",
+    "claude-api-key",
+    "codex-api-key",
+    "github-token",
+];
 
 const LEFT: i32 = 24;
 /// How long a folder may stay in use.
