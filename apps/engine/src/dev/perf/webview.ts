@@ -175,7 +175,8 @@ export class Webview {
     }>("SystemInfo.getProcessInfo");
     const page = processInfo.filter((p) => p.type === "renderer").map((p) => p.id);
     const all = [...processInfo.map((p) => p.id), this.#child.pid];
-    const script = `Get-Process -Id ${all.join(",")} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.PrivateMemorySize64)" }`;
+    // A helper process that ended since then only leaves its own line out.
+    const script = `Get-Process -Id ${all.join(",")} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.PrivateMemorySize64)" }; exit 0`;
     const out = execFileSync("powershell", ["-NoProfile", "-Command", script], {
       encoding: "utf8",
       windowsHide: true,

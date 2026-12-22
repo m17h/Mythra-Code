@@ -6,7 +6,10 @@ import { BIG_TITLE, SMALL_TITLE } from "./seed.ts";
 import type { Webview } from "./webview.ts";
 
 export type Ask = <T = unknown>(op: EngineOp) => Promise<T>;
-/** A metric's name → its value this run. Lower is better for every one of them. */
+/**
+ * A metric's name → its value this run. Lower is better, but for the ones that say what the run was
+ * up against: this PC's load, how much slower the page ran and how much text streamed.
+ */
 export type Values = Record<string, number>;
 
 /** docs/design/system/motion.md, "Performance budget" (the plan's own input budget is 100 ms). */

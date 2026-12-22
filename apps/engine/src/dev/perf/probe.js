@@ -89,7 +89,7 @@
         const start = performance.now();
         let x = 1;
         for (let i = 0; i < 2e7; i++) x = (x * 31 + i) | 0;
-        return performance.now() - start + (x === 0.5 ? 1 : 0);
+        return performance.now() - start + (x === 0.5 ? 1 : 0); // x is used, so the loop runs
       };
       return Math.min(...Array.from({ length: 5 }, once));
     },

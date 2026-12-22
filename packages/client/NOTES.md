@@ -19,6 +19,14 @@ The engine (and `test-support`'s fake) must match it. Fold these into the spec w
 - **`sub.closed`** drops the topic's data, and the topic isn't reopened on reconnect.
 - A topic released by its last consumer closes after `subscriptionGraceMs` (1 s by default), so a
   quick unmount/remount doesn't resnapshot.
+- **Deltas can wait a moment.** `schedule` (an option of `connect`) says how long. The batches that
+  arrive meanwhile are applied in order, as one change of the store, so a burst costs the UI one
+  render. Whatever arrives after them (an answer, a resnapshot, a closed topic) is applied after
+  them, and a command takes its revision after them too. By default nothing waits; the web app waits
+  for the next frame.
+- **Items have no table by id.** `threadItems` has each thread's items, oldest first, and
+  `selectItem(state, threadId, id)` finds one. A table of 10,000 items was copied for every bit of text
+  that streamed in.
 
 ## Commands
 
