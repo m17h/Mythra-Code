@@ -139,6 +139,13 @@ recorded under each.
     original animation: a bunch of flowers, the camera tilting up to look down on them, the flowers forming the
     Mythra Code logo, which turns to leaves, grass, circuit boards and drafting tools, then settles. Skippable at
     any moment.
+    - As built: 12 s in WebGL2 with no dependency (20 KB gzipped, loaded on demand): a mound of flowers opens in
+      the wind, lifts as the camera rises to look straight down, and lands as the logo with daisies for the `>`;
+      leaves unfurl through it, grass grows from the `>`, a circuit board draws its traces, a blueprint brings a
+      compass and maths glyphs, then the logo's orange spreads from the `>` and it settles, breathing. All shapes
+      are procedural and original. It lowers its detail when frames run slow, and shows the animated logo when
+      WebGL2 is missing or frames stay too slow. A click or key skips to the end. Measured only on a desktop GPU
+      in Chrome so far. Onboarding (G12) hosts it.
 15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
     inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
     updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a
