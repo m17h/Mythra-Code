@@ -7,8 +7,8 @@ import { command, none, opt, req } from "./define.ts";
 
 /**
  * What became of the GitHub repository asked for with a new project (decisions/0017). `created` with
- * a `problem`: it exists, but the folder isn't connected to it. `unsure`: the answer never came, so
- * it may exist.
+ * a `problem`: it exists, but the folder isn't connected to it, or nothing was pushed to it. `unsure`:
+ * the answer never came, so it may exist.
  */
 export const ProjectGitHub = z.object({
   state: z.enum(["created", "notCreated", "unsure"]),
@@ -27,10 +27,11 @@ export const projectCommands = {
     z.object({ projectId: ProjectId }),
   ),
   /**
-   * Creates the empty folder `name` in `parent` (absolute, existing), runs `git init` in it, and
-   * adopts it as `project.add` would. An existing folder is used only when it's empty. With
-   * `github`, also makes a private repository of that name with the user's `gh`, as `origin`; when
-   * that fails the project is still made, and the result's `github` says so.
+   * Creates the empty folder `name` in `parent` (absolute, existing), runs `git init` in it, makes
+   * an empty first commit when the user has a Git identity, and adopts it as `project.add` would. An
+   * existing folder is used only when it's empty. With `github`, also makes a private repository of
+   * that name with the user's `gh`, as `origin`, and pushes that commit; when that fails the project
+   * is still made, and the result's `github` says so.
    */
   "project.create": command(
     "host",

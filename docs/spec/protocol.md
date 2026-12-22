@@ -391,10 +391,11 @@ interface Commands {
   "project.add":        { args: { path: string; name?: string };                                       // —      —    host
                           result: { projectId: ProjectId } };
   "project.create":     { args: { parent: string; name: string; github?: { name: string } };           // —      —    host
-                          result: { projectId: ProjectId; path: string; github?: ProjectGitHub } };  // new empty folder `name` in `parent` (absolute, existing), `git init`, then adopted; an existing target only when empty
-                          // `github` also makes a private repository with the user's `gh`, as `origin` (decisions/0017). When it
-                          // fails the project is still made. ProjectGitHub = { state: "created" | "notCreated" | "unsure";
-                          // url: string | null; problem: string | null /* a sentence to show */ }; `unsure`: gh never answered (GIT-035)
+                          result: { projectId: ProjectId; path: string; github?: ProjectGitHub } };  // new empty folder `name` in `parent` (absolute, existing), `git init` and an empty first commit (none when the user has no Git identity), then adopted; an existing target only when empty
+                          // `github` also makes a private repository with the user's `gh`, as `origin`, and pushes that commit
+                          // (decisions/0017). When any of it fails the project is still made. ProjectGitHub = { state: "created" | "notCreated" | "unsure";
+                          // url: string | null; problem: string | null /* a sentence to show */ }; `unsure`: gh never answered (GIT-035);
+                          // `created` with a problem: not connected, or nothing was pushed
   "project.update":     { args: { projectId: ProjectId; patch: Partial<Pick<Project,
                             "name" | "worktreeSetupCommand" | "defaultProvider" | "defaultModel">> };   // project opt  host
                           result: {} };
@@ -427,6 +428,7 @@ interface Commands {
                                     | { kind: "projectFolder" } | { kind: "existing"; checkoutId: CheckoutId };
                             title?: string; message?: TurnInput };                                     // —      —    send
                           result: { taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
+                          // newWorktree without baseRef, while HEAD has no commit: the project folder instead, and a notice says so
   "chat.create":        { args: { binding: BindingInput; title?: string; message?: TurnInput };       // —      —    send
                           result: { projectId: ProjectId; taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
                           // a chat (§5.3a): a thread in the chats project, made on first use, in a new private folder

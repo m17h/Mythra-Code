@@ -90,7 +90,7 @@ export function GitHubOutcome({ outcome }: { outcome: GitHubResult }) {
   if (!outcome.problem) return null;
   const title =
     outcome.state === "created"
-      ? "Your project is ready, but it isn't connected to GitHub"
+      ? "Your project is ready, but its GitHub repository isn't set up yet"
       : outcome.state === "notCreated"
         ? "Your project is ready, but the GitHub repository wasn't made"
         : "Your project is ready, but its GitHub repository may be missing";

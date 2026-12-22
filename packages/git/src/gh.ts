@@ -235,7 +235,7 @@ const REPO_TIMEOUT_MS = 60_000;
 // quirk: GIT-035
 /**
  * Makes the private repository `name` on the signed-in account, as `cwd`'s `origin`. Nothing is
- * pushed. Called once and never retried: a call that got no answer may have made it (`unsure`). gh
+ * pushed (`pushFirstCommit` does that). Called once and never retried: a call that got no answer may have made it (`unsure`). gh
  * prints the new repository's URL before it adds the remote, so a failure with a URL still made it.
  * `name` mustn't start with `-`.
  */

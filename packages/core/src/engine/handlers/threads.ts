@@ -88,6 +88,30 @@ export async function pickCheckout(
   return made;
 }
 
+const NO_COMMIT =
+  "Working in the project folder: this repository has no commits yet, so there's nothing to make a separate copy from.";
+
+// quirk: GIT-019
+/**
+ * Where a new thread can work now. A worktree starts from a commit, so in a repository without one
+ * the thread gets the project folder, and `note` says so. A named base is taken at its word, and a
+ * repository that can't be read is left for `setupWorktree` to report.
+ */
+async function placeThread(
+  core: EngineCore,
+  projectId: string,
+  choice: CheckoutChoice,
+): Promise<{ choice: CheckoutChoice; note?: string }> {
+  const { git } = core.ports;
+  if (choice.kind !== "newWorktree" || choice.baseRef !== undefined || !git.headCommit) {
+    return { choice };
+  }
+  const project = await loadProject(core.store, projectId);
+  if (project?.kind !== "git") return { choice };
+  const head = await git.headCommit(project.path).catch(() => undefined);
+  return head === null ? { choice: { kind: "projectFolder" }, note: NO_COMMIT } : { choice };
+}
+
 /** The first line of a message, as a thread's first title; null when it has none. */
 export function firstMessageTitle(text: string | undefined): string | null {
   const first = text?.split(/\r?\n/)[0]?.trim();
@@ -119,6 +143,8 @@ export interface RootThread {
   threadId?: ThreadId;
   /** The plan item it does (`plan.dispatch`). */
   planItem?: TaskPlanItem;
+  /** Something to say once in the new thread, after its first message. */
+  note?: string;
 }
 
 /**
@@ -185,6 +211,7 @@ export function writeRootThread(core: EngineCore, tx: Tx, at: string, r: RootThr
     r.message && reached === null
       ? createTurnInStep(s, actor, { input: r.message, origin: "user", binding, itemId })
       : null;
+  if (r.note) s.addItem({ type: "notice", turnId: null, notice: "info", text: r.note });
   const built = s.finish();
   tx.write(...built.writes);
   for (const [i, c] of built.changes.entries()) tx.change(c, built.routes[i] ?? []);
@@ -195,12 +222,13 @@ export function writeRootThread(core: EngineCore, tx: Tx, at: string, r: RootThr
 
 async function createThread(ctx: HandlerCtx, args: CreateArgs) {
   const message = await verifyInput(ctx.core.ports.blobs, args.message);
+  const { choice, note } = await placeThread(ctx.core, args.projectId, args.checkout);
   return onGlobal(ctx, async (tx, at) => {
     const { core } = ctx;
     const project = await loadProject(core.store, args.projectId);
     if (!project) throw notFound("project", args.projectId);
     if (project.state !== "ready") throw invalidState(project.state, "the project isn't ready");
-    const { checkout, isNew } = await pickCheckout(ctx, project, args.checkout, at);
+    const { checkout, isNew } = await pickCheckout(ctx, project, choice, at);
     const made = writeRootThread(core, tx, at, {
       project,
       checkout,
@@ -208,9 +236,10 @@ async function createThread(ctx: HandlerCtx, args: CreateArgs) {
       binding: args.binding,
       ...(args.title === undefined ? {} : { title: args.title }),
       ...(message ? { message } : {}),
+      ...(note ? { note } : {}),
     });
-    if (args.checkout.kind === "newWorktree") {
-      const base = args.checkout.baseRef ?? "HEAD";
+    if (choice.kind === "newWorktree") {
+      const base = choice.baseRef ?? "HEAD";
       tx.afterCommit(() => setupWorktree(core, made.threadId, checkout.id, base));
     }
     tx.result = made;
