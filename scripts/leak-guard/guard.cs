@@ -108,6 +108,7 @@ public static class LeakGuard
         {
             List<int> pids = Members(job);
             if (pids.Count == 0) break;
+            Dictionary<int, string> described = Describe(pids);
             foreach (int pid in pids)
             {
                 // The check and the kill use one handle, so the PID can't have changed hands.
@@ -117,8 +118,9 @@ public static class LeakGuard
                 {
                     bool member;
                     if (!IsProcessInJob(process, job.Handle, out member) || !member) continue;
-                    string what = Describe(pid);
-                    if (TerminateProcess(process, 1)) ended.Add(what);
+                    if (!TerminateProcess(process, 1)) continue;
+                    string what;
+                    ended.Add(described.TryGetValue(pid, out what) ? what : pid + ":0:");
                 }
                 finally { CloseHandle(process); }
             }
@@ -126,18 +128,20 @@ public static class LeakGuard
         return string.Join(",", ended);
     }
 
-    /// pid:parentPid:base64(command line)
-    static string Describe(int pid)
+    /// Each as pid:parentPid:base64(command line). One query for all of them: each takes half a second.
+    static Dictionary<int, string> Describe(List<int> pids)
     {
-        string parent = "0", command = "";
-        string query = "SELECT ParentProcessId, Name, CommandLine FROM Win32_Process WHERE ProcessId = " + pid;
+        Dictionary<int, string> described = new Dictionary<int, string>();
+        string query = "SELECT ProcessId, ParentProcessId, Name, CommandLine FROM Win32_Process WHERE ProcessId = "
+            + string.Join(" OR ProcessId = ", pids);
         using (ManagementObjectSearcher search = new ManagementObjectSearcher(query))
         foreach (ManagementBaseObject row in search.Get())
         {
-            parent = Convert.ToString(row["ParentProcessId"]);
-            command = Convert.ToString(row["CommandLine"]);
+            int pid = Convert.ToInt32(row["ProcessId"]);
+            string command = Convert.ToString(row["CommandLine"]);
             if (command == "") command = Convert.ToString(row["Name"]);
+            described[pid] = pid + ":" + row["ParentProcessId"] + ":" + Convert.ToBase64String(Encoding.UTF8.GetBytes(command));
         }
-        return pid + ":" + parent + ":" + Convert.ToBase64String(Encoding.UTF8.GetBytes(command));
+        return described;
     }
 }

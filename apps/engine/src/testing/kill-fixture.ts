@@ -120,8 +120,18 @@ export class KillFixture {
     letGo?.();
     const left = await untilGone(tree);
     expect(left, `left from the killed engine's tree:\n${describeProcs(left)}`).toEqual([]);
-    await this.until("the client to notice", () => this.state.connection.phase !== "ready");
+    await this.#noticed();
     return tree;
+  }
+
+  /** `crash` for a test that's about something else: what ran below isn't listed, which takes a second. */
+  async kill(): Promise<void> {
+    await this.engine.kill();
+    await this.#noticed();
+  }
+
+  #noticed(): Promise<unknown> {
+    return this.until("the client to notice", () => this.state.connection.phase !== "ready");
   }
 
   /**

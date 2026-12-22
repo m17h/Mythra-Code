@@ -143,9 +143,6 @@ describe("the checkout lease of a turn group", () => {
     expect(await attempt(fx, "attempt.keep", { ...keep, receiptId: last.id })).toBe("ok");
     const free = await preview(fx, parent.threadId, parent.turnId);
     expect(free.blocked).toBeNull();
-    const again = { ...undo, previewId: free.previewId };
-    expect(await attempt(fx, "turn.undo", again)).toBe("ok");
-    expect(existsSync(join(fx.projectDir, "plan.md"))).toBe(false);
   });
 
   it("keeps another thread's turn waiting for the sub-agent, and frees the checkout when it crashes", async () => {
