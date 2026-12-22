@@ -262,7 +262,13 @@ export class FakeEngine {
     }
     if (methodSpec(method).kind === "command") return this.command(conn, method, params);
     if (method === "thread.items") {
-      const p = params as { threadId: string; beforeSeq?: number; limit?: number };
+      const p = params as {
+        threadId: string;
+        beforeSeq?: number;
+        limit?: number;
+        itemIds?: string[];
+      };
+      if (p.itemIds) return { result: this.world.itemsById(p.threadId, p.itemIds) };
       return { result: this.world.itemsPage(p.threadId, p.beforeSeq, p.limit) };
     }
     return this.run(method, params, {}, () => {});

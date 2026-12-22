@@ -68,7 +68,9 @@ function UserMessage({ item }: { item: ItemOf<"user"> }) {
   const pin = { threadId: env.threadId, itemId: item.id, text: () => item.text, from: bubble };
   return (
     <div className={styles.user}>
-      {item.feedback && <SentPassages threadId={env.threadId} passages={item.feedback} />}
+      {item.feedback && (
+        <SentPassages threadId={env.threadId} passages={item.feedback} saved={!!env.stills} />
+      )}
       <MessageLine
         threadId={env.threadId}
         turnId={item.turnId}

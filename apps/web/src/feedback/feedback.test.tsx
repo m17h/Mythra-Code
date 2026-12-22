@@ -6,6 +6,7 @@ import type { MythraClient } from "@mythra/client";
 import {
   FAKE_CAPABILITIES,
   FakeEngine,
+  makeItem,
   makeThread,
   TEST_TIME,
   waitFor,
@@ -203,4 +204,22 @@ it("quotes only the agent's own words, from one reply, and finds them again", ()
   expect(pick(s, host)).toBeNull(); // two replies aren't one passage
   s.selectAllChildren(mine);
   expect(pick(s, host)).toBeNull();
+});
+
+it("names the model of a reply further up than what's loaded, on a card kept with the draft", async () => {
+  engine.handle("providers.models", () => ({ models: [{ id: "opus", label: "Opus 5.5" }] }));
+  const { id: threadId } = A;
+  engine.put("turn", {
+    ...{ id: "trn_old", rev: 1, threadId, seq: 1, input: { text: "Go" }, origin: "user" },
+    ...{ binding: { ...A.binding, provider: "claude", model: "opus" } },
+    ...{ runtime: { generation: 1 }, stopRequested: false, status: "completed" },
+    ...{ delivery: "accepted", createdAt: TEST_TIME },
+  });
+  for (let seq = 1; seq <= 101; seq++)
+    engine.put("item", makeItem({ id: `itm_${seq}`, threadId, seq, turnId: "trn_old" }));
+  const feedback = [{ itemId: "itm_1", text: "Dark mode is in." }];
+  const draft = { threadId, draftRev: 1, text: "", attachments: [], feedback };
+  engine.put("draft", { ...draft, updatedAt: TEST_TIME, updatedBy: "me" });
+  await mount();
+  await until(() => !!host.querySelector("ul li")?.textContent?.includes("Opus 5.5's reply, "));
 });

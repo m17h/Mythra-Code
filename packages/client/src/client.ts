@@ -150,6 +150,11 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
           if (item.threadId !== threadId || tx.get("item", item.id)) continue;
           tx.upsert(holder, "item", entityIdOf("item", item), item);
         }
+        // How older turns ended and which model ran them: the snapshot has only the latest ones.
+        for (const turn of page.turns ?? []) {
+          if (turn.threadId !== threadId || tx.get("turn", turn.id)) continue;
+          tx.upsert(holder, "turn", entityIdOf("turn", turn), turn);
+        }
         tx.setPaging(threadId, { hasMore: page.hasMore, loadingOlder: false });
       });
     } catch (err) {

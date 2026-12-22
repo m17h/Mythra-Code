@@ -46,7 +46,8 @@ A quoted passage of a reply (screens.md › Feedback on a passage): 272 wide, `-
 `--line-1`, `--r-md`. A quote glyph in `--text-3`, the passage's start on one line (`--fs-ui`), and under
 it "Opus 5.5's reply, 2:40 PM" (`--fs-meta`, `--text-3`). × removes it. In a sent message: no fill,
 hairline `--line-2`, no ×. Hover (after the tooltip delay) or focus shows the whole passage over it, on
-`--bg-overlay` at `--r-lg`, at most 440 wide and 40% of the window high, then it scrolls; Esc closes it.
+`--bg-overlay` at `--r-lg`, at most 440 wide and 40% of the window high, then it scrolls; Esc closes it. On a shared
+page the sent card is a fold with a 12 px chevron: open, it grows to 440 and has the whole passage in it.
 
 ## Menus [`.pop`, `.mi`]
 

@@ -266,6 +266,19 @@ export class World {
       .filter((i) => i.threadId === threadId)
       .filter((i) => beforeSeq === undefined || Number(i.seq) < beforeSeq)
       .sort((a, b) => Number(a.seq) - Number(b.seq));
-    return { items: all.slice(-limit), hasMore: all.length > limit };
+    return this.withTurns(all.slice(-limit), all.length > limit);
+  }
+
+  /** `thread.items` with `itemIds`. */
+  itemsById(threadId: string, ids: readonly string[]) {
+    const items = this.list("item").filter(
+      (i) => i.threadId === threadId && ids.includes(String(i.id)),
+    );
+    return this.withTurns(items, false);
+  }
+
+  private withTurns(items: Row[], hasMore: boolean) {
+    const of = new Set(items.map((i) => i.turnId));
+    return { items, hasMore, turns: this.list("turn").filter((t) => of.has(t.id)) };
   }
 }

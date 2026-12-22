@@ -557,7 +557,8 @@ A dialog (440 px) that saves the thread as **one web page** anyone can open. Top
 
 **The page** is the timeline's own rows, drawn by the app and made static, so it can't drift from the
 app: the `--measure` column under a small head (title; project or "Chat" · date · messages; the mark and
-"Shared from Mythra Code"). Folds are `<details>`. Charts are pictures, diagrams stay sharp, an HTML visual
+"Shared from Mythra Code"). Folds are `<details>`, and so is a passage you
+gave feedback on: its card opens to the whole passage. Charts are pictures, diagrams stay sharp, an HTML visual
 is its last state without its scripts. Controls, open requests and the live line stay out. It's one file
 that loads nothing and runs nothing: styles, fonts and pictures are inside. On a phone the column takes the
 width with 16 px sides; printed, it's light.

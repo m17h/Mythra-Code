@@ -247,7 +247,7 @@ type TopicRef =
 ```ts
 interface ThreadSnapshot {
   thread: Thread;
-  turns: Turn[];                       // non-terminal turns + last 20 terminal
+  turns: Turn[];                       // non-terminal turns + last 20 terminal + those of `items` (newest first, to 1 MiB)
   queue: QueueEntry[];                 // ordered
   requests: Request[];                 // state open | claimed
   items: Item[];                       // last 100 by seq
@@ -655,8 +655,9 @@ interface Commands {
 interface Queries {
   "sub.open":           { params: SubOpenParams; result: SubOpenResult };
   "sub.close":          { params: { subId: string }; result: {} };
-  "thread.items":       { params: { threadId: ThreadId; beforeSeq?: number; afterSeq?: number; limit?: number /* ≤200, default 100 */ };
-                          result: { items: Item[]; hasMore: boolean } };
+  "thread.items":       { params: { threadId: ThreadId; beforeSeq?: number; afterSeq?: number; limit?: number /* ≤200, default 100 */;
+                                    itemIds?: ItemId[] /* ≤20: only these, for a feedback card about a reply that isn't loaded */ };
+                          result: { items: Item[]; hasMore: boolean; turns?: Turn[] /* those of `items`, newest first, to 1 MiB */ } };
   "thread.turns":       { params: { threadId: ThreadId; beforeSeq?: number; limit?: number /* ≤100 */ }; result: { turns: Turn[]; hasMore: boolean } };
   "threads.list":       { params: { projectId?: ProjectId; archived?: boolean; cursor?: string; limit?: number }; result: { threads: Thread[]; cursor?: string } };
                           // never lists a removed thread (§5.3b), archived or not

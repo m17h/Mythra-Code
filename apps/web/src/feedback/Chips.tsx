@@ -1,7 +1,6 @@
 // The passages a message gives feedback on (decisions/0017, 18), as cards: in the composer before
 // it's sent, and over your message after. Each says what the passage starts with and which reply it's
 // from. Hover or focus shows all of it; a press shows it where the agent wrote it.
-import { selectItem } from "@mythra/client";
 import type { FeedbackPassage } from "@mythra/protocol";
 import {
   type FocusEvent,
@@ -15,16 +14,13 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { agentName } from "../composer/binding.ts";
-import { useModels } from "../composer/useModels.ts";
-import { useSelector } from "../data/hooks.ts";
-import { clock, dayKey, localTimeZone, shortDay } from "../locale.ts";
 import { readNumber } from "../theme/tokens.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { usePresence } from "../ui/presence.ts";
 import styles from "./feedback.module.css";
 import { oneLine } from "./passage.ts";
 import { showPassage } from "./reveal.ts";
+import { useSource } from "./source.ts";
 
 /** In the composer, over the field. */
 export function PassageChips({
@@ -52,16 +48,44 @@ export function PassageChips({
 export function SentPassages({
   threadId,
   passages,
+  saved,
 }: {
   threadId: string;
   passages: readonly FeedbackPassage[];
+  /** On a shared page (share/), where nothing hovers or scrolls to a reply. */
+  saved: boolean;
 }) {
+  const Card = saved ? SavedChip : Chip;
   return (
     <ul className={styles.sent} aria-label="Feedback on">
       {passages.map((p) => (
-        <Chip key={`${p.itemId}:${p.text}`} threadId={threadId} passage={p} />
+        <Card key={`${p.itemId}:${p.text}`} threadId={threadId} passage={p} />
       ))}
     </ul>
+  );
+}
+
+/**
+ * The card on a shared page: a fold that opens without a script. The passage is in it once, whole, and
+ * CSS cuts it to a line while it's closed: a key cut in half by hand would get past the redaction.
+ */
+function SavedChip({ threadId, passage }: { threadId: string; passage: FeedbackPassage }) {
+  const from = useSource(threadId, passage.itemId);
+  return (
+    <li className={styles.chip}>
+      <details className={styles.saved}>
+        <summary className={styles.open}>
+          <span className={styles.mark}>
+            <Icon name="quote" size={14} />
+          </span>
+          <span className={styles.lines}>
+            <span className={styles.excerpt}>{passage.text}</span>
+            <span className={styles.from}>{from}</span>
+          </span>
+          <Icon name="chevron-right" size={12} className={styles.chev} />
+        </summary>
+      </details>
+    </li>
   );
 }
 
@@ -115,23 +139,6 @@ function Chip({
       <PassageCard id={cardId} card={card} anchor={anchor} from={from} text={passage.text} />
     </li>
   );
-}
-
-/** "Opus 5.5's reply, 2:40 PM"; the day too, when it isn't today's. */
-function useSource(threadId: string, itemId: string): string {
-  const item = useSelector((s) => selectItem(s, threadId, itemId));
-  const binding = useSelector((s) =>
-    item?.turnId ? s.entities.turn.get(item.turnId)?.binding : undefined,
-  );
-  const models = useModels(binding ? [String(binding.provider)] : []);
-  if (!item) return "An earlier reply";
-  const at = new Date(item.at);
-  const zone = localTimeZone();
-  const today = dayKey(at, zone) === dayKey(Date.now(), zone);
-  const reply = binding
-    ? `${agentName(models.get(String(binding.provider)), binding.model)}'s reply`
-    : "Reply";
-  return `${reply}, ${today ? "" : `${shortDay(at)}, `}${clock(at)}`;
 }
 
 type HoverCard = ReturnType<typeof useHoverCard>;
