@@ -1,7 +1,8 @@
 //! The shell's own engine connection: one `desktop` WebSocket client subscribed to `desk` and
 //! `settings` (protocol.md §2, §3). It keeps the tray count and the notifications going while the
-//! window is hidden, without depending on the web view. It reconnects with backoff; a connection
-//! counts as a client, so the engine doesn't idle-exit while the shell is running.
+//! window is hidden, without depending on the web view, and it's the only one that notifies: neither
+//! the engine nor the page does. It reconnects with backoff; a connection counts as a client, so the
+//! engine doesn't idle-exit while the shell is running.
 
 use std::io::ErrorKind;
 use std::net::TcpStream;
@@ -10,10 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
 use tungstenite::{Message, WebSocket};
 
-use crate::attention::{Desk, DeskEntry, Focus, Op, Toast};
+use crate::attention::{Desk, Focus, Toast};
 use crate::engine::Engine;
 use crate::paths::log_line;
 use crate::{notify, tray};
@@ -29,7 +30,8 @@ pub struct ShellSettings {
 }
 
 pub struct Watch {
-    pub active_thread: Mutex<Option<String>>,
+    /// What the page shows, by its own word (`window` is asked of the OS instead).
+    page: Mutex<Focus>,
     settings: Mutex<ShellSettings>,
     /// The engine has sent the user's settings: `settings` isn't just the defaults.
     heard: AtomicBool,
@@ -38,7 +40,7 @@ pub struct Watch {
 impl Watch {
     pub fn new() -> Watch {
         Watch {
-            active_thread: Mutex::new(None),
+            page: Mutex::default(),
             settings: Mutex::new(ShellSettings {
                 notifications: true,
                 // Until the engine's settings arrive, closing the window quits (the default).
@@ -61,25 +63,31 @@ impl Watch {
             .clone()
     }
 
+    /// What the page shows now: a thread, and whether that's by its Receipt. A new page: nothing yet.
+    pub fn shows(&self, thread: Option<String>, receipt: bool) {
+        *self.page.lock().unwrap_or_else(|p| p.into_inner()) = Focus {
+            window: false,
+            thread,
+            receipt,
+        };
+    }
+
     fn focus(&self, app: &AppHandle) -> Focus {
         Focus {
             window: tray::window_in_front(app),
-            thread: self
-                .active_thread
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .clone(),
+            ..self.page.lock().unwrap_or_else(|p| p.into_inner()).clone()
         }
     }
 }
 
-/// The web view says which thread it shows (`shell_set_active_thread`, protocol/src/shell.ts).
+/// The web view says which thread it shows (`ShellActiveThread` in protocol/src/shell.ts).
 #[tauri::command]
-pub fn shell_set_active_thread(app: AppHandle, thread_id: Option<String>) {
-    *app.state::<Watch>()
-        .active_thread
-        .lock()
-        .unwrap_or_else(|p| p.into_inner()) = thread_id;
+pub fn shell_set_active_thread(
+    watch: State<Watch>,
+    thread_id: Option<String>,
+    receipt: Option<bool>,
+) {
+    watch.shows(thread_id, receipt.unwrap_or(false));
 }
 
 pub fn start(app: AppHandle) {
@@ -136,7 +144,8 @@ fn session(app: &AppHandle, desk: &mut Desk) -> Result<(), String> {
         json!({ "protocols": conn.protocols, "client": client, "auth": auth }),
     )?;
     let watch = app.state::<Watch>();
-    let (mut desk_sub, mut settings_sub, mut last_n) = (None::<String>, None::<String>, 0u64);
+    let (mut desk_sub, mut settings_sub) = (None::<String>, None::<String>);
+    let mut batches = Batches(Some(0));
     loop {
         let text = match ws.read() {
             Ok(Message::Text(t)) => t,
@@ -177,7 +186,7 @@ fn session(app: &AppHandle, desk: &mut Desk) -> Result<(), String> {
             }
             (Some(SUB_DESK), _) => {
                 desk_sub = result["subId"].as_str().map(String::from);
-                desk.snapshot(entries(&result["snapshot"]), &watch.focus(app))
+                desk.snapshot(&result["snapshot"], &watch.focus(app))
             }
             (Some(SUB_SETTINGS), _) => {
                 settings_sub = result["subId"].as_str().map(String::from);
@@ -185,13 +194,8 @@ fn session(app: &AppHandle, desk: &mut Desk) -> Result<(), String> {
                 continue;
             }
             (None, Some("sub.delta")) if is(&desk_sub) => {
-                let n = params["n"].as_u64().unwrap_or(0);
-                // A gap means a lost batch: start over with a fresh snapshot (protocol.md §3.2).
-                if n != last_n + 1 {
-                    return Err(format!("desk delta gap ({last_n} → {n})"));
-                }
-                last_n = n;
-                desk.apply(ops(&params["ops"]), &watch.focus(app))
+                batches.next(params["n"].as_u64().unwrap_or(0))?;
+                desk.delta(&params["ops"], &watch.focus(app))
             }
             (None, Some("sub.delta")) if is(&settings_sub) => {
                 for op in params["ops"].as_array().into_iter().flatten() {
@@ -200,8 +204,8 @@ fn session(app: &AppHandle, desk: &mut Desk) -> Result<(), String> {
                 continue;
             }
             (None, Some("sub.resnapshot")) if is(&desk_sub) => {
-                last_n = 0;
-                desk.snapshot(entries(&params["snapshot"]), &watch.focus(app))
+                batches = Batches(None);
+                desk.snapshot(&params["snapshot"], &watch.focus(app))
             }
             (None, Some("sub.resnapshot")) if is(&settings_sub) => {
                 apply_settings(&watch, &params["snapshot"]["settings"]);
@@ -215,27 +219,18 @@ fn session(app: &AppHandle, desk: &mut Desk) -> Result<(), String> {
     }
 }
 
-fn entries(snapshot: &Value) -> Vec<DeskEntry> {
-    serde_json::from_value(snapshot["entries"].clone()).unwrap_or_default()
-}
+/// The number of the subscription's last batch. A resnapshot replaces batches it doesn't name, and
+/// the engine counts on after it, so then any number is the next one.
+struct Batches(Option<u64>);
 
-fn ops(ops: &Value) -> Vec<Op> {
-    let mut out = Vec::new();
-    for op in ops.as_array().into_iter().flatten() {
-        if op["ref"]["type"] != "deskEntry" {
-            continue;
-        }
-        match op["op"].as_str() {
-            Some("upsert") => {
-                if let Ok(e) = serde_json::from_value(op["value"].clone()) {
-                    out.push(Op::Upsert(e));
-                }
-            }
-            Some("remove") => out.push(Op::Remove(op["ref"]["id"].as_str().unwrap_or("").into())),
-            _ => {}
+impl Batches {
+    /// A gap means a lost batch: start over with a fresh snapshot (protocol.md §3.2).
+    fn next(&mut self, n: u64) -> Result<(), String> {
+        match self.0.replace(n) {
+            Some(last) if n != last + 1 => Err(format!("desk delta gap ({last} → {n})")),
+            _ => Ok(()),
         }
     }
-    out
 }
 
 fn apply_settings(watch: &Watch, s: &Value) {
@@ -267,7 +262,7 @@ fn show(app: &AppHandle, watch: &Watch, toasts: Vec<Toast>) {
     }
     let home = app.state::<Engine>().home.clone();
     for t in toasts {
-        // The reason and the Desk entry id only: titles are user content.
+        // The reason and the event's id only: titles are user content.
         let what = format!("{:?} {}", t.target.reason, t.target.desk_entry_id);
         match notify::show(app, t) {
             Ok(()) => log_line(&home, &format!("notification: {what}")),
@@ -278,8 +273,19 @@ fn show(app: &AppHandle, watch: &Watch, toasts: Vec<Toast>) {
 
 #[cfg(test)]
 mod tests {
-    use super::close_to_tray;
+    use super::{Batches, close_to_tray};
     use serde_json::json;
+
+    /// The shell took the first batch after a resnapshot for a lost one, and reconnected.
+    #[test]
+    fn a_batch_is_missed_by_its_number_but_not_after_a_resnapshot() {
+        let mut batches = Batches(Some(0));
+        assert!(batches.next(1).is_ok() && batches.next(2).is_ok());
+        assert!(batches.next(4).is_err());
+        batches = Batches(None);
+        assert!(batches.next(7).is_ok() && batches.next(8).is_ok());
+        assert!(batches.next(8).is_err());
+    }
 
     #[test]
     fn closing_the_window_quits_unless_the_tray_was_chosen() {

@@ -8,11 +8,12 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
-#[cfg(windows)]
-use tauri::Manager;
-use tauri::{AppHandle, Emitter, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
+};
 
 use crate::tray;
+use crate::watch::Watch;
 #[cfg(windows)]
 use crate::{engine::Engine, paths::window_files};
 
@@ -71,6 +72,8 @@ impl CaptionRect {
 /// Builds the main window from tauri.conf.json, where it has `create: false` so that this module
 /// decides its frame. After a crash it's made again (revive.rs).
 pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    // The thread a crashed page showed isn't on screen until the new one says so.
+    app.state::<Watch>().shows(None, false);
     let config = app
         .config()
         .app

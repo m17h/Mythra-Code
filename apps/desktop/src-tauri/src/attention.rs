@@ -1,34 +1,56 @@
-//! The tray count and which Desk changes deserve a notification, from the engine's `desk` topic
-//! (protocol.md §3.4, §5.10). Pure: `watch.rs` feeds it entries and acts on what it returns.
+//! The tray count, and which of the engine's news is worth a notification, from its `desk` topic
+//! (protocol.md §3.4, §5.10). Pure: `watch.rs` feeds it what arrives and shows what it returns.
+//!
+//! An event is claimed by its id before it's shown or kept quiet, so it's told once however often it
+//! arrives: in another delta, or in the snapshot after a reconnect. The claims live in the shell's
+//! process, which outlives the page and its window.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DeskEntry {
-    pub id: String,
+struct DeskEntry {
+    id: String,
     /// 1 needsYou, 2 failedChecks, 3 readyToReview, 4 running.
-    pub bucket: u8,
-    pub kind: String,
-    pub project_id: String,
+    bucket: u8,
+    kind: String,
+    project_id: String,
     #[serde(default)]
-    pub thread_id: Option<String>,
-    pub title: String,
-    pub detail: String,
+    thread_id: Option<String>,
+    title: String,
+    detail: String,
+    /// When it came up: the same id with another time is another one.
+    since: String,
     #[serde(default)]
-    pub refs: Refs,
+    refs: Refs,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Refs {
+struct Refs {
     #[serde(default)]
-    pub turn_id: Option<String>,
+    turn_id: Option<String>,
 }
 
-/// `ShellNavigate` in packages/protocol/src/shell.ts: sent to the web view when a toast is clicked.
+/// `FinishedWork`: a run, or checks started by hand, are over. The engine may say so again.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Finished {
+    id: String,
+    project_id: String,
+    thread_id: String,
+    title: String,
+    outcome: String,
+    detail: String,
+    #[serde(default)]
+    receipt_id: Option<String>,
+}
+
+/// `ShellNavigate` in packages/protocol/src/shell.ts: what a clicked notification is about.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Navigate {
@@ -36,6 +58,8 @@ pub struct Navigate {
     pub thread_id: String,
     pub reason: Reason,
     pub desk_entry_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receipt_id: Option<String>,
 }
 
 /// Ordered by priority: one toast per thread per batch, the most important one.
@@ -51,37 +75,61 @@ pub enum Reason {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Toast {
     pub title: String,
-    pub label: String,
+    pub label: &'static str,
     pub detail: String,
     pub target: Navigate,
 }
 
-/// Where the user is looking: notifications about that thread are pointless.
+/// What the user has in front of them.
 #[derive(Debug, Clone, Default)]
 pub struct Focus {
+    /// The window is open and in front.
     pub window: bool,
+    /// The thread it shows, and whether that's by its Receipt: no request is answered there.
     pub thread: Option<String>,
+    pub receipt: bool,
 }
 
-pub enum Op {
+impl Focus {
+    /// Nothing to tell: it's on their screen, or can wait until they look around in the app.
+    fn covers(&self, news: &Navigate) -> bool {
+        let here = self.thread.as_ref() == Some(&news.thread_id);
+        self.window
+            && match news.reason {
+                Reason::NeedsYou => here && !self.receipt,
+                Reason::ChecksFailed => here,
+                Reason::FollowUp | Reason::Finished => true,
+            }
+    }
+}
+
+enum Op {
     Upsert(DeskEntry),
     Remove(String),
+    Finished(Finished),
 }
 
-/// Bucket 1 kinds worth interrupting for. A queue held after a restart isn't: the Desk shows it.
+/// More bucket 1 kinds worth interrupting for, after `approval` and `question`. A queue held after a
+/// restart isn't: the Desk shows it.
 const NEEDS_YOU: &[&str] = &[
-    "question",
-    "approval",
     "childLaunch",
     "runControl",
     "deliveryUnknown",
+    "childResultsHeld",
     "spendingLimit",
     "providerSignedOut",
 ];
 
+/// More than a reconnect can bring back.
+const CLAIMS: usize = 1000;
+
 #[derive(Default)]
 pub struct Desk {
     entries: HashMap<String, DeskEntry>,
+    /// Events told or kept quiet, the oldest first.
+    claimed: VecDeque<String>,
+    /// Threads whose run ended without the engine calling them finished: their sub-agents work on.
+    paused: HashSet<String>,
     primed: bool,
 }
 
@@ -91,202 +139,156 @@ impl Desk {
         self.entries.values().filter(|e| e.bucket <= 3).count()
     }
 
-    /// A snapshot or resnapshot. The first one only primes the state (no toast storm at start-up);
-    /// later ones (a reconnect, an overflow) are diffed like a delta.
-    pub fn snapshot(&mut self, entries: Vec<DeskEntry>, focus: &Focus) -> Vec<Toast> {
-        if !self.primed {
-            self.primed = true;
-            self.entries = entries.into_iter().map(|e| (e.id.clone(), e)).collect();
-            return Vec::new();
+    /// The whole Desk and what ended lately. The first one is how things are at start-up, which is
+    /// no news; a later one (a reconnect, an overflow) tells what came up meanwhile.
+    pub fn snapshot(&mut self, snapshot: &Value, focus: &Focus) -> Vec<Toast> {
+        let entries: Vec<DeskEntry> = each(&snapshot["entries"]).collect();
+        let gone = |id: &&String| !entries.iter().any(|e| &e.id == *id);
+        let gone: Vec<String> = self.entries.keys().filter(gone).cloned().collect();
+        let ops = gone.into_iter().map(Op::Remove);
+        let ops = ops.chain(entries.into_iter().map(Op::Upsert));
+        let ops = ops.chain(each(&snapshot["finished"]).map(Op::Finished));
+        let toasts = self.apply(ops, focus);
+        if std::mem::replace(&mut self.primed, true) {
+            toasts
+        } else {
+            Vec::new()
         }
-        let mut ops: Vec<Op> = self
-            .entries
-            .keys()
-            .filter(|id| !entries.iter().any(|e| &e.id == *id))
-            .map(|id| Op::Remove(id.clone()))
-            .collect();
-        ops.extend(entries.into_iter().map(Op::Upsert));
-        self.apply(ops, focus)
     }
 
-    /// One delta batch: applies it and returns at most one toast per thread.
-    pub fn apply(&mut self, ops: Vec<Op>, focus: &Focus) -> Vec<Toast> {
-        let mut found: Vec<(Reason, DeskEntry)> = Vec::new();
+    /// The ops of one delta.
+    pub fn delta(&mut self, ops: &Value, focus: &Focus) -> Vec<Toast> {
+        let ops = ops.as_array().into_iter().flatten();
+        self.apply(ops.filter_map(read), focus)
+    }
+
+    /// At most one toast per thread: the most important, and the latest of equals.
+    fn apply(&mut self, ops: impl Iterator<Item = Op>, focus: &Focus) -> Vec<Toast> {
+        let mut out: Vec<Toast> = Vec::new();
         for op in ops {
-            let event = match op {
-                Op::Upsert(e) => {
-                    let prev = self.entries.insert(e.id.clone(), e.clone());
-                    reason_for_upsert(prev.as_ref(), &e).map(|r| (r, e))
-                }
-                Op::Remove(id) => self
-                    .entries
-                    .remove(&id)
-                    .filter(|p| p.kind == "running")
-                    .map(|p| (Reason::Finished, p)),
-            };
-            let Some((reason, e)) = event else { continue };
-            let Some(thread) = e.thread_id.clone() else {
+            let Some(toast) = self.news(op).filter(|t| !focus.covers(&t.target)) else {
                 continue;
             };
-            match found
-                .iter_mut()
-                .find(|(_, f)| f.thread_id.as_ref() == Some(&thread))
-            {
-                Some(slot) if reason < slot.0 => *slot = (reason, e),
+            let same = |t: &&mut Toast| t.target.thread_id == toast.target.thread_id;
+            match out.iter_mut().find(same) {
+                Some(slot) if toast.target.reason <= slot.target.reason => *slot = toast,
                 Some(_) => {}
-                None => found.push((reason, e)),
+                None => out.push(toast),
             }
         }
-        found
-            .into_iter()
-            .filter(|(reason, e)| {
-                let looking = focus.window && focus.thread == e.thread_id;
-                let quiet = matches!(reason, Reason::Finished | Reason::FollowUp) && focus.window;
-                !looking && !quiet
-            })
-            .map(|(reason, e)| toast(reason, e))
-            .collect()
+        out
+    }
+
+    /// What an op tells the user, the first time it does.
+    fn news(&mut self, op: Op) -> Option<Toast> {
+        match op {
+            Op::Remove(id) => {
+                let gone = self.entries.remove(&id)?;
+                if gone.kind == "running" {
+                    self.paused.extend(gone.thread_id);
+                }
+                None
+            }
+            Op::Upsert(e) => {
+                let toast = self.entry_news(&e);
+                self.entries.insert(e.id.clone(), e);
+                toast
+            }
+            Op::Finished(work) => {
+                self.paused.remove(&work.thread_id);
+                self.claim(work.id.clone()).then(|| finished(work))
+            }
+        }
+    }
+
+    fn entry_news(&mut self, e: &DeskEntry) -> Option<Toast> {
+        let thread = e.thread_id.as_ref()?;
+        let there = self.entries.contains_key(&e.id);
+        // A run is known from its first entry on, whichever that is: a question hides `running`.
+        let turn = e.refs.turn_id.as_ref();
+        let began = turn.is_some_and(|turn| self.claim(format!("began {turn}")));
+        if e.kind == "running" {
+            // A queued message is news, and so is a finished thread that was woken. One that only
+            // paused goes on with the same work: a sub-agent's result came back.
+            let goes_on = turn.is_some() && self.paused.remove(thread);
+            return (began && !goes_on)
+                .then(|| toast(Reason::FollowUp, "Follow-up started", e, ""));
+        }
+        let label = match e.kind.as_str() {
+            "approval" => "Approval needed",
+            "question" => "Question for you",
+            kind if NEEDS_YOU.contains(&kind) => "Needs you",
+            _ => return None,
+        };
+        let new = self.claim(format!("{} {}", e.id, e.since)) && !there;
+        new.then(|| toast(Reason::NeedsYou, label, e, &e.detail))
+    }
+
+    /// True for the first caller only.
+    fn claim(&mut self, event: String) -> bool {
+        if self.claimed.contains(&event) {
+            return false;
+        }
+        if self.claimed.len() == CLAIMS {
+            self.claimed.pop_front();
+        }
+        self.claimed.push_back(event);
+        true
     }
 }
 
-fn reason_for_upsert(prev: Option<&DeskEntry>, e: &DeskEntry) -> Option<Reason> {
-    match prev {
-        None if e.bucket == 1 && NEEDS_YOU.contains(&e.kind.as_str()) => Some(Reason::NeedsYou),
-        None if e.kind == "checksFailed" => Some(Reason::ChecksFailed),
-        None if e.kind == "readyToReview" => Some(Reason::Finished),
-        // A turn this window didn't start (a queued follow-up, a woken launcher); the window-focus
-        // filter drops the ones the user just sent.
-        None if e.kind == "running" => Some(Reason::FollowUp),
-        Some(p) if e.kind == "running" && p.refs.turn_id != e.refs.turn_id => {
-            Some(Reason::FollowUp)
-        }
+/// Those that parse: one that doesn't must not cost the user the rest.
+fn each<T: DeserializeOwned>(list: &Value) -> impl Iterator<Item = T> {
+    let list = list.as_array().into_iter().flatten();
+    list.filter_map(|v| T::deserialize(v).ok())
+}
+
+fn read(op: &Value) -> Option<Op> {
+    let value = &op["value"];
+    match (op["op"].as_str()?, op["ref"]["type"].as_str()?) {
+        ("upsert", "deskEntry") => DeskEntry::deserialize(value).ok().map(Op::Upsert),
+        ("upsert", "finishedWork") => Finished::deserialize(value).ok().map(Op::Finished),
+        ("remove", "deskEntry") => op["ref"]["id"].as_str().map(|id| Op::Remove(id.into())),
         _ => None,
     }
 }
 
-fn toast(reason: Reason, e: DeskEntry) -> Toast {
-    let label = match (reason, e.kind.as_str()) {
-        (Reason::NeedsYou, "approval") => "Approval needed",
-        (Reason::NeedsYou, "question") => "Question for you",
-        (Reason::NeedsYou, _) => "Needs you",
-        (Reason::ChecksFailed, _) => "Checks failed",
-        (Reason::FollowUp, _) => "Follow-up started",
-        (Reason::Finished, _) => "Finished",
-    };
-    let detail = match reason {
-        Reason::Finished | Reason::FollowUp => String::new(),
-        _ => e.detail,
+fn toast(reason: Reason, label: &'static str, e: &DeskEntry, detail: &str) -> Toast {
+    Toast {
+        title: e.title.clone(),
+        label,
+        detail: detail.into(),
+        target: Navigate {
+            project_id: e.project_id.clone(),
+            thread_id: e.thread_id.clone().unwrap_or_default(),
+            reason,
+            desk_entry_id: e.id.clone(),
+            receipt_id: None,
+        },
+    }
+}
+
+fn finished(work: Finished) -> Toast {
+    let (reason, label) = match work.outcome.as_str() {
+        "checksFailed" => (Reason::ChecksFailed, "Checks failed"),
+        "checksPassed" => (Reason::Finished, "Checks passed"),
+        "failed" => (Reason::Finished, "Failed"),
+        "interrupted" => (Reason::Finished, "Interrupted"),
+        _ => (Reason::Finished, "Finished"),
     };
     Toast {
-        title: e.title,
-        label: label.into(),
-        detail,
+        title: work.title,
+        label,
+        detail: work.detail,
         target: Navigate {
-            project_id: e.project_id,
-            thread_id: e.thread_id.unwrap_or_default(),
+            project_id: work.project_id,
+            thread_id: work.thread_id,
             reason,
-            desk_entry_id: e.id,
+            desk_entry_id: work.id,
+            receipt_id: work.receipt_id,
         },
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(id: &str, thread: &str, bucket: u8, kind: &str, turn: &str) -> DeskEntry {
-        DeskEntry {
-            id: id.into(),
-            bucket,
-            kind: kind.into(),
-            project_id: "prj_1".into(),
-            thread_id: Some(thread.into()),
-            title: format!("{thread} title"),
-            detail: "detail".into(),
-            refs: Refs {
-                turn_id: Some(turn.into()),
-            },
-        }
-    }
-    const AWAY: Focus = Focus {
-        window: false,
-        thread: None,
-    };
-
-    #[test]
-    fn start_up_snapshot_is_silent_but_a_reconnect_reports_what_appeared_meanwhile() {
-        let mut d = Desk::default();
-        let approval = entry("request:r1", "t1", 1, "approval", "u1");
-        assert!(d.snapshot(vec![approval.clone()], &AWAY).is_empty());
-        assert_eq!(d.count(), 1);
-        let question = entry("request:r2", "t2", 1, "question", "u2");
-        let toasts = d.snapshot(vec![approval, question], &AWAY);
-        assert_eq!(toasts.len(), 1);
-        assert_eq!(toasts[0].target.desk_entry_id, "request:r2");
-        assert_eq!(d.count(), 2);
-    }
-
-    #[test]
-    fn one_toast_per_thread_and_the_most_important_wins() {
-        let mut d = Desk::default();
-        d.snapshot(vec![entry("running:t1", "t1", 4, "running", "u1")], &AWAY);
-        // The turn ends, its Receipt is ready and its checks failed, all in one batch.
-        let toasts = d.apply(
-            vec![
-                Op::Remove("running:t1".into()),
-                Op::Upsert(entry("ready:t1", "t1", 3, "readyToReview", "u1")),
-                Op::Upsert(entry("checks:t1", "t1", 2, "checksFailed", "u1")),
-            ],
-            &AWAY,
-        );
-        assert_eq!(toasts.len(), 1);
-        assert_eq!(toasts[0].target.reason, Reason::ChecksFailed);
-        assert_eq!(d.count(), 2);
-        // A queued follow-up starts on the same thread: a new turn id on the running entry.
-        d.apply(
-            vec![Op::Upsert(entry("running:t1", "t1", 4, "running", "u2"))],
-            &AWAY,
-        );
-        let t = d.apply(
-            vec![Op::Upsert(entry("running:t1", "t1", 4, "running", "u3"))],
-            &AWAY,
-        );
-        assert_eq!(t[0].target.reason, Reason::FollowUp);
-    }
-
-    #[test]
-    fn the_focused_window_hears_only_about_other_threads_needing_it() {
-        let mut d = Desk::default();
-        d.snapshot(vec![entry("running:t1", "t1", 4, "running", "u1")], &AWAY);
-        let looking = Focus {
-            window: true,
-            thread: Some("t2".into()),
-        };
-        let toasts = d.apply(
-            vec![
-                Op::Remove("running:t1".into()),
-                Op::Upsert(entry("request:r1", "t2", 1, "approval", "u2")),
-                Op::Upsert(entry("request:r2", "t3", 1, "question", "u3")),
-            ],
-            &looking,
-        );
-        let ids: Vec<_> = toasts
-            .iter()
-            .map(|t| t.target.desk_entry_id.as_str())
-            .collect();
-        assert_eq!(ids, ["request:r2"]);
-    }
-
-    #[test]
-    fn navigate_payload_matches_the_protocol_fixture() {
-        let fixture = include_str!("../../../../packages/protocol/fixtures/v1/shell/navigate.json");
-        let navigate = Navigate {
-            project_id: "prj_01JFX0PR0JECT0000000000001".into(),
-            thread_id: "thr_01JFX0THREAD0000000000001".into(),
-            reason: Reason::NeedsYou,
-            desk_entry_id: "request:req_01JFX0REQVEST00000000001".into(),
-        };
-        let want: serde_json::Value = serde_json::from_str(fixture).unwrap();
-        assert_eq!(serde_json::to_value(&navigate).unwrap(), want);
-    }
-}
+mod tests;
