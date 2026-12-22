@@ -42,6 +42,7 @@ const SECTION_WORDS: Record<SettingsSection, readonly string[]> = {
   subagents: ["agents", "guidance", "delegation"],
   relay: ["skills", "instructions", "sync"],
   keyboard: ["shortcuts", "keys"],
+  updates: ["check for updates", "new version", "upgrade", "agent programs"],
 };
 
 export function usePaletteItems(active: boolean) {

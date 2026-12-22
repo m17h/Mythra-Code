@@ -1,6 +1,6 @@
 // Settings › General (round 3.2 l-settings-general, m-title-model): what closing the window does
 // (M3.23), generated thread titles and who writes them (M3.22), notifications (M2.12), whether
-// limits show what's left or what's used (M3.37), the user guide (M7.7) and app updates (M7.5).
+// limits show what's left or what's used (M3.37), and the user guide (M7.7).
 import {
   DEFAULT_TITLE_SETTINGS,
   DEFAULT_WINDOW_CLOSE,
@@ -28,7 +28,6 @@ import {
 import g from "./General.module.css";
 import { Choices, Group, Problem, Row, SectionHead, SelectOpener, Switch } from "./parts.tsx";
 import styles from "./Settings.module.css";
-import { UpdatesGroup } from "./Updates.tsx";
 
 const CLOSE_OPTIONS = [
   {
@@ -348,7 +347,6 @@ export function General() {
       <NotificationsGroup settings={settings} />
       <UsageGroup />
       <HelpGroup />
-      <UpdatesGroup />
     </>
   );
 }

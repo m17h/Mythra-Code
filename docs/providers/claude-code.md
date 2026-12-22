@@ -1565,3 +1565,37 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Last known versions: CLI 2.1.346
 - Removal condition: Claude Code reads user MCP servers from somewhere both folders share.
 - Source: `packages/provider-claude/src/accounts.ts`
+
+## Updating Claude Code
+
+### CLAUDE-081 — `claude update` follows the user's channel and installs beside the running version
+- Status: active
+- Seen in: claude.exe 2.1.346 (its help and texts) and this PC's native install, 2026-12-22. Never run.
+- Symptom: The native install keeps each version as a file of its own (`~/.local/share/claude/versions/<version>`:
+  three on this PC) and swaps `~/.local/bin/claude`, so a running session keeps its program. `autoUpdatesChannel`
+  in settings.json (`latest` or `stable`) decides how far it goes, so the newest release overall can be one
+  that `claude update` doesn't install. For an npm, Homebrew or WinGet install the files are replaced in place.
+- Handling: `claude update` for the native install; running agents may finish. npm, Homebrew or WinGet
+  directly for the others, once no agent runs. The newest version is read from the same channel
+  (`https://downloads.claude.ai/claude-code-releases/<channel>`, or npm's tag of that name). Mythra only reads
+  settings.json. Claude Code may note the way it was installed in its own `~/.claude.json`, as it does
+  when the user runs the command.
+- Proof: `packages/provider-claude/src/updates.test.ts` (each layout's command, both channels);
+  `apps/engine/src/features/program-updates.test.ts` (agents that go on). No real update was run.
+- Last known versions: CLI 2.1.346
+- Removal condition: Mythra no longer updates Claude Code. Re-check when the native layout changes.
+- Source: `packages/provider-claude/src/updates.ts`
+
+### CLAUDE-082 — `claude update` can end without updating; only its text says why
+- Status: active
+- Seen in: the texts in claude.exe 2.1.346, 2026-12-22
+- Symptom: It says "Another Claude process is updating" (Claude Code also updates itself in the background), "No
+  permission to install the update" or "Updates are disabled by your administrator". The exit codes aren't
+  documented.
+- Handling: An update counts as done only when a newer version answers `--version`. Otherwise the text is put in plain
+  words, beside the log and the command to run by hand.
+- Proof: `packages/provider-claude/src/updates.test.ts` with `fixtures/claude/update.json`, whose lines are the
+  program's texts, not a recording; `program-updates.test.ts` in apps/engine for a failed update.
+- Last known versions: CLI 2.1.346
+- Removal condition: it reports the result in a documented form.
+- Source: `packages/provider-claude/src/updates.ts`, `apps/engine/src/features/program-updates.ts`

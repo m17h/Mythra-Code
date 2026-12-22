@@ -822,3 +822,18 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Removal condition: Never.
 - Source: Microsoft's reference for `ICoreWebView2ContextMenuItem` and
   `ICoreWebView2AcceleratorKeyPressedEventArgs2`; wry src/webview2/mod.rs (`set_language`)
+
+### PLATFORM-046 — `npm install -g` updates the copy under npm's own prefix, not the one that runs
+- Status: active
+- Seen in: npm's documentation of `prefix`; two Codex installs side by side on this PC (2026-12-22)
+- Symptom: A global install goes to the prefix of whichever npm is first on PATH, which a version manager or a second
+  Node moves. The update then succeeds, and the program Mythra runs stays the old one. A prefix under Program
+  Files (or `/usr/local` on some Macs) needs administrator rights.
+- Handling: Take the prefix from the running program's real path and set `npm_config_prefix` for the child. The
+  engine's own `NPM_CONFIG_*` never reach it (PLATFORM-023). A folder the user may not change gets no button, but
+  the command to run by hand. Program Files counts as one on Windows, where Node can't read the permissions.
+- Proof: `apps/engine/src/features/program-updates.test.ts`, "has npm update the copy that runs", with a fake npm on
+  PATH; `packages/provider-codex/src/updates.test.ts` for Program Files, pnpm and the prefix.
+- Last known versions: npm 11
+- Removal condition: Never.
+- Source: `packages/provider-kit/src/updates.ts`

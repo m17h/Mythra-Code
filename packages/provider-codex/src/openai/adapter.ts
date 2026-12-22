@@ -212,6 +212,18 @@ export function createCodexBillingAdapter(o: CodexBillingOptions): CodexAdapter 
       subscribe: (listener) => signIn.supervisor.limits.subscribe(listener),
     },
 
+    // Both processes run the one program.
+    ...(signIn.updates
+      ? {
+          updates: {
+            ...signIn.updates,
+            release: async () => {
+              await Promise.all([signIn.supervisor.stopIdle(), keyed.supervisor.stopIdle()]);
+            },
+          },
+        }
+      : {}),
+
     async dispose() {
       await signIn.dispose();
       await keyed.dispose();

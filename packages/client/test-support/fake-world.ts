@@ -26,6 +26,7 @@ const SINGLETONS: ReadonlySet<string> = new Set([
   "relayStatus",
   "diskUsage",
   "githubStatus",
+  "programUpdates",
 ]);
 const OUTPUT_TAIL = 256 * 1024;
 
@@ -98,6 +99,10 @@ export class World {
       case "github": {
         const status = this.get("githubStatus", "_");
         return status ? { status } : null;
+      }
+      case "updates": {
+        const updates = this.get("programUpdates", "_");
+        return updates ? { updates } : null;
       }
       case "thread":
         return this.threadSnapshot(String(p.threadId));

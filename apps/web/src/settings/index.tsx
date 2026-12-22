@@ -8,6 +8,7 @@ import { Keyboard } from "./Keyboard.tsx";
 import { Providers } from "./Providers.tsx";
 import { Relay } from "./Relay.tsx";
 import { Subagents } from "./Subagents.tsx";
+import { Updates } from "./Updates.tsx";
 
 const SECTIONS: Record<SettingsSection, () => React.JSX.Element> = {
   general: General,
@@ -17,6 +18,7 @@ const SECTIONS: Record<SettingsSection, () => React.JSX.Element> = {
   subagents: Subagents,
   relay: Relay,
   keyboard: Keyboard,
+  updates: Updates,
 };
 
 export function SettingsBody({ section }: { section: SettingsSection }) {

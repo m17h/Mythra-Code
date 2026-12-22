@@ -173,6 +173,10 @@ export class EngineCore implements ActorHost {
       lease: (req) => featureLease(this, req),
       thread: async (threadId, fn) => (await this.actor(threadId).step(fn)).value,
       withFreshness: (threadId, r) => withFreshness(this, threadId, r),
+      renewSessions: async (providers) => {
+        const actors = [...this.#actors.values()];
+        await Promise.all(actors.map((a) => a.runner.renew(providers)));
+      },
       checksSettled: (threadId, passed) =>
         this.ports.features.delegation.checksSettled?.({ threadId, passed }),
       log: this.log,

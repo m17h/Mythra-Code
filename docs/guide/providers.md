@@ -17,7 +17,7 @@ says why:
 
 - **Not installed**: install the program from the table above.
 - **Needs sign-in**: run its sign-in command again.
-- **Update needed**: update that program. Mythra needs Claude Code 2.1.326, Codex 0.177.0 and Cursor 2026.08.11,
+- **Update needed**: update that program, for Claude Code and Codex in **Settings › Updates**. Mythra needs Claude Code 2.1.326, Codex 0.177.0 and Cursor 2026.08.11,
   or later.
 
 **Cursor works a little differently.** It has no **Ask first**, can't take a message in the middle of a

@@ -110,6 +110,8 @@ export interface FeatureContext {
   keyChanged: () => Promise<void>;
   /** Re-detects a provider after its own key changed (Claude's, Codex's). */
   providerKeyChanged: (provider: ProviderId) => Promise<void>;
+  /** Re-detects a provider after an update of its program (Settings › Updates). */
+  programChanged: (provider: ProviderId) => Promise<void>;
   /** Re-detects one extra account after its sign-in ended (M3.38). */
   accountChanged: (provider: ProviderId, accountId: string) => Promise<void>;
 }
@@ -138,6 +140,7 @@ const CAPABILITIES: Partial<Record<keyof FeaturePorts, EngineCapability[]>> = {
   usageHistory: ["usageHistory"],
   relay: ["relay"],
   github: ["github"],
+  programUpdates: ["programUpdates"],
   handoff: ["handoff"],
   checks: ["checks", "reproChecks"],
   reviews: ["secondOpinion"],
@@ -239,6 +242,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
               pricing,
               keyChanged,
               providerKeyChanged,
+              programChanged: refresh,
               accountChanged,
             })
           : o.features),

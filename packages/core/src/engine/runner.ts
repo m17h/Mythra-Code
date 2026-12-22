@@ -5,7 +5,14 @@
 // Delivery (lifecycle.md §3): `writeBegin` (delivery inFlight) commits before the first byte is
 // written. A crash after that leaves the turn inFlight, and recovery marks it unresolved; nothing
 // is ever resent on its own (I-D2).
-import type { ItemId, RequestAnswer, RequestId, TurnId, TurnInput } from "@mythra/protocol";
+import type {
+  ItemId,
+  ProviderId,
+  RequestAnswer,
+  RequestId,
+  TurnId,
+  TurnInput,
+} from "@mythra/protocol";
 import type { NormalizedEvent, TokenUsage, TurnImage } from "@mythra/provider-kit";
 import { isProviderError } from "@mythra/provider-kit";
 import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
@@ -26,7 +33,9 @@ import { snapshot, turnEvent } from "./turns.ts";
 import { loadView, type ThreadStep, type ThreadView, workDir } from "./view.ts";
 
 interface LiveSession {
+  /** What the session was opened for; empty once it mustn't be used for another turn. */
   key: string;
+  provider: ProviderId;
   generation: number;
   opened: OpenedSession;
   closed: boolean;
@@ -121,6 +130,14 @@ export class Runner implements PipelineHost {
     this.#live = null;
     endSession(live);
     return live.opened.session.close().catch(() => {});
+  }
+
+  /** Sessions on `providers` don't outlive their turn: an idle one closes, a busy one isn't reused. */
+  renew(providers: readonly ProviderId[]): Promise<void> {
+    const live = this.#live;
+    if (!live || !providers.includes(live.provider)) return Promise.resolve();
+    live.key = "";
+    return this.closeIdle();
   }
 
   /** Stops all provider I/O without writing anything (engine stop or a simulated crash). */
@@ -371,7 +388,15 @@ export class Runner implements PipelineHost {
       tools,
       guidance: steer,
     });
-    const live: LiveSession = { key, generation, opened, closed: false, usage: null, release };
+    const live: LiveSession = {
+      key,
+      provider: b.provider,
+      generation,
+      opened,
+      closed: false,
+      usage: null,
+      release,
+    };
     holder.live = live;
     this.#live = live;
     return live;

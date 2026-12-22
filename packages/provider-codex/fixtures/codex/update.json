@@ -1,0 +1,7 @@
+{
+  "note": "Not recordings: nothing was updated for these. The lines are the texts in codex.exe 0.177.1 and its installer script (2026-12-22), and what npm prints for a file in use.",
+  "undetected": "Could not detect the Codex installation method. Please update manually: https://developers.openai.com/codex/cli/\n",
+  "checksum": "==> Downloading Codex CLI\nDownloaded Codex archive checksum did not match expected digest. Expected aa but got bb.\n",
+  "npmInUse": "npm error code EBUSY\nnpm error syscall rename\nnpm error EBUSY: resource busy or locked, rename 'codex.exe'\n",
+  "channel": { "tag_name": "rust-v0.179.0", "name": "0.179.0" }
+}
