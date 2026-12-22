@@ -27,11 +27,13 @@ const option = (name: string) => {
 };
 const RUNS = Number(option("--runs") ?? 5);
 const SLOW = Number(option("--slow") ?? 1);
-/** The whole harness stops itself if a step hangs. */
+/** The whole harness stops itself if a step hangs; the build has its own limits. */
 const LIMIT_MS = 3 * 60_000 + (RUNS + 1) * 5 * 60_000;
 const CLOSE_MS = 20_000;
 /** Runs that may end early and start again before the harness gives up. */
 const LOST_RUNS = 3;
+/** The page's clock ticks in tenths, so a frame at exactly 60 fps can read 16.8 ms. */
+const CLOCK_MS = 0.5;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktop = join(here, "..", "..", "..", "..", "desktop");
@@ -44,7 +46,8 @@ if (process.platform !== "win32") {
   process.exit(64);
 }
 
-function buildShell(): string {
+/** Builds the shell and copies it to `to`: every checkout builds it at the same path. */
+function buildShell(to: string): string {
   const r = spawnSync(process.execPath, [join(desktop, "scripts", "desktop.mjs"), "perf"], {
     cwd: desktop,
     encoding: "utf8",
@@ -52,7 +55,8 @@ function buildShell(): string {
   });
   const line = r.stdout.split(/\r?\n/).findLast((l) => l.startsWith("perf shell: "));
   if (r.status !== 0 || !line) throw new Error(`the perf shell didn't build\n${r.stdout}`);
-  return line.slice("perf shell: ".length).trim();
+  copyFileSync(line.slice("perf shell: ".length).trim(), to);
+  return to;
 }
 
 function devRoot(): string {
@@ -60,7 +64,6 @@ function devRoot(): string {
   return join(local, "mythra-dev", "perf");
 }
 
-const exe = option("--shell") ?? buildShell();
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 const folder = join(devRoot(), `run-${stamp}`);
 const home = join(folder, "home");
@@ -88,12 +91,13 @@ async function cleanUp(): Promise<void> {
 for (const sig of ["SIGINT", "SIGTERM", "SIGBREAK"] as const) {
   process.on(sig, () => void cleanUp().then(() => process.exit(130)));
 }
-setTimeout(() => {
-  console.error(`perf: stopped after ${LIMIT_MS / 60_000} minutes`);
-  void cleanUp().then(() => process.exit(1));
-}, LIMIT_MS).unref();
 
 const format = (n: number) => (Math.abs(n) >= 100 ? n.toFixed(0) : n.toFixed(1));
+
+function verdict(value: number, budget: number | undefined): string {
+  if (budget === undefined) return "";
+  return `${value > budget + CLOCK_MS ? "OVER" : "ok, under"} ${format(budget)}`;
+}
 
 function table(runs: readonly Values[]): string {
   const names = Object.keys(runs[0] ?? {});
@@ -103,14 +107,18 @@ function table(runs: readonly Values[]): string {
     const median = percentile(all, 50);
     const range = `${format(Math.min(...all))}–${format(Math.max(...all))}`;
     const budget = BUDGETS.find(([metric]) => metric.test(name))?.[1];
-    const verdict = budget && `${median > budget ? "OVER" : "ok, under"} ${format(budget)}`;
-    return `${name.padEnd(width)}  ${format(median).padStart(8)}   ${range.padEnd(16)} ${verdict ?? ""}`;
+    return `${name.padEnd(width)}  ${format(median).padStart(8)}   ${range.padEnd(16)} ${verdict(median, budget)}`;
   });
   const head = `${"".padEnd(width)}  ${"median".padStart(8)}   ${"range".padEnd(16)} budget`;
   return [head, ...rows.map((r) => r.trimEnd())].join("\n");
 }
 
 try {
+  const exe = option("--shell") ?? buildShell(join(folder, "mythra-code-perf.exe"));
+  setTimeout(() => {
+    console.error(`perf: stopped after ${LIMIT_MS / 60_000} minutes`);
+    void cleanUp().then(() => process.exit(1));
+  }, LIMIT_MS).unref();
   console.log("perf: seeding 8 threads, 10,000 messages and 244,000 usage requests");
   engine = new EngineProcess(home, folder, conf.version);
   await engine.ready;
