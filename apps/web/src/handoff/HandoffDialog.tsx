@@ -151,7 +151,7 @@ function Body({
           value={h.briefing}
           disabled={!p}
           placeholder={h.loading ? "Writing the briefing from the thread's records…" : ""}
-          spellCheck={false}
+          spellCheck
           onChange={(e) => h.edit(e.target.value)}
         />
       </div>

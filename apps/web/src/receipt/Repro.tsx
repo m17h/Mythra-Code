@@ -257,6 +257,7 @@ function AddCheck({
       <TextField
         label="Name (optional)"
         placeholder="The upload keeps its name"
+        spellCheck
         value={name}
         autoComplete="off"
         onChange={(e) => setName(e.target.value)}

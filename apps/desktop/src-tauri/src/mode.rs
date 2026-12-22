@@ -13,11 +13,12 @@ use crate::engine::Engine;
 use crate::paths::log_line;
 
 /// What Windows would change in the page, switched off: with its "Animation effects" off, WebView2
-/// reports reduced motion and stops scrolling smoothly. The first argument is wry's own default,
+/// reports reduced motion and stops scrolling smoothly. Its language is the app's own too: the spelling
+/// checker and the right-click menu follow it (PLATFORM-045). The first argument is wry's own default,
 /// which setting any replaces.
 #[cfg(windows)]
 pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-     --force-prefers-no-reduced-motion --enable-smooth-scrolling";
+     --force-prefers-no-reduced-motion --enable-smooth-scrolling --lang=en-US";
 
 /// `ShellWindowMode`'s mode. The default is the page's own (`DEFAULT_APPEARANCE`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]

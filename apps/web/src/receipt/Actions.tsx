@@ -216,6 +216,7 @@ export function Actions({
         </label>
         <textarea
           id="keep-message"
+          spellCheck
           data-autofocus=""
           className={styles.msg}
           value={message}

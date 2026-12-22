@@ -168,7 +168,7 @@ function Message({
         className={`${rc.msg} ${styles.text}`}
         aria-label="Message"
         value={text}
-        spellCheck={false}
+        spellCheck
         onChange={(e) => setText(e.target.value)}
       />
       <p className={styles.facts}>

@@ -794,3 +794,31 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Removal condition: the release gets an identifier that 1.x never had. (It's a continuity value, PLAN.md
   section 4.)
 - Source: tauri src/manager/webview.rs (the default) and src/webview/mod.rs (the config's `dataDirectory`)
+
+### PLATFORM-045 — WebView2 brings a browser's menu, keys and language, and its docs differ from what it does
+- Status: active (shell)
+- Seen in: Windows 11 (10.0.26300), WebView2 159.0.4402.72, 2026-12-22
+- Symptom: Right-clicking offers Back, Refresh, Save as, Print, More tools and Inspect, and Ctrl+P, Ctrl+R or F12 work
+  as in Edge. `ContextMenuRequested` can filter the menu, but:
+  - The names aren't all as documented: a suggestion is `spellcheck` (the docs say `spellCheck`), and copying a
+    link's address is `copyLinkLocation`.
+  - A misspelled word always has three `spellcheck` items with empty labels. WebView2 fills them in later and
+    shows only the ones it has a suggestion for, so none may show.
+  - There's no "Add to dictionary", and no API for the dictionary.
+  - The checker is Windows' own (`ISpellChecker`), but its language is the browser's. wry sets that from the
+    Windows display language, so on a French PC the menu is French and English prose is all underlined.
+- Handling: `browser.rs` keeps the items on a short list, by name in any case, and shows no menu when nothing
+  enabled is left. It adds "Add to dictionary" after the suggestions, which calls Windows' `ISpellChecker::Add`
+  for en-US. `browser_accelerator_keys(false)` turns the keys off as a whole, and `AcceleratorKeyPressed` lets
+  Ctrl+F and F3 through, and F12 in a debug build. `--lang=en-US` in `BROWSER_ARGS` (mode.rs) wins over wry's
+  language, also with a profile made in another one.
+  - An added word stays underlined until the next edit near it.
+  - Text put in by the page, such as a restored draft, isn't checked until the user types in it.
+  - A PC without Windows' English (US) spelling files hasn't been tried. Expect no underlines there.
+- Proof: the tests in browser.rs, with the menus as WebView2 159 filled them; `scripts/spelling.test.mjs`; by
+  hand in a build with its own identity: each menu, a suggestion picked, undone and redone, an added word, the
+  keys, and `--lang` with `fr`, `de-DE` and `en-US`.
+- Last known versions: WebView2 159.0.4402.72, wry 0.58.2, Tauri 2.13.1
+- Removal condition: Never.
+- Source: Microsoft's reference for `ICoreWebView2ContextMenuItem` and
+  `ICoreWebView2AcceleratorKeyPressedEventArgs2`; wry src/webview2/mod.rs (`set_language`)

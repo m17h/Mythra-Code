@@ -86,6 +86,7 @@ export function SavePreset({
             data-autofocus=""
             label="Name"
             placeholder="Night shift"
+            spellCheck
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             error={save.error}
@@ -93,6 +94,7 @@ export function SavePreset({
           <TextField
             label="What it's for"
             placeholder="Full access, few helpers, wakes me when checks pass."
+            spellCheck
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
