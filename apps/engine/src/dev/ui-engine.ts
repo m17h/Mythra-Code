@@ -11,9 +11,9 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PermissionMode } from "@mythra/protocol";
-import { CLAUDE_PERMISSION_MODES } from "@mythra/provider-claude";
+import { CLAUDE_PERMISSION_MODES, newerModels } from "@mythra/provider-claude";
 import { PERMISSION_MODES as CODEX_PERMISSION_MODES } from "@mythra/provider-codex";
-import type { FakeScript } from "@mythra/provider-kit";
+import type { FakeScript, ProviderAdapter } from "@mythra/provider-kit";
 import { memoryBackend } from "@mythra/voice";
 import {
   createFileLog,
@@ -60,6 +60,9 @@ const base = (
   permissionModes,
 });
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+// What Claude Code lists, as recorded (CLAUDE-081). With `--old-claude`, a version before the 5.6 models.
+const oldClaude = process.env.MYTHRA_DEV_OLD_CLAUDE === "1";
+const newest = oldClaude ? "5.5" : "5.6";
 const slots = {
   codex: {
     model: "gpt-6.3-astra",
@@ -77,7 +80,9 @@ const slots = {
     slot: new RoutedSlot(
       base("subscription", "opus", CLAUDE_PERMISSION_MODES, "Claude Max"),
       [
-        { id: "opus", label: "Opus 5.5", default: true, efforts: EFFORTS },
+        { id: "opus", label: `Opus ${newest}`, default: true, efforts: EFFORTS },
+        { id: "fable", label: "Fable 5.2", efforts: EFFORTS },
+        { id: "sonnet", label: `Sonnet ${newest}`, efforts: EFFORTS },
         { id: "haiku", label: "Haiku 5.5" },
       ],
       { displayName: "Claude Code", logo: "claude" },
@@ -109,6 +114,15 @@ const stale = process.env.MYTHRA_DEV_LIMITS === "stale";
 const soon = new Date(Date.now() + 90_000).toISOString();
 // The user's own sign-ins are the fake home's; the Work accounts' folders are the run's (M3.38).
 const userHome = join(run, "user-home");
+const claudeSlot: ProviderAdapter = {
+  ...slots.claude.slot.adapter,
+  async detect(ctx) {
+    const version = oldClaude ? "2.1.346" : "2.1.356";
+    const newer = newerModels(version);
+    const found = await slots.claude.slot.adapter.detect(ctx);
+    return { ...found, version, ...(newer ? { newerModels: newer } : {}) };
+  },
+};
 const adapters = {
   codex: withDevAccounts(
     withBillingChoice(slots.codex.slot.adapter, {
@@ -143,7 +157,7 @@ const adapters = {
   ),
   // Personal is at its 5-hour limit, so the thread that stopped there offers Work (seed-accounts.ts).
   claude: withDevAccounts(
-    withBillingChoice(slots.claude.slot.adapter, {
+    withBillingChoice(claudeSlot, {
       keys: providerKeys.claude,
       signInLabel: "Your Claude sign-in",
       plan: "Claude Max",

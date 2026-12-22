@@ -130,6 +130,17 @@ export const ProviderAccount = z.object({
 });
 export type ProviderAccount = z.infer<typeof ProviderAccount>;
 
+/** Models the provider has released that the installed version of its program can't run. */
+export const NewerModels = z.object({
+  /** Their names, as the model picker would list them ("Opus 5.6"). */
+  models: z.array(z.string().min(1)).min(1),
+  /** The first version of the program that has them all. */
+  version: z.string(),
+  /** The command that updates the program ("claude update"). */
+  update: z.string().optional(),
+});
+export type NewerModels = z.infer<typeof NewerModels>;
+
 export const ProviderInfo = z.object({
   id: ProviderId,
   /**
@@ -147,6 +158,8 @@ export const ProviderInfo = z.object({
   version: z.string().optional(),
   minVersion: z.string(),
   binaryPath: z.string().optional(),
+  /** Present when the user would get more models by updating the provider's program. */
+  newerModels: NewerModels.optional(),
   auth: AuthSource,
   isolated: z.boolean(),
   capabilities: Capabilities,

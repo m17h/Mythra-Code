@@ -42,6 +42,7 @@ import { createExecPort } from "./exec-port.ts";
 import { createLifecycle, type Lifecycle, type LifecycleTimings } from "./lifecycle.ts";
 import { createMcpEndpoint, projectAgentConfig } from "./mcp/index.ts";
 import { openRouterKey, pricingWith } from "./openrouter.ts";
+import { ProgramWatch } from "./program-watch.ts";
 import { attachWsServer, type WsServer } from "./ws/server.ts";
 import type { Versions, WsLimits } from "./ws/types.ts";
 
@@ -341,6 +342,14 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         .refresh()
         .then(() => engine.providersChanged())
         .catch((e) => o.log(`provider detection failed: ${(e as Error).message}`));
+      const programs = new ProgramWatch({
+        providers: Object.keys(adapters) as ProviderId[],
+        pathOf: (id) => providers.info(id)?.binaryPath,
+        refresh,
+        onError: (id, e) => o.log(`${id} detection failed: ${(e as Error).message}`),
+      });
+      programs.start();
+      o.shutdown.onShutdown(async () => programs.stop());
       const wait = o.detectWaitMs ?? 0;
       if (wait > 0) await Promise.race([detected, new Promise((r) => setTimeout(r, wait).unref())]);
 

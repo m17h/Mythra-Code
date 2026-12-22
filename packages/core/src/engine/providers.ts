@@ -134,6 +134,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         ...(d.version === undefined ? {} : { version: d.version }),
         minVersion: o.minVersion?.[id] ?? "0.0.0",
         ...(d.binaryPath === undefined ? {} : { binaryPath: d.binaryPath }),
+        ...(d.newerModels === undefined ? {} : { newerModels: d.newerModels }),
         auth,
         isolated: false,
         capabilities: {

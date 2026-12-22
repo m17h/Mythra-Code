@@ -35,7 +35,12 @@ import { buildSessionOptions } from "./options.ts";
 import { autoDecision, CLAUDE_PERMISSION_MODES, takeMode } from "./permissions.ts";
 import { probeClaude, toProviderModels } from "./probe.ts";
 import { ClaudeSession } from "./session.ts";
-import { isSupportedVersion, MIN_CLAUDE_VERSION, outdatedCliMessage } from "./version.ts";
+import {
+  isSupportedVersion,
+  MIN_CLAUDE_VERSION,
+  newerModels,
+  outdatedCliMessage,
+} from "./version.ts";
 
 /**
  * Who pays comes with each detection (`DetectContext.billing`) and each open (`OpenOptions.billing`):
@@ -150,10 +155,12 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
         return { ...base, ...offer, version, status, error: check.message };
       }
       const email = accountEmail(p.account);
+      const newer = newerModels(version);
       return {
         ...base,
         ...offer,
         version,
+        ...(newer ? { newerModels: newer } : {}),
         status: "ready",
         auth: billed(check.auth, key),
         ...(email ? { email } : {}),

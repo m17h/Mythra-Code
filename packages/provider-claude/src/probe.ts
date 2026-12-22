@@ -139,6 +139,19 @@ async function readUsage(q: ReturnType<typeof query>, aborted: Promise<never>): 
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref());
 
+/**
+ * A row's name. On an API key Claude Code calls its aliases just "Opus", so the version comes from the
+ * model the alias stands for: "claude-opus-5-6" is "Opus 5.6".
+ * quirk: CLAUDE-081
+ */
+function labelOf(m: ModelInfo): string {
+  const label = m.displayName || m.value;
+  const [, family, version] =
+    /^claude-([a-z]+)-(\d+(?:-\d{1,2})?)(?!\d)/.exec(m.resolvedModel ?? "") ?? [];
+  if (!version || label.toLowerCase() !== family) return label;
+  return `${label} ${version.replace("-", ".")}`;
+}
+
 /** The catalog Mythra shows: the CLI's own rows, minus its "default" alias row. */
 export function toProviderModels(models: readonly ModelInfo[]): ProviderModel[] {
   const target = models.find((m) => m.value === "default")?.resolvedModel;
@@ -148,7 +161,7 @@ export function toProviderModels(models: readonly ModelInfo[]): ProviderModel[] 
     const isDefault = !!target && (m.value === target || m.resolvedModel === target);
     out.push({
       id: m.value,
-      label: m.displayName || m.value,
+      label: labelOf(m),
       ...(m.supportedEffortLevels?.length ? { efforts: [...m.supportedEffortLevels] } : {}),
       ...(m.resolvedModel ? { pricingKey: m.resolvedModel } : {}),
       ...(isDefault && !out.some((o) => o.default) ? { default: true } : {}),

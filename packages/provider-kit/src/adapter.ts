@@ -7,6 +7,7 @@ import type {
   BillingOptions,
   BlobRef,
   ImageMime,
+  NewerModels,
   ProviderInfo,
   ProviderKeyInfo,
 } from "@mythra/protocol";
@@ -44,6 +45,8 @@ export interface DetectResult {
   status: ProviderInfo["status"];
   version?: string;
   binaryPath?: string;
+  /** Released models this version of the program can't run. */
+  newerModels?: NewerModels;
   auth?: AuthSource;
   error?: string;
   /** For a provider that runs on a key Mythra keeps: whether one is saved. Never the key. */
