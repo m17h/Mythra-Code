@@ -161,10 +161,12 @@ function runGit(
   const timeoutMs = o.timeoutMs ?? defaultTimeout;
 
   return new Promise<RunResult>((resolve, reject) => {
+    // quirk: PLATFORM-004
+    // No `windowsHide` on purpose: Git shares the engine's own hidden console. With it, Windows
+    // starts a console host for every command, which takes almost as long as the command does.
     const child = spawn(binary, argv, {
       cwd: toChildPath(o.cwd),
       env: gitChildEnv(baseEnv, o.env),
-      windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
     const out: Buffer[] = [];
