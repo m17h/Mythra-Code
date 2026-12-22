@@ -84,6 +84,12 @@ const ICONS = {
   circle: [{ c: [8, 8, 5.25] }],
   "arrow-left": [{ d: "M13 8H3M7.25 3.75 3 8l4.25 4.25" }],
   "arrow-right": [{ d: "M3 8h10M8.75 3.75 13 8l-4.25 4.25" }],
+  "arrow-up": [{ d: "M8 13V3M3.75 7.25 8 3l4.25 4.25" }],
+  "arrow-down": [{ d: "M8 3v10M3.75 8.75 8 13l4.25-4.25" }],
+  /** Land: down onto your branch. */
+  land: [{ d: "M8 2.5v7.25M4.75 6.75 8 10l3.25-3.25M3 13.25h10" }],
+  /** Disk space: a drive with its light. */
+  disk: [{ r: [1.75, 4.25, 12.5, 7.5, 1.75] }, { d: "M4.5 8h3.75" }, dot(11.25, 8, 0.9)],
   flag: [{ d: "M3.5 14V2.5M3.5 3h8.25l-1.75 2.75L11.75 8.5H3.5" }],
   file: [
     {

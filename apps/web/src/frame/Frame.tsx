@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, Suspense, useEffect } from "react";
+import { DiskHost } from "../disk/DiskDialog.tsx";
 import { Palette } from "../palette/Palette.tsx";
 import { useProjectLayerOpen } from "../project/nav.ts";
 import { ProjectLayers } from "../project/ProjectLayers.tsx";
@@ -80,6 +81,7 @@ function FrameView() {
         <SettingsLayer section={settings} />
       </div>
       <TooltipLayer />
+      <DiskHost />
       <Palette />
     </div>
   );

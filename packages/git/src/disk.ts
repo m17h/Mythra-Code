@@ -1,15 +1,30 @@
-// A checkout folder on disk: its size, for "freed bytes" and the disk budget, and its removal. The
-// count is bounded: a worktree with a huge node_modules is counted until the entry or time budget
-// runs out, and the answer says so. Links (symlinks, and junctions, which Node reports as links on
-// Windows) are never followed, to count or to delete.
-import { lstat, readdir, rm } from "node:fs/promises";
+// A checkout folder on disk: its size, for "freed bytes" and the disk budget (M4.6), and its removal;
+// and what Mythra's snapshots take in a repository. A count is bounded: a worktree with a huge
+// node_modules is counted until the entry or time budget runs out, and the answer says so. Links
+// (symlinks, and junctions, which Node reports as links on Windows) are never followed, to count or
+// to delete.
+import { lstat, readdir, rm, statfs } from "node:fs/promises";
 import path from "node:path";
-import { GitError } from "./errors.ts";
+import { GitError, isGitError } from "./errors.ts";
+import { normalizePath } from "./paths.ts";
+import type { Git } from "./run.ts";
+import { SNAPSHOT_REF_PREFIX } from "./snapshots.ts";
 
 export interface FolderBytes {
+  /**
+   * What removing the folder frees. A file with another hard link isn't counted: pnpm links every
+   * package from its store, so most of a node_modules is there whether the folder is or not.
+   */
   bytes: number;
   /** False when the walk stopped at a budget: `bytes` is then a lower bound. */
   complete: boolean;
+}
+
+export interface FolderBytesOptions {
+  maxEntries?: number;
+  deadlineMs?: number;
+  /** Stops the walk, as a budget does. */
+  signal?: AbortSignal | undefined;
 }
 
 /**
@@ -27,17 +42,16 @@ export async function deleteFolder(dir: string): Promise<void> {
   }
 }
 
-export async function folderBytes(
-  dir: string,
-  o: { maxEntries?: number; deadlineMs?: number } = {},
-): Promise<FolderBytes> {
+/** One entry at a time, off the event loop, so a big folder never holds up the engine. */
+export async function folderBytes(dir: string, o: FolderBytesOptions = {}): Promise<FolderBytes> {
   const maxEntries = o.maxEntries ?? 200_000;
   const deadline = Date.now() + (o.deadlineMs ?? 5_000);
   let bytes = 0;
   let entries = 0;
   const stack = [dir];
   while (stack.length > 0) {
-    if (entries >= maxEntries || Date.now() > deadline) return { bytes, complete: false };
+    const stop = entries >= maxEntries || Date.now() > deadline || o.signal?.aborted;
+    if (stop) return { bytes, complete: false };
     const current = stack.pop() as string;
     const names = await readdir(current).catch(() => [] as string[]);
     for (const name of names) {
@@ -46,8 +60,46 @@ export async function folderBytes(
       const st = await lstat(full).catch(() => null);
       if (!st || st.isSymbolicLink()) continue;
       if (st.isDirectory()) stack.push(full);
-      else bytes += st.size;
+      else if (st.nlink <= 1) bytes += st.size;
     }
   }
   return { bytes, complete: true };
+}
+
+/** Free space on the drive a folder is on, or would be; null when the system doesn't say. */
+export async function freeBytes(dir: string): Promise<number | null> {
+  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+    const s = await statfs(at).catch(() => null);
+    if (s) return s.bavail * s.bsize;
+    if (path.dirname(at) === at) return null;
+  }
+}
+
+/**
+ * What one owner's snapshots take in a repository: the objects only they reach, not the branches,
+ * tags and remotes. Null when Git can't say (`--disk-usage` needs Git 2.31, or the folder is gone).
+ */
+export async function snapshotBytes(
+  git: Git,
+  repo: string,
+  o: { scopePrefix: string; timeoutMs?: number; signal?: AbortSignal | undefined },
+): Promise<number | null> {
+  const mine = `--glob=${SNAPSHOT_REF_PREFIX}${o.scopePrefix}*`;
+  const others = ["--not", "--branches", "--tags", "--remotes"];
+  try {
+    // "Aggressive" leaves out what's on any branch's tip. Plain `--objects` leaves out only the
+    // snapshot's own parents, so a file committed since would still count as Mythra's.
+    const args = ["rev-list", "--objects-edge-aggressive", "--disk-usage", mine, ...others];
+    const out = await git.text(args, {
+      cwd: normalizePath(repo),
+      timeoutMs: o.timeoutMs ?? 60_000,
+      ...(o.signal ? { signal: o.signal } : {}),
+    });
+    // The commits it compared with come first, one "-<id>" a line; the total is the last line.
+    const bytes = Number.parseInt(out.slice(out.lastIndexOf("\n") + 1), 10);
+    return Number.isFinite(bytes) ? bytes : null;
+  } catch (err) {
+    if (isGitError(err)) return null;
+    throw err;
+  }
 }

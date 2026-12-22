@@ -9,6 +9,7 @@ import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
 import { bumpThreads } from "../frame/clock.ts";
 import { message } from "../project/data.ts";
+import { useStartGate } from "../usage/StartCheck.tsx";
 import { useKept } from "./kept.ts";
 import type { Board, Item } from "./model.ts";
 
@@ -47,10 +48,21 @@ export function useSend({
       : (board.blocked ??
         unavailable(choice.provider) ??
         (choice.binding ? undefined : "Choose a model and access first"));
+  /** What the runs may cost, to agree to first (M4.6). */
+  const start = useStartGate({
+    provider: choice.binding ? choice.provider : undefined,
+    account: choice.binding?.account,
+    model: choice.model,
+    models: choice.models,
+    projectId: project.id,
+    runs: picked.length,
+  });
 
   async function send() {
     const { binding } = choice;
     if (why !== undefined || !binding || picked.length === 0) return;
+    // Ctrl+Enter from anywhere on the page: the keyboard lands on what has to be agreed to.
+    if (start.waits) return start.ask();
     await gate.run(async () => {
       setSending(true);
       setError(undefined);
@@ -83,6 +95,7 @@ export function useSend({
     away,
     why,
     choice,
+    start,
     note,
     setNote,
     refused,

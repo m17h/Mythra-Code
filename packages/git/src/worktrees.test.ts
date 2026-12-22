@@ -3,6 +3,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearCutWorktree } from "./cut-worktree.ts";
 import { isGitError } from "./errors.ts";
+import { hiddenWork } from "./hidden-work.ts";
 import { createGit, type Git } from "./run.ts";
 import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
 import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.ts";
@@ -140,6 +141,37 @@ describe("managed worktrees", () => {
     expect(r.branchDeleted).toBe(false);
     expect(existsSync(wt.path)).toBe(false);
     expect(repo.git(["branch", "--list", "mythra/clean"])).toContain("mythra/clean");
+  });
+
+  it("keeps a worktree with work a clean status hides, which its branch wouldn't save", async () => {
+    const wt = await createWorktree(git, { repo: repo.dir, root, slug: "hidden", base: "main" });
+    const o = { repo: repo.dir, path: wt.path, deleteBranch: true } as const;
+    const remove = () => rejection(removeWorktree(git, { ...o, unmerged: "keepBranch" }));
+
+    // Somebody else's worktree in an ignored folder, as Claude Code makes them.
+    repo.write(".git/info/exclude", ".claude\n");
+    const theirs = path.join(wt.path, ".claude", "worktrees", "one");
+    repo.git(["worktree", "add", "-q", "-b", "theirs", theirs], wt.path);
+    expect(repo.git(["status", "--porcelain"], wt.path)).toBe("");
+    expect(await hiddenWork(git, wt.path)).toEqual({
+      kind: "worktree",
+      path: ".claude/worktrees/one",
+    });
+    expect(await remove()).toBeInstanceOf(Error);
+    expect(existsSync(theirs)).toBe(true);
+    repo.git(["worktree", "remove", theirs], wt.path);
+
+    // Commits on a detached HEAD, as a rebase or a bisect leaves them.
+    repo.git(["checkout", "-q", "--detach"], wt.path);
+    writeFileSync(path.join(wt.path, "a.txt"), "loose\n");
+    repo.git(["commit", "-q", "-am", "on no branch"], wt.path);
+    expect(isGitError(await remove(), "unmerged")).toBe(true);
+    expect(existsSync(wt.path)).toBe(true);
+
+    repo.git(["branch", "saved", "HEAD"], wt.path);
+    expect(await remove()).toBe(null);
+    expect(existsSync(wt.path)).toBe(false);
+    expect(repo.git(["show", "saved:a.txt"])).toBe("loose");
   });
 
   // quirk: GIT-031

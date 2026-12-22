@@ -10,6 +10,7 @@ import {
   diffTrees,
   filePatch,
   folderBytes,
+  freeBytes,
   type Git,
   GitError,
   hashTree,
@@ -26,11 +27,15 @@ import {
   resolveRealPath,
   restorePaths,
   restoreSnapshot,
+  snapshotBytes,
   stagedPaths,
   syncIndexToKept,
   treeChanges,
 } from "@mythra/git";
 import type { GitPort } from "./ports.ts";
+
+/** Nobody waits for the disk budget's count, so it may go on for a while; a removal's may not. */
+const MEASURE = { maxEntries: 5_000_000, deadlineMs: 5 * 60_000 };
 
 export function createGitPort(git: Git = createGit()): GitPort {
   return {
@@ -133,6 +138,9 @@ export function createGitPort(git: Git = createGit()): GitPort {
     },
     syncIndex: (o) => syncIndexToKept(git, o.path, o.parent, o.commit),
     uncommitted: async (p) => (await readStatus(git, p)).length,
+    folderBytes: (p, signal) => folderBytes(p, { ...MEASURE, signal }),
+    snapshotBytes: (repo, scopePrefix, signal) => snapshotBytes(git, repo, { scopePrefix, signal }),
+    freeBytes,
     async removeWorktree(o) {
       // Refused early (and again, inside removal) so a dirty worktree isn't walked for nothing.
       if (!o.discardUncommitted && existsSync(o.path)) {

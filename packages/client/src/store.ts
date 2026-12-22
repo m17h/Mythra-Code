@@ -66,6 +66,7 @@ const SINGLETONS: ReadonlySet<EntityType> = new Set([
   "usageSummary",
   "relayStatus",
   "usageHistoryStatus",
+  "diskUsage",
 ]);
 export const SINGLETON_ID = "_";
 

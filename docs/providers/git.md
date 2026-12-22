@@ -518,3 +518,21 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Git for Windows takes an object that is already there for stored.
 - Source: `packages/git/src/snapshots.ts`
+
+### GIT-034 — A clean `git status` hides work that goes with a worktree's folder
+- Status: active
+- Seen in: 2.0 (M4.6, 2026-12-21), Git 2.53.0.windows.1
+- Symptom: Commits made on a detached HEAD (a rebase or a bisect leaves one) are on no branch, and a
+  worktree somebody made in an ignored folder inside this one (Claude Code makes its own under
+  `.claude/worktrees`) isn't listed as untracked. `git status` is empty for both, `git worktree remove`
+  asks nothing, and the commits, or the other worktree with its changes, are gone. Mythra kept the
+  worktree's own branch and said its commits were safe there, which they weren't.
+- Handling: `hiddenWork` looks for both, and for submodules, before a worktree is removed: commits HEAD has
+  that no branch, tag or remote branch has, and registered worktrees with a path inside this one. Such a
+  worktree stays, and Land's cleanup and Disk space say why. When a detached HEAD's work is on the branch it
+  landed in, it can go. Not covered: a removal the user agreed to lose changes for.
+- Proof: "keeps a worktree with work a clean status hides, which its branch wouldn't save" in
+  `packages/git/src/worktrees.test.ts`; `packages/core/src/disk/disk.test.ts` for the reason shown.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: none; Git treats both as nothing to lose.
+- Source: `packages/git/src/hidden-work.ts`, `packages/core/src/land/cleanup.ts`.

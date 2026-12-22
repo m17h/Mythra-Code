@@ -1,0 +1,71 @@
+{
+  "ref": {
+    "topic": "disk"
+  },
+  "snapshot": {
+    "usage": {
+      "worktrees": {
+        "count": 3,
+        "bytes": 3865470566
+      },
+      "copies": {
+        "bytes": 0
+      },
+      "snapshots": {
+        "bytes": 14680064
+      },
+      "unmeasured": 1,
+      "atLeast": false,
+      "typical": [
+        {
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "bytes": 1288490188
+        }
+      ],
+      "typicalBytes": 1288490188,
+      "freeBytes": 214748364800,
+      "measuring": true,
+      "measuredAt": "2026-12-21T09:40:00.000Z"
+    }
+  },
+  "deltas": [
+    {
+      "subId": "sub_k",
+      "n": 1,
+      "watermark": "inst-7f3a.1104",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "diskUsage",
+            "id": "hst_01JFX0H0ST000000000000000A"
+          },
+          "value": {
+            "worktrees": {
+              "count": 3,
+              "bytes": 4294967296
+            },
+            "copies": {
+              "bytes": 0
+            },
+            "snapshots": {
+              "bytes": 14680064
+            },
+            "unmeasured": 0,
+            "atLeast": false,
+            "typical": [
+              {
+                "projectId": "prj_01JFX0PR0JECT0000000000001",
+                "bytes": 1288490188
+              }
+            ],
+            "typicalBytes": 1288490188,
+            "freeBytes": 214748364800,
+            "measuring": false,
+            "measuredAt": "2026-12-21T10:00:00.000Z"
+          }
+        }
+      ]
+    }
+  ]
+}
