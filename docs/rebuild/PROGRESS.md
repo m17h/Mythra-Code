@@ -3610,3 +3610,50 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     Ctrl+Enter still answer two open requests: `requestKeys.ts` and the empty composer's Ctrl+Enter skip only a held
     key. That isn't this item's code, so it's unchanged.
   - **`pnpm check`:** passed in 66.6 s, merged with `main` at `942141eb` (233 test files, 1785 tests, 1 skipped).
+- **M7.7 README, user docs and release notes (2026-12-21, branch `t3/readme-user-docs-release-notes`):**
+  - **What's there.** `README.md` is a front page for people who use the app; setup, commands and layout moved to
+    `docs/development.md` and were brought up to date. `docs/guide/` has twelve short pages and an index, with six
+    screenshots of the sample data (676 KB). `docs/releases/2.0.0.md` has the notes: what 1.x users must know
+    first, what's new, what was dropped and why, and the known limits.
+  - **How it was checked.** Every name in bold was looked up as visible text in `apps/web/src` or the shell, and
+    what the pages say the app does was checked against the code, the specs and this log. Links, anchors and
+    images resolve. Nobody outside the project has read the pages yet.
+  - **Decided here:**
+    - The guide calls the Desk **Inbox**, because the app does (decisions/0008).
+    - One page more than the item asked for, "Working in a thread": access levels, queue and steer, Undo and Hand
+      off had no other home.
+    - The release notes list as dropped only what the plan and the decisions record. From PLAN.md's "Not
+      planned", three things aren't there because 1.x never had them: a race between models at the start, hidden
+      provider names, and telemetry.
+  - **Before 2.0.0 is published** (the list is in `docs/releases/README.md`): the version is still
+    `2.0.0-alpha.1`, so `release:publish` looks for `2.0.0-alpha.1.md` until it's raised to `2.0.0`. "Windows only
+    for now" is wrong once the Mac half is in the release. The unsigned-installer lines follow D6.
+  - **Found on the way, not changed:**
+    - **A thread can be stuck for good after a restart, because the app has no button for it.** A message that was
+      still waiting to start when the engine stopped (behind another thread in the same folder, say) comes back with
+      the hold `engineRestart`, and one that was being sent with `deliveryUnknown`. Only `thread.releaseHold` and
+      `turn.resolve` clear those, and nothing in `apps/web` calls either. A new message just joins the queue, and
+      Send now is refused. With `deliveryUnknown`, so are Stop, Archive, Keep, Land and Hand off. It doesn't take a
+      crash: a normal quit or an update stops only turns that started (`readLiveWork` in `activity.ts`), and a
+      provider that dies before it confirms a send does it with the engine still up. Seen with the fake providers.
+      The notes and the guide say to start a new thread.
+    - **Another provider's model, picked in a started thread, gets none of the conversation, and nothing says so.**
+      The new provider is asked to resume the old one's session, and starts a new one when it can't (`sessionPlan`
+      in `account-session.ts` and `openOn` in `providers.ts` don't look at the provider). Seen with the fake
+      providers. The guide points to Hand off for this.
+    - **Every user's agent is told that the user is called Morgan.** 25 lines of text that ship say so ("work
+      Morgan should be able to open and steer"): the tool descriptions and instructions in
+      `apps/engine/src/mcp/descriptions.ts`, and answers to agents in `mcp/tools.ts`, `core/src/delegation`,
+      `core/src/followups` and `protocol/src/mcp/followups.ts`. "The user" would do.
+    - The uninstaller's "Delete the application data" also deletes 1.x's threads, because the release keeps 1.x's
+      identifier. The notes and the guide warn about it.
+    - The same two buttons have different names in a thread (Allow, Allow for this session) and in the Inbox
+      (Allow once, Allow for this thread). The guide gives both.
+  - **Left open:**
+    - 1.x's own README lists things 2.0 doesn't have and no decision mentions: the local site preview, project
+      knowledge, editing the global instruction files in the app, project profiles, several linked pull requests
+      per thread, cloning and publishing a repository, and staging files by hand. The notes don't name them; they
+      ask people to say what they miss.
+    - Not tried with a real account, so described from the code: OpenRouter, Cursor, a second opinion, and moving a
+      conversation between two accounts.
+  - **`pnpm check`:** passed in 69.3 s, merged with `main` at `e93f2fc7` (233 test files, 1786 tests, 1 skipped).
