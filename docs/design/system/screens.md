@@ -58,10 +58,18 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
    answers: **Allow once** (key, lg, Ctrl+Enter), Allow for this thread, Deny (Ctrl+Backspace), and
    Details ⌄ on the right (who asked, where it runs, what "for this thread" covers, the link that adds
    it to the project's allowed commands). It draws above the timeline so content slides under it.
-6. **Records** of what happened ("Allowed once: `pnpm test` · 10:47"), one line each; **checks** with
+6. **The held card**, when a message waits for your word after a restart. It looks and stands like the
+   request card, because the thread can't go on without an answer: the title says what happened, one line
+   under it what that means, then the choices (lg). Nothing is sent before a press.
+   - "Mythra restarted before the agent got this message", when it was never sent: **Send it now** (key),
+     Don't send (ghost).
+   - "Mythra can't tell whether the agent got this message": Send it again, It arrived, carry on (both
+     default), Don't send (ghost). None of them is the key button and no shortcut presses one: sending a
+     message that did arrive repeats the work.
+7. **Records** of what happened ("Allowed once: `pnpm test` · 10:47"), one line each; **checks** with
    their glyphs; the **landing card** (`--bg-raised`, `--shadow-1`: "Ready to review", the facts, **Review
    changes** key and Show diff).
-7. **The live line** while it works: spinner, what it's doing ("Waiting on 6 agents"), elapsed time from
+8. **The live line** while it works: spinner, what it's doing ("Waiting on 6 agents"), elapsed time from
    the engine's timestamp, `--text-3`. Needs you: `--accent-text`.
 
 The column is `--measure` wide, starts 32 px under the toolbar, and its top 16 px fade. Then the composer.
@@ -264,7 +272,9 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
 from these rules]
 
 Every task across projects, what waits on you first, at `--page-max`. **Only a thread's own agent can be here**:
-sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (rule 17).
+sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (rule 17). The one exception is a
+sub-agent on hold after a restart: its parent agent can't answer for its message, only you can. Its row opens it
+over its thread, with Back.
 
 - **Head:** the title "Inbox" (`--fs-heading`), and under it how the list is ordered, in one sentence: "From
   every project: what needs you, then failed checks, then work to review and to land, the oldest first. Pin what
@@ -282,6 +292,9 @@ sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (r
 - **The selected request opens in place** as the request card, so most requests are answered without leaving
   (Ctrl+Enter, Ctrl+Backspace). Its ⋯ is at the top right. A card that opened because the one before it was
   answered takes no answer for half a second, so a second quick press or click never allows what nobody has read.
+- **A held message opens in place too:** what it says (up to three lines), why it waits, and the held card's
+  choices. Ctrl+Enter sends one that was never sent and Ctrl+Backspace drops it. One that may have arrived takes
+  no key.
 - **The selection** starts on the first row that needs you, or else on the first one, and is where you left it
   when you come back. J/K or ↓/↑ move it at once, through the folded heads too. A row that was answered, archived
   or landed slides away, the rest close the gap, and the selection moves to the next one with focus. A row you

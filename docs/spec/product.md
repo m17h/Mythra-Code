@@ -170,7 +170,9 @@ text and reasoning. Each run's status as the engine reports it; never inferred f
 - **Queue**: see, edit, reorder, remove queued sends; release a held entry.
 - **Stop**: works at any moment, including during startup (latched).
 - **Answer** approvals and questions (each can be answered once; a second answer is told who won).
-- **Resolve** a run whose delivery is unknown: Retry (new run), "It arrived" (mark delivered), or Discard.
+- **Resolve** a run whose delivery is unknown: Retry (new run), "It arrived" (mark delivered), or Discard. And
+  one a restart caught before it was sent: send it now, or don't. The thread and the Inbox both ask, and once
+  it's answered the thread takes everything again (stop, archive, keep, land, hand off).
 
 | Status | User sees | Next |
 | --- | --- | --- |
@@ -182,7 +184,7 @@ text and reasoning. Each run's status as the engine reports it; never inferred f
 | `failed` | Failed, with a kind: usage limit, auth, billing refused, crash, protocol, timeout | — |
 | `interrupted` | Stopped (by user, or the engine lost the process) | — |
 | `cancelled` | Never sent | — |
-| `unresolved` | **Delivery unknown.** Dependent queue frozen. Retry choice shown. | abandoned, interrupted, completed, cancelled (engine proved it never arrived) |
+| `unresolved` | Mythra can't tell whether the agent got the message. Dependent queue frozen; the choices are shown. | abandoned, interrupted, completed, cancelled (engine proved it never arrived) |
 | `abandoned` | User discarded or retried an unresolved run | — |
 
 Delivery (shown on any run that isn't plainly done): **never sent**, **accepted**, **delivery unknown**.
@@ -349,8 +351,8 @@ The last three are folded until opened, because nothing in them waits on the use
   that only for threads somebody has open.
 
 **Does:** everything from the keyboard, without a mouse (docs/design/system/keyboard.md › Inbox): move, open,
-answer a request in place, deliver or dismiss held results, open the Receipt or the thread, land a kept attempt,
-archive with Undo, pin, move. The same actions are on the row and its ⋯ menu, and in Ctrl+K. What can't be done
+answer a request in place, send or drop a message a restart held back, deliver or dismiss held results, open the
+Receipt or the thread, land a kept attempt, archive with Undo, pin, move. The same actions are on the row and its ⋯ menu, and in Ctrl+K. What can't be done
 says why on the row. Answering or acting advances to the next entry, which takes no answer for half a second: a
 second quick press isn't for it. Opening never accepts anything, and landing always asks how first.
 

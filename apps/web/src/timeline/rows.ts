@@ -27,17 +27,12 @@ export type Row =
   | { kind: "unknown"; key: string; item: Item };
 
 /** Turn statuses that end a turn with something to say about it. */
-const ENDED: ReadonlySet<string> = new Set([
-  "interrupted",
-  "failed",
-  "cancelled",
-  "unresolved",
-  "abandoned",
-]);
+const ENDED: ReadonlySet<string> = new Set(["interrupted", "failed", "cancelled", "abandoned"]);
 export const ACTIVE: ReadonlySet<string> = new Set(["starting", "running", "stopping"]);
 
+/** An `unresolved` turn hasn't ended: its card asks what to do with it (held/HeldCard.tsx). */
 export function endedWithNote(turn: Turn): boolean {
-  return ENDED.has(turn.status) || turn.delivery === "unknown";
+  return ENDED.has(turn.status);
 }
 
 const isWork = (i: Item): i is WorkItem =>

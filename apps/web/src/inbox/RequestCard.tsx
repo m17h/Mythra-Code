@@ -15,10 +15,10 @@ interface KeyAnswer {
 
 /**
  * How the selected row is answered from the keyboard and from Ctrl+K (keyboard.md › Inbox):
- * Ctrl+Enter allows once, Ctrl+Backspace denies.
+ * Ctrl+Enter allows once, or sends what's held; Ctrl+Backspace denies, or drops it.
  */
 export interface CardKeys {
-  /** The request, or the thread whose results are held. */
+  /** The request, the held message, or the thread whose results are held. */
   id: string;
   /** What is answered, in the card's own words. */
   about: string;

@@ -88,8 +88,12 @@ Open the thread again. Mythra never sends a message twice by itself, so look at 
 
 - **Interrupted**: the agent was working. Send a message to go on.
 - **Held**, on a message: it was still in line. Press **Send now** if you still want it sent.
-- **Held after the engine restarted**, or **Delivery unknown**: your last message never went out, or Mythra can't
-  tell whether it arrived. That thread can't go on yet, so start a new one.
+- **Mythra restarted before the agent got this message**: it never went out. Press **Send it now**, or **Don't
+  send** to drop it.
+- **Mythra can't tell whether the agent got this message**: look at your files first. Then choose **Send it
+  again**, **It arrived, carry on**, or **Don't send**. If it did arrive, sending it again repeats the work.
+
+The last two also wait in your [Inbox](inbox.md). Once you've chosen, the thread works as before.
 
 ## Tidy up
 

@@ -99,7 +99,9 @@ function heldReason(entry: EntityOf<"queueEntry">) {
     case "spendingLimit":
       return "Held: a spending limit was reached";
     case "engineRestart":
-      return "Held: the engine restarted";
+      return "Held: Mythra restarted before it was sent";
+    case "deliveryUnknown":
+      return "Held: the agent may have it already";
     default:
       return "Held";
   }

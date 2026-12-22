@@ -122,7 +122,7 @@ function fromWords({ findings, criteria }: Preview): string {
 
 /** What happens to it, as the attempt stands now. */
 function whenWords(thread: Thread, agent: string): string {
-  if (thread.hold) return "Its queue is on hold, so it waits there until you resume it.";
+  if (thread.hold) return "The thread is on hold, so it waits there until you let that go on.";
   if (thread.activeTurnId) return `${agent} is working on it now, so it's sent when this run ends.`;
   return "It's sent right away.";
 }

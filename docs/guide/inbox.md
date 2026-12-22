@@ -19,8 +19,11 @@ the sidebar is how many things need you.
 
 The last three are folded, because nothing in them waits for you. Press one to open it.
 
-Sometimes results are held for you, for example after a restart. **Deliver** passes them to the agent.
-**Dismiss** lets them go.
+After a restart, two things can be held for you:
+
+- **A message** the agent didn't get, or may not have got. Choose there whether it goes out.
+  [What the choices mean](threads.md#if-mythra-or-your-computer-stopped).
+- **Results** from helper agents. **Deliver** passes them to the agent. **Dismiss** lets them go.
 
 ## Change the order
 
@@ -38,8 +41,8 @@ press ⋯:
 | `Ctrl+1` | Open the Inbox |
 | `J` and `K`, or the arrow keys | Move down and up |
 | `Enter` | Open its Receipt, or else its thread |
-| `Ctrl+Enter` | Allow |
-| `Ctrl+Backspace` | Deny |
+| `Ctrl+Enter` | Allow once, or send what's held |
+| `Ctrl+Backspace` | Deny, or drop what's held |
 | `L` | Land work you kept. It asks how first |
 | `E` | Archive the thread |
 | `P` | Pin on top, or unpin |

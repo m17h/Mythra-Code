@@ -66,22 +66,15 @@ const END_REASON: Record<string, string> = {
   startTimeout: "It didn't start in time.",
 };
 
-/** How a turn ended, when that needs saying: interrupted, failed, cancelled, or delivery unknown. */
+/** What became of a message whose delivery was never confirmed, once the user chose (T25–T27). */
+function chosenWords(turn: Turn): string | null {
+  if (turn.status === "abandoned")
+    return "Mythra never learned whether the agent got this message.";
+  return turn.endReason === "resolvedByUser" ? "You said the agent got this message." : null;
+}
+
+/** How a turn ended, when that needs saying: interrupted, failed, cancelled, or never confirmed. */
 export function EndedRow({ turn }: { turn: Turn }) {
-  if (turn.delivery === "unknown" || turn.status === "unresolved") {
-    return (
-      <div className={`${styles.rec} ${styles.recWarn}`} role="status">
-        <Icon name="alert" className={styles.recIcon} />
-        <span className={styles.recText}>
-          Delivery unknown. The message may or may not have reached the agent; check before sending
-          it again.
-        </span>
-        <span className={styles.meta}>
-          {clockTime(turn.endedAt ?? turn.startedAt ?? turn.createdAt)}
-        </span>
-      </div>
-    );
-  }
   if (turn.status === "failed") {
     return (
       <div className={styles.errCard} role="status">
@@ -105,13 +98,12 @@ export function EndedRow({ turn }: { turn: Turn }) {
     );
   }
   const words =
-    turn.status === "interrupted"
+    chosenWords(turn) ??
+    (turn.status === "interrupted"
       ? `Interrupted. ${END_REASON[turn.endReason ?? ""] ?? ""}`
       : turn.status === "cancelled"
         ? "Cancelled before it started."
-        : turn.status === "abandoned"
-          ? "Not sent."
-          : `Ended: ${turn.status}.`;
+        : `Ended: ${turn.status}.`);
   return (
     <div className={styles.rec}>
       <Icon name="stop" size={12} className={styles.recIcon} />

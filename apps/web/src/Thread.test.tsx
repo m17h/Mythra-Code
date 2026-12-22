@@ -169,17 +169,21 @@ it("never offers allow for a newer permission kind, even with misleading labels"
   expect(host.querySelector("fieldset button")).toBeNull();
 });
 
-it("reports delivery unknown from engine state and does not resend a turn on restart", async () => {
+it("says a restart left a message unconfirmed, and doesn't send it again by itself", async () => {
   await mount();
   await act(async () => {
     engine.restart();
+    engine.put("turn", {
+      ...{ id: "trn_T1", rev: 2, threadId, seq: 1, input: { text: "Fix it" }, origin: "user" },
+      ...{ binding: thread.binding, runtime: { generation: 1 }, stopRequested: false },
+      ...{ status: "unresolved", delivery: "unknown", createdAt: TEST_TIME },
+    });
     engine.put("thread", {
-      ...thread,
-      activity: "unresolved",
-      hold: { reason: "deliveryUnknown", since: TEST_TIME },
+      ...{ ...thread, activeTurnId: "trn_T1", activity: "unresolved" },
+      hold: { reason: "deliveryUnknown", since: TEST_TIME, turnId: "trn_T1" },
     });
     await waitFor(client, (s) => s.entities.thread.get(threadId)?.activity === "unresolved");
   });
-  expect(host.textContent).toContain("Delivery unknown");
+  expect(host.textContent).toContain("Mythra can't tell whether the agent got this message");
   expect(engine.executed).toEqual([]);
 });
