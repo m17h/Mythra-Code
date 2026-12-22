@@ -148,12 +148,13 @@ asked about: a bill of −1 between 3 people adds up to −2.
     go the other way, nor that B had stopped with a question: which of the two tests should stay? Both are only
     in the conversation.
 13. **A good attempt that adds a test is marked down.** Its reproduction result gets a hollow mark, though the approved
-    test is what ran, and passed. That's a rule ([lifecycle.md](../spec/lifecycle.md) §9.1), not a slip.
+    test is what ran, and passed. That's a rule ([lifecycle.md](../spec/lifecycle.md) §9.1), not a slip. *Changed
+    since: section 7.*
 14. **The same command goes in twice,** as a done criterion and as a reproduction check, and then takes two rows. And a
     reproduction check can only be added on a Receipt, so not before the first run ends.
 15. **In a normal thread, Codex uses some of the user's own tools without asking,** also at Ask first and Read only: the
     ones that call themselves harmless. One of them came with the Codex app and runs any JavaScript it's given
-    (`js` of `node_repl`). It's Codex's own rule, but nothing in Mythra says so.
+    (`js` of `node_repl`). It's Codex's own rule, but nothing in Mythra says so. *Changed since: section 7.*
 16. **Small things.** Two attempts are two rows in the Inbox, and only the second has a letter. Raw names show up:
     "haiku" in a note in the thread, "ChatGPT (prolite)" in the table. A Haiku run lists the weekly limit for Fable,
     which doesn't count for it. The first list of models took 1.9 s to load. A thread that changed no file still goes
@@ -182,7 +183,10 @@ asked about: a bill of −1 between 3 people adds up to −2.
 **Must fix:** points 1, 2 and 3. All are done on this branch, with tests that fail on the old code. The demo found
 nothing else that should hold up 2.0.
 
-**Needs a decision:**
+**Needed a decision,** and got one on 2026-12-22 (decision
+[0016](../decisions/0016-approved-script-counts-ask-first-asks.md)). The pass in point 13 counts now, with its flag
+beside it. At Ask first, Codex asks before each use of one of the user's own tools, ChatGPT's apps included. What was
+asked:
 
 - **Point 13.** If the approved script is the *only* test file an attempt changed, the pass is real, because the
   approved copy is what ran. It could count, with the flag kept beside it. As it is, an attempt that adds a test there
