@@ -10,7 +10,7 @@ import { closeDiskSpace } from "../disk/open.ts";
 import { isNews, keepNow, readBefore, waiting } from "../inbox/news.ts";
 import { closePalette } from "../palette/store.ts";
 import { receiptPath } from "../receipt/path.ts";
-import { lastLocation } from "../routes/last.ts";
+import { reopenAt } from "../routes/last.ts";
 import { agentPath, threadPath } from "../routes/nav.ts";
 import { useWindowState } from "./chrome.ts";
 import { clickFollowed, useClicked } from "./notifications.ts";
@@ -26,7 +26,7 @@ function setStarting(next: boolean) {
 /** Where a new window goes first: where the last one was. */
 export function openingPlace(): string {
   setStarting(true);
-  return lastLocation() ?? "/new";
+  return reopenAt() ?? "/new";
 }
 
 /**

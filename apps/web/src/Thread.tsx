@@ -1,6 +1,6 @@
 import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
@@ -8,6 +8,7 @@ import { useStarting } from "./frame/opening.ts";
 import { HeldCard } from "./held/HeldCard.tsx";
 import { Requests } from "./Requests.tsx";
 import { useLandLook } from "./receipt/useLand.ts";
+import { reopenedOnGone } from "./routes/last.ts";
 import { threadPath } from "./routes/nav.ts";
 import styles from "./Thread.module.css";
 import { Timeline } from "./timeline/Timeline.tsx";
@@ -45,8 +46,13 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
     </Button>
   );
   // The app reopens the last thread on screen; one the engine doesn't have (removed, or another
-  // engine's) gets plain words and a way on, not an error code.
-  if (status?.phase === "error" && status.reason === "NOT_FOUND")
+  // engine's) opens New thread instead. Reached any other way, it gets plain words and a way on.
+  const gone = status?.phase === "error" && status.reason === "NOT_FOUND";
+  useEffect(() => {
+    if (gone && reopenedOnGone(`/projects/${projectId}/threads/${threadId}`))
+      void navigate({ to: "/new", replace: true });
+  }, [gone, projectId, threadId, navigate]);
+  if (gone)
     return (
       <Problem title="This thread isn't here any more" action={startNew}>
         It may have been deleted, or it belongs to another engine.
