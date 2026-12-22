@@ -19,7 +19,7 @@ the sidebar is how many things need you.
 
 The last three are folded, because nothing in them waits for you. Press one to open it.
 
-After a restart, two things can be held for you:
+After a restart or a crash, two things can be held for you:
 
 - **A message** the agent didn't get, or may not have got. Choose there whether it goes out.
   [What the choices mean](threads.md#if-mythra-or-your-computer-stopped).

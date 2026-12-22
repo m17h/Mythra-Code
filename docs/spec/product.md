@@ -352,9 +352,10 @@ The last three are folded until opened, because nothing in them waits on the use
 
 **Does:** everything from the keyboard, without a mouse (docs/design/system/keyboard.md › Inbox): move, open,
 answer a request in place, send or drop a message a restart held back, deliver or dismiss held results, open the
-Receipt or the thread, land a kept attempt, archive with Undo, pin, move. The same actions are on the row and its ⋯ menu, and in Ctrl+K. What can't be done
-says why on the row. Answering or acting advances to the next entry, which takes no answer for half a second: a
-second quick press isn't for it. Opening never accepts anything, and landing always asks how first.
+Receipt or the thread, land a kept attempt, archive with Undo, pin, move. The same actions are on the row and its
+⋯ menu, and in Ctrl+K. What can't be done says why on the row. Answering or acting advances to the next entry,
+which takes no answer for half a second: a second quick press isn't for it. Opening never accepts anything, and
+landing always asks how first.
 
 **Disk space [M4.6].** Worktrees Mythra made, the snapshots it keeps in each project's Git data and the
 throwaway copies that reproduction checks and second opinions work in take disk space. One line on the Inbox
