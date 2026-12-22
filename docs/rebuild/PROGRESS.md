@@ -3939,10 +3939,10 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - Chats and projects without Git have no Receipt, so what finishes there doesn't open the Inbox.
     - After "Stop them and quit", the stopped runs are new on the Inbox, so the app opens there the next time. The
       first time after this update it has nothing to compare with, and opens where it was.
-    - Notifications (M2.12), found here and not fixed. A click on one only brings the window forward, because the app
-      doesn't listen for `mythra:navigate`. It never says which thread it shows either, so one comes for the thread on
-      screen too. And one finish can bring up to three, because its changes reach the shell one by one. That matters
-      more now that agents can go on without the window.
+    - Notifications (M2.12), found here and not fixed (they are now: the last entry in this file). A click on one only
+      brings the window forward, because the app doesn't listen for `mythra:navigate`. It never says which thread it
+      shows either, so one comes for the thread on screen too. And one finish can bring up to three, because its
+      changes reach the shell one by one. That matters more now that agents can go on without the window.
   - **`pnpm check`:** passed in 46.9 s, merged with `main` at `cbfe205a` (247 test files, 1858 tests). The shell's
     tests: 33 passed.
 - **M7.6 Performance, the PC half (2026-12-22, branch `t3/m7-6-perf-harness-pc`; decisions/0014):** every
@@ -4088,3 +4088,64 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - By reading: a Git filter or a `pre-push` hook that sends Ctrl+Break to its whole console would reach the
       engine, because the commands that start them share its console.
   - **`pnpm check`:** passed in 45.8 s, merged with `main` at `a65e2617` (247 test files, 1858 tests).
+- **M2.12 follow-ups: notifications (2026-12-22, branch `t3/fix-notification-click-and-duplicates`;
+  decisions/0014):** the two bugs the demo follow-ups found, fixed for the release candidate. No plan item is ticked.
+  - **What you see:**
+    - **A click on a notification opens what it's about:** the thread with the question or the approval, or the Receipt
+      of the work that finished. It does so from behind another window, minimized, in the tray, and while the app is
+      still loading. It comes before the Inbox's news.
+    - **One notification for one run,** when its work is over: after its last check, or at the first one that fails. A
+      reload, a new window or a reconnect doesn't bring it back. The same goes for an approval.
+    - **None about the thread you're looking at.** Once the window is behind another one, minimized or in the tray, you
+      aren't looking at it.
+  - **What was wrong:**
+    - *The click.* The page never listened for the shell's `mythra:navigate`. An event sent while the page loads, or
+      when there's no window, was lost as well.
+    - *The thread on screen.* The page never told the shell which one it shows (`shell_set_active_thread`).
+    - *The duplicates* all came from the shell. The engine and the page send none. The shell took each change of the
+      Desk for news, and one run's end is several: its turn ends, its checks begin, each check ends. A run with two
+      checks that pass gave "Finished", "Follow-up started", "Finished". With one that fails it gave four. After an
+      answered approval it said "Follow-up started" too.
+  - **How:**
+    - **The engine says when a thread's work is over** (`core`, `engine/finished-work.ts`), because only it knows which
+      step was the last. `finishedWork` goes out on the `desk` topic under the run's own turn id (protocol.md §5.10).
+      It's additive in the protocol and never stored; the snapshot has the last 50, for a shell that was away.
+    - **The shell claims each request, run and end by its id** before it shows it or keeps it quiet (`attention.rs`).
+      Its process outlives the page and the window, and so do the claims.
+    - **A click waits in the shell until the page takes it,** once (`shell_take_navigation`). The page asks when it
+      starts, and each time it hears of a click (`frame/notifications.ts`, `frame/opening.ts`).
+  - **Decided here:**
+    - While its sub-agents work, a run isn't over, because their results wake it. The run that handles the last of them
+      is the one that's told. A run that breaks off is told at once.
+    - A run the user stopped isn't told. Checks started by hand are news of their own.
+    - With the window in front, "Finished" and "Follow-up started" stay quiet for every thread, as before. Another
+      thread's request or failed check is told.
+    - A Receipt doesn't show its thread's requests, so on a Receipt they're told.
+    - A message that a spending limit holds a second time is told a second time.
+  - **Fixed on the way:** after an overflow the engine sends the whole Desk anew, and the shell took the next change for
+    a lost one and reconnected. And when the app opened on the Inbox, the last conversation could show for a moment.
+  - **Tests:** 26 new ones, and six of the shell's. `core`: `finished-work.test.ts` (21, a table of what ends a run and
+    what doesn't). `engine`: `features/finished-work.test.ts` (2), and `mcp.test.ts` checks two things more, about
+    sub-agents and a restart. `web`: `frame/opening.test.tsx` (3, and its Inbox test is stricter). All four of those
+    fail on the old page. The shell replays what the engine sends for two real runs (`shell/desk-runs.json`, which the
+    engine's test holds to what it sends now) and expects one notification each. The old shell gave three and four.
+  - **Tried in the real shell,** a debug build with an identity of its own, on a fake engine with scripted agents: in
+    front, behind another window, minimized, in the tray, and while the page loads. A hook that isn't in the code
+    logged each notification instead of showing it, and played the click on it. All 19 steps were right; the table is
+    in [apps/desktop/README.md](../../apps/desktop/README.md). The rule for a message held twice came later, and has
+    only its test.
+  - **Shots** in `%LOCALAPPDATA%\mythra-dev\shots\notifications\`: `approval` and `receipt`, where two of the clicks
+    led. Dark only, because no page looks different.
+  - **Left open:**
+    - **A click later, in Windows' notification center,** still does nothing (the release notes say so).
+      `tauri-winrt-notification` lets go of a notification 10 ms after showing it, and has no way to keep it. Mythra
+      would have to show them itself, with the `windows` crate: about 40 lines, but not right before the candidate.
+    - A click on a real notification's popup wasn't tried. What it calls was, and it's the same function.
+  - **Found on the way, not changed:**
+    - Agents are offered `mythra_checks_run`, but every call is refused: "a turn is running in this checkout". They only
+      call it during a turn, and checks never run during one (I-K3).
+    - The Inbox doesn't show that checks started by hand are running. The Desk sends no change when they start,
+      because their rows are written outside the thread's own step; read anew, it does say so.
+    - Both were tried with fake agents.
+  - **`pnpm check`:** passed in 41.2 s, merged with `main` at `c9aa5f1d` (250 test files, 1884 tests). The shell's
+    tests: 39 passed.
