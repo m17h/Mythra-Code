@@ -1,16 +1,16 @@
-# 0017 · Fifteen changes from Morgan's first look at the dev build
+# 0017 · Seventeen changes from Morgan's first look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings F1–F15 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+- **Changes:** M7.8 findings F1–F17 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
   model picker, the sidebar footer);
   Settings › Appearance (design/system)
 
 ## Context
 
 Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
-Morgan added F6 and F7 later the same day, and F8 to F15 after looking at the dev build again.
+Morgan added F6 and F7 later the same day, and F8 to F17 after looking at the dev build again.
 
 ## Decisions
 
@@ -121,6 +121,13 @@ Morgan added F6 and F7 later the same day, and F8 to F15 after looking at the de
     after the voice button's "needs an API key" notice moved the composer up instantly and back down when closed. Any
     notice that changes where the composer sits glides it there, with the same curve as the first send (F5), and
     plays the same whatever the motion setting says.
+
+16. **F16 · The right-click menu is Mythra's, not the browser's.** Added by Morgan later on 2026-12-22. Back,
+    Refresh, Save as, Print, Inspect and Share are gone from it. What's useful stays: Cut, Copy, Paste, Select all,
+    and spelling suggestions in text fields. Developer builds still open the inspector from the keyboard.
+17. **F17 · Share a thread as a web page.** Added by Morgan later on 2026-12-22. A Share button saves the thread as
+    one self-contained HTML file that looks like the thread in the app (fonts, colours, code, images), so it can be
+    sent to anyone and opened in any browser, with nothing to install and nothing uploaded.
 
 ## What it rules out
 
