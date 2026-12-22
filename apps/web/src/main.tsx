@@ -8,6 +8,7 @@ import { appChrome, followWindow, installWindowDrag } from "./frame/chrome.ts";
 import { followClicks } from "./frame/notifications.ts";
 import "./styles/index.css";
 import { startAppearance } from "./theme/persist.ts";
+import { followMode } from "./theme/shell.ts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
@@ -22,6 +23,7 @@ if (chrome) {
   installWindowDrag();
 }
 if (isTauri()) {
+  followMode();
   // Without it the caption buttons still work, Restore just reads Maximize, and the app stays where it
   // was when its window comes back from the tray.
   followWindow().catch(() => {});

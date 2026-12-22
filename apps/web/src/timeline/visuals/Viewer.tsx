@@ -5,6 +5,7 @@
 // native modal <dialog>: the top layer would cover the window's caption buttons on Windows.
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
+import { motionReduced } from "../../theme/tokens.ts";
 import { useTimelineEnv, useViewer, type ViewerTarget } from "../context.ts";
 import { Icon } from "../icons.tsx";
 import type { Row } from "../rows.ts";
@@ -16,10 +17,6 @@ export function Viewer({ rows }: { rows: readonly Row[] }) {
   const target = useViewer();
   return target ? <Open rows={rows} target={target} /> : null;
 }
-
-const reduced = () =>
-  document.documentElement.dataset.motion === "reduced" ||
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function token(name: string, fallback: number): number {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -83,7 +80,7 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
         delay: d3 / 2,
         fill: "backwards",
       });
-    const f = m && !reduced() ? fromFrame(m, target.key) : null;
+    const f = m && !motionReduced() ? fromFrame(m, target.key) : null;
     if (m && f)
       m.animate([{ transform: f.t }, { transform: "none" }], {
         duration: d4 * 1.25,
@@ -104,7 +101,7 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
     if (closing.current || !d) return;
     closing.current = true;
     const d3 = token("--dur-3", 200);
-    const f = m && !reduced() ? fromFrame(m, target.key) : null;
+    const f = m && !motionReduced() ? fromFrame(m, target.key) : null;
     const done = () => viewer.close();
     d.querySelector<HTMLElement>("[data-scrim]")?.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: d3,
@@ -115,7 +112,7 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
     const a = m?.animate(
       f
         ? [{ transform: "none" }, { transform: f.t }]
-        : [{ opacity: 1 }, { opacity: 0, transform: reduced() ? "none" : "scale(0.97)" }],
+        : [{ opacity: 1 }, { opacity: 0, transform: motionReduced() ? "none" : "scale(0.97)" }],
       {
         duration: f ? token("--dur-4", 280) : d3,
         easing: easing("--ease-glide", "ease-in-out"),

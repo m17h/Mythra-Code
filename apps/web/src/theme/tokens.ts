@@ -180,7 +180,7 @@ export function timing(
   };
 }
 
-/** True while the app runs with reduced motion (the setting, or the OS when the setting is System). */
+/** True while the app runs with reduced motion (Settings › Appearance). */
 export function motionReduced(): boolean {
   return document.documentElement.getAttribute("data-motion") === "reduced";
 }

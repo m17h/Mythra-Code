@@ -1,6 +1,7 @@
 // Words for "What this agent sees". The engine reports facts (origin, change, visibility); these turn
 // them into the sentences the panel shows. No provider names here: callers pass the product name.
 import type { AgentContextChange, AgentContextLayer, AgentContextSkill } from "@mythra/protocol";
+import { byText, clock } from "../locale.ts";
 
 export function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
@@ -89,7 +90,7 @@ export function bytes(n: number): string {
 }
 
 export function clockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return clock(new Date(iso));
 }
 
 /** Skills grouped by the folder they were found in, folders in first-seen order. */
@@ -100,6 +101,6 @@ export function byRoot(skills: readonly AgentContextSkill[]): [string, AgentCont
     if (g) g.push(s);
     else groups.set(s.root, [s]);
   }
-  for (const g of groups.values()) g.sort((a, b) => a.name.localeCompare(b.name));
+  for (const g of groups.values()) g.sort((a, b) => byText(a.name, b.name));
   return [...groups];
 }

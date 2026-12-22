@@ -2,17 +2,14 @@
 // status and delivery. Nothing here reads a clock to decide a state (a follow-up "after a delay"
 // shows its due time; the engine fires it). A criterion's words are in ../done-when/model.ts.
 import type { EntityOf } from "@mythra/client";
+import { clock as clockOf } from "../locale.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 
 export type FollowUp = EntityOf<"followUp">;
 
-/** "10:47", local time. */
+/** "10:47 AM", local time. */
 export function clock(iso: string | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return iso ? clockOf(new Date(iso)) : "";
 }
 
 /** When it reports back: "when it finishes", "when its checks pass", "at 11:20". */

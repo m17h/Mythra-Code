@@ -25,7 +25,7 @@ import a from "./Appearance.module.css";
 import { Group, Row, SectionHead, SelectOpener } from "./parts.tsx";
 import styles from "./Settings.module.css";
 
-const MODE_LABEL = { system: "System", light: "Light", dark: "Dark" } as const;
+const MODE_LABEL = { light: "Light", dark: "Dark" } as const;
 const THEME_LABEL = {
   mythra: "Mythra",
   warm: "Warm",
@@ -50,10 +50,9 @@ const CODE_FONT_LABEL: Record<CodeFont, string> = {
   "cascadia-mono": "Cascadia Mono",
   "cascadia-code": "Cascadia Code",
   consolas: "Consolas",
-  system: "System monospace",
 };
 const DENSITY_LABEL = { compact: "Compact", default: "Default", comfortable: "Roomy" } as const;
-const MOTION_LABEL = { system: "System", full: "Full", reduced: "Reduced" } as const;
+const MOTION_LABEL = { full: "Full", reduced: "Reduced" } as const;
 
 const options = <T extends string>(list: readonly T[], labels: Record<T, string>) =>
   list.map((value) => ({ value, label: labels[value] }));
@@ -201,7 +200,7 @@ export function Appearance() {
         <Preview mode="dark" />
       </div>
       <Group>
-        <Row title="Mode" desc="System follows Windows, and changes when it does.">
+        <Row title="Mode" desc="Stays as you set it, whatever mode the computer is in.">
           <Segmented
             label="Mode"
             options={options(MODES, MODE_LABEL)}

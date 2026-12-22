@@ -146,6 +146,6 @@ export async function previewFolders(
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
   const size = (f: DiskFolder) => f.bytes ?? -1;
   return {
-    folders: folders.sort((a, b) => size(b) - size(a) || a.title.localeCompare(b.title)),
+    folders: folders.sort((a, b) => size(b) - size(a) || a.title.localeCompare(b.title, "en-US")),
   };
 }

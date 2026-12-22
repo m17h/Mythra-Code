@@ -107,17 +107,8 @@
   --radius-xl: var(--r-xl);
 }
 
-/* Variants follow the app's own settings, not only the OS: Settings › Appearance can force a mode
- * or reduced motion. Prefer tokens (which switch by themselves) over dark: in components. */
-@custom-variant dark {
-  @media (prefers-color-scheme: dark) {
-    &:where(:root:not([data-mode="light"]), :root:not([data-mode="light"]) *) {
-      @slot;
-    }
-  }
-  &:where([data-mode="dark"], [data-mode="dark"] *) {
-    @slot;
-  }
-}
+/* Variants follow the app's own settings (Settings › Appearance), never the OS. Prefer tokens
+ * (which switch by themselves) over dark: in components. */
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 @custom-variant motion-reduce (&:where([data-motion="reduced"], [data-motion="reduced"] *));
 @custom-variant motion-safe (&:where([data-motion="full"], [data-motion="full"] *));

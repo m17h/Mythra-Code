@@ -191,7 +191,9 @@ export async function planUndo(
       staged: stagedSet.has(ch.path),
     });
   }
-  files.sort((a, b) => Number(b.edited) - Number(a.edited) || a.path.localeCompare(b.path));
+  files.sort(
+    (a, b) => Number(b.edited) - Number(a.edited) || a.path.localeCompare(b.path, "en-US"),
+  );
   const laterTurns = turns.slice(1).filter((t) => own(t.startSnapshotId)).length;
   return { target, files, kept: kept.sort(), laterTurns };
 }

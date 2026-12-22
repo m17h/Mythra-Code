@@ -1,14 +1,16 @@
-# 0017 · Five changes from Morgan's first look at the dev build
+# 0017 · Six changes from Morgan's first look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings F1–F5 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
-  model picker, the sidebar footer)
+- **Changes:** M7.8 findings F1–F6 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+  model picker, the sidebar footer);
+  Settings › Appearance (design/system)
 
 ## Context
 
 Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
+Morgan added a sixth later the same day.
 
 ## Decisions
 
@@ -42,7 +44,22 @@ Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. 
    (about 300 ms, easing out), while the logo and "What should we talk about?" fade away. With reduced motion on,
    it fades without moving.
 
+6. **F6 · OS settings never change the app.** Added by Morgan later on 2026-12-22: "OS configurations should never
+   affect the app." Mythra looks and behaves the same on every computer, and only its own settings change it.
+   - **Motion** is Full or Reduced, **Full** by default. "System" is gone. Windows' "Animation effects" switch does
+     nothing in Mythra: the desktop window also tells WebView2 to ignore it, so scrolling stays smooth.
+   - **Mode** is Light or Dark, **Dark** by default (the design direction names no default). "System" is gone. The
+     window's own parts follow the app's mode, and the window opens in it with no flash of the other one.
+   - **Contrast:** Windows' contrast themes don't repaint Mythra. Its own High contrast theme is the only one.
+   - **Fonts** are named. "System monospace" is gone from the code fonts; Cascadia Mono stays the default.
+   - **Dates, times, numbers and sorting** use US English everywhere ("2:40 PM", "Dec 14", "1,250"), whatever the
+     computer's region. The time zone stays the computer's own, because that's where the user is.
+   - A saved "System" becomes the default, and the other saved choices stay.
+   - Display scaling (DPI) still applies: it's about the screen, not a preference.
+
 ## What it rules out
+
+- Reading an OS preference in the UI, or formatting by the computer's locale. A test fails if one comes back.
 
 - Running `git init` in an existing folder without being asked.
 - Making a public GitHub repository from this screen. The switch only ever makes a private one.

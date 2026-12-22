@@ -13,6 +13,7 @@ import {
 import type { ProjectId, ProviderId, QueryName, ResultOf } from "@mythra/protocol";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useClient, useProviders, useSelector } from "../data/hooks.ts";
+import { byText } from "../locale.ts";
 
 export interface Query<T> {
   data: T | undefined;
@@ -130,7 +131,7 @@ export function useProjectTopic(projectId: ProjectId | undefined) {
     () =>
       [...defs.values()]
         .filter((c) => c.projectId === projectId && !c.taskId)
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => byText(a.name, b.name)),
     [defs, projectId],
   );
   return { project, runConfig, runFind, checks };
@@ -200,7 +201,7 @@ async function loadSkills(client: MythraClient, projectId: ProjectId, ids: Provi
         });
     }
   });
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...byName.values()].sort((a, b) => byText(a.name, b.name));
 }
 
 // ── Writing a file without overwriting anyone ──────────────────────────────────────────────────

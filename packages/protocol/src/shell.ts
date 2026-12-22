@@ -108,6 +108,11 @@ export const SHELL_COMMANDS = {
    * Windows 11's Snap Layouts target over it. `maximize: null` when the buttons are gone.
    */
   windowCaption: "shell_window_caption",
+  /**
+   * Args `ShellWindowMode`. The mode the page is drawn in (Settings › Appearance), when it starts and
+   * when it changes: the window's own parts follow it, never the OS, and the next window opens in it.
+   */
+  windowMode: "shell_window_mode",
 } as const;
 
 /** The main window: whether it's open, and what the app-drawn caption buttons need. */
@@ -138,6 +143,9 @@ export type ShellCaptionRect = z.infer<typeof ShellCaptionRect>;
 
 export const ShellCaptionLayout = z.object({ maximize: ShellCaptionRect.nullable() });
 export type ShellCaptionLayout = z.infer<typeof ShellCaptionLayout>;
+
+export const ShellWindowMode = z.object({ mode: z.enum(["light", "dark"]) });
+export type ShellWindowMode = z.infer<typeof ShellWindowMode>;
 
 export const ShellActiveThread = z.object({
   threadId: ThreadId.nullable(),

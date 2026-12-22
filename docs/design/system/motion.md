@@ -108,8 +108,8 @@ is one switch.
 
 ## Reduced motion
 
-Settings › Appearance › Motion is System (follows `prefers-reduced-motion`), Full or Reduced; the app
-resolves it to `data-motion="full" | "reduced"` on `<html>`. Under Reduced, `tokens.css` changes the
+Settings › Appearance › Motion is Full (the default) or Reduced, as `data-motion="full" | "reduced"` on
+`<html>`. The OS's own setting is never read (decisions/0017, decision 6). Under Reduced, `tokens.css` changes the
 tokens, so most components need nothing:
 
 - nothing travels: `--rise`, `--nudge`, `--push` are 0 and `--pop-from` is 1; moves (`--dur-4`, `--dur-5`)

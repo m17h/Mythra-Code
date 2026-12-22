@@ -1,6 +1,8 @@
 // Pure helpers for the usage history's charts and tables: which series a chart stacks, a bucket's
 // value for one, the axis ticks and the words for a period. Nothing here knows a provider by name;
 // providers come in the order the engine lists its sources.
+
+import { dateFormat, dateRangeFormat, dayKey, numberFormat } from "../../locale.ts";
 import type { HistoryAmount, HistoryBucket, HistoryGrouping, Stack } from "./historyData.ts";
 
 export type Measure = "cost" | "tokens";
@@ -79,16 +81,16 @@ export function niceTicks(max: number, count = 4): number[] {
   return Array.from({ length: steps + 1 }, (_, i) => i * step);
 }
 
-const COMPACT_USD = new Intl.NumberFormat(undefined, {
+const COMPACT_USD = numberFormat({
   style: "currency",
   currency: "USD",
   notation: "compact",
   maximumFractionDigits: 2,
 });
-const COMPACT = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const COMPACT = numberFormat({ notation: "compact", maximumFractionDigits: 1 });
 
 export function tickText(v: number, measure: Measure): string {
-  return measure === "cost" ? COMPACT_USD.format(v) : COMPACT.format(v);
+  return measure === "cost" ? COMPACT_USD(v) : COMPACT(v);
 }
 
 /** `2026-12-14` or `2026-12` as a UTC date: a calendar day, read without a time zone. */
@@ -97,30 +99,32 @@ function keyDate(key: string): Date {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
-const SHORT_DAY = new Intl.DateTimeFormat(undefined, {
+const SHORT_DAY = dateFormat({
   month: "short",
   day: "numeric",
   timeZone: "UTC",
 });
-const SHORT_MONTH = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
-const LONG_DAY = new Intl.DateTimeFormat(undefined, {
+const SHORT_MONTH = dateFormat({ month: "short", timeZone: "UTC" });
+const LONG_DAY = dateFormat({
   weekday: "long",
   month: "long",
   day: "numeric",
   year: "numeric",
   timeZone: "UTC",
 });
-const LONG_MONTH = new Intl.DateTimeFormat(undefined, {
+const LONG_MONTH = dateFormat({
   month: "long",
   year: "numeric",
   timeZone: "UTC",
 });
-const DAYS = new Intl.DateTimeFormat(undefined, {
+const DAYS = {
   month: "short",
   day: "numeric",
   year: "numeric",
   timeZone: "UTC",
-});
+} as const;
+const oneDay = dateFormat(DAYS);
+const daySpan = dateRangeFormat(DAYS);
 
 export function yearOf(key: string): number {
   return Number(key.slice(0, 4));
@@ -128,17 +132,7 @@ export function yearOf(key: string): number {
 
 /** An axis label: "Dec 14", or "Dec" for a month. */
 export function tickLabel(key: string, groupBy: HistoryGrouping): string {
-  return (groupBy === "month" ? SHORT_MONTH : SHORT_DAY).format(keyDate(key));
-}
-
-/** The local day an instant falls on, as `2026-12-20`. */
-function localDay(at: number, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(at));
+  return (groupBy === "month" ? SHORT_MONTH : SHORT_DAY)(keyDate(key));
 }
 
 /** The period a bucket covers, in words: a day, the days of a week, or a month. */
@@ -147,18 +141,18 @@ export function bucketTitle(
   groupBy: HistoryGrouping,
   timeZone: string,
 ): string {
-  if (groupBy === "day") return LONG_DAY.format(keyDate(bucket.key));
-  if (groupBy === "month") return LONG_MONTH.format(keyDate(bucket.key));
+  if (groupBy === "day") return LONG_DAY(keyDate(bucket.key));
+  if (groupBy === "month") return LONG_MONTH(keyDate(bucket.key));
   const first = keyDate(bucket.key);
-  const last = keyDate(localDay(Date.parse(bucket.end) - 1, timeZone));
-  return last.getTime() > first.getTime() ? DAYS.formatRange(first, last) : DAYS.format(first);
+  const last = keyDate(dayKey(Date.parse(bucket.end) - 1, timeZone));
+  return last.getTime() > first.getTime() ? daySpan(first, last) : oneDay(first);
 }
 
 /** A whole range in words: "Mar 12 – Dec 21, 2026". */
 export function rangeTitle(start: string, end: string, timeZone: string): string {
-  const first = keyDate(localDay(Date.parse(start), timeZone));
-  const last = keyDate(localDay(Date.parse(end) - 1, timeZone));
-  return last.getTime() > first.getTime() ? DAYS.formatRange(first, last) : DAYS.format(first);
+  const first = keyDate(dayKey(Date.parse(start), timeZone));
+  const last = keyDate(dayKey(Date.parse(end) - 1, timeZone));
+  return last.getTime() > first.getTime() ? daySpan(first, last) : oneDay(first);
 }
 
 /** A custom range's days in words: "Dec 1 – 21, 2026". */
@@ -167,7 +161,7 @@ export function daysTitle(from: string, to: string): string {
   const first = keyDate(from);
   const last = keyDate(to);
   if (last.getTime() < first.getTime()) return "Custom range";
-  return last.getTime() > first.getTime() ? DAYS.formatRange(first, last) : DAYS.format(first);
+  return last.getTime() > first.getTime() ? daySpan(first, last) : oneDay(first);
 }
 
 const STEPS: Record<HistoryGrouping, readonly number[]> = {

@@ -6,7 +6,7 @@ import { parseAppearance } from "./persist.ts";
 // unreadable app on every start); it falls back field by field instead.
 describe("parseAppearance", () => {
   it("restores what was saved", () => {
-    const saved = { ...DEFAULT_APPEARANCE, mode: "dark", accent: "teal", textSize: 17 };
+    const saved = { ...DEFAULT_APPEARANCE, mode: "light", accent: "teal", textSize: 17 };
     expect(parseAppearance(JSON.stringify(saved))).toEqual(saved);
   });
 
@@ -16,6 +16,15 @@ describe("parseAppearance", () => {
     expect(parseAppearance("{not json")).toEqual(DEFAULT_APPEARANCE);
     expect(parseAppearance("[1]")).toEqual(DEFAULT_APPEARANCE);
     expect(parseAppearance(null)).toEqual(DEFAULT_APPEARANCE);
+  });
+
+  // Until 2.0.0-alpha.1 three settings could follow the OS, and "system" was the default for two.
+  it('turns a saved "system" into the default and keeps the rest', () => {
+    const old = { mode: "system", motion: "system", codeFont: "system", theme: "slate" };
+    expect(parseAppearance(JSON.stringify(old))).toEqual({
+      ...DEFAULT_APPEARANCE,
+      theme: "slate",
+    });
   });
 
   it("keeps a valid custom accent and drops one out of range", () => {

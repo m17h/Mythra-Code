@@ -7,6 +7,7 @@ import { useState } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { clock, shortDay } from "../locale.ts";
 import { Button } from "../ui/Button.tsx";
 import { callFailure, type RelayStatus, useRelay } from "./data.ts";
 import { Group, Problem, Row, SectionHead, StatusLine } from "./parts.tsx";
@@ -14,15 +15,12 @@ import styles from "./Settings.module.css";
 
 type RelayAgent = NonNullable<RelayStatus["agents"][ProviderId]>;
 
-const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-
 export function syncedWhen(at: string, now = new Date()): string {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return "";
   return d.toDateString() === now.toDateString()
-    ? `synced ${time.format(d)}`
-    : `synced ${day.format(d)}, ${time.format(d)}`;
+    ? `synced ${clock(d)}`
+    : `synced ${shortDay(d)}, ${clock(d)}`;
 }
 
 function syncLine(status: RelayStatus): { ok: boolean; text: string } {

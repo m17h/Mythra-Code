@@ -472,7 +472,8 @@ constraints: agent HTML renders in a sandboxed frame with no access to the app o
 **Waiting on round 3.2** (rule 25; M3.20, M3.22, M3.23, M3.24). Known shape from round 3: a layer
 (Ctrl+,) with a section list (General, Appearance, Providers, Agent Relay, Keyboard), rows of label and
 hint on the left and the control on the right (`.srow`), each group one bordered list under a 13 px
-semibold title, never a card in a card. Appearance's hooks are in [tokens.md](tokens.md#appearance-hooks-for-m320).
+semibold title, never a card in a card. Appearance's hooks are in [tokens.md](tokens.md#appearance-hooks-for-m320); none of
+its settings has a "System" choice (decisions/0017).
 New in 2.0: "When I close the window" (Quit, the default, or Keep running in the tray), generated
 titles and their model, and the sub-agent guidance text box. General has **Help** near its end, with one
 row: "User guide", **Open user guide**. It opens in the browser, also while the engine is away, and "User

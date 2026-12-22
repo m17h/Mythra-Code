@@ -2,6 +2,7 @@
 // (protocol.md §5.4a). The engine says where their lines are now and which ones are gone.
 import type { ClientState, EntityOf } from "@mythra/client";
 import { useSelector } from "../data/hooks.ts";
+import { byText } from "../locale.ts";
 import { memoBy } from "../thread-about/data.ts";
 
 export type Finding = EntityOf<"finding">;
@@ -27,7 +28,7 @@ const rank = (f: Finding) => (RANK.includes(f.severity) ? RANK.indexOf(f.severit
 
 export const byWeight = (a: Finding, b: Finding): number =>
   rank(a) - rank(b) ||
-  a.path.localeCompare(b.path) ||
+  byText(a.path, b.path) ||
   a.startLine - b.startLine ||
   (a.createdAt < b.createdAt ? -1 : 1);
 

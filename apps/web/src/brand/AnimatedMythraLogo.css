@@ -138,8 +138,7 @@
    keeps blinking for as long as the mark is on screen (JS drops data-idle when
    it scrolls away or the window is hidden). Morgan asked for the continuous
    idle back on 2026-12-18; it is the one decorative loop motion.md allows.
-   The app's motion setting decides (data-motion on <html>, which follows the OS
-   when the setting is System), not the OS alone. */
+   The app's motion setting decides (data-motion on <html>), never the OS. */
 :root:not([data-motion="reduced"]) {
   .mythra-logo__button[data-idle] .mythra-logo__bob {
     animation-name: mythra-logo-breathe;

@@ -2,6 +2,7 @@ import type { EntityOf } from "@mythra/client";
 import { type ReactNode, useMemo, useState } from "react";
 import { ProviderLogo, providerName } from "../../composer/ProviderLogo.tsx";
 import { useModels } from "../../composer/useModels.ts";
+import { byText, count } from "../../locale.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Segmented } from "../../ui/Field.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -162,7 +163,7 @@ export function HistoryBreakdown({
   const sorted = useMemo(() => {
     const dir = sort.desc ? -1 : 1;
     return [...rows].sort((a, b) => {
-      if (sort.col === "name") return dir * a.sortName.localeCompare(b.sortName);
+      if (sort.col === "name") return dir * byText(a.sortName, b.sortName);
       return (
         dir * (value(a.amount, sort.col) - value(b.amount, sort.col)) ||
         totalTokens(b.amount) - totalTokens(a.amount)
@@ -229,7 +230,7 @@ export function HistoryBreakdown({
               return (
                 <tr key={r.key}>
                   <td>{r.name}</td>
-                  <td>{a.requests.toLocaleString()}</td>
+                  <td>{count(a.requests)}</td>
                   <td>{formatTokens(a.tokens.input)}</td>
                   <td>{formatTokens(a.tokens.output)}</td>
                   <td>{formatTokens(a.tokens.reasoning)}</td>

@@ -9,6 +9,7 @@ import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useModels } from "../composer/useModels.ts";
 import { useCommand } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
+import { dayAndTime } from "../locale.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { Button } from "../ui/Button.tsx";
 import { LayerRow, McpRow, Section } from "./Layers.tsx";
@@ -203,7 +204,7 @@ function RelaySection({ onSynced }: { onSynced: () => void }) {
   const sync = useCommand("relay.syncNow");
   if (!relay) return null;
   const last = relay.lastSync
-    ? `last sync ${new Date(relay.lastSync.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`
+    ? `last sync ${dayAndTime(new Date(relay.lastSync.at))}`
     : "never synced";
   return (
     <Section title="Agent Relay">

@@ -314,6 +314,11 @@ bar's `--caption-zone` (layout.md › Platform). The window is built in code
 - **Window state.** `shell_window_state` and the `mythra:window` event (`ShellWindowState`) carry four
   things: whether the window is open or in the tray, whether it's maximized (for the restore glyph), and
   whether the pointer is over or pressing the maximize button (see Snap Layouts).
+- **Light or dark** (`mode.rs`). The window is in the app's mode (Settings › Appearance), never the
+  system's. The page sends `shell_window_mode` when it starts and when the mode changes. The shell keeps
+  the last one in `<home>/window-mode`, so the next window opens in it, with that mode's background until
+  the page paints. `BROWSER_ARGS` keep Windows' "Animation effects" switch out of the page
+  (decisions/0017).
 - **Dragging.** Elements marked `data-window-drag` drag the window from their empty space: the
   toolbar, the sidebar's brand row, the layer and Settings heads, and the viewer's bar.
   - Controls inside them don't drag: buttons, links, fields, anything with a control role or a

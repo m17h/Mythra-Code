@@ -5,6 +5,7 @@
 // counts.
 import type { EntityOf } from "@mythra/client";
 import { isMet, verdictOf } from "@mythra/protocol";
+import { shortDay } from "../locale.ts";
 import { duration } from "../receipt/words.ts";
 import { clock } from "../thread-about/words.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
@@ -61,13 +62,13 @@ export function staleWords(f: Freshness | undefined): string {
   return BEFORE.find(([r]) => why.includes(r))?.[1] ?? "before something changed";
 }
 
-/** "10:44" today, "Dec 19, 10:44" otherwise. */
+/** "10:44 AM" today, "Dec 19, 10:44 AM" otherwise. */
 export function when(iso: string | undefined, now: Date): string {
   const time = clock(iso);
   if (!iso || !time) return "";
   const d = new Date(iso);
   if (d.toDateString() === now.toDateString()) return time;
-  return `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+  return `${shortDay(d)}, ${time}`;
 }
 
 /** What a verdict says by itself: "passed 10:44 · 4.1 s", "accepted 10:44: a known failure". */

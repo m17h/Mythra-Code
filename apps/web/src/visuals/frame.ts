@@ -138,7 +138,8 @@ new Chart(document.getElementById("mythra-chart"),cfg);}catch(e){__mythraFail(e&
 }
 
 const BASE_STYLE = `html,body{margin:0;padding:0;background:transparent}
-body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+html{forced-color-adjust:none}
+body{font:14px/1.45 "Segoe UI",-apple-system,sans-serif;overflow-wrap:anywhere}
 .mythra-svg svg,#mythra-mermaid svg{display:block;max-width:100%;height:auto}
 .mythra-error{margin:8px;white-space:pre-wrap;font:12px ui-monospace,monospace}`;
 

@@ -1,0 +1,96 @@
+//! Light or dark: the app's own choice (Settings › Appearance), never the system's (decisions/0017,
+//! decision 6). The page keeps the setting. It tells the shell when it starts and when it changes, so
+//! that the window's own parts follow it, and the shell keeps a copy, so that the next window is
+//! already in it before there's a page.
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use tauri::window::Color;
+use tauri::{Manager, Theme, WebviewWindow};
+
+use crate::engine::Engine;
+use crate::paths::log_line;
+
+/// What Windows would change in the page, switched off: with its "Animation effects" off, WebView2
+/// reports reduced motion and stops scrolling smoothly. The first argument is wry's own default,
+/// which setting any replaces.
+#[cfg(windows)]
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+     --force-prefers-no-reduced-motion --enable-smooth-scrolling";
+
+/// `ShellWindowMode`'s mode. The default is the page's own (`DEFAULT_APPEARANCE`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Light,
+    #[default]
+    Dark,
+}
+
+impl Mode {
+    /// The one the page last said, or the default before it ever did.
+    pub fn saved(home: &Path) -> Mode {
+        match std::fs::read_to_string(file(home)) {
+            Ok(text) if text.trim() == "light" => Mode::Light,
+            _ => Mode::default(),
+        }
+    }
+
+    pub fn theme(self) -> Theme {
+        match self {
+            Mode::Light => Theme::Light,
+            Mode::Dark => Theme::Dark,
+        }
+    }
+
+    /// `--bg-content`: what the window shows until the page paints.
+    pub fn background(self) -> Color {
+        match self {
+            Mode::Light => Color(0xff, 0xff, 0xff, 0xff),
+            Mode::Dark => Color(0x1c, 0x1d, 0x1f, 0xff),
+        }
+    }
+
+    fn save(self, home: &Path) -> std::io::Result<()> {
+        if Mode::saved(home) == self {
+            return Ok(());
+        }
+        std::fs::create_dir_all(home)?;
+        let name = match self {
+            Mode::Light => "light",
+            Mode::Dark => "dark",
+        };
+        std::fs::write(file(home), name)
+    }
+}
+
+fn file(home: &Path) -> PathBuf {
+    home.join("window-mode")
+}
+
+#[tauri::command]
+pub fn shell_window_mode(window: WebviewWindow, mode: Mode) {
+    let _ = window.set_theme(Some(mode.theme()));
+    let _ = window.set_background_color(Some(mode.background()));
+    let home = &window.state::<Engine>().home;
+    if let Err(e) = mode.save(home) {
+        log_line(home, &format!("window: its mode wasn't saved: {e}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_protocol_fixture() {
+        #[derive(Deserialize)]
+        struct Args {
+            mode: Mode,
+        }
+        let fixture = include_str!("../../../../packages/protocol/fixtures/v1/shell/mode.json");
+        let args: Args = serde_json::from_str(fixture).unwrap();
+        assert_eq!(args.mode, Mode::Light);
+    }
+}

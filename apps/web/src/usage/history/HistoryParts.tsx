@@ -3,6 +3,7 @@
 // the provider entities; nothing here branches on which provider it is.
 import type { EntityOf } from "@mythra/client";
 import { ProviderLogo, providerName } from "../../composer/ProviderLogo.tsx";
+import { count, dayAndYear } from "../../locale.ts";
 import { formatTokens, formatUsd } from "../math.ts";
 import styles from "./History.module.css";
 import { formatValue } from "./HistoryChart.tsx";
@@ -35,7 +36,7 @@ export function HistoryTiles({ history, words }: { history: History; words: Cost
     },
     {
       label: "Requests",
-      value: requests.toLocaleString(),
+      value: count(requests),
       sub: `${history.models.length} ${history.models.length === 1 ? "model" : "models"}`,
     },
     { label: "Input", value: formatTokens(tokens.input), sub: formatUsd(cost.input) },
@@ -155,12 +156,6 @@ export function BucketTable({
   );
 }
 
-const SINCE = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
 /** Who paid for a provider's use outside Mythra, as far as its logs tell (M3.37). */
 const OUTSIDE: Record<string, string> = {
   logged: "Its logs say whether your sign-in or an API key paid.",
@@ -169,16 +164,16 @@ const OUTSIDE: Record<string, string> = {
 };
 
 function sourceText(s: HistorySource): string {
-  const since = s.since ? `, since ${SINCE.format(new Date(s.since))}` : "";
-  const count = `${s.requests.toLocaleString()} ${s.requests === 1 ? "request" : "requests"}`;
+  const since = s.since ? `, since ${dayAndYear(new Date(s.since))}` : "";
+  const requests = `${count(s.requests)} ${s.requests === 1 ? "request" : "requests"}`;
   if (s.record === "none") return "Doesn't keep a usage record on this computer.";
   if (s.record === "mythra") {
-    return `Only its runs in Mythra${since} · ${count}. It keeps no usage log on this computer.`;
+    return `Only its runs in Mythra${since} · ${requests}. It keeps no usage log on this computer.`;
   }
   const outside = s.outside ? OUTSIDE[s.outside] : undefined;
   const logs =
     s.requests > 0
-      ? `Usage logs on this computer and runs in Mythra${since} · ${count}.`
+      ? `Usage logs on this computer and runs in Mythra${since} · ${requests}.`
       : "No requests in the usage logs on this computer yet.";
   return outside ? `${logs} ${outside}` : logs;
 }
@@ -229,7 +224,7 @@ export function ScanLine({ status }: { status: EntityOf<"usageHistoryStatus"> | 
         <span className={styles.pulseDot} aria-hidden="true" />
         {status.files === 0
           ? "Looking for usage logs on this computer…"
-          : `Reading usage logs: ${status.filesDone.toLocaleString()} of ${status.files.toLocaleString()} files`}
+          : `Reading usage logs: ${count(status.filesDone)} of ${count(status.files)} files`}
       </p>
     );
   }

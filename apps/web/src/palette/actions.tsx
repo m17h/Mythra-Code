@@ -48,13 +48,6 @@ function action(
   return { id: `action:${id}`, group: "Actions", label, icon: glyph, primary, ...rest };
 }
 
-/** Is the window drawn dark right now (System follows the OS)? */
-function drawnDark(): boolean {
-  const mode = getAppearance().mode;
-  if (mode !== "system") return mode === "dark";
-  return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
-}
-
 /**
  * Run for the thread on screen, as its Run control offers it (F5, Shift+F5); an agent has none, and
  * a chat says why it has none.
@@ -272,7 +265,7 @@ export function useActionItems(): PaletteItem[] {
       ),
     );
   }
-  const dark = drawnDark();
+  const dark = getAppearance().mode === "dark";
   items.push(
     action("usage", "Usage", icon("gauge"), () => void navigate({ to: "/usage" }), {
       keywords: ["cost", "spend", "billing", "limits", "tokens"],

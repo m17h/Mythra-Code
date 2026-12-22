@@ -3,6 +3,7 @@
 // above its reply; a sub-agent launch becomes the turn's agents record instead of a work-log line.
 // How a turn ended comes from the engine's Turn, never from a timer.
 import type { EntityOf } from "@mythra/client";
+import { clock } from "../locale.ts";
 
 export type Item = EntityOf<"item">;
 export type Turn = EntityOf<"turn">;
@@ -182,11 +183,7 @@ export function formatDuration(ms: number, coarse = false): string {
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 }
 
-/** "10:47", local time. */
+/** "10:47 AM", local time. */
 export function clockTime(iso: string | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return iso ? clock(new Date(iso)) : "";
 }

@@ -23,7 +23,7 @@ new colour values.
 **The dark palette is Astra's** from round 2 (feedback rule 13), re-expressed in OKLCH; light mode uses
 the same hue family. In both modes the sidebar is the most recessed surface and the conversation the
 calmest. Measured in Chrome, `tokens.css` resolves to exactly the prototype's colours in light, dark,
-System, preview scopes, every theme and every accent.
+preview scopes, every theme and every accent.
 
 ### Values (Mythra theme, orange accent)
 
@@ -190,14 +190,20 @@ attribute, one style recalculation, no cross-fade (fading every colour repaints 
 
 | Setting | Values | Hook |
 | --- | --- | --- |
-| Mode | System, Light, Dark | `data-mode` absent / `light` / `dark`. System is pure CSS (`color-scheme: light dark`), so the first paint is right with no script |
+| Mode | Light, Dark (default) | `data-mode`. `index.html` starts in dark, and `public/appearance-boot.js` puts the saved mode in its place before the first paint |
 | Theme | Mythra, Warm, Slate, High contrast | `data-theme`: canvas hue and chroma; contrast also strengthens text and lines |
 | Accent | Orange, Amber, Teal, Blue, Violet, Magenta, Graphite, or custom | `data-accent`; a custom accent sets `--accent-h`, `--accent-c` and the four lightnesses inline. M3.20 must measure a custom accent (4.5:1 text, 3:1 dots on the sidebar, both modes) before offering it |
 | Interface font | Segoe UI Variable, Segoe UI, Bahnschrift | `data-ui-font` |
-| Code font | Cascadia Mono, Cascadia Code, Consolas, System mono | `data-code-font` |
+| Code font | Cascadia Mono, Cascadia Code, Consolas | `data-code-font` |
 | Conversation text | 13–17 px | `data-text-size`: `--text-body-size` and the code size with it |
 | Density | Compact, Default, Roomy | `data-density` |
-| Motion | System, Full, Reduced | `data-motion`, always resolved to `full` or `reduced` (System follows the OS live) |
+| Motion | Full (default), Reduced | `data-motion`: `full` or `reduced` |
+
+**The OS never decides any of these** (decisions/0017, decision 6). No `prefers-*` query, system colour or
+`system-ui` font, and Windows' contrast themes don't repaint the app (`forced-color-adjust: none`). Dates,
+times, numbers and sorting go through `src/locale.ts`, in US English with the computer's time zone.
+`scripts/os-settings.test.mjs` fails when one of them comes back. In the desktop app the window follows the
+app's mode too (`src/theme/shell.ts`, `mode.rs`).
 
 The Appearance preview draws the app in light and dark side by side: wrap each copy in
 `data-scope="light"` / `"dark"` (plus `data-theme` / `data-accent` to preview a choice). The brand

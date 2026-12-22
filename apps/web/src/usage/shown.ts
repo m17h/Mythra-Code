@@ -3,6 +3,7 @@
 // to match, so what's left drains as it's used. Whether a limit is near its end is always read from
 // what's used, never from the choice, so the accent never flips with it. Pure, so it is tested alone.
 import { DEFAULT_USAGE_SHOW, type UsageShow } from "@mythra/protocol";
+import { byText, clock, shortDay, weekday } from "../locale.ts";
 import { type Budget, budgetPercent, type Credits, formatLimit, formatUsd } from "./math.ts";
 
 export type { UsageShow };
@@ -121,11 +122,9 @@ export function windowRank(window: string): number {
 
 export function byWindow<T extends { window: string }>(windows: readonly T[]): T[] {
   return [...windows].sort(
-    (a, b) => windowRank(a.window) - windowRank(b.window) || a.window.localeCompare(b.window),
+    (a, b) => windowRank(a.window) - windowRank(b.window) || byText(a.window, b.window),
   );
 }
-
-const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /**
  * When a window starts over: "resets 2:40 PM" today, "resets Saturday" this week, else the date.
@@ -140,16 +139,14 @@ export function resetText(
   if (Number.isNaN(at.getTime())) return null;
   const today = at.toDateString() === new Date(now).toDateString();
   if (l.reset) {
-    return today
-      ? `reset at ${time(at)}`
-      : `reset ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+    return today ? `reset at ${clock(at)}` : `reset ${shortDay(at)}`;
   }
-  if (today) return `resets ${time(at)}`;
+  if (today) return `resets ${clock(at)}`;
   const days = (at.getTime() - now) / 86_400_000;
   if (days > 0 && days < 6) {
-    return `resets ${at.toLocaleDateString(undefined, { weekday: "long" })}`;
+    return `resets ${weekday(at)}`;
   }
-  return `resets ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+  return `resets ${shortDay(at)}`;
 }
 
 /**
