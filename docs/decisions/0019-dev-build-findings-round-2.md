@@ -16,6 +16,7 @@ recorded under each.
 
 1. **G1 · The model picker's effort explanation goes.** In its place, one quiet line with a small up-pointing
    right-angle arrow says that right-clicking a level makes it the default across the app (F14).
+   - As built: "Right-click a level to make it the default everywhere", with a drawn arrow, only where levels show.
 2. **G2 · Every sub-agent goes through Mythra.** Morgan asked Haiku to start a sub-agent and nothing appeared: the
    provider's own sub-agent tool ran it inside the CLI, outside Mythra's orchestration. Any sub-agent an agent in
    Mythra starts is a Mythra sub-agent, shown in the app; a native one that slips through is still shown, never
@@ -60,6 +61,13 @@ recorded under each.
      to name files by their path from the working folder.
 5. **G5 · New Claude models show up.** Opus 5.6 and Sonnet 5.6 were missing from the picker; new models should
    appear without a code change where the provider allows it.
+   - Cause: Mythra lists the models Claude Code reports, and each version lists only those it knows. Morgan's
+     PC has 2.1.346; the 5.6 models arrived in 2.1.354 (CLAUDE-085). Nothing in Mythra filtered them.
+   - As built: the engine notices within 30 s when a provider's program file is replaced and reads its models
+     again, with no restart. The picker and Settings › Providers say which models need a newer version and point
+     to Settings › Updates (from a small table of releases, so a future model still appears after an update but
+     is named in the note only once the table has it). API-key users see "Opus 5.6", not "Opus". Prices for both
+     5.6 models are added. Codex was not missing any.
 6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
    for the installed Claude Code and Codex, run the right way for how each was installed.
    - As built: rows for Mythra Code (check for updates moved here from General; the tray keeps its shortcut),
