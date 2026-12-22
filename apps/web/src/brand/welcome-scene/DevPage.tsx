@@ -1,0 +1,65 @@
+import { useState } from "react";
+import styles from "./DevPage.module.css";
+import type { Player } from "./player.ts";
+import { SETTLED_AT } from "./timeline.ts";
+import { WelcomeScene } from "./WelcomeScene.tsx";
+
+declare global {
+  interface Window {
+    /** Development only: the scene's clock, for screenshots and timing. */
+    welcomeScene?: Player;
+  }
+}
+
+/**
+ * `#/dev/welcome-scene`: the scene alone, with a clock to drag (`?bare` hides the controls).
+ * Development builds only (main.tsx).
+ */
+export function DevPage() {
+  const [run, setRun] = useState(0);
+  const [player, setPlayer] = useState<Player | null>(null);
+  const [settled, setSettled] = useState(false);
+  const replay = () => {
+    setSettled(false);
+    setRun(run + 1);
+  };
+  const mode = () => {
+    const el = document.documentElement;
+    el.dataset.mode = el.dataset.mode === "light" ? "dark" : "light";
+  };
+  return (
+    <div className={styles.page}>
+      <WelcomeScene
+        key={run}
+        onSettled={() => setSettled(true)}
+        onPlayer={(made) => {
+          window.welcomeScene = made;
+          setPlayer(made);
+        }}
+      />
+      {!window.location.hash.includes("?bare") && (
+        <div className={styles.bar}>
+          <button type="button" onClick={replay}>
+            Replay
+          </button>
+          <button type="button" onClick={() => player?.hold(null)}>
+            Run
+          </button>
+          <button type="button" onClick={mode}>
+            Light or dark
+          </button>
+          <input
+            type="range"
+            aria-label="Moment"
+            min={0}
+            max={SETTLED_AT + 6}
+            step={0.01}
+            defaultValue={0}
+            onChange={(event) => player?.hold(Number(event.target.value))}
+          />
+          <span>{settled ? "Settled" : "Playing"}</span>
+        </div>
+      )}
+    </div>
+  );
+}
