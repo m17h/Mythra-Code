@@ -258,7 +258,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         }
       } else {
         const session = await openOn(adapter, opts, req.resumeSessionId);
-        opened = { session: session ?? (await adapter.open(opts)) };
+        opened = session ? { session, resumed: true } : { session: await adapter.open(opts) };
       }
       const untrack = registry.track(req.provider, account, opened.session);
       const close = opened.session.close.bind(opened.session);

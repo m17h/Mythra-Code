@@ -429,8 +429,11 @@ interface Commands {
                           // a chat (§5.3a): a thread in the chats project, made on first use, in a new private folder
   "thread.update":      { args: { threadId: ThreadId; title?: string; binding?: Partial<BindingInput> }; // thread opt send
                           result: {} };                       // binding applies to the next send; queued entries keep theirs
-                          // binding.account can't change once the thread has a provider session:
-                          // INVALID_STATE {state:"hasSession"}; only thread.continueOnAccount moves it (M3.38)
+                          // On the provider that has the conversation, binding.account can't change:
+                          // INVALID_STATE {state:"hasSession"}; only thread.continueOnAccount moves it (M3.38).
+                          // Another binding.provider leaves the conversation behind: its next turn starts fresh and
+                          // says so (notice "freshStart"), so clients ask first (product.md §2.12). Back on the
+                          // provider that has it, the thread goes on with it, on the account it's on
   // The user moves an idle thread to another sign-in of its provider (M3.38, decisions/0013); never
   // automatic. Its conversation goes along (Thread.carry), and with `continue` a turn asks the agent to
   // pick up where it stopped. INVALID_STATE when that account isn't signed in, a key pays for it, or it
@@ -1195,8 +1198,10 @@ interface Thread {
   activity: ThreadActivity;                                // derived by the engine; lifecycle.md §11
   hold: DispatchHold | null;
   activeTurnId: TurnId | null; latestReceiptId: ReceiptId | null;
-  providerSession?: { sessionId: string; runtimeGeneration: number; account?: AccountId };  // never shown as identity;
-                                                           // resumes only on the account it ran on (M3.38)
+  providerSession?: { sessionId: string; runtimeGeneration: number; provider?: ProviderId /* absent before it was
+                      recorded: the binding's */; account?: AccountId };                    // never shown as identity;
+                                                           // whose agent has the conversation. Resumes only on that
+                                                           // provider, on the account it ran on (M3.38)
   carry?: AccountCarry;                                    // M3.38: moved to another account, no turn there yet
   createdAt: Iso; updatedAt: Iso;
 }
@@ -1266,7 +1271,7 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
       command?: { cmd: string; cwd?: string; exitCode?: number }; outputId?: OutputId; paths?: string[]; childTaskId?: ChildTaskId }
   | { type: "request"; requestId: RequestId }
   | { type: "report"; report: AgentReport }
-  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */; text: string; refs?: EntityRef[];
+  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */ | "freshStart" /* the agent started without the conversation so far (product.md §2.12) */; text: string; refs?: EntityRef[];
       undo?: UndoRecord /* notice "undo" only (§5.6) */ }
   | { type: "visual"; title: string; kind: VisualKind; content?: string /* ≤ 16 KiB */; blob?: BlobRef /* exactly one of the two */;
       size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */ }     // §5.5a

@@ -87,6 +87,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--sp-8);
   margin-top: var(--sp-24);

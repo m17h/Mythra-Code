@@ -3,7 +3,7 @@
 // briefing Mythra wrote from its records, and continue. A stale source is refused with its reason,
 // and nothing goes out until Morgan rebuilds the briefing and chooses again.
 import type { EntityOf } from "@mythra/client";
-import type { ThreadId } from "@mythra/protocol";
+import type { BindingInput, ThreadId } from "@mythra/protocol";
 import { useId, useState } from "react";
 import { agentName } from "../composer/binding.ts";
 import { AccessPicker, ModelPicker } from "../composer/pickers.tsx";
@@ -18,11 +18,14 @@ type Thread = EntityOf<"thread">;
 export function HandoffDialog({
   thread,
   open,
+  first,
   onClose,
   onStarted,
 }: {
   thread: Thread;
   open: boolean;
+  /** Who it opens on (open.ts). Absent: the suggested one. */
+  first?: Partial<BindingInput> | undefined;
   onClose: () => void;
   /** The new attempt's thread, once the engine created it. */
   onStarted: (threadId: string) => void;
@@ -35,21 +38,23 @@ export function HandoffDialog({
       title="Hand off"
       description="Continue this task on another model. Mythra writes the briefing from its own records, not a summary; edit it before you send."
     >
-      {open && <Body thread={thread} onClose={onClose} onStarted={onStarted} />}
+      {open && <Body thread={thread} first={first} onClose={onClose} onStarted={onStarted} />}
     </Dialog>
   );
 }
 
 function Body({
   thread,
+  first,
   onClose,
   onStarted,
 }: {
   thread: Thread;
+  first: Partial<BindingInput> | undefined;
   onClose: () => void;
   onStarted: (threadId: string) => void;
 }) {
-  const { providers, models, provider, target, change } = useTarget(thread);
+  const { providers, models, provider, target, change } = useTarget(thread, first);
   const h = useHandoff(thread.id as ThreadId, target);
   const [checkout, setCheckout] = useState<"same" | "newWorktree" | null>(null);
   const briefingId = useId();

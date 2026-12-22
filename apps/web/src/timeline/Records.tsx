@@ -4,6 +4,7 @@
 import type { EntityOf } from "@mythra/client";
 import { AnsweredNotice, AskedLine } from "../agents/AgentLines.tsx";
 import { useSelector } from "../data/hooks.ts";
+import { answeredWords } from "../data/requests.ts";
 import { RedoButton } from "../undo/RedoButton.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { LimitOffer } from "./LimitOffer.tsx";
@@ -22,6 +23,7 @@ const NOTICE_ICON: Record<string, IconName> = {
   undo: "undo",
   redo: "redo",
   accountSwitch: "agents",
+  freshStart: "alert",
 };
 
 /** An undo that may have left files half done (decisions/0010). */
@@ -40,6 +42,7 @@ function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
   const warn =
     item.notice === "deliveryUnknown" ||
     item.notice === "limitWarning" ||
+    item.notice === "freshStart" ||
     UNSETTLED.has(item.undo?.state ?? "");
   return (
     <div
@@ -66,22 +69,15 @@ const END_REASON: Record<string, string> = {
   startTimeout: "It didn't start in time.",
 };
 
-/** How a turn ended, when that needs saying: interrupted, failed, cancelled, or delivery unknown. */
+/** What became of a message whose delivery was never confirmed, once the user chose (T25–T27). */
+function chosenWords(turn: Turn): string | null {
+  if (turn.status === "abandoned")
+    return "Mythra never learned whether the agent got this message.";
+  return turn.endReason === "resolvedByUser" ? "You said the agent got this message." : null;
+}
+
+/** How a turn ended, when that needs saying: interrupted, failed, cancelled, or never confirmed. */
 export function EndedRow({ turn }: { turn: Turn }) {
-  if (turn.delivery === "unknown" || turn.status === "unresolved") {
-    return (
-      <div className={`${styles.rec} ${styles.recWarn}`} role="status">
-        <Icon name="alert" className={styles.recIcon} />
-        <span className={styles.recText}>
-          Delivery unknown. The message may or may not have reached the agent; check before sending
-          it again.
-        </span>
-        <span className={styles.meta}>
-          {clockTime(turn.endedAt ?? turn.startedAt ?? turn.createdAt)}
-        </span>
-      </div>
-    );
-  }
   if (turn.status === "failed") {
     return (
       <div className={styles.errCard} role="status">
@@ -105,13 +101,12 @@ export function EndedRow({ turn }: { turn: Turn }) {
     );
   }
   const words =
-    turn.status === "interrupted"
+    chosenWords(turn) ??
+    (turn.status === "interrupted"
       ? `Interrupted. ${END_REASON[turn.endReason ?? ""] ?? ""}`
       : turn.status === "cancelled"
         ? "Cancelled before it started."
-        : turn.status === "abandoned"
-          ? "Not sent."
-          : `Ended: ${turn.status}.`;
+        : `Ended: ${turn.status}.`);
   return (
     <div className={styles.rec}>
       <Icon name="stop" size={12} className={styles.recIcon} />
@@ -126,10 +121,8 @@ function answerWords(request: EntityOf<"request">): { ok: boolean; words: string
   if (!answer) return null;
   if (answer.kind === "approval") {
     const option = request.options.find((o) => o.id === answer.optionId);
-    if (option?.kind === "deny") return { ok: false, words: "Denied" };
-    if (option?.kind === "allowSession") return { ok: true, words: "Allowed for this session" };
-    if (option?.kind === "allow") return { ok: true, words: "Allowed once" };
-    return { ok: true, words: option?.label ?? "Answered" };
+    const words = answeredWords(option?.kind) ?? option?.label ?? "Answered";
+    return { ok: option?.kind !== "deny", words };
   }
   if (answer.kind === "question") return { ok: true, words: "Answered" };
   if ("approve" in answer)

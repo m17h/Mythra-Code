@@ -53,7 +53,7 @@ function Card({
 }) {
   const el = useRef<HTMLFieldSetElement>(null);
   const choices = [
-    { id: "allow", label: "Allow", choose: answer.allow },
+    { id: "allow", label: "Allow once", choose: answer.allow },
     { id: "deny", label: "Deny", choose: answer.deny },
   ];
   useRequestKeys(el, makeRequest({ id, threadId: "thr_A" }), choices, disabled);

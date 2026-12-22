@@ -34,7 +34,7 @@ for the delegation reducer. Each item below is a candidate fix for the specs.
 6. **Activity before the start ack.** §3 says any event for this `providerTurnId` proves acceptance.
    `providerActivity` in `starting`/`inFlight` is handled like a start ack (T9/T10).
 7. **Order of terminal effects.** §2.1 runs first, then the row's own effects, then
-   `dispatchNextQueueEntry` last, so a hold is cleared (T23, T26, T27) before the queue is offered.
+   `dispatchNextQueueEntry` last, so a hold is cleared (T4, T23, T26, T27) before the queue is offered.
    Recovery's terminal transitions (§10.4) never emit `dispatchNextQueueEntry`, because dispatch opens
    only after E5 (I-E5). `captureEndSnapshot` is skipped for a turn cancelled while still `queued`.
 8. **Shared leases.** S5, S9 and S10 list no effect, but every live end of a Run session emits

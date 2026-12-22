@@ -10,6 +10,7 @@ import type {
 } from "@mythra/protocol";
 import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 import { sessionProfile } from "../delegation/profile.ts";
+import { sessionPlan } from "./account-session.ts";
 import type { EngineCore } from "./core.ts";
 import { notFound } from "./errors.ts";
 import type { ActorIo } from "./io.ts";
@@ -30,7 +31,7 @@ async function nextRecord(core: EngineCore, v: ThreadView): Promise<SessionRecor
   return recordSession({
     at: new Date(core.ports.clock.now()).toISOString(),
     generation,
-    resumed: !!v.thread.providerSession?.sessionId,
+    resumed: !!sessionPlan(v.thread, v.thread.binding).resume,
     view: v,
     cwd,
     profile,

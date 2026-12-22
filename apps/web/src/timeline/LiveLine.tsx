@@ -14,8 +14,6 @@ export interface Live {
 }
 
 const HOLD: Record<string, string> = {
-  deliveryUnknown: "Held: delivery unknown",
-  engineRestart: "Held after the engine restarted",
   checkoutQuarantined: "Held: its checkout is quarantined",
   providerUnavailable: "Held: the provider is unavailable",
 };
@@ -41,6 +39,8 @@ export function liveLine(thread: EntityOf<"thread">, agentsAtWork: number): Live
     case "waitingOnYou":
       return { text: "Waiting for your answer", needsYou: true };
     case "held":
+      // Its card says so, with the choices (held/HeldCard.tsx).
+      if (thread.hold?.reason === "engineRestart") return null;
       // Nothing runs while a thread is held: it waits on you (the Inbox files it under Needs
       // you), so no spinner. With no thread hold, it's a queued message the queue row explains.
       return {

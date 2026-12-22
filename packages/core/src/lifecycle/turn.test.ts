@@ -39,19 +39,21 @@ const rows: Row[] = [
     to: { status: "queued", waitingFor: "dispatchGate" },
     effects: [],
   },
+  // The hold a restart left goes with the turn it was about: it used to stay, and nothing could be
+  // sent in the thread again.
   {
     row: "T4 stop",
     from: turn(),
     event: { type: "stop", by: "user" },
     to: { status: "cancelled", delivery: "notSent" },
-    effects: END_QUEUED,
+    effects: plus(END_QUEUED, "clearThreadHold"),
   },
   {
     row: "T4 archived",
     from: turn(),
     event: { type: "threadArchived" },
     to: { status: "cancelled" },
-    effects: END_QUEUED,
+    effects: plus(END_QUEUED, "clearThreadHold"),
   },
   {
     row: "T5",

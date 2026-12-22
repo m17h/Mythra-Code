@@ -3,6 +3,8 @@
 Short pages on using Mythra Code, in everyday language. New here? Begin with
 [Getting started](getting-started.md).
 
+To get here from the app, press `Ctrl+K` and choose **User guide**. It's in **Settings › General** too.
+
 | Page | What it helps you do |
 | --- | --- |
 | [Getting started](getting-started.md) | Install the app, connect an agent, add a project and start your first thread. |

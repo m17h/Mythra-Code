@@ -89,13 +89,7 @@ export function useThreadUnavailable(threadId: string | undefined): boolean {
 export function useThread(threadId: ThreadId) {
   const status = useThreadStatus(threadId);
   const thread = useSelector((s) => selectThread(s, threadId));
-  const turns = useSelector((s) => s.entities.turn);
-  const deliveryUnknown =
-    thread?.hold?.reason === "deliveryUnknown" ||
-    [...turns.values()].some(
-      (t) => t.threadId === threadId && t.delivery === "unknown" && t.status !== "abandoned",
-    );
-  return { status, thread, deliveryUnknown };
+  return { status, thread };
 }
 
 export function useTranscript(threadId: ThreadId) {
