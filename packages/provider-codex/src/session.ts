@@ -42,6 +42,8 @@ export interface SessionDeps {
   homeDir: string;
   /** A routed model provider (OpenRouter): its payer is checked instead of the Codex account. */
   route?: CodexRoute;
+  /** How long a turn Codex says failed may take to complete before the session ends it. */
+  failGraceMs: number;
 }
 
 interface Turn {
@@ -51,6 +53,8 @@ interface Turn {
   commands: Set<string>;
   /** The user's config.toml before the turn (shared mode). quirk: CODEX-048 */
   configStamp: string | null;
+  /** Ends a turn Codex said had failed and never completed. quirk: CODEX-015 */
+  failing?: NodeJS.Timeout;
 }
 
 export class CodexSession implements ProviderSession, RuntimeSink {
@@ -329,6 +333,10 @@ export class CodexSession implements ProviderSession, RuntimeSink {
         .respondError(rawId, `Mythra doesn't support "${method}"; refused.`, this)
         .catch(() => {});
     }
+    if (p.failing && this.#turn) {
+      const fail = () => this.#deliver({ turn: this.parser.fail(), outside: [] });
+      this.#turn.failing ??= setTimeout(fail, this.#d.failGraceMs);
+    }
     for (const e of p.turn) {
       if (e.type === "request.opened" && !this.#track(e)) continue;
       if (e.type === "tool.started" && e.command) this.#turn?.commands.add(e.itemId);
@@ -349,6 +357,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
   }
 
   #settleTurn(): void {
+    clearTimeout(this.#turn?.failing);
     const stamp = this.#turn?.configStamp;
     if (stamp && stamp !== "unknown" && configStamp(this.#rt.codexHome) !== stamp) {
       this.#emit({

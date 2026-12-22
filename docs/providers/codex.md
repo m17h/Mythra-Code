@@ -11,13 +11,34 @@ Sources:
   repository. `lib.rs` means `src-tauri/src/lib.rs`. Commit hashes refer to its history.
 - **T3** is `pingdotgg/t3code` at `f04f0d90` (2026-12-19). Paths are relative to `apps/server/src`.
 - The installed Codex on the PC is `codex-cli 0.177.1`. 1.x's tested floor was 0.145 and its newest
-  evidence is from 0.172. Nothing below has been re-run on 0.177.1 yet, so "Last known versions" names
-  the newest version each entry was actually seen on.
+  evidence is from 0.172. "Last known versions" names the newest version each entry was actually seen
+  on.
 
 Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 
 Citations: enforced (since M2.1-M2.3 landed `packages/provider-codex`). A `deferred` status means the
 adapter doesn't use the feature the quirk is about yet; the entry says what brings it back.
+
+## Recordings
+
+`packages/provider-codex/fixtures/codex/` holds what the installed Codex 0.177.1 read and wrote on
+the PC. `parser.test.ts` replays every turn in it, and the contract suite runs on the recordings
+through a fake app-server that gives Codex's own answers back. There are two sources:
+
+- **The user's own ChatGPT sign-in** (`scripts/record-fixtures.ts`, paid and opt-in): `login` (the
+  handshake, the models and the plan limits; costs nothing), `plain`, `approval`, `interrupt` and
+  `steer`, each from `initialize` on, and the older `askfirst` and `sandboxcwd`, from `thread/start`
+  on. The script leaves the user's Codex home as it was: threads are ephemeral (CODEX-067), its
+  throwaway repo is trusted on the command line (CODEX-048), and it stops at the first change to
+  `config.toml` or `auth.json`.
+- **A stand-in on this PC** (`scripts/record-loopback.ts`, free and offline): the same Codex in a
+  throwaway home, signed in with a decoy ChatGPT login of a real one's size. `resume`, `question`,
+  `usagelimit`, `crash` and `windowslogin.json`. These show how Codex itself behaves, not how
+  OpenAI's servers do.
+
+Before a recording is saved, folders, ids, account and host names, how much of the plan is used and
+the user's MCP servers are replaced (`tidy` in `scripts/lib/recording.ts`). `recordings.test.ts`
+fails when one holds a path, an address, a token or an id that isn't a stand-in.
 
 ## What each Access level allows
 
@@ -71,9 +92,10 @@ Edit files has writable roots.
   (`account/read`, `account/rateLimits/read`, `model/list`, `thread/list`, `thread/read`,
   `thread/turns/list`, `thread/search`, `skills/list`, `mcpServerStatus/list`, `gitDiffToRemote`,
   `fs/readFile`, `fs/readDirectory`, `fuzzyFileSearch`). Write RPCs surface a retry choice.
-- Proof: subprocess fake that accepts `turn/start`, emits `turn/started`, then exits before replying.
-  Assert the run is `delivery unknown`, nothing is resent, and a pending `thread/list` is retried once.
-- Last known versions: Codex 0.172, 1.x 1.37.3
+- Proof: `session.test.ts` "a turn in flight when Codex dies is never resent; a lost read is retried
+  once" (fake app-server), and `crash.jsonl`: the installed Codex killed under a running command. The
+  turn ends `failed`, and the thread resumed in a new process replays nothing.
+- Last known versions: Codex 0.177.1 (recorded), 1.x 1.37.3
 - Removal condition: Never. This is a property of stdio JSON-RPC, not a Codex bug.
 - Source: lib.rs:10898-10900, lib.rs:11376-11390 (`RETRYABLE_METHODS`), lib.rs:239-258
   (`receive_server_reply`), lib.rs:11521-11532; docs/ARCHITECTURE.md:264 (the older "retries the
@@ -118,21 +140,28 @@ Edit files has writable roots.
 - Source: src-tauri/src/provider_auth.rs:11-15, :388-400; lib.rs:11053-11071, :11120-11134, :11466-11476
 
 ### CODEX-004 — Windows Credential Manager caps a credential at 2,560 bytes; ChatGPT tokens don't fit
-- Status: active (Isolated mode only; obsolete in shared mode)
-- Seen in: 1.x, Windows
+- Status: active (the homes Mythra prepares: Isolated and extra accounts; the shared home is the user's)
+- Seen in: 1.x, Windows; Codex 0.177.1 on the PC (M2.3). A real login there takes 3,923 bytes.
 - Symptom: With `cli_auth_credentials_store = "keyring"`, the ChatGPT browser sign-in ends on the
   callback page with HTTP 500 "Unable to persist auth file" right after the identity-provider step. The
-  token bundle is bigger than a generic credential can hold.
+  token bundle is bigger than a generic credential can hold. On 0.177.1 `codex login` ends with exit
+  code 1 and "failed to write OAuth tokens to keyring: Attribute 'password encoded as UTF-16' is
+  longer than platform limit of 2560 chars", and the home stays signed out. That now takes a config
+  that also turns `secret_auth_storage` off, since the feature is stable and on by default.
 - Handling: In an Isolated home on Windows, set `[features] secret_auth_storage = true` (Codex ≥ 0.140
-  keeps only an encryption key in the keyring and the payload in an encrypted local-secrets file). 1.x
-  re-asserted it on every start because a stale profile could turn it off. In shared mode, leave the
+  keeps only an encryption key in the keyring and the payload in an encrypted local-secrets file). It's
+  re-asserted on every start because a stale profile can turn it off. An extra account's home keeps its
+  login in its own `auth.json` (`cli_auth_credentials_store = "file"`). In shared mode, leave the
   user's store choice alone: their home on this PC already uses `auth.json`.
-- Proof: unit test that the Isolated home's generated config contains `secret_auth_storage = true` on
-  win32; manual check of a ChatGPT sign-in into a fresh Isolated home on the PC.
-- Last known versions: Codex ≥ 0.140 (feature); evidence through 0.172
-- Removal condition: Codex defaults the keyring store to chunked or encrypted-file storage on Windows
-  and the setting key disappears.
-- Source: lib.rs:4172-4182, lib.rs:4336-4338; src-tauri/src/run_discovery.rs:814-818
+- Proof: `fixtures/codex/windowslogin.json` (`scripts/record-loopback.ts windowslogin`): the installed
+  Codex signs three throwaway homes in with a decoy login of 4,236 bytes. With the user's config as it
+  is, that fails as above. With the same config as Mythra prepares it, for an Isolated home and for an
+  extra account, it signs in and reads the login back. `recordings.test.ts` checks that Mythra still
+  writes those two configs, and that the real login in `login.jsonl` is over the limit too.
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex drops the `secret_auth_storage` setting, so nothing can turn it off.
+- Source: `packages/provider-codex/src/home.ts` (`managedIsolatedKeys`), `accounts.ts` (`prepare`);
+  1.x lib.rs:4172-4182, lib.rs:4336-4338; src-tauri/src/run_discovery.rs:814-818
 
 ### CODEX-005 — Never write the user's `config.toml`; per-thread `config` is the only safe override
 - Status: active (new rule for the shared-home default)
@@ -159,14 +188,17 @@ Edit files has writable roots.
 - Symptom: Project or profile config layers and omitted renderer config can re-enable Codex's own
   sub-agents (`collaboration.spawn_agent`, `features.multi_agent_v2`, `[agents] enabled`). A second
   delegation system then runs beside Mythra's. Dotted overrides like `agents.enabled` or
-  `features.multi_agent.x` bypass a structured check.
+  `features.multi_agent.x` bypass a structured check. The effort `ultra`, which most real models list,
+  turns it on as well.
 - Handling: On `thread/start|resume|fork`, always set `config.features.multi_agent` and
   `multi_agent_v2` and `config.agents.enabled` explicitly, and refuse requests that use dotted
   `agents.*` / `features.multi_agent*` keys. Re-check against PLAN's managed sub-agents design before
-  copying the exact values, since 2.0 may allow native Codex sub-agents.
+  copying the exact values, since 2.0 may allow native Codex sub-agents. `ultra` is never offered or
+  sent. One more effort is offered as Codex lists it: `persistent`, which only `gpt-6.3-astra` has
+  ("Keep working on long-running tasks"). Whether Mythra should offer it hasn't been decided.
 - Proof: unit test of the param builder: every start/resume/fork carries the pinned flags; a dotted
-  override is rejected.
-- Last known versions: Codex 0.172
+  override is rejected. `recordings.test.ts` reads the real models in `login.jsonl` without `ultra`.
+- Last known versions: Codex 0.177.1 (the efforts), 0.172
 - Removal condition: 2.0 decides to support native Codex sub-agents, or Codex adds a single kill switch.
 - Source: lib.rs:4829-4877 (`enforce_codex_delegation_config`), :4146
 
@@ -280,18 +312,25 @@ Edit files has writable roots.
 - Removal condition: Never.
 - Source: src/lib/codexEvents.ts:18-24, :328-331, :615-620
 
-### CODEX-015 — `thread/status/changed` may carry an unknown type; `systemError` can be terminal
+### CODEX-015 — `thread/status/changed` may carry an unknown type; `systemError` comes before the reason
 - Status: active
-- Seen in: 1.x
+- Seen in: 1.x; Codex 0.177.1 (M2.3's `usagelimit` recording)
 - Symptom: A newer runtime sends a status type the client doesn't know. Treating it as idle flips a running
-  thread to idle. `systemError` can end a turn without any `turn/completed`.
-- Handling: Ignore unknown status types. On `systemError` with an active turn, flush buffered deltas and
-  end the turn as failed.
-- Proof: replay fixture with status `{type: "somethingNew"}` mid-turn (stays running) and one with
-  `systemError` and no `turn/completed` (ends failed, text kept).
-- Last known versions: Codex 0.172
+  thread to idle. A turn that fails says `systemError` first; why comes after it, in `error` and again
+  in `turn/completed` (13 ms later in the recording). 2.0 ended the turn at `systemError`, so every
+  failed turn read "Codex reported a system error.", and one stopped by the plan's limit never offered
+  to continue on another account. 1.x also saw a `systemError` that no `turn/completed` followed.
+- Handling: Ignore unknown status types. A `systemError` during a turn marks it as failing, and
+  `turn/completed` ends it with its reason. If that hasn't come 5 s later (`failGraceMs`), or the
+  process or the session ends first, the turn ends as failed with the last `error` Codex gave, text kept.
+- Proof: `usagelimit.jsonl`: its replay in `parser.test.ts` and the contract suite's usage-limit case
+  end with Codex's own words and the kind `usageLimit`. Without a completion: `session.test.ts` "ends a
+  turn Codex broke off and never completed, with the reason Codex gave", and `parser.test.ts` "ignores
+  unknown status types; a systemError with no completion still fails the turn".
+- Last known versions: Codex 0.177.1 (the order), 0.172 (no completion)
 - Removal condition: Never.
-- Source: src/lib/codexEvents.ts:629-653
+- Source: `packages/provider-codex/src/parser.ts` (`fail`), `session.ts`; 1.x
+  src/lib/codexEvents.ts:629-653
 
 ### CODEX-016 — Terminal output is base64 that can split a UTF-8 character across chunks
 - Status: active
@@ -379,8 +418,8 @@ Edit files has writable roots.
   no run owns. If a turn ended `interrupted` while its prompt was pending, check whether the prompt was
   recorded before claiming delivery.
 - Proof: replay fixture interrupt → reply → late deltas → `turn/completed interrupted`
-  (`interrupt.jsonl`: the reply arrives, then `idle`, then `turn/completed interrupted`, and the
-  running command never gets `item/completed`).
+  (`interrupt.jsonl`: the reply arrives, then `idle`, then `turn/completed interrupted`; the running
+  command's `item/completed` comes only once Mythra ends it, after the turn: CODEX-051).
 - Last known versions: Codex 0.177.1; T3 against current Codex
 - Removal condition: Never.
 - Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:2879-2881, :8735, :9231; 1.x
@@ -605,7 +644,8 @@ Edit files has writable roots.
   `initialized` notification. 1.x also sent `requestAttestation: false` and
   `mcpServerOpenaiFormElicitation: true`. Generate TS bindings from the installed binary
   (`codex app-server generate-ts`) and record the version they came from.
-- Proof: handshake test against the real 0.177.1 binary in M0.10; the recorded fixtures in M2.3.
+- Proof: handshake test against the real 0.177.1 binary in M0.10; the recordings, which start at
+  `initialize` (see Recordings above).
 - Last known versions: Codex 0.177.1
 - Removal condition: The methods 2.0 uses become stable.
 - Source: lib.rs:10281-10294, lib.rs:10946-10956
@@ -632,8 +672,9 @@ Edit files has writable roots.
   list foreign threads as Mythra's. Before resuming a thread Mythra didn't create, treat it as an import.
   Don't resume a thread another process is running (check `thread/read` status; quarantine if unsure).
 - Proof: integration test with a temp home seeded with a foreign rollout; it doesn't appear as a Mythra
-  thread.
-- Last known versions: Codex 0.177.1 (daemon subcommand present)
+  thread. `crash.jsonl`: a thread whose app-server was killed in the middle of a command reads
+  `notLoaded` in the next one, not `active`, so Mythra resumes it.
+- Last known versions: Codex 0.177.1
 - Removal condition: None while the shared home is the default.
 - Source: src-tauri/src/usage_index.rs (commit `10ef0de` body); `codex app-server --help` 0.177.1
 
@@ -747,7 +788,7 @@ Edit files has writable roots.
 - Removal condition: Never.
 - Source: T3 provider/CodexProvider.ts:658
 
-### CODEX-048 — Codex writes project trust into the user's config.toml when a turn runs a command
+### CODEX-048 — Codex writes project trust into the user's config.toml, at the latest when a turn runs a command
 - Status: active (new under the shared-home default)
 - Seen in: 2.0 recording on the PC (M2.3), Windows
 - Symptom: After a turn that ran a shell command in a folder Codex hadn't seen, `~/.codex/config.toml`
@@ -756,20 +797,26 @@ Edit files has writable roots.
   approval). With `danger-full-access` + `untrusted` (Ask first since decisions/0009), an accepted
   `apply_patch` edit wrote it too, in a thread that ran no command (a probe, 2026-12-20). A turn with
   no command (`read-only`) and `thread/start` alone (five sandbox and approval
-  combinations, one with a per-thread `config.projects` override) left the file alone. Codex writes
+  combinations, one with a per-thread `config.projects` override) left the file alone. In a probe on
+  2026-12-21 (a Git repo, Full access, a throwaway home) `thread/start` alone was enough. Codex writes
   it, not Mythra, but it breaks CODEX-005's "config.toml stays byte-identical" in shared mode, and
   every managed worktree would add an entry.
 - Handling: Mythra still never writes the file. In shared mode the session stamps config.toml (size
-  and mtime) before each turn and reports a diagnostic when Codex changed it. Still open: whether a
-  per-thread override or a flag stops the write, and whether entries for Mythra's own worktrees are
-  acceptable to Morgan or need a cleanup step.
-- Proof: `approval.jsonl`, `interrupt.jsonl` and `askfirst.jsonl` were recorded while the file gained
-  the entry (removed by hand afterwards); unit test of the stamp in
-  `packages/provider-codex/src/units.test.ts`.
+  and mtime) before each turn and reports a diagnostic when Codex changed it. Codex doesn't write when
+  it's told how far the folder is trusted, and either of these does that: `-c
+  projects.<path>.trust_level="trusted"` on the app-server's command line (the plain path, without
+  quotes; one with a dot in it can't be given), or `projects.<cwd>.trust_level`, `trusted` or
+  `untrusted`, in the `config` of `thread/start`. The recording script uses the first. The adapter uses
+  neither yet: "trusted" for every thread would beat an "untrusted" the user set themselves, so what
+  Mythra should say is Morgan's decision.
+- Proof: `plain`, `approval`, `interrupt` and `steer` (read only, Ask first and Full access) were
+  recorded with the folder trusted on the command line, and config.toml had the same SHA-256 before
+  and after each; the earlier recordings, made without it, each added the entry (removed by hand).
+  Unit test of the stamp in `packages/provider-codex/src/units.test.ts`.
 - Last known versions: Codex 0.177.1
-- Removal condition: Codex stops persisting trust on its own, or a per-thread setting prevents it and
-  a recorded turn proves config.toml unchanged.
-- Source: `packages/provider-codex/scripts/record-fixtures.ts`, run on 2026-12-19
+- Removal condition: Codex stops persisting trust on its own, or the adapter says how far each
+  thread's folder is trusted.
+- Source: `packages/provider-codex/scripts/record-fixtures.ts`, run on 2026-12-19 and 2026-12-21
 
 ### CODEX-049 — Codex reads AGENTS.md from the repo root to the working folder only, capped at 32 KiB
 - Status: unverified (Codex docs and its default config; not yet recorded on 0.177.1)
@@ -792,16 +839,16 @@ Edit files has writable roots.
 
 ### CODEX-050 — `tokenUsage.inputTokens` includes the cached input tokens
 - Status: active
-- Seen in: Codex app-server 0.177.1: in `fixtures/codex/approval.jsonl` the second request reports
-  `inputTokens` 41711, `cachedInputTokens` 20770, `outputTokens` 75 and `totalTokens` 41786, so the
-  cached tokens are inside `inputTokens`.
+- Seen in: Codex app-server 0.177.1: in `fixtures/codex/approval.jsonl` the totals after the second
+  request are `inputTokens` 39850, `cachedInputTokens` 19824, `outputTokens` 92 and `totalTokens`
+  39942, so the cached tokens are inside `inputTokens`.
 - Symptom: `thread/tokenUsage/updated` reports cache reads both in `cachedInputTokens` and inside
   `inputTokens`, the OpenAI convention. Taken as-is, the usage estimator prices those tokens twice:
   once as full-price input and once as cache reads.
 - Handling: The adapter reports `inputTokens - cachedInputTokens` as `inputTokens` (never below zero),
   the convention `TokenUsage` and `@mythra/usage` use.
 - Proof: the `approval.jsonl` replay snapshot in `packages/provider-codex/src/parser.test.ts`
-  (`inputTokens` 20941 next to `cachedInputTokens` 20770), and "reports cache reads apart from
+  (`inputTokens` 20026 next to `cachedInputTokens` 19824), and "reports cache reads apart from
   uncached input" in the same file.
 - Last known versions: 0.177.1
 - Removal condition: Codex reports uncached input on its own.
@@ -816,15 +863,19 @@ Edit files has writable roots.
   as background terminals on purpose (its TUI ends them with `/clean`).
 - Symptom: After Stop, the agent's command keeps running and writing in the checkout while Mythra
   has already ended the turn and freed the writer lease, so a check, a hand-off or the next turn
-  can start under it (against I-K3 and I-L2).
+  can start under it (against I-K3 and I-L2). A turn that ends by itself can leave one too: in
+  `steer.jsonl` the model answers the steer and the turn completes while `Start-Sleep 8` still runs.
 - Handling: The session remembers the command items each turn starts. When a turn Mythra
   interrupted ends, it calls the experimental `thread/backgroundTerminals/list` and
   `thread/backgroundTerminals/terminate` for the processes those items started (by `itemId`),
   leaving terminals from earlier turns alone, and only then reports `turn.ended`. Bounded at 5 s,
-  under the engine's 10 s stop grace; a failure becomes a warning diagnostic, never a retry.
+  under the engine's 10 s stop grace; a failure becomes a warning diagnostic, never a retry. What a
+  turn leaves running when it ends by itself is left alone, and its card says `cancelled`.
 - Proof: "a Stop ends the turn only after the commands it left running are terminated" in
   `packages/provider-codex/src/session.test.ts` (fake app-server with two background terminals, one
-  from an earlier turn); live, `pnpm live:smoke codexStop` checks the `PING.EXE` it recorded is gone.
+  from an earlier turn); `interrupt.jsonl` holds the real list and terminate, after which Codex
+  completes the command (`failed`); live, `pnpm live:smoke codexStop` checks the `PING.EXE` it
+  recorded is gone.
 - Last known versions: 0.177.1
 - Removal condition: Codex ends a turn's commands when the turn is interrupted.
 - Source: `packages/provider-codex/src/terminals.ts`, `session.ts` (`#endAfterCleanup`).
@@ -864,7 +915,8 @@ Edit files has writable roots.
   model before writing anything.
 - Proof: `packages/provider-codex/src/images.test.ts` (fake app-server: the logged `turn/start`
   input, and the refusal for a text-only model).
-- Last known versions: 0.177.1 (schema; not yet recorded live).
+- Last known versions: 0.177.1 (`inputModalities` recorded in `login.jsonl`, where every model lists
+  "image"; a turn with an image not yet recorded).
 - Removal condition: none expected; revisit if Codex accepts typed local files.
 - Source: `packages/provider-codex/src/config.ts` (`userInput`), `adapter.ts` (`textOnly`).
 
@@ -883,9 +935,11 @@ Edit files has writable roots.
 - Proof: "a push updates only the windows it carries, and only for the plan's own bucket" and the
   fake app-server push test in `packages/provider-codex/src/limits.test.ts`; the merge in
   `apps/engine/src/features/plan-limits.test.ts`.
-- Last known versions: 0.177.1 (schema; the push not yet recorded live, since it needs a turn).
+- Last known versions: 0.177.1 (recorded: in `plain.jsonl` the push names the `codex` bucket and its
+  weekly window; in `usagelimit.jsonl` it carries no window at all).
 - Removal condition: none expected.
 - Source: `packages/provider-codex/src/account.ts` (`limitsReport`).
+
 ### CODEX-055 — A resume sends the developer instructions again
 - Status: unverified (the adapter's wire is proven; what Codex keeps in the thread isn't recorded)
 - Seen in: M3.6, from `ThreadResumeParams.developerInstructions` in the 0.177.1 bindings
@@ -980,8 +1034,9 @@ Edit files has writable roots.
 - Symptom: `commandExecution.command` and the `command` of `item/commandExecution/requestApproval`
   are one string quoted for a POSIX shell, whatever the platform. On Windows that is the PowerShell
   wrapper, with the program path in double quotes and every backslash escaped, and the script in
-  single quotes: `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command
-  'New-Item -ItemType File hello.txt'`. The JSON is fine; the doubling is the shell quoting, so
+  single quotes, or in double quotes when it has single ones of its own:
+  `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "New-Item -ItemType File
+  -Path 'hello.txt'"`. The JSON is fine; the doubling is the shell quoting, so
   shown as is it reads as doubled backslashes. `cwd` is a plain path, and
   `commandActions[].command` holds the script without the wrapper.
 - Handling: `command.ts` parses the POSIX quoting: single quotes are literal; inside double quotes
@@ -993,7 +1048,7 @@ Edit files has writable roots.
   fallback and the approval prompt's `command`; the legacy `execCommandApproval` argv gets the
   same.
 - Proof: the recorded `approval` and `interrupt` fixtures replay to pinned events showing `New-Item
-  -ItemType File hello.txt` and `Start-Sleep -Seconds 60` (`packages/provider-codex/src/
+  -ItemType File -Path 'hello.txt'` and `Start-Sleep -Seconds 60` (`packages/provider-codex/src/
   parser.test.ts`, "recorded fixtures"), and the contract suite replays both through the fake
   app-server. The parser case "shows a command as typed, not as Codex quotes it for a POSIX shell"
   covers `pwsh` with flags, `zsh -lc` with a quoted quote, a plain program with a quoted path, and
@@ -1142,6 +1197,45 @@ Edit files has writable roots.
 - Last known versions: Codex 0.177.1
 - Removal condition: Codex keeps one thread's history apart from the credential that pays for it.
 - Source: `packages/provider-codex/src/adapter.ts` (`adopt`), `src/openai/adapter.ts`
+
+## The user's own Codex home
+
+### CODEX-067 — A saved thread starts Codex's memory jobs, and stopping the app-server cuts them off
+- Status: active
+- Seen in: the user's own home on the PC (2026-12-20: short test sessions left three jobs behind), then
+  probes with 0.177.1 in throwaway homes against a stand-in (M2.3, 2026-12-21)
+- Symptom: With memories on in the home's `config.toml`, a thread that is saved makes the app-server
+  start background jobs for the whole home, which go through earlier sessions and write notes about
+  them. They run inside that app-server. Mythra stops it 10 s after the last session closes, and a job
+  it cuts off stays `running` in the home's memory database: the three from 2026-12-20 were still
+  marked so a day later, long after their one-hour leases. Turning memories off for one process or one
+  thread doesn't help. With `--disable memories`, `-c features.memories=false`, `-c
+  memories.generate_memories=false` (or that setting on the thread) and `-c
+  memories.use_memories=false`, a saved thread still started the job that merges the notes.
+- Handling: What Mythra asks on the side (a thread's title, Find run command) runs in an `ephemeral`
+  thread, which Codex neither saves nor starts a job for. A thread the user works in has to be saved,
+  so it starts Codex's jobs like any Codex session does. The recording script uses ephemeral threads
+  only, and what needs a saved one is recorded in a throwaway home.
+- Proof: `session.test.ts` "starts a one-off session ephemeral, so it isn't saved to the user's Codex
+  history" and `apps/engine/src/features/titles.test.ts`. The four paid turns of M2.3 ran in the user's
+  home and left its memory jobs and its saved sessions as they were.
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex finishes or hands over a job when its app-server is told to stop, or has a
+  setting that keeps a saved thread from starting one.
+- Source: `packages/provider-codex/src/adapter.ts` (`params.ephemeral`), `supervisor.ts` (`idleMs`)
+
+### CODEX-068 — Codex colours its log, even into a pipe
+- Status: active
+- Seen in: Codex 0.177.1 on the PC (M2.3's `crash` recording)
+- Symptom: The app-server's stderr is full of terminal colour codes although it isn't a terminal. When
+  Codex exits during a turn, the message the user reads is the last line of that log, so it showed
+  them as stray characters around the words.
+- Handling: `exitMessage` takes the codes out before it quotes the line.
+- Proof: `parser.test.ts` "crash: the turn fails with Codex's last words, and the resumed thread
+  replays nothing", on the log lines recorded in `crash.jsonl`.
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex logs plain text when stderr isn't a terminal.
+- Source: `packages/provider-codex/src/items.ts` (`exitMessage`)
 
 ## Usage history
 

@@ -10,6 +10,7 @@ import { mapServerRequest, type PendingRequest, requestKey } from "./approvals.t
 import type { RequestId } from "./generated/index.ts";
 import {
   describeStartFailure,
+  exitMessage,
   imageOf,
   isToolItem,
   planUpdated,
@@ -18,6 +19,7 @@ import {
   toolCompleted,
   toolStarted,
   turnEnded,
+  turnFailure,
   usageEvent,
 } from "./items.ts";
 import { classify, isObject, type JsonObject, str } from "./wire.ts";
@@ -27,6 +29,8 @@ export interface CodexParsed {
   outside: NormalizedEvent[];
   /** A server request the session must refuse with an error reply right away. */
   refuse?: { rawId: RequestId; method: string };
+  /** The turn broke; its completion follows, or the session ends it with `fail`. */
+  failing?: true;
 }
 
 const TRACKED = new Set([
@@ -50,7 +54,8 @@ export class CodexParser implements FrameParser {
   readonly #files = new Map<string, string[]>();
   readonly #compactions = new Set<string>();
   readonly #summaryParts = new SummaryParts();
-  #lastError: string | null = null;
+  #lastError: JsonObject | null = null;
+  #failing = false;
   #stderr = "";
 
   constructor(options: { threadId?: string | null; generation?: number } = {}) {
@@ -64,17 +69,18 @@ export class CodexParser implements FrameParser {
   }
 
   end(): NormalizedEvent[] {
-    return this.abandon("processExited", this.crashMessage());
+    return this.#failing ? this.fail() : this.abandon("processExited", exitMessage(this.#stderr));
+  }
+
+  /** Ends a turn that broke and was never completed, with the last error Codex gave. */
+  fail(): NormalizedEvent[] {
+    const error = turnFailure(this.#lastError, "Codex reported a system error.", "crash");
+    return this.#route(this.#finish([{ type: "turn.ended", status: "failed", error }])).turn;
   }
 
   /** Ends an open turn the provider never finished (see TurnGuard.abandon). */
   abandon(cause: "processExited" | "sessionClosed", message: string): NormalizedEvent[] {
     return this.#finish(this.guard.abandon(cause, message));
-  }
-
-  crashMessage(): string {
-    const tail = this.#stderr.trim().split(/\r?\n/).pop();
-    return tail ? `Codex exited during the turn: ${tail}` : "Codex exited during the turn.";
   }
 
   parse(frame: RawFrame): CodexParsed {
@@ -229,22 +235,19 @@ export class CodexParser implements FrameParser {
       case "error": {
         const e = isObject(p.error) ? p.error : {};
         const message = str(e.message) ?? "Codex reported an error.";
-        if (p.willRetry !== true) this.#lastError = message;
+        if (p.willRetry !== true) this.#lastError = e;
         return forTurn([
           { type: "diagnostic", level: p.willRetry === true ? "info" : "warn", message },
         ]);
       }
       case "thread/status/changed": {
         const type = isObject(p.status) ? str(p.status.type) : undefined;
-        // `idle` is only a hint (the turn's own completion ends it); unknown types are ignored;
-        // `systemError` can end a turn with no `turn/completed`. quirk: CODEX-002, CODEX-015
+        // `idle` is only a hint (the turn's own completion ends it); unknown types are ignored.
+        // `systemError` comes before the reason and the completion, so it doesn't end the turn
+        // here, or every failure would lose its reason. quirk: CODEX-002, CODEX-015
         if (type !== "systemError" || !this.guard.open) return { turn: [], outside: [] };
-        const message = this.#lastError ?? "Codex reported a system error.";
-        return this.#route(
-          this.#finish([
-            { type: "turn.ended", status: "failed", error: { kind: "crash", message } },
-          ]),
-        );
+        this.#failing = true;
+        return { turn: [], outside: [], failing: true };
       }
       case "serverRequest/resolved": {
         // Codex resolved or expired it; a late answer would be ignored silently. quirk: CODEX-010
@@ -384,6 +387,7 @@ export class CodexParser implements FrameParser {
     const tools = this.#closeTools();
     this.#summaryParts.done();
     this.turnId = null;
+    this.#failing = false;
     return [...tools, ...end];
   }
 

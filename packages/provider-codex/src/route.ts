@@ -4,6 +4,8 @@
 import type { AuthSource } from "@mythra/protocol";
 import { type OpenOptions, ProviderError } from "@mythra/provider-kit";
 import type { ThreadRoute } from "./config.ts";
+import type { CodexRuntime } from "./runtime.ts";
+import { isObject, type JsonObject, str } from "./wire.ts";
 
 export interface CodexRoute {
   /** The `model_providers` id every thread names; `thread/start|resume` must answer with it. */
@@ -35,4 +37,30 @@ export function routeChanged(auth: AuthSource): ProviderError {
     "billingAmbiguous",
     `The ${auth.label} changed since this session opened; nothing was sent.`,
   );
+}
+
+/**
+ * Before resuming, the thread's own record says which provider bills it, and whether another
+ * process (the user's terminal or Desktop, in the shared home) is running it right now.
+ * quirk: CODEX-024, CODEX-039
+ */
+export async function nativeProvider(
+  rt: CodexRuntime,
+  threadId: string,
+): Promise<string | undefined> {
+  let r: JsonObject;
+  try {
+    r = await rt.request<JsonObject>("thread/read", { threadId, includeTurns: false });
+  } catch (err) {
+    throw new ProviderError("resumeFailed", err instanceof Error ? err.message : String(err));
+  }
+  const thread = isObject(r.thread) ? r.thread : {};
+  const status = isObject(thread.status) ? str(thread.status.type) : undefined;
+  if (status === "active" && rt.loadedBinding(threadId) === undefined) {
+    throw new ProviderError(
+      "resumeFailed",
+      "Another Codex process is running this thread right now.",
+    );
+  }
+  return str(thread.modelProvider);
 }

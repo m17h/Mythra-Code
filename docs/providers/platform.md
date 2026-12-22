@@ -285,13 +285,14 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   :277-300; commit `71f40d6` body
 
 ### PLATFORM-018 — 2,560-byte limit of a Windows generic credential
-- Status: active (Isolated Codex home only)
-- Seen in: 1.x
+- Status: active (the Codex homes Mythra prepares)
+- Seen in: 1.x; Codex 0.177.1 on the PC (M2.3)
 - Symptom: A credential larger than 2,560 bytes can't be stored; ChatGPT token bundles are larger.
 - Handling: See CODEX-004. Anything Mythra stores in Credential Manager (voice-input keys, device tokens)
   must stay under 2,560 bytes or be split / stored as an encrypted file with only the key in the store.
-- Proof: unit test that refuses to store a secret over the limit with a clear error.
-- Last known versions: Windows 11
+- Proof: Codex's own error, recorded in packages/provider-codex/fixtures/codex/windowslogin.json, and
+  the homes in which such a login works (packages/provider-codex/src/recordings.test.ts).
+- Last known versions: Windows 11 (10.0.26300)
 - Removal condition: Never.
 - Source: lib.rs:4172-4182
 

@@ -1,0 +1,50 @@
+{
+  "fixture": 1,
+  "provider": "codex",
+  "recordedAt": "2026-12-21T23:10:01.289Z",
+  "scenario": "windowslogin",
+  "versions": {
+    "codex": "0.177.1"
+  },
+  "note": "`codex login` on Windows with a decoy ChatGPT login of a real one's size, in throwaway homes: `asIs` has only the user's config, the others what Mythra made of it.",
+  "loginBytes": 4236,
+  "userConfig": "cli_auth_credentials_store = \"keyring\"\n\n[features]\nsecret_auth_storage = false\n",
+  "homes": {
+    "asIs": {
+      "config": "cli_auth_credentials_store = \"keyring\"\n\n[features]\nsecret_auth_storage = false\n",
+      "signIn": {
+        "exitCode": 1,
+        "said": "Error logging in: failed to write OAuth tokens to keyring: Attribute 'password encoded as UTF-16' is longer than platform limit of 2560 chars: Attribute 'password encoded as UTF-16' is longer than platform limit of 2560 chars"
+      },
+      "keptInAuthJson": false,
+      "detected": {
+        "status": "signedOut",
+        "auth": null
+      }
+    },
+    "isolated": {
+      "config": "cli_auth_credentials_store = \"keyring\"\n\nsuppress_unstable_features_warning = true\n[features]\nsecret_auth_storage = true\n",
+      "signIn": {
+        "exitCode": 0,
+        "said": "Successfully logged in"
+      },
+      "keptInAuthJson": false,
+      "detected": {
+        "status": "ready",
+        "auth": "ChatGPT (pro)"
+      }
+    },
+    "account": {
+      "config": "cli_auth_credentials_store = \"file\"\n\n[features]\nsecret_auth_storage = false\n",
+      "signIn": {
+        "exitCode": 0,
+        "said": "Successfully logged in"
+      },
+      "keptInAuthJson": true,
+      "detected": {
+        "status": "ready",
+        "auth": "ChatGPT (pro)"
+      }
+    }
+  }
+}

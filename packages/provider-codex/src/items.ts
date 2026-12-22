@@ -1,5 +1,6 @@
 // Codex thread items to normalized tool events. Messages and reasoning are text, handled by the
 // parser; every other item that does something becomes a tool.
+import { stripVTControlCharacters } from "node:util";
 import type { EventOf, NormalizedEvent, TurnFailure } from "@mythra/provider-kit";
 import { typedCommand } from "./command.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
@@ -183,8 +184,12 @@ export class SummaryParts {
   }
 }
 
-/** Classifies a failed turn's error. */
-export function turnFailure(error: unknown, fallback: string): TurnFailure {
+/** Classifies a failed turn's error; `other` is the kind of one Codex gives no known code. */
+export function turnFailure(
+  error: unknown,
+  fallback: string,
+  other: TurnFailure["kind"] = "unknown",
+): TurnFailure {
   const e = isObject(error) ? error : {};
   const message = str(e.message) ?? fallback;
   const info = e.codexErrorInfo;
@@ -195,7 +200,7 @@ export function turnFailure(error: unknown, fallback: string): TurnFailure {
     ? "usageLimit"
     : code === "unauthorized"
       ? "auth"
-      : "unknown";
+      : other;
   return { kind, message };
 }
 
@@ -210,15 +215,21 @@ export function describeStartFailure(message: string): string {
     : message;
 }
 
-/** `turn.ended` for a `turn/completed` turn object. */
-export function turnEnded(t: JsonObject, lastError: string | null): NormalizedEvent {
+/** Why a turn ended with its process: Codex's last log line, uncoloured. quirk: CODEX-068 */
+export function exitMessage(stderr: string): string {
+  const tail = stripVTControlCharacters(stderr).trim().split(/\r?\n/).pop();
+  return tail ? `Codex exited during the turn: ${tail}` : "Codex exited during the turn.";
+}
+
+/** `turn.ended` for a `turn/completed` turn object; `lastError` is the turn's last `error`. */
+export function turnEnded(t: JsonObject, lastError: JsonObject | null): NormalizedEvent {
   const status = str(t.status);
   if (status === "completed") return { type: "turn.ended", status: "completed" };
   if (status === "interrupted") return { type: "turn.ended", status: "interrupted" };
   return {
     type: "turn.ended",
     status: "failed",
-    error: turnFailure(t.error, lastError ?? "The Codex turn failed."),
+    error: turnFailure(t.error ?? lastError, "The Codex turn failed."),
   };
 }
 
