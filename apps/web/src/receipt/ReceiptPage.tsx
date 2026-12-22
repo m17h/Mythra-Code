@@ -159,6 +159,7 @@ function ReceiptFor({
         runs={runs}
         names={names}
         risks={receipt.risks}
+        files={receipt.files}
         threadId={threadId}
         open={thread.state === "open"}
       />
@@ -265,7 +266,7 @@ function Risks({ receipt }: { receipt: Receipt }) {
             <div key={r.kind} className={styles.risk}>
               <span className={styles.flag}>
                 <Icon name="flag" size={14} />
-                {riskWord(r.kind)}
+                {riskWord(r, receipt.files)}
               </span>
               {r.detail && <span className={styles.riskDetail}>{r.detail}</span>}
               <Paths paths={r.paths} />

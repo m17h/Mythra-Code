@@ -24,19 +24,21 @@ export function Checks({
   runs,
   names,
   risks,
+  files,
   threadId,
   open,
 }: {
   runs: readonly CheckRun[];
   names: ReadonlyMap<string, string>;
   risks: EntityOf<"receipt">["risks"];
+  files: EntityOf<"receipt">["files"];
   threadId: string;
   /** The attempt is still open, so its checks can run again. */
   open: boolean;
 }) {
   const again = useCommand("checks.run");
   const running = runs.some(isLive);
-  const touched = runs.some((r) => r.status === "passed") ? testsTouched(risks) : null;
+  const touched = runs.some((r) => r.status === "passed") ? testsTouched(risks, files) : null;
   return (
     <section className={styles.sec} aria-labelledby="rc-checks">
       <h2 className={styles.secHead} id="rc-checks">

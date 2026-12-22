@@ -674,9 +674,10 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
   `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0`, and unset `CLAUDE_CODE_SUBAGENT_MODEL(_FORCE)`. These are
   harness boundaries, not a sandbox: a full-access shell can still launch another CLI.
 - Proof: `setup.test.ts` ("gives a session that may only read three tools and none of the folder's
-  settings") checks the options the SDK gets. Not recorded from a real session yet: `system/init.tools`
-  of one should list exactly the three.
-- Last known versions: CLI 2.1.331.
+  settings") checks the options the SDK gets. A real session opened that way (M4.9, 2026-12-21, Haiku on
+  the user's sign-in) said the same: `system/init` listed exactly `Glob, Grep, Read` and no MCP server,
+  and the folder's own settings, which allowed Bash and ran a hook, did nothing.
+- Last known versions: CLI 2.1.346.
 - Removal condition: none expected; re-audit the tool list on each CLI bump.
 - Source: 1x `src-tauri/src/lib.rs:7712-7853`, `lib.rs:7964-7977`, `docs/native-subagents.md`
   ("Enforcing the selected system").

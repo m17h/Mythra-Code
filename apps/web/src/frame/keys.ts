@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { goBack, trailOf } from "../agents/back.ts";
 import { useIsChat } from "../data/chats.ts";
 import { togglePalette } from "../palette/store.ts";
+import { useProjectLayerOpen, useProjectNav } from "../project/nav.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { matches, typingTarget } from "../ui/keys.ts";
 import { useFrame } from "./state.tsx";
@@ -20,6 +21,8 @@ export function useFrameKeys() {
   const navigate = useNavigate();
   const router = useRouter();
   const settingsNav = useSettingsNav();
+  const projectNav = useProjectNav();
+  const projectLayer = useProjectLayerOpen();
   const params = useParams({ strict: false }) as {
     projectId?: string;
     threadId?: string;
@@ -28,8 +31,9 @@ export function useFrameKeys() {
   const { settings } = useSearch({ strict: false }) as { settings?: string };
   // A chat has no Run or terminal, so no drawer (decisions/0010).
   const chat = useIsChat(params.projectId);
-  const live = useRef({ frame, params, settings, navigate, router, settingsNav, chat });
-  live.current = { frame, params, settings, navigate, router, settingsNav, chat };
+  const now = { frame, params, settings, projectLayer, navigate, router, settingsNav, projectNav };
+  const live = useRef({ ...now, chat });
+  live.current = { ...now, chat };
 
   useEffect(() => {
     // Back from a sub-agent needs to know where you came from (agents/back.ts).
@@ -60,8 +64,12 @@ export function useFrameKeys() {
     };
 
     const onEscape = (e: KeyboardEvent) => {
-      const { frame, params, settings, router, settingsNav } = live.current;
+      const { frame, params, settings, projectLayer, router, settingsNav, projectNav } =
+        live.current;
       if (settings) return settingsNav.close();
+      // A project's layer hears Esc itself while focus is in it. Focus gets out when the first Esc
+      // leaves a field, and when the button it was on goes away.
+      if (projectLayer) return projectNav.close();
       if (frame.layout.sidebar === "peek") return frame.closePeek();
       if (frame.layout.agents === "over") return frame.toggleAgents();
       if (params.agentId && params.projectId && params.threadId) {
