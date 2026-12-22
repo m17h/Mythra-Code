@@ -780,10 +780,11 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   ever had their identifiers.
   - Not with `dataDirectory` in tauri.conf.json: Tauri reads that as a path below
     `%LOCALAPPDATA%\<window label>`, so it would be `%LOCALAPPDATA%\main\…`.
+  - Not with Tauri's `profile_identifier`: on Windows that's a second profile inside the same folder, 1.x's.
   - Not inside the data root: the engine sets the permissions of everything in there at every start
     (`mythra-spawn --secure-dir`), just when WebView2 starts too.
   - Windows only. On the Mac, WebKit keeps the storage by bundle identifier, so there the release would still have
-    1.x's.
+    1.x's. There `profile_identifier` separates them (macOS 14 and later).
 - Proof: the tests in paths.rs and erase.rs, and `scripts/uninstaller.test.mjs`. `pnpm staging:drill` updates a real
   1.37.3 to 2.0 and checks that 2.0's window uses its own folder, that nothing in 1.x's two folders changes from
   then on, and that the uninstaller's box deletes 2.0's.
