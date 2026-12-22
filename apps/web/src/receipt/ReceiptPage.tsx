@@ -27,6 +27,7 @@ import { Paths } from "./Paths.tsx";
 import styles from "./Receipt.module.css";
 import { Reproduction } from "./Repro.tsx";
 import { reproChecks } from "./repro.ts";
+import { SecondOpinion } from "./SecondOpinion.tsx";
 import { useLandLook } from "./useLand.ts";
 import { duration, outcomeWord, riskWord } from "./words.ts";
 
@@ -34,9 +35,10 @@ type Receipt = EntityOf<"receipt">;
 
 /**
  * An attempt's Receipt (product.md §2.6, screens.md › Receipt): its outcome, Done when, checks with
- * their states, risk flags, what the agent says (kept apart from what Mythra observed), the findings
- * and the files it changed. With other attempts at the task, all their evidence stands side by side
- * on top, and the rest is about the one you chose. Opening it never marks anything reviewed.
+ * their states, risk flags, what the agent says (kept apart from what Mythra observed), what another
+ * one says of it, the findings and the files it changed. With other attempts at the task, all their
+ * evidence stands side by side on top, and the rest is about the one you chose. Opening it never marks
+ * anything reviewed.
  */
 export function ReceiptPage() {
   const params = useParams({ strict: false }) as { projectId: string; threadId: string };
@@ -184,6 +186,7 @@ function ReceiptFor({
         {/* Side by side, the evidence was on top: what it says and its changes come next. */}
         {!several && evidence}
         <AgentSays receipt={receipt} />
+        <SecondOpinion thread={thread} receipt={receipt} />
         {findingsOn && (
           <Findings
             findings={findings}

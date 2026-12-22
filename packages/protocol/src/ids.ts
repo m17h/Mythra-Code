@@ -20,6 +20,7 @@ export const ID_PREFIXES = {
   CriterionId: "crt",
   EvaluationId: "evl",
   FindingId: "fnd",
+  ReviewRunId: "rvw",
   ChildTaskId: "dlg",
   RunSessionId: "rns",
   RunFindId: "rnf",
@@ -60,6 +61,8 @@ export const CriterionId = idSchema("CriterionId");
 /** One verdict on a criterion (`CriterionEvaluation`). */
 export const EvaluationId = idSchema("EvaluationId");
 export const FindingId = idSchema("FindingId");
+/** One second opinion: a review of an attempt by another provider (`ReviewRun`). */
+export const ReviewRunId = idSchema("ReviewRunId");
 /** A delegated sub-agent task (`delegated_tasks` row). Agent tools call it `taskId`. */
 export const ChildTaskId = idSchema("ChildTaskId");
 export const RunSessionId = idSchema("RunSessionId");
@@ -87,6 +90,7 @@ export type SnapshotId = z.infer<typeof SnapshotId>;
 export type CriterionId = z.infer<typeof CriterionId>;
 export type EvaluationId = z.infer<typeof EvaluationId>;
 export type FindingId = z.infer<typeof FindingId>;
+export type ReviewRunId = z.infer<typeof ReviewRunId>;
 export type ChildTaskId = z.infer<typeof ChildTaskId>;
 export type RunSessionId = z.infer<typeof RunSessionId>;
 export type RunFindId = z.infer<typeof RunFindId>;
@@ -113,6 +117,7 @@ export const ID_SCHEMAS = {
   CriterionId,
   EvaluationId,
   FindingId,
+  ReviewRunId,
   ChildTaskId,
   RunSessionId,
   RunFindId,

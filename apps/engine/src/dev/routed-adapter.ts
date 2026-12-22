@@ -8,6 +8,7 @@ import type { BillingChoice } from "@mythra/protocol";
 import {
   createFakeAdapter,
   type FakeScript,
+  type FakeTurn,
   type McpServerConfig,
   type ProviderAdapter,
   type ProviderModel,
@@ -20,6 +21,8 @@ interface Queued {
 
 export class RoutedSlot {
   readonly adapter: ProviderAdapter;
+  /** What the second opinions asked of this slot play (M4.7): one each, the last from then on. */
+  readonly reviews: FakeTurn[] = [];
   readonly #queue: Queued[] = [];
 
   /** `brand` is the name and logo the slot reports, so the UI draws the real marks (rule 22). */
@@ -45,7 +48,8 @@ export class RoutedSlot {
         const server = o.mcpServers?.[0] ?? null;
         const next = server ? this.#queue.shift() : undefined;
         next?.opened(server);
-        return make(next?.script ?? {}, o.billing).open(o);
+        const script = o.readsOnly ? this.#review() : (next?.script ?? {});
+        return make(script, o.billing).open(o);
       },
       resume: (id, o) => make({}, o.billing).resume(id, o),
     };
@@ -58,6 +62,11 @@ export class RoutedSlot {
 
   get pending(): number {
     return this.#queue.length;
+  }
+
+  #review(): Partial<FakeScript> {
+    const turn = this.reviews.length > 1 ? this.reviews.shift() : this.reviews[0];
+    return turn ? { turns: [turn] } : {};
   }
 }
 

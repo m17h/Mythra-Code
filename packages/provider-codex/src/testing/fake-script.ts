@@ -1,6 +1,6 @@
-// Scripts for the fake app-server (fake-server.ts) and the Codex contract harness. Recorded fixtures
-// become turns frame for frame; scenarios a cheap recording can't produce are written by hand in
-// the same Codex shapes the recordings show.
+// Scripts for the fake app-server (fake-server.ts) and the Codex contract harness. A recording
+// becomes a script frame for frame, with the handshake it was recorded with; tests that need a
+// moment no recording holds write their own steps in the same Codex shapes.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,13 +12,16 @@ import {
   createProcessLauncher,
   type Fixture,
   type OpenOptions,
+  type RawFrame,
   readFixture,
 } from "@mythra/provider-kit";
 import { type CodexAdapter, type CodexAdapterOptions, createCodexAdapter } from "../adapter.ts";
-import { classify } from "../wire.ts";
+import { classify, isObject } from "../wire.ts";
 
 export type FakeStep =
   | { out: unknown }
+  /** Text on stderr. */
+  | { err: string }
   /** The `turn/start` reply (written automatically before the turn ends if no step does). */
   | { reply: true }
   | { sleep: number }
@@ -38,6 +41,8 @@ export interface FakeServerScript {
   threadId?: string;
   turns: FakeTurn[];
   resumeTurns?: FakeTurn[];
+  /** Recorded results by method, used in order (the last one repeats) in place of the made-up ones. */
+  replies?: Record<string, unknown[]>;
   account?: unknown;
   /** The `account/rateLimits/read` result. */
   rateLimits?: unknown;
@@ -65,40 +70,85 @@ export interface FakeServerScript {
 export const FAKE_SERVER_PATH = fileURLToPath(new URL("./fake-server.ts", import.meta.url));
 export const FIXTURES_DIR = fileURLToPath(new URL("../../fixtures/codex/", import.meta.url));
 
-/** A recorded fixture's first turn as fake steps, and the thread it ran on. */
-export function turnFromFixture(fx: Fixture): { threadId: string; turn: FakeTurn } {
-  let startId: unknown = null;
-  let threadId = "";
-  let turnId = "";
-  const steps: FakeStep[] = [];
+/** The app-server processes a recording holds, each from its `initialize` on. */
+export function processesOf(fx: Fixture): RawFrame[][] {
+  const out: RawFrame[][] = [];
   for (const frame of fx.frames) {
     const f = classify(frame.data);
+    const starts = frame.dir === "in" && f.kind === "request" && f.method === "initialize";
+    if (starts || out.length === 0) out.push([]);
+    out.at(-1)?.push(frame);
+  }
+  return out;
+}
+
+/** The turns of one process as fake steps, and the thread they ran on. */
+function turnsOf(frames: readonly RawFrame[]): { threadId: string; turns: FakeTurn[] } {
+  const turns: FakeTurn[] = [];
+  let threadId = "";
+  let startId: unknown = null;
+  let open = false;
+  for (const frame of frames) {
+    const steps = turns.at(-1)?.steps;
+    const f = classify(frame.data);
     if (frame.dir === "in") {
-      if (f.kind === "request" && f.method === "turn/start" && startId === null) {
+      if (f.kind !== "request") continue;
+      if (f.method === "turn/start") {
         startId = f.id;
         threadId = String(f.params.threadId);
-      } else if (startId !== null && f.kind === "request" && f.method === "turn/interrupt") {
-        steps.push({ awaitInterrupt: true });
-      }
+        turns.push({ id: "", steps: [] });
+        open = true;
+      } else if (f.method === "turn/interrupt") steps?.push({ awaitInterrupt: true });
+      else if (f.method === "turn/steer") steps?.push({ awaitSteer: true });
       continue;
     }
-    if (startId === null || frame.dir !== "out") continue;
-    if (f.kind === "response" && f.id === startId) {
-      const r = f.result as { turn?: { id?: string } } | undefined;
-      turnId = r?.turn?.id ?? turnId;
+    if (!steps || !open) continue;
+    if (frame.dir === "err") steps.push({ err: String(frame.data) });
+    else if (f.kind === "response" && f.id === startId) {
+      const turn = turns.at(-1) as FakeTurn;
+      turn.id = (f.result as { turn?: { id?: string } } | undefined)?.turn?.id ?? "";
       steps.push({ reply: true });
     } else if (f.kind === "notification") {
       steps.push({ out: frame.data });
-    } else if (f.kind === "request") {
-      steps.push({ out: frame.data }, { awaitResponse: f.id });
-    }
+      open = f.method !== "turn/completed";
+    } else if (f.kind === "request") steps.push({ out: frame.data }, { awaitResponse: f.id });
   }
-  if (!turnId) throw new Error("fixture has no turn/start reply");
-  return { threadId, turn: { id: turnId, steps } };
+  // A process that never completed its last turn died in it.
+  if (open) turns.at(-1)?.steps.push({ exit: 1 });
+  return { threadId, turns };
 }
 
-export function fixtureTurn(name: string): { threadId: string; turn: FakeTurn } {
-  return turnFromFixture(readFixture(join(FIXTURES_DIR, `${name}.jsonl`)));
+/** A recorded fixture's first turn as fake steps, and the thread it ran on. */
+export function turnFromFixture(fx: Fixture): { threadId: string; turn: FakeTurn } {
+  const { threadId, turns } = turnsOf(fx.frames);
+  const turn = turns[0];
+  if (!turn?.id) throw new Error("fixture has no turn/start reply");
+  return { threadId, turn };
+}
+
+/**
+ * A whole recording as a script. A fake process gives the recorded answers from the first on; the
+ * turns of the recording's second process are the ones it plays after a `thread/resume`.
+ */
+export function recordedScript(name: string): FakeServerScript {
+  const fx = readFixture(join(FIXTURES_DIR, `${name}.jsonl`));
+  const asked = new Map<unknown, string>();
+  const replies: Record<string, unknown[]> = {};
+  for (const { dir, data } of fx.frames) {
+    const f = classify(data);
+    if (dir === "in" && f.kind === "request") asked.set(f.id, f.method);
+    else if (dir === "out" && f.kind === "response" && !f.error) {
+      const method = asked.get(f.id);
+      if (method) replies[method] = [...(replies[method] ?? []), f.result];
+    }
+  }
+  const [first, second] = processesOf(fx).map(turnsOf);
+  return {
+    ...(first?.threadId ? { threadId: first.threadId } : {}),
+    turns: first?.turns ?? [],
+    ...(second ? { resumeTurns: second.turns } : {}),
+    replies,
+  };
 }
 
 // ── Hand-written Codex frames ──────────────────────────────────────────────────────────────────
@@ -113,181 +163,32 @@ export const delta = (turnId: string, itemId: string, text: string): FakeStep =>
   note("item/agentMessage/delta", { turnId, itemId, delta: text });
 export const message = (turnId: string, itemId: string, text: string): FakeStep =>
   note("item/completed", { turnId, item: { type: "agentMessage", id: itemId, text } });
-export const usage = (turnId: string, input: number, output: number): FakeStep =>
-  note("thread/tokenUsage/updated", {
-    turnId,
-    tokenUsage: {
-      total: {
-        inputTokens: input,
-        cachedInputTokens: 0,
-        outputTokens: output,
-        reasoningOutputTokens: 0,
-      },
-      last: {
-        inputTokens: input,
-        cachedInputTokens: 0,
-        outputTokens: output,
-        reasoningOutputTokens: 0,
-      },
-      modelContextWindow: 258400,
-    },
-  });
-const say = (turnId: string, item: string, text: string): FakeStep[] => [
-  delta(turnId, item, text),
-  message(turnId, item, text),
-];
 
-export function contractScripts(): Record<ContractScenario, FakeServerScript> {
-  const plain = fixtureTurn("plain");
-  const approval = fixtureTurn("approval");
-  const interrupt = fixtureTurn("interrupt");
+/** A script whose turns hold their end back for `ms`. */
+function heldBack(script: FakeServerScript, ms: number): FakeServerScript {
+  const hold = (step: FakeStep): FakeStep[] =>
+    "out" in step && isObject(step.out) && step.out.method === "turn/completed"
+      ? [{ sleep: ms }, step]
+      : [step];
   return {
-    stream: { threadId: plain.threadId, turns: [plain.turn] },
-    approval: { threadId: approval.threadId, turns: [approval.turn] },
-    longTool: { threadId: interrupt.threadId, turns: [interrupt.turn] },
-    slow: {
-      turns: [
-        {
-          id: "t-slow",
-          steps: [
-            { reply: true },
-            started("t-slow"),
-            delta("t-slow", "m1", "Working…"),
-            { sleep: 400 },
-            ...say("t-slow", "m1", "Working… done."),
-            usage("t-slow", 10, 2),
-            { complete: "completed" },
-          ],
-        },
-      ],
-    },
-    question: {
-      turns: [
-        {
-          id: "t-q",
-          steps: [
-            { reply: true },
-            started("t-q"),
-            {
-              out: {
-                id: 0,
-                method: "item/tool/requestUserInput",
-                params: {
-                  threadId: T,
-                  turnId: "t-q",
-                  itemId: "ask-1",
-                  isBlocking: true,
-                  autoResolutionMs: null,
-                  questions: [
-                    {
-                      id: "db",
-                      header: "Database",
-                      question: "Which database?",
-                      isOther: true,
-                      isSecret: false,
-                      options: [
-                        { label: "Postgres", description: "" },
-                        { label: "SQLite", description: "" },
-                      ],
-                    },
-                  ],
-                },
-              },
-            },
-            { awaitResponse: 0 },
-            note("serverRequest/resolved", { requestId: 0 }),
-            ...say("t-q", "m1", "Using it."),
-            { complete: "completed" },
-          ],
-        },
-      ],
-    },
-    crash: {
-      turns: [
-        {
-          id: "t-crash",
-          steps: [
-            { reply: true },
-            started("t-crash"),
-            delta("t-crash", "m1", "Starting…"),
-            { exit: 7, stderr: "fatal: out of memory" },
-          ],
-        },
-      ],
-    },
-    usageLimit: {
-      turns: [
-        {
-          id: "t-limit",
-          steps: [
-            { reply: true },
-            started("t-limit"),
-            note("error", {
-              turnId: "t-limit",
-              willRetry: false,
-              error: {
-                message: "You've hit your usage limit.",
-                codexErrorInfo: "usageLimitExceeded",
-              },
-            }),
-            {
-              complete: "failed",
-              error: {
-                message: "You've hit your usage limit.",
-                codexErrorInfo: "usageLimitExceeded",
-              },
-            },
-          ],
-        },
-      ],
-    },
-    resume: {
-      threadId: "thr-resumable",
-      turns: [
-        {
-          id: "t-r1",
-          steps: [
-            { reply: true },
-            started("t-r1"),
-            note(
-              "item/agentMessage/delta",
-              { turnId: "t-r1", itemId: "m1", delta: "Noted: 7." },
-              "thr-resumable",
-            ),
-            { complete: "completed" },
-          ],
-        },
-      ],
-      resumeTurns: [
-        {
-          id: "t-r2",
-          steps: [
-            { reply: true },
-            note(
-              "item/agentMessage/delta",
-              { turnId: "t-r2", itemId: "m2", delta: "It was 7." },
-              "thr-resumable",
-            ),
-            { complete: "completed" },
-          ],
-        },
-      ],
-    },
-    steer: {
-      turns: [
-        {
-          id: "t-steer",
-          steps: [
-            { reply: true },
-            started("t-steer"),
-            delta("t-steer", "m1", "Waiting for your note…"),
-            { awaitSteer: true },
-            ...say("t-steer", "m2", "Got it."),
-            { complete: "completed" },
-          ],
-        },
-      ],
-    },
+    ...script,
+    turns: script.turns.map((t) => ({ ...t, steps: t.steps.flatMap(hold) })),
+  };
+}
+
+/** Every contract scenario, played from a recording of the installed Codex (0.177.1). */
+export function contractScripts(): Record<ContractScenario, FakeServerScript> {
+  const plain = recordedScript("plain");
+  return {
+    stream: plain,
+    slow: heldBack(plain, 400),
+    longTool: recordedScript("interrupt"),
+    approval: recordedScript("approval"),
+    question: recordedScript("question"),
+    crash: recordedScript("crash"),
+    usageLimit: recordedScript("usagelimit"),
+    resume: recordedScript("resume"),
+    steer: recordedScript("steer"),
   };
 }
 
@@ -338,7 +239,7 @@ export function fakeOpenOptions(extra: Partial<OpenOptions> = {}): OpenOptions {
 export function codexContractHarness(fake: FakeCodex): ContractHarness {
   const scripts = contractScripts();
   return {
-    name: "codex (fake app-server replaying recorded fixtures)",
+    name: "codex (fake app-server replaying recordings)",
     open: (scenario) => fake.adapter(scripts[scenario]).open(fakeOpenOptions()),
     resume: (sessionId) => fake.adapter(scripts.resume).resume(sessionId, fakeOpenOptions()),
   };

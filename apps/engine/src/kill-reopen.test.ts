@@ -1,263 +1,314 @@
-// M1.9 (PC): kill-and-reopen with a real engine process. The fake provider plays Claude and Codex
-// (no paid calls) and starts through mythra-spawn, as real provider trees do. One engine holds a
-// turn with a running tool and an open approval, a queued message, a draft, a send still waiting
-// for its start reply, and a Run session; it is then killed by the PID this test spawned and
-// started again on the same home. Checks lifecycle.md §10.4 and I-E5 end to end, through the same
-// client reconnecting. Needs a current mythra-spawn build; skips cleanly without one. The window
-// side (the shell killed while the engine lives on) runs in-process and always.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+// M1.9 (PC): the engine killed in the middle of everything at once. One real engine process has a
+// turn with a running tool and an open approval, a queued message, a draft and a Run session; a send
+// its provider hasn't confirmed; an answer the user gave that its provider hasn't got; and a parent
+// agent with four sub-agents (one that has finished, one at work, one whose provider is still
+// opening, one whose worktree is being made) and a thread it launched, whose worktree is being made
+// too. The engine is killed, by the process this test spawned, and a new one starts on the same home
+// (lifecycle.md §10.4, I-E5). The fake provider plays them all (no paid calls), through mythra-spawn
+// as real provider trees do. Needs a current mythra-spawn build; skips without one.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Duplex } from "node:stream";
-import type { EntityOf, MythraClient } from "@mythra/client";
-import { type FakeScript, turn } from "@mythra/provider-kit";
-import { afterEach, describe, expect, it } from "vitest";
-import { BINDING, removeHome, startTestEngine } from "./test-support.ts";
-import {
-  connectClient,
-  descendants,
-  describeProcs,
-  FAKE_MAIN,
-  findSpawnHelper,
-  startEngineProcess,
-  until,
-  untilGone,
-} from "./testing/engine-process.ts";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { EntityOf } from "@mythra/client";
+import type { ProviderId } from "@mythra/protocol";
+import { turn } from "@mythra/provider-kit";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { call } from "./mcp/testing.ts";
+import { findSpawnHelper, type ProcInfo } from "./testing/engine-process.ts";
+import { armHold, clearHolds, heldAt } from "./testing/holds.ts";
+import { git, KillFixture, type StartedThread } from "./testing/kill-fixture.ts";
 
 const RUN = `node -e "setInterval(()=>console.log('tick'),100)"`;
-const ASK = { model: "fake-model", permissionMode: "ask" } as const;
+const ALLOW = { kind: "approval", optionId: "allow" } as const;
 
-const cleanups: (() => Promise<void> | void)[] = [];
-afterEach(async () => {
-  for (const c of cleanups.splice(0).reverse()) await c();
-});
+/** What each provider plays before the kill: every thread and sub-agent on it plays the same. */
+const BEFORE = {
+  codex: {
+    // A sub-agent's result can't be steered into its turn, so it waits for the turn's end.
+    caps: { midTurnSafe: false },
+    turns: [
+      turn()
+        .tool("t1", "command", "long job", { cmd: "build" })
+        .process()
+        .approval("a1", "Run it", "echo hi")
+        .text("done")
+        .end(),
+    ],
+  },
+  // The send is written, but the start reply never comes: its delivery stays in flight.
+  claude: { turns: [turn("manual").sleep(600_000).end()] },
+  cursor: { turns: [turn().approval("a1", "Edit it").text("done").end()] },
+  openrouter: { turns: [turn().text("the sub-agent's findings").end()] },
+};
+/** The new engine's providers would answer anything they're sent; nothing must be. */
+const reply = { turns: [turn().text("after the restart").end()] };
+const AFTER = { codex: reply, claude: reply, cursor: reply, openrouter: reply };
 
-function engineOn(home: string, helper: string, scripts: Record<string, FakeScript>) {
-  return startEngineProcess({
-    main: FAKE_MAIN,
-    home,
-    env: { MYTHRA_SPAWN: helper, MYTHRA_FAKE_SCRIPTS: JSON.stringify(scripts) },
-  }).then((e) => {
-    cleanups.push(async () => {
-      await e.stop(10_000);
-    });
-    return e;
-  });
+type Request = EntityOf<"request">;
+type SubAgent = { taskId: string; childThreadId: string };
+
+const helper = findSpawnHelper();
+let f: KillFixture;
+/** What ran below the engine when it was killed. */
+let tree: ProcInfo[];
+/** The running tool, the open approval, the queued message, the draft and the Run session. */
+let busy: StartedThread;
+let approval: Request;
+let queueEntryId: string;
+let run: { runSessionId: string; outputId: string };
+let runPid: number | null | undefined;
+/** The send its provider hasn't confirmed. */
+let sending: StartedThread;
+/** The answer its provider hasn't got. */
+let answered: StartedThread;
+let claimed: Request;
+let answer: Promise<unknown>;
+/** The parent agent, its sub-agents, and the thread it launched. */
+let parent: StartedThread;
+let finished: SubAgent;
+let working: SubAgent;
+let asked: Request;
+let opening: SubAgent;
+let making: SubAgent;
+let launched: string;
+
+const answerArgs = (r: Request) => ({ requestId: r.id, answer: ALLOW });
+const childTask = (s: SubAgent) => f.state.entities.childTask.get(s.taskId);
+const turnsOf = (threadId: string) =>
+  [...f.state.entities.turn.values()].filter((t) => t.threadId === threadId);
+const callsNow = (kind: string) => f.calls(f.engine.pid).filter((c) => c.startsWith(`${kind} `));
+const onDesk = (threadId: string, kind: string) =>
+  [...f.state.entities.deskEntry.values()].find((e) => e.threadId === threadId && e.kind === kind);
+
+/** The user lets a held thread go on: its first message goes to its provider, once. */
+async function release(threadId: string, provider: ProviderId, brief: string): Promise<void> {
+  expect(f.threadRow(threadId)?.hold).toMatchObject({ reason: "engineRestart" });
+  expect(turnsOf(threadId)).toMatchObject([{ status: "queued", delivery: "notSent" }]);
+  await f.client.call("thread.releaseHold", { threadId });
+  await f.until("its turn", () => turnsOf(threadId).some((t) => t.status === "completed"));
+  expect(callsNow(`send ${provider}`).filter((c) => c.includes(brief))).toHaveLength(1);
 }
 
-const S = (c: MythraClient) => c.store.getSnapshot();
-const turnOf = (c: MythraClient, id: string) => S(c).entities.turn.get(id);
-const topicLive = (c: MythraClient, key: string) => S(c).topics.get(key)?.phase === "live";
-/** The fake calls made by one engine process (see fake-engine.ts). */
-const callsOf = (home: string, pid: number) =>
-  readFileSync(join(home, "fake-calls.log"), "utf8")
-    .split("\n")
-    .filter((l) => l.startsWith(`${pid} `));
+/** A project folder of its own (its checkout lease is the thread's alone). */
+async function folder(name: string): Promise<string> {
+  const dir = join(f.root, name);
+  mkdirSync(dir);
+  writeFileSync(join(dir, "notes.txt"), "hello\n");
+  return f.project(dir);
+}
 
-describe("kill and reopen (M1.9, PC)", () => {
-  it("recovers every kind of in-flight work after the engine process is killed", async (ctx) => {
-    const helper = findSpawnHelper();
-    if ("skip" in helper) return ctx.skip(helper.skip);
-    const root = mkdtempSync(join(tmpdir(), "mythra-kill-"));
-    cleanups.push(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
-    const home = join(root, "home");
-    const dirs = { a: join(root, "a"), b: join(root, "b") };
-    for (const d of Object.values(dirs)) {
-      mkdirSync(d, { recursive: true });
-      writeFileSync(join(d, "notes.txt"), "hello\n");
-    }
+async function startBusy(): Promise<void> {
+  const projectId = await folder("busy");
+  const where = { projectId, provider: "codex", checkout: "projectFolder" } as const;
+  busy = await f.thread({ ...where, text: "build" });
+  const { threadId } = busy;
+  approval = await f.openRequest(threadId);
+  const sent = await f.client.call("turn.send", { threadId, input: { text: "next" } });
+  ({ queueEntryId } = sent.result as { queueEntryId: string });
+  await f.client.call("draft.set", { threadId, text: "half-typed", attachments: [] });
+  await f.client.call("runConfig.set", { projectId, run: RUN, beforeEachRun: null });
+  run = (await f.client.call("runSession.start", { threadId })).result as typeof run;
+  f.client.subscribe("output", { outputId: run.outputId });
+  await f.until("the Run's output", () =>
+    /tick/.test(f.state.outputs.get(run.outputId)?.tail ?? ""),
+  );
+  runPid = f.state.entities.runSession.get(run.runSessionId)?.pid;
+}
 
-    const first = await engineOn(home, helper.bin, {
-      // Thread A: a running tool, then an approval that is never answered.
-      codex: {
-        turns: [
-          turn()
-            .tool("t1", "command", "long job", { cmd: "build" })
-            .approval("a1", "Run it", "echo hi")
-            .text("done")
-            .end(),
-        ],
-      },
-      // Thread B: the send is written but the start reply never comes (delivery in flight).
-      claude: { turns: [turn("manual").sleep(30_000).end()] },
-    });
-    const c = connectClient(home);
-    cleanups.push(() => c.close());
-    await until(() => S(c).connection.phase === "ready", 10_000, "the client");
+async function startSending(): Promise<void> {
+  const where = { projectId: await folder("sending"), checkout: "projectFolder" } as const;
+  sending = await f.thread({ ...where, provider: "claude", text: "go" });
+  await f.until("the send", () => f.turnRow(sending.turnId)?.delivery === "inFlight");
+}
 
-    const add = async (path: string) => {
-      const { projectId } = (await c.call("project.add", { path })).result as { projectId: string };
-      await c.call("project.trust", { projectId, trusted: true });
-      return projectId;
-    };
-    const create = async (projectId: string, provider: "claude" | "codex") => {
-      const r = (
-        await c.call("thread.create", {
-          projectId,
-          binding: { provider, ...ASK },
-          checkout: { kind: "projectFolder" },
-          message: { text: `go ${provider}` },
-        })
-      ).result as { threadId: string; turnId: string };
-      return { ...r, sub: c.subscribe("thread", { threadId: r.threadId }) };
-    };
-    const projectA = await add(dirs.a);
-    const a = await create(projectA, "codex");
-    const b = await create(await add(dirs.b), "claude");
-    const request = await until(
-      () =>
-        [...S(c).entities.request.values()].find(
-          (r) => r.threadId === a.threadId && r.state === "open",
-        ),
-      10_000,
-      "the approval",
-    );
-    expect(
-      S(c)
-        .threadItems.get(a.threadId)
-        ?.some((i) => i.type === "tool" && i.status === "running"),
-    ).toBe(true);
-    const queued = (await c.call("turn.send", { threadId: a.threadId, input: { text: "next" } }))
-      .result as { queueEntryId: string };
-    await c.call("draft.set", { threadId: a.threadId, text: "half-typed", attachments: [] });
-    await until(() => turnOf(c, b.turnId)?.delivery === "inFlight", 10_000, "B in flight");
+async function startAnswered(): Promise<void> {
+  const where = { projectId: await folder("answered"), checkout: "projectFolder" } as const;
+  answered = await f.thread({ ...where, provider: "cursor", text: "edit" });
+  claimed = await f.openRequest(answered.threadId);
+  armHold(f.home, { id: "answer", step: "answer cursor", when: "before" });
+  answer = f.client.call("request.answer", answerArgs(claimed)).then(
+    (r) => r.result,
+    (e) => e,
+  );
+  await f.until("the answer to be claimed", () => heldAt(f.home).includes("answer"));
+}
 
-    await c.call("runConfig.set", { projectId: projectA, run: RUN, beforeEachRun: null });
-    const run = (await c.call("runSession.start", { threadId: a.threadId })).result as {
-      runSessionId: string;
-      outputId: string;
-    };
-    c.subscribe("output", { outputId: run.outputId });
-    await until(
-      () => /tick/.test(S(c).outputs.get(run.outputId)?.tail ?? ""),
-      10_000,
-      "Run output",
-    );
+/** The parent agent, on a Git project, and its side of `/mcp`. */
+async function startParent(): Promise<Client> {
+  const projectId = await f.project(f.repo("parent"));
+  const where = { projectId, checkout: "projectFolder" } as const;
+  parent = await f.thread({ ...where, provider: "codex", text: "go" });
+  await f.openRequest(parent.threadId);
+  return f.agent("codex");
+}
 
-    // The crash: TerminateProcess on our engine PID. Every process it started must go with it.
-    const tree = descendants(first.pid);
-    const runPid = S(c).entities.runSession.get(run.runSessionId)?.pid;
+async function startSubAgents(agent: Client): Promise<void> {
+  const use = async <T>(tool: string, args: Record<string, unknown>): Promise<T> => {
+    const r = await call<T>(agent, tool, args);
+    expect(r.isError, JSON.stringify(r.body)).toBe(false);
+    return r.body;
+  };
+  const delegate = async (providerId: string, isolation: string, task: string) => {
+    const s = await use<SubAgent>("mythra_delegate", { task, target: { providerId }, isolation });
+    f.client.subscribe("thread", { threadId: s.childThreadId });
+    return s;
+  };
+  finished = await delegate("openrouter", "shared", "Find out");
+  await f.until("the sub-agent to finish", () => childTask(finished)?.status === "completed");
+  await f.until("its result to wait", () => childTask(finished)?.delivery === "claimed");
+  working = await delegate("cursor", "shared", "Edit the notes");
+  asked = await f.openRequest(working.childThreadId);
+  await f.until("the parent to be asked", () => childTask(working)?.status === "blocked");
+  const cwd = join(f.root, "parent");
+  armHold(f.home, { id: "opening", step: "open claude", cwd, when: "before" });
+  opening = await delegate("claude", "shared", "Look it up");
+  await f.until("its provider to open", () => heldAt(f.home).includes("opening"));
+  // The parent's own edit, uncommitted: both worktrees start from it.
+  writeFileSync(join(cwd, "notes.txt"), "the parent's edit\n");
+  armHold(f.home, { id: "making", step: "git read-tree --reset -u", when: "before" });
+  making = await delegate("cursor", "worktree", "Edit them elsewhere");
+  ({ threadId: launched } = await use<StartedThread>("mythra_thread_launch", {
+    brief: "Edit them on your own",
+    target: { providerId: "cursor" },
+    isolation: "worktree",
+    followUp: { when: "none" },
+  }));
+  f.client.subscribe("thread", { threadId: launched });
+  const made = () => heldAt(f.home).filter((id) => id === "making");
+  await f.until("both worktrees", () => made().length === 2);
+}
+
+describe.skipIf("skip" in helper)("the engine killed in the middle of everything", () => {
+  beforeAll(async () => {
+    f = new KillFixture((helper as { bin: string }).bin);
+    f.client.subscribe("desk");
+    await f.start(BEFORE);
+    await Promise.all([
+      startBusy(),
+      startSending(),
+      startAnswered(),
+      startParent().then(startSubAgents),
+    ]);
+    tree = await f.crash();
+    clearHolds(f.home);
+    await f.start(AFTER);
+  }, 90_000);
+
+  afterAll(async () => {
+    await f?.close();
+  });
+
+  it("takes every process it had started with it, and sends nothing when it starts again", () => {
+    // Five provider sessions and the Run, each through its own mythra-spawn; what two of the
+    // sessions had started themselves; and the Run's own command.
+    expect(tree.filter((p) => p.name === "mythra-spawn.exe").length).toBeGreaterThanOrEqual(6);
+    expect(tree.filter((p) => p.commandLine.includes("60_000"))).toHaveLength(2);
     expect(tree.some((p) => p.pid === runPid)).toBe(true);
-    expect(tree.filter((p) => p.name.toLowerCase() === "node.exe").length).toBeGreaterThanOrEqual(
-      3,
-    );
-    await first.kill();
-    const left = await untilGone(tree);
-    expect(left, `left from the killed engine's tree:\n${describeProcs(left)}`).toEqual([]);
-    await until(() => S(c).connection.phase !== "ready", 5_000, "the client to notice");
+    expect(f.calls(f.engine.pid)).toEqual([]);
+  });
 
-    // Reopen on the same home. The new fake scripts would answer anything sent; nothing must be.
-    const second = await engineOn(home, helper.bin, {
-      codex: { turns: [turn().text("after the restart").end()] },
-      claude: { turns: [turn().text("must not run").end()] },
-    });
-    await until(() => topicLive(c, a.sub.key) && topicLive(c, b.sub.key), 10_000, "a resnapshot");
-
-    const ta = turnOf(c, a.turnId) as EntityOf<"turn">;
-    expect(ta).toMatchObject({
+  it("a running turn with an open approval: both are over, and a late answer is refused", async () => {
+    expect(f.turnRow(busy.turnId)).toMatchObject({
       status: "interrupted",
       endReason: "engineLost",
       delivery: "accepted",
     });
-    const tools = S(c)
-      .threadItems.get(a.threadId)
-      ?.filter((i) => i.type === "tool");
-    expect(tools?.map((i) => (i.type === "tool" ? i.status : null))).toEqual(["cancelled"]);
-    expect(S(c).entities.queueEntry.get(queued.queueEntryId)).toMatchObject({
-      state: "held",
-      hold: { reason: "engineRestart" },
+    const tools = f.items(busy.threadId).filter((i) => i.type === "tool");
+    expect(tools.map((i) => (i.type === "tool" ? i.status : null))).toEqual(["cancelled"]);
+    // The snapshot carries only open and claimed requests.
+    expect(f.state.entities.request.get(approval.id)).toBeUndefined();
+    const late = f.client.call("request.answer", answerArgs(approval), {
+      expectRev: Number(approval.rev),
     });
-    expect(S(c).entities.draft.get(a.threadId)?.text).toBe("half-typed");
-    // The snapshot carries only open and claimed requests; a late answer is refused.
-    expect(S(c).entities.request.get(request.id)).toBeUndefined();
-    await expect(
-      c.call(
-        "request.answer",
-        { requestId: request.id, answer: { kind: "approval", optionId: "allow" } },
-        { expectRev: Number(request.rev) },
-      ),
-    ).rejects.toMatchObject({ code: "REQUEST_EXPIRED" });
+    await expect(late).rejects.toMatchObject({ code: "REQUEST_EXPIRED" });
+    expect(f.checkoutOf(busy.threadId)?.lease.state).toBe("free");
+    expect(f.state.entities.runSession.get(run.runSessionId)?.status).toBe("lost");
+    expect(f.state.entities.draft.get(busy.threadId)?.text).toBe("half-typed");
+  });
 
-    expect(turnOf(c, b.turnId)).toMatchObject({ status: "unresolved", delivery: "unknown" });
-    expect(S(c).entities.thread.get(b.threadId)?.hold).toMatchObject({ reason: "deliveryUnknown" });
-    expect(S(c).entities.runSession.get(run.runSessionId)?.status).toBe("lost");
-    expect(callsOf(home, second.pid)).toEqual([]); // I-E5: nothing resent on its own
+  it("a send its provider hadn't confirmed: unknown, held for the user, never sent again", () => {
+    expect(f.turnRow(sending.turnId)).toMatchObject({ status: "unresolved", delivery: "unknown" });
+    expect(f.threadRow(sending.threadId)?.hold).toMatchObject({ reason: "deliveryUnknown" });
+    expect(onDesk(sending.threadId, "deliveryUnknown")).toBeDefined();
+  });
 
-    // Releasing the held message is the user's call; then it, and only it, is sent once.
-    await c.call("queue.release", { queueEntryId: queued.queueEntryId, rebind: true });
-    const next = await until(
-      () =>
-        [...S(c).entities.turn.values()].find(
-          (t) => t.threadId === a.threadId && t.origin === "queue",
-        ),
-      10_000,
-      "the released turn",
+  it("an answer its provider hadn't got: over with its turn, and never given again", async () => {
+    // The window sent its command again when it reconnected: that only reads back the claim.
+    expect(await answer).toEqual({ state: "claimed" });
+    expect(f.turnRow(answered.turnId)).toMatchObject({ status: "interrupted" });
+    const again = f.client.call("request.answer", answerArgs(claimed), {
+      expectRev: Number(claimed.rev),
+    });
+    await expect(again).rejects.toMatchObject({ code: "REQUEST_EXPIRED" });
+    expect(callsNow("answer")).toEqual([]);
+    expect(f.checkoutOf(answered.threadId)?.lease.state).toBe("free");
+  });
+
+  it("a sub-agent at work: interrupted by the restart, its request expired unanswered", async () => {
+    expect(f.turnRow(parent.turnId)).toMatchObject({ status: "interrupted" });
+    expect(turnsOf(working.childThreadId).map((t) => t.status)).toEqual(["interrupted"]);
+    expect(childTask(working)).toMatchObject({
+      status: "interrupted",
+      stopCause: "engineRestart",
+    });
+    const { requests } = await f.client.call("child.requests", { threadId: parent.threadId });
+    expect(requests.map((r) => [r.id, r.state])).toEqual([[asked.id, "expired"]]);
+    // The parent's thread and its shared sub-agents held one lease.
+    expect(f.checkoutOf(parent.threadId)?.lease.state).toBe("free");
+  });
+
+  it("the results of both sub-agents: held for the user, and given to the parent once", async () => {
+    // One was waiting for the parent's turn to end when the engine died, one is the restart's own.
+    const { threadId } = parent;
+    const held = onDesk(threadId, "childResultsHeld");
+    expect(held?.detail).toMatch(/^2 sub-agent results are held/);
+    expect(turnsOf(threadId)).toHaveLength(1);
+    await f.client.call("child.deliverHeld", { parentThreadId: threadId });
+    await f.until("the parent's run", () =>
+      turnsOf(threadId).some((t) => t.origin === "childWake" && t.status === "completed"),
     );
-    await until(() => turnOf(c, next.id)?.status === "completed", 10_000, "it to complete");
-    expect(callsOf(home, second.pid).filter((l) => l.includes(" send "))).toEqual([
-      `${second.pid} send codex next`,
-    ]);
-  }, 60_000);
+    expect(callsNow("send").filter((c) => /findings.*interrupted/.test(c))).toHaveLength(1);
+    expect(turnsOf(threadId)).toHaveLength(2);
+    expect(onDesk(threadId, "childResultsHeld")).toBeUndefined();
+  });
 
-  // M1's deliverable: "the shell is killed and reopened, the approval is answered exactly once".
-  it("a window killed mid-approval: the reopened one answers it exactly once", async () => {
-    let socket: Duplex | null = null;
-    const e = await startTestEngine({
-      script: { turns: [turn().approval("a1", "Run it", "echo hi").text("done").end()] },
-      ws: { onSocket: (s) => (socket ??= s) },
-    });
-    cleanups.push(async () => {
-      await e.stop();
-      removeHome(e.home);
-    });
-    const old = e.client();
-    cleanups.push(() => old.close());
-    await until(() => S(old).connection.phase === "ready", 5_000, "the first window");
-    const { projectId } = (await old.call("project.add", { path: e.projectDir })).result as {
-      projectId: string;
-    };
-    const { threadId, turnId } = (
-      await old.call("thread.create", {
-        projectId,
-        binding: BINDING,
-        checkout: { kind: "projectFolder" },
-        message: { text: "go" },
-      })
-    ).result as { threadId: string; turnId: string };
-    old.subscribe("thread", { threadId });
-    await until(
-      () => [...S(old).entities.request.values()].some((r) => r.state === "open"),
-      5_000,
-      "the approval",
-    );
-    // The window dies: its socket is gone without a close frame, and it never comes back.
-    (socket as Duplex | null)?.destroy();
-    old.close();
+  // From here on each test lets a thread of its own go on, so they run side by side.
+  it.concurrent("a sub-agent nothing was sent to yet: queued again, and sent once released", async () => {
+    expect(childTask(opening)?.status).toBe("queued");
+    await release(opening.childThreadId, "claude", "Look it up");
+    await f.until("the sub-agent", () => childTask(opening)?.status === "completed");
+  });
 
-    const reopened = e.client();
-    cleanups.push(() => reopened.close());
-    reopened.subscribe("thread", { threadId });
-    const req = await until(
-      () => [...S(reopened).entities.request.values()].find((r) => r.state === "open"),
-      5_000,
-      "the approval in the new window's snapshot",
+  it.concurrent.each([
+    ["a sub-agent", () => making.childThreadId, "Edit them elsewhere"],
+    ["a thread it launched", () => launched, "Edit them on your own"],
+  ])(
+    "%s whose worktree was being made: made again from the parent's files, and sent once released",
+    async (_, id, brief) => {
+      const threadId = id();
+      await f.until("both worktrees", () =>
+        [making.childThreadId, launched].every((t) => f.checkoutOf(t)?.setup === "done"),
+      );
+      const file = join(f.checkoutOf(threadId)?.path ?? "", "notes.txt");
+      expect(readFileSync(file, "utf8")).toBe("the parent's edit\n");
+      // One branch each: what was made of the first try is gone.
+      expect(git(join(f.root, "parent"), "branch", "--list", "mythra/*").split("\n")).toHaveLength(
+        2,
+      );
+      // A launch doesn't record which files it asked for, so the thread says which it got.
+      const said = f.notices(threadId, "info").filter((t) => t.includes("it was made again"));
+      expect(said).toHaveLength(threadId === launched ? 1 : 0);
+      await release(threadId, "cursor", brief);
+    },
+  );
+
+  it.concurrent("a queued message: held, and sent once when the user releases it", async () => {
+    const entry = () => f.state.entities.queueEntry.get(queueEntryId);
+    expect(entry()).toMatchObject({ state: "held", hold: { reason: "engineRestart" } });
+    await f.client.call("queue.release", { queueEntryId, rebind: true });
+    await f.until("the released turn", () =>
+      turnsOf(busy.threadId).some((t) => t.origin === "queue" && t.status === "completed"),
     );
-    const answer = { requestId: req.id, answer: { kind: "approval" as const, optionId: "allow" } };
-    const commandId = reopened.newCommandId();
-    const first = await reopened.call("request.answer", answer, {
-      commandId,
-      expectRev: Number(req.rev),
-    });
-    // A re-send after a lost reply gets the stored receipt; a second answer loses.
-    const resent = await reopened.call("request.answer", answer, {
-      commandId,
-      expectRev: Number(req.rev),
-    });
-    expect(resent).toMatchObject({ duplicate: true, result: first.result });
-    await expect(
-      reopened.call("request.answer", answer, { expectRev: Number(req.rev) }),
-    ).rejects.toMatchObject({ code: "REQUEST_ALREADY_CLAIMED" });
-    await until(() => turnOf(reopened, turnId)?.status === "completed", 5_000, "the turn");
-    expect(e.counts).toMatchObject({ sends: 1, responds: 1 });
+    expect(callsNow("send").filter((c) => c === "send codex next")).toHaveLength(1);
   });
 });

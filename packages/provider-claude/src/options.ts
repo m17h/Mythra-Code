@@ -105,6 +105,9 @@ export function mcpServers(input: SessionOptionsInput): Record<string, McpServer
   return out;
 }
 
+/** What a session that may only read files gets of Claude Code's own tools. quirk: CLAUDE-035 */
+const READING_TOOLS = ["Read", "Glob", "Grep"];
+
 export function buildSessionOptions(input: SessionOptionsInput): Options {
   const o = input.open;
   const modeId = o.permissionMode;
@@ -115,7 +118,11 @@ export function buildSessionOptions(input: SessionOptionsInput): Options {
   // D1 keeps the user's own Claude setup; the Isolated switch drops every settings file. Either way
   // the list is explicit, and billing is re-checked from the running process.
   // quirk: CLAUDE-003
-  const settingSources: SettingSource[] = input.isolated ? [] : ["user", "project", "local"];
+  // A session that may only read leaves the folder's own settings out: a hook there runs its command,
+  // whatever tools the session has. quirk: CLAUDE-035
+  const own: SettingSource[] = o.readsOnly ? ["user"] : ["user", "project", "local"];
+  const settingSources: SettingSource[] = input.isolated ? [] : own;
+  const onlyMythraMcp = input.isolated || o.readsOnly;
   return {
     pathToClaudeCodeExecutable: input.executablePath,
     spawnClaudeCodeProcess: input.spawn,
@@ -159,7 +166,10 @@ export function buildSessionOptions(input: SessionOptionsInput): Options {
     forwardSubagentText: true,
     mcpServers: servers,
     mcpServersDelivery: "initialize",
-    ...(input.isolated && !managedMcpPresent(input.platform) ? { strictMcpConfig: true } : {}),
+    ...(onlyMythraMcp && !managedMcpPresent(input.platform) ? { strictMcpConfig: true } : {}),
+    // An allowlist: a deny list misses every tool Claude Code adds or renames.
+    // quirk: CLAUDE-035
+    ...(o.readsOnly ? { tools: READING_TOOLS } : {}),
     // No `allowedTools`: Mythra's own tools are allowed by the permission callback (autoDecision),
     // which an allow-list entry would make the SDK skip.
   };

@@ -88,6 +88,8 @@ export interface ComposeOptions {
   providerKeys?: Partial<Record<KeyedProvider, SecretBackend>>;
   // Test seams.
   adapters?: Partial<Record<ProviderId, ProviderAdapter>>;
+  /** The engine's Git, wrapped by the kill-and-reopen tests to stop it at one step. */
+  git?: core.GitPort;
   /** Land's runners (the dev harness's fake `gh`); the real `git` and `gh` from PATH otherwise. */
   land?: Partial<core.LandTools>;
   timings?: Partial<LifecycleTimings>;
@@ -137,6 +139,7 @@ const CAPABILITIES: Partial<Record<keyof FeaturePorts, EngineCapability[]>> = {
   relay: ["relay"],
   handoff: ["handoff"],
   checks: ["checks", "reproChecks"],
+  reviews: ["secondOpinion"],
 };
 
 function capabilitiesOf(features: Partial<FeaturePorts>): EngineCapability[] {
@@ -256,6 +259,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         agentTools: mcp.agentTools,
         agentConfig: projectAgentConfig(),
         instanceId,
+        ...(o.git ? { git: o.git } : {}),
         ...(o.land ? { land: o.land } : {}),
         ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
         ...(o.storeWorkerUrl ? { storeWorkerUrl: o.storeWorkerUrl } : {}),

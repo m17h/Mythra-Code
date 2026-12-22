@@ -12,6 +12,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { engine as core } from "@mythra/core";
 import { createNodeSpawner } from "@mythra/exec";
 import {
+  type DeltaOpInput,
   type FollowUpPolicy,
   type Principal,
   Scope,
@@ -208,6 +209,33 @@ export class McpFixture {
     this.endpoint.attach(this.engine);
   }
 
+  /**
+   * Crashes as `act` makes the engine write a row of the thread that `seen` picks: the row is
+   * committed, and nothing is written after it. Then a new engine on the same data.
+   */
+  async crashOn(
+    threadId: string,
+    seen: (op: DeltaOpInput) => boolean,
+    act: () => Promise<unknown>,
+  ): Promise<void> {
+    let halted: Promise<void> | undefined;
+    let sub: core.Subscription | undefined;
+    const { store } = this.engine;
+    const look = () => {
+      const ops = (sub?.take() ?? []).flatMap((i) => (i.kind === "delta" ? i.ops : []));
+      if (halted || !ops.some(seen)) return;
+      // What was running when the engine died can't go on to its next write either.
+      store.transact = () => Promise.reject(new Error("the engine crashed"));
+      halted = this.engine.halt();
+    };
+    sub = (await this.engine.subscribe("thread", { threadId }, { wake: look })).subscription;
+    look();
+    await act().catch(() => {}); // a command the crash cut short
+    await until(() => halted !== undefined);
+    await halted;
+    await this.crashAndRestart();
+  }
+
   async ok<T = Record<string, string>>(
     method: string,
     args: unknown,
@@ -255,11 +283,7 @@ export class McpFixture {
 
   /** An MCP client holding a session's credential (any headers, for refusal tests). */
   async client(server: { url: string; headers: Record<string, string> }): Promise<Client> {
-    const c = new Client({ name: "fixture", version: "1.0.0" });
-    const transport = new StreamableHTTPClientTransport(new URL(server.url), {
-      requestInit: { headers: server.headers },
-    });
-    await c.connect(transport);
+    const c = await connectAgent(server);
     this.#clients.push(c);
     return c;
   }
@@ -279,6 +303,19 @@ export class McpFixture {
       }
     }, 5_000);
   }
+}
+
+/** An MCP client on `/mcp` with a session's credential: the agent's side. */
+export async function connectAgent(server: {
+  url: string;
+  headers: Record<string, string>;
+}): Promise<Client> {
+  const c = new Client({ name: "fixture", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(server.url), {
+    requestInit: { headers: server.headers },
+  });
+  await c.connect(transport);
+  return c;
 }
 
 /** A tool call's parsed JSON body, and whether it was an error. */

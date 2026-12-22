@@ -23,7 +23,8 @@ interface Scene {
   log: (line: string) => void;
 }
 
-export async function seedAttempts(s: Scene): Promise<void> {
+/** Returns the threads of the two finished attempts. */
+export async function seedAttempts(s: Scene): Promise<{ first: string; second: string }> {
   write(s.dir, BASE);
   const git = (...args: string[]) =>
     execFileSync("git", args, {
@@ -118,6 +119,7 @@ export async function seedAttempts(s: Scene): Promise<void> {
     await poll(s.e, threadId, (t) => t.checkRuns.every((r) => !LIVE.includes(r.status)));
     s.log(`seeded: ${TITLE} /projects/${projectId}/threads/${threadId}/receipt`);
   }
+  return { first, second };
 }
 
 /** The user's finding on the one line of the latest diff that holds `text`. */

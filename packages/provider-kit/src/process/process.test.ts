@@ -141,22 +141,23 @@ describe("spawnProviderProcess", () => {
   });
 
   // quirk: PLATFORM-001
-  it("ends stdout soon after exit even when a grandchild holds the pipe", async () => {
-    const grandchild = `setTimeout(() => {}, 3000)`;
+  it("ends stdout soon after exit while a grandchild still holds the pipe", async () => {
+    // Detached, or Node would end it with the child, which no real provider does. It ends by itself.
+    const grandchild = "setTimeout(() => {}, 4_000)";
     const child = launcher.spawn(
       nodeSpec(
         `
         const { spawn } = require("node:child_process");
-        spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "inherit" });
-        console.log("final line");
+        const options = { stdio: "inherit", detached: true, windowsHide: true };
+        const g = spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], options);
+        console.log(g.pid);
         setTimeout(() => process.exit(0), 50);
       `,
         { drainMs: 300 },
       ),
     );
-    const started = Date.now();
-    expect(await collect(child.lines)).toEqual(["final line"]);
-    expect(Date.now() - started).toBeLessThan(2_000);
+    const [pid] = await collect(child.lines);
+    expect(() => process.kill(Number(pid), 0)).not.toThrow(); // it still runs
   });
 
   it("reports a missing executable as a spawn error, not a hang", async () => {

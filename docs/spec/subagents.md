@@ -567,15 +567,20 @@ Desk, in notifications, in the shell's tray count or as approval cards ([lifecyc
 
 - **On start-up,** running child runs become `interrupted` or `delivery unknown`, following M1.7. Tasks whose
   child run ended this way get `status = interrupted` and `stop_cause = engine_restart`, and their delivery
-  becomes `pending`.
+  becomes `pending`. A task whose run had ended just before the engine did takes that outcome. One whose
+  run is queued again, because nothing had been sent, is `queued` with it.
 - **No wake starts a run automatically after a restart.**
-  - Open wakes become `held`.
+  - Open wakes become `held`: a `planned` one, and one that was being steered into the parent's turn, as
+    it may not have arrived. Results no wake had claimed, the restart's own included, and follow-ups that
+    had fired join it. So a parent has one held wake, and Deliver sends all of it.
   - The Desk shows one item per parent: "3 child results are waiting for *Parent title*", with
     **Deliver** (dispatch the wake now) and **Dismiss** (set the tasks to `disposed`).
-  - A wake already `dispatched` when the engine died becomes `delivery_unknown`, and gets the standard retry
-    choice. It's never replayed silently.
-- Children that were `queued` or `awaiting_launch_approval` stay that way. Morgan can approve them or stop
-  them.
+  - A wake whose run had been created becomes `delivery_unknown`. That run says what became of it, and
+    waits, was interrupted, or gets the standard retry choice like any other. It's never replayed
+    silently, and what it carries is in no held wake.
+- Children that were `queued` or `awaiting_launch_approval` stay that way, and the approval's request stays
+  open. Morgan can approve them or stop them. One approved just before the engine died gets its run,
+  which waits like the queued ones.
 - **A child's request that was open when the engine stopped is never re-delivered.** The child's provider
   session died with the engine, so the request has already expired ([lifecycle.md](lifecycle.md) §10.4,
   I-R3). Recovery closes its route as `expired` before any wake is planned, so no wake carries it and

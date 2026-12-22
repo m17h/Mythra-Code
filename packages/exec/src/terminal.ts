@@ -1,41 +1,24 @@
 // The optional user terminal (product.md §2.15, lifecycle.md §7): a pty running the user's shell
 // in a checkout, with input, resize, output events and a bounded scrollback. node-pty is a native
-// module loaded lazily; when it can't load, `open` fails with `TerminalUnavailableError`.
+// module loaded lazily; when it can't load, `open` fails with `TerminalUnavailableError`. A terminal
+// never ends the engine, however it ends itself (node-pty.ts).
 import { randomUUID } from "node:crypto";
 import type { TerminalSession } from "@mythra/protocol";
 import { LinkDetector, type LinkSpan } from "./links.ts";
+import {
+  guardPty,
+  loadNodePty,
+  type PtyLoader,
+  type PtyModule,
+  type PtyProcess,
+  releaseAfterExit,
+} from "./node-pty.ts";
 import { OutputBuffer } from "./output.ts";
 import type { Env } from "./spawner.ts";
-
-/** The slice of node-pty this package uses; tests inject a fake. */
-export interface PtyProcess {
-  readonly pid: number;
-  onData(listener: (data: string) => void): unknown;
-  onExit(listener: (e: { exitCode: number; signal?: number }) => void): unknown;
-  write(data: string): void;
-  resize(cols: number, rows: number): void;
-  kill(): void;
-}
-export interface PtyModule {
-  spawn(
-    file: string,
-    args: string[],
-    options: { name: string; cols: number; rows: number; cwd: string; env: Env },
-  ): PtyProcess;
-}
-export type PtyLoader = () => Promise<PtyModule>;
 
 export class TerminalUnavailableError extends Error {
   readonly code = "terminalUnavailable";
 }
-
-/** Loads the real node-pty (N-API prebuilds for win32-x64/arm64 and macOS). */
-export const loadNodePty: PtyLoader = async () => {
-  const mod = (await import("node-pty")) as unknown as PtyModule & { default?: PtyModule };
-  const spawn = mod.spawn ?? mod.default?.spawn;
-  if (typeof spawn !== "function") throw new Error("node-pty has no spawn()");
-  return { spawn };
-};
 
 export type TerminalStatus = TerminalSession["status"];
 
@@ -74,6 +57,8 @@ export interface TerminalManagerOptions {
   shell?: { file: string; args?: string[] };
   env?: Env;
   homeDir?: string;
+  /** Hears of a terminal's broken pipe. The terminal has ended then; everything else goes on. */
+  log?: (message: string, err: unknown) => void;
 }
 
 interface Live {
@@ -99,6 +84,7 @@ export class TerminalManager {
   readonly #shell: { file: string; args?: string[] };
   readonly #env: Env;
   readonly #homeDir: string | undefined;
+  readonly #log: (message: string, err: unknown) => void;
   readonly #terminals = new Map<string, Live>();
   readonly #listeners = new Set<(e: TerminalEvent) => void>();
   #pty: Promise<PtyModule> | null = null;
@@ -110,6 +96,7 @@ export class TerminalManager {
     this.#env = options.env ?? process.env;
     this.#shell = options.shell ?? defaultShell(this.#env);
     this.#homeDir = options.homeDir;
+    this.#log = options.log ?? (() => {});
   }
 
   on(listener: (e: TerminalEvent) => void): () => void {
@@ -172,6 +159,7 @@ export class TerminalManager {
     } catch (e) {
       throw new Error(`Couldn't start ${shell.file}: ${(e as Error).message}`);
     }
+    guardPty(proc, (err) => this.#log(`a pipe of terminal ${proc.pid} broke`, err));
     const live: Live = {
       state: { ...state, pid: proc.pid },
       pty: proc,
@@ -272,29 +260,5 @@ export class TerminalManager {
         // As above.
       }
     }
-  }
-}
-
-/**
- * node-pty 1.1.0 on Windows keeps its conout worker thread (and the input pipe) alive after the
- * shell exits by itself; only `kill()` releases them, and `kill()` after the exit forks a helper
- * that fails, then falls back to signalling the shell's stale PID. So after an exit, release just
- * those handles. No-op elsewhere or if node-pty's internals change shape.
- */
-// quirk: PLATFORM-027
-function releaseAfterExit(proc: PtyProcess): void {
-  const agent = (
-    proc as {
-      _agent?: {
-        _conoutSocketWorker?: { dispose?: () => void };
-        _inSocket?: { destroy?: () => void };
-      };
-    }
-  )._agent;
-  try {
-    agent?._conoutSocketWorker?.dispose?.();
-    agent?._inSocket?.destroy?.();
-  } catch {
-    // Best effort.
   }
 }

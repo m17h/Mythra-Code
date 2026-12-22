@@ -231,6 +231,13 @@ describe("child tasks: C2–C9", () => {
       SETTLE,
     ],
     [
+      "C9 starting, nothing sent yet: queued again with its turn",
+      task("starting"),
+      { type: "engineRecovered", turnEnded: false },
+      { status: "queued" },
+      [],
+    ],
+    [
       "C9 queued stays",
       task("queued"),
       { type: "engineRecovered", turnEnded: false },

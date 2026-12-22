@@ -58,6 +58,10 @@ export const landWords = {
   prClosed: (n: number) => `Pull request #${n} was closed without merging. Nothing was cleaned up.`,
   failed: (why: string) => `Land stopped: ${why}`,
   interrupted: "Land was interrupted when the engine stopped. Check the attempt, then Land again.",
+  halfMoved: (folders: readonly string[]) =>
+    `Land was interrupted when the engine stopped, while it was updating files in ${folders.join(" and ")}. They couldn't be put back, because they were changed since or Git has the folder locked, and show as uncommitted changes there.`,
+  landedCut: (target: string, commit: string, gone: boolean) =>
+    `Landed in ${target} as ${short(commit)}, just before the engine stopped.${gone ? " The worktree was removed." : " The worktree was kept (see What was kept)."}`,
   checksStopped:
     "The checks were stopped before they finished, so nothing landed. Land again to rerun them.",
 };

@@ -93,5 +93,6 @@ export const planWords = {
   tickedAlready: (name: string, path: string) => `${name} was ticked already in ${path}.`,
   notTicked: (name: string, path: string, why: string) =>
     `${name} isn't ticked in ${path} yet. ${why}`,
+  engineStopped: "The engine stopped first.",
   left: (name: string, path: string) => `You left ${name} open in ${path}.`,
 };

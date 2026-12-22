@@ -12,6 +12,7 @@ import { loadCriterion, loadThread, parseDocs } from "../engine/rows.ts";
 import type { LiveFiles } from "../evidence/live-trees.ts";
 import { type FilesHost, freshVerdict, readFiles, VERDICTS } from "../evidence/read.ts";
 import type { Row } from "../store/messages.ts";
+import type { Store } from "../store/store.ts";
 
 const verdictFrom = (row: Row, f: LiveFiles): CriterionEvaluation =>
   freshVerdict(row, JSON.parse(String(row.doc)), f);
@@ -62,17 +63,24 @@ export async function standingOf(
   threadId: string,
   files?: LiveFiles,
 ): Promise<Standing[]> {
-  const thread = await loadThread(core.store, threadId);
+  return standingOn(core.store, threadId, files ?? (await readFiles(core, threadId)));
+}
+
+/** The same, held against these files: a Receipt's, say. */
+export async function standingOn(
+  store: Store,
+  threadId: string,
+  files: LiveFiles,
+): Promise<Standing[]> {
+  const thread = await loadThread(store, threadId);
   if (!thread) throw notFound("thread", threadId);
-  const live = files ?? (await readFiles(core, threadId));
   const criteria = parseDocs<Criterion>(
-    await core.store.all(
-      "SELECT doc FROM criteria WHERE task_id = ? AND removed = 0 ORDER BY rowid",
-      [thread.taskId],
-    ),
+    await store.all("SELECT doc FROM criteria WHERE task_id = ? AND removed = 0 ORDER BY rowid", [
+      thread.taskId,
+    ]),
   );
-  const verdicts = (await core.store.all(`${VERDICTS} WHERE e.thread_id = ?`, [threadId])).map(
-    (r) => verdictFrom(r, live),
+  const verdicts = (await store.all(`${VERDICTS} WHERE e.thread_id = ?`, [threadId])).map((r) =>
+    verdictFrom(r, files),
   );
   return criteria.map((criterion) => {
     const verdict = verdictOf(criterion, verdicts, threadId);

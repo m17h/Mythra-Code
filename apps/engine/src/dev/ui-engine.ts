@@ -185,6 +185,7 @@ const result = await startComposedEngine({
   features: (ctx) =>
     createFeaturePorts({
       dataDir: paths.home,
+      reviewsDir: paths.reviews,
       spawner: ctx.spawner,
       stopGraceMs: 300,
       voice: { backend: keyStore, keyChanged: ctx.keyChanged },

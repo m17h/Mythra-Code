@@ -140,6 +140,20 @@ describe("session options", () => {
     expect(o.persistSession).toBe(false);
   });
 
+  it("gives a session that may only read three tools and none of the folder's settings (CLAUDE-035)", () => {
+    expect(buildSessionOptions(input(false)).tools).toBeUndefined();
+    const plain = input(false);
+    const open = { ...plain.open, permissionMode: "readOnly", mcpServers: [], readsOnly: true };
+    const o = buildSessionOptions({ ...plain, open, platform: "linux" });
+    expect(o).toMatchObject({
+      tools: ["Read", "Glob", "Grep"],
+      settingSources: ["user"],
+      strictMcpConfig: true,
+      permissionMode: "default",
+      mcpServers: {},
+    });
+  });
+
   it("refuses flag-like values and maps unknown efforts to medium (CLAUDE-060, CLAUDE-051)", () => {
     expect(() => argvValue("model", "--dangerously-skip-permissions")).toThrow();
     expect(claudeEffort("ultra")).toBe("max");

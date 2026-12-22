@@ -544,9 +544,12 @@ answered exactly once, and an engine crash after dispatch shows "delivery unknow
 - [x] M1.7 Engine lifecycle: lock, attach-or-start, idle exit, drain, crash recovery to `interrupted` or `delivery unknown`.
 - [x] M1.8 [P] Minimal web client: paged transcript, persistent draft in the engine, approval card.
 - [ ] M1.9 Kill-and-reopen tests on both OSes, (PC) then (Mac).
-  - [x] (PC) `apps/engine/src/kill-reopen.test.ts` kills a real engine process (fake providers through
-    `mythra-spawn`) and checks recovery; the paid live version is `pnpm live:smoke --paid`.
-  - [ ] (Mac) The same test on macOS, once `mythra-spawn` builds there.
+  - [x] (PC) The engine, the app and a provider killed mid-turn, mid-approval, mid-Keep and Land,
+    mid-check, mid-review, mid-migration and with sub-agents at work: `apps/engine/src/kill-*.test.ts`
+    and `src/mcp/restart.test.ts`, real processes with fake providers. `scripts/leak-guard` fails any
+    test file that leaves a process running. The paid live version is `pnpm live:smoke --paid`.
+  - [ ] (Mac) The same tests on macOS, once `mythra-spawn` builds there; after the green light
+    (decisions/0014).
 
 ### M2 · First usable build: Codex on Windows
 Deliverable: Morgan can do real work in it. That means a real Codex edit in a managed worktree, with a
@@ -556,7 +559,7 @@ practical.**
 
 - [x] M2.1 [P] Codex detect, version, auth source, `model/list`, rate limits, and app-server supervision without blind write retries.
 - [x] M2.2 Codex thread start/resume, turns, item normalization, approvals, interrupt, steer.
-- [ ] M2.3 (PC) Record and scrub Codex replay fixtures, including the large Windows login. Pass the contract suite.
+- [x] M2.3 (PC) Record and scrub Codex replay fixtures, including the large Windows login. Pass the contract suite.
 - [x] M2.4 [P] Projects, trust, worktree create/list/remove (setup command, short paths), and the shared-folder writer lease.
 - [x] M2.5 [P] Snapshots via a temporary index and private refs; per-turn and cumulative diffs; untracked and binary files.
 - [x] M2.6 [P] `packages/relay`: detection, resolution, invocation modes, dedupe by real path. Codex runs with the user's `CODEX_HOME`, with the Isolated switch.
@@ -620,7 +623,7 @@ Deliverable: the acceptance demo passes on one machine.
 - [x] M4.4 [P] Reproduction checks: base vs. attempt, each in a disposable tree, scripts pinned by digest, and flags on edited tests.
 - [x] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
 - [ ] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
-- [ ] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
+- [x] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
 - [x] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).
 - [ ] M4.9 Run the acceptance demo in Mythra and in T3 Code; record the time taken, mistakes and missing evidence.
 

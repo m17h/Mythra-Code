@@ -50,9 +50,9 @@ At any level, a command the user allows runs with the user's full access: it can
 anything their account can, inside or outside the project. Rules in the user's own Claude Code
 settings count too, because Mythra loads those settings unless the thread is Isolated (CLAUDE-003).
 A tool they allow runs without a request in every mode, Read only included, and Mythra never sees
-it. CLAUDE-035's tool allowlist (deferred to M3.11) would take the command and edit tools away from
-Read only. A `sandbox` block in the user's settings could add Claude Code's own sandbox on macOS or
-Linux; Mythra doesn't set or read it, so it never claims one.
+it. Only a second opinion (M4.7) closes that: its session has no tool but Read, Glob and Grep
+(CLAUDE-035). A `sandbox` block in the user's settings could add Claude Code's own sandbox on macOS
+or Linux; Mythra doesn't set or read it, so it never claims one.
 
 ---
 
@@ -652,13 +652,19 @@ Linux; Mythra doesn't set or read it, so it never claims one.
 - Source: 1x `src-tauri/src/lib.rs:8022-8061`, `lib.rs:8086-8106`.
 
 ### CLAUDE-035 — Containment needs an allowlist, not a deny list
-- Status: deferred (M3.11: containment of managed children; M3.2 passes no tool restrictions)
+- Status: active (second opinions, M4.7; threads and managed children get the whole tool set)
 - Seen in: 1.x 1.37.3
 - Symptom: Deny lists rot. `Task` was renamed `Agent` in 2.1.63, and `Workflow`, cron, remote-trigger and
   peer-messaging tools were added later, so fan-out routes leaked through. A `context: fork` Skill and user
   slash commands start a forked child without going through the Agent gate. The CLI warns on stderr for
   unknown names in `--disallowedTools`.
-- Handling: Pass an explicit built-in allowlist (`--tools` / SDK `tools`) and a deny list as defence in
+- Handling: A session that may only read (`OpenOptions.readsOnly`, a second opinion) gets the SDK `tools`
+  allowlist `Read, Glob, Grep`, so no allow rule and no new tool can add one. It loads the user's own
+  settings but not the folder's (`settingSources: ["user"]`), whose hooks would run commands whatever
+  the tools are, and no MCP server but Mythra's (`strictMcpConfig`, except under managed MCP). Its
+  permission mode denies whatever still asks (CLAUDE-034). For managed children, if they're ever to be
+  held tighter than by their permission mode: pass an explicit built-in allowlist too (`--tools` / SDK
+  `tools`) and a deny list as defence in
   depth (`Skill, Agent, Task, Workflow, Task*, SendMessage, SendUserMessage, ListAgents, ListPeers,
   Cron*, ScheduleWakeup, RemoteTrigger`), only names the CLI still knows. Read-only also removes Bash,
   BashOutput, KillShell, PowerShell, Write, Edit, NotebookEdit, WebFetch, WebSearch. Pass
@@ -667,8 +673,9 @@ Linux; Mythra doesn't set or read it, so it never claims one.
   `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1`, `CLAUDE_CODE_FORK_SUBAGENT=0`,
   `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0`, and unset `CLAUDE_CODE_SUBAGENT_MODEL(_FORCE)`. These are
   harness boundaries, not a sandbox: a full-access shell can still launch another CLI.
-- Proof: unit test of the argument builder for each permission × delegation mode; spike check of
-  `system/init.tools`.
+- Proof: `setup.test.ts` ("gives a session that may only read three tools and none of the folder's
+  settings") checks the options the SDK gets. Not recorded from a real session yet: `system/init.tools`
+  of one should list exactly the three.
 - Last known versions: CLI 2.1.331.
 - Removal condition: none expected; re-audit the tool list on each CLI bump.
 - Source: 1x `src-tauri/src/lib.rs:7712-7853`, `lib.rs:7964-7977`, `docs/native-subagents.md`
