@@ -1,7 +1,12 @@
 // One `codex app-server` process: the handshake, the connection, and routing of every frame to
 // the session that owns its thread. Several sessions share a runtime when their profiles match.
 import type { AuthSource } from "@mythra/protocol";
-import type { ExitInfo, ProcessLauncher, ProviderProcess } from "@mythra/provider-kit";
+import {
+  type ExitInfo,
+  type ProcessLauncher,
+  ProviderError,
+  type ProviderProcess,
+} from "@mythra/provider-kit";
 import {
   type AccountInfo,
   accountFromRead,
@@ -11,7 +16,7 @@ import {
 } from "./account.ts";
 import { RpcConnection } from "./connection.ts";
 import type { RequestId } from "./generated/index.ts";
-import { type Frame, type JsonObject, SHARED_FORBIDDEN, str } from "./wire.ts";
+import { type Frame, isObject, type JsonObject, SHARED_FORBIDDEN, str } from "./wire.ts";
 
 export interface RuntimeProfile {
   /** Runtimes are shared only between profiles with the same key. */
@@ -126,6 +131,20 @@ export class CodexRuntime {
   async readAccount(): Promise<AccountInfo> {
     this.account = accountFromRead(await this.rpc.request("account/read", { refreshToken: false }));
     return this.account;
+  }
+
+  /**
+   * The names of the MCP servers a thread in this folder would start: the user's own and a trusted
+   * project's. The answer has the servers' env in it, so it belongs to no session: a session's
+   * frames can be recorded. quirk: CODEX-071
+   */
+  async ownServers(cwd: string): Promise<string[]> {
+    const params = { includeLayers: false, cwd };
+    const { config } = await this.rpc.request<JsonObject>("config/read", params);
+    if (!isObject(config)) {
+      throw new ProviderError("protocol", "Codex didn't say which MCP servers it would start.");
+    }
+    return isObject(config.mcp_servers) ? Object.keys(config.mcp_servers) : [];
   }
 
   request<T>(method: string, params: JsonObject, owner: RuntimeSink | null = null): Promise<T> {

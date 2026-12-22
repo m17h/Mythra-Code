@@ -128,6 +128,20 @@ export function threadConfig(o: Pick<OpenOptions, "mcpServers">): JsonObject {
 }
 
 /**
+ * What a session that may only read (a second opinion) goes without: everything but Codex's own
+ * shell, which the sandbox keeps from writing. Codex uses a tool of the user's own servers, ChatGPT
+ * apps and plugins without asking when the tool calls itself harmless or the user allowed it before,
+ * in Read only too. No switch turns off all servers, so each is named. quirk: CODEX-071
+ */
+export function readingConfig(servers: readonly string[]): JsonObject {
+  return {
+    features: { apps: false, plugins: false, image_generation: false },
+    web_search: "disabled",
+    mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])),
+  };
+}
+
+/**
  * A model provider a thread is routed to (OpenRouter, decisions/0010): the `model_providers` id it
  * names and the config it adds. Both travel in the thread's own params. quirk: CODEX-005
  */

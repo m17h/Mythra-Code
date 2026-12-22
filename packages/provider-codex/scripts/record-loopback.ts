@@ -5,9 +5,9 @@
 //   node packages/provider-codex/scripts/record-loopback.ts [windowslogin | resume | …]
 //
 // `windowslogin` signs in with each place Codex can keep the login, as Mythra sets it. The others
-// are turns: a resume in a new process, a question, the plan's usage limit, and Codex dying in the
-// middle of a command. They're saved threads, which in the user's own home would start Codex's
-// background memory jobs (CODEX-067), so they never run there.
+// are turns: a resume in a new process, a question, MCP tools, the plan's usage limit, and Codex
+// dying in the middle of a command. They're saved threads, which in the user's own home would start
+// Codex's background memory jobs (CODEX-067), so they never run there.
 //
 // Throwaway folders go in MYTHRA_RECORD_ROOT (default: the OS temp folder) and are deleted. With
 // MYTHRA_SPAWN_HELPER (a built `mythra-spawn`), Codex and all it starts end with this script.
@@ -223,6 +223,21 @@ const scenarios: Record<string, Scenario> = {
           await s.respond(asked.requestId, { kind: "approval", optionId });
         }
         await finish(r);
+        await s.close();
+      }
+    },
+  },
+  readsonly: {
+    // A server of the user's own, whose tool says it only reads.
+    config: `\n[mcp_servers.words]\nurl = "${loopback.mcp("count_words", "reads")}"\n`,
+    async run(options, adapter) {
+      const args = { text: "Done." };
+      const count = { call: "count_words", namespace: "mcp__words", args };
+      // A thread in Read only, then a second opinion.
+      for (const readsOnly of [false, true]) {
+        loopback.answers.push(count, { say: "Read." });
+        const s = await adapter().open({ ...options, permissionMode: "read-only", readsOnly });
+        await turn(s, "Count the words.");
         await s.close();
       }
     },

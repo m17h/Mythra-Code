@@ -102,6 +102,8 @@ function handle(msg: Record<string, unknown>): undefined {
           },
         },
       );
+    case "config/read":
+      return reply({ config: {} });
     case "model/list":
       return reply(
         script.models ?? {

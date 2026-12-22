@@ -26,6 +26,8 @@ function logged(script: FakeServerScript): {
   script: FakeServerScript;
   methods: () => string[];
   lines: () => string[];
+  /** What the first request of this method was sent with. */
+  params: (method: string) => Record<string, unknown>;
 } {
   const path = fake.path(`log-${++logs}.txt`);
   const lines = () => (existsSync(path) ? readFileSync(path, "utf8").trim().split("\n") : []);
@@ -33,6 +35,10 @@ function logged(script: FakeServerScript): {
     script: { ...script, logPath: path },
     lines,
     methods: () => lines().map((l) => l.split(" ")[0] ?? ""),
+    params: (method) => {
+      const line = lines().find((l) => l.startsWith(`${method} `));
+      return JSON.parse(line?.slice(method.length + 1) ?? "null");
+    },
   };
 }
 const hold = (id: string) => ({
@@ -133,13 +139,7 @@ describe("codex sessions", () => {
     );
     await new TurnReader(s.send({ text: "hi" })).finish(5_000);
     await s.close();
-    const params = (m: string) =>
-      JSON.parse(
-        log
-          .lines()
-          .find((l) => l.startsWith(`${m} `))
-          ?.slice(m.length + 1) ?? "null",
-      );
+    const { params } = log;
     expect(params("initialize").capabilities).toMatchObject({ experimentalApi: true });
     expect(params("thread/start")).toMatchObject({
       cwd: process.cwd(),
@@ -169,6 +169,41 @@ describe("codex sessions", () => {
         writableRoots: expect.arrayContaining([process.cwd()]),
       },
     });
+  });
+
+  // quirk: CODEX-071
+  it("a second opinion starts without the user's own MCP servers, apps and plugins", async () => {
+    const review = (replies: Record<string, unknown[]>) => {
+      const log = logged({ turns: [], replies });
+      const frames: unknown[] = [];
+      const recorder = {
+        path: "",
+        record: (_: string, data: unknown) => void frames.push(data),
+        close: async () => {},
+      };
+      const o = fakeOpenOptions({ permissionMode: "read-only", readsOnly: true, recorder });
+      return { log, frames, session: fake.adapter(log.script).open(o) };
+    };
+    const env = { TOKEN: "secret" };
+    const mcp_servers = { notes: { command: "notes", env }, "my server": { url: "http://x" } };
+    const { log, frames, session } = review({ "config/read": [{ config: { mcp_servers } }] });
+    await (await session).close();
+    // The project's own servers count too, so Codex is asked about this folder.
+    expect(log.params("config/read")).toMatchObject({ cwd: process.cwd() });
+    expect(log.params("thread/start").config).toEqual({
+      agents: { enabled: false },
+      features: { multi_agent_v2: false, apps: false, plugins: false, image_generation: false },
+      web_search: "disabled",
+      mcp_servers: { notes: { enabled: false }, "my server": { enabled: false } },
+    });
+    // What Codex says about the servers has their env in it, and never gets into a recording.
+    expect(JSON.stringify(frames)).toContain("thread/start");
+    expect(JSON.stringify(frames)).not.toContain("secret");
+
+    // Without that answer nothing starts: the servers would come along unnoticed.
+    const blind = review({ "config/read": [{}] });
+    await expect(blind.session).rejects.toMatchObject({ code: "protocol" });
+    expect(blind.log.methods()).not.toContain("thread/start");
   });
 
   // quirk: CODEX-067

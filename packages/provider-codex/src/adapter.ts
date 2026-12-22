@@ -24,7 +24,14 @@ import {
   threadAuth,
 } from "./account.ts";
 import { codexAccounts } from "./accounts.ts";
-import { offeredEfforts, PERMISSION_MODES, sandboxPolicy, threadParams } from "./config.ts";
+import {
+  mergeConfig,
+  offeredEfforts,
+  PERMISSION_MODES,
+  readingConfig,
+  sandboxPolicy,
+  threadParams,
+} from "./config.ts";
 import { RpcReplyError } from "./connection.ts";
 import { findCodex, versionLess } from "./discovery.ts";
 import { codexChildEnv, effectiveHome, prepareIsolatedHome } from "./home.ts";
@@ -172,7 +179,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
 
   const binding = (o: OpenOptions) =>
     createHash("sha256")
-      .update(JSON.stringify(threadParams(o, route?.thread(o))))
+      .update(JSON.stringify([threadParams(o, route?.thread(o)), o.readsOnly === true]))
       .digest("hex");
 
   // A thread whose writable roots fail the guard is refused before any process or request, so
@@ -211,6 +218,10 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         ...(route ? { route } : {}),
       });
       const params: JsonObject = { ...threadParams(o, route?.thread(o)) };
+      if (o.readsOnly) {
+        const reading = readingConfig(await rt.ownServers(o.cwd));
+        params.config = mergeConfig(params.config as JsonObject, reading);
+      }
       if (resumeId !== null) {
         Object.assign(params, { threadId: resumeId, excludeTurns: true });
         // The reply still names the provider, so a thread Codex didn't move bills nobody

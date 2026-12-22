@@ -535,10 +535,11 @@ Invariants:
 - **I-O1** Only the user starts a review. The engine never starts one by itself, never tries a failed one again
   and never sends its message twice; after a restart it's `failed`, not repeated.
 - **I-O2** The reviewer can only read. It works in its own copy and never in the attempt's checkout, in its
-  provider's read-only mode, without Mythra's agent tools. Every request it makes is denied. If a file in the
-  copy changed all the same, whatever let it through, the review is `failed`. Agents' settings, hooks, servers
-  and instructions in the copy are those from before the change, so the author can't have its reviewer's
-  provider start something, or tell it what to say.
+  provider's read-only mode, without Mythra's agent tools and, with Claude and Codex, without the user's own
+  MCP servers (CLAUDE-035, CODEX-071). Every request it makes is denied. If a file in the copy changed all the
+  same, whatever let it through, the review is `failed`. Agents' settings, hooks, servers and instructions in
+  the copy are those from before the change, so the author can't have its reviewer's provider start something,
+  or tell it what to say.
 - **I-O3** Nothing the reviewer wrote is lost, unless the user cancelled or the engine crashed. A finding whose
   lines aren't in the Receipt's diff is kept on no line and says which place it named. What can't be read as
   findings is kept word for word with the review.

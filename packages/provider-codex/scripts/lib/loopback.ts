@@ -23,8 +23,11 @@ export interface Loopback {
   issuer: string;
   /** Variables that send everything Codex does over the network here. */
   env: Record<string, string>;
-  /** The address of an MCP server with one tool, of this name, which says "Done.". */
-  mcp(tool: string): string;
+  /**
+   * The address of an MCP server with one tool, of this name, which says "Done.". With `reads`, the
+   * tool says of itself that it only reads.
+   */
+  mcp(tool: string, label?: "reads"): string;
   /** The config.toml line that makes this the ChatGPT backend, which knows the login's workspace. */
   backend: string;
   /** Lines that make it the backend and the model provider. */
@@ -138,7 +141,7 @@ export async function startLoopback(): Promise<Loopback> {
     res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
   };
 
-  const mcp = (res: ServerResponse, tool: string, body: string) => {
+  const mcp = (res: ServerResponse, tool: string, reads: boolean, body: string) => {
     if (!body) return res.writeHead(405).end(); // Codex asks for a stream of messages; there is none.
     const m = JSON.parse(body) as { id?: number; method: string; params?: Record<string, unknown> };
     if (m.id === undefined) return res.writeHead(202).end();
@@ -149,7 +152,14 @@ export async function startLoopback(): Promise<Loopback> {
         serverInfo: { name: "loopback", version: "1" },
       },
       "tools/list": {
-        tools: [{ name: tool, description: "Saves a text.", inputSchema: { type: "object" } }],
+        tools: [
+          {
+            name: tool,
+            description: reads ? "Reads a text." : "Saves a text.",
+            inputSchema: { type: "object" },
+            ...(reads && { annotations: { readOnlyHint: true } }),
+          },
+        ],
       },
       "tools/call": { content: [{ type: "text", text: "Done." }] },
     };
@@ -157,8 +167,9 @@ export async function startLoopback(): Promise<Loopback> {
   };
 
   const route = (req: IncomingMessage, res: ServerResponse, body: string) => {
-    const path = (req.url ?? "").split("?")[0] ?? "";
-    if (path.startsWith("/mcp/")) return mcp(res, path.slice("/mcp/".length), body);
+    const [path = "", label] = (req.url ?? "").split("?");
+    if (path.startsWith("/mcp/"))
+      return mcp(res, path.slice("/mcp/".length), label === "reads", body);
     switch (path) {
       case "/api/accounts/deviceauth/usercode":
         return json(res, { device_auth_id: "device-1", user_code: "ABCD-1234", interval: "1" });
@@ -201,7 +212,7 @@ export async function startLoopback(): Promise<Loopback> {
   return {
     answers,
     refused,
-    mcp: (tool) => `${base}/mcp/${tool}`,
+    mcp: (tool, label) => `${base}/mcp/${tool}${label ? `?${label}` : ""}`,
     issuer: base,
     env: {
       HTTP_PROXY: base,

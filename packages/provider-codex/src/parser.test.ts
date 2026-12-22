@@ -12,7 +12,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { mapServerRequest, requestKey, responseFor } from "./approvals.ts";
 import { typedCommand } from "./command.ts";
-import { mcpServersConfig, modeSettings, PERMISSION_MODES } from "./config.ts";
+import { mcpServersConfig, modeSettings, PERMISSION_MODES, readingConfig } from "./config.ts";
 import { CodexParser } from "./parser.ts";
 import { FIXTURES_DIR, processesOf } from "./testing/fake-script.ts";
 
@@ -178,6 +178,23 @@ describe("recorded MCP tools (codex-cli 0.177.1)", () => {
     expect(sent).toEqual([[], [answer("acceptForSession")], [answer("accept"), answer("decline")]]);
     // A form of the MCP server's own can't be shown, so it's still refused.
     expect(map({ ...params, _meta: null })).toBeNull();
+  });
+
+  // Two threads in Read only. The model uses a tool of the user's own that says it only reads. The
+  // second thread is a second opinion.
+  // quirk: CODEX-071
+  it("a tool that calls itself harmless runs unasked, and a second opinion doesn't have it", () => {
+    const [thread = [], review = []] = replayed("readsonly");
+    expect(types(thread)).not.toContain("request.opened");
+    expect(ended(thread, "count_words")).toEqual(["done"]);
+    expect(types(review).filter((t) => /^(tool|request)\./.test(t))).toEqual([]);
+    const [asThread, asReview] = recording("readsonly")
+      .frames.map(data)
+      .filter((d) => d.method === "thread/start")
+      .map((d) => (d.params as { config: unknown }).config);
+    // The recording is what the adapter sends today; if it isn't, record it again.
+    expect(asThread).not.toHaveProperty("mcp_servers");
+    expect(asReview).toMatchObject(readingConfig(["words"]));
   });
 });
 
