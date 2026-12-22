@@ -10,11 +10,13 @@ import { Icon } from "../ui/Icon.tsx";
 import { type CurrentInbox, offerInbox } from "./current.ts";
 import { useAgentNames, useHeldActions, useThreadTopics } from "./data.ts";
 import flow from "./Flow.module.css";
+import { useHeldMessage } from "./HeldBody.tsx";
 import styles from "./Inbox.module.css";
 import { Fold, type RowContext, Section } from "./InboxList.tsx";
 import { KeysDialog } from "./KeysDialog.tsx";
 import { HELP_KEY, ROW_KEYS } from "./keys.ts";
 import { LandHost } from "./LandHost.tsx";
+import { isHold } from "./model.ts";
 import type { InboxRow, SectionKind } from "./order.ts";
 import type { CardKeys } from "./RequestCard.tsx";
 import { PAGE_ROWS, stopsOf } from "./stops.ts";
@@ -59,6 +61,7 @@ export function InboxPage() {
   const { asking, followed } = useFollowed(base);
   useThreadTopics(followed);
   const held = useHeldActions();
+  const message = useHeldMessage();
   const names = useAgentNames(asking);
   const requests = useSelector((s) => s.entities.request);
   const topics = useSelector((s) => s.topics);
@@ -75,6 +78,7 @@ export function InboxPage() {
     projectName: (id) => projects.get(id)?.name ?? "",
     agentName: (id) => (id ? names.get(id) : undefined),
     request: (e) => (e.refs.requestId ? requests.get(e.refs.requestId) : undefined),
+    message,
     live: (e) =>
       e.threadId
         ? topics.get(topicKey({ topic: "thread", threadId: e.threadId }))?.phase === "live"
@@ -169,8 +173,8 @@ export function InboxPage() {
 }
 
 /**
- * The threads the page keeps open: a request needs its thread to be answered, held results the
- * revision they're delivered at, and a Land that runs is followed until it's done.
+ * The threads the page keeps open: a request and a held message need their thread to be answered,
+ * held results the revision they're delivered at, and a Land that runs is followed until it's done.
  */
 function useFollowed(base: ReturnType<typeof useInboxRows>["base"]) {
   return useMemo(() => {
@@ -181,7 +185,10 @@ function useFollowed(base: ReturnType<typeof useInboxRows>["base"]) {
       asking,
       followed: [
         ...asking,
-        ...threads(base.needs, (r) => r.entry?.kind === "childResultsHeld"),
+        ...threads(
+          base.needs,
+          (r) => !!r.entry && (r.entry.kind === "childResultsHeld" || isHold(r.entry)),
+        ),
         ...threads(base.land, (r) => landRunning(r.thread?.land)),
       ],
     };

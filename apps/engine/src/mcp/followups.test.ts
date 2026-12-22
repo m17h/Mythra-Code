@@ -197,7 +197,7 @@ describe("/mcp thread launch and follow-ups", () => {
     const rev = (await f.thread(parent.threadId)).thread.rev;
     await f.ok("child.deliverHeld", { parentThreadId: parent.threadId }, rev);
     await until(async () => (await followUpsOf(fx, parent.threadId))[0]?.status === "done");
-    expect((await wakeItems(f, parent.threadId))[0]).toContain("Morgan released it");
+    expect((await wakeItems(f, parent.threadId))[0]).toContain("the user released it");
     await f.engine.settle();
     expect((await deskOf(f, parent.threadId)).some((e) => e.kind === "childResultsHeld")).toBe(
       false,

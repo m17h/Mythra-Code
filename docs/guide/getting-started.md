@@ -1,0 +1,106 @@
+# Getting started
+
+Install Mythra Code, connect an agent, and get your first piece of work done.
+
+## What you need
+
+- **A PC with 64-bit Windows.** We test on Windows 11. A Mac version is coming.
+- **A coding agent.** Claude Code or Codex, with a subscription or an API key.
+- **[Git](https://git-scm.com/downloads).** It keeps track of changes to files. Mythra uses it to give each
+  thread its own copy of your project, and to show you exactly what changed.
+
+## 1. Install the app
+
+1. Open the [latest release](https://github.com/m17h/Mythra-Code/releases/latest) and download the file
+   that ends in `setup.exe`.
+2. Open it. Windows may stop you with a blue warning, because the installer isn't signed with a Windows
+   certificate. Choose **More info**, then **Run anyway**. Only do this with a file from the page above.
+3. Follow the steps. It installs just for you, so you don't need an administrator password.
+
+Using 1.x already? Read [Coming from 1.x](updates.md#coming-from-1x) first.
+
+## 2. Connect an agent
+
+Mythra uses the agents on your computer, with the sign-in they already have. You need at least one:
+
+| Agent | Works with | Set it up |
+| --- | --- | --- |
+| Claude Code | A Claude subscription or an Anthropic API key | [Install it](https://code.claude.com/docs/en/setup), then run `claude auth login` |
+| Codex | A ChatGPT plan or an OpenAI API key | [Install it](https://developers.openai.com/codex/cli), then run `codex login` |
+
+To run a command, press the Windows key, type `powershell` and press Enter. Then type the command and press
+Enter again.
+
+When you're signed in, press **Settings** at the bottom of Mythra's sidebar, choose **Providers** and press
+**Check again**. It should say **Signed in**.
+
+OpenRouter and Cursor work too. See [Providers, accounts and API keys](providers.md).
+
+## 3. Add a project
+
+A project is a folder you work in.
+
+1. Press **Add project** in the sidebar.
+2. Choose **A folder you have** or **A new folder**. For a new one, leave **Start a Git repository** on.
+3. Go through the other steps, or skip them:
+   - **Instructions**: notes every agent reads before it starts.
+   - **Agents**: how much agents may do on their own, and which model starts a thread.
+   - **Checks & Run**: commands that prove the work is right, such as your tests, and the one that starts
+     your app. They run only after you trust the project.
+   - **Skills**: which skills agents may use here.
+4. Press **Done**.
+
+You can change all of this later, from the ⋯ button beside the project's name.
+
+## 4. Start a thread
+
+1. Press **New thread** and choose the project.
+2. Say what you want, the way you'd explain it to a colleague.
+3. Below the box, choose the model and what the agent may do. **Ask first** is a good start: the agent
+   asks before each edit, and before each command that could change something.
+4. Press Enter.
+
+The agent works in its own copy of your project, so your files stay as they are until you decide to land
+the work. You can start another thread right away.
+
+In a folder without Git there's no copy. Agents work straight on your files, one thread at a time: a thread
+that says **Queued** starts when the one before it is done.
+
+## 5. Look at the result
+
+Finished work shows up in your [Inbox](inbox.md). Press **Open Receipt** to see what was checked, what
+changed and what looks risky. Happy with it? Press **Keep A**, then **Land**, and the work goes into your
+project. [Tasks, attempts and the Receipt](receipts.md) explains each step.
+
+## Just want to talk?
+
+For a question that isn't about a project, press + beside **Chats** in the sidebar. A chat gets a private
+folder of its own.
+
+## Words you'll see
+
+| Word | What it means |
+| --- | --- |
+| Thread | One conversation with an agent, about one piece of work. |
+| Turn | One message from you, and everything the agent did with it. |
+| Attempt | One try at a task. The first is A. If you ask for another try, it's B. |
+| Worktree | The separate copy of your project that a thread works in. |
+| Receipt | Mythra's own record of what an attempt changed, and whether it works. |
+| Check | A command that proves something works, such as your tests. |
+| Commit | A saved set of changes in Git. |
+| Branch | A line of work in Git. Most projects have a main one, called `main`. |
+| Land | Put finished work into your project. |
+| Provider | What runs the model: Claude Code, Codex, OpenRouter or Cursor. |
+
+## Handy keys
+
+| Keys | What they do |
+| --- | --- |
+| `Ctrl+K` | Search threads, projects and commands |
+| `Ctrl+N` | New thread |
+| `Ctrl+1` | Inbox |
+| `Enter` | Send |
+| `Shift+Enter` | New line |
+| `Ctrl+.` | Stop the agent |
+
+The rest are in **Settings › Keyboard**. This guide opens from the app: press `Ctrl+K` and type `help`.

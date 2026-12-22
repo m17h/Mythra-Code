@@ -76,7 +76,7 @@ export async function computeResult(
 
 const NEXT = {
   approval:
-    "This project asks Morgan to approve paid launches. Completion or denial wakes this thread. End your turn if nothing else is left.",
+    "This project asks the user to approve paid launches. Completion or denial wakes this thread. End your turn if nothing else is left.",
   async:
     "Completion wakes this thread. Do not poll. Continue other work; end your turn when none is left.",
   blocked:

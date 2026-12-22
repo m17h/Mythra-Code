@@ -60,7 +60,7 @@ export function parentMayAllow(
     return { ok: false, reason: "Your access is read-only, so you can only deny." };
   }
   if (accessRank(child) > accessRank(parent)) {
-    return { ok: false, reason: "Morgan gave this child more access than you have." };
+    return { ok: false, reason: "The user gave this child more access than you have." };
   }
   if (action === "outsideCheckout" && parent !== "full") {
     return {

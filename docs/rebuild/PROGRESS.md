@@ -3610,3 +3610,106 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     Ctrl+Enter still answer two open requests: `requestKeys.ts` and the empty composer's Ctrl+Enter skip only a held
     key. That isn't this item's code, so it's unchanged.
   - **`pnpm check`:** passed in 66.6 s, merged with `main` at `942141eb` (233 test files, 1785 tests, 1 skipped).
+- **M7.7 README, user docs and release notes (2026-12-21, branch `t3/readme-user-docs-release-notes`):**
+  - **What's there.** `README.md` is a front page for people who use the app; setup, commands and layout moved to
+    `docs/development.md` and were brought up to date. `docs/guide/` has twelve short pages and an index, with six
+    screenshots of the sample data (676 KB). `docs/releases/2.0.0.md` has the notes: what 1.x users must know
+    first, what's new, what was dropped and why, and the known limits.
+  - **How it was checked.** Every name in bold was looked up as visible text in `apps/web/src` or the shell, and
+    what the pages say the app does was checked against the code, the specs and this log. Links, anchors and
+    images resolve. Nobody outside the project has read the pages yet.
+  - **Decided here:**
+    - The guide calls the Desk **Inbox**, because the app does (decisions/0008).
+    - One page more than the item asked for, "Working in a thread": access levels, queue and steer, Undo and Hand
+      off had no other home.
+    - The release notes list as dropped only what the plan and the decisions record. From PLAN.md's "Not
+      planned", three things aren't there because 1.x never had them: a race between models at the start, hidden
+      provider names, and telemetry.
+  - **Before 2.0.0 is published** (the list is in `docs/releases/README.md`): the version is still
+    `2.0.0-alpha.1`, so `release:publish` looks for `2.0.0-alpha.1.md` until it's raised to `2.0.0`. "Windows only
+    for now" is wrong once the Mac half is in the release. The unsigned-installer lines follow D6.
+  - **Found on the way, not changed:**
+    - **A thread can be stuck for good after a restart, because the app has no button for it.** A message that was
+      still waiting to start when the engine stopped (behind another thread in the same folder, say) comes back with
+      the hold `engineRestart`, and one that was being sent with `deliveryUnknown`. Only `thread.releaseHold` and
+      `turn.resolve` clear those, and nothing in `apps/web` calls either. A new message just joins the queue, and
+      Send now is refused. With `deliveryUnknown`, so are Stop, Archive, Keep, Land and Hand off. It doesn't take a
+      crash: a normal quit or an update stops only turns that started (`readLiveWork` in `activity.ts`), and a
+      provider that dies before it confirms a send does it with the engine still up. Seen with the fake providers.
+      The notes and the guide say to start a new thread.
+    - **Another provider's model, picked in a started thread, gets none of the conversation, and nothing says so.**
+      The new provider is asked to resume the old one's session, and starts a new one when it can't (`sessionPlan`
+      in `account-session.ts` and `openOn` in `providers.ts` don't look at the provider). Seen with the fake
+      providers. The guide points to Hand off for this.
+    - **Every user's agent is told that the user is called Morgan.** 25 lines of text that ship say so ("work
+      Morgan should be able to open and steer"): the tool descriptions and instructions in
+      `apps/engine/src/mcp/descriptions.ts`, and answers to agents in `mcp/tools.ts`, `core/src/delegation`,
+      `core/src/followups` and `protocol/src/mcp/followups.ts`. "The user" would do.
+    - The uninstaller's "Delete the application data" also deletes 1.x's threads, because the release keeps 1.x's
+      identifier. The notes and the guide warn about it.
+    - The same two buttons have different names in a thread (Allow, Allow for this session) and in the Inbox
+      (Allow once, Allow for this thread). The guide gives both.
+  - **Left open:**
+    - 1.x's own README lists things 2.0 doesn't have and no decision mentions: the local site preview, project
+      knowledge, editing the global instruction files in the app, project profiles, several linked pull requests
+      per thread, cloning and publishing a repository, and staging files by hand. The notes don't name them; they
+      ask people to say what they miss.
+    - Not tried with a real account, so described from the code: OpenRouter, Cursor, a second opinion, and moving a
+      conversation between two accounts.
+  - **`pnpm check`:** passed in 69.3 s, merged with `main` at `e93f2fc7` (233 test files, 1786 tests, 1 skipped).
+- **Release blockers from M7.7 (2026-12-21, branch `t3/fix-m7-release-blockers`; towards M7.8, decisions/0014):**
+  four problems M7.7 found while writing the guide and left alone. All four are fixed. No plan item is ticked.
+  - **What you see:**
+    - **A restart no longer leaves a thread stuck.** A message that never went out says "Mythra restarted before the
+      agent got this message": **Send it now** or **Don't send**. One nobody confirmed says "Mythra can't tell
+      whether the agent got this message": **Send it again**, **It arrived, carry on** or **Don't send**. The card
+      is above the message box and in the Inbox. Nothing goes out without a press. After it the thread takes
+      everything again: messages, Stop, Archive, Keep, Land and Hand off.
+    - **Another provider's model asks first** (product.md §2.12). Picking one in a thread with a conversation opens
+      "Continue on Codex?": **Hand off…** (Hand off, on that model), **Start fresh on Codex**, or Cancel. Nothing
+      changes before that. After a fresh start, a note under the box says what the next message will do, and the
+      thread keeps a warning line where the new agent began. Another model or account of the same provider asks
+      nothing and keeps the conversation, as before (M3.38).
+    - **One set of names for permission answers:** Allow once, Allow for this thread, Deny. The same on the thread's
+      card, in the Inbox, in Ctrl+K and in the record.
+    - **User guide** is in Ctrl+K ("help" finds it) and in Settings › General. It opens in the browser, also while
+      the engine is away.
+  - **Engine:**
+    - The commands for a held message were there (`thread.releaseHold`, `turn.resolve`, `turn.stop`); no button used
+      them. One rule changed: dropping a message that waited (Stop or Archive, T4) also lifts the `engineRestart`
+      hold about it. Before, the thread stayed on hold with nothing left to answer.
+    - A session resumes only on the provider and the account that made it. `providerSession.provider` says whose it
+      is; in a thread from before, it's the provider the thread is on. An agent that starts without the
+      conversation so far is always said in the thread, once (notice `freshStart`). That includes a provider that
+      lost its own session, which nothing showed either.
+    - Both are additive in the protocol, and there's no migration.
+  - **Decided here:**
+    - "Send it again" is never the highlighted button and no key presses it: if the first one did arrive, it repeats
+      the work.
+    - A thread that an older build left on hold without a message gets one button, **Carry on**.
+    - A sub-agent on hold is in the Inbox, the one exception to decisions/0006: its parent agent can't answer for
+      its message.
+    - Going back to the first provider before anything is sent goes on with the conversation, on the account it's
+      on. A sub-agent's thread can't be handed off, so it offers only the fresh start.
+    - The names go by the kind of answer the engine reports, and adapters keep their own labels. Codex's "Deny and
+      stop" keeps its name, because it also ends the turn. The Inbox called it "Deny".
+    - The guide opens the way links in Run's output do (`apps/web/src/frame/guide.ts`). Mythra never loads it itself.
+  - **Tests:** 23 in 6 new files, about 6 s together. Each fix has tests that fail on the old code.
+    `held/held.test.tsx` (9: each choice sends its one command, and no key resends), `core/engine/holds.test.ts` (3:
+    a restart, a choice, and the thread is free again), `ProviderChange.test.tsx` (4),
+    `core/engine/provider-change.test.ts` (2), `inbox/RequestCard.test.tsx` (3) and `frame/guide.test.tsx` (2).
+  - **Tried in dev:ui** with fake providers and an engine that really stopped and started in between: Send it now, Don't
+    send (on a message that waited), Send it again, and It arrived. After that a new message was answered, Archive
+    worked and Hand off was on offer. Only tests cover Carry on, and Don't send on an unconfirmed message.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\blockers\`: `1-held-restart`, `1-held-unknown`,
+    `1-inbox-held`, `2-other-provider`, `2-hand-off`, `2-fresh-note`, `2-fresh-start`, `3-permission-thread`,
+    `3-permission-inbox`, `4-help-palette`, `4-help-settings`.
+  - **Left open:**
+    - Not tried with a real provider. The guide link wasn't pressed in the app, because that loads the page: a test
+      checks the address it hands to the browser.
+    - A restart can set a third hold, `checkoutQuarantined`, that nothing clears: `checkout.resolveQuarantine` has no
+      handler and nothing polls (L8). It can't happen today, because no adapter reports its process and recovery
+      always frees the folder. An adapter that starts to report one needs both first.
+    - M7.7's other two findings: agents told that the user is called Morgan was fixed in `293503d5`, and the
+      uninstaller isn't part of this.
+  - **`pnpm check`:** passed in 50.5 s (239 test files, 1810 tests).

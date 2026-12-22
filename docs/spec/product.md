@@ -170,7 +170,9 @@ text and reasoning. Each run's status as the engine reports it; never inferred f
 - **Queue**: see, edit, reorder, remove queued sends; release a held entry.
 - **Stop**: works at any moment, including during startup (latched).
 - **Answer** approvals and questions (each can be answered once; a second answer is told who won).
-- **Resolve** a run whose delivery is unknown: Retry (new run), "It arrived" (mark delivered), or Discard.
+- **Resolve** a run whose delivery is unknown: Retry (new run), "It arrived" (mark delivered), or Discard. And
+  one a restart caught before it was sent: send it now, or don't. The thread and the Inbox both ask, and once
+  it's answered the thread takes everything again (stop, archive, keep, land, hand off).
 
 | Status | User sees | Next |
 | --- | --- | --- |
@@ -182,7 +184,7 @@ text and reasoning. Each run's status as the engine reports it; never inferred f
 | `failed` | Failed, with a kind: usage limit, auth, billing refused, crash, protocol, timeout | — |
 | `interrupted` | Stopped (by user, or the engine lost the process) | — |
 | `cancelled` | Never sent | — |
-| `unresolved` | **Delivery unknown.** Dependent queue frozen. Retry choice shown. | abandoned, interrupted, completed, cancelled (engine proved it never arrived) |
+| `unresolved` | Mythra can't tell whether the agent got the message. Dependent queue frozen; the choices are shown. | abandoned, interrupted, completed, cancelled (engine proved it never arrived) |
 | `abandoned` | User discarded or retried an unresolved run | — |
 
 Delivery (shown on any run that isn't plainly done): **never sent**, **accepted**, **delivery unknown**.
@@ -197,7 +199,7 @@ Requests:
 
 | Kind | Example | Answers |
 | --- | --- | --- |
-| `approval` | Run `rm -rf build`; write outside checkout; network | Provider-native options (allow once / for session / deny, with optional feedback) |
+| `approval` | Run `rm -rf build`; write outside checkout; network | Provider-native options, called the same wherever they're shown: **Allow once**, **Allow for this thread** (for the provider's session), **Deny**, or Codex's **Deny and stop**; with optional feedback |
 | `question` | Agent asks the user to choose | Options and/or free text |
 | `childLaunch` | Parent wants a paid child (API-key or unknown billing) | Approve / reject (shows cost source, scope, checkout) |
 | `runControl` | Agent wants to start/stop Run | Approve / reject (once, or for this thread) |
@@ -349,10 +351,11 @@ The last three are folded until opened, because nothing in them waits on the use
   that only for threads somebody has open.
 
 **Does:** everything from the keyboard, without a mouse (docs/design/system/keyboard.md › Inbox): move, open,
-answer a request in place, deliver or dismiss held results, open the Receipt or the thread, land a kept attempt,
-archive with Undo, pin, move. The same actions are on the row and its ⋯ menu, and in Ctrl+K. What can't be done
-says why on the row. Answering or acting advances to the next entry, which takes no answer for half a second: a
-second quick press isn't for it. Opening never accepts anything, and landing always asks how first.
+answer a request in place, send or drop a message a restart held back, deliver or dismiss held results, open the
+Receipt or the thread, land a kept attempt, archive with Undo, pin, move. The same actions are on the row and its
+⋯ menu, and in Ctrl+K. What can't be done says why on the row. Answering or acting advances to the next entry,
+which takes no answer for half a second: a second quick press isn't for it. Opening never accepts anything, and
+landing always asks how first.
 
 **Disk space [M4.6].** Worktrees Mythra made, the snapshots it keeps in each project's Git data and the
 throwaway copies that reproduction checks and second opinions work in take disk space. One line on the Inbox
@@ -453,6 +456,23 @@ snapshot** (source stays open); send.
 | `drafting` | Briefing generated, editable. |
 | `refused` | Source changed since the briefing (tree hash or a new run): "Source changed — regenerate". |
 | `started` | New attempt `A2` created with the briefing as its first run. |
+
+**Another provider's model, picked under the message box.** No agent can read another provider's
+conversation. So in a thread that has one, picking a model of another provider changes nothing yet; Mythra
+asks:
+
+- **Hand off…** (recommended): the flow above, on the model that was picked. A sub-agent's thread can't be
+  handed off, so it doesn't offer this.
+- **Start fresh on *provider***: this thread goes on with an agent that sees the files, but nothing that was
+  said before.
+- **Cancel**: the thread stays on the model it has.
+
+Another model or account of the same provider asks nothing and keeps the conversation (M3.38), and so does a
+thread where nothing has been said yet. Nothing is sent either way: until the next message goes out, a line
+under the box says it starts fresh, and going back to the first provider goes on with the conversation.
+
+**An agent that starts without the conversation so far is always said to in the thread**, where it started:
+after a change of provider, and when a provider can't reopen its own session.
 
 ### 2.13 Managed sub-agents [A1]
 

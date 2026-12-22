@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
+import { HeldCard } from "./held/HeldCard.tsx";
 import { Requests } from "./Requests.tsx";
 import { useLandLook } from "./receipt/useLand.ts";
 import { threadPath } from "./routes/nav.ts";
@@ -31,7 +32,7 @@ function useOpenAgent(projectId: ProjectId, threadId: ThreadId) {
  * engine is away, and the last known state stays readable.
  */
 export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
-  const { thread, status, deliveryUnknown } = useThread(threadId);
+  const { thread, status } = useThread(threadId);
   // Returning to a thread whose pull request is open looks at it again (Land), never on a timer.
   useLandLook(thread);
   const openAgent = useOpenAgent(projectId, threadId);
@@ -71,10 +72,8 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
     );
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      {deliveryUnknown && (
-        <p role="alert">Delivery unknown. Check the previous turn before sending again.</p>
-      )}
       <Timeline threadId={threadId} openThread={openAgent} />
+      <HeldCard threadId={threadId} />
       <Requests threadId={threadId} />
       <Composer threadId={threadId} />
     </div>

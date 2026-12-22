@@ -1,5 +1,6 @@
 // Who a new attempt runs on, for Hand off and Try another approach: the suggested provider
-// (target.ts) until the user picks another model, effort or access level here.
+// (target.ts), or the model the user picked on the way here, until they pick another model, effort
+// or access level.
 import type { EntityOf } from "@mythra/client";
 import type { AccessLevel, BindingInput, ModelInfo } from "@mythra/protocol";
 import { useState } from "react";
@@ -10,12 +11,12 @@ import { suggestProvider, type Target, targetOn } from "./target.ts";
 type Thread = EntityOf<"thread">;
 type Provider = EntityOf<"provider">;
 
-export function useTarget(thread: Thread) {
+export function useTarget(thread: Thread, first?: Partial<BindingInput>) {
   const { providers: table } = useProviders();
   const providers = [...table.values()];
   const models = useModels(providers.map((p) => p.id));
   const [chosen, setChosen] = useState<Target | null>(null);
-  const target = chosen ?? suggested(providers, models, thread);
+  const target = chosen ?? opening(providers, models, thread, first);
   const provider = providers.find((p) => p.id === target?.provider);
 
   const change = (next: Partial<BindingInput>) => {
@@ -36,17 +37,22 @@ export function useTarget(thread: Thread) {
   return { providers, models, provider, target, change };
 }
 
-function suggested(
+/** Null until that provider's models are here: never another one in its place meanwhile. */
+function opening(
   providers: readonly Provider[],
   models: ReadonlyMap<string, readonly ModelInfo[]>,
   thread: Thread,
+  first: Partial<BindingInput> | undefined,
 ): Target | null {
-  const p = suggestProvider(providers, thread.binding.provider);
+  const p = first?.provider
+    ? providers.find((x) => x.id === first.provider)
+    : suggestProvider(providers, thread.binding.provider);
   const list = p ? models.get(p.id) : undefined;
   if (!p || !list?.length) return null;
   return (
     targetOn(p, list, thread.binding.accessLevel as AccessLevel, {
-      effort: thread.binding.effort,
+      model: first?.model,
+      effort: first?.effort === undefined ? thread.binding.effort : first.effort,
     }) ?? null
   );
 }

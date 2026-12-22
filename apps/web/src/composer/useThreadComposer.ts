@@ -2,7 +2,12 @@
 // reports (the thread, its active turn, its queue, its requests, the provider); the UI never decides
 // on its own that a turn started, stopped or finished.
 import { type EntityOf, selectConnection, selectRequests } from "@mythra/client";
-import type { BindingInput, BlobRef, ThreadId } from "@mythra/protocol";
+import {
+  type BindingInput,
+  type BlobRef,
+  conversationProvider,
+  type ThreadId,
+} from "@mythra/protocol";
 import { useMemo, useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useDraft } from "../data/draft.ts";
@@ -60,6 +65,8 @@ export function useThreadComposer(threadId: ThreadId) {
   const lastSent = useRef<Sent>(undefined);
 
   const live = connection.phase === "ready" && status?.phase === "live";
+  // Whose agent has the conversation: the one at work, else the one it was last with.
+  const conversation = turn?.binding.provider ?? (thread ? conversationProvider(thread) : null);
   const canSend = useCanCall("turn.send");
   const canStop = useCanCall("turn.stop");
   const canAnswer = useCanCall("request.answer");
@@ -215,6 +222,13 @@ export function useThreadComposer(threadId: ThreadId) {
     return run("binding", () => client.call("thread.update", { threadId, binding }));
   };
 
+  /** Whether `next` leaves the conversation behind with its provider: the user is asked first. */
+  const leaves = (next: Partial<BindingInput>) =>
+    !!next.provider &&
+    next.provider !== thread?.binding.provider &&
+    conversation !== null &&
+    next.provider !== conversation;
+
   // The user moves the thread's conversation to another of its provider's sign-ins (M3.38). Its
   // next turn runs there; nothing is sent now.
   const moveAccount = (accountId: string) =>
@@ -231,6 +245,7 @@ export function useThreadComposer(threadId: ThreadId) {
     parent,
     parentAgent,
     agent,
+    conversation,
     draft,
     shown,
     queue,
@@ -258,6 +273,7 @@ export function useThreadComposer(threadId: ThreadId) {
     removeQueued,
     sendQueuedNow,
     setBinding,
+    leaves,
     moveAccount,
   };
 }

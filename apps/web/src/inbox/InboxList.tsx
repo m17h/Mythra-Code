@@ -7,6 +7,7 @@ import { StateGlyph } from "../ui/StateGlyph.tsx";
 import type { HeldActions } from "./data.ts";
 import { type Shown, useDeparting } from "./departing.ts";
 import flow from "./Flow.module.css";
+import { HeldBody, type HeldMessage } from "./HeldBody.tsx";
 import styles from "./Inbox.module.css";
 import type { RowAction } from "./keys.ts";
 import type { DeskEntry } from "./model.ts";
@@ -22,6 +23,8 @@ export interface RowContext {
   projectName: (projectId: string) => string;
   agentName: (threadId: string | undefined) => string | undefined;
   request: (entry: DeskEntry) => EntityOf<"request"> | undefined;
+  /** The message a held thread waits with, once its thread is loaded. */
+  message: (entry: DeskEntry) => HeldMessage | null;
   live: (entry: DeskEntry) => boolean;
   select: (id: string) => void;
   /** Does it, or says on the row why it can't be done. */
@@ -150,7 +153,9 @@ function Row({ shown, kind, ctx }: { shown: Shown<InboxRow>; kind: SectionKind; 
     agent: ctx.agentName(row.threadId),
     request,
   });
-  const card = on && words.request && entry && request;
+  const asked = on && words.request && entry && request;
+  const waits = on && entry ? ctx.message(entry) : null;
+  const card = asked || waits;
   const heldError = on && entry?.kind === "childResultsHeld" ? ctx.held.error : undefined;
   const note = ctx.note?.id === row.id ? ctx.note.text : heldError;
   const menu = <RowMenu row={row} pinned={ctx.isPinned(row)} off={ctx.off} act={ctx.act} />;
@@ -191,9 +196,18 @@ function Row({ shown, kind, ctx }: { shown: Shown<InboxRow>; kind: SectionKind; 
         ) : (
           <div className={styles.where}>{words.where}</div>
         )}
-        {card && (
+        {asked && (
           <RequestBody
             request={request}
+            live={ctx.live(entry)}
+            bindKeys={ctx.bindKeys}
+            seen={ctx.seen}
+            openThread={() => ctx.act(row, "open")}
+          />
+        )}
+        {waits && entry && (
+          <HeldBody
+            {...waits}
             live={ctx.live(entry)}
             bindKeys={ctx.bindKeys}
             seen={ctx.seen}

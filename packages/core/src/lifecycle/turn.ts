@@ -85,7 +85,7 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
     }
 
     case "stop":
-      if (s.status === "queued") return end(s, "cancelled", {}); // T4
+      if (s.status === "queued") return dropQueued(s); // T4
       if (s.status === "starting") {
         if (s.delivery === "notSent") return end(s, "cancelled", {}); // T7
         if (s.delivery === "inFlight" && !s.stopRequested) {
@@ -104,7 +104,7 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
       return bad();
 
     case "threadArchived":
-      return s.status === "queued" ? end(s, "cancelled", {}) : bad(); // T4
+      return s.status === "queued" ? dropQueued(s) : bad(); // T4
 
     case "billingRefused": // T5
       if (s.status !== "starting" || s.delivery !== "notSent") return bad();
@@ -202,6 +202,11 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
     case "engineRecovered":
       return recover(s, e.providerAlive);
   }
+}
+
+/** T4: never sent. The hold a restart left was about this turn, so it goes with it. */
+function dropQueued(s: TurnState): TurnStep {
+  return end(s, "cancelled", {}, [{ type: "clearThreadHold" }]);
 }
 
 /** §10.4 rows for turns (T28). */

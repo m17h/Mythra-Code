@@ -147,11 +147,17 @@ export const Thread = z.object({
   activeTurnId: TurnId.nullable(),
   latestReceiptId: ReceiptId.nullable(),
   /**
-   * Never shown as identity. `account`: the sign-in the session ran on (absent: the user's own); it
-   * resumes only there (M3.38).
+   * Never shown as identity. `provider`: whose session it is, and where alone it resumes (absent
+   * before that was recorded: see `conversationProvider`). `account`: the sign-in it ran on (absent:
+   * the user's own); it resumes only there (M3.38).
    */
   providerSession: z
-    .object({ sessionId: z.string(), runtimeGeneration: Count, account: AccountId.optional() })
+    .object({
+      sessionId: z.string(),
+      runtimeGeneration: Count,
+      provider: ProviderId.optional(),
+      account: AccountId.optional(),
+    })
     .optional(),
   /**
    * Set when the user moved the thread to another account (`thread.continueOnAccount`) and no turn
@@ -162,6 +168,19 @@ export const Thread = z.object({
   updatedAt: Iso,
 });
 export type Thread = z.infer<typeof Thread>;
+
+/**
+ * The provider whose agent has this thread's conversation, or null while no message has reached
+ * one. No provider can resume another's session, so a thread bound to a different one goes on
+ * without the conversation (product.md §2.12).
+ */
+export function conversationProvider<P extends string>(thread: {
+  binding: { provider: P };
+  providerSession?: { provider?: P | undefined } | undefined;
+}): P | null {
+  const session = thread.providerSession;
+  return session ? (session.provider ?? thread.binding.provider) : null;
+}
 
 /**
  * Attempts at one task share its title, so a list tells each one after the first by its letter:

@@ -131,8 +131,8 @@ export async function launchThread(
     // Launch approval exists for children only (subagents.md §5.4); a launch never skips it.
     throw new ToolError(
       "refused",
-      `${target.provider} bills ${target.info.auth.label}; launching a thread on it needs Morgan's approval, which Mythra can't ask for launched threads yet.`,
-      "Use a subscription target, or delegate with mythra_delegate (it asks Morgan first).",
+      `${target.provider} bills ${target.info.auth.label}; launching a thread on it needs the user's approval, which Mythra can't ask for launched threads yet.`,
+      "Use a subscription target, or delegate with mythra_delegate (it asks the user first).",
     );
   }
   const requested = args.access === "inherit" ? "inherit" : accessFromMcp(args.access);
@@ -331,6 +331,6 @@ function startWorktree(
 /** `mythra_thread_send` to a launched thread: refused when Morgan raised it above the caller. */
 export function checkCeiling(target: Thread, c: AgentCaller): void {
   if (accessRank(target.binding.accessLevel) > accessRank(c.ceiling)) {
-    throw new ToolError("outside_ceiling", "Morgan gave this thread more access than you have.");
+    throw new ToolError("outside_ceiling", "The user gave this thread more access than you have.");
   }
 }

@@ -5,6 +5,7 @@
 // there from Hand off's briefing (M3.7). Either way the prompt cache starts over.
 import {
   type AccountCarry,
+  conversationProvider,
   MAIN_ACCOUNT,
   type ProviderAccount,
   type Thread,
@@ -57,8 +58,9 @@ export async function continueOnAccount(ctx: HandlerCtx, a: Args): Promise<Handl
     const fromName = info.accounts?.find((x) => x.id === from)?.name ?? from;
     const stopped =
       last && last.status === "failed" && last.error?.kind === "usageLimit" ? last : null;
-    // The conversation goes along, from the account its session ran on.
-    const session = t.providerSession;
+    // The conversation goes along, from the account its session ran on. Another provider's stays
+    // behind: this one never had it.
+    const session = conversationProvider(t) === provider ? t.providerSession : undefined;
     const sessionAccount = session?.account ?? MAIN_ACCOUNT;
     let carry: AccountCarry | undefined;
     if (session && facts && sessionAccount !== target.id) {

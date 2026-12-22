@@ -14,6 +14,7 @@ import { openDiskSpace } from "../disk/open.ts";
 import { useRunConfig } from "../drawer/data.ts";
 import { DrawerIcon } from "../drawer/icons.tsx";
 import { openRunCommands, useRunActions } from "../drawer/runState.ts";
+import { openGuide } from "../frame/guide.ts";
 import { useFrame } from "../frame/state.tsx";
 import { planPath } from "../plan/nav.ts";
 import { useProjectNav } from "../project/nav.ts";
@@ -289,6 +290,12 @@ export function useActionItems(): PaletteItem[] {
     action("settings", "Settings", icon("gear"), () => settings.open(), {
       keys: "Ctrl+,",
       keywords: ["preferences", "options"],
+      suggested: true,
+      verb: "open",
+    }),
+    action("guide", "User guide", icon("book"), () => void openGuide().catch(() => {}), {
+      sub: "Help, in your browser",
+      keywords: ["help", "how to", "documentation", "docs", "manual"],
       suggested: true,
       verb: "open",
     }),
