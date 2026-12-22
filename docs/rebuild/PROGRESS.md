@@ -3749,6 +3749,10 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       in that repo). Uninstalling 2.0 there deletes 1.x's caches in both `com.kiwi.harness` folders, which is
       ticked from the start, and with "Chats, projects and settings" ticked also 1.x's threads. 2.0's own data
       isn't in the list. That has to change in Mythra Work before 2.0.0 is published.
+      **Done in Mythra Work 0.2.1** (published 2026-12-22): its groups for Mythra Code switch by installed
+      version. Below 2.0.0 (pre-releases included) it's 1.x's list as before. From 2.0.0 it's 2.0's folders
+      (`~/.mythra/code`, `code-window`, `code-worktrees`, ...), with 1.x's leftovers as two separate choices
+      (cache ticked, conversations not). See `docs/UNINSTALL.md` §3.1 in that repo.
     - The real identity itself, which can't be tried on this PC. It's in the release-time steps now (step 5 in
       `update-drill.md`, in a second Windows account).
     - 1.x's own uninstaller still has Tauri's box. It runs if someone starts 2.0's setup by hand over 1.x and
@@ -3831,8 +3835,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Docs:** the guide's privacy page has the new place and lists the window's files with what the box deletes. The
     update page and the release notes were right already.
   - **Left open:**
-    - Mythra Work's list for Mythra Code needs `~/.mythra/code-window` with 2.0's data, when it gets that ("Uninstaller
-      keeps 1.x data", above).
+    - ~~Mythra Work's list for Mythra Code needs `~/.mythra/code-window`~~: done in Mythra Work 0.2.1 (above).
     - The Mac (M3.8): WebKit keeps the storage by bundle identifier, so there 2.0 would still share 1.x's. The two use
       different names in it, so nothing clashes. Tauri's `profile_identifier` would separate them (macOS 14 and
       later).
