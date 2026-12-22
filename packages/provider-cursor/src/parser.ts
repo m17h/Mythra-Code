@@ -1,8 +1,15 @@
 // Cursor's ACP frames, both directions, as normalized events: the same code for live sessions and
 // for replaying fixtures. A turn is one `session/prompt`; it ends with the prompt's reply.
-import type { FrameParser, NormalizedEvent, RawFrame, TurnErrorKind } from "@mythra/provider-kit";
+import type {
+  EventOf,
+  FrameParser,
+  NormalizedEvent,
+  RawFrame,
+  TurnErrorKind,
+} from "@mythra/provider-kit";
 import { TurnGuard } from "@mythra/provider-kit";
 import { blockText, mcpOf, planUpdated, toolStarted, toolUpdated } from "./items.ts";
+import { NativeAgents } from "./native-agents.ts";
 import {
   approvalEvent,
   type PermissionRequest,
@@ -29,7 +36,16 @@ export interface CursorParsed {
   outside: NormalizedEvent[];
   /** A request the adapter can't handle: the session answers it with an error. */
   refuse?: { id: RpcId; method: string };
+  /** A request that only tells Mythra something: the session answers it with an empty result. */
+  acknowledge?: { id: RpcId };
 }
+
+/**
+ * What Cursor calls notifications but sends as requests, after the tool call they're about has
+ * ended. That call showed all of it already.
+ * quirk: CURSOR-026
+ */
+const NOTICES = new Set(["cursor/task", "cursor/update_todos", "cursor/generate_image"]);
 
 /**
  * Errors inside a turn come as a last assistant chunk, and the prompt still ends `end_turn`.
@@ -73,6 +89,11 @@ export class CursorParser implements FrameParser {
   #seen = new Set<string>();
   #mythraCalls = new Set<string>();
   #heldError: string | null = null;
+  /**
+   * Sub-agents Cursor started by itself.
+   * quirk: CURSOR-026
+   */
+  readonly #agents = new NativeAgents();
 
   constructor(o: ParserOptions = {}) {
     this.#mythra = new Set(o.mythraServers ?? []);
@@ -96,7 +117,7 @@ export class CursorParser implements FrameParser {
   /** Ends an open turn the agent never finished. */
   abandon(cause: "processExited" | "sessionClosed", message: string): NormalizedEvent[] {
     if (!this.#guard.open) return [];
-    const before = this.#guard.route([...this.#flushHeld(), ...this.#closeTools()]).turn;
+    const before = this.#guard.route([...this.#flushHeld(), ...this.#closeTools(false)]).turn;
     const end = this.#guard.abandon(cause, message);
     this.#promptId = null;
     this.#reset();
@@ -152,7 +173,7 @@ export class CursorParser implements FrameParser {
   #ended(f: Extract<Frame, { kind: "response" }>): NormalizedEvent[] {
     this.#promptId = null;
     const events: NormalizedEvent[] = [];
-    let end: NormalizedEvent;
+    let end: EventOf<"turn.ended">;
     const stop = isObject(f.result) ? str(f.result.stopReason) : undefined;
     if (f.error) {
       events.push(...this.#flushHeld());
@@ -169,7 +190,7 @@ export class CursorParser implements FrameParser {
     } else {
       end = { type: "turn.ended", status: "completed" };
     }
-    events.push(...this.#closeTools(), end);
+    events.push(...this.#closeTools(end.status === "completed"), end);
     return events;
   }
 
@@ -199,6 +220,7 @@ export class CursorParser implements FrameParser {
   }
 
   #request(id: RpcId, method: string, params: JsonObject): CursorParsed {
+    if (NOTICES.has(method)) return { turn: [], outside: [], acknowledge: { id } };
     const requestId = this.#key(id);
     if (this.#promptId === null) {
       // quirk: CURSOR-020
@@ -279,13 +301,13 @@ export class CursorParser implements FrameParser {
   #toolCall(u: JsonObject): NormalizedEvent[] {
     const started = toolStarted(u, this.#mythra);
     // A repeated announcement is an update (or, once the call finished, nothing).
-    if (this.#seen.has(started.itemId)) return toolUpdated(u).filter((e) => this.#settle(e));
+    if (this.#seen.has(started.itemId)) return this.#progress(u);
     this.#segment = null;
     this.#seen.add(started.itemId);
     this.#open.add(started.itemId);
     const mcp = mcpOf(u);
     if (mcp && this.#mythra.has(mcp.server)) this.#mythraCalls.add(started.itemId);
-    return [started, ...toolUpdated(u).filter((e) => this.#settle(e))];
+    return [started, ...this.#progress(u)];
   }
 
   #toolUpdate(u: JsonObject): NormalizedEvent[] {
@@ -302,7 +324,11 @@ export class CursorParser implements FrameParser {
           locations: u.locations,
           status: "pending",
         });
-    return [...head, ...toolUpdated(u).filter((e) => this.#settle(e))];
+    return [...head, ...this.#progress(u)];
+  }
+
+  #progress(u: JsonObject): NormalizedEvent[] {
+    return this.#agents.update(u, toolUpdated(u)).filter((e) => this.#settle(e));
   }
 
   #settle(e: NormalizedEvent): boolean {
@@ -310,12 +336,12 @@ export class CursorParser implements FrameParser {
     return e.type !== "tool.updated" || this.#open.has(e.itemId);
   }
 
-  /** Calls still open when the turn ends never finished. */
-  #closeTools(): NormalizedEvent[] {
+  /** Calls still open when the turn ends never finished, except agents in the background. */
+  #closeTools(turnCompleted: boolean): NormalizedEvent[] {
     const out: NormalizedEvent[] = [...this.#open].map((itemId) => ({
       type: "tool.completed",
       itemId,
-      status: "cancelled",
+      status: this.#agents.endStatus(itemId, turnCompleted),
     }));
     this.#open.clear();
     return out;
@@ -338,6 +364,7 @@ export class CursorParser implements FrameParser {
     this.#open.clear();
     this.#seen.clear();
     this.#mythraCalls.clear();
+    this.#agents.reset();
     this.requests.clear();
   }
 }

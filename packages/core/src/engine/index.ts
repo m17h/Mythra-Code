@@ -3,7 +3,7 @@ export { type Asker, type Pin, pinCriterion } from "../criteria/pin.ts";
 export { type Standing, standingOn } from "../criteria/read.ts";
 export type { AgentApi } from "../delegation/agent.ts";
 export { type AgentCaller, ToolError } from "../delegation/context.ts";
-export { GUIDANCE_INTRO, guidanceBlock } from "../delegation/guidance.ts";
+export { GUIDANCE_INTRO, guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 export { DEFAULT_LIMITS as DEFAULT_SUBAGENT_LIMITS } from "../delegation/profile.ts";
 export { cutBytes } from "../delegation/results.ts";
 export { locateFiles } from "../files/locate.ts";

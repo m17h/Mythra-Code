@@ -31,13 +31,22 @@ export const AdapterCapabilities = z.object({
   }),
   skills: z.enum(["native", "injected", "none"]),
   instructions: z.object({
-    /** Where appended instructions go: a system-prompt append or developer instructions. */
-    injection: z.enum(["systemPromptAppend", "developerInstructions", "none"]),
+    /**
+     * Where appended instructions go: a system-prompt append, developer instructions, or, for a
+     * provider with neither, Mythra's own (its tools, sub-agent guidance) through its MCP server.
+     */
+    injection: z.enum(["systemPromptAppend", "developerInstructions", "mcpServer", "none"]),
     /** Largest single block the provider accepts, if it has a limit. */
     maxBlockBytes: z.int().positive().optional(),
   }),
 });
 export type AdapterCapabilities = z.infer<typeof AdapterCapabilities>;
+
+/**
+ * An `mcpServer` adapter puts this on Mythra's MCP server, so that `initialize` answers with the
+ * instructions. The others get them in the prompt, and would have them twice.
+ */
+export const MCP_INSTRUCTIONS_HEADER = "x-mythra-instructions";
 
 export function toProtocolCapabilities(c: AdapterCapabilities): Capabilities {
   return {
