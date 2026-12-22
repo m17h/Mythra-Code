@@ -95,12 +95,12 @@ is one switch.
 
 | Moment | Motion |
 | --- | --- |
-| The welcome | the mark assembles itself (1.3 s, as on New thread) while the light blooms and the large outline closes in behind it (1.4 s, out); this is the stand-in scene, which settles at 620 ms. When a scene settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Skip works from the first frame. Coming back to the welcome shows the words at once |
+| The welcome | [the scene](#the-welcome-scene), 12 s or until it's skipped. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Skip works from the first frame. Coming back shows the settled scene and the words at once |
 | Welcome → first step | the big mark travels to the top corner and becomes the small one (560 ms, eased in and out): a long way, so slower than a step |
 | Step to step | the old step fades and moves `--nudge`; the new one comes in from `--push`, `--dur-4` glide, its parts `--stagger` apart. Back mirrors it. The top and the foot stay still |
 | A tour stop | the names make room with FLIP; the picture plays once, on 260 ms beats, and rests on a frame that says it all. Nothing loops |
 
-Under Reduced the welcome fades in whole, the mark doesn't travel, and each picture starts on its last frame.
+Under Reduced the scene still plays (decisions/0017) and the words fade in whole; the mark doesn't travel, and each picture starts on its last frame.
 
 ## Moments inside a thread
 
@@ -130,6 +130,32 @@ the motion setting (decisions/0017).
 | Idle | every 5.6 s the pieces drift gently apart and settle back together, ease-in-out, each 350 ms after the last. The timing is the original website's; the distance is 2.5 times its own for the smaller mark, so about 5 px at 120 px. A sheen crosses every 7.5 s |
 | The `>` | blinks every 1.1 s, through idle and hover alike: cream on a dark canvas, ink on a light one |
 | Hover, click or tap | the pieces come apart over 500 ms, and an idle drift glides back to nothing in the same 500 ms, so the apart pose is always the same. Leaving brings them together (900 ms); the idle drift starts again from rest 1.3 s after |
+
+## The welcome scene
+
+`brand/welcome-scene/`, the first thing onboarding shows. It plays once, 12 s, then idles. It never reads the
+motion setting (decisions/0017). `timeline.ts` holds every time below; one unbroken camera move runs through it.
+
+| From | What happens | Camera |
+| --- | --- | --- |
+| 0 s | a bunch of flowers opens from bud, stirring in the wind | low and close, drifting round |
+| 2.2 s | the stems let go; the flowers lift and turn, each to the side it was already on | rises to look straight down |
+| 4.9 s | they land as the mark: amber sides, coral middle, wine fold, daisies for the caret | still |
+| 5.1 s | leaves unfurl through them, corner to corner | leans |
+| 6.6 s | grass grows out from the caret; gusts cross it | leans further, for its depth |
+| 8 s | a circuit board sweeps in from the left; parts drop on, copper draws itself, signals run | swings round |
+| 9.5 s | a blueprint comes down it; glyphs, a rule, a set square; a compass draws a circle | steps back |
+| 10.7 s | the mark's own enamel spreads from the caret; the tools leave; flowers grow round two corners | settles over it |
+| 12 s | the pieces breathe apart and back (5.6 s, as the animated mark's), a sheen every 7.5 s, the caret dims slowly | floats, a few degrees |
+
+- **The fold is always darkest, the middle deep and the sides bright,** in every living material and the drawing,
+  so the mark is read before its outline is. Each change crosses it its own way.
+- **Skipping:** a click in it, or a key that no focused control wants, goes to the settled frame (a 320 ms fade).
+- **It gives way before it stutters:** when 24 frames average 21 ms or more it lowers its sharpness, then its shadows,
+  in three steps; still over 55 ms, it goes to the settled frame. Settled, it draws about 30 frames a second.
+- **It stops** while the window is hidden or it's off screen, and carries on from the same moment.
+- **Without WebGL2 on a real graphics card,** or if the card is lost, the animated mark stands in its place.
+- It isn't bound by rule 1 (`transform` and `opacity`): it's one canvas, and nothing in the page moves.
 
 ## Reduced motion
 

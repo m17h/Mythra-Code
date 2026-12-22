@@ -1,4 +1,4 @@
-// Add project › Instructions: a project with AGENTS.md shows it (editable, with the sync switch);
+// Add project › Instructions: a project with AGENTS.md or CLAUDE.md shows them (RootFiles.tsx);
 // one without starts from what Mythra found, a copy of another project's, or nothing. Next saves
 // the new AGENTS.md (it must not exist yet: expectedRevision null) and, when asked, links CLAUDE.md.
 import type { ProjectId } from "@mythra/protocol";
@@ -9,11 +9,10 @@ import { Menu, MenuItem } from "../ui/Menu.tsx";
 import { starterInstructions } from "./config.ts";
 import { message, useEngineQuery, useInstructions, useProjectTopic } from "./data.ts";
 import styles from "./Editor.module.css";
-import { Editor } from "./Editor.tsx";
-import { toEditorFile } from "./Instructions.tsx";
 import { Cards, Group, Loading, Problem, parts, SectionHead, Switch } from "./parts.tsx";
+import { RootFiles, rootFiles } from "./RootFiles.tsx";
 import type { StepHandle } from "./SetupFolder.tsx";
-import { relTo, SyncNote, SyncSwitch, syncFor } from "./Sync.tsx";
+import { relTo } from "./Sync.tsx";
 
 type Start = "found" | "copy" | "none";
 
@@ -26,46 +25,30 @@ export function InstructionsStep({
 }) {
   const overview = useInstructions(projectId);
   const data = overview.data;
-  const agents = data?.layers.find((l) => l.scope === "project" && l.relPath === "AGENTS.md");
   useEffect(() => {
     handle.current = null;
   }, [handle]);
-  if (overview.error) return <Problem text={overview.error} retry={overview.refresh} />;
-  if (!data) return <Loading />;
-  if (agents) {
-    const sync = syncFor(data, agents.path);
+  // A failed re-read keeps what's on screen, and any edits in it.
+  if (!data) {
+    return overview.error ? (
+      <Problem text={overview.error} retry={overview.refresh} />
+    ) : (
+      <Loading />
+    );
+  }
+  // CLAUDE.local.md and AGENTS.override.md are one person's additions, not the project's rules.
+  const names = rootFiles(data)
+    .filter((l) => ["agents", "claude", "claudeDir"].includes(String(l.kind)))
+    .map((l) => l.relPath);
+  if (names.length) {
     return (
       <>
         <SectionHead
           title="Instructions"
-          sub="This project already has AGENTS.md. Agents read it before they start; edit it here if you like."
+          sub={`This project already has ${names.join(" and ")}. Agents read ${names.length > 1 ? "them" : "it"} before they start. Edit here if you like.`}
         />
         <Group>
-          <Editor
-            projectId={projectId}
-            file={toEditorFile(agents)}
-            note={
-              sync && (
-                <SyncNote
-                  projectId={projectId}
-                  root={data.projectRoot}
-                  sync={sync}
-                  onDone={overview.refresh}
-                />
-              )
-            }
-            foot={
-              sync && (
-                <SyncSwitch
-                  projectId={projectId}
-                  root={data.projectRoot}
-                  sync={sync}
-                  onDone={overview.refresh}
-                />
-              )
-            }
-            onSaved={overview.refresh}
-          />
+          <RootFiles projectId={projectId} data={data} onChanged={overview.refresh} />
         </Group>
       </>
     );

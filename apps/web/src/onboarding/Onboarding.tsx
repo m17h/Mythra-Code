@@ -110,7 +110,8 @@ export function Onboarding({
     if (to) at.go(to);
     else done();
   };
-  const value: Flow = { kind, foot, next, leave: at.leave, done };
+  const welcomed = useRef(false);
+  const value: Flow = { kind, foot, next, welcomed, leave: at.leave, done };
 
   // The model picker's "+" opens Settings › Providers: here, that's the step for it.
   const { settings } = useSearch({ strict: false }) as { settings?: string };
@@ -126,8 +127,7 @@ export function Onboarding({
   useLayoutEffect(() => {
     const to = mark.current;
     if (slide.from !== "welcome" || !to || motionReduced()) return;
-    const big = box.current?.querySelector("[data-big-mark]");
-    const from = (big?.querySelector("svg") ?? big)?.getBoundingClientRect();
+    const from = box.current?.querySelector("[data-big-mark]")?.getBoundingClientRect();
     const end = to.getBoundingClientRect();
     if (!from?.width || !end.width) return;
     const x = from.left + from.width / 2 - (end.left + end.width / 2);
@@ -158,6 +158,8 @@ export function Onboarding({
       if (e.defaultPrevented || e.isComposing || e.repeat) return;
       if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
       if ([...document.querySelectorAll(OPEN)].at(-1) !== box.current) return;
+      // While the welcome's scene plays, a key takes it to its end (brand/welcome-scene).
+      if (box.current?.querySelector('[data-pane="current"] [data-playing]')) return;
       const on = e.target instanceof HTMLElement ? e.target : null;
       if (e.key === "Escape") {
         e.preventDefault();
@@ -165,8 +167,7 @@ export function Onboarding({
         else leave.current();
       } else if (e.key === "Enter" && !on?.closest(PRESSABLE)) {
         e.preventDefault();
-        const main = box.current?.querySelector<HTMLElement>("[data-primary]:not(:disabled)");
-        (main ?? box.current?.querySelector<HTMLElement>("[data-skip]"))?.click();
+        box.current?.querySelector<HTMLElement>("[data-primary]:not(:disabled)")?.click();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -215,7 +216,13 @@ export function Onboarding({
             )}
             <div className={styles.headEnd}>
               {welcome && (
-                <Button variant="ghost" data-skip="" onClick={next}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    welcomed.current = true;
+                    next();
+                  }}
+                >
                   Skip
                 </Button>
               )}

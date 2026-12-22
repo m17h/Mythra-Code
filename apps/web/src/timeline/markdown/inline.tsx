@@ -1,27 +1,15 @@
 // Inline markdown: code spans, emphasis, strikethrough, links, autolinks and hard breaks, as React
-// nodes. Only http(s) links and files the engine finds (FileLinks.tsx) become links, and the engine
+// nodes. Only web links (WebLink.tsx) and files the engine finds (FileLinks.tsx) become links, and the engine
 // opens them (`host.openUrl`, `host.reveal`), never the app's own window.
 import type { ReactNode } from "react";
-import { CodeSpan, FileLink, InsideLink } from "./FileLinks.tsx";
+import { CodeSpan, FileLink } from "./FileLinks.tsx";
 import { barePath, codePath, linkPath } from "./fileRef.ts";
+import { type OpenUrl, WebLink } from "./WebLink.tsx";
+import { bareUrl, trimUrl, webUrl } from "./webLink.ts";
 
-export type OpenUrl = (url: string) => void;
+export type { OpenUrl } from "./WebLink.tsx";
 
 const PUNCT = /[!-/:-@[-`{-~]/;
-const BARE_URL = /^https?:\/\/[^\s<>"'`]+/i;
-
-const safeUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : null);
-
-function trimUrl(url: string): string {
-  let u = url;
-  while (/[.,;:!?'")\]]$/.test(u)) {
-    const last = u.at(-1) as string;
-    if (last === ")" && u.split("(").length >= u.split(")").length) break;
-    u = u.slice(0, -1);
-  }
-  return u;
-}
-
 /** What follows a link's text: `(target "title")`, the target in <> or with its brackets balanced. */
 const TARGET = /^\(\s*(?:<([^<>\n]*)>|((?:[^\s()<>]|\([^\s()]*\))*))(?:\s+"[^"]*")?\s*\)/;
 
@@ -54,7 +42,8 @@ function closeDelim(s: string, delim: string, from: number): number {
   return -1;
 }
 
-export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[] {
+/** `openUrl` null: these are a link's own words, and nothing in them is another link. */
+export function renderInline(s: string, openUrl: OpenUrl | null, key = "i"): ReactNode[] {
   const out: ReactNode[] = [];
   let buf = "";
   let n = 0;
@@ -90,7 +79,17 @@ export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[
       if (close) {
         const body = s.slice(i + run.length, i + run.length + close.index).replace(/\n/g, " ");
         const trimmed = /^ .* $/.test(body) && body.trim() ? body.slice(1, -1) : body;
-        node(<CodeSpan key={k()} text={trimmed} />);
+        // Agents write a running server's address as code: that is a link too.
+        const url = openUrl && webUrl(trimmed);
+        node(
+          url ? (
+            <WebLink key={k()} url={url} label={trimmed} openUrl={openUrl}>
+              <code>{trimmed}</code>
+            </WebLink>
+          ) : (
+            <CodeSpan key={k()} text={trimmed} />
+          ),
+        );
         i += run.length + close.index + run.length;
         continue;
       }
@@ -103,13 +102,16 @@ export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[
       const m = end !== -1 ? TARGET.exec(s.slice(end + 1)) : null;
       if (m) {
         const target = m[1] ?? m[2] ?? "";
-        const url = safeUrl(target);
-        const label = renderInline(s.slice(i + 1, end), openUrl, k());
+        const url = webUrl(target);
+        const words = s.slice(i + 1, end);
+        const label = renderInline(words, null, k());
         node(
-          url ? (
-            <Link key={k()} url={url} openUrl={openUrl}>
+          !openUrl ? (
+            <span key={k()}>{label}</span>
+          ) : url ? (
+            <WebLink key={k()} url={url} label={words} openUrl={openUrl}>
               {label}
-            </Link>
+            </WebLink>
           ) : (
             <FileLink key={k()} path={linkPath(target)}>
               <span>{label}</span>
@@ -120,28 +122,28 @@ export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[
         continue;
       }
     }
-    if (c === "<") {
+    if (c === "<" && openUrl) {
       const m = /^<(https?:\/\/[^\s<>]+)>/i.exec(rest);
-      if (m?.[1]) {
+      const url = webUrl(m?.[1] ?? "");
+      if (m?.[1] && url) {
         node(
-          <Link key={k()} url={m[1]} openUrl={openUrl}>
+          <WebLink key={k()} url={url} label={m[1]} openUrl={openUrl}>
             {m[1]}
-          </Link>,
+          </WebLink>,
         );
         i += m[0].length;
         continue;
       }
     }
-    if ((c === "h" || c === "H") && !/\w/.test(s[i - 1] ?? "")) {
-      const m = BARE_URL.exec(rest);
-      if (m) {
-        const url = trimUrl(m[0]);
+    if (openUrl && /[hl\d[]/i.test(c)) {
+      const found = bareUrl(rest, s[i - 1] ?? "");
+      if (found) {
         node(
-          <Link key={k()} url={url} openUrl={openUrl}>
-            {url}
-          </Link>,
+          <WebLink key={k()} url={found.url} label={found.text} openUrl={openUrl}>
+            {found.text}
+          </WebLink>,
         );
-        i += url.length;
+        i += found.text.length;
         continue;
       }
     }
@@ -203,20 +205,4 @@ export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[
   }
   flush();
   return out;
-}
-
-function Link({ url, openUrl, children }: { url: string; openUrl: OpenUrl; children: ReactNode }) {
-  return (
-    <a
-      href={url}
-      title={url}
-      rel="noreferrer noopener"
-      onClick={(e) => {
-        e.preventDefault();
-        openUrl(url);
-      }}
-    >
-      <InsideLink>{children}</InsideLink>
-    </a>
-  );
 }

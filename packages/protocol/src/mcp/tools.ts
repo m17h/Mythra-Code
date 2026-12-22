@@ -3,6 +3,7 @@
 // delegation tools. Run and checks go through the same engine commands the UI uses, as the agent
 // principal, so approval rules (lifecycle.md S2) are the features' own.
 import { z } from "zod";
+import { AskInput, AskResult } from "./ask.ts";
 import { DELEGATION_TOOLS, McpReport } from "./delegation.ts";
 import { FOLLOWUP_TOOLS } from "./followups.ts";
 import { ShowInput, ShowResult } from "./show.ts";
@@ -51,6 +52,7 @@ export const RunReadResult = z.object({
 
 export const OTHER_TOOLS = {
   mythra_report: { access: "mutate", input: ReportInput, result: ReportResult },
+  mythra_ask: { access: "mutate", input: AskInput, result: AskResult },
   mythra_show: { access: "mutate", input: ShowInput, result: ShowResult },
   mythra_run_start: { access: "mutate", input: RunStartInput, result: RunStartResult },
   mythra_run_stop: { access: "mutate", input: RunStopInput, result: z.object({}) },

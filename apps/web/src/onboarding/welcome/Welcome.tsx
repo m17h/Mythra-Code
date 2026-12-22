@@ -1,34 +1,31 @@
-// The welcome: a scene over the whole window (Scene.tsx), then the words and one button over it once
-// the scene has settled. Skip, in the top bar, is there all along (Onboarding.tsx).
-import { type CSSProperties, useEffect, useState } from "react";
-import { motionReduced } from "../../theme/tokens.ts";
+// The welcome: the scene over the whole window (brand/welcome-scene), then the words and one button under
+// its mark once it has settled. Skip, in the top bar, is there all along (Onboarding.tsx).
+import { type CSSProperties, useState } from "react";
+import { WelcomeScene } from "../../brand/welcome-scene/index.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useFlow } from "../flow.ts";
-import { Scene, SETTLE_LIMIT_MS } from "./Scene.tsx";
 import styles from "./Welcome.module.css";
 
 const WORDS = ["Welcome", "to", "Mythra", "Code"];
 
-/** Coming back to the welcome doesn't make anyone wait for it again. */
-let seen = false;
-
 export function Welcome({ current }: { current: boolean }) {
-  const { next, leave, kind } = useFlow();
-  const [shown, setShown] = useState(() => seen || motionReduced());
-  useEffect(() => {
-    if (shown) {
-      seen = true;
-      return;
-    }
-    const timer = window.setTimeout(() => setShown(true), SETTLE_LIMIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [shown]);
+  const { next, leave, kind, welcomed } = useFlow();
+  const [shown, setShown] = useState(welcomed.current);
+  const settled = () => {
+    welcomed.current = true;
+    setShown(true);
+  };
 
   return (
-    <div className={styles.welcome}>
-      <div className={styles.scene}>
-        <Scene onSettled={() => setShown(true)} />
-      </div>
+    <div className={styles.welcome} data-playing={shown ? undefined : ""}>
+      <WelcomeScene
+        onSettled={settled}
+        onPlayer={(player) => {
+          if (welcomed.current) player.finish();
+        }}
+      />
+      {/* Where the scene leaves its mark: from here the small one sets off for the corner. */}
+      <div className={styles.mark} data-big-mark="" aria-hidden="true" />
       <div className={styles.words} data-shown={shown ? "" : undefined}>
         <h1 className={styles.title} tabIndex={-1} data-step-title="">
           {WORDS.map((w, i) => (
@@ -53,7 +50,7 @@ export function Welcome({ current }: { current: boolean }) {
             Get started
           </Button>
           {kind === "first" && (
-            <Button variant="ghost" onClick={leave}>
+            <Button variant="ghost" size="lg" onClick={leave}>
               Look around first
             </Button>
           )}

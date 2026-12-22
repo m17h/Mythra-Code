@@ -183,12 +183,15 @@ const AGENTS_ON =
 
 /** Codex as it runs without Mythra's pins: they're taken out of what's sent to it. */
 function withoutPins(launcher: ProcessLauncher): ProcessLauncher {
-  const pins = JSON.stringify(delegationPins()).slice(1, -1);
+  // Each pin stands before something else (the question tool's feature), so its comma goes too.
+  const { agents, features } = delegationPins();
+  const pins = [`"agents":${JSON.stringify(agents)},`, `${JSON.stringify(features).slice(1, -1)},`];
+  const unpinned = (text: string) => pins.reduce((t, pin) => t.replace(pin, ""), text);
   return {
     ...launcher,
     spawn(spec) {
       const proc = launcher.spawn(spec);
-      return { ...proc, write: (text, o) => proc.write(text.replace(pins, ""), o) };
+      return { ...proc, write: (text, o) => proc.write(unpinned(text), o) };
     },
   };
 }
@@ -230,8 +233,7 @@ const scenarios: Record<string, Scenario> = {
     },
   },
   question: {
-    // Codex offers its question tool outside plan mode only behind this flag.
-    config: "\n[features]\ndefault_mode_request_user_input = true\n",
+    // No config of the user's: the thread's own turns the question tool on (CODEX-076).
     async run(options, adapter) {
       const question = {
         id: "database",

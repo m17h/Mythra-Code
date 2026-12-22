@@ -56,7 +56,8 @@ A project is a folder you work in.
    - **Skills**: which skills agents may use here.
 4. Press **Done**.
 
-You can change all of this later, from the ⋯ button beside the project's name.
+You can change all of this later, from the ⋯ button beside the project's name. **Agents** there sets what
+new threads start with. Threads you already have keep their access, model and effort.
 
 ## 4. Start a thread
 

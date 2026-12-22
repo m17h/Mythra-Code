@@ -22,16 +22,17 @@ export const DEFAULT_LIMITS: SubagentLimits = {
 
 export async function limitsFor(
   config: AgentConfigPort | undefined,
-  projectPath: string,
+  projectId: string,
 ): Promise<SubagentLimits> {
   if (!config) return DEFAULT_LIMITS;
   try {
-    const limits = await config.subagents(projectPath);
+    const limits = await config.subagents(projectId);
     // decisions/0008: one level, enforced. A project config can lower the depth, never raise it.
     return { ...limits, maxDepth: Math.min(limits.maxDepth, DEFAULT_LIMITS.maxDepth) };
   } catch {
-    // An unreadable config never widens anything: the defaults are the narrowest common ground.
-    return DEFAULT_LIMITS;
+    // An unreadable config never widens anything, and the user's own limits may be below the
+    // defaults: no sub-agents until it reads again.
+    return { ...DEFAULT_LIMITS, maxDepth: 0 };
   }
 }
 
@@ -43,14 +44,16 @@ export async function sessionProfile(
   const row = await io.store.get<{ depth: number }>("SELECT depth FROM threads WHERE id = ?", [
     v.thread.id,
   ]);
-  const limits = await limitsFor(io.ports.agentConfig, v.project.path);
+  const limits = await limitsFor(io.ports.agentConfig, v.project.id);
+  const { provider } = v.thread.binding;
   return {
     threadId: v.thread.id,
-    provider: v.thread.binding.provider,
+    provider,
     generation,
     depth: Number(row?.depth ?? 0),
     maxDepth: limits.maxDepth,
     ceiling: v.thread.binding.accessLevel,
     ...(isChats(v.project) ? { chat: true } : {}),
+    ...(io.ports.providers.info(provider)?.capabilities.mythraAsk ? { asks: true } : {}),
   };
 }

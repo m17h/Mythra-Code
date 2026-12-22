@@ -85,17 +85,12 @@ export function useRequest(request: Pending, live: boolean) {
   const [submitted, setSubmitted] = useState(false);
   const disabled = !live || request.state !== "open" || command.disabled || submitted;
   async function answer(value: RequestAnswer) {
-    if (disabled) return;
+    if (disabled) return false;
     const response = await command.run(
       { requestId: request.id, answer: value },
       { expectRev: request.rev },
     );
     if (response) setSubmitted(true);
-  }
-  function submitQuestions(form: FormData) {
-    if (prompt?.kind !== "question") return false;
-    const response = questionAnswer(prompt.questions, form);
-    if (response) void answer(response);
     return !!response;
   }
   return {
@@ -105,20 +100,9 @@ export function useRequest(request: Pending, live: boolean) {
       label: choice.label,
       choose: () => answer(choice.answer),
     })),
-    submitQuestions,
+    /** Sends an answer (a question's); true once the engine took it. */
+    send: answer,
     disabled,
     error: command.error,
   };
-}
-
-function questionAnswer(questions: Questions, form: FormData): RequestAnswer | undefined {
-  const answers = [];
-  for (const [i, q] of questions.entries()) {
-    const values = form.getAll(`option-${i}`);
-    const optionIds = q.options?.filter((o) => values.includes(o.id)).map((o) => o.id) ?? [];
-    const text = q.allowText ? String(form.get(`text-${i}`) ?? "").trim() : "";
-    if (!text && !optionIds.length) return;
-    answers.push({ questionId: q.id, optionIds, ...(text ? { text } : {}) });
-  }
-  return answers.length ? { kind: "question", answers } : undefined;
 }

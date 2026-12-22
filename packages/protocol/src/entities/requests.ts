@@ -34,6 +34,8 @@ export const RequestPrompt = z.discriminatedUnion("kind", [
     questions: z.array(
       z.object({
         id: z.string(),
+        /** A word or two on what it's about ("Database"), when the agent gave one. */
+        header: z.string().optional(),
         text: z.string(),
         options: z
           .array(
@@ -74,6 +76,7 @@ export type RequestPrompt = z.infer<typeof RequestPrompt>;
 
 export const RequestAnswer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("approval"), optionId: z.string(), feedback: z.string().optional() }),
+  /** No answers at all: the user skipped the request. */
   z.object({
     kind: z.literal("question"),
     answers: z.array(

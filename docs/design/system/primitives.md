@@ -89,7 +89,7 @@ checked and gets focus when the menu opens.
 
 | Picker | Where | Choices |
 | --- | --- | --- |
-| **Model and effort** | composer | [the model picker](#the-model-picker), with **Favorites** and the providers in its rail; under it **Effort** as one segmented row (Low, Medium, High, Max); a footnote on what effort costs. In a sub-agent: "Applies to this sub-agent only" |
+| **Model and effort** | composer | [the model picker](#the-model-picker), with **Favorites** and the providers in its rail; under it **Effort** as one segmented row (Low, Medium, High, Max) and one line on setting the default. In a sub-agent: "Applies to this sub-agent only" |
 | **Access** | composer | Read only · Ask first · Edit files · Full access. Notes come from each mode's `enforcement`, never a provider name: Edit files says "commands sandboxed" (`osSandbox`) or "asks before commands" (`approvalOnly`), Full access says "never asks" (`none`), and a mode that reports nothing gets no note. The footnote starts with what holds the levels below Full access. When they agree: "Commands run in a sandbox: they can read most of your disk but write only in this checkout, its Git data and your temp folder. Full access has no sandbox." or "There's no sandbox: a command you allow runs with your account's full access." When they differ, it names them, levels without a sandbox first (Codex since decisions/0009): "Ask first has no sandbox: what you allow can act anywhere your account can. Read only and Edit files run commands in a sandbox: they can read most of your disk but write only in this checkout, its Git data and your temp folder. Full access has no sandbox." A level that reports nothing, or no limit, leaves the footnote out. Then "Applies to this thread and the agents it starts. Project default: Ask first." In a sub-agent: only **Same as <agent>** or **Read only**, footnote "Its requests and questions go to <agent>, never to you" |
 | **Checkout** | toolbar | the thread's worktree or the main checkout, with its actions (a popover) |
 | **New thread** | every New thread button | Chat ("no project"), the projects, then "Add project…" |
@@ -123,11 +123,15 @@ One component everywhere a model is picked (decisions/0017): a dialog of one siz
   Favorites (rule: [screens.md › New thread](screens.md#new-thread)).
 - **It opens** on Favorites when the current model is starred, otherwise on its provider, so the current model
   is always in view.
+- **Newer models:** when the engine reports models the installed program is too old for (`newerModels`), a note
+  under the pane's title names them, the version they need and how to update. A search that finds nothing
+  shows it too.
 - Under both panes: **Effort** and the footnote, where the picker has them. Choosing an effort applies it and
   leaves the picker open; picking a model closes it. A right-click on a level (Shift+F10 or the menu key when
   it has focus; the tooltip says "Right-click to make default") makes it the default for new threads
   (`settings.defaultEffort`, Medium at first). "Default" stands under that level, or "Default: Medium" beside
-  the title when the model doesn't have it.
+  the title when the model doesn't have it. Under the levels, one quiet line with a right-angle arrow up at
+  them: "Right-click a level to make it the default everywhere". Nothing explains what effort is.
 
 Provider logos are the official marks, bundled in `apps/web/src/composer/logos/`; where each came from is at the
 top of `marks.generated.ts`. Read the logo from provider metadata, never from a provider name.

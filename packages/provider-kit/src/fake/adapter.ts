@@ -36,6 +36,7 @@ export function fakeCapabilities(script: FakeScript): AdapterCapabilities {
     resume: script.caps?.resume ?? true,
     approvals: true,
     questions: true,
+    ...(script.caps?.mythraAsk ? { mythraAsk: true } : {}),
     images: script.caps?.images ?? false,
     permissionModes: script.permissionModes ?? [
       { id: "ask", label: "Ask", level: "ask" },

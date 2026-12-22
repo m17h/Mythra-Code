@@ -4,6 +4,7 @@
 // what the engine reports, never from which provider it is.
 import type { EntityOf } from "@mythra/client";
 import { useState } from "react";
+import { newerModelsNote } from "../composer/binding.ts";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useCanCall } from "../data/commands.ts";
 import { errorText } from "../drawer/data.ts";
@@ -44,6 +45,7 @@ export function ProviderRow({
   const state = providerState(provider);
   const { fix } = state;
   const name = providerName(provider);
+  const newer = newerModelsNote(provider);
   const isOpen = open || billing?.asking === true;
 
   function toggle(next: boolean) {
@@ -144,6 +146,7 @@ export function ProviderRow({
             {provider.version ? "needs" : "Needs"} {provider.minVersion} or later
           </span>
         </Line>
+        {newer && <Line label="Newer models">{newer}</Line>}
         {provider.binaryPath && (
           <Line label="Program" tone="fact">
             <span className={styles.mono}>{provider.binaryPath}</span>

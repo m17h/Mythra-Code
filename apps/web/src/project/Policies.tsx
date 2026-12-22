@@ -11,8 +11,8 @@ interface Props {
   resolved: ResolvedAgentConfig;
   presetNames: ReadonlyMap<string, string>;
   write: (patch: Patch) => void;
-  /** Takes the looser level the repository's file asks for, for this user only. */
-  allow: (access: AccessLevel) => void;
+  /** Takes the looser level or limits the repository's file asks for, for this user only. */
+  allow: (patch: Patch) => void;
   allowDisabled: boolean;
   disabled: boolean;
 }
@@ -42,10 +42,12 @@ const ACCESS: readonly CardOption<AccessLevel>[] = [
   },
 ];
 
+export const accessTitle = (level: string) => ACCESS.find((a) => a.value === level)?.title;
+
 export function AccessGroup(props: Props) {
   const { effective, resolved, presetNames, write, allow, allowDisabled, disabled } = props;
   const refused = resolved.refusedAccess;
-  const level = ACCESS.find((a) => a.value === refused)?.title;
+  const level = refused && accessTitle(refused);
   return (
     <Group title="Permissions" meta={originLabel(resolved, "access", presetNames)}>
       <Choices
@@ -62,7 +64,7 @@ export function AccessGroup(props: Props) {
               title={`This repository's settings ask for ${level}`}
               desc="Mythra only allows that if you choose it here."
             >
-              <Button size="sm" disabled={allowDisabled} onClick={() => allow(refused)}>
+              <Button size="sm" disabled={allowDisabled} onClick={() => allow({ access: refused })}>
                 Allow {level}
               </Button>
             </Row>
@@ -70,8 +72,9 @@ export function AccessGroup(props: Props) {
         </div>
       )}
       <p className={parts.src}>
-        New threads here start on this. Edit files and Full access count only on a computer where
-        someone chose them in Mythra.
+        New threads here start on this, unless you pick another below the message box. Threads you
+        already have keep the access they have; change it in the thread. Edit files and Full access
+        count only on a computer where someone chose them in Mythra.
       </p>
       <p className={parts.src}>
         Sub-agents get the same access as the agent that starts them, never more. Their requests go
@@ -81,19 +84,59 @@ export function AccessGroup(props: Props) {
   );
 }
 
-export function SubagentGroup({ effective, write, disabled }: Props) {
+/** Limits the repository's file asks for that don't apply, with one click to take them. */
+function RefusedLimits({ asks, patch, props }: { asks: string[]; patch: Patch; props: Props }) {
+  if (!asks.length) return null;
+  return (
+    <div className={parts.notice}>
+      <Rows>
+        <Row
+          title={`This repository's settings ask for ${asks.join(", ")}`}
+          desc="Mythra only allows that if you choose it here."
+        >
+          <Button size="sm" disabled={props.allowDisabled} onClick={() => props.allow(patch)}>
+            Allow
+          </Button>
+        </Row>
+      </Rows>
+    </div>
+  );
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** A row's text, and where its value came from when that isn't Mythra's default. */
+function from(desc: string, path: string, { resolved, presetNames }: Props): string {
+  const origin = originLabel(resolved, path, presetNames);
+  return origin && origin !== "Default" ? `${desc} · ${origin}` : desc;
+}
+
+export function SubagentGroup(props: Props) {
+  const { effective, resolved, write, disabled } = props;
   const s = effective.subagents;
   const on = shownDepth(s.maxDepth) === 1;
+  const refused = resolved.refusedLimits?.subagents;
+  const asks = refused
+    ? [
+        ...(refused.maxDepth ? ["sub-agents"] : []),
+        ...(refused.maxActiveChildren ? [`${refused.maxActiveChildren} at once`] : []),
+        ...(refused.maxLaunchesPerRun
+          ? [count(refused.maxLaunchesPerRun, "launch per turn", "launches per turn")]
+          : []),
+        ...(refused.allowedTargets ? ["more models for sub-agents"] : []),
+        ...(refused.paidLaunch ? ["paid sub-agents without asking"] : []),
+      ]
+    : [];
   return (
     <Group title="Sub-agents">
       <Rows>
         <Row
           title="Agents may start sub-agents"
-          desc={
-            s.maxDepth > 1
-              ? `The project file asks for ${s.maxDepth} levels. Sub-agents go one level deep, so they can't start their own.`
-              : "One level deep: a sub-agent can't start sub-agents of its own."
-          }
+          desc={from(
+            "One level deep: a sub-agent can't start sub-agents of its own.",
+            "subagents.maxDepth",
+            props,
+          )}
         >
           <Switch
             on={on}
@@ -104,7 +147,14 @@ export function SubagentGroup({ effective, write, disabled }: Props) {
         </Row>
         {on && (
           <>
-            <Row title="At most at once" desc="Per thread. More wait until one finishes.">
+            <Row
+              title="At most at once"
+              desc={from(
+                "Per thread. Another can start once one finishes.",
+                "subagents.maxActiveChildren",
+                props,
+              )}
+            >
               <Stepper
                 label="Sub-agents at once"
                 value={s.maxActiveChildren}
@@ -114,7 +164,14 @@ export function SubagentGroup({ effective, write, disabled }: Props) {
                 onChange={(n) => write({ subagents: { maxActiveChildren: n } })}
               />
             </Row>
-            <Row title="Launches per turn" desc="How many an agent may start in one turn.">
+            <Row
+              title="Launches per turn"
+              desc={from(
+                "How many an agent may start in one turn.",
+                "subagents.maxLaunchesPerRun",
+                props,
+              )}
+            >
               <Stepper
                 label="Sub-agent launches per turn"
                 value={s.maxLaunchesPerRun}
@@ -147,6 +204,7 @@ export function SubagentGroup({ effective, write, disabled }: Props) {
           </>
         )}
       </Rows>
+      <RefusedLimits asks={asks} patch={{ subagents: refused as Patch }} props={props} />
     </Group>
   );
 }
@@ -157,14 +215,28 @@ const WHEN = [
   { value: "afterDelay", label: "After a while" },
 ] as const;
 
-export function FollowUpGroup({ effective, write, disabled }: Props) {
+export function FollowUpGroup(props: Props) {
+  const { effective, resolved, write, disabled } = props;
   const f = effective.followUps;
+  const refused = resolved.refusedLimits?.followUps;
+  const asks = refused
+    ? [
+        ...(refused.agentsMayLaunch ? ["agents starting threads"] : []),
+        ...(refused.maxPending
+          ? [count(refused.maxPending, "follow-up waiting at once", "follow-ups waiting at once")]
+          : []),
+      ]
+    : [];
   return (
     <Group title="Follow-ups">
       <Rows>
         <Row
           title="Agents may start threads"
-          desc="An agent can start a new thread in this project and follow up on it."
+          desc={from(
+            "An agent can start a new thread in this project and follow up on it.",
+            "followUps.agentsMayLaunch",
+            props,
+          )}
         >
           <Switch
             on={f.agentsMayLaunch}
@@ -198,7 +270,10 @@ export function FollowUpGroup({ effective, write, disabled }: Props) {
                 />
               </Row>
             )}
-            <Row title="Waiting at once" desc="Follow-ups one thread can have open.">
+            <Row
+              title="Waiting at once"
+              desc={from("Follow-ups one thread can have open.", "followUps.maxPending", props)}
+            >
               <Stepper
                 label="Follow-ups waiting at once"
                 value={f.maxPending}
@@ -211,6 +286,7 @@ export function FollowUpGroup({ effective, write, disabled }: Props) {
           </>
         )}
       </Rows>
+      <RefusedLimits asks={asks} patch={{ followUps: refused as Patch }} props={props} />
     </Group>
   );
 }

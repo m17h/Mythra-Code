@@ -25,6 +25,8 @@ if (process.argv.includes("--all-providers")) process.env.MYTHRA_DEV_ALL_PROVIDE
 if (process.argv.includes("--first-run")) process.env.MYTHRA_DEV_FIRST_RUN = "1";
 // `--no-agents`: with `--first-run`, no agent is ready until `<run>/agents-ready` exists.
 if (process.argv.includes("--no-agents")) process.env.MYTHRA_DEV_NO_AGENTS = "1";
+// `--old-claude`: Claude Code is a version too old for the newest models, so the picker says so.
+if (process.argv.includes("--old-claude")) process.env.MYTHRA_DEV_OLD_CLAUDE = "1";
 // `--port 5180`: Vite's port (5173 by default), for a second harness beside one already running.
 const portAt = process.argv.indexOf("--port");
 const PORT = Number(portAt > 0 ? process.argv[portAt + 1] : process.env.MYTHRA_DEV_UI_PORT) || 5173;

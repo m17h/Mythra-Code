@@ -50,7 +50,7 @@ export interface EngineOptions {
   features?: Partial<FeaturePorts>;
   /** Hands each provider session its `/mcp` server and instructions (subagents.md §2.2). */
   agentTools?: EnginePorts["agentTools"];
-  /** Per-project sub-agent limits (`.mythra/config.json`, M3.18). */
+  /** Per-project limits on sub-agents and follow-ups (default: the agent config feature's). */
   agentConfig?: EnginePorts["agentConfig"];
   /** Gets the done criteria of items sent from a plan (default: `criteria.pin`, M5.2). */
   criteria?: EnginePorts["criteria"];
@@ -142,6 +142,7 @@ async function loadHostId(store: Store, ports: EnginePorts): Promise<HostId> {
 
 export async function createEngine(o: EngineOptions): Promise<Engine> {
   const clock = o.clock ?? realClock;
+  const agentConfig = o.agentConfig ?? o.features?.agentConfig?.agents;
   const ports: EnginePorts = {
     providers: o.providers,
     exec: o.exec,
@@ -153,7 +154,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     features: { ...unsupportedFeatures(), ...o.features },
     blobs: new BlobStore(join(o.dataDir, "blobs")),
     ...(o.agentTools ? { agentTools: o.agentTools } : {}),
-    ...(o.agentConfig ? { agentConfig: o.agentConfig } : {}),
+    ...(agentConfig ? { agentConfig } : {}),
     ...(o.criteria ? { criteria: o.criteria } : {}),
   };
   const store = await openStore({

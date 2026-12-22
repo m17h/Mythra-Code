@@ -489,6 +489,7 @@ exports[`recorded fixtures (codex-cli 0.177.1) > question replays to the pinned 
       "questions": [
         {
           "allowText": true,
+          "header": "Database",
           "id": "database",
           "multiSelect": false,
           "options": [
@@ -503,7 +504,7 @@ exports[`recorded fixtures (codex-cli 0.177.1) > question replays to the pinned 
               "label": "Postgres",
             },
           ],
-          "text": "Database: Which database?",
+          "text": "Which database?",
         },
       ],
     },

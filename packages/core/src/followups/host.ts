@@ -35,11 +35,11 @@ export const CHECKS_CONDITION_SUPPORTED = true;
 
 export async function followUpPolicyFor(
   config: AgentConfigPort | undefined,
-  projectPath: string,
+  projectId: string,
 ): Promise<FollowUpPolicy> {
   if (!config?.followUps) return DEFAULT_FOLLOW_UP_POLICY;
   try {
-    return await config.followUps(projectPath);
+    return await config.followUps(projectId);
   } catch {
     // An unreadable config never widens anything: no launches until it reads again.
     return { ...DEFAULT_FOLLOW_UP_POLICY, agentsMayLaunch: false };

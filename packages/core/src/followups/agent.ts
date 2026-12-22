@@ -153,7 +153,7 @@ async function createFollowUp(
   const target = await loadThread(store, a.threadId);
   const project = target && (await loadProject(store, target.projectId));
   if (!target || !project) throw new ToolError("not_found", `No thread ${a.threadId}.`);
-  const policy = await followUpPolicyFor(h.core.ports.agentConfig, project.path);
+  const policy = await followUpPolicyFor(h.core.ports.agentConfig, project.id);
   if ((await openCount(store, c.threadId)) >= policy.maxPending) {
     throw new ToolError(
       "followup_limit",
@@ -218,7 +218,7 @@ export function createFollowUpApi(h: FollowUpApiHost): FollowUpApi {
     async followUpList(c, a) {
       const thread = await loadThread(h.core.store, c.threadId);
       const project = thread && (await loadProject(h.core.store, thread.projectId));
-      const policy = await followUpPolicyFor(h.core.ports.agentConfig, project?.path ?? "");
+      const policy = await followUpPolicyFor(h.core.ports.agentConfig, project?.id ?? "");
       const rows = await h.followUps.list({
         ownerThreadId: c.threadId,
         ...(a.status === "open" ? { statuses: ["waiting", "fired"] as const } : {}),

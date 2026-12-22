@@ -1,6 +1,6 @@
 {
-  "$comment": "Per-model API prices in USD per million tokens, standard tier, global routing. cacheWrite is the short-TTL write (Claude 5m, OpenAI 30m) and cacheWriteLong the long one (Claude 1h, OpenAI 12h). effectiveFrom null means since the model's launch; verifiedOn is the date the price was read off sourceUrl. estimate true marks a price nobody could verify. aliases are Claude Code's model aliases that resolve to the row's model (Claude Code 2.1.346); on an API key Claude Code lists only those, so usage is recorded by alias (CLAUDE-076). Update: re-read both pages, change the rows, bump tableDate.",
-  "tableDate": "2026-12-19",
+  "$comment": "Per-model API prices in USD per million tokens, standard tier, global routing. cacheWrite is the short-TTL write (Claude 5m, OpenAI 30m) and cacheWriteLong the long one (Claude 1h, OpenAI 12h). effectiveFrom null means since the model's launch; verifiedOn is the date the price was read off sourceUrl. estimate true marks a price nobody could verify. aliases are Claude Code's model aliases that resolve to the row's model (Claude Code 2.1.356); when an alias moves to a new model, both rows keep it and the new row's effectiveFrom is the day it moved (2.1.354 moved opus and sonnet to 5.6 on 2026-12-21), so older usage stays with the model it ran on; on an API key Claude Code lists only those, so usage is recorded by alias (CLAUDE-076). Update: re-read both pages, change the rows, bump tableDate.",
+  "tableDate": "2026-12-22",
   "currency": "USD",
   "entries": [
     {
@@ -45,6 +45,21 @@
       "cacheRead": 1,
       "cacheWrite": 12.5,
       "cacheWriteLong": 20
+    },
+    {
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "label": "Claude Opus 5.6",
+      "aliases": ["opus"],
+      "effectiveFrom": "2026-12-21",
+      "verifiedOn": "2026-12-22",
+      "estimate": false,
+      "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
+      "cacheWrite": 5,
+      "cacheWriteLong": 8
     },
     {
       "provider": "claude",
@@ -158,6 +173,21 @@
       "cacheRead": 1.5,
       "cacheWrite": 18.75,
       "cacheWriteLong": 30
+    },
+    {
+      "provider": "claude",
+      "model": "claude-sonnet-5-6",
+      "label": "Claude Sonnet 5.6",
+      "aliases": ["sonnet"],
+      "effectiveFrom": "2026-12-21",
+      "verifiedOn": "2026-12-22",
+      "estimate": false,
+      "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "input": 2,
+      "output": 10,
+      "cacheRead": 0.1,
+      "cacheWrite": 2.5,
+      "cacheWriteLong": 4
     },
     {
       "provider": "claude",

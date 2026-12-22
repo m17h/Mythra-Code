@@ -1,12 +1,6 @@
 import { useId } from "react";
+import { CARET, FOLD, LEFT, MID, RIGHT } from "./markPaths.ts";
 import "./MythraMarkColors.css";
-
-const FOLD = "M495 344 685 229q15-9 30 0l119 71-195 127Z";
-const RIGHT = "M704 385 834 300v329q0 17-15 26l-111 67q-20 12-20-12V408Z";
-const MID = "M414 405 610 522v217q0 15-13 23l-149 89q-23 14-23-14V454Z";
-const LEFT =
-  "M190 159q15-9 30 0l395 235q23 14 6 34l-68 78q-12 14-28 4L329 393v316q0 20-17 30-12 7-24 0l-107-64q-17-10-17-30V184q0-17 14-25 6-4 12 0Z";
-const CARET = "M463 560 548 638 463 716v-56l24-22-24-22Z";
 
 /** The static brand mark (the sidebar's brand row). Its gradients are the brand's own (`--mark-*`). */
 export function MythraMark({ size = 18 }: { size?: number }) {
