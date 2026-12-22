@@ -115,11 +115,17 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
     - Providers that aren't set up (OpenRouter and Cursor until the user adds them, or any provider that isn't ready)
       don't appear in the model picker. A favorite whose provider isn't set up is skipped for the default.
     - Every provider shows its real logo, OpenRouter's and Cursor's included.
+    - As built, a new thread's model is: what's picked on the screen, else the project's own Threads model, else
+      the first favorite whose provider is ready, else the first ready provider's default. Threads that agents
+      launch keep their launcher's model. Favorites reorder by drag or Alt+↑/↓; a favorite whose provider isn't set
+      up is hidden and keeps its place. A "+" at the foot of the rail opens Settings › Providers.
 
 14. **F14 · Picking a reasoning effort keeps the model picker open, and the user can set a default effort.** Added
     by Morgan later on 2026-12-22. Clicking an effort level applies it and leaves the picker open; clicking outside
     it (or Esc) closes it. Right-clicking a level makes it the default for new threads, and the picker marks it.
     The app's default is **Medium**. A model without the default level uses its nearest one.
+    - As built: the effort is what's picked, else the project's, else the user's default; a model without that
+      level gets the nearest (the lower of two equally near). Right-click, Shift+F10 or the menu key sets it.
 
 15. **F15 · The composer glides when a notice appears under it or goes away.** Added by Morgan later on 2026-12-22,
     after the voice button's "needs an API key" notice moved the composer up instantly and back down when closed. Any
