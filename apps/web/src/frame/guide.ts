@@ -5,4 +5,10 @@ import { openLink } from "../drawer/data.ts";
 
 export const GUIDE_URL = "https://github.com/m17h/Mythra-Code/blob/main/docs/guide/README.md";
 
-export const openGuide = () => openLink({ kind: "url", text: "User guide", target: GUIDE_URL });
+/** Opens the guide, or one of its pages ("providers"). */
+export const openGuide = (page = "README") =>
+  openLink({
+    kind: "url",
+    text: "User guide",
+    target: GUIDE_URL.replace("README.md", `${page}.md`),
+  });

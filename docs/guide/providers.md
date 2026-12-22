@@ -12,11 +12,12 @@ of its own to sign up for.
 | OpenRouter | An OpenRouter API key | Install Codex too, because OpenRouter runs through it. Then save your key in **Settings › Providers** |
 | Cursor | Your Cursor account | [Install its command-line tool](https://cursor.com/cli), then run `cursor-agent login` |
 
-Then open **Settings › Providers** and press **Check again**. If a provider isn't ready, it says why:
+Then open **Settings › Providers** and press **Check all**. A provider that works says **Ready**. If not, it
+says why:
 
 - **Not installed**: install the program from the table above.
-- **Signed out**: run its sign-in command again.
-- **Is too old**: update that program. Mythra needs Claude Code 2.1.326, Codex 0.177.0 and Cursor 2026.08.11,
+- **Needs sign-in**: run its sign-in command again.
+- **Update needed**: update that program. Mythra needs Claude Code 2.1.326, Codex 0.177.0 and Cursor 2026.08.11,
   or later.
 
 **Cursor works a little differently.** It has no **Ask first**, can't take a message in the middle of a
@@ -28,7 +29,7 @@ Claude Code and Codex can use your subscription or an API key. A subscription ha
 costs money for everything you use.
 
 1. Open **Settings › Providers**.
-2. Under **Who pays**, choose **API key**.
+2. Beside the provider, choose **API key** instead of **Sign-in**.
 3. Paste your key and press **Save key**. **Get a key** opens the page where you make one.
 
 It counts for new sessions, and Mythra never switches between the two by itself. A
@@ -41,7 +42,7 @@ Keys are kept in your computer's own keychain, not in Mythra's files. See
 
 You can add several sign-ins for Claude Code and for Codex, such as one for work and one of your own.
 
-1. In **Settings › Providers**, find **Accounts** and press **Add another account**.
+1. In **Settings › Providers**, press the provider to open it, then press **Add account**.
 2. Give it a name, such as Work, and press **Add and sign in**.
 3. Sign in on the page that opens.
 

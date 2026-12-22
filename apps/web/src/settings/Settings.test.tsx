@@ -73,6 +73,15 @@ function button(label: string) {
   return b;
 }
 
+/** Opens a provider's row, or the limits' or the dictation key's, by its name. */
+async function unfold(name: string) {
+  const b = [...host.querySelectorAll<HTMLElement>("button[aria-expanded=false]")].find((x) =>
+    x.textContent?.startsWith(name),
+  );
+  if (!b) throw new Error(`No closed "${name}" row`);
+  await act(async () => b.click());
+}
+
 /** Everything a person or a screen reader could get from the page, attributes included. */
 const everything = () =>
   host.innerHTML +
@@ -94,6 +103,7 @@ it("never shows the dictation key once saved, nor in a refusal", async () => {
   });
   await mount(<VoiceKey />);
   await settle();
+  await unfold("Dictation key");
 
   const field = () => host.querySelector<HTMLInputElement>('input[type="password"]');
   await act(async () => setValue(field() as HTMLInputElement, KEY));
@@ -232,10 +242,31 @@ it("asks for the key before billing it, and goes back to the sign-in in one clic
   expect(order).toEqual(["setKey", '{"providers":{"claude":{"billing":"apiKey"}}}']);
   expect(everything()).not.toContain(KEY);
 
-  await act(async () => button("Your Claude sign-in").click());
+  await act(async () => button("Sign-in").click());
   await settle();
   expect(order.at(-1)).toBe('{"providers":{"claude":{"billing":"subscription"}}}');
   expect(calls("providers.clearKey")).toHaveLength(0);
+});
+
+it("doesn't call a provider ready while new threads would use an account that isn't signed in", async () => {
+  const auth = { billing: "subscription", label: "Claude Max", fingerprint: "fp-main" };
+  engine.put(
+    "provider",
+    provider("claude", "Claude Code", {
+      accounts: [
+        { id: "main", name: "Personal", main: true, default: false, status: "ready", auth },
+        {
+          ...{ id: "work", name: "Work", main: false, default: true, status: "signedOut" },
+          auth: { billing: "unknown", label: "", fingerprint: "" },
+        },
+      ],
+    }),
+  );
+  await mount(<Providers />);
+  while (!host.textContent?.includes("Claude Code")) await settle();
+  expect(host.textContent).toContain("New threads use Work");
+  expect(host.textContent).not.toContain("Ready");
+  button("Sign in");
 });
 
 it("says who writes titles by each provider's reported name, never its id", async () => {
@@ -283,7 +314,7 @@ it("shows spending limits only while a provider is billed to a key", async () =>
   // Billed to the key now: the limits show, saying what they cover.
   await act(async () => engine.put("provider", provider("claude", "Claude Code", onKey)));
   await settle();
-  expect(host.textContent).toContain("Spending limits");
+  await unfold("Spending limits");
   expect(host.textContent).toContain("For Claude Code, billed to your API key.");
   expect(
     [...host.querySelectorAll("button")].filter((b) => b.textContent === "Set limit"),

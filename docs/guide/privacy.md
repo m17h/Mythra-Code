@@ -41,8 +41,8 @@ Settings you share with everyone on a project are in the project itself, in `.my
 ## API keys
 
 Your keys are in Windows Credential Manager, the safe place Windows has for passwords. They're not in Mythra's
-files, and Mythra never shows a saved key again. To take one out, press **Remove key** in
-**Settings › Providers**.
+files, and Mythra never shows a saved key again. To take one out, open its provider in
+**Settings › Providers** and press **Remove**.
 
 If you sign in to GitHub, that sign-in is in Windows Credential Manager too. To take it out, press **Sign out** in
 **Settings › GitHub**. Uninstalling with your keys deletes it as well. To see or end what you allowed on GitHub's

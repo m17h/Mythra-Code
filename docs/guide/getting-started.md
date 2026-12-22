@@ -32,7 +32,7 @@ To run a command, press the Windows key, type `powershell` and press Enter. Then
 Enter again.
 
 When you're signed in, press **Settings** at the bottom of Mythra's sidebar, choose **Providers** and press
-**Check again**. It should say **Signed in**.
+**Check all**. It should say **Ready**.
 
 OpenRouter and Cursor work too. See [Providers, accounts and API keys](providers.md).
 

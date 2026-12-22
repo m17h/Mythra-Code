@@ -5,12 +5,28 @@ import { type KeyboardEvent, type ReactNode, useId } from "react";
 import type { OpenerProps } from "../ui/Picker/index.ts";
 import styles from "./Settings.module.css";
 
-export function SectionHead({ title, sub }: { title: string; sub: string }) {
-  return (
+export function SectionHead({
+  title,
+  sub,
+  end,
+}: {
+  title: string;
+  sub: string;
+  /** A control for the whole section, at the right. */
+  end?: ReactNode;
+}) {
+  const text = (
     <>
       <h2 className={styles.setTitle}>{title}</h2>
       <p className={styles.setSub}>{sub}</p>
     </>
+  );
+  if (!end) return text;
+  return (
+    <div className={styles.setHead}>
+      <div>{text}</div>
+      {end}
+    </div>
   );
 }
 

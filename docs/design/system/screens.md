@@ -533,6 +533,24 @@ row: "User guide", **Open user guide**. It opens in the browser, also while the 
 guide" is in Ctrl+K too (typing "help" finds it). General ends with **Updates** (decision 0015): the
 version, "Check for updates", and "Update to 2.0.1…" as the row's key button once there is one.
 
+**Providers** (decisions/0017, 8) is scanned, not read. Everything on it is an
+[expandable row](primitives.md#expandable-rows), closed until asked for:
+
+- **One row per provider** the engine reports: logo, name, then its state as a glyph, a word and who pays ("Ready ·
+  Claude Max · Personal", "Ready · Billed to your OpenAI API key"). The name in it is the account new threads use, when
+  there are several. **Sign-in | API key** (who pays) is at the row's end for a provider that offers the choice.
+- **Not ready** says so in a word, with the one button that fixes it: "Needs a key" **Add key** · "Key rejected"
+  **Replace key** · "Needs sign-in", "Not installed", "Update needed", "Check its sign-in", "Not working" **Check again**
+  · an added account that new threads use and isn't signed in, **Sign in**. A step nobody has taken yet (a key to add, a
+  program to install) is a dashed ring in the quiet ink; a fault is red.
+- **It opens onto**, in this order: what's wrong or what to do, with **Setup guide**; the key (**Replace**, **Remove**, or
+  the field); **Accounts** with **Add account** and a ⋯ on each; version, program and **Check again**. Choosing API key
+  with none saved opens the row on the key's field, and nothing changes until it's saved.
+- **Check all**, at the top right, looks at every provider again.
+- **A second group** has **Spending limits** (only while a provider is billed to a key, or a limit is still set; it's
+  open already when a limit is near, reached or holding a run back) and the **Dictation key**.
+- Longer help (accounts, a provider's own sign-in, a note on a key) is behind an info mark.
+
 **GitHub** (decisions/0017, 7) is one Account row, and what the sign-in is for:
 
 - **Signed out:** "Not signed in", **Sign in to GitHub**, and in red why the last try didn't work. In a build without

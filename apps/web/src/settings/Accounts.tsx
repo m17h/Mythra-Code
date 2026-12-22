@@ -16,7 +16,9 @@ import { TextField } from "../ui/Field.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../ui/Menu.tsx";
 import { AccountSignIn } from "./AccountSignIn.tsx";
 import { callFailure } from "./data.ts";
-import { Problem, Row, StatusLine } from "./parts.tsx";
+import foldStyles from "./Fold.module.css";
+import { Help, Line } from "./Fold.tsx";
+import { Problem, StatusLine } from "./parts.tsx";
 import styles from "./Settings.module.css";
 
 type Provider = EntityOf<"provider">;
@@ -27,8 +29,7 @@ export function accountState(a: Account): { ok: boolean; todo?: boolean; text: s
   if (a.status === "ready") {
     const plan = a.auth.billing === "subscription" && a.email ? a.auth.label : "";
     const who = a.email ?? a.auth.label;
-    const text = who ? `Signed in as ${who}` : "Signed in";
-    return { ok: true, text: plan ? `${text} · ${plan}` : text };
+    return { ok: true, text: [who || "Signed in", plan].filter(Boolean).join(" · ") };
   }
   if (a.status === "signedOut") {
     return a.main
@@ -118,116 +119,123 @@ export function Accounts({ provider }: { provider: Provider }) {
   const naming = open?.kind === "add" || open?.kind === "rename";
   return (
     <>
-      <Row
-        title="Accounts"
-        desc={
-          <>
-            {keyPays
-              ? `Your API key pays for ${title} now, whichever account a thread is on.`
-              : "New threads start on the default account. A thread stays on its account; when a plan limit stops it, you can continue on another."}
-            {!open && <Problem>{call.error}</Problem>}
-          </>
+      <Line
+        label="Accounts"
+        tone="head"
+        help={
+          keyPays
+            ? `Your API key pays for ${title} now, whichever account a thread is on.`
+            : "New threads start on the default account. A thread stays on its account; when a plan limit stops it, you can continue on another."
+        }
+        end={
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="plus"
+            disabled={!canWrite}
+            onClick={() => {
+              setName("");
+              setOpen({ kind: "add" });
+            }}
+          >
+            Add account
+          </Button>
         }
       >
-        <Button
-          size="sm"
-          icon="plus"
-          disabled={!canWrite}
-          onClick={() => {
-            setName("");
-            setOpen({ kind: "add" });
-          }}
-        >
-          Add another account
-        </Button>
-      </Row>
+        {keyPays && "Your API key pays for all of them"}
+        {!open && <Problem>{call.error}</Problem>}
+      </Line>
       {accounts.map((a, i) => {
         const state = accountState(a);
         const twin = a.status === "ready" ? sameSignIn(accounts.slice(0, i), a) : undefined;
         return (
-          <Row
+          <Line
             key={a.id}
-            title={
+            label={
               <>
-                <span className={styles.accountName}>{a.name}</span>
-                {a.default && <span className={styles.tag}>Default</span>}
+                <span>{a.name}</span>
+                {a.default && accounts.length > 1 && <span className={styles.tag}>Default</span>}
               </>
             }
-            desc={
+            end={
               <>
-                <StatusLine ok={state.ok} todo={state.todo}>
-                  {state.text}
-                </StatusLine>
-                {a.main && (
-                  <span className={styles.accountNote}>
-                    Your own sign-in. Mythra never changes it or signs it out.
-                  </span>
+                {!a.main && a.status !== "ready" && (
+                  <Button
+                    size="sm"
+                    disabled={!canSignIn}
+                    onClick={() => setOpen({ kind: "signIn", accountId: a.id })}
+                  >
+                    Sign in
+                  </Button>
                 )}
-                {twin && (
-                  <span className={styles.accountNote}>
-                    The same sign-in as {twin.name}, so it adds no room of its own.
-                  </span>
-                )}
+                <Menu
+                  label={`${a.name} actions`}
+                  align="end"
+                  trigger={(p) => (
+                    <IconButton
+                      {...p}
+                      size="sm"
+                      icon="more"
+                      label={`${a.name} actions`}
+                      tip="More"
+                    />
+                  )}
+                >
+                  <MenuItem
+                    icon="check"
+                    disabled={a.default || !canWrite}
+                    onSelect={() => void makeDefault(a)}
+                  >
+                    Use for new threads
+                  </MenuItem>
+                  <MenuItem
+                    icon="pencil"
+                    disabled={!canWrite}
+                    onSelect={() => {
+                      setName(a.name);
+                      setOpen({ kind: "rename", account: a });
+                    }}
+                  >
+                    Rename…
+                  </MenuItem>
+                  {!a.main && a.status === "ready" && (
+                    <MenuItem
+                      icon="terminal"
+                      disabled={!canSignIn}
+                      onSelect={() => setOpen({ kind: "signIn", accountId: a.id })}
+                    >
+                      Sign in again…
+                    </MenuItem>
+                  )}
+                  {!a.main && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem
+                        icon="x"
+                        negative
+                        disabled={!canWrite}
+                        onSelect={() => setOpen({ kind: "remove", account: a })}
+                      >
+                        Remove…
+                      </MenuItem>
+                    </>
+                  )}
+                </Menu>
               </>
             }
           >
-            {!a.main && a.status !== "ready" && (
-              <Button
-                size="sm"
-                disabled={!canSignIn}
-                onClick={() => setOpen({ kind: "signIn", accountId: a.id })}
-              >
-                Sign in
-              </Button>
+            <span className={foldStyles.said}>
+              <StatusLine ok={state.ok} todo={state.todo}>
+                {state.text}
+              </StatusLine>
+              {a.main && <Help text="Your own sign-in. Mythra never changes it or signs it out." />}
+            </span>
+            {twin && (
+              <div className={styles.muted}>
+                The same sign-in as {twin.name}, so it adds no room of its own.
+              </div>
             )}
-            <Menu
-              label={`${a.name} actions`}
-              align="end"
-              trigger={(p) => (
-                <IconButton {...p} size="sm" icon="more" label={`${a.name} actions`} tip="More" />
-              )}
-            >
-              <MenuItem
-                icon="check"
-                disabled={a.default || !canWrite}
-                onSelect={() => void makeDefault(a)}
-              >
-                Use for new threads
-              </MenuItem>
-              <MenuItem
-                icon="pencil"
-                disabled={!canWrite}
-                onSelect={() => {
-                  setName(a.name);
-                  setOpen({ kind: "rename", account: a });
-                }}
-              >
-                Rename…
-              </MenuItem>
-              {!a.main && a.status === "ready" && (
-                <MenuItem
-                  icon="terminal"
-                  disabled={!canSignIn}
-                  onSelect={() => setOpen({ kind: "signIn", accountId: a.id })}
-                >
-                  Sign in again…
-                </MenuItem>
-              )}
-              {!a.main && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem
-                    icon="x"
-                    negative
-                    disabled={!canWrite}
-                    onSelect={() => setOpen({ kind: "remove", account: a })}
-                  >
-                    Remove…
-                  </MenuItem>
-                </>
-              )}
-            </Menu>
-          </Row>
+          </Line>
         );
       })}
       <Dialog

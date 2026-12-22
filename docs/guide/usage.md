@@ -50,7 +50,7 @@ start on a plan that's used up.
 
 A spending limit covers work you pay for with API keys. Your subscriptions aren't affected.
 
-1. Open **Settings › Providers** and find **Spending limits**.
+1. Open **Settings › Providers** and press **Spending limits** to open it.
 2. Press **Set limit** beside **Daily**, **Monthly** or **Thread** (the most any one thread may cost).
 3. Type an amount in dollars and press **Save limit**.
 

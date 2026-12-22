@@ -26,7 +26,7 @@ can't open them. So before you update:
 
 After the update:
 
-1. Open **Settings › Providers**. If Claude Code and Codex say **Signed in**, you're ready. If not, sign in
+1. Open **Settings › Providers**. If Claude Code and Codex say **Ready**, you're ready. If not, sign in
    with the commands in [Connect a provider](providers.md#connect-a-provider).
 2. Add your API keys again.
 3. Press **Add project** for each of your projects. Your project folders haven't changed.
