@@ -28,6 +28,7 @@ Good to know:
 | --- | --- |
 | Threads, settings and logs | `C:\Users\<you>\.mythra\code` |
 | The copies of your projects that threads work in | `C:\Users\<you>\.mythra\code-worktrees` |
+| Snapshots of your files, for Undo and the Receipt | In each project's own Git data, its `.git` folder |
 | Files from chats | `C:\Users\<you>\.mythra\code-chats` |
 | Accounts you added | `C:\Users\<you>\.mythra\code-accounts` |
 | The window's own files | `C:\Users\<you>\AppData\Local\com.kiwi.harness` |
@@ -56,3 +57,5 @@ To delete everything:
 3. Quit Mythra.
 4. Open `C:\Users\<you>\.mythra` and delete the folders whose names start with `code`. Leave the others. A
    folder called `library`, for example, belongs to Agent Relay.
+
+What's left then is the snapshots in your projects' Git data. Git doesn't list them among your branches.

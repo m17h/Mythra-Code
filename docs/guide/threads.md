@@ -75,6 +75,15 @@ that started them for permission, never you, and never get more access than it h
 Press the eye button, **What this agent sees**, for the instructions, skills and tools this thread's agent
 gets. More in [Skills and Agent Relay](skills.md).
 
+## If Mythra or your computer stopped
+
+Open the thread again. Mythra never sends a message twice by itself, so look at what it says:
+
+- **Interrupted**: the agent was working. Send a message to go on.
+- **Held**, on a message: it was still in line. Press **Send now** if you still want it sent.
+- **Held after the engine restarted**, or **Delivery unknown**: your last message never went out, or Mythra can't
+  tell whether it arrived. That thread can't go on yet, so start a new one.
+
 ## Tidy up
 
 - **Archive** a finished thread from its ⋯ button in the sidebar. **Undo** shows for a moment. After that,

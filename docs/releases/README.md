@@ -28,5 +28,8 @@ A few lines depend on things that aren't settled yet:
   [Getting started](../guide/getting-started.md).
 - **"It isn't signed with a Windows certificate."** Wrong if Morgan decides to buy signing (D6 in the
   [plan](../rebuild/PLAN.md#9-decisions-for-morgan)). Getting started says it too.
+- **"A thread can get stuck when Mythra stops."** The app has no button that lets such a thread go on
+  ([progress](../rebuild/PROGRESS.md), M7.7). Once it has one, take this out, and change the last line under "If
+  Mythra or your computer stopped" in [Working in a thread](../guide/threads.md).
 - **"OpenRouter and Cursor have had less testing."** Neither had been tried with a real account when this
   was written.

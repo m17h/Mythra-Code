@@ -3558,6 +3558,14 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     `2.0.0-alpha.1`, so `release:publish` looks for `2.0.0-alpha.1.md` until it's raised to `2.0.0`. "Windows only
     for now" is wrong once the Mac half is in the release. The unsigned-installer lines follow D6.
   - **Found on the way, not changed:**
+    - **A thread can be stuck for good after a restart, because the app has no button for it.** A message that was
+      still waiting to start when the engine stopped (behind another thread in the same folder, say) comes back with
+      the hold `engineRestart`, and one that was being sent with `deliveryUnknown`. Only `thread.releaseHold` and
+      `turn.resolve` clear those, and nothing in `apps/web` calls either. A new message just joins the queue, and
+      Send now is refused. With `deliveryUnknown`, so are Stop, Archive, Keep, Land and Hand off. It doesn't take a
+      crash: a normal quit or an update stops only turns that started (`readLiveWork` in `activity.ts`), and a
+      provider that dies before it confirms a send does it with the engine still up. Seen with the fake providers.
+      The notes and the guide say to start a new thread.
     - **Another provider's model, picked in a started thread, gets none of the conversation, and nothing says so.**
       The new provider is asked to resume the old one's session, and starts a new one when it can't (`sessionPlan`
       in `account-session.ts` and `openOn` in `providers.ts` don't look at the provider). Seen with the fake

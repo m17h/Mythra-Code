@@ -7,7 +7,7 @@ sidebar is how many things need you.
 
 | Section | What's there | What to do |
 | --- | --- | --- |
-| **Needs you** | An agent asks permission or has a question. | Answer right there, or press **Open thread** to see more first. |
+| **Needs you** | An agent asks permission or has a question, or a message is on hold. | Answer right there, or open the thread to see more first. |
 | **Failed checks** | Work that finished, but a check failed. | Press **Open receipt** to see what failed. |
 | **Ready to review** | Work that finished and is ready for you to look at. | Press **Open receipt**. |
 | **Running** | Agents at work right now. | Nothing. Open it if you're curious. |
