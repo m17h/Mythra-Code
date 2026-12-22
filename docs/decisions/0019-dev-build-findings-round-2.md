@@ -1,9 +1,9 @@
-# 0019 · Eleven changes from Morgan's second look at the dev build
+# 0019 · Twelve changes from Morgan's second look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings G1–G11 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
+- **Changes:** M7.8 findings G1–G12 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
   panel, the sidebar project menu, Inbox, the sidebar footer, adding a project); Settings › Updates
 
 ## Context
@@ -47,6 +47,11 @@ recorded under each.
       today's API spend if there is some; never $0.00. A limit picked in a thread lasts while the user stays on
       it (Settings, the Receipt or a sub-agent opened from it keep it), ends on going to another thread or page,
       and never changes the saved pin. A sub-agent shows its own provider. Switching threads crossfades.
+
+12. **G12 · A welcoming first run.** Added by Morgan later on 2026-12-22. A new user is welcomed warmly and guided
+    through what matters most: connecting a provider, optionally GitHub, a first project, then a short look at
+    how to work in Mythra. Every step after providers can be skipped, the flow resumes after a restart, can be run
+    again later, and isn't forced on people upgrading.
 
 ## What it rules out
 

@@ -30,7 +30,7 @@ Record a decision here when:
 | 0016 | [The approved script's pass counts, and Ask first asks before Codex uses your own tools](0016-approved-script-counts-ask-first-asks.md) | 2026-12-22 |
 | 0017 | [Seven changes from Morgan's first look at the dev build](0017-dev-build-findings-round-1.md) (M7.8 F1–F7) | 2026-12-22 |
 | 0018 | [A project's default access level, and what a repository may not ask for](0018-project-default-access.md) | 2026-12-22 |
-| 0019 | [Eleven changes from Morgan's second look at the dev build](0019-dev-build-findings-round-2.md) | 2026-12-22 |
+| 0019 | [Twelve changes from Morgan's second look at the dev build](0019-dev-build-findings-round-2.md) | 2026-12-22 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.
