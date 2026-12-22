@@ -93,6 +93,10 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
 9. **F9 · Automatic thread titles are on by default when a provider can make them.** The default model is the
    newest GPT Luna model when Codex is available, otherwise the newest Claude Haiku when Claude Code is. If both
    are, Luna. If neither is, titles stay off. A choice the user made themselves is never changed.
+   - As built: the model is worked out for each title from what's ready, never stored, so it follows providers as
+     they're set up or lost. Settings shows "Automatic · <model>". Titles keep each provider's own billing and
+     spending limits, so a Claude thread's title can come from Codex on an API key; Settings says so when it does.
+     An old stored "on, no provider" (the previous default) becomes Automatic; titles turned off stay off.
 10. **F10 · More fonts, built in, and a third font setting for the conversation.** Interface, Code and the new
     Chat font (the messages between the user and the agents) all offer the same list. Every font on it ships
     inside Mythra, so it looks the same on a computer that doesn't have the font installed. Only fonts whose
