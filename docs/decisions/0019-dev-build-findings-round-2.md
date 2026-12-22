@@ -62,6 +62,16 @@ recorded under each.
    appear without a code change where the provider allows it.
 6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
    for the installed Claude Code and Codex, run the right way for how each was installed.
+   - As built: rows for Mythra Code (check for updates moved here from General; the tray keeps its shortcut),
+     Claude Code and Codex, each with its version, how it was installed and the newest version (read from the
+     same channel). Supported: each program's own installer (`claude update`, `codex update`), npm global,
+     Homebrew and WinGet; pnpm, Bun, Volta, the ChatGPT app, custom paths and anything needing administrator
+     rights get the command to run by hand, and Mythra never asks for elevation. The update runs as the
+     engine's own child with a 10-minute limit and its log shown, and counts as done only when a newer version
+     answers `--version`. With agents running, an own-installer update installs beside the old version after a
+     confirm (threads use it from their next message); npm, Homebrew and WinGet wait until agents finish. The
+     engine then detects versions, abilities and models again (CLAUDE-083, CLAUDE-084, CODEX-074, CODEX-075,
+     PLATFORM-046). No real update was run on Morgan's PC.
 7. **G7 · The Inbox loses its subtitle.**
    - As built: the title sits where other pages' titles do; "Back to the default order" moved beside it and shows
      only once something has been moved.

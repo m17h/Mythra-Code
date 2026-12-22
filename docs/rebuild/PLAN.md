@@ -689,7 +689,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] G3 Agents can show better-looking HTML and CSS in the chat, with the sandbox as strict as before.
   - [x] G4 Files an agent mentions are links that show the file in File Explorer or Finder.
   - [ ] G5 New Claude models (Opus 5.6, Sonnet 5.6) appear in the model picker.
-  - [ ] G6 Settings › Updates: check for Mythra updates, and update Claude Code and Codex.
+  - [x] G6 Settings › Updates: check for Mythra updates, and update Claude Code and Codex.
   - [x] G7 The Inbox has no subtitle.
   - [ ] G8 Project instructions are edited and saved in the app, with a switch between AGENTS.md and CLAUDE.md.
   - [ ] G9 A project's access level can be changed later, for its new threads.
