@@ -133,10 +133,8 @@
         "toolchain": { "node": "22.18.0" },
         "outputId": "out_01JFX0OVTPVT000000000004",
         "outputTruncated": false,
-        "needsReview": [
-          { "kind": "reproScriptEdited", "paths": ["scripts/redirect.mjs"] },
-          { "kind": "testsModified", "paths": ["src/auth/callback.test.ts"] }
-        ],
+        "needsReview": [{ "kind": "testsModified", "paths": ["src/auth/callback.test.ts"] }],
+        "replacedScripts": ["scripts/redirect.mjs"],
         "startedAt": "2026-12-19T10:04:00.000Z",
         "endedAt": "2026-12-19T10:04:20.000Z"
       }

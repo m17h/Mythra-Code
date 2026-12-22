@@ -150,16 +150,22 @@ export interface ThreadRoute {
   config: JsonObject;
 }
 
+/** Two tables as one. Tables both have are merged too; of anything else, `own`'s wins. */
+export function mergeTables(extra: JsonObject, own: JsonObject): JsonObject {
+  const out: JsonObject = { ...extra };
+  for (const [k, v] of Object.entries(own)) {
+    const e = out[k];
+    out[k] = isObject(e) && isObject(v) ? mergeTables(e, v) : v;
+  }
+  return out;
+}
+
 /**
  * A route's config under Mythra's own: a table both name is merged, and Mythra's keys win, so a
  * route can never turn Codex's own delegation back on. quirk: CODEX-006
  */
 export function mergeConfig(extra: JsonObject, own: JsonObject): JsonObject {
-  const out: JsonObject = { ...extra };
-  for (const [k, v] of Object.entries(own)) {
-    const e = out[k];
-    out[k] = isObject(e) && isObject(v) ? { ...e, ...v } : v;
-  }
+  const out = mergeTables(extra, own);
   assertNoDelegationOverride(out);
   return out;
 }

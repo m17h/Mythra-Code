@@ -57,6 +57,10 @@ Under **Reproduction**, press **Add a check** and give a command that fails whil
 runs it twice: on the files the task started from, and on the attempt. You want to read "It fails on the
 starting files and passes here."
 
+Mythra always runs the script as you approved it. If the agent edits that script, the pass still counts, and
+the Receipt tells you about the edit. If the agent changes any other test, the Receipt says to look before you
+trust the pass.
+
 ## Try another approach
 
 Not convinced? Press **Try another approach**, choose a model, and press **Start attempt**. It begins from

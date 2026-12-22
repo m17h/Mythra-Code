@@ -98,13 +98,15 @@ it("holds nothing that says whose machine or account a recording came from", () 
     const values = file.endsWith(".jsonl") ? text.trim().split("\n") : [text];
     const walk = (v: unknown): void => {
       if (typeof v === "string") check(file, v);
-      else if (v && typeof v === "object") Object.values(v).forEach(walk);
+      // A key can be a path: Codex lists the folders it trusts that way.
+      else if (v && typeof v === "object") Object.entries(v).flat().forEach(walk);
     };
     for (const value of values) walk(JSON.parse(value));
-    // Codex names the machine here (or an MCP server: `notes` is the recorder's own), and says which
+    // Codex names the machine here (or an MCP server: these are the recorder's own), and says which
     // programs the account is in.
-    for (const [, name] of text.matchAll(/"serverName":"([^"]*)"/g)) {
-      if (name !== "this-pc" && name !== "notes") found.push(`${file}: a host name, ${name}`);
+    const known = ["this-pc", "notes", "words", "lines", "post", "codex_apps"];
+    for (const [, name = ""] of text.matchAll(/"serverName":"([^"]*)"/g)) {
+      if (!known.includes(name)) found.push(`${file}: a host name, ${name}`);
     }
     if (text.includes("availableAccessPrograms")) found.push(`${file}: access programs`);
   }

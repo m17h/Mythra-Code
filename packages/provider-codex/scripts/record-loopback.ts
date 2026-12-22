@@ -35,6 +35,7 @@ import {
 import { codexAccounts } from "../src/accounts.ts";
 import { type CodexAdapter, createCodexAdapter } from "../src/adapter.ts";
 import { prepareIsolatedHome } from "../src/home.ts";
+import { writePlugin } from "../src/testing/plugin.ts";
 import { startLoopback } from "./lib/loopback.ts";
 import { FIXTURES, Recording } from "./lib/recording.ts";
 
@@ -146,6 +147,18 @@ async function turn(s: ProviderSession, text: string): Promise<void> {
   await finish(new TurnReader(s.send({ text })));
 }
 
+/** A turn in which the user gives these answers, in turn, to what Mythra asks. */
+async function answering(s: ProviderSession, optionIds: readonly string[]): Promise<void> {
+  const r = new TurnReader(s.send({ text: "Use your tools." }));
+  const seen = new Set<string>();
+  for (const optionId of optionIds) {
+    const asked = await r.waitFor("request.opened", 60_000, (e) => !seen.has(e.requestId));
+    seen.add(asked.requestId);
+    await s.respond(asked.requestId, { kind: "approval", optionId });
+  }
+  await finish(r);
+}
+
 async function finish(r: TurnReader): Promise<void> {
   const events = await r.finish(60_000);
   console.log(`  ${events.map((e) => e.type).join(", ")}: ${JSON.stringify(r.terminal())}`);
@@ -155,6 +168,8 @@ async function finish(r: TurnReader): Promise<void> {
 interface Scenario {
   /** Added to the end of the home's config.toml. */
   config?: string;
+  /** The project's own config.toml. Codex doesn't know the project yet when a scenario starts. */
+  project?: string;
   /** Also records what Codex logs. */
   stderr?: boolean;
   run(options: OpenOptions, adapter: () => CodexAdapter, rec: Recording): Promise<void>;
@@ -215,16 +230,50 @@ const scenarios: Record<string, Scenario> = {
       for (const [permissionMode, optionIds] of Object.entries(answers)) {
         loopback.answers.push(report, note, note, { say: "Reported and noted." });
         const s = await adapter().open({ ...options, permissionMode, mcpServers });
-        const r = new TurnReader(s.send({ text: "Report, then save two notes." }));
-        const seen = new Set<string>();
-        for (const optionId of optionIds) {
-          const asked = await r.waitFor("request.opened", 60_000, (e) => !seen.has(e.requestId));
-          seen.add(asked.requestId);
-          await s.respond(asked.requestId, { kind: "approval", optionId });
-        }
-        await finish(r);
+        await answering(s, optionIds);
         await s.close();
       }
+    },
+  },
+  asktools: {
+    // Ask first, and a tool from each place one can come from, all saying they only read: the user's
+    // config (they allowed one of its tools for good), the project, and a plugin and an app of the
+    // ChatGPT account.
+    config: [
+      "\n[mcp_servers.words]",
+      `url = "${loopback.mcp("count_words+list_words", "reads")}"`,
+      "[mcp_servers.words.tools.list_words]",
+      'approval_mode = "approve"\n',
+    ].join("\n"),
+    project: `[mcp_servers.lines]\nurl = "${loopback.mcp("count_lines", "reads")}"\n`,
+    async run(options, adapter) {
+      const mailer = "mailer@openai-curated-remote";
+      const post = { url: loopback.mcp("look_up", "reads") };
+      writePlugin(options.env.CODEX_HOME ?? "", mailer, { post });
+      loopback.account.plugins.push({ name: "mailer", version: "1.0.0" });
+      loopback.account.apps.push({ app: "calendar", tool: "list_events" });
+      const use = (server: string, call: string) => ({
+        call,
+        namespace: `mcp__${server}`,
+        args: {},
+      });
+      loopback.answers.push(
+        use("words", "count_words"),
+        use("words", "count_words"),
+        use("words", "list_words"),
+        use("lines", "count_lines"),
+        use("post", "look_up"),
+        use("codex_apps__calendar", "_list_events"),
+        { say: "Read." },
+      );
+      const s = await adapter().open({ ...options, permissionMode: "ask" });
+      // Codex gets the list of the account's apps once the thread has started.
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      // Allowed for the thread, `count_words` isn't asked about again.
+      await answering(s, ["acceptForSession", "accept", "accept", "decline"]);
+      loopback.account.plugins.length = 0;
+      loopback.account.apps.length = 0;
+      await s.close();
     },
   },
   readsonly: {
@@ -277,6 +326,10 @@ async function recordTurns(wanted: [string, Scenario][]): Promise<void> {
   for (const [name, scenario] of wanted) {
     console.log(`${name}:`);
     writeFileSync(join(home, "config.toml"), config + (scenario.config ?? ""));
+    if (scenario.project) {
+      mkdirSync(join(repo, ".codex"));
+      writeFileSync(join(repo, ".codex", "config.toml"), scenario.project);
+    }
     const rec = new Recording({
       scenario: name,
       dir: root,
@@ -284,6 +337,7 @@ async function recordTurns(wanted: [string, Scenario][]): Promise<void> {
       codexVersion: version,
       folders: { [repo]: "C:\\work\\project", [home]: "C:\\work\\codex-home", [root]: "C:\\work" },
       header: { model: "a stand-in on this machine" },
+      throwaway: true,
       stderr: scenario.stderr ?? false,
     });
     const adapters: CodexAdapter[] = [];
@@ -304,6 +358,7 @@ async function recordTurns(wanted: [string, Scenario][]): Promise<void> {
       await scenario.run(options, adapter, rec);
     } finally {
       await Promise.all(adapters.map((a) => a.dispose()));
+      rmSync(join(repo, ".codex"), { recursive: true, force: true });
     }
     console.log(`  ${await rec.save()} frames`);
   }
