@@ -1,11 +1,11 @@
 import type { EntityOf } from "@mythra/client";
 import { ThreadId } from "@mythra/protocol";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo } from "react";
-import { AttemptRow } from "../attempts/AttemptRow.tsx";
+import { useEffect, useMemo, useState } from "react";
 import { useAttempts } from "../attempts/data.ts";
 import { agentName } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
+import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector, useThread } from "../data/hooks.ts";
 import { checkRunsOf } from "../done-when/data.ts";
 import { threadPath } from "../routes/nav.ts";
@@ -13,12 +13,16 @@ import { useCapability, useTask } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { useToast } from "../ui/Toast.tsx";
-import { Actions } from "./Actions.tsx";
+import { type Act, Actions } from "./Actions.tsx";
 import { Changes } from "./Changes.tsx";
 import { Checks } from "./Checks.tsx";
 import { DoneWhen } from "./DoneWhen.tsx";
 import { isStale, runsNow } from "./evidence.ts";
+import { Findings } from "./Findings.tsx";
+import { type Finding, useFindings } from "./findings.ts";
 import { LandStatus } from "./LandStatus.tsx";
+import { Matrix } from "./Matrix.tsx";
+import { receiptOf } from "./matrix.ts";
 import { Paths } from "./Paths.tsx";
 import styles from "./Receipt.module.css";
 import { Reproduction } from "./Repro.tsx";
@@ -29,9 +33,10 @@ import { duration, outcomeWord, riskWord } from "./words.ts";
 type Receipt = EntityOf<"receipt">;
 
 /**
- * An attempt's Receipt (product.md §2.6, screens.md › Receipt), basic for alpha 1: one attempt,
- * its outcome, checks with their states, risk flags, what the agent says (kept apart from what
- * Mythra observed), and the files it changed. Opening it never marks anything reviewed.
+ * An attempt's Receipt (product.md §2.6, screens.md › Receipt): its outcome, Done when, checks with
+ * their states, risk flags, what the agent says (kept apart from what Mythra observed), the findings
+ * and the files it changed. With other attempts at the task, all their evidence stands side by side
+ * on top, and the rest is about the one you chose. Opening it never marks anything reviewed.
  */
 export function ReceiptPage() {
   const params = useParams({ strict: false }) as { projectId: string; threadId: string };
@@ -82,6 +87,11 @@ function ReceiptFor({
     [receipt, allRuns, defs],
   );
   const reproOn = useCapability("reproChecks");
+  const findingsOn = useCapability("findings");
+  const canAdd = useCanCall("findings.add") && findingsOn;
+  const findings = useFindings(threadId);
+  const [wanted, setWanted] = useState<Finding | null>(null);
+  const receipts = useSelector((s) => s.entities.receipt);
   const setup = useSelector(
     (s) => s.entities.project.get(projectId as never)?.worktreeSetupCommand,
   );
@@ -92,11 +102,29 @@ function ReceiptFor({
   }, [defs]);
 
   const loading = status?.phase !== "live" && status?.phase !== "stale";
+  const several = attempts.length > 1;
+  const head = (
+    <div className={styles.head}>
+      <h1 className={styles.title}>Receipt</h1>
+      {thread && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => void navigate(threadPath(projectId, threadId))}
+        >
+          Open thread
+          <Icon name="arrow-right" size={14} />
+        </Button>
+      )}
+    </div>
+  );
+  const compared = several && <Matrix attempts={attempts} current={threadId} />;
   if (!thread || !receipt) {
     return (
       <div className={styles.scroll}>
         <div className={styles.page}>
-          <h1 className={styles.title}>Receipt</h1>
+          {head}
+          {compared}
           {loading && !thread ? (
             <div
               className={styles.skeleton}
@@ -105,8 +133,9 @@ function ReceiptFor({
               aria-label="Loading the Receipt"
             />
           ) : (
-            <p className={styles.quiet}>
-              {status?.reason ?? "No Receipt yet. One is made when a run ends in a Git checkout."}
+            <p className={`${styles.quiet} ${styles.none}`}>
+              {status?.reason ??
+                `${several ? `Attempt ${thread?.label} has no Receipt yet` : "No Receipt yet"}. One is made when a run ends in a Git checkout.`}
             </p>
           )}
         </div>
@@ -114,48 +143,72 @@ function ReceiptFor({
     );
   }
 
-  const done = (_act: string, text: string) => {
+  const done = (act: Act, text: string) => {
+    // The attempt goes on in its thread.
+    const open = () => void navigate(threadPath(projectId, threadId));
+    toast({ text, ...(act === "ask" ? { action: { label: "Open thread", run: open } } : {}) });
     // Opened from the Inbox: go back there, where the selection has moved on to the next entry.
-    toast({ text });
     if (fromInbox) void navigate({ to: "/inbox" });
   };
+  const evidence = (
+    <>
+      <DoneWhen threadId={threadId} />
+      <Checks
+        runs={runs}
+        names={names}
+        risks={receipt.risks}
+        threadId={threadId}
+        open={thread.state === "open"}
+      />
+      {reproOn && <Reproduction thread={thread} checks={repro} setup={setup} />}
+      <Risks receipt={receipt} />
+    </>
+  );
+  const others = attempts.flatMap((t) => {
+    const r = receiptOf(t, { receipts });
+    return r && t.id !== threadId ? [{ thread: t, receipt: r }] : [];
+  });
 
   return (
     <div className={styles.scroll}>
       <div className={styles.page} data-flip="page" data-flip-x="center">
-        <div className={styles.head}>
-          <h1 className={styles.title}>Receipt</h1>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void navigate(threadPath(projectId, threadId))}
-          >
-            Open thread
-            <Icon name="arrow-right" size={14} />
-          </Button>
-        </div>
-        <AttemptRow attempts={attempts} current={threadId} />
-        <Outcome receipt={receipt} label={attempts.length > 1 ? "" : thread.label} />
+        {head}
+        {compared}
+        <Outcome receipt={receipt} label={thread.label} />
         {isStale(receipt) && (
           <p className={styles.stale} role="status">
             <Icon name="clock" size={14} className={styles.staleIcon} />
             The files changed after this Receipt. Its risks and changes are from before that.
           </p>
         )}
-        <DoneWhen threadId={threadId} />
-        <Checks
-          runs={runs}
-          names={names}
-          risks={receipt.risks}
-          threadId={threadId}
-          open={thread.state === "open"}
-        />
-        {reproOn && <Reproduction thread={thread} checks={repro} setup={setup} />}
-        <Risks receipt={receipt} />
+        {/* Side by side, the evidence was on top: what it says and its changes come next. */}
+        {!several && evidence}
         <AgentSays receipt={receipt} />
-        <Changes receipt={receipt} />
+        {findingsOn && (
+          <Findings
+            findings={findings}
+            receipt={receipt}
+            canAdd={canAdd && thread.state === "open"}
+            show={setWanted}
+          />
+        )}
+        <Changes
+          key={threadId}
+          own={{ thread, receipt }}
+          others={others}
+          canAdd={canAdd}
+          show={wanted && { finding: wanted, done: () => setWanted(null) }}
+        />
+        {several && evidence}
         <LandStatus thread={thread} />
-        <Actions thread={thread} receipt={receipt} checkRuns={runs} lease={lease} done={done} />
+        <Actions
+          key={`${threadId} actions`}
+          thread={thread}
+          receipt={receipt}
+          checkRuns={runs}
+          lease={lease}
+          done={done}
+        />
       </div>
     </div>
   );

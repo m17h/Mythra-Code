@@ -1,11 +1,19 @@
 // Diffs through the GitPort (protocol.md diff.summary / diff.file): a scope picks two trees, Git
 // compares them, and the result is shaped for the wire.
-import type { DiffSummary, FileDiff, SnapshotId, Task, Thread, Turn } from "@mythra/protocol";
+import type {
+  Checkout,
+  DiffSummary,
+  FileDiff,
+  SnapshotId,
+  Task,
+  Thread,
+  Turn,
+} from "@mythra/protocol";
 import type { Store } from "../store/store.ts";
 import { isResolved } from "./binding.ts";
 import { invalidState, notFound } from "./errors.ts";
 import type { GitPort } from "./ports.ts";
-import { loadCheckout, loadDoc, loadThread, loadTurn } from "./rows.ts";
+import { loadCheckout, loadDoc, loadProject, loadThread, loadTurn } from "./rows.ts";
 
 export type DiffScope =
   | { kind: "cumulative" }
@@ -24,10 +32,25 @@ interface Range {
   to: Side;
 }
 
-async function snap(store: Store, id: string): Promise<Side> {
+export async function snap(store: Store, id: string): Promise<Side> {
   const row = await store.get<{ tree: string }>("SELECT tree FROM snapshots WHERE id = ?", [id]);
   if (!row) throw notFound("snapshot", id);
   return { snapshotId: id, tree: row.tree };
+}
+
+/** The thread's checkout, or a refusal when it has none Git can compare. */
+export async function gitCheckout(store: Store, thread: Thread): Promise<Checkout> {
+  const c = thread.checkoutId ? await loadCheckout(store, thread.checkoutId) : null;
+  if (!c || c.kind === "conversationOnly" || !isResolved(c)) {
+    throw invalidState("noCheckout", "this thread has no Git checkout to diff");
+  }
+  return c;
+}
+
+/** Where a thread's snapshots can be read: a removed worktree's are still in the project's repository. */
+export async function snapshotFolder(store: Store, thread: Thread, c: Checkout): Promise<string> {
+  const project = c.removedAt ? await loadProject(store, thread.projectId) : null;
+  return project?.path ?? c.path;
 }
 
 async function resolveRange(
@@ -38,10 +61,7 @@ async function resolveRange(
 ): Promise<Range> {
   const thread = await loadThread(store, threadId);
   if (!thread) throw notFound("thread", threadId);
-  const c = thread.checkoutId ? await loadCheckout(store, thread.checkoutId) : null;
-  if (!c || c.kind === "conversationOnly" || !isResolved(c)) {
-    throw invalidState("noCheckout", "this thread has no Git checkout to diff");
-  }
+  const c = await gitCheckout(store, thread);
   const live = async (): Promise<Side> => ({
     snapshotId: "live",
     tree: await git.liveTree(c.path),
@@ -59,7 +79,11 @@ async function resolveRange(
       return { path: c.path, from: await snap(store, t.startSnapshotId), to };
     }
     case "snapshots":
-      return { path: c.path, from: await snap(store, scope.from), to: await snap(store, scope.to) };
+      return {
+        path: await snapshotFolder(store, thread, c),
+        from: await snap(store, scope.from),
+        to: await snap(store, scope.to),
+      };
     case "receipt":
       throw invalidState("receipt", "receipt diffs come with receipts");
   }
@@ -112,16 +136,20 @@ export async function diffSummary(
 export async function diffFile(
   store: Store,
   git: GitPort,
-  a: { threadId: string; scope: DiffScope; path: string; contextLines?: number },
+  a: { threadId: string; scope: DiffScope; path: string; from?: string; contextLines?: number },
 ): Promise<FileDiff> {
   const r = await resolveRange(store, git, a.threadId, a.scope);
-  const p = await git.filePatch(r.path, r.from.tree, r.to.tree, a.path, a.contextLines ?? 3);
+  const context = a.contextLines ?? 3;
+  const p = await git.filePatch(r.path, r.from.tree, r.to.tree, a.path, context, a.from);
   return { path: a.path, binary: p.binary, truncated: p.truncated, ...parsePatch(p.patch) };
 }
 
 type Hunk = FileDiff["hunks"][number];
 
-/** A unified diff's hunks and modes. Lines outside hunks (headers) are skipped. */
+/**
+ * A unified diff's hunks and modes. Lines outside hunks (headers) are skipped, those of a second
+ * file too: a rename Git doesn't recognise comes as a deletion and an addition.
+ */
 export function parsePatch(patch: string): Pick<FileDiff, "hunks" | "oldMode" | "newMode"> {
   const hunks: Hunk[] = [];
   const modes: { oldMode?: string; newMode?: string } = {};
@@ -137,6 +165,10 @@ export function parsePatch(patch: string): Pick<FileDiff, "hunks" | "oldMode" | 
         lines: [],
       };
       hunks.push(cur);
+      continue;
+    }
+    if (line.startsWith("diff --git ")) {
+      cur = null;
       continue;
     }
     const mode = /^(old|new) mode (\d+)$/.exec(line) ?? /^(new) file mode (\d+)$/.exec(line);

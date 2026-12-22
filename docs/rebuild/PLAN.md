@@ -618,7 +618,7 @@ Deliverable: the acceptance demo passes on one machine.
 - [x] M4.2 Staleness: invalidate verdicts when the tree or a criterion changes; keep history; overrides never display as passes.
 - [x] M4.3 [P] Try another approach: a sibling attempt at the original base, with the same request and criteria.
 - [x] M4.4 [P] Reproduction checks: base vs. attempt, each in a disposable tree, scripts pinned by digest, and flags on edited tests.
-- [ ] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
+- [x] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
 - [ ] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
 - [ ] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
 - [x] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).

@@ -1,0 +1,174 @@
+/* The files on the Receipt, each with its diff under it, or two attempts' next to each other. */
+
+/* As tall as the letters beside it, which are there only with another attempt. */
+.head {
+  min-height: var(--control-h-sm);
+}
+
+.compare {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+  color: var(--text-3);
+}
+
+.compare > legend {
+  float: left;
+  padding: 0;
+}
+
+.letter {
+  display: grid;
+  place-items: center;
+  min-width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--r-xs);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--text-2);
+}
+
+.letter:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.letter[aria-pressed="true"] {
+  background: var(--key);
+  color: var(--on-key);
+  box-shadow: none;
+}
+
+.letter:disabled {
+  opacity: var(--ghost);
+  pointer-events: none;
+}
+
+.moved {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  margin: 0 0 var(--sp-8);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.moved > svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.files {
+  overflow: hidden;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: 100%;
+  height: 34px;
+  padding: 0 var(--sp-12);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+  font: var(--fs-code) / 1 var(--font-mono);
+  color: var(--text-1);
+  text-align: left;
+}
+
+.file:hover {
+  background: var(--fill-hover);
+}
+
+.file[aria-expanded="true"] {
+  background: var(--fill-selected);
+}
+
+.file > svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.file > svg:first-child {
+  transition: transform var(--dur-3) var(--spring-snap);
+}
+
+.file[aria-expanded="true"] > svg:first-child {
+  transform: rotate(90deg);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.did {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.did + .did {
+  margin-left: var(--sp-8);
+}
+
+.status {
+  font: var(--fs-meta) / 1 var(--font-ui);
+  color: var(--text-3);
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  min-width: var(--tile);
+  height: var(--tile);
+  border-radius: var(--r-xs);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font: var(--fw-semibold) 10px / 1 var(--font-ui);
+  color: var(--text-2);
+}
+
+/* Side by side: each scrolls its own long lines; together they scroll once they'd get too narrow */
+.panes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(360px, 1fr);
+  overflow-x: auto;
+  background: var(--bg-sunken);
+}
+
+.pane {
+  min-width: 0;
+}
+
+.pane + .pane {
+  border-left: 1px solid var(--line-2);
+}
+
+.paneHead {
+  padding: var(--sp-6) var(--sp-12) 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-meta);
+  color: var(--text-2);
+}
+
+.none {
+  margin: 0;
+  padding: var(--sp-8) var(--sp-12);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-3);
+}

@@ -4,9 +4,20 @@
 // two small Node scripts the attempt adds.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Criterion, Task } from "@mythra/protocol";
 import type { FakeStep } from "@mythra/provider-kit";
-import { ask, askFirst, editTurn, finish, ok, poll, type Scene, type Slots } from "./seed-kit.ts";
+import {
+  askFirst,
+  editTurn,
+  finish,
+  liveTree,
+  ok,
+  pin,
+  poll,
+  runChecks,
+  type Scene,
+  type Slots,
+  signOff,
+} from "./seed-kit.ts";
 
 const TEST = "node scripts/theme-test.mjs";
 const LINT = "node scripts/lint.mjs";
@@ -135,32 +146,4 @@ async function workLog(s: Scene, threadId: string) {
   const message = items.find((i) => i.type === "user")?.id ?? "";
   const lint = items.find((i) => i.type === "tool" && i.command?.cmd === LINT)?.id ?? message;
   return { message, lint };
-}
-
-async function pin(s: Scene, threadId: string, draft: object): Promise<Criterion> {
-  const { taskId } = (await thread(s, threadId)).thread;
-  const now = async () =>
-    (await s.e.snapshot("task", { taskId })).snapshot as { task: Task; criteria: Criterion[] };
-  const { rev } = (await now()).task;
-  const args = { taskId, ...draft };
-  const { criterionId } = await ok<{ criterionId: string }>(s.e, "criteria.pin", args, rev);
-  return (await now()).criteria.find((c) => c.id === criterionId) as Criterion;
-}
-
-async function runChecks(s: Scene, threadId: string, criteria: Criterion[]): Promise<void> {
-  const checkIds = criteria.flatMap((c) => c.checkId ?? []);
-  await ok(s.e, "checks.run", { threadId, checkIds });
-  const ended = new Set(["passed", "failed", "errored", "timedOut"]);
-  await poll(s.e, threadId, (t) =>
-    checkIds.every((id) => t.checkRuns.some((r) => r.checkId === id && ended.has(r.status))),
-  );
-}
-
-async function signOff(s: Scene, threadId: string, c: Criterion): Promise<void> {
-  const tree = await liveTree(s, threadId);
-  await ok(s.e, "criteria.signOff", { criterionId: c.id, threadId, tree }, c.rev);
-}
-
-async function liveTree(s: Scene, threadId: string): Promise<string> {
-  return (await ask<{ tree: string }>(s.e, "checkout.liveTree", { threadId })).tree;
 }

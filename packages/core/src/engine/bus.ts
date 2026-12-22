@@ -16,6 +16,7 @@ import {
 } from "@mythra/protocol";
 import { siblingHandlers } from "../attempts/try-another.ts";
 import { criteriaHandlers } from "../criteria/commands.ts";
+import { findingHandlers } from "../findings/commands.ts";
 import { handoffHandlers } from "../handoff/start.ts";
 import { commandPayloadHash } from "../store/hash.ts";
 import type { TransactionResult } from "../store/store.ts";
@@ -57,6 +58,7 @@ const HANDLERS: HandlerTable = {
   ...handoffHandlers,
   ...attemptHandlers,
   ...criteriaHandlers,
+  ...findingHandlers,
   ...siblingHandlers,
   ...checkoutHandlers,
   ...blobHandlers,

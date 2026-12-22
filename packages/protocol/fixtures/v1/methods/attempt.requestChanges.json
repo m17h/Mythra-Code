@@ -9,6 +9,14 @@
       "text": "Handle the expired-session case too.",
       "refs": [
         {
+          "kind": "finding",
+          "findingId": "fnd_01JFX0F1ND1NG000000000001"
+        },
+        {
+          "kind": "criterion",
+          "criterionId": "crt_01JFX0CR1TER10N000000002"
+        },
+        {
           "kind": "diffLine",
           "path": "src/auth/callback.ts",
           "line": 42,

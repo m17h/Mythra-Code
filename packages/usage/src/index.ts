@@ -39,6 +39,7 @@ export {
   type RollupOptions,
   rollup,
   summarize,
+  totalUsage,
   toUsageAmount,
 } from "./rollup.ts";
 export {
