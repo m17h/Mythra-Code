@@ -22,6 +22,8 @@ afterAll(() => f?.close());
 function withDb<T>(file: string, fn: (db: DatabaseSync) => T, readOnly = false): T {
   const db = new DatabaseSync(file, { readOnly });
   try {
+    // The engine may have the file to itself for a moment, as it starts.
+    db.exec("PRAGMA busy_timeout = 5000");
     return fn(db);
   } finally {
     db.close();
@@ -35,6 +37,7 @@ const versionOf = (db: DatabaseSync) =>
 function migratingAfter(version: number, db: DatabaseSync): boolean {
   if (versionOf(db) !== version) return false;
   try {
+    db.exec("PRAGMA busy_timeout = 0");
     db.exec("BEGIN IMMEDIATE");
     db.exec("ROLLBACK");
     return false;

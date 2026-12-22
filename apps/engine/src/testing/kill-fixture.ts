@@ -94,18 +94,27 @@ export class KillFixture {
   /** Starts an engine and ends it, the way a crash does, while it still starts: once `when` holds. */
   async crashStarting(scripts: Scripts, what: string, when: () => boolean): Promise<void> {
     let child: ChildProcess | undefined;
+    let over: Error | undefined;
     const started = this.#spawn(scripts, (c) => {
       child = c;
     }).then(
-      () => "it was ready first",
-      () => "ended",
+      () => {
+        over = new Error(`the engine was ready before ${what}`);
+      },
+      (err) => {
+        over = err;
+      },
     );
     try {
-      await this.until(what, when);
+      await this.until(what, () => {
+        // Ready, or ended by itself: this says why, where a wait for `when` would never end.
+        if (over) throw over;
+        return when();
+      });
     } finally {
       child?.kill();
+      await started;
     }
-    expect(await started).toBe("ended");
   }
 
   /**
