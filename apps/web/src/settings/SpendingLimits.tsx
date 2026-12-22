@@ -1,5 +1,5 @@
-// Spending limits (product.md §2.17, lifecycle.md §4.4), in Settings › Providers under the providers
-// since M3.36: shown only while a provider is billed to an API key (`billsKey`), or while a limit is
+// Spending limits (product.md §2.17, lifecycle.md §4.4), a row in Settings › Providers under the
+// providers that opens onto the limits, and is open already while one needs a look: shown only while a provider is billed to an API key (`billsKey`), or while a limit is
 // still set so it can be turned off. Off by default. A limit counts API-key billing across every
 // provider together (a budget names no provider). At 80% it warns; at 100% new paid runs wait
 // (running ones finish) until the limit is raised, its period starts again, or a held run is allowed
@@ -14,19 +14,22 @@ import { useCommand } from "../data/commands.ts";
 import { useClient, useDesk, useSelector } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { TextField } from "../ui/Field.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { useCapability, useUsage, useUsageShow } from "../usage/data.ts";
 import { Meter } from "../usage/Meter.tsx";
 import {
   type Budget,
   billsKey,
   budgetPercent,
+  formatLimit,
   formatUsd,
   limitsOffered,
   nextBudgets,
   parseLimit,
 } from "../usage/math.ts";
 import { budgetShare, type UsageShow } from "../usage/shown.ts";
-import parts from "./Settings.module.css";
+import foldStyles from "./Fold.module.css";
+import { Fold } from "./Fold.tsx";
 import styles from "./SpendingLimits.module.css";
 
 type Provider = EntityOf<"provider">;
@@ -47,13 +50,12 @@ function joined(names: readonly string[]): string {
 }
 
 function explain(keyed: readonly string[]): string {
-  const plans = "Plans never pause here; they count toward their own limits.";
   if (keyed.length === 0) {
     return "No provider is billed to an API key now, so these limits count nothing until one is.";
   }
   return keyed.length === 1
-    ? `For ${keyed[0]}, billed to your API key. ${plans}`
-    : `For ${joined(keyed)} together, billed to API keys. ${plans}`;
+    ? `For ${keyed[0]}, billed to your API key. Plans don't count here.`
+    : `For ${joined(keyed)} together, billed to API keys. Plans don't count here.`;
 }
 
 export function SpendingLimits({
@@ -71,6 +73,7 @@ export function SpendingLimits({
   const { budgets } = useUsage();
   const { entries } = useDesk();
   const { show } = useUsageShow();
+  const [asked, setAsked] = useState<boolean>();
   if (!limitsOffered(providers, budgets)) return null;
 
   const keyed = [...new Set(providers.filter(billsKey).map((p) => providerName(p)))];
@@ -106,16 +109,37 @@ export function SpendingLimits({
   ];
   const unplaced = held.filter((e) => !placed.has(e.id));
 
+  const set = budgets.filter((b) => b.state !== "off" && b.limitUsd !== null);
+  const reached = set.some((b) => b.state === "reached");
+  const near = reached || set.some((b) => b.state === "warning");
+
   return (
-    <section className={parts.group} aria-labelledby="spending-limits">
-      <h3 id="spending-limits" className={parts.groupTitle}>
-        Spending limits
-      </h3>
+    <Fold
+      icon={<Icon name="gauge" size={16} />}
+      title="Spending limits"
+      state={
+        <>
+          {near ? (
+            <span className={`${styles.pressing} ${styles.nearText}`}>
+              <span className={styles.needsDot} aria-hidden="true" />
+              {reached ? "Limit reached" : "Near a limit"}
+            </span>
+          ) : (
+            <span>{set.length ? "On" : "Off"}</span>
+          )}
+          <span className={foldStyles.detail} data-tip-overflow="">
+            {summary(set, held.length)}
+          </span>
+        </>
+      }
+      open={asked ?? (near || held.length > 0)}
+      onToggle={setAsked}
+    >
       <p className={styles.explain}>{explain(keyed)}</p>
       {supported === false ? (
         <p className={styles.state}>This engine can't keep spending limits yet.</p>
       ) : (
-        <div className={parts.rows}>
+        <>
           {frozen && (
             <p className={styles.frozen}>
               The engine has a kind of limit this version can't show. Update Mythra Code to change
@@ -124,10 +148,23 @@ export function SpendingLimits({
           )}
           {rows}
           {unplaced.length > 0 && <HeldRuns entries={unplaced} reached />}
-        </div>
+        </>
       )}
-    </section>
+    </Fold>
   );
+}
+
+/** The limits that are on, in a line: "Daily $20 · Monthly $200". */
+function summary(set: readonly Budget[], waiting: number): string {
+  if (waiting > 0) return waiting === 1 ? "1 paid run is waiting" : `${waiting} paid runs waiting`;
+  if (!set.length) return "For what you pay by the token";
+  return set
+    .flatMap((b) =>
+      b.scope === "unknown" || b.limitUsd === null
+        ? []
+        : [`${PERIOD[b.scope].name} ${formatLimit(b.limitUsd)}`],
+    )
+    .join(" · ");
 }
 
 function BudgetRow({

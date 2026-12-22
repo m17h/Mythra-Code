@@ -90,6 +90,10 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
    "has what we need but it feels like a wall of text". Each provider shows its state at a glance (ready, needs
    sign-in, not installed), with the few things people change in reach. The rest (accounts, keys, billing,
    details) is a click away, not all on one page. Nothing it can do today is lost.
+   - As built: one row per provider with its logo, name, a state word and who pays ("Ready · Claude Max ·
+     Personal"), and the one button that fixes it (Add key, Sign in, Check again); Check all rechecks every one.
+     Sign-in | API key stays on the row. Key, accounts, version, path and setup help open under the row, each row
+     on its own. Spending limits and the dictation key are rows of the same kind. "Not installed" is quiet, not red.
 9. **F9 · Automatic thread titles are on by default when a provider can make them.** The default model is the
    newest GPT Luna model when Codex is available, otherwise the newest Claude Haiku when Claude Code is. If both
    are, Luna. If neither is, titles stay off. A choice the user made themselves is never changed.

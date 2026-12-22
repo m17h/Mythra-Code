@@ -147,6 +147,21 @@ appear on `:focus-within` and fade at `--dur-1`.
 Keys: lists are listboxes or menus; ↑/↓ move (J/K too on the Inbox and in the Agents panel), Enter
 opens, Home/End jump. A list is one Tab stop (roving focus), never one stop per row.
 
+## Expandable rows
+
+`settings/Fold.tsx`, for a page of things that each have a state and a few details (Settings › Providers).
+
+- **Closed:** at least 60 high in a group's bordered list: a 16 px icon · the name (`--fs-row`, medium) over one line of
+  state (a glyph and a word in `--text-2`, then the detail in `--text-3`, cut with a tooltip) · up to two controls ·
+  a chevron. The controls work without opening it. Under 960 px wide they drop below the text.
+- **Open:** lines (`Line`) indented to the name, in shared columns: label (152) · what it says · controls. No hairlines
+  and no box inside. `head` lines are semibold and head what's under them; `fact` lines are quieter.
+- **Info mark** (`Help`): a 14 px mark in a 20 px button for help that isn't worth a line. Its text is the tooltip and the
+  button's name.
+- **Keys:** the row is one button (`aria-expanded`), then its controls, then what it opened. Enter or Space toggles.
+- **Motion:** [motion.md](motion.md) › Disclosure: the chevron turns, the lines fade in, what follows slides (FLIP).
+- A row opens by itself only when something in it needs a look. Rows open independently.
+
 ## State glyphs [`.glyph`]
 
 One meaning each, everywhere. Status never relies on colour alone: a shape, a word and a colour.

@@ -11,7 +11,8 @@ import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { callFailure } from "./data.ts";
-import { Problem, Row, StatusLine } from "./parts.tsx";
+import { Line } from "./Fold.tsx";
+import { Problem, StatusLine } from "./parts.tsx";
 // The same form as the dictation key's.
 import v from "./VoiceKey.module.css";
 import { scrubKey } from "./VoiceKey.tsx";
@@ -20,11 +21,14 @@ type Provider = EntityOf<"provider">;
 
 export function ProviderKey({
   provider,
+  begin,
   idle,
   onSaved,
   onCancel,
 }: {
   provider: Provider;
+  /** Opened to type a key: its field takes the focus, for a new key or in place of a saved one. */
+  begin?: boolean;
   /** Said beside a saved key nothing bills right now. */
   idle?: string | undefined;
   /** After the engine took a key. */
@@ -37,7 +41,7 @@ export function ProviderKey({
   const canClear = useCanCall("providers.clearKey");
   const canOpen = useCanCall("host.openUrl");
   const field = useRef<HTMLInputElement>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(begin === true);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [typed, setTyped] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,6 +55,10 @@ export function ProviderKey({
   // The engine re-detects the provider after a key change; its new state ends the wait.
   // biome-ignore lint/correctness/useExhaustiveDependencies: saved and status are the triggers
   useEffect(() => setChecking(false), [saved, status]);
+
+  useEffect(() => {
+    if (begin) field.current?.focus();
+  }, [begin]);
 
   if (!info || provider.id === "unknown") return null;
   const id = provider.id;
@@ -101,68 +109,61 @@ export function ProviderKey({
   // Also when the new state arrived before the call's answer.
   if (checking && !saved) {
     return (
-      <Row title={info.label} desc={<span>Saved. Checking it with {name}…</span>}>
-        <StatusLine ok>Saved</StatusLine>
-      </Row>
+      <Line label={info.label}>
+        <StatusLine ok>Saved. Checking it with {name}…</StatusLine>
+      </Line>
     );
   }
 
   if (saved && !editing) {
     const refused = info.rejected === true;
     return (
-      <Row
-        title={info.label}
-        desc={
-          <>
-            {confirmRemove
-              ? `Remove the key?${idle ? "" : ` ${name} stops until you add one again.`} `
-              : ""}
-            {refused && !confirmRemove
-              ? `${name} didn't accept this key. Replace it to go on. `
-              : ""}
-            {idle}
-            {info.note}
-            <Problem>{error}</Problem>
-          </>
+      <Line
+        label={info.label}
+        help={info.note}
+        end={
+          confirmRemove ? (
+            <>
+              <Button
+                size="sm"
+                negative
+                busy={busy}
+                disabled={!canClear}
+                onClick={() => void remove()}
+              >
+                Remove key
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>
+                Keep it
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" variant="ghost" disabled={!canSet} onClick={() => setEditing(true)}>
+                Replace
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                negative
+                disabled={!canClear}
+                onClick={() => setConfirmRemove(true)}
+              >
+                Remove
+              </Button>
+            </>
+          )
         }
       >
         {confirmRemove ? (
-          <>
-            <Button
-              size="sm"
-              negative
-              busy={busy}
-              disabled={!canClear}
-              onClick={() => void remove()}
-            >
-              Remove key
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>
-              Keep it
-            </Button>
-          </>
+          `Remove the key?${idle ? "" : ` ${name} stops until you add one again.`}`
+        ) : refused ? (
+          <StatusLine ok={false}>{name} didn't accept this key</StatusLine>
         ) : (
-          <>
-            {refused ? (
-              <StatusLine ok={false}>Rejected</StatusLine>
-            ) : (
-              <StatusLine ok>Saved</StatusLine>
-            )}
-            <Button size="sm" variant="ghost" disabled={!canSet} onClick={() => setEditing(true)}>
-              Replace
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              negative
-              disabled={!canClear}
-              onClick={() => setConfirmRemove(true)}
-            >
-              Remove
-            </Button>
-          </>
+          <StatusLine ok>{idle ? `Saved · ${idle}` : "Saved"}</StatusLine>
         )}
-      </Row>
+        <Problem>{error}</Problem>
+      </Line>
     );
   }
 
@@ -171,8 +172,8 @@ export function ProviderKey({
       <div>
         <div className={v.title}>{saved ? `Replace the ${info.label}` : info.label}</div>
         <div className={v.desc}>
-          {name} is billed to this key{onSaved ? " once you save it" : ""}. It stays in your
-          computer's keychain and is never shown again. {info.note}
+          Bills {name} by the token. Kept in your computer's keychain, never shown again.{" "}
+          {info.note}
           <Problem>{error}</Problem>
         </div>
       </div>

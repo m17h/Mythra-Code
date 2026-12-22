@@ -2,7 +2,7 @@
 .form {
   display: grid;
   gap: var(--sp-12);
-  padding: var(--sp-12) var(--sp-16);
+  padding: var(--sp-4) 0 var(--sp-8);
 }
 
 .title {

@@ -7,7 +7,7 @@ Say your message instead of typing it.
 You need an API key from [OpenAI](https://platform.openai.com/api-keys) or
 [OpenRouter](https://openrouter.ai/settings/keys). A Claude or ChatGPT subscription doesn't cover this.
 
-1. Open **Settings › Providers** and find **Dictation key**.
+1. Open **Settings › Providers**. Beside **Dictation key**, press **Add key**.
 2. Choose **OpenAI** or **OpenRouter**.
 3. Paste your key and press **Save key**.
 
