@@ -108,7 +108,7 @@ describe("recorded fixtures (codex-cli 0.177.1)", () => {
 });
 
 // Three threads, in Read only, Ask first and Edit files: the model files Mythra's report, then uses a
-// tool of the user's own MCP server twice. In Ask first the user allows it for the session; in Edit
+// tool of the user's own MCP server twice. In Ask first the user allows it for the thread; in Edit
 // files they allow it once, then deny it.
 describe("recorded MCP tools (codex-cli 0.177.1)", () => {
   const processes = processesOf(recording("mcptools"));
@@ -142,11 +142,12 @@ describe("recorded MCP tools (codex-cli 0.177.1)", () => {
     ]);
   });
 
-  // quirk: CODEX-070
+  // quirk: CODEX-070, CODEX-072
   it("a tool of the user's own asks first, and Codex takes each answer", () => {
     const asked = events.map((list) => list.filter((e) => e.type === "request.opened").length);
-    // Read only never asks: Codex refuses the tool, which could change something.
-    expect(asked).toEqual([0, 1, 2]);
+    // Read only never asks: Codex refuses the tool, which could change something. In Ask first Codex
+    // asks again after "for this session", and the session gives it the same answer.
+    expect(asked).toEqual([0, 2, 2]);
     expect(events.map((list) => ended(list, "add_note"))).toEqual([
       ["failed", "failed"],
       ["done", "done"],
@@ -154,30 +155,35 @@ describe("recorded MCP tools (codex-cli 0.177.1)", () => {
     ]);
 
     const method = "mcpServer/elicitation/request";
-    const question = processes
-      .flat()
-      .map(data)
-      .find((d) => d.method === method);
-    const params = question?.params as Record<string, unknown>;
-    const map = (p: Record<string, unknown>) => mapServerRequest(1, 0, method, p, () => undefined);
-    const mapped = map(params);
-    expect(mapped?.opened).toMatchObject({
-      prompt: {
-        kind: "approval",
-        action: "mcpTool",
-        title: 'Allow the notes MCP server to run tool "add_note"?',
-        detail: 'Input: {"text":"Done."}',
-      },
-      options: [{ kind: "allow" }, { kind: "allowSession" }, { kind: "deny" }],
+    const map = (p: unknown) =>
+      mapServerRequest(1, 0, method, p as Record<string, unknown>, () => undefined);
+    const [askFirst, editFiles] = processes.slice(1).map((frames) => {
+      const params = frames.map(data).find((d) => d.method === method)?.params;
+      // A form of the MCP server's own can't be shown, so it's still refused.
+      expect(map({ ...(params as object), _meta: null })).toBeNull();
+      return map(params);
     });
+    for (const mapped of [askFirst, editFiles]) {
+      expect(mapped?.opened).toMatchObject({
+        prompt: {
+          kind: "approval",
+          action: "mcpTool",
+          title: 'Allow the notes MCP server to run tool "add_note"?',
+          detail: 'Input: {"text":"Done."}',
+        },
+        options: [{ kind: "allow" }, { kind: "allowSession" }, { kind: "deny" }],
+      });
+    }
+    // In Edit files Codex remembers the answer itself.
+    expect(askFirst?.pending.tool).toContain("add_note");
+    expect(editFiles?.pending.tool).toBeUndefined();
     const answer = (optionId: string) =>
-      mapped && responseFor(mapped.pending, { kind: "approval", optionId });
+      askFirst && responseFor(askFirst.pending, { kind: "approval", optionId });
     const sent = processes.map((frames) =>
       frames.flatMap((f) => (f.dir === "in" && data(f).result ? [data(f).result] : [])),
     );
-    expect(sent).toEqual([[], [answer("acceptForSession")], [answer("accept"), answer("decline")]]);
-    // A form of the MCP server's own can't be shown, so it's still refused.
-    expect(map({ ...params, _meta: null })).toBeNull();
+    const forThread = answer("acceptForSession");
+    expect(sent).toEqual([[], [forThread, forThread], [answer("accept"), answer("decline")]]);
   });
 
   // Two threads in Read only. The model uses a tool of the user's own that says it only reads. The

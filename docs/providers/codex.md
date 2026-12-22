@@ -33,8 +33,8 @@ through a fake app-server that gives Codex's own answers back. There are two sou
   `config.toml` or `auth.json`.
 - **A stand-in on this PC** (`scripts/record-loopback.ts`, free and offline): the same Codex in a
   throwaway home, signed in with a decoy ChatGPT login of a real one's size. `resume`, `question`,
-  `mcptools`, `readsonly`, `usagelimit`, `crash` and `windowslogin.json`. These show how Codex itself
-  behaves, not how OpenAI's servers do.
+  `mcptools`, `asktools`, `readsonly`, `usagelimit`, `crash` and `windowslogin.json`. These show how
+  Codex itself behaves, not how OpenAI's servers do.
 
 Before a recording is saved, folders, ids, account and host names, how much of the plan is used and
 the user's MCP servers are replaced (`tidy` in `scripts/lib/recording.ts`). `recordings.test.ts`
@@ -60,10 +60,18 @@ note from that, never from the provider's name.
 - **Full access** (`never`, `dangerFullAccess`): no sandbox and no asking. A command can do anything
   the user's account can.
 
-The sandbox is for commands and edits. Tools of the user's own MCP servers and ChatGPT's apps run outside
-it. Ask first and Edit files ask about them and Read only refuses them, unless a tool calls itself harmless
-or the user allowed it in Codex's own settings: then it runs at every level, unasked (CODEX-070,
-CODEX-071). A second opinion doesn't get them.
+The sandbox is for commands and edits. The user's own MCP tools (their servers', their plugins' and
+ChatGPT's apps') run outside it, so each level says for itself what happens to them:
+
+- **Ask first** asks before each use, whatever a tool says about itself (CODEX-072). Once the user
+  allows a tool for the thread, it isn't asked about again there.
+- **Edit files** asks about them and **Read only** refuses them (CODEX-070), but a tool that calls
+  itself harmless runs unasked in both (CODEX-071).
+- **Full access** runs them all unasked.
+
+A tool the user allowed for good in Codex's own settings runs unasked at every level. Reading a
+resource that a server offers isn't a use of one of its tools, and Codex never asks about that. A
+second opinion gets none of them.
 
 In Edit files the sandbox reads most of the disk but writes only in the thread's checkout, in its
 Git common dir when it's a linked worktree (so `git commit` works), and in the user's temp folder.
@@ -815,7 +823,8 @@ Edit files has writable roots.
   quotes; one with a dot in it can't be given), or `projects.<cwd>.trust_level`, `trusted` or
   `untrusted`, in the `config` of `thread/start`. The recording script uses the first. The adapter uses
   neither yet: "trusted" for every thread would beat an "untrusted" the user set themselves, so what
-  Mythra should say is Morgan's decision.
+  Mythra should say is Morgan's decision. At Ask first the trust also decides which MCP servers Codex
+  names, so there a thread starts twice in a folder Codex didn't know (CODEX-072).
 - Proof: `plain`, `approval`, `interrupt` and `steer` (read only, Ask first and Full access) were
   recorded with the folder trusted on the command line, and config.toml had the same SHA-256 before
   and after each; the earlier recordings, made without it, each added the entry (removed by hand).
@@ -1183,6 +1192,9 @@ Edit files has writable roots.
   ""`, which Codex merges into the user's own policy, as OpenRouter does (OPENROUTER-001), and turns
   off `features.apps`, `features.remote_plugin`, `apps._default.enabled` and
   `memories.generate_memories`. OpenAI's hosted `web_search` stays: the key can use it.
+  A plugin installed on the ChatGPT account isn't covered: `features.remote_plugin` on a thread
+  doesn't keep it out, so its MCP server starts and its tools run (an offline probe, 2026-12-22). Only
+  at Ask first does something else keep it out (CODEX-072).
 - Proof: the recorded command printed `KEY=[]`; the requests carried `exec_command`, `write_stdin`,
   `apply_patch`, `view_image`, `tool_search` and `web_search`. `openai-key.test.ts` checks the
   thread config; without the blanking it fails.
@@ -1217,7 +1229,8 @@ Edit files has writable roots.
   four levels no agent on Codex could file its report, delegate, or use any other `mythra_*` tool.
 - Handling: The `mythra` entry each thread gets says `default_tools_approval_mode: "approve"`, so Codex
   uses these tools without asking, as Claude Code may (subagents.md §2.2). Where one of them needs the
-  user, the engine asks. The user's own servers keep what their config says.
+  user, the engine asks. The user's own servers never get this from Mythra; at Ask first each of their
+  tools asks (CODEX-072).
 - Proof: `mcptools.jsonl`, the installed Codex in Read only, Ask first and Edit files: `parser.test.ts`
   "Mythra's own tools run at every access level, with no question", which also checks that the
   recording is what the adapter sends today. `session.test.ts` "puts every setting in the thread and
@@ -1229,8 +1242,8 @@ Edit files has writable roots.
 ### CODEX-070 — The question about an MCP tool is an elicitation, with answers of its own
 - Status: active
 - Seen in: the recording of CODEX-069 (2026-12-21), with an MCP server in the home's own `config.toml`
-- Symptom: In Ask first and Edit files, Codex asks before it uses a tool of the user's own MCP servers,
-  unless the tool calls itself harmless (CODEX-071). The question isn't one of the `requestApproval`
+- Symptom: In Ask first and Edit files, Codex asks before it uses a tool of the user's own MCP servers
+  (which ones: CODEX-071, CODEX-072). The question isn't one of the `requestApproval`
   methods but `mcpServer/elicitation/request`, a form with no fields and `_meta.codex_approval_kind:
   "mcp_tool_call"`. Mythra refused it as unknown (CODEX-008), so what Codex asks about worked in Full
   access only, and the user was never asked. The answer has a shape of its own too: `{ action, content,
@@ -1239,12 +1252,13 @@ Edit files has writable roots.
   call" and goes on.
 - Handling: It's shown like any other approval, with Codex's own sentence (which names the server and
   the tool) and what the tool would get. The answers are Allow once, Allow for this session (`persist:
-  "session"`) and Deny. "Always" isn't offered (CODEX-005), nor is `cancel`, which looks like "Deny and
+  "session"`; at Ask first Mythra remembers it, CODEX-072) and Deny. "Always" isn't offered
+  (CODEX-005), nor is `cancel`, which looks like "Deny and
   stop" and doesn't stop. An elicitation of any other kind, such as a form or a link from the server
   itself, is still refused.
-- Proof: `mcptools.jsonl`: the installed Codex took each answer, and after the session one it didn't ask
-  again. `parser.test.ts` "a tool of the user's own asks first, and Codex takes each answer". "Always"
-  and `cancel` were tried in a throwaway home against the same stand-in.
+- Proof: `mcptools.jsonl`: the installed Codex took each answer. `parser.test.ts` "a tool of the user's
+  own asks first, and Codex takes each answer". "Always" and `cancel` were tried in a throwaway home
+  against the same stand-in, and so was the session answer in Edit files: Codex didn't ask again.
 - Last known versions: Codex 0.177.1
 - Removal condition: Codex asks about MCP tools with an approval method of its own.
 - Source: `packages/provider-codex/src/approvals.ts` (`TOOL_ANSWERS`)
@@ -1264,8 +1278,9 @@ Edit files has writable roots.
   user's MCP servers, ChatGPT's apps, plugins, web search and image generation. No setting turns off
   all servers, so `config/read` names them (the user's and a trusted project's; it takes about 10 ms and
   starts none) and the thread's `config` turns off each. If Codex doesn't say which there are, nothing
-  starts. The answer has the servers' `env` in it, so it's kept out of recordings. In a thread the tools
-  stay as Codex has them; whether Mythra should ask about each is open (M4.9).
+  starts. The answer has the servers' `env` in it, so it's kept out of recordings. A thread at Ask first
+  asks about each use (CODEX-072, decisions/0016). In Read only and Edit files a thread's tools stay as
+  Codex has them.
 - Proof: `readsonly.jsonl`, the installed Codex in Read only and then as a second opinion:
   `parser.test.ts` "a tool that calls itself harmless runs unasked, and a second opinion doesn't have
   it". `session.test.ts` "a second opinion starts without the user's own MCP servers, apps and
@@ -1273,7 +1288,52 @@ Edit files has writable roots.
   second opinion in the same app-server: both threads had the servers, and it had none.
 - Last known versions: Codex 0.177.1
 - Removal condition: Codex can start a thread without the user's MCP servers, or asks about every tool.
-- Source: `packages/provider-codex/src/config.ts` (`readingConfig`), `runtime.ts` (`ownServers`)
+- Source: `packages/provider-codex/src/config.ts` (`readingConfig`), `own-tools.ts`, `runtime.ts`
+  (`ownConfig`)
+
+### CODEX-072 — No one setting makes Codex ask about every MCP tool, and it remembers no answer then
+- Status: active
+- Seen in: offline probes with 0.177.1 in throwaway homes, against a stand-in for ChatGPT's backend
+  (2026-12-22), for "Ask first means ask" (decisions/0016)
+- Symptom: `default_tools_approval_mode = "prompt"` makes Codex ask before each use of a tool, whatever
+  the tool says about itself. But:
+  - The mode nearest to a tool counts: its own `approval_mode`, then its server's or app's, then
+    `apps._default`. One of them that says `auto` or `writes` leaves it to the tool's own word again.
+  - No setting covers every tool. `apps._default` is for ChatGPT's apps only, and not for one that has
+    a mode of its own. A server's mode goes under `mcp_servers.<name>`, a plugin's server under
+    `plugins.<id>.mcp_servers.<name>`. Naming a server that isn't there keeps the thread from starting
+    ("invalid transport"), and naming an app turns it on unless it says otherwise.
+  - Plugins of the ChatGPT account aren't in the config. Codex downloads them by itself, at any time,
+    and one that arrives while a thread is open joins it. `plugin/installed` names them (without a
+    network it takes a minute to say it knows none), and no quick call says which servers one brings.
+  - In a folder Codex doesn't know, `config/read` leaves out the servers the project itself brings. An
+    Ask first thread that starts there makes the folder trusted (CODEX-048), and the thread has them.
+  - The question offers to remember nothing (no `persist`), and Codex takes "for this session" as a
+    plain yes: it asks again the next time.
+- Handling: At Ask first, and only there, the thread's `config` says `prompt` for each of the user's
+  servers (`config/read`), for each server of each plugin that's on (from the plugin's files, where
+  Codex reads them too), for ChatGPT's apps, and wherever one of them has an `auto` or `writes` of its
+  own. `approve`, which the user can only have set themselves, stays; what a plugin's maker allowed
+  doesn't. `plugins._default.enabled = false` keeps every plugin that isn't named out of the thread, so
+  one that arrives later can't join it: it's there from the next time the thread is opened. A thread on
+  OpenRouter or an API key names no account plugins (CODEX-063), so it has none. After a new thread has
+  started, the config is read again, and if the project's servers have shown up, the thread starts once
+  more with them named; the first was never used, and Codex keeps nothing of it. "Allow for this
+  thread" is offered all the same: Mythra remembers the tool as long as the session is open, as Codex
+  would, and gives the same answer when Codex asks again. The same tool of another app, or of another
+  account in it, is another tool. If Codex can't tell its config, nothing starts; if it can't name the
+  account's plugins within 15 s, the thread goes without them.
+- Proof: `asktools.jsonl`, the installed Codex at Ask first in a folder it didn't know, with a server of
+  the user's, one of the project's, an account plugin and a ChatGPT app, each of whose tools says it
+  only reads. `own-tools.test.ts` plays it through the adapter ("at Ask first every tool of the user's
+  own asks, unless they allowed it") and checks that the recording is what the adapter sends today;
+  the tests beside it hold the rules above. `mcptools.jsonl` has Mythra's own tools in the same thread,
+  unasked (CODEX-069). `openrouter.test.ts` "asks about the user's own tools at Ask first, and goes
+  without the ChatGPT account's".
+- Last known versions: Codex 0.177.1; `plugins._default` is in the source of 0.177.0 too
+- Removal condition: Codex has one setting that makes a thread ask about every MCP tool.
+- Source: `packages/provider-codex/src/own-tools.ts`, `plugins.ts`, `start.ts`, `approvals.ts`
+  (`toolKey`), `session.ts` (`#answered`)
 
 ## The user's own Codex home
 

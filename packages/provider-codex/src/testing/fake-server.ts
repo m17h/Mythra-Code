@@ -180,7 +180,7 @@ function handle(msg: Record<string, unknown>): undefined {
       wake();
       return;
     default:
-      return fail(`Invalid request: unknown variant \`${method}\``);
+      return recorded ? reply({}) : fail(`Invalid request: unknown variant \`${method}\``);
   }
 }
 

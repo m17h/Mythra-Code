@@ -35,13 +35,22 @@ for Full access, and the composer's Access picker words its note from that.
 
 - **Read only** (SDK mode `default`): reads and searches run, and Mythra denies every permission
   request except the model's questions (CLAUDE-034).
-- **Ask first** (`default`): Claude Code asks before edits and before commands it doesn't treat as
-  read-only, and Mythra shows each request.
+- **Ask first** (`default`): Claude Code asks before edits, before commands it doesn't treat as
+  read-only and before each use of one of the user's own MCP tools, and Mythra shows each request.
 - **Edit files** (`acceptEdits`): file edits inside the folder go ahead without asking, and so do
   simple file commands there (`mkdir`, `touch`, `cp`, `rm`, `rmdir`, `sed -i`). Other commands,
   MCP tools, and edits outside the folder or in protected paths (`.git`, `.claude`, `.vscode`, shell
   profiles) still ask (CLAUDE-077's record).
 - **Full access** (`bypassPermissions`): nothing asks (CLAUDE-033).
+
+What an MCP tool says about itself changes nothing: unlike Codex (CODEX-071), Claude Code also asks about
+one that calls itself harmless. An offline probe with 2.1.346 (2026-12-22, set up like CLAUDE-077's
+record) called tools with five labels (none, `readOnlyHint`, `destructiveHint: false` with
+`openWorldHint: false`, all of those, `destructiveHint`) on a server of the user's, one of the
+project's `.mcp.json` and one added through the SDK. All 15 calls reached the permission callback in
+Ask first and in Edit files, and none in Full access. Mythra's own tools don't ask at any level
+(`autoDecision`), and the claude.ai connectors are off (CLAUDE-006). Reading a resource that a server
+offers (`ReadMcpResourceTool`) isn't a use of one of its tools, and runs unasked.
 
 On an API key, Claude Code starts in its default mode, so Mythra asks for Edit files and Full access
 again once the session starts, and they behave exactly as above (CLAUDE-077).

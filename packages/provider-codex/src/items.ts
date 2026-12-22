@@ -1,7 +1,12 @@
 // Codex thread items to normalized tool events. Messages and reasoning are text, handled by the
 // parser; every other item that does something becomes a tool.
 import { stripVTControlCharacters } from "node:util";
-import type { EventOf, NormalizedEvent, TurnFailure } from "@mythra/provider-kit";
+import {
+  type EventOf,
+  type NormalizedEvent,
+  ProviderError,
+  type TurnFailure,
+} from "@mythra/provider-kit";
 import { typedCommand } from "./command.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
@@ -231,6 +236,16 @@ export function turnEnded(t: JsonObject, lastError: JsonObject | null): Normaliz
     status: "failed",
     error: turnFailure(t.error ?? lastError, "The Codex turn failed."),
   };
+}
+
+/** `turn.ended` for input that never reached Codex: stopped first (`err` null), or refused. */
+export function turnUnsent(err: unknown): NormalizedEvent {
+  if (err === null) return { type: "turn.ended", status: "interrupted", notAccepted: true };
+  const account =
+    err instanceof ProviderError && (err.code === "billingAmbiguous" || err.code === "signedOut");
+  const message = err instanceof Error ? err.message : String(err);
+  const error: TurnFailure = { kind: account ? "auth" : "protocol", message };
+  return { type: "turn.ended", status: "failed", error, notAccepted: true };
 }
 
 export function planUpdated(p: JsonObject): EventOf<"plan.updated"> {

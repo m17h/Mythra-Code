@@ -12,12 +12,17 @@ do. You can change them at any time. Changes count from your next message.
 | Access | What the agent may do |
 | --- | --- |
 | **Read only** | Read and answer. It doesn't change your files. |
-| **Ask first** | It asks you before each edit, and before each command that could change something. |
+| **Ask first** | It asks you before each edit, before each command that could change something, and before it uses a tool of your own. |
 | **Edit files** | It edits without asking. Commands ask first, or run in a sandbox (fenced in) if the agent has one. |
 | **Full access** | Anything your own account can do on this computer, without asking. |
 
 New threads start on **Ask first**, unless your project says otherwise. Cursor doesn't offer it: it can't
 ask before an edit.
+
+**Tools of your own** are the ones you connected to Claude Code or Codex yourself: MCP servers, plugins and,
+for Codex, the apps in your ChatGPT account. The agent can use them in Mythra too. On **Ask first** it asks
+about every one, unless you told Claude Code or Codex to always allow it. On **Read only** and **Edit files**,
+Codex uses a tool without asking if the tool calls itself harmless.
 
 ## Answer the agent
 

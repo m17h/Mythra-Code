@@ -18,6 +18,8 @@ export interface PendingRequest {
   /** Question id → option id → label. */
   questions: Map<string, Map<string, string>>;
   legacy: boolean;
+  /** The MCP tool it asks about, if Codex won't remember "for this session" itself. */
+  tool?: string;
 }
 
 export interface MappedRequest {
@@ -98,6 +100,16 @@ const TOOL_ANSWERS: Record<string, JsonObject> = {
 };
 const TOOL_QUESTION = "mcpServer/elicitation/request";
 const TOOL_INPUT = 1_000;
+
+/**
+ * Which tool a question is about, told apart as Codex does it: the same tool of another ChatGPT app
+ * or of another account in it is another tool. Nothing for an app Codex doesn't name.
+ */
+function toolKey(server: string | undefined, meta: JsonObject): string | undefined {
+  const { tool_name: tool, connector_id: app, link_id: account } = meta;
+  if (!tool || (server === "codex_apps" && !app)) return undefined;
+  return JSON.stringify([server, app, account, tool]);
+}
 
 /** What a tool would get, on one line. A long input is cut, and says by how much. */
 function toolInput(params: JsonObject): string {
@@ -188,10 +200,13 @@ export function mapServerRequest(
       // What an MCP server itself asks the user (a form, a link) can't be shown: it's refused.
       const meta = isObject(p._meta) ? p._meta : {};
       if (meta.codex_approval_kind !== "mcp_tool_call") return null;
-      const forSession = Array.isArray(meta.persist) && meta.persist.includes("session");
+      // Told to ask about every use, Codex offers to remember nothing: the session does it then.
+      // quirk: CODEX-072
+      const codexRemembers = [meta.persist].flat().includes("session");
+      const tool = codexRemembers ? undefined : toolKey(str(p.serverName), meta);
       const params = isObject(meta.tool_params) ? meta.tool_params : {};
       return approval(
-        base,
+        { ...base, ...opt(tool && { tool }) },
         {
           kind: "approval",
           action: "mcpTool",
@@ -199,7 +214,7 @@ export function mapServerRequest(
           ...opt(Object.keys(params).length > 0 && { detail: toolInput(params) }),
         },
         Object.entries(TOOL_ANSWERS)
-          .filter(([id]) => forSession || id !== "acceptForSession")
+          .filter(([id]) => codexRemembers || tool || id !== "acceptForSession")
           .map(([id, answer]) => {
             const [label, kind] = LABELS[id] as [string, Option["kind"]];
             return [{ id, label, kind }, answer] as [Option, unknown];
