@@ -186,7 +186,8 @@ Each of these is listed in the release notes.
   - **Idle exit:** the engine stops after 10 idle minutes with no clients, no running work, and nothing
     waiting on a decision. The exception is "Keep running in background", which phone access needs.
   - **Closing the window** quits the app and the engine by default; a setting keeps it running in the tray
-    instead (decisions/0007). Quitting while agents work asks once: stop them and quit, or cancel.
+    instead (decisions/0007). Closing it while agents work asks once: leave them running, stop them and
+    quit, or cancel.
 - **Engine: TypeScript on Node 24 LTS (pinned), bundled with esbuild, shipped as a Tauri sidecar.**
   The reason is the Claude Agent SDK, which is TypeScript-only and tracks the control protocol that
   1.x hand-rolled and kept breaking. The engine and the UI also share one schema package.
