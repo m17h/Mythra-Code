@@ -145,7 +145,7 @@ export const TOPICS = {
       receipts: z.array(Receipt),
       /** Referenced by those receipts. */
       checkRuns: z.array(CheckRun),
-      /** Every finding on those threads, oldest first. */
+      /** Every finding on those threads, oldest first; absent from engines before M4.5. */
       findings: z.array(Finding).optional(),
       /** Their second opinions, oldest first; absent from engines before M4.7. */
       reviewRuns: z.array(ReviewRun).optional(),

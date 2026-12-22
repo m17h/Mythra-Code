@@ -3240,3 +3240,187 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **`pnpm check`:** passed in 75.0 s on the merged tree (195 test files, 1503 tests, 1 skipped). A run
     just before, with other sessions holding the CPU at 97%, stopped at the tests step's 90 s limit; the
     suite on its own then passed in 77.7 s.
+- **M7.2 Release tooling, the PC half (2026-12-21, branch `t3/release-tooling-staging-drill`):**
+  - **Commands** ([releasing.md](../operations/releasing.md) has the whole procedure). `pnpm release:build`
+    builds this machine's half from the current commit under the real identity, signs it with 1.x's updater
+    key and checks the signature against the public key in the repo. `pnpm release:publish` checks both
+    halves (every file's SHA-256, signature, signed version, same commit), writes `latest.json`, uploads a
+    draft, compares what GitHub received, and publishes a prerelease. `pnpm release:promote` reads the
+    published `latest.json` back and makes that release the latest. `pnpm release:status` says what is
+    built, signed and published. Publish and promote do nothing without `--dry-run` or
+    `--confirm <version>`. No script runs a test, and every step has a hard limit that prints its name and
+    log (`scripts/lib/steps.mjs`).
+  - **The release identity** is new: `tauri.release*.conf.json` hold the continuity values, and
+    `scripts/continuity.test.mjs` compares them with values written out in the test, and the two public
+    keys with the signatures of the published 1.37.3. The beta stays `tauri.conf.json`'s own identity.
+    The engine's keychain service is now the build's identifier, so the release no longer shares the
+    beta's keys (M7.3's open point); dev and beta keep theirs.
+  - **The key** is read by path by Tauri's signer; its DPAPI password exists only inside the PowerShell
+    process that starts the signer. Neither is printed, logged or copied.
+  - **Tried with the real key, without publishing:** `release:build` made a 28.8 MiB setup from
+    `0cd14a36`, with the real identity, feed address and public key in it (never installed, and deleted
+    after). `release:status` and both dry runs then said what's in the way: the Mac's half, the release
+    notes, a commit that isn't on GitHub, and that a test version can't be promoted. Without a flag, with
+    the wrong version or with both flags, publish and promote stop at once (exit code 64).
+  - **Signing for Windows (D6) is prepared and off.** The switch is `bundle.windows.signCommand` in
+    `tauri.release.windows.conf.json` ([steps](../operations/releasing.md#windows-code-signing-off)). A
+    staging build with a stand-in for the tool shows what Tauri does with it: it ran on 11 files, the setup
+    last, and the updater's signature made after that was right. On this PC Tauri doesn't find `signtool` by
+    itself (`TAURI_WINDOWS_SIGNTOOL_PATH`). `artifact-signing-cli` turned out to be one developer's project,
+    not Microsoft's; the D6 write-up says so now. The engine's `.node` modules would stay unsigned.
+  - **For the Mac half:** `HALVES.macos` in `scripts/release/build.mjs` is the one place to fill in
+    (M7.4). Checking, `latest.json`, publish, promote and status already handle both platforms.
+  - **Before a release:** `version` in `tauri.conf.json` has to be raised, `docs/releases/<version>.md`
+    written, and the commit has to be on GitHub (M7.9).
+- **M7.5 Staging kit and update drill, the PC half (2026-12-21, same branch; decisions/0015):**
+  - **The updater** is new (`apps/desktop/src-tauri/src/updater.rs`), and only builds with a feed have it.
+    It checks one second after the app opens (Morgan's rule for every app), every six hours, and from
+    "Check for updates" in Settings › General and the tray. Nothing is downloaded before a yes. Then:
+    download, check the signature and the version signed with it, ask wait / stop / cancel if agents are
+    working, drain the engine, wait for its verified exit, start setup, which opens the new version.
+  - **The kit** (`scripts/staging/`) builds "Mythra Code Staging" (`com.mythra.code.staging`, data in
+    `~/.mythra/code-staging`) with a throwaway key and a feed on 127.0.0.1. `pnpm staging:clean` removes
+    all of it.
+  - **The 1.x end is real.** 1.37.3's source is in this repo's own history (`a50aedc4`), so the kit rebuilds
+    it with the staging identity, key and feed (18 minutes, once). It runs in 1.x's release-QA mode, which
+    keeps it away from the real 1.x's data, keys and providers.
+  - **`pnpm staging:drill` passes** (10 of 11 times on this code, the last time merged with M4 and M5; the
+    one failure was a crash of 1.37.3 itself, below). 1.37.3 updates itself to 2.0.0, and 2.0.0 to 2.0.1
+    with a thread kept. 2.0.1 refuses a file with another file's signature, and an old signature under a
+    new version. With a Run going, Cancel changes nothing, and Stop updates to 2.0.2. Uninstalling keeps
+    the data. A fresh install opens from the Start menu, and the updated app had exactly its files. The
+    real app and the beta were unchanged each time.
+  - **Setup bugs the drill found, fixed here** (PLATFORM-025, PLATFORM-041). After the app exits, Defender
+    and Windows' app inventory service open its files again and again for a fraction of a second. About one
+    update in nine stopped halfway on "Error opening file for writing: mythra-node.exe", and once a silent
+    uninstall did nothing. Setup's helper has a new step, `--installer-clear`: it moves the old program
+    files into a folder beside them and deletes it, all or none, so setup writes new files where nothing
+    is. That also removes the last version's engine files, which an update used to leave. The drill holds
+    a file the same way during one update; under that hold, the earlier setup failed (tried once).
+  - **A crashed window now comes back** (PLATFORM-021, in a commit of its own). The drill met this too:
+    RivaTuner's overlay, which runs on this PC, takes WebView2 down in about 1 start in 25, two or three
+    seconds in. The window then stayed white, without even its close button, while the engine and the tray
+    went on. The registry already said that the shell brings it back, but nothing did. `revive.rs` does now:
+    a new window, or a reload when only the page's process died, and a question once that has happened
+    twice in two minutes. 1.37.3 crashes the same way and doesn't recover, so the drill opens it again.
+  - **UI:** Settings › General ends with an Updates group (decisions/0015). Shots of the real app, light and
+    dark, with the native questions: `%LOCALAPPDATA%\mythra-dev\shots\updates\`.
+  - **Left for the release** ([update-drill.md](../operations/update-drill.md#at-release-time)): the same on
+    the published files in a second Windows account, a 1.x with an agent at work (its QA mode blocks
+    agents), and 1.37.3 finding 2.0 in the real feed, which can only happen after promoting. If one of
+    those fails, the 1.38.0 bridge is described there; 2.0 would then need a feed address of its own.
+  - **Seen, not fixed:** a toast clicked in Windows' notification center does nothing, whatever it's about
+    (apps/desktop/README.md, "Gaps"). The protocol's `engine` topic is declared but the engine refuses it.
+  - **Tests:** `release.test.mjs` (16: the signature check, the flags, one feed from both halves, and every
+    case in which nothing may be uploaded or promoted, against a stand-in for `gh`), `continuity.test.mjs`
+    (7), `steps.test.mjs` (1: a step at its limit ends all it started and shows its log),
+    `Updates.test.tsx` (2), and in the shell `installer.rs` (3 more), `updater.rs` (1) and `revive.rs` (1).
+  - **`pnpm check`:** passed in 76.1 s, merged with `main` at `99459a3a` (199 test files, 1529 tests,
+    1 skipped).
+- **M4.5 Full Receipt (2026-12-21, branch `t3/full-receipt-findings-review`):**
+  - **What you see.** A task with two or more attempts opens on one table: a column per attempt, a row for
+    each done criterion, check, risk and so on. Each column's head says where the attempt stands, how long
+    it ran and what it cost, and pressing it chooses that attempt: everything below is then about it, Keep
+    and Land included. "Compare with A" puts another attempt's diffs beside its own, file by file.
+  - **Findings.** Press a line number in a diff, or drag over several, and write what should change: a
+    blocker, something to fix, or a note. It stays under those lines as the attempt goes on. Once they're
+    gone it says "Outdated", with what they said, and stays in the list until you resolve it.
+  - **Request changes** shows the message to the attempt's agent before anything goes: the open findings,
+    worst first, and the Done-when commands that fail on its files. You can edit it, and one press sends
+    exactly that, once. While the agent works it waits in the queue.
+  - **For M4.7 (Second opinion).** `Finding` in `@mythra/protocol` has the agreed fields, plus three optional
+    ones that only the engine sets: `receiptId` (which Receipt's diff the lines are in), `outdated` and
+    `quote` (what the lines say). Write one with core's `engine.locateFinding` (outside a lane: it asks
+    Git) and `engine.addFinding` (in your transaction, on the global lane), with `source: "review"` and
+    `reviewRunId`. A range with a line the diff's file doesn't have is refused (INVALID_PARAMS), so expect
+    that of a model's. The UI already names those "Second opinion". `core.committed` is now a set of
+    listeners.
+  - **Following lines** (lifecycle.md §9.5) is a pure function of the lines as they were written about and
+    Git's patch since, never of the last place found. So nothing drifts, and lines a later run puts back
+    are found again. The engine does it after every Receipt and at its start, and writes the answer only
+    while that Receipt is still the newest.
+  - **Protocol, all additive** (protocol.md §5.4a, capability `findings`): `findings.add`, `.resolve`,
+    `.reopen`, `attempt.changesPreview`, `attempt.totals`, `task.findings`, `ReviewRef` kind `finding` and
+    `diff.file`'s `from`. `attempt.requestChanges`, declared since M0.4, is served now. **Migration v15**
+    (`findings`).
+  - **Decided here:**
+    - No finding blocks Keep or Land. The user's word closes one: sending doesn't, and an agent can't.
+    - "Cost" is money for an API key and the plan's name for a subscription, with what it would be at API
+      prices in the tooltip. It includes the attempt's sub-agents; the time is its own runs'.
+    - Only commands that fail on the files as they are now go into the message. A statement nobody signed
+      off isn't a failure, and one the user accepted isn't asked for again.
+    - `AttemptRow` is gone: the table replaces the attempt list M4.3 put on the Receipt.
+  - **Found on the way, and fixed:**
+    - A landed attempt's Receipt couldn't show its diffs any more, because its worktree was gone. They're
+      read from the project's repository now.
+    - A renamed file's diff showed the whole file as new. It shows what changed.
+    - An edited commit message stayed in the Keep dialog when you went to another attempt's Receipt.
+  - **Tests:** `core/findings/lines.test.ts` (21 rows of where lines go, against Git's own patches) and
+    `message.test.ts` (8, the message). `apps/engine/features/findings.test.ts` (3 on one attempt, with a real
+    engine and Git): findings follow a rename and a rewrite, a crash loses none, a resolved one rests, two
+    clicks send one message, and an attempt's totals count its sub-agents. Web: `receipt/diff.test.ts` (7:
+    which lines a selection is about), `matrix.test.ts` (2: each attempt's own evidence, and a pass that
+    proves nothing isn't drawn as one) and `Review.test.tsx` (2: a finding is added once, on the picked
+    lines, and survives a refusal and a run that ends meanwhile; the message is sent as edited, once).
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\receipt\`: `side-by-side`, `compare`, `pinned`,
+    `outdated`, `write`, `request-changes`. `pnpm dev:ui` seeds them on "Round invoice totals to whole cents"
+    (`dev/seed-attempts.ts`).
+  - **Left open:** a finding can't be edited (resolve it and write another), and nothing marks the ones
+    already sent. A block moved into another file isn't followed; it's outdated, with its text. From M4.1's
+    list: a note on a sign-off, picking a reproduction check in the Add dialog, and saying "I looked" for a
+    reproduction that passed after the attempt changed its tests.
+  - **`pnpm check`:** passed in 38.9 s, merged with `main` at `94e249cd` (206 test files, 1585 tests,
+    1 skipped).
+- **M4.7 Second opinion (2026-12-21, branch `t3/second-opinion-review-m4-7`):**
+  - **What you see.** The Receipt has a "Second opinion" section. "Ask for one…" opens a dialog that says who
+    reviews (a model and an account of any provider but the author's), who pays, what's left on that plan and
+    what the reviewer gets. An API key is said in bold: "An API key pays for this review". "Start review"
+    starts one. Its line says "Reading the changes", with the time and Cancel, and then "1 blocker, 2 to fix,
+    1 note", what it thinks of the change as a whole, how long it took and what an API key paid.
+  - **What it finds are findings like yours** (M4.5): in the same list, marked "Second opinion", under their
+    lines in the diff, followed as the attempt goes on, resolved by you, sent by Request changes. One about a
+    place the diff doesn't have (a file the attempt never touched, lines that aren't there, the change as a
+    whole) says "Not on a line of the changes", and its text starts with the place it named. What can't be read
+    as findings is shown as the reviewer wrote it, so a garbled or cut-off answer loses nothing.
+  - **It can only read.** It works in a throwaway copy of the Receipt's files, beside the state folder
+    (`~/.mythra/code-reviews`), in its provider's read-only mode and without Mythra's agent tools. Whatever it
+    asks for is refused, and the Receipt says how often. The copy is hashed again at the end: if a file changed
+    all the same, the review failed. Files that tell agents what to do (`AGENTS.md`, `.claude`, `.codex`, …)
+    are in the copy as they were before the change, so an author can't instruct its own reviewer.
+  - **Only the user starts one** (lifecycle.md §9.6, one pure reducer). Nothing retries or repeats it: after a
+    crash or a restart it has failed. One runs per attempt at a time. Idle exit and a drain wait for it, and the
+    tray's "Stop running work" cancels it.
+  - **Protocol, all additive** (protocol.md §5.4b, capability `secondOpinion`): `review.start`,
+    `review.cancel`, `ReviewRun` and `task.reviewRuns`. **Migration v16** (`review_runs`). provider-kit's
+    `OpenOptions.readsOnly` asks an adapter to take away every tool that isn't for reading.
+  - **Changed in M4.5's code.** A `Finding` with an empty `path` and lines 0 to 0 is on no line
+    (`engine.unpinnedFinding`). Only a second opinion's can be: `findings.add` still refuses it. `place.ts`,
+    `message.ts` and the Receipt's list know it. `attempt.totals` leaves out what a review used, or an attempt
+    on a plan would look as if it had cost money. Spending limits and the Usage page do count it.
+  - **Decided here:**
+    - What the author says about its own work isn't in the brief, so the reviewer judges the change and not the
+      claims. It gets what each check found, not the output.
+    - A provider can review if it isn't `Receipt.provider` and has a `readOnly` permission mode. The dialog
+      suggests the first with room on its plan, and nothing starts at a plan's limit.
+    - Findings never hold back Keep or Land, and the end of a review is no Inbox entry and no notification.
+    - What it wrote is kept when it fails, takes over 30 minutes or the engine stops, but not when you cancel.
+  - **Quirks.** CLAUDE-035 is active now: a session that may only read gets `Read, Glob, Grep` as an allowlist
+    and none of the folder's settings. CODEX-056 covers the new folder. CODEX-048 has one more open question:
+    whether a read-only turn adds a trust entry to the user's config.toml, which would be one per review.
+  - **Tests:** `lifecycle/review.test.ts` (20), `features/second-opinion.test.ts` (4 on one attempt, with a
+    real engine and Git: the brief, a good answer, half a one, prose, a file that changed, cancel, a crash),
+    `second-opinion-reply.test.ts` (8: what models make of "answer in JSON"), `-session.test.ts` (3: refusals,
+    and nothing sent when someone else would pay), `-copy.test.ts` (1), `findings/place.test.ts` (1), one more
+    in `provider-claude/setup.test.ts`, and `receipt/SecondOpinion.test.tsx` (3: the API key is said, two
+    presses start one review, none starts at a plan's limit, nothing it said goes missing).
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\second-opinion\`: `findings`, `running`,
+    `dialog-api-key`, `dialog-plan-limit`. `pnpm dev:ui` seeds them on "Round invoice totals to whole cents"
+    (`dev/seed-second-opinion.ts`).
+  - **Left open:**
+    - No real provider has reviewed anything yet, because that costs money. The first real one of each (M4.9)
+      should confirm Claude's tool list in `init.tools` and compare config.toml before and after Codex.
+    - Only Codex has a sandbox under its read-only mode, and OpenRouter, which runs on it. With Claude and
+      Cursor the refusals and the hash at the end are what holds, and the dialog says so. A Codex reviewer can
+      still use MCP servers from the user's own Codex settings.
+  - **`pnpm check`:** passed in 59.2 s, merged with `main` at `c7dcf77f` (213 test files, 1630 tests,
+    1 skipped).

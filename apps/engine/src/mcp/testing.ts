@@ -1,7 +1,6 @@
 // Test fixture for `/mcp`: a real engine on a temp folder, the scripted fake provider registered as
 // both `codex` (parents) and `claude` (children) so each side plays its own script, the endpoint
 // on a real loopback HTTP server, and the official MCP SDK client as the agent.
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -30,6 +29,7 @@ import {
 import { memoryBackend } from "@mythra/voice";
 import { TestRunner } from "vitest";
 import { createFeaturePorts } from "../features/index.ts";
+import { initRepo } from "../testing/repo.ts";
 import { createMcpEndpoint, type McpEndpoint } from "./endpoint.ts";
 
 export const LOCAL: Principal = { id: "local:test", kind: "local", scopes: [...Scope.options] };
@@ -279,21 +279,6 @@ export class McpFixture {
       }
     }, 5_000);
   }
-}
-
-function initRepo(dir: string): void {
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: dir,
-      stdio: "pipe",
-      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-    });
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "test@example.invalid");
-  git("config", "user.name", "Test");
-  git("config", "commit.gpgsign", "false");
-  git("add", ".");
-  git("commit", "-q", "-m", "init");
 }
 
 /** A tool call's parsed JSON body, and whether it was an error. */

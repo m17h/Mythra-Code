@@ -2,7 +2,7 @@
 // reads one attempt's changes and says what it would fix. Only the user starts one, it can only read,
 // and it's never started again by itself.
 import { z } from "zod";
-import { FindingId, ReceiptId, ReviewRunId, TaskId, ThreadId } from "../ids.ts";
+import { ReceiptId, ReviewRunId, TaskId, ThreadId } from "../ids.ts";
 import { Billing, Count, GitOid, Iso, ProviderId } from "../primitives.ts";
 import { AccountId } from "./accounts.ts";
 import { UsageAmount } from "./usage.ts";
@@ -26,15 +26,15 @@ export const ReviewRun = z.object({
   /** Who pays: what the user was shown before they started it. */
   billing: Billing,
   status: ReviewRunStatus,
-  /** `failed`: why, for the user. What the reviewer had written by then is kept as findings. */
+  /** `failed`: why, for the user. What the reviewer had written by then is kept all the same. */
   error: z.string().optional(),
   /** What the reviewer says about the changes as a whole. */
   summary: z.string().optional(),
   /**
-   * The finding that holds, word for word, what couldn't be read of its answer: a note about no
-   * file. Nothing the reviewer wrote is dropped.
+   * What couldn't be read of its answer as findings, word for word: all of it, or the entries that made
+   * no sense. Show it with the review: nothing the reviewer wrote is dropped.
    */
-  rawFindingId: FindingId.optional(),
+  rawText: z.string().optional(),
   /** How many things it asked to do and was refused: it may only read. */
   refused: Count,
   /** Once it ended, when the provider reported it. */

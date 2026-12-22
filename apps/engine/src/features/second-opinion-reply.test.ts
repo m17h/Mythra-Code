@@ -1,3 +1,4 @@
+import { FINDING_BODY_MAX } from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
 import { readReply } from "./second-opinion-reply.ts";
 
@@ -101,5 +102,12 @@ describe("reading a second opinion", () => {
     expect(got.findings).toHaveLength(100);
     expect(got.raw?.length).toBeLessThan(50_100);
     expect(got.raw).toMatch(/cut: \d+ more characters/);
+  });
+
+  it("cuts a finding that's too long to be one, and keeps all of it as written too", () => {
+    const long = finding({ body: "x".repeat(FINDING_BODY_MAX) });
+    const got = read(reply({ findings: [long, finding()] }));
+    expect(got.findings.map((f) => f.body.length < FINDING_BODY_MAX)).toEqual([true, true]);
+    expect(JSON.parse(got.raw ?? "")).toEqual(long);
   });
 });

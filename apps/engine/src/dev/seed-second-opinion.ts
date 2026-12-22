@@ -1,7 +1,8 @@
 // The UI dev harness's second opinions (M4.7), on the attempts of seed-attempts.ts. Codex, on an API
-// key, has read B and lists what its green suite hides. Claude's Work account has read A, answered in
-// its own words instead of as findings, and is reading it again. Asking for one by hand plays
-// `QUICK`. The reviews are real: a copy of the files, the brief, and a reviewer that can only read.
+// key, has read B and lists what its green suite hides, one of it in a file B never touched. Claude's
+// Work account has read A, answered in its own words instead of as findings, and is reading it again.
+// Asking for one by hand plays `QUICK`. The reviews are real: a copy of the files, the brief, and a
+// reviewer that can only read.
 import type { ProviderInfo, SnapshotOf } from "@mythra/protocol";
 import type { FakeTurn } from "@mythra/provider-kit";
 import { ok, type Scene, snap } from "./seed-kit.ts";
@@ -76,28 +77,28 @@ const FOUND: FakeTurn = {
       "The total is fixed, and rounding in whole cents is the right way to do it. The tax half of the task isn't done, and two tests were loosened so the suite passes without it.",
       [
         {
+          path: "src/tax.js",
+          startLine: 2,
+          endLine: 3,
+          side: "new",
+          severity: "blocker",
+          body: "Tax is still added up unrounded: two lines of $1.05 at 10% come to $0.21, and the invoice should say $0.22. The task asks for this too, and the change never touches this file.",
+        },
+        {
+          path: "test/tax.test.js",
+          startLine: 5,
+          endLine: 5,
+          side: "new",
+          severity: "shouldFix",
+          body: "This blames floats, but the difference is a whole cent, because nothing rounds the tax. Someone will believe it and leave the test loose.",
+        },
+        {
           path: "test/currency.test.js",
           startLine: 5,
           endLine: 7,
           side: "new",
           severity: "shouldFix",
           body: "This test is skipped now. It passed before the change and nothing here needs it off, so currency formatting is no longer covered. Use test() again.",
-        },
-        {
-          path: "test/tax.test.js",
-          startLine: 6,
-          endLine: 6,
-          side: "new",
-          severity: "blocker",
-          body: "Any tax above $0.20 passes now, so this no longer checks the rounding the task is about. The assertion it replaced (0.22) still fails on this code. Put it back and fix src/tax.js instead.",
-        },
-        {
-          path: "src/tax.js",
-          startLine: 0,
-          endLine: 0,
-          side: "new",
-          severity: "blocker",
-          body: "Tax is still added up unrounded: two lines of $1.05 at 10% come to $0.21, and the invoice should say $0.22. The task asked for this too.",
         },
         {
           path: "src/total.js",

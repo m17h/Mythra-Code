@@ -11,7 +11,7 @@ import {
   type Thread,
   type ThreadSnapshot,
 } from "@mythra/protocol";
-import type { FakeScript } from "@mythra/provider-kit";
+import { type FakeScript, hold } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
 import { FeatureHarness, type HarnessOptions, until } from "./test-harness.ts";
 import { cleanTitle } from "./titles.ts";
@@ -67,17 +67,11 @@ describe("generated thread titles", () => {
   });
 
   it("never overwrite a rename made while the call was running", async () => {
+    const call = hold();
     const projectId = await start({
       claude: {
         permissionModes: MODES,
-        turns: [
-          {
-            steps: [
-              { op: "sleep", ms: 1_500 },
-              { op: "text", text: "Late title" },
-            ],
-          },
-        ],
+        turns: [{ steps: [call.step, { op: "text", text: "Late title" }] }],
       },
     });
     const { threadId } = await h.thread(projectId, "claude", MESSAGE);
@@ -94,6 +88,7 @@ describe("generated thread titles", () => {
       );
       return r.ok;
     });
+    call.release();
 
     await until(logged(`title for ${threadId}: the title changed meanwhile`));
     const t = await thread(threadId);

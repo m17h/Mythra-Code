@@ -1,6 +1,13 @@
 // Temporary repositories for this package's tests. Not exported from the package.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gitChildEnv } from "./run.ts";
@@ -52,7 +59,8 @@ export function makeRepo(): TestRepo {
     return file;
   };
   git(["init", "-q", "--template=", "-b", "main"]);
-  git(["config", "core.autocrlf", "false"]);
+  // Written directly: `git config` would be one more process to start.
+  appendFileSync(path.join(dir, ".git", "config"), "[core]\n\tautocrlf = false\n");
   return {
     dir,
     git,

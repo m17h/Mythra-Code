@@ -1,0 +1,171 @@
+# What the update drill needs from Windows, one action per run (app.mjs starts it). It only looks at
+# processes whose program is in one of the given folders, and at their windows, never at anything else.
+param(
+  [Parameter(Mandatory)] [string] $Action,
+  [string] $Folders,
+  [string] $Command,
+  [string] $Button,
+  [string] $File,
+  [string] $AppId,
+  [int] $Port
+)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public class Window { public long Handle; public uint ProcessId; public string Class; public string Title; }
+
+public static class Screen {
+  delegate bool Each(IntPtr window, IntPtr extra);
+  struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+
+  public static List<Window> Of(HashSet<uint> pids) {
+    var found = new List<Window>();
+    EnumWindows((window, _) => {
+      uint pid;
+      GetWindowThreadProcessId(window, out pid);
+      if (pids.Contains(pid) && IsWindowVisible(window)) {
+        var type = new StringBuilder(256);
+        var title = new StringBuilder(512);
+        GetClassName(window, type, 256);
+        GetWindowText(window, title, 512);
+        found.Add(new Window { Handle = (long)window, ProcessId = pid, Class = type.ToString(), Title = title.ToString() });
+      }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  // Presses a task dialog's button (TDM_CLICK_BUTTON).
+  public static void Press(long dialog, int button) {
+    PostMessage((IntPtr)dialog, 0x466, (IntPtr)button, IntPtr.Zero);
+  }
+
+  // The window's own pixels, wherever it is: nothing else on the screen is in the picture.
+  public static void Capture(long handle, string file) {
+    SetThreadDpiAwarenessContext((IntPtr)(-4));
+    Rect r;
+    GetWindowRect((IntPtr)handle, out r);
+    using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top))
+    using (var graphics = Graphics.FromImage(bitmap)) {
+      var dc = graphics.GetHdc();
+      PrintWindow((IntPtr)handle, dc, 2);
+      graphics.ReleaseHdc(dc);
+      bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+    }
+  }
+}
+'@
+
+# "-File" can't take a list, so the folders come as one string; "|" can't be in a path.
+$patterns = @($Folders -split '\|' | Where-Object { $_ } | ForEach-Object { "$_\*" })
+$processes = @(Get-CimInstance Win32_Process | Where-Object {
+  $path = $_.ExecutablePath
+  $path -and @($patterns | Where-Object { $path -like $_ }).Count
+})
+$pids = [Collections.Generic.HashSet[uint32]]::new()
+$processes | ForEach-Object { [void] $pids.Add($_.ProcessId) }
+
+switch ($Action) {
+  # The processes, each with its windows.
+  'list' {
+    $windows = [Screen]::Of($pids)
+    ConvertTo-Json -Depth 4 -Compress @($processes | ForEach-Object {
+      $process = $_
+      @{
+        pid = $process.ProcessId
+        path = $process.ExecutablePath
+        version = (Get-Item -LiteralPath $process.ExecutablePath).VersionInfo.ProductVersion
+        started = $process.CreationDate.ToUniversalTime().ToString('o')
+        windows = @($windows | Where-Object { $_.ProcessId -eq $process.ProcessId } |
+          ForEach-Object { @{ handle = $_.Handle; class = $_.Class; title = $_.Title } })
+      }
+    })
+  }
+  # The programs connected to a local port, if they're the app or something it started: its web view.
+  'clients' {
+    $all = @{}
+    Get-CimInstance Win32_Process | ForEach-Object { $all[[uint32] $_.ProcessId] = $_ }
+    $open = Get-NetTCPConnection -State Established -RemoteAddress 127.0.0.1 -RemotePort $Port -ErrorAction SilentlyContinue
+    $names = $open.OwningProcess | Sort-Object -Unique | ForEach-Object {
+      $process = $all[[uint32] $_]
+      $above = $process
+      # The web view's network process is two levels below the app.
+      foreach ($level in 1..3) { if ($above -and !$pids.Contains($above.ProcessId)) { $above = $all[$above.ParentProcessId] } }
+      if ($above -and $pids.Contains($above.ProcessId)) { $process.Name }
+    }
+    ConvertTo-Json -Compress @($names)
+  }
+  # Starts a command as the user would have: outside the drill's own process tree, in their session.
+  'start' {
+    $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16] 0 }
+    $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+      CommandLine = $Command; CurrentDirectory = $env:USERPROFILE; ProcessStartupInformation = $hidden
+    }
+    if ($made.ReturnValue -ne 0) { throw "Win32_Process.Create answered $($made.ReturnValue)" }
+  }
+  # What an open message box says and offers. With -Button, presses that one. Every box of the shell's
+  # is a task dialog, which UI Automation knows by these IDs; it doesn't always call a button a button.
+  'dialog' {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $dialog = [Screen]::Of($pids) | Where-Object { $_.Class -eq '#32770' } | Select-Object -First 1
+    if (!$dialog) { 'null'; return }
+    try {
+      $element = [Windows.Automation.AutomationElement]::FromHandle([IntPtr] $dialog.Handle)
+      $all = [Windows.Automation.Condition]::TrueCondition
+      $parts = @($element.FindAll([Windows.Automation.TreeScope]::Descendants, $all) |
+        ForEach-Object { @{ id = $_.Current.AutomationId; name = $_.Current.Name } })
+    } catch [Windows.Automation.ElementNotAvailableException] {
+      # It just closed.
+      'null'; return
+    }
+    $buttons = @($parts | Where-Object { $_.id -match '^CommandButton_\d+$' })
+    $target = $buttons | Where-Object { $_.name -eq $Button } | Select-Object -First 1
+    if ($File) { [Screen]::Capture($dialog.Handle, $File) }
+    if ($target) { [Screen]::Press($dialog.Handle, [int] ($target.id -replace '\D')) }
+    ConvertTo-Json -Compress @{
+      title = $dialog.Title
+      text = ($parts | Where-Object { $_.id -eq 'ContentText' }).name
+      buttons = @($buttons | ForEach-Object { $_.name })
+      pressed = [bool] $target
+    }
+  }
+  # Has a file open again and again, a fraction of a second at a time, until it's stopped.
+  'hold' {
+    while ($true) {
+      try {
+        $open = [IO.File]::Open($File, 'Open', 'Read', 'Read')
+        Start-Sleep -Milliseconds 300
+        $open.Close()
+      } catch [IO.IOException] { }
+      Start-Sleep -Milliseconds 40
+    }
+  }
+  # Takes the app's toasts out of the notification center, where they'd outlive the app.
+  'clear-toasts' {
+    [void] [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    [Windows.UI.Notifications.ToastNotificationManager]::History.Clear($AppId)
+  }
+  # The app window's own pixels.
+  'capture' {
+    $main = [Screen]::Of($pids) | Where-Object { $_.Class -eq 'Tauri Window' } | Select-Object -First 1
+    if (!$main) { throw 'the app has no window' }
+    [Screen]::Capture($main.Handle, $File)
+  }
+  default { throw "unknown action $Action" }
+}

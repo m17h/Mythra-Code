@@ -1,6 +1,6 @@
 // The Receipt's second opinions (product.md §2.6, screens.md › Receipt, M4.7): another provider's
 // agent read these changes and says what it would fix. Only the button starts one, once; the states
-// are the engine's. What it found is its word, not a check: it never holds back Keep or Land.
+// are the engine's. What it found is its word, not a check, and it's listed with your own findings.
 import type { EntityOf } from "@mythra/client";
 import type { ReviewRunId } from "@mythra/protocol";
 import { useEffect, useRef, useState } from "react";
@@ -13,22 +13,13 @@ import { plainly } from "../done-when/model.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { useElapsed } from "../timeline/RunRow.tsx";
 import { Button } from "../ui/Button.tsx";
-import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { formatUsd } from "../usage/math.ts";
+import { useFindings } from "./findings.ts";
 import rc from "./Receipt.module.css";
 import styles from "./SecondOpinion.module.css";
 import { SecondOpinionDialog } from "./SecondOpinionDialog.tsx";
-import {
-  type Finding,
-  findingsOf,
-  placeOf,
-  type ReviewRun,
-  reviewersFor,
-  reviewsOf,
-  severityWord,
-  standing,
-} from "./secondOpinion.ts";
+import { type ReviewRun, reviewersFor, reviewsOf, standing } from "./secondOpinion.ts";
 import { duration } from "./words.ts";
 
 type Thread = EntityOf<"thread">;
@@ -121,7 +112,7 @@ function Review({
   newest: boolean;
   takesFocus: boolean;
 }) {
-  const found = useSelector((s) => findingsOf(s.entities.finding, run.id));
+  const found = useFindings(run.attemptThreadId).filter((f) => f.reviewRunId === run.id);
   const cancel = useCommand("review.cancel");
   const elapsed = useElapsed(run.startedAt, run.endedAt);
   // The newest is open until a newer one comes in, or until you say.
@@ -138,7 +129,7 @@ function Review({
     ? duration(Date.parse(run.endedAt) - Date.parse(run.startedAt))
     : elapsed;
   const facts = [took, cost === 0 ? "" : formatUsd(cost)].filter(Boolean).join(" · ");
-  const more = found.length > 0 || !!run.summary;
+  const more = !!run.summary || !!run.rawText;
   const stop = async () => {
     // The button goes with the review.
     if (await cancel.run({ reviewRunId: run.id as ReviewRunId })) row.current?.focus();
@@ -192,13 +183,22 @@ function Review({
             <p className={`${styles.said} ${styles.why}`}>{run.error}</p>
           )}
           {open && run.summary && <p className={styles.said}>{run.summary}</p>}
+          {open && run.rawText && (
+            <div className={styles.raw}>
+              <p>
+                {found.length > 0 || run.summary
+                  ? "Mythra couldn't read this part of its answer as findings, so it's here as it is."
+                  : "Mythra couldn't read its answer as findings, so it's here as it is."}
+              </p>
+              <pre>{run.rawText}</pre>
+            </div>
+          )}
           {cancel.error && (
             <p className={rc.error} role="alert">
               {plainly(cancel.error)}
             </p>
           )}
         </div>
-        {open && found.map((f) => <Row key={f.id} finding={f} raw={f.id === run.rawFindingId} />)}
       </div>
       {open && run.refused > 0 && (
         <p className={rc.note}>
@@ -206,24 +206,6 @@ function Review({
           was refused.
         </p>
       )}
-    </div>
-  );
-}
-
-function Row({ finding: f, raw }: { finding: Finding; raw: boolean }) {
-  const place = placeOf(f);
-  return (
-    <div className={styles.finding} data-severity={f.severity}>
-      <span className={styles.mark}>
-        <Icon name={f.severity === "note" ? "chat" : "flag"} size={14} />
-      </span>
-      <span className={styles.where}>
-        <span className={styles.severity}>{severityWord(f.severity)}</span>
-        {place && <code>{place}</code>}
-        {place && f.side === "old" && <span>in what was removed</span>}
-        {raw && <span>What it wrote, as it is: Mythra couldn't read this part as findings.</span>}
-      </span>
-      {raw ? <pre className={styles.raw}>{f.body}</pre> : <p className={styles.body}>{f.body}</p>}
     </div>
   );
 }

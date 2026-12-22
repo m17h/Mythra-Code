@@ -1,8 +1,11 @@
-// Findings (protocol.md §5.4a): notes on one attempt's diff, pinned to its lines. The user writes them
-// on a Receipt (M4.5) and a second opinion writes them too (M4.7), in the same shape.
+// Findings (protocol.md §5.4a): notes pinned to lines of one attempt's diff. The user writes them on
+// a Receipt (M4.5) and a second opinion writes them too (M4.7), in the same shape. Request changes
+// sends the open ones back to the attempt's agent.
 import { z } from "zod";
 import { FindingId, ReceiptId, ReviewRunId, TaskId, ThreadId } from "../ids.ts";
 import { Count, Iso } from "../primitives.ts";
+import { ReviewRef } from "./receipts.ts";
+import { UsageAmount } from "./usage.ts";
 
 /** `new`: lines of the attempt's files. `old`: lines it removed, numbered as the base has them. */
 export const DiffSide = z.enum(["new", "old"]);
@@ -15,15 +18,18 @@ export type FindingSeverity = z.infer<typeof FindingSeverity>;
 export const FindingSource = z.enum(["user", "review"]);
 export type FindingSource = z.infer<typeof FindingSource>;
 
+/** The longest text a finding can have. */
+export const FINDING_BODY_MAX = 4000;
+
 export const Finding = z.object({
   id: FindingId,
   taskId: TaskId,
   /** The attempt whose diff it's about. */
   attemptThreadId: ThreadId,
   /**
-   * Where it points, as that diff numbers its lines. A reviewer's finding may name less: lines 0 to 0
-   * are about the whole file, and an empty `path` too is about none (`isPinned`). That's also how a
-   * reply that couldn't be read as findings is kept: one note, with the reply as its body.
+   * Where its lines are now: the engine follows them as the attempt goes on. A second opinion can also
+   * say something that's on no line of the diff: then `path` is empty, both lines are 0, and `body`
+   * says what it's about.
    */
   path: z.string(),
   startLine: Count,
@@ -37,12 +43,46 @@ export const Finding = z.object({
   reviewRunId: ReviewRunId.optional(),
   createdAt: Iso,
   resolvedAt: Iso.optional(),
-  /** The Receipt whose diff `path` and the lines are in. */
+
+  // The engine's own, on top of what a reviewer writes.
+  /**
+   * The Receipt whose diff `path` and the lines are in. Right after a run it's the one before the
+   * attempt's newest, until the engine has followed the lines there: pin it to no other diff.
+   */
   receiptId: ReceiptId.optional(),
+  /**
+   * Its lines are gone from that diff: changed beyond recognition, deleted, or, for `old`, put back.
+   * `path` and the lines then say where they last were. It stays open until the user resolves it.
+   */
+  outdated: z.boolean().optional(),
+  /** What its lines say, or said before they were gone; the first of them when there are many. */
+  quote: z.string().optional(),
 });
 export type Finding = z.infer<typeof Finding>;
 
-/** Whether a finding names lines. One that doesn't is shown beside the diff, never on a line of it. */
-export function isPinned(f: Pick<Finding, "path" | "startLine">): boolean {
-  return f.path !== "" && f.startLine > 0;
-}
+/**
+ * What Request changes would send right now (M4.5). The user sees `text`, may edit it, and
+ * `attempt.requestChanges` sends exactly what they confirmed.
+ */
+export const RequestChangesPreview = z.object({
+  threadId: ThreadId,
+  /** Empty when no finding is open and no criterion fails: there's nothing to ask for yet. */
+  text: z.string(),
+  /** What the text was written from, in its order. */
+  refs: z.array(ReviewRef),
+  /** How many of the refs are findings, and how many are failing done criteria. */
+  findings: Count,
+  criteria: Count,
+});
+export type RequestChangesPreview = z.infer<typeof RequestChangesPreview>;
+
+/** What one attempt took so far (M4.5), to hold attempts side by side. */
+export const AttemptTotals = z.object({
+  threadId: ThreadId,
+  /** Its own runs that ended, and how long they took together. */
+  runs: Count,
+  durationMs: Count,
+  /** All it used, its sub-agents' included, second opinions on it not; null: nothing reported. */
+  usage: UsageAmount.nullable(),
+});
+export type AttemptTotals = z.infer<typeof AttemptTotals>;

@@ -3,17 +3,19 @@
   flex: none;
 }
 
+/* 3,600 turns an iteration, not one: as each iteration ends the browser runs the whole page at the
+   display's full rate for 40 ms, so eight working threads kept it busy with nothing to show. */
 .spin {
   display: block;
   flex: none;
   color: var(--text-2);
-  animation: turn var(--spin-ms) linear infinite;
+  animation: turn calc(3600 * var(--spin-ms)) linear infinite;
   animation-delay: var(--spin-phase, 0ms);
 }
 
 @keyframes turn {
   to {
-    transform: rotate(360deg);
+    transform: rotate(3600turn);
   }
 }
 

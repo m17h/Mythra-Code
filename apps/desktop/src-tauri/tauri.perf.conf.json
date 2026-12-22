@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mythra Code Perf",
+  "mainBinaryName": "mythra-code-perf",
+  "identifier": "com.mythra.code.perf",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "Mythra Code Perf",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 720,
+        "minHeight": 480,
+        "center": true,
+        "focus": false
+      }
+    ]
+  },
+  "bundle": { "externalBin": null, "resources": null }
+}

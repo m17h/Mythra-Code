@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import type { engine } from "@mythra/core";
 import type {
+  AttemptTotals,
   Billing,
   Budget,
   BudgetInput,
@@ -23,9 +24,10 @@ import {
   rangePeriod,
   reachedBudgetId,
   summarize,
+  totalUsage,
   type UsageRecord,
 } from "@mythra/usage";
-import { type Attached, EngineError, type Tx } from "./base.ts";
+import { type Attached, EngineError, notFound, type Tx } from "./base.ts";
 import { ProviderCreditsReader } from "./credits.ts";
 import { PlanLimits } from "./plan-limits.ts";
 
@@ -145,6 +147,45 @@ export class UsageFeature {
     const period = rangePeriod(params.range, now, this.#timeZone);
     const records = await this.#records(period.start.toISOString());
     return queryUsage(records, params, { table: this.#pricing(), timeZone: this.#timeZone, now });
+  }
+
+  /**
+   * `attempt.totals` (M4.5): the time is the attempt's own runs'; the usage its sub-agents' too. A
+   * second opinion on it isn't its work: the review says what that one used.
+   */
+  async attemptTotals(taskId: string): Promise<{ attempts: AttemptTotals[] }> {
+    const { store } = this.#a;
+    const attempts = await store.all<{ id: ThreadId; runs: number; seconds: number | null }>(
+      `SELECT t.id, count(r.id) AS runs,
+          sum(unixepoch(r.ended_at, 'subsec') - unixepoch(r.started_at, 'subsec')) AS seconds
+        FROM threads t LEFT JOIN turns r ON r.thread_id = t.id
+          AND r.started_at IS NOT NULL AND r.ended_at IS NOT NULL
+        WHERE t.task_id = ? AND json_extract(t.doc, '$.removedAt') IS NULL
+        GROUP BY t.id ORDER BY t.created_at, t.id`,
+      [taskId],
+    );
+    if (attempts.length === 0 && !(await store.get("SELECT 1 FROM tasks WHERE id = ?", [taskId]))) {
+      throw notFound("task", taskId);
+    }
+    const used = await store.all<RecordRow & { attempt: string }>(
+      `WITH RECURSIVE working (attempt, id) AS (
+          SELECT id, id FROM threads WHERE task_id = ?
+          UNION ALL
+          SELECT w.attempt, t.id FROM threads t JOIN working w ON t.parent_thread_id = w.id)
+        SELECT u.*, w.attempt FROM usage_records u JOIN working w ON w.id = u.thread_id
+        WHERE NOT EXISTS (SELECT 1 FROM review_runs r WHERE r.id = u.id)
+        ORDER BY u.at`,
+      [taskId],
+    );
+    const opts = { table: this.#pricing(), timeZone: this.#timeZone };
+    return {
+      attempts: attempts.map(({ id, runs, seconds }) => ({
+        threadId: id,
+        runs,
+        durationMs: Math.max(0, Math.round((seconds ?? 0) * 1000)),
+        usage: totalUsage(used.filter((u) => u.attempt === id).map(toRecord), opts),
+      })),
+    };
   }
 
   async topic(): Promise<engine.FeatureTopicRead> {

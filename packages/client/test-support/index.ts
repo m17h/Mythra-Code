@@ -10,4 +10,4 @@ export {
 export { FAKE_CAPABILITIES, FakeRpcError } from "./fake-rpc.ts";
 export { type ServerSocket, socketPair } from "./fake-socket.ts";
 export { type Change, World } from "./fake-world.ts";
-export { connectToFake, type FakeConnection, settle, waitFor } from "./harness.ts";
+export { connectToFake, type FakeConnection, itemOf, settle, waitFor } from "./harness.ts";

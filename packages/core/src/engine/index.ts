@@ -5,6 +5,13 @@ export type { AgentApi } from "../delegation/agent.ts";
 export { type AgentCaller, ToolError } from "../delegation/context.ts";
 export { GUIDANCE_INTRO, guidanceBlock } from "../delegation/guidance.ts";
 export { DEFAULT_LIMITS as DEFAULT_SUBAGENT_LIMITS } from "../delegation/profile.ts";
+export {
+  addFinding,
+  type LocatedFinding,
+  locateFinding,
+  type NewFinding,
+  unpinnedFinding,
+} from "../findings/add.ts";
 export { clip, criteriaLines } from "../handoff/briefing.ts";
 export {
   drainWork,

@@ -1,0 +1,196 @@
+// `pnpm staging:drill`: the update drill (PLAN.md section 4) on this PC, with the staging kit. A real
+// 1.37.3 updates itself to 2.0, that 2.0 updates itself twice more, once with work running, and the
+// last version is installed fresh. The app opens on screen by itself for about two minutes.
+//
+//   --reuse   use the 2.0 installers of the last run instead of building this checkout's
+//
+// The staging app has its own identity and data, and the feed is on this machine. If a step fails,
+// everything stays as it is for a look; `pnpm staging:clean` removes it all.
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, relative } from "node:path";
+import { parseArgs } from "node:util";
+import { isMain } from "../lib/proc.mjs";
+import { createSteps, runMain } from "../lib/steps.mjs";
+import * as app from "./app.mjs";
+import * as engine from "./engine.mjs";
+import { startFeed } from "./feed.mjs";
+import { ensureBuild, ensureLegacy, IDENTITY, manifestFor, removeBuilds, workDir } from "./kit.mjs";
+import { legacyOffers, legacyUpdate, openLegacy } from "./legacy-app.mjs";
+import { changedOthers, others } from "./others.mjs";
+
+const MIN = 60_000;
+const [FIRST, SECOND, THIRD] = ["2.0.0", "2.0.1", "2.0.2"];
+const roaming = process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
+const shortcut = join(
+  roaming,
+  "Microsoft",
+  "Windows",
+  "Start Menu",
+  "Programs",
+  `${IDENTITY.productName}.lnk`,
+);
+
+/** Waits until `version` is installed and open, and its window and tray talk to its engine. */
+const running = (version, step) =>
+  app.until(async () => {
+    if ((await app.installedVersion(step)) !== version) return undefined;
+    const shell = (await app.processes(step)).find(
+      (p) => p.version === version && p.windows.some((w) => w.class === "Tauri Window"),
+    );
+    const live = shell && (await engine.readyEngine());
+    const works = live?.version === version && (await app.bothConnected(live.port, step));
+    return works && { shell, engine: live };
+  }, step);
+
+/** Asks the running app for an update, as its tray entry does, and accepts it. */
+async function acceptUpdate(step, shot) {
+  await app.start(`"${app.exe}" --update`, step);
+  await app.answer("Update and restart", step, shot);
+}
+
+/** The program folder's files with their sizes. */
+function installedFiles() {
+  return readdirSync(app.installDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .map((file) => `${relative(app.installDir, file)} ${statSync(file).size}`)
+    .sort();
+}
+
+async function drill({ steps, feed, legacy, fresh }) {
+  const note = (text) => console.log(`    ${text}`);
+  const check = (ok, why) => {
+    if (!ok) throw new Error(why);
+  };
+
+  await steps.task("remove what an earlier drill left", 3 * MIN, app.removeEverything);
+  const before = await steps.task("note the real app and the beta", MIN, others);
+
+  await app.install(steps, "install 1.37.3", legacy);
+  const crashes = await steps.task(`1.37.3 offers ${FIRST}`, 3 * MIN, async (step) => {
+    feed.offer(manifestFor(FIRST));
+    await openLegacy(step);
+    const again = await legacyOffers(FIRST, step);
+    await app.capture("1-legacy-offers-the-update", step);
+    return again;
+  });
+  if (crashes) note(`its web view crashed ${crashes}x, and it was opened again, as a user would`);
+  const first = await steps.task(`1.37.3 updates itself to ${FIRST}`, 4 * MIN, async (step) => {
+    await legacyUpdate();
+    return running(FIRST, step);
+  });
+  note(`shell ${first.shell.pid}, engine ${first.engine.pid}, window and tray connected`);
+  const thread = await steps.task("make a thread to keep", MIN, async (step) => {
+    const folder = join(workDir, "project");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "README.md"), "The update drill's project.\n");
+    const made = await engine.addThread(folder, step);
+    await app.capture("2-updated-from-1x", step);
+    return made;
+  });
+
+  feed.offer(manifestFor(SECOND));
+  const updating = `${FIRST} updates itself to ${SECOND} while its files are scanned`;
+  const second = await steps.task(updating, 4 * MIN, async (step) => {
+    const now = await app.whileScanned(step, async () => {
+      await acceptUpdate(step, "3-offer");
+      return running(SECOND, step);
+    });
+    check(now.engine.pid !== first.engine.pid, "the old engine is still running");
+    check((await engine.threadTitle(thread, step)) === "Update drill", "the thread is gone");
+    return now;
+  });
+  note(`shell ${second.shell.pid}, engine ${second.engine.pid}, the thread is still there`);
+
+  const [platform] = Object.keys(manifestFor(THIRD).platforms);
+  const swapped = manifestFor(THIRD);
+  swapped.platforms[platform].signature = manifestFor(SECOND).platforms[platform].signature;
+  const relabelled = { ...manifestFor(THIRD), version: "2.0.9" };
+  for (const [what, offer, shot] of [
+    ["a file its signature isn't for", swapped, "4-refused-file"],
+    ["an old signature under a new version", relabelled, "5-refused-version"],
+  ]) {
+    const said = await steps.task(`${SECOND} refuses ${what}`, 2 * MIN, async (step) => {
+      feed.offer(offer);
+      await acceptUpdate(step);
+      const error = await app.answer("OK", step, shot);
+      const now = await running(SECOND, step);
+      check(now.engine.pid === second.engine.pid, "the engine was restarted");
+      return error;
+    });
+    note(`"${said.text.trim()}"`);
+  }
+
+  feed.offer(manifestFor(THIRD));
+  await steps.task("cancel an update while work runs", 2 * MIN, async (step) => {
+    await engine.startRun(thread, step);
+    await app.until(async () => (await engine.activeWork()) === 1, step);
+    await acceptUpdate(step);
+    await app.answer("Cancel", step, "6-work-is-running");
+    const now = await running(SECOND, step);
+    check(now.engine.pid === second.engine.pid, "the engine was restarted");
+    check((await engine.activeWork()) === 1, "the work was stopped");
+  });
+  const third = await steps.task(`stop the work and update to ${THIRD}`, 4 * MIN, async (step) => {
+    await acceptUpdate(step);
+    await app.answer("Stop them and update", step);
+    const now = await running(THIRD, step);
+    check((await engine.activeWork()) === 0, "the work is still running");
+    check((await engine.threadTitle(thread, step)) === "Update drill", "the thread is gone");
+    await app.capture("7-third-version", step);
+    return now;
+  });
+  note(`shell ${third.shell.pid}, engine ${third.engine.pid}, the thread is still there`);
+  const updated = installedFiles();
+
+  await steps.task("uninstall, which keeps the data", 3 * MIN, async (step) => {
+    await app.uninstall(step);
+    check(existsSync(join(app.dataRoot, "mythra.db")), "the data is gone");
+  });
+  await steps.task("remove the data too", 2 * MIN, app.removeEverything);
+  await app.install(steps, `install ${THIRD} fresh`, fresh);
+  const clean = await steps.task(`${THIRD} opens from the Start menu`, 3 * MIN, async (step) => {
+    await app.start(`explorer.exe "${shortcut}"`, step);
+    const now = await running(THIRD, step);
+    check((await engine.projectCount(step)) === 0, "it isn't empty");
+    await app.capture("8-fresh-install", step);
+    return now;
+  });
+  note(`shell ${clean.shell.pid}, engine ${clean.engine.pid}, no projects`);
+  const extra = updated.filter((file) => !installedFiles().includes(file));
+  note(
+    extra.length
+      ? `the updates left files a fresh install doesn't have:\n      ${extra.join("\n      ")}`
+      : "the updated app had exactly the files of a fresh install",
+  );
+
+  await steps.task("remove the staging app", 3 * MIN, async (step) => {
+    await app.removeEverything(step);
+    check(app.leftovers().length === 0, `left behind: ${app.leftovers().join(", ")}`);
+  });
+  await steps.task("the real app and the beta are as they were", MIN, async (step) => {
+    const changed = await changedOthers(before, step);
+    check(changed.length === 0, `changed:\n${changed.join("\n")}`);
+  });
+}
+
+async function main() {
+  if (process.platform !== "win32") throw new Error("the Mac's drill comes with M7.4 and M7.5");
+  const { values } = parseArgs({ options: { reuse: { type: "boolean", default: false } } });
+  const steps = createSteps({ logDir: join(workDir, "logs", "drill") });
+  if (!values.reuse) removeBuilds();
+  const legacy = await ensureLegacy(steps);
+  await ensureBuild(steps, FIRST);
+  await ensureBuild(steps, SECOND);
+  const fresh = await ensureBuild(steps, THIRD);
+  const feed = await startFeed();
+  try {
+    await drill({ steps, feed, legacy, fresh });
+  } finally {
+    await feed.close();
+  }
+  console.log(`\nThe drill passed. Pictures: ${app.shotsDir}\nRemove the kit: pnpm staging:clean`);
+}
+
+if (isMain(import.meta.url)) await runMain(main);

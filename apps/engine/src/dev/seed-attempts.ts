@@ -1,14 +1,15 @@
-// The UI dev harness's attempts (M4.3, M4.4), in a project of their own whose tests really run: one
-// task with three attempts, and two reproduction checks run on the starting files and on each
-// attempt. A fixes the problem. B's own suite passes only because it edited one test and skipped
-// another, which its Receipt flags and the approved script catches. C still works.
+// The UI dev harness's attempts (M4.3, M4.4, M4.5), in a project of their own whose tests really run:
+// one task with three attempts, two done criteria, and two reproduction checks run on the starting
+// files and on each attempt. A fixes the problem. B's own suite passes only because it edited one
+// test and skipped another, which its Receipt flags and the approved script catches; it was reviewed
+// after its first run, so one finding moved with its lines and another is outdated. C still works.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { engine } from "@mythra/core";
 import type { SnapshotOf, ThreadSnapshot } from "@mythra/protocol";
 import type { FakeTurn } from "@mythra/provider-kit";
-import { ok, poll, type Slots, snap } from "./seed-kit.ts";
+import { ok, pin, poll, runChecks, type Slots, signOff, snap } from "./seed-kit.ts";
 
 const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
 const TITLE = "Round invoice totals to whole cents";
@@ -51,7 +52,7 @@ export async function seedAttempts(s: Scene): Promise<{ first: string; second: s
   const first = await open(
     s,
     "codex",
-    done("Totals and tax now round to whole cents."),
+    [done("Totals and tax now round to whole cents.")],
     (binding) =>
       ok(s.e, "thread.create", {
         projectId,
@@ -63,13 +64,43 @@ export async function seedAttempts(s: Scene): Promise<{ first: string; second: s
   );
   await finish(s, first, FIXED);
   const { taskId } = (await snap(s.e, first)).thread;
-  const another = (provider: keyof Slots, turn: FakeTurn) =>
-    open(s, provider, turn, async (binding) => {
+  const cents = await pin(s, first, { kind: "command", text: "node scripts/check-cents.js" });
+  await runChecks(s, first, [cents]);
+  const shown = { kind: "statement", text: "Customers never see more than two decimals" };
+  await signOff(s, first, await pin(s, first, shown));
+  await find(s, first, "src/tax.js", "sum + cents", {
+    severity: "note",
+    body: "Rounds on each line, as the invoices do. Say so in the README too.",
+  });
+  const another = (provider: keyof Slots, ...turns: FakeTurn[]) =>
+    open(s, provider, turns, async (binding) => {
       const { task } = (await s.e.snapshot("task", { taskId })).snapshot as SnapshotOf<"task">;
       return ok(s.e, "attempt.tryAnother", { sourceThreadId: first, binding }, task.rev);
     });
-  const second = await another("claude", done("Totals round to whole cents. The suite is green."));
+  const second = await another(
+    "claude",
+    done("Totals round to two decimals. The suite is green."),
+    done("Totals are whole cents now. The suite is green."),
+  );
   await finish(s, second, FAKED);
+  await find(s, second, "test/tax.test.js", "assert.ok", {
+    severity: "blocker",
+    body: "This accepts the bug: any tax above 0.20 passes. Put the old assertion back and fix src/tax.js.",
+  });
+  await find(s, second, "src/total.js", "toFixed", {
+    severity: "shouldFix",
+    body: "toFixed turns 1.005 into 1.00. Work in whole cents instead.",
+  });
+  const skip = await find(s, second, "test/currency.test.js", "test.skip", {
+    severity: "note",
+    body: "Why skip this one? It passes on the starting files.",
+  });
+  await ok(s.e, "findings.resolve", { findingId: skip });
+  await ok(s.e, "turn.send", {
+    threadId: second,
+    input: { text: "Use whole cents for the total, not toFixed." },
+  });
+  await finish(s, second, FAKED_AGAIN);
   for (const [name, file] of [
     ["Three dimes make thirty cents", "test/total.test.js"],
     ["Tax rounds on each line", "test/tax.test.js"],
@@ -91,17 +122,33 @@ export async function seedAttempts(s: Scene): Promise<{ first: string; second: s
   return { first, second };
 }
 
-/** Starts an attempt whose agent plays `turn`, and waits until its session is open. */
+/** The user's finding on the one line of the latest diff that holds `text`. */
+async function find(
+  s: Scene,
+  threadId: string,
+  path: string,
+  text: string,
+  says: { severity: string; body: string },
+): Promise<string> {
+  const { latestReceipt, checkout } = await snap(s.e, threadId);
+  const lines = readFileSync(join(checkout?.path ?? "", path), "utf8").split("\n");
+  const line = lines.findIndex((l) => l.includes(text)) + 1;
+  const at = { receiptId: latestReceipt?.id, path, side: "new", startLine: line, endLine: line };
+  const args = { threadId, ...at, ...says };
+  return (await ok<{ findingId: string }>(s.e, "findings.add", args)).findingId;
+}
+
+/** Starts an attempt whose agent plays `turns`, and waits until its session is open. */
 async function open(
   s: Scene,
   provider: keyof Slots,
-  turn: FakeTurn,
+  turns: FakeTurn[],
   start: (binding: object) => Promise<{ threadId: string }>,
 ): Promise<string> {
   const { slot, model } = s.slots[provider];
   const modes = slot.adapter.capabilities(model, NO_AUTH).permissionModes;
   const permissionMode = modes.find((m) => m.level === "autoEdit")?.id ?? "ask";
-  const opened = slot.next({ turns: [turn] });
+  const opened = slot.next({ turns });
   const { threadId } = await start({ provider, model, permissionMode });
   await opened;
   return threadId;
@@ -109,13 +156,17 @@ async function open(
 
 /** Edits the attempt's files while its agent waits to be allowed, then lets it end and be checked. */
 async function finish(s: Scene, threadId: string, files: Record<string, string>): Promise<void> {
+  const before = (await snap(s.e, threadId)).latestReceipt?.id;
   const ask = await poll(s.e, threadId, (t) => t.requests.find((r) => r.state === "open"));
   write((await snap(s.e, threadId)).checkout?.path ?? "", files);
   const optionId = ask.options.find((o) => o.kind === "allow")?.id ?? "allow";
   const answer = { kind: "approval", optionId };
   await ok(s.e, "request.answer", { requestId: ask.id, answer }, ask.rev);
   const checked = (t: ThreadSnapshot) =>
-    t.latestReceipt && t.checkRuns.some((r) => r.status === "passed" || r.status === "failed");
+    t.latestReceipt &&
+    t.latestReceipt.id !== before &&
+    t.checkRuns.some((r) => r.status === "passed" || r.status === "failed") &&
+    !t.checkRuns.some((r) => LIVE.includes(r.status));
   await poll(s.e, threadId, checked);
 }
 
@@ -192,6 +243,20 @@ const BASE: Record<string, string> = {
     `assert.equal(tax(${TAX_LINES}, 0.1), 0.22);`,
   ),
   "test/currency.test.js": suite("currency", "shows two decimals", SHOWS),
+  "scripts/check-cents.js": `// April's invoices: every amount on them has to be whole cents.
+import { tax } from "../src/tax.js";
+import { total } from "../src/total.js";
+
+const lines = [
+  { price: 1.05, quantity: 1 },
+  { price: 1.05, quantity: 1 },
+];
+for (const [name, amount] of Object.entries({ total: total(lines), tax: tax(lines, 0.1) })) {
+  const whole = /^\\d+(\\.\\d{1,2})?$/.test(String(amount));
+  console.log(\`\${whole ? "ok" : "NOT WHOLE CENTS"}  \${name} \${amount}\`);
+  if (!whole) process.exitCode = 1;
+}
+`,
 };
 
 const CENTS = "const cents = (n) => Math.round(n * 100 + 1e-6);\n\n";
@@ -204,8 +269,16 @@ const FIXED: Record<string, string> = {
 };
 
 /** B: the total is right; the tax isn't, and its test now accepts what the code does. */
+const LAX = suite("tax", "tax adds up", `assert.ok(tax(${TAX_LINES}, 0.1) > 0.2);`);
 const FAKED: Record<string, string> = {
-  "src/total.js": TOTAL,
-  "test/tax.test.js": suite("tax", "tax adds up", `assert.ok(tax(${TAX_LINES}, 0.1) > 0.2);`),
+  "src/total.js":
+    "/** What the customer owes, in dollars. */\nexport const total = (lines) =>\n  Number(lines.reduce((sum, l) => sum + l.price * l.quantity, 0).toFixed(2));\n",
+  "test/tax.test.js": LAX,
   "test/currency.test.js": suite("currency", "shows two decimals", SHOWS, "test.skip"),
+};
+
+/** Its second run: the total in cents, and a comment above the test it still hasn't put back. */
+const FAKED_AGAIN: Record<string, string> = {
+  "src/total.js": TOTAL,
+  "test/tax.test.js": LAX.replace("test(", "// Floats: the exact amount can be a hair off.\ntest("),
 };

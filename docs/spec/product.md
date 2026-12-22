@@ -233,8 +233,8 @@ per attempt, older ones kept as history.
 | Freshness (`current` / `stale` with reason) | | ✓ |
 | Criteria with per-attempt status | | ✓ |
 | Base vs attempt for reproduction checks ("Base failed · A passed · B passed, test removed") | | ✓ |
-| Side-by-side attempts, findings pinned to diff lines, inline comments | | ✓ |
-| Second opinion: what another provider's agent would fix, only when asked for (M4.7) | | ✓ |
+| Side-by-side attempts, findings pinned to diff lines, inline comments (below) | | ✓ |
+| Second opinion: what another provider's agent would fix, only when asked for (below) | | ✓ |
 
 Risk flags (each links to the files that triggered it): `testsDeleted`, `testsModified`, `testsSkipped`
 (skip/only/ignore markers added), `dependencyChanged`, `lockfileChanged`, `ciChanged`,
@@ -256,7 +256,22 @@ Receipt names the files and says to look first. Nor is one from before the files
 check** makes one: a command and a name, on the starting files' scripts. If the attempt wrote or fixed the
 script, one press approves its version instead.
 
-**Second opinion** [M4.7] is an agent from another provider reading the changes and listing what it would fix.
+**Side by side** [M4.5]. With two or more attempts at a task, the Receipt opens on one table: a column per
+attempt, and a row for each done criterion, each reproduction check (with its run on the starting files), every
+other check, the risks, the findings and the changes. A column's head says where the attempt stands, how long
+it ran and what it cost: money on an API key, the plan's name on a subscription. Pressing it chooses that
+attempt: its changes, evidence and actions are below, so the one you pick is one press from Keep, and then
+Land. **Compare with** puts another attempt's diffs beside its own, file by file. A cell follows the rules of
+the section it's from, so an edited test or an old result is marked here too, and Mythra never names a winner.
+
+**Findings** [M4.5] are notes pinned to lines of an attempt's diff: a **blocker**, something you **should fix**,
+or a **note**. You write one by pressing a line number in the changes, or dragging over several; a second opinion
+(M4.7) writes them too. A finding follows its lines while the attempt goes on. Once they're gone it's
+**outdated**: it says so, shows what they said, and stays listed. Only you resolve one, and you can reopen it.
+No finding blocks Keep or Land.
+
+**Second opinion** [M4.7] is an agent from another provider reading an attempt's changes and listing what it
+would fix.
 
 - **Only when you ask.** Nothing starts one by itself, after a failure or a restart either. One runs per attempt
   at a time, and you can cancel it.
@@ -267,10 +282,16 @@ script, one press approves its version instead.
   counts as done, what the checks found and the diff. It doesn't get what the author says about its own work,
   and settings or instructions for agents that the change edits (`AGENTS.md`, `.codex`) are as they were before.
   Whatever it asks to do beyond reading is refused, and the Receipt says how often that was.
-- **What it finds** is a list, worst first: blocker, should fix, note, each with its file and lines. If its
-  answer can't be read as a list, you see it as it wrote it.
+- **What it finds** joins the attempt's findings, marked as a second opinion. Each is on its lines when the
+  changes have them; else it says itself which place it means. You resolve them like your own, and Request
+  changes sends them. If its answer can't be read as findings, you see it as it wrote it.
 - **It's an opinion, not a check.** It doesn't change what counts as done, and it never holds back Keep or Land.
   Once the files change it stays, marked as being about earlier changes.
+
+**Request changes** [M4.5] sends an attempt's open findings, and the Done-when commands that fail on its files, to
+its agent as one message. You see the whole message first and can change it; one press sends exactly that, once,
+and the attempt goes on in its own thread. While its agent works, the message waits in the queue. Nothing is sent
+by itself, and the findings stay open until you resolve them.
 
 ### 2.7 Checks and staleness [A1 checks, M4 staleness]
 

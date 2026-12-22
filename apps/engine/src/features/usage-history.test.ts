@@ -5,6 +5,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openStore } from "@mythra/core";
 import type {
   UsageHistory,
   UsageHistoryAmount,
@@ -13,8 +14,10 @@ import type {
   UsageSummary,
 } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
+import { history as usage } from "@mythra/usage";
 import { afterEach, expect, it } from "vitest";
 import { FeatureHarness, until } from "./test-harness.ts";
+import { readGroups } from "./usage-history-read.ts";
 
 let h: FeatureHarness | undefined;
 let logs: string | undefined;
@@ -380,4 +383,40 @@ it("counts each request for the account whose folder logged it, a carried copy o
     ["claude", "main", 10],
     ["claude", "k7q2m9xa", 5],
   ]);
+});
+
+// A long range is read in slices, so agents' output doesn't wait for all of it. A request on the
+// edge of a slice or a group, or one of many at the same instant, is still counted once.
+it("adds up to the same history however the range is sliced", async () => {
+  logs = mkdtempSync(join(tmpdir(), "mythra-history-slices-"));
+  const store = await openStore({ dataDir: logs });
+  const day = 86_400_000;
+  const start = Date.UTC(2026, 10, 2);
+  const buckets = usage.historyBuckets(
+    { start: new Date(start), end: new Date(start + 21 * day) },
+    "week",
+    "UTC",
+  );
+  // Before the range, a week's first and last instant, seven at one instant, the range's end.
+  const days = [-1, 0, 1, 6.9, 7, 7, 9, 9, 9, 9, 9, 9, 9, 13, 14, 20, 20.9, 21, 22];
+  const requests = days.map((d, i) => ({ at: start + d * day, input: 2 ** i }));
+  await store.transact({
+    writes: requests.map((r, i) => ({
+      sql: "INSERT INTO usage_history (id, at, provider, model, input) VALUES (?, ?, 'claude', 'm', ?)",
+      params: [i, r.at, r.input],
+    })),
+  });
+  const expected = buckets.map((b) =>
+    requests
+      .filter((r) => r.at >= b.start.getTime() && r.at < b.end.getTime())
+      .reduce((n, r) => n + r.input, 0),
+  );
+  for (const slice of [1, 2, 3, 100]) {
+    const sums = buckets.map(() => 0);
+    for (const g of await readGroups(store, buckets, new Map(), slice)) {
+      sums[g.bucket] = (sums[g.bucket] ?? 0) + g.input;
+    }
+    expect(sums).toEqual(expected);
+  }
+  await store.close();
 });

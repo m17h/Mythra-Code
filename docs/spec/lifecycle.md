@@ -42,7 +42,7 @@ States: `queued → starting → running → stopping → {completed, failed, in
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
-| T1 | — | `turn.send` / queue dispatch (Q3) / handoff / retry | thread `open`, no active turn, no hold, empty queue (or this is Q4), paid gate open for `apiKey` billing | `queued` | `thread.activeTurnId = id`; `delivery = notSent`; enqueue resource acquisition |
+| T1 | — | `turn.send` / `attempt.requestChanges` / queue dispatch (Q3) / handoff / retry | thread `open`, no active turn, no hold, empty queue (or this is Q4), paid gate open for `apiKey` billing | `queued` | `thread.activeTurnId = id`; `delivery = notSent`; enqueue resource acquisition |
 | T2 | `queued` | resources ready | lease acquired (L1/L2), provider session ready, dispatch gate open (§4.3) | `starting` | **persist** start intent + new `startSnapshot`; open/resume provider session if needed; begin billing check |
 | T3 | `queued` | resources not ready | — | `queued` | set `waitingFor` (`lease`/`provider`/`dispatchGate`) |
 | T4 | `queued` | `turn.stop` / thread archived | — | `cancelled` | release lease; `delivery` stays `notSent` |
@@ -136,8 +136,8 @@ checkoutId, checkoutIdentity, isolated`, plus `requires = {afterTurnId, status: 
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
-| Q1 | — | `turn.send` | thread has active turn, hold, or non-empty queue | `pending` | capture binding; append at end |
-| Q1b | — | `turn.send` | otherwise idle, but billing = `apiKey` and a budget is `reached` | `held` (`spendingLimit`) | capture binding; Desk entry `spendingLimit` |
+| Q1 | — | `turn.send`, `attempt.requestChanges` | thread has active turn, hold, or non-empty queue | `pending` | capture binding; append at end |
+| Q1b | — | `turn.send`, `attempt.requestChanges` | otherwise idle, but billing = `apiKey` and a budget is `reached` | `held` (`spendingLimit`) | capture binding; Desk entry `spendingLimit` |
 | Q2 | `pending`/`held` | `queue.edit` / `queue.move` | expected rev | same | update input / position |
 | Q3 | `pending` | head of queue **and** thread has no active turn **and** no thread hold | — | `dispatching` | revalidate (Q4–Q7) in the same transaction |
 | Q4 | `dispatching` | revalidation passes | binding == current context, `afterTurnId` turn is `completed`, spend gate open or `allowOnce` | `dispatched` | create turn via T1 (`origin = queue`) |
@@ -461,6 +461,57 @@ Invariants (checks, freshness and verdicts):
   crash or a file still in use left behind is deleted before the next reproduction run, and when the engine
   starts.
 
+### 9.5 Findings on an attempt's lines [M4.5]
+
+A finding keeps two places: where it was written (its **anchor**: tree, file, line numbers and what the lines
+said) and where those lines are now, which is what clients see. protocol.md §5.4a has the wire rules.
+
+| # | Event | Guard | Effects |
+| --- | --- | --- | --- |
+| N1 | `findings.add`, or a finding in a second opinion's answer (§9.6) | the lines are in the diff of the Receipt it names | open, placed on that Receipt. A second opinion's is kept without the guard too, on no line |
+| N2 | `findings.resolve` | open (else nothing happens) | `resolvedAt`; it rests where it is |
+| N3 | `findings.reopen` | resolved (else nothing happens) | open |
+| N4 | an open finding is placed on another Receipt than its attempt's newest | Git could read both trees | placed on the newest one, or `outdated` there |
+
+N4 is a comparison, like V4: it runs after a Receipt, after N1 and N3 and at engine start. Git is asked outside
+every lane. The answer is written on the global lane, only if that Receipt is still the newest and the
+finding still open. When Git can't answer, the finding stays where it was and N4 tries again after the next of
+these.
+
+**Where the lines went** is a pure function of the anchor and one patch (`core/findings/lines.ts`). It always
+starts from the anchor and never from the last place found, so nothing drifts, and lines a later run puts
+back are found again.
+
+For `new`, lines of the attempt's files, the patch is from the anchor's tree to the Receipt's, for that file and
+through a rename Git recognises:
+
+1. A line the patch keeps moves by what was added and removed above it. The finding goes from the first of
+   its lines that's left to the last, and takes in what was put between them.
+2. A line without a letter or a digit (a bracket, a blank one) isn't proof of anything by itself, because Git
+   pairs it with any other like it. It counts beside a line that is left, and then the nearest one like it is
+   meant. A finding on nothing but such lines follows them.
+3. When none is left, the same block added elsewhere in the file is where they moved, whatever its
+   indentation: only if it's there once and has at least 16 letters and digits.
+4. Otherwise they're gone. So are those of a deleted file, of one that turned binary, and of one whose patch
+   is too big to read whole.
+
+For `old`, lines the attempt removed, it's the attempt's whole diff. Their numbers are the base's and never
+move. The finding goes from the first to the last that is still removed; once they were all put back, they're
+gone.
+
+A block moved into another file isn't followed: the finding is outdated there, with what its lines said.
+
+A finding on no line has nothing to follow: N4 only moves it on to the newest Receipt, and it's never outdated.
+
+Invariants (findings):
+- **I-N1** An open finding is always listed. One whose lines are gone is `outdated`, with their last text, and is
+  never resolved, moved to a guess or left out because of it.
+- **I-N2** The engine never resolves or reopens a finding, and an agent can't add, resolve or reopen one. A
+  second opinion's come from the one answer the user asked for.
+- **I-N3** A finding's anchor, text and severity never change once written.
+- **I-N4** Request changes sends the text the user confirmed, once per press. The engine never writes or sends
+  one by itself. From then on it's a message like any other: a delivery that isn't certain follows §3.
+
 ### 9.6 Second opinions [M4.7]
 
 One review of one Receipt's changes by an agent of another provider. protocol.md §5.4b has the wire rules.
@@ -470,10 +521,10 @@ States: `running → {done, failed, cancelled}`.
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
 | O1 | — | `review.start` | **the user** sent it; the thread isn't a sub-agent's and isn't `discarded`; `receiptId` is its newest Receipt, which lists changed files and whose files are still kept; no review of this attempt is `running`; the reviewer is another provider than the Receipt's, `ready`, and has a mode that only reads; it bills what the user was shown; its plan isn't at its limit; no spending limit pauses the attempt's paid runs | `running` | after the commit: a throwaway copy of the Receipt's files; one read-only session in it and one message; arm `T_review` |
-| O2 | `running` | the reviewer's turn completed, it wrote something, and its copy is as it was | — | `done` | close the session; what it wrote becomes findings |
+| O2 | `running` | the reviewer's turn completed, it wrote something, and its copy is as it was | — | `done` | close the session; what it wrote becomes findings (N1) |
 | O3 | `running` | the copy, the session or the turn failed; it wrote nothing; a file in its copy changed; the session bills something else than O1 said (nothing is sent then); `T_review` | — | `failed`, with the reason | as O2, for what it had written by then |
 | O4 | `running` | `review.cancel` | — | `cancelled` | close the session; what it wrote is dropped |
-| O5 | `running` | the engine stops, or finds it `running` at its next start | — | `failed` ("The engine stopped during the review.") | close the session |
+| O5 | `running` | the engine stops, or finds it `running` at its next start | — | `failed` ("The engine stopped during the review.") | as O3; after a crash there's nothing left to keep |
 
 The first event ends the run, and any later one changes nothing: a cancel and an answer that cross can't both
 win. The copy is deleted however the run ends. One that a crash or a file still in use left behind goes before
@@ -487,8 +538,9 @@ Invariants:
   copy changed all the same, whatever let it through, the review is `failed`. Agents' settings, hooks, servers
   and instructions in the copy are those from before the change, so the author can't have its reviewer's
   provider start something, or tell it what to say.
-- **I-O3** Nothing the reviewer wrote is lost, unless the user cancelled: what can't be read as findings is kept
-  word for word as one note.
+- **I-O3** Nothing the reviewer wrote is lost, unless the user cancelled or the engine crashed. A finding whose
+  lines aren't in the Receipt's diff is kept on no line and says which place it named. What can't be read as
+  findings is kept word for word with the review.
 - **I-O4** A review changes nothing but itself and its findings. It makes no Receipt, check result, verdict or
   Desk entry, and it never holds back Keep or Land.
 
@@ -550,7 +602,22 @@ Installer and uninstaller (Windows, M7.3): before any file changes, setup reads 
 work (`/admin/status`) and, if there is any, asks **wait** / **stop** / **cancel** (silent setup with
 work running stops and changes nothing). It then asks the shell to quit, sends `drain(mode)`, and waits
 for the verified exit within a hard limit (wait 600 s, stop 90 s). At the limit it stops with nothing
-changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
+changed and never kills. Then it takes the old program files away, all or none (PLATFORM-025), and only
+then writes the new ones. Details: [apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
+
+Updater (Windows, M7.5), in a build with an update feed. It checks the feed 1 s after the app opens, every
+6 hours, and when the user asks; nothing is downloaded before the user says yes. Then, in this order:
+
+1. Download the installer and check its signature, which must also name the version offered.
+2. With work running, ask **wait** / **stop** / **cancel**.
+3. Hold: from here the shell starts no engine, so nothing takes the drained one's place.
+4. B3 drain in the chosen mode → verified exit, within setup's limits (wait 600 s, stop 90 s).
+5. Start setup and exit. Setup goes on as described above, normally with nothing left to drain, and then
+   opens the new version → B5.
+
+A refusal, Cancel or a failure before the engine has exited leaves the running version as it was. When a
+drain hits its limit the hold ends, and the shell starts an engine again once the draining one is gone.
+Details: [apps/desktop/README.md](../../apps/desktop/README.md#updates-m75).
 
 ### 10.4 Crash recovery (state `recovering`, one transaction per thread)
 

@@ -3,8 +3,9 @@
 // Every finding that can be read becomes one, and whatever can't is handed back word for word, so
 // nothing the reviewer wrote is lost.
 import { engine } from "@mythra/core";
-import type { Finding } from "@mythra/protocol";
+import { FINDING_BODY_MAX, type Finding } from "@mythra/protocol";
 
+/** Its place as the reviewer gave it: line 0 for the whole file, and an empty `path` too for none. */
 export type ReadFinding = Pick<
   Finding,
   "path" | "startLine" | "endLine" | "side" | "severity" | "body"
@@ -14,12 +15,13 @@ export interface ReadReply {
   /** What it says about the changes as a whole. */
   summary: string | null;
   findings: ReadFinding[];
-  /** What couldn't be read as a finding: the whole answer, or the entries that made no sense. */
+  /** What couldn't be read as findings: the whole answer, or the entries that made no sense. */
   raw: string | null;
 }
 
 const MAX_FINDINGS = 100;
-const MAX_BODY = 8_000;
+/** Leaves room for its place, which goes in front of a finding that can't be pinned there. */
+const MAX_BODY = FINDING_BODY_MAX - 500;
 const MAX_TEXT = 50_000;
 
 /** The list's key. A quote after a backslash is inside a string, so it's text and not the list. */
@@ -51,11 +53,11 @@ export function readReply(messages: readonly string[], folder: string): ReadRepl
 
   const findings: ReadFinding[] = [];
   const unread: string[] = [];
-  for (const entry of list.entries) {
-    const f = readFinding(entry, hide);
-    if (f && findings.length < MAX_FINDINGS) findings.push(f);
+  for (const entry of list.entries.map((e) => e.trim())) {
+    const f = findings.length < MAX_FINDINGS ? readFinding(entry, hide) : null;
+    if (f) findings.push({ ...f, body: engine.clip(f.body, MAX_BODY) });
     // What's left of a list that was never closed can be the fence around it.
-    else if (!/^`+$/.test(entry.trim())) unread.push(entry.trim());
+    if ((!f || f.body.length > MAX_BODY) && !/^`+$/.test(entry)) unread.push(entry);
   }
   const summary = [
     prose(text.slice(0, start)),
@@ -154,7 +156,7 @@ function readFinding(entry: string, hide: (text: string) => string): ReadFinding
     endLine: startLine === 0 ? 0 : Math.max(startLine, line(v.endLine)),
     side: String(v.side).toLowerCase() === "old" ? "old" : "new",
     severity,
-    body: engine.clip(body, MAX_BODY),
+    body,
   };
 }
 

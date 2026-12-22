@@ -5,8 +5,8 @@
 // The reviewer can only read. It gets a throwaway copy of the Receipt's files and a session of its
 // own in the provider's read-only mode, and a review in which a file changed anyway fails.
 // `reduceReview` ends a run, and the first event wins.
-import { type engine, lifecycle } from "@mythra/core";
-import { captureTrees, DisposableTrees, type Git, locateRepo } from "@mythra/git";
+import { engine, lifecycle } from "@mythra/core";
+import { DisposableTrees, type Git, hashTree } from "@mythra/git";
 import {
   MAIN_ACCOUNT,
   type ProviderInfo,
@@ -18,12 +18,12 @@ import { type Attached, EngineError, loadThread, notFound, type Tx } from "./bas
 import { latestReceipt, snapshotOf } from "./repro-scripts.ts";
 import { type Reviewed, reviewBrief } from "./second-opinion-brief.ts";
 import { reviewFiles } from "./second-opinion-copy.ts";
-import { type ReadFinding, readReply } from "./second-opinion-reply.ts";
+import { readReply } from "./second-opinion-reply.ts";
 import {
-  insertFindings,
   insertReview,
   insertUsage,
   loadReview,
+  placeFinding,
   putReview,
   runningReviews,
   usageOf,
@@ -297,11 +297,8 @@ export class SecondOpinions {
 
   /** The copy hashed again: whatever the reviewer's provider let through shows here (I-O2). */
   async #changed(tree: string, dir: string): Promise<string | null> {
-    const { git } = this.#o;
-    const now = await captureTrees(git, await locateRepo(git, dir));
-    return now.tree === tree
-      ? null
-      : "Files changed in the reviewer's copy, which may only be read.";
+    const now = await hashTree(this.#o.git, dir);
+    return now === tree ? null : "Files changed in the reviewer's copy, which may only be read.";
   }
 
   /** One event. The one that ends the run saves it; any later one changes nothing. */
@@ -322,22 +319,22 @@ export class SecondOpinions {
   }
 
   /** The run's last row, with what it found. */
-  #save({ run, state, reviewer, projectId, dir }: Job, keepFindings: boolean): Promise<void> {
+  async #save(job: Job, keepFindings: boolean): Promise<void> {
+    const { run, state, reviewer, projectId, dir } = job;
     const reply = keepFindings ? readReply(reviewer.messages, dir) : null;
-    const found: ReadFinding[] = reply?.findings ?? [];
-    if (reply?.raw) {
-      const nowhere = { path: "", startLine: 0, endLine: 0, side: "new" } as const;
-      found.push({ ...nowhere, severity: "note", body: reply.raw });
-    }
+    const found: engine.LocatedFinding[] = [];
+    for (const f of reply?.findings ?? []) found.push(await placeFinding(this.#a, run, f));
     const { refused, tokens } = reviewer;
-    return this.#a.write((tx, at) => {
-      const findings = insertFindings(tx, run, found, at, this.#a.host.ports.ids);
-      const raw = reply?.raw ? findings.at(-1) : undefined;
+    await this.#a.write((tx, at) => {
+      // A millisecond apart: what lists them goes by time last, so they stay in its own order.
+      found.forEach((f, i) => {
+        engine.addFinding(this.#a.host, tx, f, new Date(Date.parse(at) + i).toISOString());
+      });
       putReview(tx, {
         ...run,
         ...state,
         ...(reply?.summary ? { summary: reply.summary } : {}),
-        ...(raw ? { rawFindingId: raw.id } : {}),
+        ...(reply?.raw ? { rawText: reply.raw } : {}),
         refused,
         ...(tokens ? { usage: usageOf(run, projectId, tokens, at, this.#o.pricing()) } : {}),
         endedAt: at,
@@ -358,9 +355,12 @@ export class SecondOpinions {
     usage.providerTurnEnded(run.provider, run.account);
   }
 
-  #track(p: Promise<void>): void {
+  /** Never rejects, so `close` waits for all of it. */
+  #track(work: Promise<void>): void {
+    const p: Promise<void> = work
+      .catch((err) => this.#a.log("a review left something undone", err))
+      .finally(() => this.#working.delete(p));
     this.#working.add(p);
-    void p.finally(() => this.#working.delete(p));
   }
 
   async #sweep(): Promise<void> {

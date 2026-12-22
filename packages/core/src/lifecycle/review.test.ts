@@ -87,7 +87,7 @@ describe("second opinions (lifecycle.md §9.6)", () => {
       "O5",
       { type: "engineStopped" },
       { status: "failed", error: REVIEW_ENGINE_STOPPED },
-      ["closeReviewer"],
+      ["closeReviewer", "keepFindings"],
     ],
   ])("%s", (_, event, to, effects) => {
     const step = must(reduceReview(running, event));

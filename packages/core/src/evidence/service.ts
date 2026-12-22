@@ -65,7 +65,7 @@ export class EvidenceService {
 
   constructor(core: EngineCore) {
     this.#core = core;
-    core.committed = (tx) => this.#heard(tx);
+    core.committed.add((tx) => this.#heard(tx));
     core.bus.topicsChanged = (ref) => {
       if (ref.topic !== "thread" && ref.topic !== "task") return;
       this.#follow = true;

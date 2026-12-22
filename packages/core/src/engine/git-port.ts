@@ -16,6 +16,7 @@ import {
   isGitError,
   keepTree,
   listFiles,
+  locateHead,
   locateRepo,
   pruneSnapshotRefs,
   readCommit,
@@ -100,13 +101,13 @@ export function createGitPort(git: Git = createGit()): GitPort {
     },
     listFiles: (p, o) => listFiles(git, p, o),
     async liveTree(p) {
-      return (await captureTrees(git, await locateRepo(git, p))).tree;
+      return (await captureTrees(git, await locateHead(git, p))).tree;
     },
     hashTree: (p) => hashTree(git, p),
     ignoredPaths: (p, files) => ignoredPaths(git, p, files),
     diff: (p, from, to) => diffTrees(git, p, from, to, { untrackedIn: null }),
-    filePatch: (p, from, to, file, contextLines) =>
-      filePatch(git, p, from, to, file, { contextLines }),
+    filePatch: (p, from, to, file, contextLines, oldFile) =>
+      filePatch(git, p, from, to, file, { contextLines, oldPath: oldFile ?? null }),
     commitInfo: (p, commit) => readCommit(git, p, commit),
     async pruneSnapshots(repo, o) {
       return { deleted: (await pruneSnapshotRefs(git, repo, o)).deleted.length };

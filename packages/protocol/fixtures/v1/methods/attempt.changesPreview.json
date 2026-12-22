@@ -1,0 +1,17 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001"
+  },
+  "result": {
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "text": "Please make these changes, then say what you did about each one.\n\n1. Should fix: `src/auth/callback.ts`, lines 41-43\n   > const next = params.get(\"next\");\n   What if the session expired?\n",
+    "refs": [
+      {
+        "kind": "finding",
+        "findingId": "fnd_01JFX0F1ND1NG000000000001"
+      }
+    ],
+    "findings": 1,
+    "criteria": 0
+  }
+}

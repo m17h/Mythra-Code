@@ -153,30 +153,26 @@ function visibleFind(f: RunFind | null): RunFind | null {
   return f && f.status !== "dismissed" ? f : null;
 }
 
-/** A task with its done criteria, every attempt's evidence for them, and what others say of it (§5.4). */
+/** A task, its done criteria, and every attempt's evidence, findings and reviews (§5.4 to §5.4b). */
 async function taskSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSnapshotRead> {
   const attempts = threadsOfTask(id);
-  const of = { of: attempts.of };
-  const reviews = `SELECT id FROM (SELECT id, row_number() OVER
-      (PARTITION BY thread_id ORDER BY started_at DESC, id DESC) AS n
-    FROM review_runs WHERE thread_id IN (${attempts.ids})) WHERE n <= ${REVIEWS_IN_SNAPSHOT}`;
   const { watermark, rows } = await readNamed(ctx.store, {
     task: { sql: "SELECT doc FROM tasks WHERE id = ?", params: [id] },
     threads: {
       sql: `SELECT doc FROM threads WHERE id IN (${attempts.ids}) ORDER BY created_at, id`,
-      params: of,
+      params: { of: attempts.of },
+    },
+    findings: {
+      sql: `SELECT doc FROM findings WHERE thread_id IN (${attempts.ids}) ORDER BY created_at, id`,
+      params: { of: attempts.of },
     },
     ...evidenceQueries(attempts),
     reviewRuns: {
-      sql: `SELECT doc FROM review_runs WHERE id IN (${reviews}) ORDER BY started_at, id`,
-      params: of,
-    },
-    findings: {
-      sql: `SELECT doc FROM findings WHERE thread_id IN (${attempts.ids})
-              AND (json_extract(doc, '$.reviewRunId') IS NULL
-                OR json_extract(doc, '$.reviewRunId') IN (${reviews}))
-              ORDER BY created_at, rowid`,
-      params: of,
+      sql: `SELECT doc FROM (SELECT doc, started_at, id, row_number() OVER
+          (PARTITION BY thread_id ORDER BY started_at DESC, id DESC) AS n
+        FROM review_runs WHERE thread_id IN (${attempts.ids}))
+        WHERE n <= ${REVIEWS_IN_SNAPSHOT} ORDER BY started_at, id`,
+      params: { of: attempts.of },
     },
   });
   const task = parseDoc<Task>(rows.task[0]);

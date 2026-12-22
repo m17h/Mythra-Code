@@ -65,7 +65,7 @@ export type ReviewEffect =
   /** One read-only session on that copy, and one message. */
   | { readonly type: "openReviewer" }
   | { readonly type: "closeReviewer" }
-  /** Everything it wrote becomes findings, as one note if it can't be read as any (I-O3). */
+  /** Everything it wrote is kept: as findings, and what can't be read as any with the review (I-O3). */
   | { readonly type: "keepFindings" };
 
 type ReviewStep = Step<ReviewState, ReviewEffect>;
@@ -105,18 +105,18 @@ export const REVIEW_ENGINE_STOPPED = "The engine stopped during the review.";
  */
 export function reduceReview(s: ReviewState, e: ReviewEvent): ReviewStep {
   if (s.status !== "running") return e.type === "cancel" ? reject(M, s.status, e.type) : ok(s);
-  const failed = (error: string, effects: readonly ReviewEffect[]): ReviewStep =>
-    ok({ status: "failed", error }, effects);
+  if (e.type === "cancel") return ok({ status: "cancelled" }, [{ type: "closeReviewer" }]); // O4
+  // However else it ends, what it wrote is kept (I-O3).
+  const ended = (state: ReviewState): ReviewStep =>
+    ok(state, [{ type: "closeReviewer" }, { type: "keepFindings" }]);
   switch (e.type) {
     case "answered": // O2
-      return ok({ status: "done" }, [{ type: "closeReviewer" }, { type: "keepFindings" }]);
+      return ended({ status: "done" });
     case "failed": // O3
-      return failed(e.error, [{ type: "closeReviewer" }, { type: "keepFindings" }]);
+      return ended({ status: "failed", error: e.error });
     case "timer": // O3
-      return failed(REVIEW_TIMED_OUT, [{ type: "closeReviewer" }, { type: "keepFindings" }]);
-    case "cancel": // O4
-      return ok({ status: "cancelled" }, [{ type: "closeReviewer" }]);
+      return ended({ status: "failed", error: REVIEW_TIMED_OUT });
     case "engineStopped": // O5: never started again (I-O1)
-      return failed(REVIEW_ENGINE_STOPPED, [{ type: "closeReviewer" }]);
+      return ended({ status: "failed", error: REVIEW_ENGINE_STOPPED });
   }
 }

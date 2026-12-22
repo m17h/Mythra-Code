@@ -6,9 +6,11 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createGit } from "@mythra/git";
 import {
+  type AttemptTotals,
   type CheckRun,
   type Finding,
   type Receipt,
+  type RequestChangesPreview,
   type ReviewRun,
   type SnapshotOf,
   type ThreadSnapshot,
@@ -112,7 +114,15 @@ const SAID = {
   severity: "shouldFix",
   body: "It needs a full stop.",
 };
-const NOTE = { path: "", startLine: 0, endLine: 0, side: "new", severity: "note" };
+/** About a file the attempt didn't change, so it can't be on a line of its diff. */
+const ELSEWHERE = {
+  path: "src/greet.ts",
+  startLine: 4,
+  endLine: 6,
+  side: "new",
+  severity: "blocker",
+  body: "It still greets only you.",
+};
 
 it("tells the reviewer the task, its criteria, what the checks found and the numbered change", async () => {
   const { projectId, threadId, taskId, receipt } = await attempt();
@@ -148,7 +158,7 @@ it("tells the reviewer the task, its criteria, what the checks found and the num
 });
 
 it("has the other provider read the pinned files, and keeps what it finds", async () => {
-  const { threadId, notes } = await attempt();
+  const { taskId, threadId, notes } = await attempt();
   // Later work in the folder isn't what the Receipt describes.
   writeFileSync(notes, "something else\n");
   let read = "";
@@ -163,7 +173,7 @@ it("has the other provider read the pinned files, and keeps what it finds", asyn
   expect(opened()).toEqual([]);
 
   const before: Receipt | null = (await snap(threadId)).latestReceipt ?? null;
-  const answer = JSON.stringify({ summary: "It greets the world.", findings: [SAID] });
+  const answer = JSON.stringify({ summary: "It greets the world.", findings: [ELSEWHERE, SAID] });
   const { run, found } = await ended(
     await review(turn().approval("a1", "Edit it?").usage(1200, 80, 0.02).text(answer).end()),
   );
@@ -176,17 +186,27 @@ it("has the other provider read the pinned files, and keeps what it finds", asyn
     refused: 1, // the edit it asked for
     usage: { inputTokens: 1200, outputTokens: 80, billing: "apiKey" },
   });
-  expect(found).toMatchObject([{ ...SAID, source: "review" }]);
+  const [loose, pinned] = found; // in the order it said them
+  expect(found).toHaveLength(2);
+  expect(pinned).toMatchObject({ ...SAID, source: "review", quote: "world" });
+  const unpinned = { path: "", startLine: 0, endLine: 0, source: "review", severity: "blocker" };
+  const placed = "src/greet.ts, lines 4-6: It still greets only you.";
+  expect(loose).toMatchObject({ ...unpinned, body: placed });
+  // Both go back to the author when the user asks for changes.
+  const preview = await h.query<RequestChangesPreview>("attempt.changesPreview", { threadId });
+  expect(preview).toMatchObject({ findings: 2, text: expect.stringContaining(placed) });
   // One session, read-only, that the provider keeps no history of, and no orders from the author.
   expect(read).toBe("hello\nworld\n");
   expect(orders).toBe(false);
   const how = { permissionMode: "look", ephemeral: true, billing: "apiKey" };
   expect(opened()).toMatchObject([how]);
   await until(() => copies().length === 0);
-  // It says nothing about the attempt itself, and what it cost counts.
+  // It says nothing about the attempt itself, and what it cost counts, but not as the attempt's.
   expect((await snap(threadId)).latestReceipt).toEqual(before);
   const spent = "SELECT provider, input_tokens FROM usage_records WHERE billing = 'apiKey'";
   expect(await h.engine.store.all(spent)).toEqual([{ provider: "codex", input_tokens: 1200 }]);
+  const took = await h.query<{ attempts: AttemptTotals[] }>("attempt.totals", { taskId });
+  expect(took.attempts).toMatchObject([{ threadId, runs: 1, usage: null }]);
 });
 
 it("keeps every word of an answer it can't read, and fails a review that changed a file", async () => {
@@ -194,16 +214,21 @@ it("keeps every word of an answer it can't read, and fails a review that changed
   const cut = `{"summary": "Fine.", "findings": [${JSON.stringify(SAID)}, {"path": "notes.txt", "sta`;
   const gone = { kind: "unknown", message: "The connection dropped." } as const;
   const partial = await ended(await review(turn().text(cut).end("failed", gone)));
-  expect(partial.run).toMatchObject({ status: "failed", error: gone.message, summary: "Fine." });
-  expect(partial.found).toMatchObject([SAID, { ...NOTE, body: '{"path": "notes.txt", "sta' }]);
-  expect(partial.found[1]?.id).toBe(partial.run.rawFindingId);
+  const rawText = '{"path": "notes.txt", "sta';
+  expect(partial.run).toMatchObject({
+    status: "failed",
+    error: gone.message,
+    summary: "Fine.",
+    rawText,
+  });
+  expect(partial.found).toMatchObject([SAID]);
 
   // A provider whose read-only mode leaks, and prose where the answer should be.
   onOpen((copy) => writeFileSync(copy, "hello world\n"));
   const prose = "Looks fine to me. Maybe a full stop?";
   const leaked = await ended(await review(turn().text(prose).end()));
-  expect(leaked.run).toMatchObject({ status: "failed", error: expect.stringMatching(/changed/) });
-  expect(leaked.found).toMatchObject([{ ...NOTE, body: prose }]);
+  const error = expect.stringMatching(/changed/);
+  expect(leaked).toMatchObject({ run: { status: "failed", error, rawText: prose }, found: [] });
 });
 
 it("stops when the user cancels, and nobody but the user starts it again", async () => {

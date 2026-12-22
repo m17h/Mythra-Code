@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Item, makeId, type ThreadSnapshot } from "@mythra/protocol";
-import { turn } from "@mythra/provider-kit";
+import { hold, turn } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SubItem } from "./publish.ts";
 import { Harness, principal, until } from "./testing/harness.ts";
@@ -120,8 +120,9 @@ describe("engine", () => {
   });
 
   it("stops a turn while it starts: cancelled before the write, latched after it", async () => {
+    const start = hold();
     h = await Harness.start({
-      turns: [turn("manual").sleep(400).startReply().text("late").sleep(5_000).end()],
+      turns: [turn("manual").step(start.step).startReply().text("late").sleep(5_000).end()],
     });
     const projectId = await h.project();
     // Stop while the provider is still starting, before any byte was written: cancelled (T7).
@@ -144,6 +145,7 @@ describe("engine", () => {
       return t?.status === "starting" && t.delivery === "inFlight";
     });
     expect(await h.ok("turn.stop", { threadId })).toEqual({ latched: true });
+    start.release();
     expect(await ended(threadId, turnId as string)).toMatchObject({
       status: "interrupted",
       endReason: "userStop",
@@ -199,8 +201,9 @@ describe("engine", () => {
   });
 
   it("holds a queued message whose binding changed, and dispatches it after a rebind", async () => {
+    const first = hold();
     h = await Harness.start({
-      turns: [turn().sleep(600).text("first").end(), turn().text("second").end()],
+      turns: [turn().step(first.step).text("first").end(), turn().text("second").end()],
     });
     const { threadId, turnId } = await h.newThread(await h.project(), "first");
     await until(async () => (await h?.turn(threadId, turnId as string))?.status === "running");
@@ -216,6 +219,7 @@ describe("engine", () => {
       { threadId, binding: { model: "fake-model-2" } },
       { expectRev: snap.thread.rev },
     );
+    first.release();
 
     const held = await until(async () =>
       (await h?.thread(threadId))?.queue.find((q) => q.state === "held"),
@@ -280,7 +284,8 @@ describe("engine", () => {
   });
 
   it("makes a second thread on the same checkout wait for the writer lease", async () => {
-    h = await Harness.start({ turns: [turn().sleep(800).text("writing").end()] });
+    const writing = hold();
+    h = await Harness.start({ turns: [turn().step(writing.step).text("writing").end()] });
     const projectId = await h.project();
     const a = await h.newThread(projectId, "A writes");
     await until(async () => (await h?.turn(a.threadId, a.turnId as string))?.status === "running");
@@ -295,6 +300,7 @@ describe("engine", () => {
       state: "held",
       writer: { kind: "turnGroup", threadId: a.threadId },
     });
+    writing.release();
     const aDone = await ended(a.threadId, a.turnId as string);
     const bDone = await ended(b.threadId, b.turnId as string);
     expect(bDone.status).toBe("completed");

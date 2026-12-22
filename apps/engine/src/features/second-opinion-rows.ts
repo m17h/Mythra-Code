@@ -1,11 +1,10 @@
 // The rows of second opinions: the run, what it found and what it used (protocol.md §5.4a, §5.4b).
 // Every write is published on the task's topic, which is where a Receipt reads them.
-import { randomUUID } from "node:crypto";
-import { type engine, insertRow, type Store } from "@mythra/core";
-import type { Finding, ReviewRun, UsageAmount } from "@mythra/protocol";
+import { engine, insertRow, type Store } from "@mythra/core";
+import type { ReviewRun, UsageAmount } from "@mythra/protocol";
 import type { TokenUsage } from "@mythra/provider-kit";
 import { estimateRecord, type PricingTable } from "@mythra/usage";
-import { parseAll, type Tx } from "./base.ts";
+import { type Attached, EngineError, parseAll, type Tx } from "./base.ts";
 import type { ReadFinding } from "./second-opinion-reply.ts";
 
 const topics = (run: ReviewRun) => [`task:${run.taskId}`];
@@ -51,34 +50,40 @@ export async function runningReviews(store: Store, threadId?: string): Promise<R
   );
 }
 
-/** What a review found, in its own order, on the lines of the Receipt it read. */
-export function insertFindings(
-  tx: Tx,
+/**
+ * A finding on its lines of the Receipt the review read. A reviewer can also name lines that aren't
+ * in that diff, or none: then it's on no line, and its text begins with the place it named.
+ */
+export async function placeFinding(
+  a: Attached,
   run: ReviewRun,
-  found: readonly ReadFinding[],
-  at: string,
-  ids: engine.EnginePorts["ids"],
-): Finding[] {
-  return found.map((f) => {
-    const finding: Finding = {
-      id: ids.next("FindingId"),
-      taskId: run.taskId,
-      attemptThreadId: run.attemptThreadId,
-      ...f,
-      source: "review",
-      reviewRunId: run.id,
-      createdAt: at,
-      receiptId: run.receiptId,
-    };
-    const row = { id: finding.id, thread_id: finding.attemptThreadId, created_at: at };
-    tx.write(insertRow("findings", { ...row, doc: finding }));
-    const ref = { type: "finding", id: finding.id } as const;
-    tx.change({ op: "upsert", ref, value: finding }, topics(run));
-    return finding;
-  });
+  f: ReadFinding,
+): Promise<engine.LocatedFinding> {
+  const { attemptThreadId, taskId, receiptId, id } = run;
+  const own = { severity: f.severity, source: "review", reviewRunId: id, receiptId } as const;
+  if (f.startLine > 0) {
+    try {
+      return await engine.locateFinding(a.host, { ...f, ...own, threadId: attemptThreadId });
+    } catch (err) {
+      const wrongPlace = err instanceof EngineError && err.code === "INVALID_PARAMS";
+      if (!wrongPlace) a.log(`a finding of review ${id} couldn't be put on its lines`, err);
+    }
+  }
+  const body = [placeWords(f), f.body].filter(Boolean).join(": ");
+  return engine.unpinnedFinding({ ...own, taskId, attemptThreadId, body });
 }
 
-/** Counted against the attempt, like its own turns: spending limits and the Usage page see it. */
+/** "src/a.ts, lines 4-6", as Request changes says it. Empty when it named no file. */
+function placeWords({ path, startLine, endLine, side }: ReadFinding): string {
+  if (startLine === 0) return path;
+  const lines = startLine === endLine ? `line ${startLine}` : `lines ${startLine}-${endLine}`;
+  return `${path}, ${lines}${side === "old" ? " before the change" : ""}`;
+}
+
+/**
+ * Counted against the attempt, like its own turns: spending limits and the Usage page see it. The
+ * record has the review's ID, which is how `attempt.totals` leaves it out of what the attempt took.
+ */
 export function insertUsage(
   tx: Tx,
   run: ReviewRun,
@@ -88,7 +93,7 @@ export function insertUsage(
 ): void {
   tx.write(
     insertRow("usage_records", {
-      id: randomUUID(),
+      id: run.id,
       at,
       day: at.slice(0, 10),
       provider: run.provider,

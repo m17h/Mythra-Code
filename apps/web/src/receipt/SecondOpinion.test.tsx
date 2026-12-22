@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Second opinions on the Receipt (M4.7). The bugs this guards: a review on an API key nobody was told
 // about, a double click that pays twice, the keyboard's place lost with the button that started it, one
-// started on a plan with nothing left, and an answer that couldn't be read going missing.
+// started on a plan with nothing left, and something it said going missing.
 import type { MythraClient } from "@mythra/client";
 import {
   connectToFake,
@@ -14,6 +14,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
+import { Findings } from "./Findings.tsx";
+import { useFindings } from "./findings.ts";
 import { SecondOpinion } from "./SecondOpinion.tsx";
 
 const thread = makeThread({ id: "thr_1", latestReceiptId: "rcp_1" });
@@ -23,6 +25,7 @@ const receipt = {
   taskId: thread.taskId,
   tree: "a".repeat(40),
   stats: { files: 1, insertions: 1, deletions: 0, binary: 0 },
+  files: [{ path: "src/a.ts", status: "modified", insertions: 1, deletions: 0, binary: false }],
   provider: "claude",
 } as never;
 const provider = (id: string, billing: string) => ({
@@ -101,28 +104,37 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+/** The review above the attempt's findings, as on the page. */
+function Page() {
+  const findings = useFindings(thread.id);
+  return (
+    <>
+      <SecondOpinion thread={thread} receipt={receipt} />
+      <Findings findings={findings} receipt={receipt} canAdd={false} show={() => {}} />
+    </>
+  );
+}
+const show = () =>
+  act(async () =>
+    root.render(
+      <EngineContext value={client}>
+        <Page />
+      </EngineContext>,
+    ),
+  );
 const text = () => document.body.textContent ?? "";
 const button = (label: string) =>
   [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes(label));
 
-async function until(pred: () => boolean) {
-  for (let i = 0; i < 200 && !pred(); i++) {
-    await act(() => new Promise((r) => setTimeout(r, 5)));
-  }
-  expect(pred()).toBe(true);
+async function until(pred: () => unknown) {
+  while (!pred()) await act(() => new Promise((r) => setTimeout(r, 5)));
 }
 
 async function open() {
   client.subscribe("providers");
   client.subscribe("task", { taskId: thread.taskId });
   await act(() => waitFor(client, (s) => s.entities.provider.size === 2));
-  await act(async () => {
-    root.render(
-      <EngineContext value={client}>
-        <SecondOpinion thread={thread} receipt={receipt} />
-      </EngineContext>,
-    );
-  });
+  await show();
   await act(async () => {
     button("Ask for one")?.focus();
     button("Ask for one")?.click();
@@ -168,7 +180,7 @@ it("doesn't start on a plan that's at its limit", async () => {
   expect(button("Start review")?.disabled).toBe(true);
 });
 
-it("lists what it found, worst first, and what it couldn't read as it was written", async () => {
+it("counts what it found in the attempt's findings, and shows what couldn't be read as it is", async () => {
   const finding = (id: string, more: object) => ({
     id,
     taskId: thread.taskId,
@@ -178,31 +190,26 @@ it("lists what it found, worst first, and what it couldn't read as it was writte
     endLine: 4,
     side: "new",
     severity: "note",
-    body: id,
+    body: `About ${id}.`,
     source: "review",
     reviewRunId: run.id,
     createdAt: TEST_TIME,
     ...more,
   });
-  const raw = '{"path": "src/a.ts",\n  "sever';
+  const rawText = '{"path": "src/a.ts",\n  "sever';
   engine.put("provider", provider("codex", "apiKey"));
-  engine.put("reviewRun", { ...run, rawFindingId: "fnd_raw" });
-  engine.put("finding", finding("fnd_raw", { path: "", startLine: 0, endLine: 0, body: raw }));
-  engine.put("finding", finding("fnd_1", { severity: "note" }));
-  engine.put("finding", finding("fnd_2", { severity: "blocker" }));
+  engine.put("reviewRun", { ...run, rawText });
+  engine.put("finding", finding("fnd_1", {}));
+  // About a file that isn't in the diff: it's on no line, and says so itself.
+  const nowhere = { path: "", startLine: 0, endLine: 0 };
+  engine.put("finding", finding("fnd_2", { ...nowhere, severity: "blocker" }));
+  engine.put("finding", finding("fnd_3", { source: "user", reviewRunId: undefined }));
   client.subscribe("task", { taskId: thread.taskId });
-  await act(async () => {
-    root.render(
-      <EngineContext value={client}>
-        <SecondOpinion thread={thread} receipt={receipt} />
-      </EngineContext>,
-    );
-  });
-  await until(() => text().includes("1 blocker · 1 note"));
-  const rows = [...document.body.querySelectorAll("[data-severity]")].map((r) => r.textContent);
-  expect(rows).toEqual([
-    expect.stringMatching(/^Blockersrc\/a\.ts:3–4fnd_2$/),
-    expect.stringMatching(/^Notesrc\/a\.ts:3–4fnd_1$/),
-    expect.stringContaining(raw),
-  ]);
+  await show();
+  const review = () => document.body.querySelector("[role=group]");
+  await until(() => review()?.textContent?.includes("1 blocker, 1 note"));
+  expect(review()?.querySelector("pre")?.textContent).toBe(rawText);
+  const list = document.body.querySelector("[aria-labelledby=rc-findings]")?.textContent;
+  expect(list).toContain("BlockerSecond opinionNot on a line of the changes");
+  expect(list).toContain("NoteSecond opinionsrc/a.ts, lines 3–4");
 });

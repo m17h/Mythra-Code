@@ -6,7 +6,13 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { engine } from "@mythra/core";
-import { type Principal, Scope, type ThreadSnapshot } from "@mythra/protocol";
+import {
+  type Criterion,
+  type Principal,
+  Scope,
+  type SnapshotOf,
+  type ThreadSnapshot,
+} from "@mythra/protocol";
 import type { FakeTurn } from "@mythra/provider-kit";
 import type { RoutedSlot } from "./routed-adapter.ts";
 
@@ -86,6 +92,42 @@ export async function land(
     return l && l.state !== "checking" && l.state !== "landing" ? l : null;
   });
   s.log(`seeded: Land ${mode} → ${settled.state}`);
+}
+
+/** Pins a criterion on the thread's task, as the user would. */
+export async function pin(
+  s: Pick<Scene, "e">,
+  threadId: string,
+  draft: object,
+): Promise<Criterion> {
+  const { taskId } = (await snap(s.e, threadId)).thread;
+  const now = async () => (await s.e.snapshot("task", { taskId })).snapshot as SnapshotOf<"task">;
+  const { rev } = (await now()).task;
+  const args = { taskId, ...draft };
+  const { criterionId } = await ok<{ criterionId: string }>(s.e, "criteria.pin", args, rev);
+  return (await now()).criteria.find((c) => c.id === criterionId) as Criterion;
+}
+
+export async function runChecks(
+  s: Pick<Scene, "e">,
+  threadId: string,
+  criteria: Criterion[],
+): Promise<void> {
+  const checkIds = criteria.flatMap((c) => c.checkId ?? []);
+  await ok(s.e, "checks.run", { threadId, checkIds });
+  const ended = new Set(["passed", "failed", "errored", "timedOut"]);
+  await poll(s.e, threadId, (t) =>
+    checkIds.every((id) => t.checkRuns.some((r) => r.checkId === id && ended.has(r.status))),
+  );
+}
+
+export async function signOff(s: Pick<Scene, "e">, threadId: string, c: Criterion): Promise<void> {
+  const tree = await liveTree(s, threadId);
+  await ok(s.e, "criteria.signOff", { criterionId: c.id, threadId, tree }, c.rev);
+}
+
+export async function liveTree(s: Pick<Scene, "e">, threadId: string): Promise<string> {
+  return (await ask<{ tree: string }>(s.e, "checkout.liveTree", { threadId })).tree;
 }
 
 export function run(cwd: string, args: string[]): string {

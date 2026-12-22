@@ -80,6 +80,8 @@ export const EngineCapability = z.enum([
   "fileMentions",
   /** More than one sign-in per provider: `accounts.*` and `thread.continueOnAccount` (M3.38). */
   "accounts",
+  /** Findings on a diff's lines, Request changes and what each attempt took (M4.5). */
+  "findings",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 
