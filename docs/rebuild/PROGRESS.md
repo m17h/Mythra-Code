@@ -4162,3 +4162,13 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   showed a card on every start (`94f6dd9c`), the mouse wheel beside the conversation did nothing (`c9aa5f1d`),
   and agents were offered check tools that always refused (`0b13a222`). Waiting on Morgan's test (M2.14); the box
   stays open until the green light.
+
+- **M7.8 dev-build findings, round 1 (2026-12-22, coordinator):** Morgan's eighteen findings from the dev build
+  (decisions/0017, F1–F18) were built by Opus 5.6 agents in worktrees and merged one by one, plus the project
+  access-level fix (decisions/0018), request cards gliding like the composer, visuals using the chosen fonts, and
+  two F18 follow-ups (whole quotes on shared pages, model names on older replies). Mythra Code now has its own
+  GitHub OAuth App ("Mythra Code" on m17h; credentials kept outside every repo). Last, the test suite was cut from
+  77–92 s to 47–60 s: it was bound by Windows process starts (about 6,200 Git commands and 400 Node programs), so
+  fakes are bundled once per run, test repos and stores are copied from templates, and snapshots and Land run
+  fewer Git commands. Two full suites at once still pass the 90 s cap; don't run them side by side.
+  **`pnpm check`:** passed in 61.4 s on `main` (273 files).
