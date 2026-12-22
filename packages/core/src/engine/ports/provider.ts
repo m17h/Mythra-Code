@@ -202,6 +202,8 @@ export interface AgentSessionProfile {
   ceiling: AccessLevel;
   /** The thread is a chat (`Project.builtin`): no project tools (Run, checks, launched threads). */
   chat?: boolean;
+  /** The provider's agents ask through `mythra_ask` (capability `mythraAsk`). */
+  asks?: boolean;
 }
 
 /** What a session gets from the `/mcp` server; `release` revokes its credential. */

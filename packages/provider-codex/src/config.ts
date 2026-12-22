@@ -118,9 +118,20 @@ export function mcpServersConfig(servers: readonly McpServerConfig[]): JsonObjec
   return out;
 }
 
-/** The per-thread `config` object: delegation pins plus injected MCP servers. */
+/**
+ * Codex's own question tool answers "unavailable in Default mode" outside its plan mode, which
+ * Mythra doesn't use, unless this is on: without it a Codex agent can't ask the user anything.
+ * quirk: CODEX-076
+ */
+const ASK_THE_USER = { default_mode_request_user_input: true };
+
+/** The per-thread `config` object: delegation pins, questions on, plus injected MCP servers. */
 export function threadConfig(o: Pick<OpenOptions, "mcpServers">): JsonObject {
-  const config: JsonObject = { ...delegationPins() };
+  const pins = delegationPins();
+  const config: JsonObject = {
+    ...pins,
+    features: { ...(pins.features as JsonObject), ...ASK_THE_USER },
+  };
   if (o.mcpServers && o.mcpServers.length > 0) {
     config.mcp_servers = mcpServersConfig(o.mcpServers);
   }
@@ -136,7 +147,13 @@ export function threadConfig(o: Pick<OpenOptions, "mcpServers">): JsonObject {
  */
 export function readingConfig(servers: readonly string[]): JsonObject {
   return {
-    features: { apps: false, plugins: false, image_generation: false },
+    // Nobody answers a second opinion's questions, so Codex isn't given its question tool either.
+    features: {
+      apps: false,
+      plugins: false,
+      image_generation: false,
+      default_mode_request_user_input: false,
+    },
     web_search: "disabled",
     mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])),
   };

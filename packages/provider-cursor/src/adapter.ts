@@ -71,6 +71,9 @@ export function cursorCapabilities(
     resume: true,
     approvals: true,
     questions: true,
+    // Its own question tool takes only the offered options.
+    // quirk: CURSOR-012
+    mythraAsk: true,
     images: o.images ?? true,
     permissionModes: CURSOR_PERMISSION_MODES,
     efforts: o.efforts ?? null,

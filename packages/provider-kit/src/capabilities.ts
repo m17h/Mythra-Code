@@ -16,6 +16,8 @@ export const AdapterCapabilities = z.object({
   resume: z.boolean(),
   approvals: z.boolean(),
   questions: z.boolean(),
+  /** Agents get `mythra_ask`: the provider's own question tool is missing or takes only choices. */
+  mythraAsk: z.boolean().optional(),
   images: z.boolean(),
   permissionModes: z.array(PermissionMode),
   efforts: z.array(z.string()).nullable(),
@@ -59,6 +61,7 @@ export function toProtocolCapabilities(c: AdapterCapabilities): Capabilities {
     permissionModes: c.permissionModes,
     efforts: c.efforts,
     mythraTools: c.mcp.supported,
+    ...(c.mythraAsk ? { mythraAsk: true } : {}),
     nativeSubagents: c.nativeSubagents,
     skills: c.skills,
   };

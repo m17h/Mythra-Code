@@ -799,6 +799,7 @@ interface Capabilities {
   steer: boolean; interrupt: boolean; resume: boolean; approvals: boolean; questions: boolean; images: boolean;
   permissionModes: PermissionMode[]; efforts: string[] | null; mythraTools: boolean; nativeSubagents: boolean;
   skills: "native" | "injected" | "none";
+  mythraAsk?: boolean; // its own question tool can't be relied on, so its agents also get `mythra_ask`
   credits?: boolean; // M3.34: it reports the prepaid credits left on its key (ProviderCredits)
 }
 interface PermissionMode {
@@ -1310,7 +1311,7 @@ interface Request {
   state: "open" | "claimed" | "answered" | "undelivered" | "expired";
   prompt:
     | { kind: "approval"; action: "command" | "fileChange" | "network" | "mcpTool" | "outsideCheckout" | "other"; title: string; detail?: string; command?: string; cwd?: string; paths?: string[] }
-    | { kind: "question"; questions: { id: string; text: string; options?: { id: string; label: string; description?: string }[]; multiSelect: boolean; allowText: boolean }[] }
+    | { kind: "question"; questions: { id: string; header?: string /* "Database" */; text: string; options?: { id: string; label: string; description?: string }[]; multiSelect: boolean; allowText: boolean }[] }
     | { kind: "childLaunch"; childTaskId: ChildTaskId; provider: ProviderId; model: string; effort?: string; billing: AuthSource["billing"]; billingLabel: string; priceHint?: string; budgetHeadroom?: { budgetId: string; remainingUsd: number }[]; isolation: "shared" | "worktree"; checkoutPath: string; access: AccessLevel; depth: number; taskPreview: string /* first 300 chars */ }
     | { kind: "runControl"; action: "start" | "stop" | "restart"; command?: string };
   options: { id: string; label: string; kind: "allow" | "allowSession" | "deny" | "other" }[];   // approval only
@@ -1323,7 +1324,7 @@ interface Request {
 }
 type RequestAnswer =
   | { kind: "approval"; optionId: string; feedback?: string }
-  | { kind: "question"; answers: { questionId: string; optionIds: string[]; text?: string }[] }
+  | { kind: "question"; answers: { questionId: string; optionIds: string[]; text?: string }[] }   // no answers: the user skipped it
   | { kind: "childLaunch"; approve: boolean }
   | { kind: "runControl"; approve: boolean; remember?: "thread" };
 
@@ -2243,6 +2244,13 @@ interface PlanTickPreview {                                // a pure read: pins 
 - **`mythra_show`** needs the caller's running turn (`parent_not_active` otherwise) and attaches a visual
   or image item to it (§5.5a). Errors: `visual_limit` (an item or the turn's budget), `path_outside`,
   `not_found` (no such file), `refused` (not a raster image). It is always loaded, at every depth.
+- **`mythra_ask`** asks whoever answers this thread's requests: the user, or a sub-agent's parent
+  agent. Only sessions whose provider says `mythraAsk` are offered it. It takes 1 to 4 questions, each with
+  up to 8 options and always room for a typed answer, and opens an ordinary `question` request on the
+  caller's running turn, at every access level. The engine takes the answer itself; no provider sees it. A
+  call waits up to 45 seconds and then says `waiting` with the `requestId` to call again with (CURSOR-027);
+  other results are `answered`, `skipped` and `closed` (the turn ended). Errors: `parent_not_active`,
+  `not_found` (not a question of this thread's).
 - **The one `answer` an agent principal gets** is `mythra_request_answer` (decisions/0006): scope `answer`
   only, for `request.answer` on a request whose `routedTo.parentThreadId` is the principal's own thread.
   Any other request is `NOT_FOUND` to it. The engine also requires `agent.turnId` to be that thread's

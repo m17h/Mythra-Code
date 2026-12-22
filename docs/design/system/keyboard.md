@@ -18,9 +18,11 @@ same table. Keycaps in tooltips and menus come from this table; nothing else inv
 | F5 | Run (Restart while running) |
 | Shift+F5 | stop the run |
 | Ctrl+. | stop the agent of the thread on screen (in a sub-agent's thread, that agent only) |
-| Ctrl+Enter | allow once: the request in front of you. In the composer with text: steer now instead |
+| Ctrl+Enter | allow once: the request in front of you. On a question: the next one, or send the answers. In the composer with text: steer now instead |
 | Ctrl+Shift+F | with text selected in an agent's reply: quote it in your next message. Esc puts the Feedback button away and keeps the selection |
-| Ctrl+Backspace | deny the request in front of you (not while typing in a field) |
+| Ctrl+Backspace | deny the request in front of you, or skip its questions (not while typing in a field) |
+| 1 to 9 | on a question in front of you: pick that option (not while typing in a field) |
+| Enter | in a question's options or text: the next one, or send. Shift+Enter is a new line |
 | Esc | close the top thing: a tooltip, menu, sheet, dialog, the palette, a layer, the peeked sidebar. **In a sub-agent's thread, go back** (with a draft, the first Esc only leaves the field). Esc never stops anything |
 | Alt+← / Alt+→ | back / forward through the places you've been |
 | Ctrl+Space | dictate into the composer on screen: hold to talk and let go to transcribe, or tap to start and tap again to finish. Settings can change the key (`voice.pushToTalkKey`) |

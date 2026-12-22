@@ -382,6 +382,15 @@ code.wlText {
   overflow-wrap: anywhere;
 }
 
+.asked {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.said {
+  color: var(--text-1);
+}
+
 .errCard {
   margin: var(--sp-8) 0 var(--sp-16);
   padding: var(--sp-12) var(--sp-16);

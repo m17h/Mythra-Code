@@ -63,6 +63,11 @@ export const Capabilities = z.object({
   permissionModes: z.array(PermissionMode),
   efforts: z.array(z.string()).nullable(),
   mythraTools: z.boolean(),
+  /**
+   * Its agents ask the user through Mythra's `mythra_ask`: the provider's own question tool is
+   * missing, or can't take every kind of answer. Absent: they ask through the provider's own.
+   */
+  mythraAsk: z.boolean().optional(),
   nativeSubagents: z.boolean(),
   skills: z.enum(["native", "injected", "none"]),
   /**

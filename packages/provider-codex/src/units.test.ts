@@ -6,7 +6,12 @@ import type { ProcessLauncher, ProviderProcess } from "@mythra/provider-kit";
 import { afterAll, describe, expect, it } from "vitest";
 import { accountFromRead, billingRefusal, parseRateLimits, signedOutByUpdate } from "./account.ts";
 import { mapServerRequest } from "./approvals.ts";
-import { assertNoDelegationOverride, offeredEfforts, threadParams } from "./config.ts";
+import {
+  assertNoDelegationOverride,
+  offeredEfforts,
+  threadConfig,
+  threadParams,
+} from "./config.ts";
 import { codexCandidates, findCodex, probe } from "./discovery.ts";
 import { codexChildEnv, configStamp, expandHome, reconcileConfigToml } from "./home.ts";
 import { fakeOpenOptions } from "./testing/fake-script.ts";
@@ -33,6 +38,13 @@ describe("config and sandbox", () => {
   });
 
   // quirk: CODEX-033
+  // quirk: CODEX-076
+  it("lets Codex ask the user", () => {
+    expect(threadConfig({ mcpServers: [] })).toMatchObject({
+      features: { multi_agent_v2: false, default_mode_request_user_input: true },
+    });
+  });
+
   it("bounds every request; command/exec gets its own deadline", () => {
     expect(deadlineMs("thread/start", {})).toBe(120_000);
     expect(deadlineMs("command/exec", {})).toBe(330_000);

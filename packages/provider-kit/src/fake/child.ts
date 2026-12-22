@@ -171,7 +171,7 @@ async function runStep(s: FakeStep, t: Running): Promise<void> {
         await ev({
           type: "request.opened",
           requestId: s.id,
-          prompt: { kind: "question", questions: [q] },
+          prompt: { kind: "question", questions: s.questions ?? [q] },
           options: [],
         });
       }

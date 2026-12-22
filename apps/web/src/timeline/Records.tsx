@@ -168,6 +168,7 @@ export function RequestRecord({ item }: { item: ItemOf<"request"> }) {
     if (!byParent) return null; // the open card is below the timeline
     return <AskedLine request={request} />;
   }
+  if (!byParent && prompt.kind === "question") return <AnsweredQuestions request={request} />;
   // The engine's notice records who answered a routed request (AnsweredNotice); don't say it twice.
   if (byParent) return null;
   return (
@@ -180,6 +181,34 @@ export function RequestRecord({ item }: { item: ItemOf<"request"> }) {
         {answered.words}: <code>{what}</code>
       </span>
       <span className={styles.meta}>{clockTime(request.claim?.at)}</span>
+    </div>
+  );
+}
+
+/** What was asked and what the user said, a line each. */
+function AnsweredQuestions({ request }: { request: EntityOf<"request"> }) {
+  const { prompt, claim } = request;
+  if (prompt.kind !== "question" || claim?.answer.kind !== "question") return null;
+  const given = new Map(claim.answer.answers.map((a) => [a.questionId, a]));
+  const said = (q: (typeof prompt.questions)[number]) => {
+    const a = given.get(q.id);
+    const labels = (q.options ?? []).filter((o) => a?.optionIds.includes(o.id));
+    return [...labels.map((o) => o.label), ...(a?.text ? [a.text] : [])].join(", ");
+  };
+  return (
+    <div className={styles.rec}>
+      <Icon
+        name={given.size ? "check" : "x"}
+        className={given.size ? styles.positive : styles.recIcon}
+      />
+      <span className={styles.recText}>
+        {prompt.questions.map((q) => (
+          <span key={q.id} className={styles.asked}>
+            {q.text} <span className={styles.said}>{said(q) || "Skipped"}</span>
+          </span>
+        ))}
+      </span>
+      <span className={styles.meta}>{clockTime(claim.at)}</span>
     </div>
   );
 }

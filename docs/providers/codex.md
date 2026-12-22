@@ -1495,3 +1495,18 @@ Edit files has writable roots.
 - Last known versions: Codex 0.177.1
 - Removal condition: `codex update` knows every install by itself.
 - Source: `packages/provider-codex/src/updates.ts`
+
+### CODEX-076 — Codex can't ask the user a question outside its plan mode
+- Status: active
+- Seen in: codex-cli 0.177.1 (offline, a stand-in model server, 2026-12-22)
+- Symptom: `request_user_input` answers the model "request_user_input is unavailable in Default mode" at every
+  access level, and some models aren't offered it at all. Mythra never uses Codex's plan mode, so no Codex
+  agent could ask anything. An older recording hid this: the feature was on in its `config.toml`.
+- Handling: `features.default_mode_request_user_input = true` in each thread's own `config`, beside the
+  delegation pins. Codex then asks at every access level, with several questions in one request. The
+  "under development" warning (CODEX-026) stays out of the transcript.
+- Proof: `fixtures/codex/question.jsonl` (recorded with nothing in the user's config);
+  `packages/provider-codex/src/units.test.ts` ("lets Codex ask the user").
+- Last known versions: codex-cli 0.177.1
+- Removal condition: Codex offers the tool in its Default mode by itself.
+- Source: `packages/provider-codex/src/config.ts`

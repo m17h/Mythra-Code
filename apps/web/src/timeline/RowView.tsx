@@ -16,6 +16,7 @@ import { useTimelineEnv } from "./context.ts";
 import { Icon } from "./icons.tsx";
 import { FileLinks } from "./markdown/FileLinks.tsx";
 import { Markdown } from "./markdown/Markdown.tsx";
+import { LinkedText } from "./markdown/WebLink.tsx";
 import { EndedRow, NoticeRow, ReportRow, RequestRecord } from "./Records.tsx";
 import { RunRow } from "./RunRow.tsx";
 import type { ItemOf, Row } from "./rows.ts";
@@ -81,7 +82,7 @@ function UserMessage({ item }: { item: ItemOf<"user"> }) {
         action={<PinAction {...pin} />}
       >
         <div ref={bubble} className={styles.bubble}>
-          {item.text}
+          <LinkedText text={item.text} openUrl={env.openUrl} />
         </div>
       </MessageLine>
       {files > 0 && (
