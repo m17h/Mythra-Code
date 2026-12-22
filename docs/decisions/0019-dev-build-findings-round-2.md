@@ -22,6 +22,17 @@ recorded under each.
    dropped. The Agents panel lists only sub-agents, and only those of the thread being viewed. A new one fades in
    and glides down a little from the top, pushing the others down a spot, the same whatever the motion setting
    says.
+   - Cause: Mythra's own guidance told agents to use the provider's sub-agent tool for helpers on the same
+     provider, Claude Code's `Agent` tool was left on, and the thread dropped what it started; the panel listed
+     only Mythra's sub-agents, and every thread's rather than the open one's.
+   - As built: Claude Code's and Codex's own sub-agent tools are off in every session, sub-agents' included
+     (CLAUDE-081, CODEX-073), and `mythra_delegate` is described as the only way; a sub-agent at the maximum
+     depth therefore can't start helpers. A native sub-agent that still starts (a Claude skill set to run in its
+     own fork, CLAUDE-082) is shown in the thread and panel, marked "Run by Claude Code itself". The panel lists
+     the open thread's sub-agents, newest first (a sub-agent's page shows its parent's); Ctrl+K still finds
+     working agents everywhere. New rows fade in sliding down 8 px while the others glide down a spot. Two real
+     Haiku runs asked to start a sub-agent both used `mythra_delegate`. Cursor's native sub-agents are not
+     turned off yet.
 3. **G3 · Agents can show better HTML and CSS in the chat.** Improve what agents can show (the app's look inside
    the visual, sizing, guidance, a clear fallback) without loosening the sandbox. Bigger ideas come back to Morgan.
 4. **G4 · Files an agent mentions are links.** Clicking one shows it in File Explorer (Finder on a Mac) with the
