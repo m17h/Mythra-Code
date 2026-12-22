@@ -10,6 +10,7 @@ import { limitsFor } from "../delegation/profile.ts";
 import { refuseOverBudget, resolveTarget } from "../delegation/targets.ts";
 import { resolveBinding } from "../engine/binding.ts";
 import { isChats } from "../engine/chats.ts";
+import { hasCommit, NO_COMMIT } from "../engine/first-commits.ts";
 import { leaseView } from "../engine/leases.ts";
 import { loadCheckout, loadProject, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
@@ -141,13 +142,28 @@ export async function launchThread(
   if (!access.ok) {
     throw new ToolError(access.code, `Access ${args.access} isn't possible here.`);
   }
-  const isolation = args.isolation ?? (project.kind === "git" ? "worktree" : "shared");
+  let isolation = args.isolation ?? (project.kind === "git" ? "worktree" : "shared");
   if (isolation === "worktree" && project.kind !== "git") {
     throw new ToolError("isolation_unavailable", "This project isn't a Git repository.");
   }
   const launcherCheckout = launcher.checkoutId
     ? await loadCheckout(core.store, launcher.checkoutId)
     : null;
+  if (isolation === "worktree") {
+    // quirk: GIT-019
+    const has = await hasCommit(core.ports.git, launcherCheckout?.path || project.path);
+    if (has === false && args.isolation === "worktree") {
+      throw new ToolError(
+        "isolation_unavailable",
+        NO_COMMIT,
+        'Use isolation:"shared", or make a first commit and launch again.',
+      );
+    }
+    if (has === false) {
+      isolation = "shared";
+      notes.push(NO_COMMIT);
+    }
+  }
   if (isolation === "shared" && !launcherCheckout) {
     throw new ToolError("isolation_unavailable", "This thread has no checkout to share.");
   }

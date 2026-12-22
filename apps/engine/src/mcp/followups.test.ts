@@ -53,6 +53,27 @@ async function steerRunning(fx: McpFixture, threadId: string, text: string): Pro
 }
 
 describe("/mcp thread launch and follow-ups", () => {
+  // quirk: GIT-019
+  it("copies nothing while the repository has no commit: a worktree is refused, a launch shares", async () => {
+    f = await McpFixture.start({ parent: blocking, child: worker, git: "noCommit" });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const target = { providerId: "claude" };
+    const refused = { isError: true, body: { code: "isolation_unavailable" } };
+    const isolation = "worktree";
+    const child = { task: "Fix it", target, isolation };
+    expect(await call(agent, "mythra_delegate", child)).toMatchObject(refused);
+    const asked = { brief: "Fix it", target, isolation };
+    expect(await call(agent, "mythra_thread_launch", asked)).toMatchObject(refused);
+    const { children, launches } = await f.thread(parent.threadId);
+    expect([children, launches]).toEqual([[], []]);
+
+    const l = await call<LaunchView>(agent, "mythra_thread_launch", { brief: "Fix it", target });
+    expect(l.body).toMatchObject({ isolation: "shared" });
+    expect(l.body.notes).toContainEqual(expect.stringContaining("no commits yet"));
+    expect((await f.thread(l.body.threadId)).checkout?.kind).toBe("projectFolder");
+  });
+
   it("launches a top-level thread on a brief and wakes the launcher once when it finishes", async () => {
     f = await McpFixture.start({ parent: blocking, child: worker, git: true });
     const fx = f;

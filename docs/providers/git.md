@@ -290,13 +290,19 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   whose branch has no commit yet.
 - Handling: Init only on request, with `--template=` (empty). A new project then gets an empty first commit as
   the user (`mktree`, `commit-tree`, `update-ref`: no hook runs), with `user.useConfigOnly` so Git doesn't guess
-  an identity; without one there's no commit and the project is still made. A new thread that asks for a
-  worktree while HEAD has no commit gets the project folder and a notice instead. Detect with
+  an identity; without one there's no commit and the project is still made. `Project.hasCommit` says whether
+  HEAD has a commit: while it doesn't, the engine watches the Git folder and reads HEAD again when a branch
+  moves, and it's also read when the engine starts, the folder is added and a thread starts. Without a commit, a
+  new thread works in the project folder (a notice says so if it asked for a worktree), and so does a thread an
+  agent launches, in its launcher's folder, unless it asked for a worktree. What needs a copy is refused before
+  anything is made: an agent's own request for a worktree, a hand-off to one, plan items, and another attempt
+  at a task that started then. Detect with
   `rev-parse --absolute-git-dir` (handles bare repos and linked worktrees). Keep any `.git` marker as
   found. Reserve the metadata folder atomically; never delete a partial init.
 - Proof: Git safety test with a dangling `.git` file; `packages/core/src/engine/project-create.test.ts`, "gives
   a new project's first thread a worktree" and "works in the project folder, and says so, while there's no
-  commit".
+  commit" (also that `hasCommit` turns true by itself) and "offers no copy of a repository without commits";
+  `apps/engine/src/mcp/followups.test.ts`, "copies nothing while the repository has no commit".
 - Last known versions: Git 2.4x
 - Removal condition: Never.
 - Source: project_git.rs:1302-1400; git_workspace.rs:1800-1802; commit `df3eb06`

@@ -6,11 +6,19 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Gh, GhError, type GhResult } from "@mythra/git";
-import type { Project, ProjectGitHub } from "@mythra/protocol";
+import type {
+  CommandName,
+  FileSearchResult,
+  HandoffPreview,
+  PlanBoard,
+  Project,
+  ProjectGitHub,
+  SnapshotOf,
+} from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { folderNameProblem } from "./handlers/project-folder.ts";
-import { Harness, until } from "./testing/harness.ts";
+import { Harness, principal, until } from "./testing/harness.ts";
 
 let h: Harness;
 let home: string;
@@ -170,6 +178,7 @@ it("works in the project folder, and says so, while there's no commit", async ()
     parent: dirname(h.projectDir),
     name: "fresh",
   });
+  expect((await project(r.projectId)).hasCommit).toBe(false);
   const first = await firstThread(r.projectId);
   expect(first).toMatchObject({ status: "completed", checkout: { kind: "projectFolder" } });
   expect(first.notices).toEqual([expect.stringContaining("no commits yet")]);
@@ -177,11 +186,80 @@ it("works in the project folder, and says so, while there's no commit", async ()
   // With a commit, new threads get worktrees again.
   setIdentity("[user]\n\tname = Sam\n\temail = sam@example.invalid\n");
   git(r.path, "commit", "-q", "--allow-empty", "-m", "first");
+  // The engine hears of it by itself: the new-thread screen says where a thread will work.
+  await until(async () => (await project(r.projectId)).hasCommit);
   expect(await firstThread(r.projectId)).toMatchObject({
     status: "completed",
     checkout: { kind: "worktree" },
     notices: [],
   });
+});
+
+it("offers no copy of a repository without commits, and refuses one in plain words", async () => {
+  setIdentity("");
+  h = await Harness.start(
+    { turns: [turn().text("hi").end()] },
+    { claude: { turns: [turn().text("hi").end()] } },
+  );
+  const { projectId, path } = await h.ok<{ projectId: string; path: string }>("project.create", {
+    parent: dirname(h.projectDir),
+    name: "fresh",
+  });
+  writeFileSync(join(path, "PLAN.md"), "# Plan\n\n- [ ] P1 Write it\n");
+  const query = async <T>(method: string, params: object) => {
+    const r = await h.engine.dispatch(principal(), { method, params });
+    if (!r.ok) throw new Error(r.error.message);
+    return r.result as T;
+  };
+  const refusal = async (method: CommandName, args: object, expectRev?: number) => {
+    const r = await h.dispatch(method, args, expectRev === undefined ? {} : { expectRev });
+    return r.ok ? "accepted" : r.error.message;
+  };
+
+  const { threadId, taskId, turnId } = await h.newThread(projectId, "hello");
+  await until(async () => (await h.turn(threadId, turnId as string)).status === "completed");
+  const target = { provider: "claude", model: "fake-opus", permissionMode: "ask" };
+
+  // A hand-off can go on in the folder, not in a copy.
+  const p = await query<HandoffPreview>("handoff.preview", { sourceThreadId: threadId, target });
+  expect(p).toMatchObject({ sameCheckoutAllowed: true, newWorktreeAllowed: false });
+  const handoff = {
+    sourceThreadId: threadId,
+    previewId: p.previewId,
+    sourceTree: p.sourceTree,
+    briefing: p.briefing,
+    target,
+    checkout: "newWorktree",
+  };
+  const rev = (await h.thread(threadId)).thread.rev;
+  expect(await refusal("handoff.start", handoff, rev)).toContain("no commits yet");
+
+  const board = await query<PlanBoard>("plan.read", { projectId, path: "PLAN.md" });
+  expect(board.blocked).toContain("needs a commit");
+  const items = board.items.map(({ key, digest }) => ({ key, digest }));
+  const send = { projectId, path: "PLAN.md", items, binding: target };
+  expect(await refusal("plan.dispatch", send)).toBe(board.blocked);
+
+  const based = { kind: "newWorktree", baseRef: "main" };
+  expect(await refusal("thread.create", { projectId, binding: target, checkout: based })).toContain(
+    "no commits yet",
+  );
+
+  // Files a message can mention are the folder's, since the thread works there.
+  const found = await query<FileSearchResult>("files.search", { projectId, query: "plan" });
+  expect(found.files).toEqual([{ path: "PLAN.md" }]);
+
+  // Another attempt never starts from files the first one may have changed, commit or not.
+  const again = async () => {
+    const { task } = await h.snapshot<SnapshotOf<"task">>("task", { taskId });
+    return refusal("attempt.tryAnother", { sourceThreadId: threadId, binding: target }, task.rev);
+  };
+  expect(await again()).toContain("before its repository had a commit");
+  setIdentity("[user]\n\tname = Sam\n\temail = sam@example.invalid\n");
+  git(path, "commit", "-q", "--allow-empty", "-m", "first");
+  const next = await h.ok("turn.send", { threadId, input: { text: "more" } });
+  await until(async () => (await h.turn(threadId, next.turnId as string)).status === "completed");
+  expect(await again()).toContain("before its repository had a commit");
 });
 
 it("pushes the first commit, and says so when it couldn't", async () => {

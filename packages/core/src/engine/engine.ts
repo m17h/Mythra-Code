@@ -19,6 +19,7 @@ import { type EngineActivity, readActivity } from "./activity.ts";
 import { applyBillingChoices, publishProviders } from "./billing-choice.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
 import { EngineCore, type EngineState } from "./core.ts";
+import { FirstCommits } from "./first-commits.ts";
 import { createGitPort } from "./git-port.ts";
 import type {
   EnginePorts,
@@ -185,6 +186,8 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   evidence.start();
   const findings = new FindingFollower(core);
   findings.start();
+  const firstCommits = new FirstCommits(core);
+  firstCommits.start();
   // Detection and sessions outside a turn bill what the user chose (decisions/0011), on the
   // accounts Settings lists (M3.38); a folder no account names any more goes.
   const startSettings = (await loadSettings(store, core.worktreeRoots)).settings;
@@ -233,6 +236,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       await closeFeatures();
       // A Land waiting on its checks sees them stopped; any other stops at its next step.
       await drainLands(core);
+      await firstCommits.close();
       await core.settle();
       await evidence.close();
       await findings.close();
@@ -246,6 +250,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       void gc.stop();
       void blobGc.stop();
       await core.halt();
+      await firstCommits.close();
       await evidence.close();
       await findings.close();
       await closeFeatures();

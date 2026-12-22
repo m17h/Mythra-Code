@@ -61,6 +61,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
       await makeFirstCommit(git, p, message);
     },
     headCommit: (p) => readHead(git, p),
+    gitFolder: async (p) => (await locateRepo(git, p)).commonDir,
     async createWorktree(o) {
       const wt = await createWorktree(git, o);
       return {

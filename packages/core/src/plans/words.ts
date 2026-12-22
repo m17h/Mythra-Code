@@ -38,7 +38,8 @@ export const planWords = {
   // Why items can't be sent.
   notGit:
     "Sending items needs a Git project: each one gets a worktree of its own. You can still read the plan here.",
-  noCommit: "This project has no commits yet, so there's nothing to start a worktree from.",
+  noCommit:
+    "Sending items needs a commit to start from, and this repository has none yet. You can still read the plan here.",
   gone: "It isn't in the plan any more.",
   changed: "The plan says something else now. Look at it again, then send it.",
   ticked: "It's ticked already.",

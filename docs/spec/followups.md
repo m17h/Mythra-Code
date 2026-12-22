@@ -53,7 +53,8 @@ input: {
   brief: string;                          // 1..120,000 chars; the launched thread's first message, verbatim
   title?: string;                         // default: the brief's first line, cut to 80 chars
   target?: { providerId?; model?; effort? };   // default: the launcher's binding (subagents.md §2.3 rules)
-  isolation?: "shared" | "worktree";      // default: worktree in a Git project, else shared
+  isolation?: "shared" | "worktree";      // default: worktree in a Git project, else shared.
+                                          // Without a commit: shared, with a note; an asked-for worktree is isolation_unavailable
   base?: "snapshot" | "head";             // worktree base; default snapshot of the launcher's checkout
   access?: "inherit" | McpAccess;         // never above the launcher's ceiling
   followUp?: { when: "finished" | "after_delay" | "checks_passed" | "none";

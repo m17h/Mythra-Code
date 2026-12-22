@@ -24,12 +24,13 @@ import {
 import { mergeBindingInput, rebind, refuseAccountMove, resolveBinding } from "../binding.ts";
 import type { EngineCore } from "../core.ts";
 import { checkRev, invalidState, notFound } from "../errors.ts";
+import { hasCommit, NO_COMMIT } from "../first-commits.ts";
 import { leaseView } from "../leases.ts";
 import { dispatchQueue, enqueueInStep, reachedBudget } from "../queue.ts";
 import { loadCheckout, loadDraft, loadProject, parseDoc } from "../rows.ts";
 import { createTurnInStep } from "../turn-create.ts";
 import { turnEvent } from "../turns.ts";
-import { putDraft, type Tx } from "../tx.ts";
+import { putAggregate, putDraft, type Tx } from "../tx.ts";
 import { ThreadStep } from "../view.ts";
 import { setupWorktree } from "../worktree.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal, onThread } from "./context.ts";
@@ -88,28 +89,34 @@ export async function pickCheckout(
   return made;
 }
 
-const NO_COMMIT =
+const IN_THE_FOLDER =
   "Working in the project folder: this repository has no commits yet, so there's nothing to make a separate copy from.";
 
 // quirk: GIT-019
 /**
  * Where a new thread can work now. A worktree starts from a commit, so in a repository without one
- * the thread gets the project folder, and `note` says so. A named base is taken at its word, and a
- * repository that can't be read is left for `setupWorktree` to report.
+ * the thread gets the project folder, and `note` says so; a base named there has to exist, or it's
+ * refused. A repository that can't be read is left for `setupWorktree` to report. `has`: whether there's
+ * a commit, when it was read.
  */
 async function placeThread(
   core: EngineCore,
   projectId: string,
   choice: CheckoutChoice,
-): Promise<{ choice: CheckoutChoice; note?: string }> {
+): Promise<{ choice: CheckoutChoice; note?: string; has?: boolean | undefined }> {
   const { git } = core.ports;
-  if (choice.kind !== "newWorktree" || choice.baseRef !== undefined || !git.headCommit) {
-    return { choice };
-  }
+  if (choice.kind === "existing") return { choice };
   const project = await loadProject(core.store, projectId);
   if (project?.kind !== "git") return { choice };
-  const head = await git.headCommit(project.path).catch(() => undefined);
-  return head === null ? { choice: { kind: "projectFolder" }, note: NO_COMMIT } : { choice };
+  const has = await hasCommit(git, project.path);
+  if (choice.kind !== "newWorktree" || has !== false) return { choice, has };
+  if (choice.baseRef === undefined) {
+    return { choice: { kind: "projectFolder" }, note: IN_THE_FOLDER, has };
+  }
+  await git.commitInfo(project.path, choice.baseRef).catch(() => {
+    throw invalidState("unborn", NO_COMMIT);
+  });
+  return { choice, has };
 }
 
 /** The first line of a message, as a thread's first title; null when it has none. */
@@ -222,12 +229,15 @@ export function writeRootThread(core: EngineCore, tx: Tx, at: string, r: RootThr
 
 async function createThread(ctx: HandlerCtx, args: CreateArgs) {
   const message = await verifyInput(ctx.core.ports.blobs, args.message);
-  const { choice, note } = await placeThread(ctx.core, args.projectId, args.checkout);
+  const { choice, note, has } = await placeThread(ctx.core, args.projectId, args.checkout);
   return onGlobal(ctx, async (tx, at) => {
     const { core } = ctx;
-    const project = await loadProject(core.store, args.projectId);
+    let project = await loadProject(core.store, args.projectId);
     if (!project) throw notFound("project", args.projectId);
     if (project.state !== "ready") throw invalidState(project.state, "the project isn't ready");
+    if (has !== undefined && has !== project.hasCommit) {
+      project = putAggregate(tx, "project", { ...project, hasCommit: has }, project.rev);
+    }
     const { checkout, isNew } = await pickCheckout(ctx, project, choice, at);
     const made = writeRootThread(core, tx, at, {
       project,

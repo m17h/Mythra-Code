@@ -12,8 +12,8 @@ const CONFIG = `[user]
 	autocrlf = false
 `;
 
-/** Makes `dir` a repository whose `main` holds one commit of the files already in it. */
-export function initRepo(dir: string): void {
+/** Makes `dir` a repository whose `main` holds one commit of the files already in it, or none yet. */
+export function initRepo(dir: string, o: { commit?: boolean } = {}): void {
   const git = (...args: string[]) =>
     execFileSync("git", args, {
       cwd: dir,
@@ -22,6 +22,7 @@ export function initRepo(dir: string): void {
     });
   git("init", "-q", "--template=", "-b", "main");
   appendFileSync(join(dir, ".git", "config"), CONFIG);
+  if (o.commit === false) return;
   git("add", ".");
   git("commit", "-q", "-m", "init");
 }

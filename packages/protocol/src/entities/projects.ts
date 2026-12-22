@@ -21,6 +21,11 @@ export const Project = z.object({
   path: z.string(),
   hostId: HostId,
   kind: z.enum(["git", "folder"]),
+  /**
+   * Git only: HEAD has a commit. While it's false a worktree has nothing to start from, so new threads
+   * work in the project folder. The engine keeps it current; absent when the repository can't be read.
+   */
+  hasCommit: z.boolean().optional(),
   state: z.enum(["ready", "missing", "removed"]),
   trusted: z.boolean(),
   worktreeSetupCommand: z.string().nullable(),

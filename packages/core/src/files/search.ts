@@ -1,7 +1,7 @@
 // `files.search` (decisions/0010, M3.29): the files a message can mention. The folder is the one the
 // thread works in (its worktree, the project folder, a chat's own folder). For a new thread it's the
-// project's folder, and in a Git project only the tracked files, since the thread starts in a new
-// worktree from HEAD. In a Git work tree Git lists them, so its ignore rules apply; elsewhere a
+// project's folder, and in a Git project with a commit only the tracked files, since the thread starts
+// in a new worktree from HEAD. In a Git work tree Git lists them, so its ignore rules apply; elsewhere a
 // bounded walk does. Each listing is kept briefly, since every keystroke asks again. A path comes
 // back only when its real path, every link and junction resolved, is a file inside the folder:
 // Git lists files through a junction and links by their own name.
@@ -57,7 +57,8 @@ async function folderOf(core: EngineCore, p: FileSearchParams): Promise<Folder> 
     if (project.builtin === "chats") throw invalidState("chats", "A new chat has no files yet.");
     if (project.state === "removed") throw invalidState("removed", "This project was removed.");
     const git = project.kind === "git";
-    return { path: project.path, git, tracked: git };
+    // Without a commit it starts in the project folder itself (GIT-019).
+    return { path: project.path, git, tracked: git && project.hasCommit !== false };
   }
   const thread = await loadThread(store, p.threadId);
   if (!thread) throw notFound("thread", p.threadId);

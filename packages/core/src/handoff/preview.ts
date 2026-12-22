@@ -12,6 +12,7 @@ import type {
 import { isResolved, resolveBinding } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { invalidState } from "../engine/errors.ts";
+import { hasCommit } from "../engine/first-commits.ts";
 import type { ThreadView } from "../engine/view.ts";
 import { sha256Hex } from "../store/hash.ts";
 import { renderBriefing } from "./briefing.ts";
@@ -49,6 +50,8 @@ export async function previewHandoff(core: EngineCore, p: PreviewParams): Promis
   const binding = resolveBinding(core.ports.providers, p.target, v.checkout);
   const auth = core.ports.providers.info(binding.provider)?.auth;
   const { text, sections } = renderBriefing(f);
+  const repo = gitCheckoutOf(v);
+  const canCopy = repo !== null && (await hasCommit(core.ports.git, repo.path)) !== false;
   const busy = v.activeTurn !== null || f.activeChildren > 0;
   return {
     previewId: revisionOf(v),
@@ -66,7 +69,7 @@ export async function previewHandoff(core: EngineCore, p: PreviewParams): Promis
     context: await contextFor(core, v.project.id, binding.provider),
     sourceBusy: busy,
     sameCheckoutAllowed: !busy && f.leaseFree,
-    newWorktreeAllowed: !busy && gitCheckoutOf(v) !== null,
+    newWorktreeAllowed: !busy && canCopy,
   };
 }
 

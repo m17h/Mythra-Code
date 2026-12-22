@@ -15,6 +15,7 @@ import {
 import { accessFromMcp, type DelegateArgs } from "@mythra/protocol/mcp";
 import { resolveBinding } from "../engine/binding.ts";
 import { isChats } from "../engine/chats.ts";
+import { hasCommit, NO_COMMIT } from "../engine/first-commits.ts";
 import { leaseView } from "../engine/leases.ts";
 import { loadCheckout, loadProject, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
@@ -90,6 +91,19 @@ export async function delegate(
     );
   }
   if (args.isolation === "worktree") await refuseOverDiskBudget(core, project.id);
+  const parentCheckout = parent.checkoutId
+    ? await loadCheckout(core.store, parent.checkoutId)
+    : null;
+  if (args.isolation === "worktree") {
+    // quirk: GIT-019
+    if ((await hasCommit(core.ports.git, parentCheckout?.path || project.path)) === false) {
+      throw new ToolError(
+        "isolation_unavailable",
+        NO_COMMIT,
+        'Use isolation:"shared", or make a first commit and delegate again.',
+      );
+    }
+  }
   const launches = await loadTasks(core.store, "parent_run_id = ?", [turn.id]);
   const decision = launchChildTask({
     parentTurnStatus: turn.status,
@@ -120,9 +134,6 @@ export async function delegate(
     "SELECT root_thread_id FROM threads WHERE id = ?",
     [c.threadId],
   );
-  const parentCheckout = parent.checkoutId
-    ? await loadCheckout(core.store, parent.checkoutId)
-    : null;
   const mode = target.info.capabilities.permissionModes.find((m) => m.level === access.access);
   const child = await createChild(ctx, {
     project,
