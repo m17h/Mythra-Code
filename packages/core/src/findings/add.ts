@@ -42,7 +42,7 @@ export async function locateFinding(host: FindingsHost, n: NewFinding): Promise<
   if (!body || body.length > FINDING_BODY_MAX) {
     throw invalid(`a finding needs a text of at most ${FINDING_BODY_MAX} characters`);
   }
-  if (n.startLine < 1 || n.endLine < n.startLine)
+  if (!(n.startLine >= 1 && n.endLine >= n.startLine))
     throw invalid("the last line is before the first");
   const receipt = await loadDoc<Receipt>(host.store, "receipts", n.receiptId);
   if (receipt?.threadId !== n.threadId) throw notFound("receipt", n.receiptId);
@@ -54,11 +54,15 @@ export async function locateFinding(host: FindingsHost, n: NewFinding): Promise<
   const read = async (context: number) => {
     const { git } = host.ports;
     const p = await git.filePatch(folder, base.tree, receipt.tree, file.path, context, file.from);
-    const lines = linesOn(n.side, parsePatch(p.patch).hunks);
-    const wanted = Array.from({ length: n.endLine - n.startLine + 1 }, (_, i) =>
-      lines.get(n.startLine + i),
-    );
-    return wanted.every((l) => l !== undefined) ? wanted : null;
+    const shown = linesOn(n.side, parsePatch(p.patch).hunks);
+    const wanted: { text: string; changed: boolean }[] = [];
+    // A range can name any number of lines, a reviewer's above all: stop at the first that isn't there.
+    for (let at = n.startLine; at <= n.endLine; at++) {
+      const line = shown.get(at);
+      if (!line) return null;
+      wanted.push(line);
+    }
+    return wanted;
   };
   const lines = (await read(NEAR)) ?? (await read(WHOLE_FILE));
   if (!lines) throw invalid(`${n.path} has no such lines`);

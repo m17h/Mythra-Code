@@ -3332,7 +3332,9 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     ones that only the engine sets: `receiptId` (which Receipt's diff the lines are in), `outdated` and
     `quote` (what the lines say). Write one with core's `engine.locateFinding` (outside a lane: it asks
     Git) and `engine.addFinding` (in your transaction, on the global lane), with `source: "review"` and
-    `reviewRunId`. The UI already names those "Second opinion". `core.committed` is now a set of listeners.
+    `reviewRunId`. A range with a line the diff's file doesn't have is refused (INVALID_PARAMS), so expect
+    that of a model's. The UI already names those "Second opinion". `core.committed` is now a set of
+    listeners.
   - **Following lines** (lifecycle.md §9.5) is a pure function of the lines as they were written about and
     Git's patch since, never of the last place found. So nothing drifts, and lines a later run puts back
     are found again. The engine does it after every Receipt and at its start, and writes the answer only
@@ -3367,3 +3369,5 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     already sent. A block moved into another file isn't followed; it's outdated, with its text. From M4.1's
     list: a note on a sign-off, picking a reproduction check in the Add dialog, and saying "I looked" for a
     reproduction that passed after the attempt changed its tests.
+  - **`pnpm check`:** passed in 38.9 s, merged with `main` at `94e249cd` (206 test files, 1585 tests,
+    1 skipped).

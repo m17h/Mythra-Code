@@ -128,8 +128,8 @@ describe("an attempt's findings", () => {
       rate: "total.js new 11-13",
       audit: "total.js old 4-4",
     });
-    // Only lines this diff has, and only the user's own word.
-    expect(await code("findings.add", await add({ startLine: 99, endLine: 99 }))).toBe(
+    // Only lines this diff has, however many are named, and only the user's own word.
+    expect(await code("findings.add", await add({ endLine: 2_000_000_000 }))).toBe(
       "INVALID_PARAMS",
     );
     expect(await code("findings.add", await add({ path: "notes.txt" }))).toBe("INVALID_PARAMS");
