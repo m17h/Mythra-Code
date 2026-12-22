@@ -1,11 +1,11 @@
-// host.openUrl and host.openInEditor (protocol.md §4.3): only http(s) opens, only paths inside a
+// host.openUrl, host.openInEditor and host.reveal (protocol.md §4.3): only http(s) opens, only paths inside a
 // known project or checkout open (links and junctions resolved first), and the program always gets
 // its arguments as a list, never a command line. A fake launcher records what would start.
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import type { Launch } from "./host-open.ts";
-import { FeatureHarness } from "./test-harness.ts";
+import { type Launch, revealLaunch } from "./host-open.ts";
+import { FeatureHarness, principal } from "./test-harness.ts";
 
 let h: FeatureHarness;
 let launched: Launch[];
@@ -23,7 +23,10 @@ async function start(): Promise<string> {
   return h.project();
 }
 
-async function refusal(method: "host.openUrl" | "host.openInEditor", args: unknown) {
+async function refusal(
+  method: "host.openUrl" | "host.openInEditor" | "host.reveal",
+  args: unknown,
+) {
   const r = await h.dispatch(method, args);
   if (r.ok) throw new Error(`${method} opened ${JSON.stringify(args)}`);
   return r.error.data.code;
@@ -110,4 +113,52 @@ it("starts the editor with the resolved path as an argument, and a position for 
     "INVALID_PARAMS",
   );
   expect(launched).toHaveLength(2);
+});
+
+it("finds and shows only files in the thread's own checkout or project", async () => {
+  const projectId = await start();
+  const { threadId } = await h.thread(projectId);
+  const outside = join(h.root, "outside");
+  mkdirSync(join(h.projectDir, "src"));
+  mkdirSync(outside);
+  writeFileSync(join(h.projectDir, "src", "a, b.ts"), "");
+  writeFileSync(join(outside, "secret.txt"), "no\n");
+  const kind = process.platform === "win32" ? "junction" : "dir";
+  symlinkSync(outside, join(h.projectDir, "link"), kind);
+
+  const escapes = ["../outside/secret.txt", "link/secret.txt", join(outside, "secret.txt")];
+  const paths = ["src/a, b.ts", join(h.projectDir, "src"), "@types/node", "1.2.3", ...escapes];
+  const r = await h.engine.dispatch(principal, {
+    method: "files.locate",
+    params: { threadId, paths },
+  });
+  const { files } = (r.ok ? r.result : {}) as { files: { path: string; dir: boolean }[] };
+  expect(files.map((f) => [f.path, f.dir])).toEqual([
+    [paths[0], false],
+    [paths[1], true],
+  ]);
+  for (const path of escapes) {
+    expect(await refusal("host.reveal", { threadId, path })).toBe("INVALID_PARAMS");
+  }
+  expect(launched).toEqual([]);
+  await h.ok("host.reveal", { threadId, path: "src/a, b.ts" });
+  await h.ok("host.reveal", { projectId });
+  expect(launched).toHaveLength(2);
+});
+
+it("shows a file and never opens it: Explorer selects it, Finder reveals it", () => {
+  // Explorer splits an unquoted path at its comma, and `open` starts an app bundle.
+  const win = { platform: "win32", env: { SystemRoot: "C:\\Windows" } } as const;
+  const mac = { platform: "darwin", env: {} } as const;
+  expect(revealLaunch({ path: "C:\\dev\\a, b\\run.exe", dir: false }, win)).toEqual({
+    file: "C:\\Windows\\explorer.exe",
+    args: ['/select,"C:\\dev\\a, b\\run.exe"'],
+    verbatim: true,
+  });
+  expect(revealLaunch({ path: "/dev/run.sh", dir: false }, mac).args).toEqual([
+    "-R",
+    "/dev/run.sh",
+  ]);
+  expect(revealLaunch({ path: "/dev/My.app", dir: true }, mac).args).toEqual(["-R", "/dev/My.app"]);
+  expect(revealLaunch({ path: "/dev/src", dir: true }, mac).args).toEqual(["/dev/src"]);
 });

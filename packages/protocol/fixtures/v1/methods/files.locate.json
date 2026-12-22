@@ -1,0 +1,16 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "paths": ["src/auth/callback.ts", "docs", "@types/node"]
+  },
+  "result": {
+    "files": [
+      {
+        "path": "src/auth/callback.ts",
+        "fullPath": "C:\\dev\\acme\\src\\auth\\callback.ts",
+        "dir": false
+      },
+      { "path": "docs", "fullPath": "C:\\dev\\acme\\docs", "dir": true }
+    ]
+  }
+}

@@ -6,6 +6,7 @@ export { type AgentCaller, ToolError } from "../delegation/context.ts";
 export { GUIDANCE_INTRO, guidanceBlock } from "../delegation/guidance.ts";
 export { DEFAULT_LIMITS as DEFAULT_SUBAGENT_LIMITS } from "../delegation/profile.ts";
 export { cutBytes } from "../delegation/results.ts";
+export { locateFiles } from "../files/locate.ts";
 export {
   addFinding,
   type LocatedFinding,

@@ -93,6 +93,8 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
    when" then one line per criterion ([below](#done-when)); "Follow-up" then its title (a link) and
    when it starts. Labels in `--text-3`.
 3. **The condensed run** (below), then the reply in `--fs-body` / `--lh-body`, `--text-prose`.
+   Files it names are links in `--link`, code keeping its fill: hover or focus shows the full path, a
+   click shows the file in File Explorer or Finder (protocol.md §5.5d).
 4. **The agents record**, where the agent started sub-agents (below).
 5. **The request card**, only ever for the thread's own agent (decision 0006): `--accent-soft`, hairline
    `--accent-line`, `--r-lg`, 16 px padding. Head: the dot, "**Opus** wants to run a command", "just

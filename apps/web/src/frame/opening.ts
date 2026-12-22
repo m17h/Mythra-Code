@@ -13,6 +13,7 @@ import { receiptPath } from "../receipt/path.ts";
 import { reopenAt } from "../routes/last.ts";
 import { agentPath, threadPath } from "../routes/nav.ts";
 import { useWindowState } from "./chrome.ts";
+import { closeRemoveProject } from "./cleanup/RemoveProject.tsx";
 import { clickFollowed, useClicked } from "./notifications.ts";
 
 let starting = false;
@@ -87,6 +88,7 @@ export function Opening() {
     // What lies over every page would lie over this one too.
     closePalette();
     closeDiskSpace();
+    closeRemoveProject();
     const from = selectThread(client.store.getSnapshot(), threadId)?.lineage;
     const going = receiptId
       ? navigate(receiptPath(projectId, threadId))

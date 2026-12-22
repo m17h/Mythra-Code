@@ -1,8 +1,13 @@
 // Commands: Run sessions, terminal, voice, limits, settings, providers, relay, engine and host
 // actions; plus the two stream commands (protocol.md §4.3).
 import { z } from "zod";
-import { BudgetInput, SettingsPatch, VoiceProviderId } from "../entities/index.ts";
-import { CheckoutId, OutputId, RunSessionId, TerminalId, ThreadId } from "../ids.ts";
+import {
+  BudgetInput,
+  FILE_LOCATE_LIMITS,
+  SettingsPatch,
+  VoiceProviderId,
+} from "../entities/index.ts";
+import { CheckoutId, OutputId, ProjectId, RunSessionId, TerminalId, ThreadId } from "../ids.ts";
 import { Empty, ProviderId } from "../primitives.ts";
 import { base64Max, command, MiB, none, opt, req, stream } from "./define.ts";
 
@@ -117,6 +122,23 @@ export const systemCommands = {
       column: z.int().positive().optional(),
       checkoutId: CheckoutId.optional(),
     }),
+    Empty,
+  ),
+  /**
+   * Shows a file in its folder, selected, in File Explorer or Finder, or opens a folder there. Never
+   * opens or runs a file. With `threadId`, a path in that thread's checkout or project folder
+   * (`files.locate`'s rules); with `projectId`, the project's folder.
+   */
+  "host.reveal": command(
+    "host",
+    none,
+    z.union([
+      z.object({
+        threadId: ThreadId,
+        path: z.string().min(1).max(FILE_LOCATE_LIMITS.pathChars),
+      }),
+      z.object({ projectId: ProjectId }),
+    ]),
     Empty,
   ),
   /** Launches the user's own terminal app. */

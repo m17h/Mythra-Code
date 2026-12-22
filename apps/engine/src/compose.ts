@@ -297,6 +297,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
               "undo",
               "cleanup",
               "fileMentions",
+              "fileLinks",
               "feedback",
               "land",
               "plans",

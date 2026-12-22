@@ -330,7 +330,8 @@ key, so a change reaches each thread's next run (its session is reopened or resu
 one.
 Every agent, at any depth, also gets two lines about `mythra_show` (decisions/0007, protocol.md §5.5a):
 use it to explain or show work visually (a chart, diagram, page, or a screenshot it took), and don't
-paste big HTML into the reply.
+paste big HTML into the reply. One more line asks it to name files as code by their path from its working
+folder, which Mythra turns into links (protocol.md §5.5d).
 
 ---
 

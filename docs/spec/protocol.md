@@ -122,6 +122,7 @@ type EngineCapability =
   | "chats"                                   // chat.create and the chats project (§5.3a)
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
   | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
+  | "fileLinks"                               // files.locate and host.reveal: files as links to their folder (§5.5d)
   | "accounts"                                // accounts.* and thread.continueOnAccount (§5.2, M3.38)
   | "disk"                                    // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
   | "feedback"                                // feedback on TurnInput and on drafts (§5.5c, decisions/0017)
@@ -645,6 +646,7 @@ interface Commands {
   // ── Host actions (local principal only) [A1] ──
   "host.openUrl":       { args: { url: string /* http/https only */ }; result: {} };
   "host.openInEditor":  { args: { path: string; line?: number; column?: number; checkoutId?: CheckoutId }; result: {} }; // real path (links and junctions resolved) must lie inside a known project or checkout; a relative path needs checkoutId
+  "host.reveal":        { args: { threadId: ThreadId; path: string } | { projectId: ProjectId }; result: {} }; // shows it in File Explorer or Finder, never opens or runs it (§5.5d)
   "host.openTerminal":  { args: { checkoutId: CheckoutId }; result: {} };                             // launches the user's own terminal app
 }
 ```
@@ -693,6 +695,8 @@ interface Queries {
   "undo.preview":       { params: { threadId: ThreadId; turnId: TurnId }; result: UndoPreview };     // §6 "Undo this turn"
   "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
+  "files.locate":       { params: { threadId: ThreadId; paths: string[] /* ≤ 200 of ≤ 1,024 characters */ };
+                          result: { files: { path: string /* as asked */; fullPath: string; dir: boolean }[] } }; // only those that exist (§5.5d)
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
   "github.status":      { params: {}; result: { identity: "own" | "github" | "none" } };              // who a new project's commits would be made as (§5.10c)
   "plan.list":          { params: { projectId: ProjectId }; result: { plans: PlanFile[] /* ≤ 50, the likeliest first */ } }; // [M5] §5.12
@@ -983,6 +987,14 @@ interface CleanupResult {
   except those that end work (`turn.stop`, `child.cancel`, `followUp.cancel`, `runSession.stop`,
   `checks.cancel`, `review.cancel`, `terminal.close`, `request.answer`). Nothing restores it; adding the same folder again
   makes a new project.
+- **One project from its ⋯ menu** ("Remove from Mythra…", decisions/0019, G10) is this same command, with the
+  project and every thread in it as targets. The client sends it only when no thread is `blocked`, so a
+  project with work going on stays whole. `project.remove` only hides a project and leaves its threads and
+  worktrees; the UI doesn't use it.
+- **What's left of a removed project.** Its checkout leases are free by then: work that holds one keeps
+  its thread, and so the project. Trust, checks, Run commands and personal agent settings belong to the
+  removed project, so the new one starts without them; `.mythra/project.json` and the instructions files
+  are in the user's folder and apply again. Usage history keeps its numbers.
 
 ### 5.4 Tasks, criteria
 
@@ -1452,6 +1464,23 @@ and an account move's stopped request carry them the same way.
 - **Claude** gets a message with passages composed, unless the user's own text mentions a file, so an
   `@path` the agent wrote isn't read in (CLAUDE-075). A slash command can't carry them (CLAUDE-064).
 - **Clients** offer it only when the engine reports `feedback`: an older one would drop the field.
+
+### 5.5d File links [A1] (decisions/0019, G4)
+
+A file an agent mentions in a reply is a link that shows it in its folder: selected in File Explorer, or
+revealed in Finder. A folder opens there. Nothing is ever opened or run.
+
+- **What's asked about.** Once a reply is finished, the client collects what reads like a path: a code span
+  (`src/app.ts`, `src/app.ts:42`), a Markdown link to a local path, and an absolute path in the text. The
+  position is dropped. URLs, package names (`@types/node`), versions, globs and home paths aren't asked about.
+- **`files.locate`** answers which of them exist, in one query for all the replies on screen; the client
+  keeps the answer per message. A relative path resolves against the thread's checkout, or against the
+  project folder once the checkout was removed. A path counts only when its real path, every link and
+  junction resolved, is a file or folder inside that checkout or the project folder (in a chat, only the
+  chat's own folder). The rest are left out, without saying why. Network paths are never touched (PLATFORM-010).
+- **`host.reveal`** checks the path again by the same rules before it shows it, so a client can't have
+  anything else shown. With `projectId` it opens the project's folder (the project's ⋯ menu).
+- **Agents** are told to name files as code, by path from their working folder (subagents.md §2.4).
 
 ### 5.6 Receipts, diffs, handoff, land
 
