@@ -687,13 +687,13 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [ ] G1 The model picker's effort explanation is replaced by one line: right-click a level to make it the default.
   - [ ] G2 Every sub-agent goes through Mythra and shows in the app; the Agents panel lists only the viewed thread's sub-agents, and new ones glide in.
   - [ ] G3 Agents can show better-looking HTML and CSS in the chat, with the sandbox as strict as before.
-  - [ ] G4 Files an agent mentions are links that show the file in File Explorer or Finder.
+  - [x] G4 Files an agent mentions are links that show the file in File Explorer or Finder.
   - [ ] G5 New Claude models (Opus 5.6, Sonnet 5.6) appear in the model picker.
   - [ ] G6 Settings › Updates: check for Mythra updates, and update Claude Code and Codex.
   - [x] G7 The Inbox has no subtitle.
   - [ ] G8 Project instructions are edited and saved in the app, with a switch between AGENTS.md and CLAUDE.md.
   - [ ] G9 A project's access level can be changed later, for its new threads.
-  - [ ] G10 The project menu has Show in File Explorer and Remove from Mythra (the folder stays).
+  - [x] G10 The project menu has Show in File Explorer and Remove from Mythra (the folder stays).
   - [x] G11 In a thread, the usage footer shows that thread's provider unless the user switches it.
   - [ ] G12 A welcoming first-run flow: connect a provider, optionally GitHub, a first project, and a short tour of how to work in Mythra; skippable, resumable, rerunnable.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.

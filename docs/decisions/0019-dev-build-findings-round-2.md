@@ -27,6 +27,11 @@ recorded under each.
 4. **G4 · Files an agent mentions are links.** Clicking one shows it in File Explorer (Finder on a Mac) with the
    file selected. Only real files inside the thread's checkout or project are linked; a link reveals, never opens
    or runs.
+   - As built: inline code paths (with or without `:line`), absolute paths and Markdown links to local paths, in
+     replies and the Receipt. The engine checks each message's paths in one cached batch (`files.locate`); only a
+     real file or folder inside the thread's checkout (or the project once the checkout is gone), after following
+     junctions, becomes a link. Click or Enter selects it in File Explorer or Finder; folders open. Agents are told
+     to name files by their path from the working folder.
 5. **G5 · New Claude models show up.** Opus 5.6 and Sonnet 5.6 were missing from the picker; new models should
    appear without a code change where the provider allows it.
 6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
@@ -40,6 +45,11 @@ recorded under each.
    threads (decision 0018), and can be changed in the project's settings with the same rules.
 10. **G10 · The project's ⋯ menu gets "Show in File Explorer" and "Remove from Mythra".** Removing takes the project
     out of the app only; its folder and files stay on the computer.
+    - As built: removal can't start while any of the project's threads or sub-agents is working, waiting on the
+      user, or running checks or a terminal; the dialog lists them to stop first. Then every thread leaves Mythra,
+      the worktrees Mythra made are deleted (uncommitted changes in them are listed first; unmerged branches are
+      kept), and trust, checks, Run commands and personal agent settings are forgotten. The folder, including
+      `.mythra/project.json`, stays; adding it again makes a new, untrusted project.
 11. **G11 · In a thread, the usage footer follows the thread's provider.** The user can still switch it by hand, as
     now.
     - As built: in a thread the footer shows the limit of the account that thread runs on (the 5-hour one, else
