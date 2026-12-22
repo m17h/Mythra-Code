@@ -3,7 +3,7 @@
 // a change, enabled or disabled, removed. Only an approved definition ever runs (I-K2).
 import type { engine } from "@mythra/core";
 import { computeInputHashes, suggestChecks } from "@mythra/exec";
-import type { CheckDefinition, CheckDraft, CheckId, ProjectId } from "@mythra/protocol";
+import type { CheckDefinition, CheckDraft, CheckId } from "@mythra/protocol";
 import {
   type Attached,
   EngineError,
@@ -13,6 +13,7 @@ import {
   parseAll,
   type Tx,
 } from "./base.ts";
+import { type ApprovedScripts, dropScripts, holdScripts, type SaveArgs } from "./repro-scripts.ts";
 
 const LIVE = "('queued', 'preparing', 'running', 'verifying')";
 
@@ -56,10 +57,8 @@ export class CheckDefinitions {
 
   /** `checks.save`: a new approved definition, or a new approved version of one. */
   async save(call: engine.CommandCall, tx: Tx): Promise<unknown> {
-    const a = call.args as { projectId: ProjectId; checkId?: CheckId; draft: CheckDraft };
-    if (a.draft.kind !== "candidate") {
-      throw new EngineError("CAPABILITY_UNSUPPORTED", "reproduction checks come in a later build");
-    }
+    const a = call.args as SaveArgs;
+    const repro = a.draft.kind === "reproduction" ? (call.prepared as ApprovedScripts) : null;
     const project = await loadProject(this.#a.store, a.projectId);
     if (!project.trusted) {
       throw new EngineError("PROJECT_UNTRUSTED", "checks run only in trusted projects");
@@ -68,7 +67,14 @@ export class CheckDefinitions {
     if (prev) {
       checkRev(call.expectRev, prev.rev);
       if (prev.projectId !== project.id) throw notFound("check", prev.id);
+      if (prev.kind !== a.draft.kind) {
+        throw invalidState(prev.kind, "a check keeps its kind; remove it and add another");
+      }
+      if (repro && prev.taskId !== repro.taskId) {
+        throw invalidState("otherTask", `check ${prev.name} was made for another task`);
+      }
     }
+    const taskId = repro?.taskId ?? prev?.taskId;
     const draft = { ...a.draft, command: a.draft.command.trim() };
     const def: CheckDefinition = {
       ...draft,
@@ -77,11 +83,15 @@ export class CheckDefinitions {
       projectId: project.id,
       version: prev ? prev.version + 1 : 1,
       state: "approved",
-      inputHashes: await computeInputHashes(project.path, draft),
+      ...(taskId ? { taskId } : {}),
+      // A reproduction check runs the scripts approved here, so there's no input left to watch.
+      inputHashes: repro ? {} : await computeInputHashes(project.path, draft),
+      ...(repro ? { pinnedFiles: repro.pinnedFiles } : {}),
       approvedAt: call.at,
       approvedBy: call.principal.id,
     };
     this.#put(tx, def, prev?.rev ?? null);
+    if (repro) holdScripts(tx, def, call.at);
     return { checkId: def.id, version: def.version };
   }
 
@@ -134,14 +144,17 @@ export class CheckDefinitions {
       "SELECT id, thread_id FROM check_runs WHERE check_id = ?",
       [checkId],
     );
+    dropScripts(tx, checkId);
     tx.write({ sql: "DELETE FROM check_runs WHERE check_id = ?", params: [checkId] });
     tx.write({
       sql: "DELETE FROM check_definitions WHERE id = ? AND rev = ?",
       params: [checkId, prev.rev],
       expectChanges: 1,
     });
+    const task = prev.taskId ? [`task:${prev.taskId}`] : [];
     for (const r of runs) {
-      tx.change({ op: "remove", ref: { type: "checkRun", id: r.id } }, [`thread:${r.thread_id}`]);
+      const topics = [`thread:${r.thread_id}`, ...task];
+      tx.change({ op: "remove", ref: { type: "checkRun", id: r.id } }, topics);
     }
     tx.change({ op: "remove", ref: { type: "checkDefinition", id: checkId } }, [
       `project:${prev.projectId}`,

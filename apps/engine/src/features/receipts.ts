@@ -14,6 +14,7 @@ import type {
   TurnStatus,
 } from "@mythra/protocol";
 import { type Attached, notFound, parseAll, type Tx } from "./base.ts";
+import { loadRuns } from "./check-rows.ts";
 import { riskFlags } from "./risks.ts";
 
 export { checkInputRisks } from "./risks.ts";
@@ -112,18 +113,8 @@ export class Receipts {
       await store.all("SELECT doc FROM receipts WHERE id = ?", [receiptId]),
     );
     if (!receipt) throw notFound("receipt", receiptId);
-    const ids = receipt.checkRunIds;
-    const checkRuns = ids.length
-      ? parseAll<CheckRun>(
-          await store.all(
-            `SELECT doc FROM check_runs WHERE id IN (${ids.map(() => "?").join(", ")})`,
-            ids,
-          ),
-        )
-      : [];
-    const order = new Map(ids.map((id, i) => [id, i]));
-    checkRuns.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0));
-    return { receipt, checkRuns };
+    const ids = [...receipt.checkRunIds, ...(receipt.reproRunIds ?? [])];
+    return { receipt, checkRuns: await loadRuns(store, ids) };
   }
 
   async list(threadId: string, limit = 20): Promise<{ receipts: Receipt[] }> {

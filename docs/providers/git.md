@@ -126,8 +126,11 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   worktree path lets two mutations race.
 - Handling: Key the engine's Git mutation lock by the canonical `git rev-parse --git-common-dir`, after
   normalizing verbatim prefixes (PLATFORM-009). The lease rule in PLAN (one writer per physical checkout)
-  is separate and still needed.
-- Proof: concurrency test: Keep in two worktrees of one repo at once → serialized, both succeed.
+  is separate and still needed. Moving a user's branch (Land, a plan item's tick) goes through
+  `packages/core/src/land/branch.ts`, one move at a time per common dir: a project folder no thread uses
+  has no lease, and of two moves there at once, the one that loses would put the winner's files back.
+- Proof: concurrency test: Keep in two worktrees of one repo at once → serialized, both succeed. A tick
+  clicked twice makes one commit, with the folder at it (`apps/engine/src/features/plans.test.ts`).
 - Last known versions: Git 2.4x
 - Removal condition: Never.
 - Source: git_workspace.rs:164-185 (`repository_lock`); project_git.rs:952
@@ -395,3 +398,22 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Git for Windows puts the real program on the PATH.
 - Source: `packages/git/src/run.ts`.
+
+### GIT-031 — `git worktree remove` deletes the files a junction leads to
+- Status: active (verified on Windows 11, 2026-12-21)
+- Seen in: building the disposable trees (M4.4), Git 2.53.0.windows.1
+- Symptom: Git for Windows walks into a junction as if it were a folder, also when it deletes. With an
+  ignored `node_modules` in a worktree that is a junction to the project's own (a common way to share
+  one install), `git worktree remove` empties the project's real `node_modules` and exits 0. It needs
+  no `--force`: the junction is ignored, so the worktree counts as clean.
+- Handling: Git never deletes a folder for Mythra. `deleteFolder` removes it with Node's `rm`, which
+  takes a junction or link away as a link and leaves what it leads to, and only then does
+  `git worktree remove --force` drop the registration of the folder that's gone. What Git's unforced
+  command refuses is checked first: changes, a locked worktree, and submodules checked out in it.
+  When a file can't be deleted, the registration stays, so Git never gets to walk what's left.
+- Proof: "removes a junction in a worktree as a link, never the files it leads to" in
+  `packages/git/src/worktrees.test.ts`.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git for Windows removes a junction without entering it, checked by that test
+  with `git worktree remove` doing the deleting.
+- Source: `packages/git/src/disk.ts`, `packages/git/src/worktrees.ts`.

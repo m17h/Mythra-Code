@@ -1,6 +1,8 @@
 import { CallError, type EntityOf } from "@mythra/client";
 import type { ReceiptId, ThreadId } from "@mythra/protocol";
 import { useRef, useState } from "react";
+import { useCanTryAnother } from "../attempts/data.ts";
+import { openTryAnother } from "../attempts/open.ts";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
@@ -17,10 +19,11 @@ type Lease = EntityOf<"checkout">["lease"];
 type Act = "keep" | "discard" | "markReviewed" | "hand";
 
 /**
- * The action bar (screens.md › Receipt): Keep (key), Mark reviewed, and Discard; once kept, Land
- * (Land.tsx). Each gesture sends one command, once, at the thread revision on screen; the states
- * shown are the engine's (the thread's review state, its checkout's lease) plus the one command in
- * flight. `done` runs after an accepted command.
+ * The action bar (screens.md › Receipt): Keep (key), Mark reviewed, Try another approach (its own
+ * dialog, open while the agent works) and Discard; once kept, Land (Land.tsx). Each gesture sends
+ * one command, once, at the thread revision on screen; the states shown are the engine's (the
+ * thread's review state, its checkout's lease) plus the one command in flight. `done` runs after an
+ * accepted command.
  */
 export function Actions({
   thread,
@@ -104,7 +107,12 @@ export function Actions({
           </span>
         </>
       ) : keep.phase === "discarded" ? (
-        <span className={styles.state}>Discarded. The worktree stays until you remove it.</span>
+        <>
+          <span className={styles.state}>Discarded. The worktree stays until you remove it.</span>
+          <span className={styles.end}>
+            <TryAnother thread={thread} />
+          </span>
+        </>
       ) : (
         <>
           {!nothing && (
@@ -128,6 +136,7 @@ export function Actions({
             </Button>
           )}
           {thread.review === "reviewed" && <span className={styles.stateQuiet}>Reviewed</span>}
+          <TryAnother thread={thread} />
           {nothing && (
             <span className={styles.stateQuiet}>
               Nothing to keep: this attempt changed no files.
@@ -227,5 +236,15 @@ export function Actions({
         )}
       </Dialog>
     </div>
+  );
+}
+
+function TryAnother({ thread }: { thread: Thread }) {
+  const another = useCanTryAnother(thread);
+  if (!another.offered) return null;
+  return (
+    <Button disabled={another.disabled} onClick={() => openTryAnother(thread.id)}>
+      Try another approach
+    </Button>
   );
 }

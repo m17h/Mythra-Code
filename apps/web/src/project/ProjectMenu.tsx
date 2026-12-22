@@ -1,12 +1,17 @@
 import type { EntityOf } from "@mythra/client";
+import { useNavigate } from "@tanstack/react-router";
+import { planPath } from "../plan/nav.ts";
+import { useCapability } from "../thread-about/data.ts";
 import { IconButton } from "../ui/Button.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../ui/Menu.tsx";
 import { PIcon } from "./icons.tsx";
 import { useProjectNav } from "./nav.ts";
 
-/** The project row's menu in the sidebar: its page, by section, and setting it up again. */
+/** The project row's menu in the sidebar: its plan, its page by section, and setting it up again. */
 export function ProjectMenu({ project }: { project: EntityOf<"project"> }) {
   const nav = useProjectNav();
+  const navigate = useNavigate();
+  const plans = useCapability("plans");
   const id = project.id;
   return (
     <Menu
@@ -23,6 +28,14 @@ export function ProjectMenu({ project }: { project: EntityOf<"project"> }) {
         />
       )}
     >
+      {plans && (
+        <>
+          <MenuItem icon="board" onSelect={() => void navigate(planPath(id))}>
+            Plan
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
       <MenuItem icon={<PIcon name="book" />} onSelect={() => nav.openSettings(id, "instructions")}>
         Instructions
       </MenuItem>

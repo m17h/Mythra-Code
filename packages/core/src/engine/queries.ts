@@ -4,6 +4,9 @@ import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
 import { searchFiles } from "../files/search.ts";
 import { previewHandoff } from "../handoff/preview.ts";
 import { previewLand } from "../land/facts.ts";
+import { readBoard } from "../plans/board.ts";
+import { listPlans } from "../plans/files.ts";
+import { previewTick } from "../plans/tick-facts.ts";
 import { previewUndo } from "../undo/plan.ts";
 import { readBlob } from "../visuals/blob-read.ts";
 import { agentContext } from "./agent-context.ts";
@@ -77,6 +80,12 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return previewUndo(core, p);
     case "land.preview":
       return previewLand(core, p);
+    case "plan.list":
+      return listPlans(core, p);
+    case "plan.read":
+      return readBoard(core, p);
+    case "plan.tickPreview":
+      return previewTick(core, p);
     case "files.search":
       return searchFiles(core, p);
     case "blob.read":

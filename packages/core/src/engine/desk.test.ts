@@ -32,7 +32,7 @@ function input(lineage: Thread["lineage"], activeTurn: Turn | null = null): Desk
     activeTurn,
     requests: [],
     queue: [],
-    review: { receipt, checks: [], live: [] },
+    review: { receipt, checks: [], live: [], copies: [] },
   };
 }
 

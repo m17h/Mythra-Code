@@ -2992,3 +2992,139 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     harness's fake has no transcript carry, so its notice shows the briefing path.
   - **`pnpm check`:** passed in 69.8 s (177 test files, 1384 tests, 1 skipped), with other sessions
     running on the machine; the new tests take about 3 s together.
+- **Plans (M5.1, M5.2, M5.3 and M5.4 ticked; 2026-12-21, branch `t3/m5-plans-board-dispatch`):** a
+  project's `PLAN.md` shows up as a board, its items go to agents from there, and an item is ticked
+  once its work landed. Specs: product.md §2.23, protocol.md §5.12 and §6 "Plans", screens.md › Plan.
+  - **What you see:**
+    - **Plan** in a project's ⋯ menu and in Ctrl+K: To do (under the plan's headings), With agents
+      (first what landed and isn't ticked yet) and Done (folded per heading). This repo's plan reads
+      as 77 of 105 done in the scene below.
+    - Pick up to ten items (click, or arrows and Space), add a note, choose model, access and account,
+      **Send 3 items** (Ctrl+Enter). The rows move to With agents and show what each thread does.
+    - Land's dialog has "Tick M4.2 in docs/rebuild/PLAN.md once it lands". Otherwise **Tick it…** on
+      the board or the Receipt shows the exact change first. About this thread names the item.
+  - **M5.1, the parser** (`packages/plans`, a leaf with no I/O; dependency-cruiser keeps it one):
+    headings, checkbox items, nesting, wrapped lines, IDs, `[P]` and tags; code blocks, comments, front
+    matter and quotes are skipped. The revision is a hash of the file. An item's digest covers all it
+    says and its sub-items, not which boxes are ticked or how it's wrapped. A sent item keeps an anchor
+    (ID, words, place, neighbours), and `locate` finds it again after edits, reordering and
+    renumbering, or says that several could be it.
+  - **M5.2, the board and its links:** `plan.list` and `plan.read` read the files as they are in the
+    project folder, only inside it (links and junctions resolved), up to 1 MiB. The one thing stored is
+    `Task.planItem`; which item that is now and how far it got is worked out on every read, so **there's
+    no table and no migration**.
+  - **Done criteria wait for M4.1.** Each task is seeded from its item: its open sub-items, else the
+    parts of its sentence. That goes through a small interface, `EnginePorts.criteria`
+    (`CriteriaSeeder`), whose default (`core/src/plans/criteria.ts`) sends one `criteria.pin` per
+    statement as the user who sent the item. Here the engine answers `CAPABILITY_UNSUPPORTED` and nothing
+    is pinned. In a trial merge with M4.1's branch (`082e813a`) every statement of three sent items was
+    pinned, in order, with no change to this code. That merge conflicts in two files, and both sides stay
+    in each: `engine/src/compose.ts` (the capability list) and `core/src/land/facts.ts` (imports).
+  - **M5.3, sending** (`plan.dispatch`): one transaction on the global lane makes a task, a thread and
+    a new worktree per item, all from the project folder's HEAD, so a double click or a resend starts
+    nothing twice. Items are named by what the board showed; one that changed, is ticked, is with an
+    agent, or is part of such an item is refused with why, and the others start.
+  - **M5.4, ticking** (`plan.tickPreview`, `plan.tick`, `plan.leaveOpen`; `land.start` `tickPlan`): the
+    plan is read again from the branch the work landed on, and the item is found in it. Exactly what
+    was sent is `ready`. A changed text, ID, place or sub-item, open sub-items that go with it, several
+    candidates, or a pull request need the user's decision on the patch shown. The tick is one commit
+    that changes only the boxes, under a new Git-op lease `tick`; the branch moves by compare-and-set
+    and its folder follows. Uncommitted changes to the plan, or work in that folder, block it. Land ticks
+    by itself only on a merge, with the box on, and only what's `ready`.
+  - **Found on the way:**
+    - Two moves of one branch at the same moment, in a project folder no thread uses (so no lease),
+      could put the winner's files back. Land and the tick now share `land/branch.ts`, one move at a time
+      per repository (GIT-008).
+    - The shared arrow-key helper (`useRovingRows`) never got past the second row of a list whose rows
+      share a parent, as the board's do. The sidebar's don't, so it wasn't affected.
+    - `useEngineQuery` kept showing the last query's answer when a different one failed.
+    - Quitting on a Receipt made the next start forget the thread you had open (`routes/last.ts`).
+  - **Tests:** 25 new. `plans/parse.test.ts` (5): this repo's own plan parses whole; what only looks
+    like an item; labels; criteria; a tick changes one character, CRLF and byte order mark kept.
+    `plans/identity.test.ts` (13): an item through edits, moves, renumbering and deletion, and never a
+    guess between two. `core/plans/criteria.test.ts` (1): statements are pinned in order, again when the
+    task changed meanwhile. `engine/features/plans.test.ts` (3, real Git): a batch works in separate
+    worktrees and a double click sends once; Land ticks its item and nothing ticks before it landed;
+    nothing is written while there's something to decide or an agent works in the folder, and a
+    double click ticks once. `web/plan/plan.test.tsx` (3): what an agent has is never offered, a pick is
+    dropped when its item changes, arrows reach every row.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\plans\`, from `pnpm dev:ui`, which now
+    seeds a project with this repo's own PLAN.md and items sent, landed and waiting: `01-board`,
+    `02-items-picked`, `03-items-sent`, `04-tick-asks-first`, `05-tick-which-item`,
+    `06-land-ticks-it`, `07-receipt-ticked`, `08-thread-sent-from-plan`, `09-about-its-plan-item`,
+    `10-no-plan-yet` and `11-agents-panel-open`.
+  - **Left open:** the plan is read again when threads change, after your own commands and when the
+    window comes back, not when the file changes on disk. An item sent and never landed (its thread
+    discarded) just returns to To do. `mythra_plan_read` for agents stays after 2.0, as the plan says.
+  - **`pnpm check`:** passed in 75.1 s (182 test files, 1415 tests, 1 skipped) with other sessions
+    keeping the CPU at 100%. The new tests take about 20 s of worker time then, nearly all of it Git in
+    `engine/features/plans.test.ts`. In the trial merge with M4.1 the suite took 86 s on the same busy
+    machine and `pnpm check` was stopped at its 90 s limit, so the two together are close to the budget.
+- **M4.3 Try another approach (2026-12-21, branch `t3/try-another-approach-repro-checks`):**
+  - **What it does.** `attempt.tryAnother` starts attempt B, C, … at the same task: its first
+    message, with images and skills, on any model, in a worktree of its own. That worktree is
+    restored to the snapshot the first attempt started from, uncommitted files included, never the
+    branch's tip or an attempt's files. It works while the source still runs, and the new agent sees
+    nothing of the others.
+  - **The original base** is the task's pinned base. A task whose first attempt works in the project
+    folder didn't have one, so it's pinned now, from that attempt's first turn. A restart before the
+    worktree is made uses the same snapshot. If that's gone, making the worktree fails; it never
+    falls back to HEAD.
+  - **No lease on the source,** on purpose: the base is a pinned snapshot, so nothing is read from
+    the source's checkout. The new worktree's own first turn takes its lease as usual.
+  - **Criteria** belong to the task (M4.1), so nothing is copied: every thread with that task id is
+    held to the same ones, and starts without verdicts.
+  - **One way to make an attempt.** Hand off and this command share `core/attempts/new-attempt.ts`
+    (the thread, its pending worktree, the notice, the first message). A double click makes one
+    attempt: the command is guarded by the task's revision and always moves it.
+  - **UI.** A dialog (from the Receipt, the thread menu and About this thread) suggests another
+    ready provider and shows what's left on its plan limits before anything starts. The Receipt
+    lists the task's attempts once there are two, and About this thread links to them. Attempts
+    share a title, so each one after A shows its letter in the sidebar and the header, and as "Title
+    · B" in the Inbox, the palette, the cleanup list, menus and toasts.
+  - **For M4.5:** the `task` topic now brings each attempt's latest Receipt and the check runs it
+    names, as the spec said (it sent empty lists).
+  - **Found on the way.** In Hand off, an access level picked in the dialog was lost when the model
+    or effort changed after it. Both dialogs use `useTarget` now, which keeps it.
+- **M4.4 Reproduction checks (2026-12-21, same branch):**
+  - **What they are.** A command that fails while the problem is there, made on a Receipt for one
+    task. It runs on the task's base and on each attempt, and counts as fixed only when the base
+    fails and the attempt passes. Every Receipt runs what's missing. A result for the same files and
+    check version is used again, the base's by every attempt (lifecycle.md §9.1 K11–K15).
+  - **Disposable trees** (`git/disposable.ts`): each run gets a linked worktree with exactly one
+    snapshot in it, hashed again before anything runs, prepared with the project's worktree command
+    and deleted after. A record is written before the folder and removed after it, so what a crash
+    or a locked file leaves is found and deleted at the next start, and before the next run. They
+    hold no lease and wait for no turn, because nothing else ever works in them.
+  - **Pinned scripts** (`exec/checks/pins.ts`): approving a check keeps the files its command runs
+    by digest: the ones it names, the `package.json` scripts it reaches and the files those name, a
+    Makefile or justfile, and declared `inputs`. Every run gets those versions, so an attempt's
+    edits to them never run. "Use attempt B's version" approves an attempt's own instead.
+  - **Edited tests.** An edited script is flagged (`reproScriptEdited`). What a script imports isn't
+    followed, so any test or test configuration the attempt changed marks its run `needsReview`: the
+    Receipt then doesn't call a pass a pass, and names the files. Ordinary checks run the attempt's
+    own tests, so the same warning stands beside their passes. Changed snapshot files
+    (`__snapshots__`, `.snap`) count as changed tests now.
+  - **Found on the way.** `git worktree remove` on Windows walks into a junction and deletes what it
+    leads to: a worktree whose `node_modules` was a junction to the project's own emptied the
+    project's. Mythra deletes the folder itself now (GIT-031, its own commit).
+  - **Tests:** 25 new. Fifteen of the guards behind them were taken out one at a time, and a test
+    failed each time. `core/attempts/try-another.test.ts` (1): a sibling starts from the task's
+    first message and files while A works and after A committed, a double click makes one attempt,
+    and a restart keeps the same base. `engine/features/repro.test.ts` (2): the base and both
+    attempts through the real engine, an edited script that still fails and is flagged; an engine
+    stop and the next start leave no copy, and a second check doesn't stop the first one's runs.
+    `git/disposable.test.ts` (2): nothing left after a success, a failure or a crash.
+    `exec/checks/pins.test.ts` (7 cases): the files a command names, a script edited, deleted or
+    written by the attempt, never writing through a link. `web/receipt/repro.test.ts` (12 small
+    cases): what the two runs say together. `git/worktrees.test.ts` (1): GIT-031.
+  - **Shots** (light and dark, M4.3 and M4.4) in `%LOCALAPPDATA%\mythra-dev\shots\attempts\`:
+    `receipt-a-fixed`, `receipt-b-edited-tests`, `try-another-dialog`, `add-reproduction-check` and
+    `about-thread-attempts`. `pnpm dev:ui` seeds a "ledger" project whose tests really run: A fixes
+    both bugs, B edits the test that would have caught it and skips another, C still works.
+  - **Left open:** the side-by-side matrix (M4.5). A copy has no installed packages unless the
+    project prepares its worktrees; the form says so. On Windows a tool that isn't installed ends a
+    check of either kind as `failed`, not `errored`: `cmd /c` exits 1, and the 9009 that `line.ts`
+    looks for only comes from batch files (as before this change).
+  - **`pnpm check`:** passed in 69.4 s with other sessions running (51.8 s on a calmer PC): 182 test
+    files, 1410 tests, 1 skipped. Under full load the tests step can pass its 90 s limit.

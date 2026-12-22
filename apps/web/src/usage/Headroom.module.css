@@ -1,0 +1,50 @@
+/* What's left, in a dialog: the Usage page's columns (label, meter, figure, reset), small and quiet. */
+.room {
+  display: grid;
+  grid-template-columns: max-content 96px max-content minmax(0, 1fr);
+  gap: var(--sp-4) var(--sp-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-2);
+}
+
+.line {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.figure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+}
+
+.near {
+  color: var(--accent-text);
+}
+
+.dot {
+  flex: none;
+  width: var(--dot-needs);
+  height: var(--dot-needs);
+  border-radius: var(--r-full);
+  background: var(--accent);
+}
+
+.detail,
+.none {
+  color: var(--text-3);
+}
+
+.none {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}

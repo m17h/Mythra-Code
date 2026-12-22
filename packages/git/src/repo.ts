@@ -104,10 +104,18 @@ export async function readBranch(git: Git, cwd: string): Promise<string | null> 
   return r.code === 0 ? r.stdout.toString("utf8").trim() : null;
 }
 
-/** Tracked changes and non-ignored untracked files. Never writes the index (GIT-002 flags). */
-export async function readStatus(git: Git, cwd: string): Promise<StatusEntry[]> {
+/**
+ * Tracked changes and non-ignored untracked files, or only those among `paths` (relative to `cwd`).
+ * Never writes the index (GIT-002 flags).
+ */
+export async function readStatus(
+  git: Git,
+  cwd: string,
+  paths: readonly string[] = [],
+): Promise<StatusEntry[]> {
+  const only = paths.length > 0 ? ["--", ...paths] : [];
   const r = await git.run(
-    ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"],
+    ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", ...only],
     { cwd },
   );
   return parseStatusZ(r.stdout);

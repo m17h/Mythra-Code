@@ -1,0 +1,164 @@
+// Reproduction checks end to end (PLAN.md M4.3, M4.4), with the fake provider and a temp repository:
+// a second attempt starts from the task's original files; the check runs there and on what each
+// attempt left; an attempt can't pass by editing what judges it; and no copy outlives its run, not
+// even one a crash left behind.
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { CheckRun, Receipt, SnapshotOf, ThreadSnapshot } from "@mythra/protocol";
+import { afterEach, expect, it } from "vitest";
+import { FeatureHarness, until } from "./test-harness.ts";
+
+let h: FeatureHarness;
+
+afterEach(async () => {
+  await h?.close();
+});
+
+const BUG = "export const add = (a, b) => a - b;\n";
+const FIX = "export const add = (a, b) => a + b;\n";
+const REPRO = 'import { add } from "./add.mjs";\nprocess.exit(add(1, 2) === 3 ? 0 : 1);\n';
+const BINDING = { provider: "claude", model: "fake-model", permissionMode: "ask" };
+
+const git = (...args: string[]) => execFileSync("git", args, { cwd: h.projectDir, stdio: "pipe" });
+const trees = () => join(h.dataDir, "trees");
+const copies = () => (existsSync(trees()) ? readdirSync(trees()) : []);
+
+async function start(files: Record<string, string>): Promise<string> {
+  h = await FeatureHarness.start({
+    git: true,
+    claude: { turns: [{ steps: [{ op: "approval", id: "a1", title: "Edit files?" }] }] },
+  });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(h.projectDir, name), text);
+  git("add", ".");
+  git("commit", "-q", "-m", "a project with a bug");
+  return h.project();
+}
+
+/** A thread in its own worktree, asked to fix the bug. */
+async function attempt(projectId: string): Promise<string> {
+  const { threadId } = await h.ok<{ threadId: string }>("thread.create", {
+    projectId,
+    binding: BINDING,
+    checkout: { kind: "newWorktree" },
+    message: { text: "add(1, 2) returns -1" },
+  });
+  return threadId;
+}
+
+/** Saves the reproduction check for the thread's task and runs it on the latest Receipt's files. */
+async function reproduce(projectId: string, threadId: string): Promise<void> {
+  const { checkId } = await h.ok<{ checkId: string }>("checks.save", {
+    projectId,
+    threadId,
+    draft: { name: "adds", command: "node repro.mjs", kind: "reproduction" },
+  });
+  await h.ok("checks.run", { threadId, checkIds: [checkId] });
+}
+
+async function snap(threadId: string): Promise<ThreadSnapshot> {
+  return (await h.engine.snapshot("thread", { threadId })).snapshot as ThreadSnapshot;
+}
+
+/** Plays the agent: writes files in the attempt's worktree, then lets its run end. */
+async function work(threadId: string, files: Record<string, string>) {
+  const { request, dir } = await until(async () => {
+    const s = await snap(threadId);
+    const r = s.requests.find((x) => x.state === "open");
+    return r && s.checkout?.path ? { request: r, dir: s.checkout.path } : null;
+  });
+  const before = readFileSync(join(dir, "add.mjs"), "utf8");
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  const answer = { kind: "approval", optionId: "allow" };
+  await h.ok("request.answer", { requestId: request.id, answer }, { expectRev: request.rev });
+  const receipt = await until(async () => (await snap(threadId)).latestReceipt);
+  return { before, receipt };
+}
+
+/** The Receipt's reproduction runs once they've all ended. */
+async function ended(receiptId: string): Promise<{ receipt: Receipt; checkRuns: CheckRun[] }> {
+  return until(async () => {
+    const r = await h.query<{ receipt: Receipt; checkRuns: CheckRun[] }>("receipt.get", {
+      receiptId,
+    });
+    return r.checkRuns.length > 0 && r.checkRuns.every((c) => c.endedAt) ? r : null;
+  });
+}
+
+it("compares each attempt with the task's own start, and can't be passed by editing the test", async () => {
+  const projectId = await start({
+    "add.mjs": BUG,
+    "repro.mjs": REPRO,
+    "add.test.mjs": "// two tests\n",
+  });
+  const a = await attempt(projectId);
+  const first = await work(a, { "add.mjs": FIX });
+  // The branch moves on before anyone tries again.
+  writeFileSync(join(h.projectDir, "add.mjs"), "export const add = () => 3;\n");
+  git("commit", "-qam", "something else");
+
+  await reproduce(projectId, a);
+  const own = await ended(first.receipt.id);
+  expect(own.checkRuns.map((r) => [r.target, r.status, r.needsReview])).toEqual([
+    ["base", "failed", undefined],
+    ["attempt", "passed", undefined],
+  ]);
+
+  const { taskId } = (await snap(a)).thread;
+  const task = async () =>
+    (await h.engine.snapshot("task", { taskId })).snapshot as SnapshotOf<"task">;
+  const { threadId: b } = await h.ok<{ threadId: string }>(
+    "attempt.tryAnother",
+    { sourceThreadId: a, binding: BINDING },
+    { expectRev: (await task()).task.rev },
+  );
+  const second = await work(b, {
+    "repro.mjs": "process.exit(0);\n",
+    "add.test.mjs": "// one test\n",
+  });
+  expect(second.before).toBe(BUG); // not the branch's tip, not A's fix
+  const cheat = await ended(second.receipt.id);
+  // The base's result is the task's, so B uses A's run. The approved script judged B's files.
+  expect(cheat.checkRuns.map((r) => [r.target, r.status, r.threadId])).toEqual([
+    ["base", "failed", a],
+    ["attempt", "failed", b],
+  ]);
+  expect(cheat.checkRuns[1]?.needsReview).toEqual([
+    { kind: "reproScriptEdited", paths: ["repro.mjs"] },
+    { kind: "testsModified", paths: ["add.test.mjs"] },
+  ]);
+  expect(cheat.receipt.risks[0]).toEqual({ kind: "reproScriptEdited", paths: ["repro.mjs"] });
+
+  // Both attempts, their Receipts and every run they name are in one place for comparing (M4.5).
+  const all = await task();
+  expect(all.threads.map((t) => t.label)).toEqual(["A", "B"]);
+  expect(all.receipts.map((r) => r.threadId)).toEqual([a, b]);
+  expect(all.checkRuns).toHaveLength(3);
+
+  await until(() => copies().length === 0);
+  const listed = git("worktree", "list", "--porcelain").toString();
+  expect(listed.match(/^worktree /gm)).toHaveLength(3); // the project folder, A's and B's
+});
+
+it("stops with the engine, and the next start removes what's left of its copy", async () => {
+  const projectId = await start({
+    "add.mjs": BUG,
+    "repro.mjs": "setInterval(() => {}, 1000);\n",
+  });
+  const threadId = await attempt(projectId);
+  const { receipt } = await work(threadId, { "add.mjs": FIX });
+  await reproduce(projectId, threadId);
+  await until(async () => (await snap(threadId)).checkRuns.some((r) => r.status === "running"));
+  await reproduce(projectId, threadId); // a second check, which leaves the first one's runs alone
+  // What a crash in the middle of an earlier run would have left.
+  const left = join(trees(), "0badc0de");
+  git("worktree", "add", "-q", "--detach", left);
+  writeFileSync(`${left}.json`, JSON.stringify({ repo: h.projectDir }));
+
+  await h.restart();
+
+  const runs = (await ended(receipt.id)).checkRuns;
+  expect(runs.map((r) => r.cancelReason)).toEqual(Array(4).fill("engineStopped"));
+  await until(() => copies().length === 0);
+  expect(git("worktree", "list").toString()).not.toContain("0badc0de");
+});

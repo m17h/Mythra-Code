@@ -3,20 +3,17 @@
 // briefing Mythra wrote from its records, and continue. A stale source is refused with its reason,
 // and nothing goes out until Morgan rebuilds the briefing and chooses again.
 import type { EntityOf } from "@mythra/client";
-import type { AccessLevel, BindingInput, ModelInfo, ThreadId } from "@mythra/protocol";
+import type { ThreadId } from "@mythra/protocol";
 import { useId, useState } from "react";
 import { agentName } from "../composer/binding.ts";
 import { AccessPicker, ModelPicker } from "../composer/pickers.tsx";
-import { useModels } from "../composer/useModels.ts";
-import { useProviders } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import styles from "./handoff.module.css";
-import { suggestProvider, type Target, targetOn } from "./target.ts";
 import { type Refusal, useHandoff } from "./useHandoff.ts";
+import { useTarget } from "./useTarget.ts";
 
 type Thread = EntityOf<"thread">;
-type Provider = EntityOf<"provider">;
 
 export function HandoffDialog({
   thread,
@@ -52,11 +49,7 @@ function Body({
   onClose: () => void;
   onStarted: (threadId: string) => void;
 }) {
-  const { providers: table } = useProviders();
-  const providers = [...table.values()];
-  const models = useModels(providers.map((p) => p.id));
-  const [chosen, setChosen] = useState<Target | null>(null);
-  const target = chosen ?? defaultTarget(providers, models, thread);
+  const { providers, models, provider, target, change } = useTarget(thread);
   const h = useHandoff(thread.id as ThreadId, target);
   const [checkout, setCheckout] = useState<"same" | "newWorktree" | null>(null);
   const briefingId = useId();
@@ -69,21 +62,8 @@ function Body({
       ? p.sameCheckoutAllowed
       : p.newWorktreeAllowed
     : false;
-  const provider = providers.find((x) => x.id === target?.provider);
   const name = target ? agentName(models.get(target.provider), target.model) : "another model";
   const blocked = blockedBy(h, whereAllowed, where);
-
-  const change = (next: Partial<BindingInput>) => {
-    if (!target) return;
-    const prov = providers.find((x) => x.id === (next.provider ?? target.provider));
-    if (!prov) return;
-    const access = thread.binding.accessLevel as AccessLevel;
-    const t = targetOn(prov, models.get(prov.id) ?? [], access, {
-      model: next.model ?? (next.provider ? undefined : target.model),
-      effort: next.effort === undefined ? target.effort : next.effort,
-    });
-    if (t) setChosen(next.permissionMode ? { ...t, permissionMode: next.permissionMode } : t);
-  };
 
   const go = async () => {
     const id = await h.start(where);
@@ -222,21 +202,6 @@ function blockedBy(
   if (!whereAllowed) return where === "same" ? "This checkout isn't free" : "No worktree possible";
   if (!h.briefing.trim()) return "The briefing is empty";
   return undefined;
-}
-
-function defaultTarget(
-  providers: readonly Provider[],
-  models: ReadonlyMap<string, readonly ModelInfo[]>,
-  thread: Thread,
-): Target | null {
-  const p = suggestProvider(providers, thread.binding.provider);
-  const list = p ? models.get(p.id) : undefined;
-  if (!p || !list?.length) return null;
-  return (
-    targetOn(p, list, thread.binding.accessLevel as AccessLevel, {
-      effort: thread.binding.effort,
-    }) ?? null
-  );
 }
 
 function Choice({

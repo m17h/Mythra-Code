@@ -1,7 +1,13 @@
 // `cleanup.preview` (protocol.md §5.3b): what removing a selection means, for the confirm step. A
 // selected project brings every thread in it; each thread says what keeps it here for now
 // (`blocked`) or what goes that wasn't kept (`loses`). Removed and unknown ids are left out.
-import type { CleanupProject, CleanupThread, Project, Thread } from "@mythra/protocol";
+import {
+  attemptTitle,
+  type CleanupProject,
+  type CleanupThread,
+  type Project,
+  type Thread,
+} from "@mythra/protocol";
 import { isChats } from "../chats.ts";
 import type { EngineCore } from "../core.ts";
 import { loadProject, parseDocs } from "../rows.ts";
@@ -35,7 +41,7 @@ async function describe(
     id: root.id,
     rev: root.rev,
     projectId: root.projectId,
-    title: root.title,
+    title: attemptTitle(root),
     state: root.state,
     subagents: plan.threads.length - 1,
     ...(blocked ? { blocked } : {}),

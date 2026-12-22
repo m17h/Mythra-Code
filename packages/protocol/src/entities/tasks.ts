@@ -12,6 +12,7 @@ import {
   ThreadId,
 } from "../ids.ts";
 import { GitOid, Iso, Rev } from "../primitives.ts";
+import { TaskPlanItem } from "./plans.ts";
 import { Freshness } from "./projects.ts";
 
 export const Task = z.object({
@@ -26,6 +27,8 @@ export const Task = z.object({
   request: z.object({ itemId: ItemId, text: z.string() }),
   /** Set when this task is a managed child. */
   parentChildTaskId: ChildTaskId.optional(),
+  /** [M5] Set when it was sent from a plan: the item it does. */
+  planItem: TaskPlanItem.optional(),
   createdAt: Iso,
 });
 export type Task = z.infer<typeof Task>;

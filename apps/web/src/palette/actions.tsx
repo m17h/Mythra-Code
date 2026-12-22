@@ -6,14 +6,15 @@ import type { ReactNode } from "react";
 import { goBack } from "../agents/back.ts";
 import { useAgentNames, useAgentsAtWork } from "../agents/data.ts";
 import { stopOnScreen } from "../composer/stopKey.ts";
-import { CHAT_NO_RUN, useIsChat } from "../data/chats.ts";
+import { CHAT_NO_RUN, useIsChat, userProjects } from "../data/chats.ts";
 import { useCanCall } from "../data/commands.ts";
 import { useInbox } from "../data/frame.ts";
-import { useSelector } from "../data/hooks.ts";
+import { useProjects, useSelector } from "../data/hooks.ts";
 import { useRunConfig } from "../drawer/data.ts";
 import { DrawerIcon } from "../drawer/icons.tsx";
 import { openRunCommands, useRunActions } from "../drawer/runState.ts";
 import { useFrame } from "../frame/state.tsx";
+import { planPath } from "../plan/nav.ts";
 import { useProjectNav } from "../project/nav.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { getAppearance, setAppearance } from "../theme/persist.ts";
@@ -143,6 +144,24 @@ function useStopItem(threadId: string | undefined, subAgent: boolean): PaletteIt
   ];
 }
 
+/** Each project's plan; the project on screen comes first, and before anything is typed. */
+function usePlanItems(projectId: string | undefined): PaletteItem[] {
+  const navigate = useNavigate();
+  const served = useCapability("plans");
+  const { projects } = useProjects();
+  if (!served) return [];
+  const here = (p: { id: string }) => Number(p.id === projectId);
+  const list = [...userProjects(projects)].sort((a, b) => here(b) - here(a));
+  return list.map((p) =>
+    action(`plan:${p.id}`, "Plan", icon("board"), () => void navigate(planPath(p.id)), {
+      sub: p.name,
+      keywords: ["board", "milestones", "to do", "tasks", "PLAN.md"],
+      suggested: p.id === projectId,
+      verb: "open",
+    }),
+  );
+}
+
 export function useActionItems(): PaletteItem[] {
   const navigate = useNavigate();
   const router = useRouter();
@@ -161,6 +180,7 @@ export function useActionItems(): PaletteItem[] {
   const chatsOn = useCapability("chats");
   const runItems = useRunItems(projectId, agentId ? undefined : threadId, chat);
   const stopItems = useStopItem(agentId ?? threadId, agentId !== undefined);
+  const planItems = usePlanItems(projectId);
   const n = needs.length;
 
   const items: PaletteItem[] = [
@@ -190,6 +210,7 @@ export function useActionItems(): PaletteItem[] {
     }),
     ...stopItems,
     ...runItems,
+    ...planItems,
   ];
   if (agentId && threadId) {
     const back = `Back to ${parent?.title ?? "its thread"}`;

@@ -1,8 +1,11 @@
 import { selectThread } from "@mythra/client";
-import type { ThreadId } from "@mythra/protocol";
+import { attemptTitle, type ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { AgentMenu } from "../agents/AgentMenu.tsx";
+import { useCanTryAnother } from "../attempts/data.ts";
+import { openTryAnother } from "../attempts/open.ts";
+import { TryAnotherHost } from "../attempts/TryAnotherHost.tsx";
 import { NO_PROJECT_TOOLS, useIsChat } from "../data/chats.ts";
 import { useCanCall, useCommand } from "../data/commands.ts";
 import { useSelector, useThreadUnavailable } from "../data/hooks.ts";
@@ -68,6 +71,7 @@ export function ThreadControls({
       )}
       {agent ? <AgentMenu threadId={threadId} /> : <ThreadMenu threadId={threadId as ThreadId} />}
       {!agent && <HandoffHost threadId={threadId} />}
+      {!agent && <TryAnotherHost threadId={threadId} />}
     </div>
   );
 }
@@ -104,6 +108,7 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
   const handoffOn = useCapability("handoff");
   const canHandoff = useCanCall("handoff.start");
   const handoffWhy = thread ? handoffBlocked(thread) : "Loading the thread";
+  const another = useCanTryAnother(thread);
 
   const setArchived = async (archived: boolean) => {
     const done = await archive.run({ threadId, archived });
@@ -111,7 +116,7 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
     bumpThreads();
     if (!archived || !thread) return;
     toast({
-      text: `Archived “${thread.title}”`,
+      text: `Archived “${attemptTitle(thread)}”`,
       action: { label: "Undo", run: () => void setArchived(false) },
     });
     void navigate({ to: "/new" });
@@ -151,6 +156,15 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
             onSelect={() => openHandoff(threadId)}
           >
             Hand off…
+          </MenuItem>
+        )}
+        {another.offered && (
+          <MenuItem
+            icon="fork"
+            disabled={another.disabled}
+            onSelect={() => openTryAnother(threadId)}
+          >
+            Try another approach…
           </MenuItem>
         )}
         <MenuSeparator />

@@ -1,9 +1,11 @@
 // What Land did, on the Receipt: the engine's state as one line (glyph, word, plain words), the
 // pull request one click away, the conflicting paths, and the retention inventory: what cleanup
-// removed and what it kept, with why. Only what `Thread.land` says; the timeline has the notices.
+// removed and what it kept, with why; and the plan item it was sent from. Only what `Thread.land` and
+// the task say; the timeline has the notices.
 import type { EntityOf } from "@mythra/client";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { PlanTickRow } from "../plan/PlanTickRow.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
@@ -35,6 +37,7 @@ export function LandStatus({ thread }: { thread: Thread }) {
         {land.state === "conflict" && (land.conflicts?.length ?? 0) > 0 && (
           <List title="Both change" items={land.conflicts ?? []} mono />
         )}
+        <PlanTickRow thread={thread} />
         {inv.removed.length > 0 && <List title="Removed" items={inv.removed} />}
         {inv.kept.length > 0 && <List title="Kept" items={inv.kept} />}
       </div>

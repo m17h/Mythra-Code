@@ -6,6 +6,7 @@ import { agentConfigCommands, agentConfigQueries } from "./methods/agent-config.
 import { attemptCommands } from "./methods/attempts.ts";
 import { cleanupCommands, cleanupQueries } from "./methods/cleanup.ts";
 import type { CommandSpec, MethodSpec, QuerySpec, StreamSpec } from "./methods/define.ts";
+import { planCommands, planQueries } from "./methods/plans.ts";
 import { projectCommands } from "./methods/projects.ts";
 import { queries } from "./methods/queries.ts";
 import { streamCommands, systemCommands } from "./methods/system.ts";
@@ -28,9 +29,15 @@ export const COMMANDS = {
   ...agentConfigCommands,
   ...cleanupCommands,
   ...accountCommands,
+  ...planCommands,
 } as const;
 
-export const QUERIES = { ...queries, ...agentConfigQueries, ...cleanupQueries } as const;
+export const QUERIES = {
+  ...queries,
+  ...agentConfigQueries,
+  ...cleanupQueries,
+  ...planQueries,
+} as const;
 export const STREAMS = streamCommands;
 
 /** Every method callable after `hello`. */
