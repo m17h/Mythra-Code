@@ -4,13 +4,12 @@
 // from the HEAD the caller checked (a compare-and-set). Then only the index entries of the paths the
 // commit changed are set as the commit has them, so `git status` shows later edits as uncommitted,
 // and whatever else the user had staged stays staged. Nothing is pushed or merged.
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { GitError } from "./errors.ts";
 import { toGitEnvPath } from "./paths.ts";
 import { readBranch, readHead, resolveCommit } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
+import { withScratch } from "./scratch.ts";
 
 export interface CommitInfo {
   id: string;
@@ -49,14 +48,13 @@ export async function applyTreeChanges(
 }
 
 /** `onto`'s tree with these `update-index --index-info` lines set, built in a throwaway index. */
-export async function treeWithEntries(
+export function treeWithEntries(
   git: Git,
   cwd: string,
   onto: string,
   entries: readonly string[],
 ): Promise<string> {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "mythra-keep-"));
-  try {
+  return withScratch(async (tmp) => {
     const env = { GIT_INDEX_FILE: toGitEnvPath(path.join(tmp, "keep.index")) };
     await git.run(["read-tree", onto], { cwd, env });
     if (entries.length) {
@@ -66,10 +64,8 @@ export async function treeWithEntries(
         input: `${entries.join("\0")}\0`,
       });
     }
-    return await git.text(["write-tree"], { cwd, env });
-  } finally {
-    await rm(tmp, { recursive: true, force: true, maxRetries: 3 });
-  }
+    return git.text(["write-tree"], { cwd, env });
+  });
 }
 
 /**

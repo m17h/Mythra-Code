@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
+import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { GitError, isGitError } from "./errors.ts";
@@ -13,6 +12,7 @@ import {
   type RepoLocation,
 } from "./repo.ts";
 import type { Git } from "./run.ts";
+import { withScratch } from "./scratch.ts";
 
 export const SNAPSHOT_REF_PREFIX = "refs/mythra/snapshots/";
 const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
@@ -111,14 +111,13 @@ async function scratchObjects(tmp: string, loc: RepoLocation) {
  * quirk: GIT-024
  * Runs with the repository's own autocrlf/eol/filemode settings, so trees match what Git sees.
  */
-export async function captureTrees(
+export function captureTrees(
   git: Git,
   loc: HeadLocation,
   o: HashOptions = {},
 ): Promise<CapturedTrees> {
   const { root: cwd, head } = loc;
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "mythra-snap-"));
-  try {
+  return withScratch(async (tmp) => {
     const objects = o.discard ? await scratchObjects(tmp, loc) : {};
     // A copy, so even write-tree's cache-tree update lands in the copy, not the user's index.
     const indexCopy = path.join(tmp, "staged.index");
@@ -141,10 +140,7 @@ export async function captureTrees(
     await storing(() => git.run(["add", "-A", "--", "."], { cwd, env: work }));
     const tree = await storing(() => git.text(["write-tree"], { cwd, env: work }));
     return { objectFormat: loc.objectFormat, head, indexTree, tree };
-  } finally {
-    // The temp indexes and any `.lock` beside them.
-    await rm(tmp, { recursive: true, force: true, maxRetries: 3 });
-  }
+  });
 }
 
 /** Capture a snapshot and pin it under a private ref. HEAD, the index and the files are untouched. */

@@ -427,7 +427,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   the same for a sub-agent and for a thread an agent launched, made again from the parent's files.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
-- Source: `packages/git/src/worktrees.ts`, `packages/core/src/engine/worktree.ts`
+- Source: `packages/git/src/cut-worktree.ts`, `packages/core/src/engine/worktree.ts`
 
 ### GIT-029 — `check-ignore` refuses the literal pathspecs every other command runs with
 - Status: active (verified on Windows 11, 2026-12-21)

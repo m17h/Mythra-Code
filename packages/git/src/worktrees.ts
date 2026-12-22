@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { deleteFolder } from "./disk.ts";
 import { GitError } from "./errors.ts";
 import { mergedInto } from "./merged.ts";
@@ -17,11 +16,6 @@ export const BRANCH_PREFIX = "mythra/";
 const MARKER_FILE = "mythra-worktree.json";
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const SLUG = /^[a-z0-9][a-z0-9._-]{0,47}$/;
-/**
- * How long `clearCutWorktree` waits for a Git command that outlived the engine. A lock that is there
- * for longer counts as one left by a Git that was killed.
- */
-const GIT_BUSY_MS = 60_000;
 
 /** What Mythra records when it creates a worktree; its presence is the ownership proof. */
 export interface WorktreeMarker {
@@ -157,61 +151,6 @@ export async function createWorktree(git: Git, o: CreateWorktreeOptions): Promis
   return { ...marker, adminDir, setup };
 }
 
-/**
- * Removes what a `createWorktree` for `slug` left when the engine died in it, so it can be made
- * again: the worktree on its branch, whole or half made, and the branch. Only for one that nothing
- * has worked in; commits no other branch holds still refuse it (`unmerged`), and so does the branch
- * being checked out anywhere but under `root` (`not-owned`).
- */
-export async function clearCutWorktree(
-  git: Git,
-  o: Pick<CreateWorktreeOptions, "repo" | "root" | "slug">,
-): Promise<void> {
-  validateSlug(o.slug);
-  const repo = normalizePath(o.repo);
-  const branch = `refs/heads/${BRANCH_PREFIX}${o.slug}`;
-  const find = async () => (await listWorktrees(git, repo)).find((e) => e.branch === branch);
-  let left = await find();
-  for (const until = Date.now() + GIT_BUSY_MS; (await gitIsIn(left)) && Date.now() < until; ) {
-    await sleep(250);
-    left = await find();
-  }
-  if (left) {
-    // It has no marker yet, so where it is says whose it is.
-    const root = await resolveRealPath(o.root).catch(() => normalizePath(o.root));
-    if (left.main || !samePath(path.dirname(left.path), root)) {
-      throw new GitError("not-owned", `Mythra didn't make the folder with ${branch}: ${left.path}`);
-    }
-  }
-  const tip = await branchTip(git, repo, branch);
-  const own = tip ? await unmergedCount(git, repo, [tip], "HEAD", branch) : 0;
-  if (own > 0) {
-    throw new GitError("unmerged", `${own} commit(s) on ${branch} aren't on any other branch`);
-  }
-  const at = left?.path;
-  if (at) {
-    await inRepoLane(git, repo, async () => {
-      // quirk: GIT-031
-      await deleteFolder(at);
-      // Twice: one left locked, by a Git that was killed, goes too.
-      await git.run(["worktree", "remove", "--force", "--force", at], { cwd: repo });
-    });
-  }
-  if (tip) await git.run(["update-ref", "-d", branch, tip], { cwd: repo });
-}
-
-/**
- * Whether a Git command is still making or filling a worktree: it keeps the worktree, or its index,
- * locked until it's done.
- * quirk: PLATFORM-038
- */
-async function gitIsIn(w: WorktreeEntry | undefined): Promise<boolean> {
-  if (!w) return false;
-  if (w.locked) return true;
-  const adminDir = await adminDirOf(w.path);
-  return adminDir !== null && existsSync(path.join(adminDir, "index.lock"));
-}
-
 /** Run a caller-supplied setup hook under its own deadline; a failure is reported, not thrown. */
 export async function runSetup(
   hook: SetupHook,
@@ -242,7 +181,7 @@ export async function runSetup(
 }
 
 /** Where Git keeps a linked worktree's own files; null for the main one, or one that has no folder. */
-async function adminDirOf(wtPath: string): Promise<string | null> {
+export async function adminDirOf(wtPath: string): Promise<string | null> {
   const dotGit = await readFile(path.join(wtPath, ".git"), "utf8").catch(() => "");
   const match = /^gitdir: (.+?)\r?\n?$/.exec(dotGit);
   return match?.[1] ? path.resolve(wtPath, match[1]) : null;
@@ -292,7 +231,13 @@ async function readWorktrees(git: Git, repo: string): Promise<WorktreeEntry[]> {
 }
 
 /** Commits reachable from `tips` that neither the base nor any other local branch holds. */
-async function unmergedCount(git: Git, cwd: string, tips: string[], base: string, branch: string) {
+export async function unmergedCount(
+  git: Git,
+  cwd: string,
+  tips: string[],
+  base: string,
+  branch: string,
+) {
   if (tips.length === 0) return 0;
   const out = await git.text(
     // `--exclude` before `--branches` matches names without the `refs/heads/` prefix.
@@ -310,7 +255,7 @@ async function unmergedCount(git: Git, cwd: string, tips: string[], base: string
   return Number.parseInt(out, 10);
 }
 
-async function branchTip(git: Git, cwd: string, ref: string): Promise<string | null> {
+export async function branchTip(git: Git, cwd: string, ref: string): Promise<string | null> {
   const r = await git.run(["rev-parse", "-q", "--verify", `${ref}^{commit}`], {
     cwd,
     okCodes: [0, 1],

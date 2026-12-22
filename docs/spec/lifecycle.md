@@ -608,7 +608,8 @@ Details: [apps/desktop/README.md](../../apps/desktop/README.md#updates-m75).
 | Undo notice `running` (protocol.md §6 "Undo this turn") | — | `interrupted`: some files may have gone back; Redo puts them back from its backup snapshot |
 | `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | A folder whose files had moved and its branch not yet is put back first (GIT-032). A merge whose target has the commit did land → `landed`, its cleanup not done and the inventory saying so, and a notice when the plan item it was to tick isn't ticked. Any other → `interrupted`; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Its leases are freed with the others |
 | A plan item's tick (`plan.tick`, protocol.md §6 "Plans") | — | The same: a plan's folder that had moved and its branch not yet is put back (GIT-032), and the item can be ticked again |
-| Snapshot/temp-index files | — | garbage-collected |
+| Snapshot ref without a row | — | garbage-collected once it's an hour old |
+| Temporary index (a snapshot's, Keep's, Undo's) | — | its folder in the temp folder goes once it's a day old, with the next engine's first one |
 | Checkout `setup = pending` | — | what was made of the worktree goes, and it's made again (GIT-028) from the base it was asked for: a sub-agent's from its parent's folder, a hand-off's from its pinned snapshot, a sibling attempt's from the task's base and never the branch's tip, a plan item's from the commit it was sent from |
 | Disposable trees (I-K8) | — | deleted, with Git's registration of them |
 

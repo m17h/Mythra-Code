@@ -675,7 +675,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   again, but never commits".
 - Last known versions: Windows 11 (10.0.26300), Git 2.53.0.windows.1
 - Removal condition: the engine starts Git contained, and still lets the command it's at finish.
-- Source: packages/git/src/run.ts, packages/git/src/land.ts, packages/git/src/worktrees.ts
+- Source: packages/git/src/run.ts, packages/git/src/land.ts, packages/git/src/cut-worktree.ts
 
 ### PLATFORM-039 — `VACUUM INTO` cut short leaves a broken file under the name it was given
 - Status: active

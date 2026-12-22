@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { clearCutWorktree } from "./cut-worktree.ts";
 import { isGitError } from "./errors.ts";
 import { createGit, type Git } from "./run.ts";
 import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
-import { clearCutWorktree, createWorktree, listWorktrees, removeWorktree } from "./worktrees.ts";
+import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.ts";
 
 const git = createGit();
 let repo: TestRepo;

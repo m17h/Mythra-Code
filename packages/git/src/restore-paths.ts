@@ -3,8 +3,7 @@
 // ignored file are left alone, and nothing runs `git clean` or `reset --hard`. The paths are
 // re-hashed from disk right before anything is written and again afterwards.
 import type { Dirent, Stats } from "node:fs";
-import { lstat, mkdtemp, readdir, rm, rmdir, unlink } from "node:fs/promises";
-import os from "node:os";
+import { lstat, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { FileStatus } from "./diffs.ts";
 import { GitError } from "./errors.ts";
@@ -12,6 +11,7 @@ import { splitNul } from "./parse.ts";
 import { toGitEnvPath } from "./paths.ts";
 import { locateRepo, readHead } from "./repo.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
+import { withScratch } from "./scratch.ts";
 
 /** One path that differs between two trees. A rename is a deletion plus an addition. */
 export interface TreeChange {
@@ -106,8 +106,7 @@ export async function restorePaths(
   const skipped = all.filter(sub).map((c) => c.path);
   if (changes.length === 0) return { tree: o.from, changes, skipped };
 
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "mythra-undo-"));
-  try {
+  return withScratch(async (tmp) => {
     const target = await withChanges(git, cwd, tmp, o.from, changes);
     // quirk: GIT-011
     // Re-verify the source immediately before writing: an editor may have saved since `from`.
@@ -127,9 +126,7 @@ export async function restorePaths(
       throw err;
     }
     return { tree: target, changes, skipped };
-  } finally {
-    await rm(tmp, { recursive: true, force: true, maxRetries: 3 });
-  }
+  });
 }
 
 /** After a failed write: the paths go back as `from` had them, or `restore-partial` is thrown. */

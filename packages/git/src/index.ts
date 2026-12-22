@@ -8,6 +8,7 @@ export {
   commitFile,
   readCommittedFile,
 } from "./committed-file.ts";
+export { clearCutWorktree } from "./cut-worktree.ts";
 export {
   type DiffLimits,
   type DiffSummary,
@@ -143,7 +144,6 @@ export {
   BRANCH_PREFIX,
   type CreatedWorktree,
   type CreateWorktreeOptions,
-  clearCutWorktree,
   createWorktree,
   listWorktrees,
   type RemoveResult,

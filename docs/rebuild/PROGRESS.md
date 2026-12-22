@@ -3422,7 +3422,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       the message wasn't sent (GIT-008). So did several snapshots of one folder at once (GIT-033).
     - *Starting again.* The engine didn't start ("database is locked") when another program had the
       database open at that moment. A backup cut short passed for a good one, and could push the good
-      ones out (PLATFORM-039).
+      ones out (PLATFORM-039). Copies of the repository's index that a crash left in the temp folder
+      stayed for good; they go after a day now (`packages/git/src/scratch.ts`).
     - *Sub-agents.* A result nobody had claimed yet, or one being steered into the parent, was lost; one
       could be held and given as well; one that had finished was reported as interrupted; one whose
       provider was opening stayed "working"; a paid launch waiting for approval could never be approved.
