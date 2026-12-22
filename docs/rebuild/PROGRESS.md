@@ -3240,3 +3240,53 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **`pnpm check`:** passed in 75.0 s on the merged tree (195 test files, 1503 tests, 1 skipped). A run
     just before, with other sessions holding the CPU at 97%, stopped at the tests step's 90 s limit; the
     suite on its own then passed in 77.7 s.
+- **M4.5 Full Receipt (2026-12-21, branch `t3/full-receipt-findings-review`):**
+  - **What you see.** A task with two or more attempts opens on one table: a column per attempt, a row for
+    each done criterion, check, risk and so on. Each column's head says where the attempt stands, how long
+    it ran and what it cost, and pressing it chooses that attempt: everything below is then about it, Keep
+    and Land included. "Compare with A" puts another attempt's diffs beside its own, file by file.
+  - **Findings.** Press a line number in a diff, or drag over several, and write what should change: a
+    blocker, something to fix, or a note. It stays under those lines as the attempt goes on. Once they're
+    gone it says "Outdated", with what they said, and stays in the list until you resolve it.
+  - **Request changes** shows the message to the attempt's agent before anything goes: the open findings,
+    worst first, and the Done-when commands that fail on its files. You can edit it, and one press sends
+    exactly that, once. While the agent works it waits in the queue.
+  - **For M4.7 (Second opinion).** `Finding` in `@mythra/protocol` has the agreed fields, plus three optional
+    ones that only the engine sets: `receiptId` (which Receipt's diff the lines are in), `outdated` and
+    `quote` (what the lines say). Write one with core's `engine.locateFinding` (outside a lane: it asks
+    Git) and `engine.addFinding` (in your transaction, on the global lane), with `source: "review"` and
+    `reviewRunId`. The UI already names those "Second opinion". `core.committed` is now a set of listeners.
+  - **Following lines** (lifecycle.md §9.5) is a pure function of the lines as they were written about and
+    Git's patch since, never of the last place found. So nothing drifts, and lines a later run puts back
+    are found again. The engine does it after every Receipt and at its start, and writes the answer only
+    while that Receipt is still the newest.
+  - **Protocol, all additive** (protocol.md §5.4a, capability `findings`): `findings.add`, `.resolve`,
+    `.reopen`, `attempt.changesPreview`, `attempt.totals`, `task.findings`, `ReviewRef` kind `finding` and
+    `diff.file`'s `from`. `attempt.requestChanges`, declared since M0.4, is served now. **Migration v15**
+    (`findings`).
+  - **Decided here:**
+    - No finding blocks Keep or Land. The user's word closes one: sending doesn't, and an agent can't.
+    - "Cost" is money for an API key and the plan's name for a subscription, with what it would be at API
+      prices in the tooltip. It includes the attempt's sub-agents; the time is its own runs'.
+    - Only commands that fail on the files as they are now go into the message. A statement nobody signed
+      off isn't a failure, and one the user accepted isn't asked for again.
+    - `AttemptRow` is gone: the table replaces the attempt list M4.3 put on the Receipt.
+  - **Found on the way, and fixed:**
+    - A landed attempt's Receipt couldn't show its diffs any more, because its worktree was gone. They're
+      read from the project's repository now.
+    - A renamed file's diff showed the whole file as new. It shows what changed.
+    - An edited commit message stayed in the Keep dialog when you went to another attempt's Receipt.
+  - **Tests:** `core/findings/lines.test.ts` (21 rows of where lines go, against Git's own patches) and
+    `message.test.ts` (8, the message). `apps/engine/features/findings.test.ts` (3 on one attempt, with a real
+    engine and Git): findings follow a rename and a rewrite, a crash loses none, a resolved one rests, two
+    clicks send one message, and an attempt's totals count its sub-agents. Web: `receipt/diff.test.ts` (7:
+    which lines a selection is about), `matrix.test.ts` (2: each attempt's own evidence, and a pass that
+    proves nothing isn't drawn as one) and `Review.test.tsx` (2: a finding is added once, on the picked
+    lines, and survives a refusal and a run that ends meanwhile; the message is sent as edited, once).
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\receipt\`: `side-by-side`, `compare`, `pinned`,
+    `outdated`, `write`, `request-changes`. `pnpm dev:ui` seeds them on "Round invoice totals to whole cents"
+    (`dev/seed-attempts.ts`).
+  - **Left open:** a finding can't be edited (resolve it and write another), and nothing marks the ones
+    already sent. A block moved into another file isn't followed; it's outdated, with its text. From M4.1's
+    list: a note on a sign-off, picking a reproduction check in the Add dialog, and saying "I looked" for a
+    reproduction that passed after the attempt changed its tests.

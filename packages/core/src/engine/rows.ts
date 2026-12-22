@@ -26,6 +26,7 @@ export type DocTable =
   | "checkouts"
   | "tasks"
   | "criteria"
+  | "findings"
   | "check_definitions"
   | "threads"
   | "turns"

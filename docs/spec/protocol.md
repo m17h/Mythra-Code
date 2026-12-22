@@ -114,6 +114,7 @@ type EngineCapability =
   | "handoff" | "checks" | "tryAnother" | "reproChecks" | "plans" | "pairing"
   | "criteria"                                // criteria.*, and the task topic's criteria and verdicts (§5.4)
   | "staleness"                               // freshness on verdicts, check runs and Receipts, pushed as files change (§5.4)
+  | "findings"                                // findings.*, attempt.requestChanges, attempt.changesPreview, attempt.totals (§5.4a)
   | "land"                                    // land.preview, land.start and land.refresh (§6 "Land")
   | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
@@ -182,7 +183,7 @@ type DeltaOp =
   | { op: "output"; outputId: OutputId; offset: number; data: string };     // UTF-8 text, decoded on the engine (no split code points)
 interface EntityRef { type: EntityType; id: string }
 type EntityType =
-  | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation"
+  | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation" | "finding"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
   | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "usageSummary" | "budget" | "providerLimit"
   | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus";
@@ -227,7 +228,7 @@ type TopicRef =
 | `projects` | `{projects: Project[]}` | `project` |
 | `project` | `{project, checks: CheckDefinition[], checkouts: Checkout[], runConfig: RunConfig, runFind: RunFind \| null}` | `project`, `checkDefinition`, `checkout`, `runConfig`, `runFind` |
 | `desk` | `{entries: DeskEntry[]}` (all four buckets, ordered) | `deskEntry` |
-| `task` | `{task, criteria: Criterion[] /* not removed, in the order pinned */, evaluations: CriterionEvaluation[] /* theirs: the newest 50 per attempt and criterion */, threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* each thread's: running, the newest and the newest result of each check, and those the receipts list */}` (§5.4) | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
+| `task` | `{task, criteria: Criterion[] /* not removed, in the order pinned */, evaluations: CriterionEvaluation[] /* theirs: the newest 50 per attempt and criterion */, threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* each thread's: running, the newest and the newest result of each check, and those the receipts list */, findings?: Finding[] /* every one on those threads, resolved ones too; absent before M4.5 */}` (§5.4, §5.4a) | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun`, `finding` |
 | `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
 | `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[], credits?: ProviderCredits[] /* M3.34 */, history?: UsageHistoryStatus /* M3.35 */}` | `usageSummary`, `budget`, `providerLimit`, `providerCredits`, `usageHistoryStatus` |
@@ -475,8 +476,9 @@ interface Commands {
   "attempt.keep":       { args: { threadId: ThreadId; receiptId: ReceiptId; message: string; acceptStale?: boolean /* [M4] */ };
                           result: { commit: string; branch: string } };                                // thread  req  host
   "attempt.discard":    { args: { threadId: ThreadId }; result: {} };                                 // thread  req  host
-  "attempt.requestChanges": { args: { threadId: ThreadId; text: string; refs: ReviewRef[] };          // thread  req  send  [M4]
+  "attempt.requestChanges": { args: { threadId: ThreadId; text: string; refs: ReviewRef[] };          // thread  req  send  [M4.5]
                           result: { turnId: TurnId } | { queueEntryId: QueueEntryId } };
+                          // sends `text` as it is, once, and nothing else (§5.4a)
   "attempt.tryAnother": { args: { sourceThreadId: ThreadId; binding: BindingInput };                  // task    req  send  [M4]
                           result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
   "handoff.start":      { args: { sourceThreadId: ThreadId; previewId: string; sourceTree: string | null; // thread  req  send
@@ -503,6 +505,14 @@ interface Commands {
                           // a command whose verdict is `failed` and current; never counts as met
   "criteria.revoke":    { args: { evaluationId: EvaluationId }; result: {} };                         // criterion req host
                           // takes back a sign-off or an override; pass the criterion's revision as expectRev
+
+  // ── Findings [M4.5] (§5.4a) ── Refused for an `agent` principal, whatever its scopes (FORBIDDEN).
+  "findings.add":       { args: { threadId: ThreadId; receiptId: ReceiptId /* whose diff the user looked at */; path: string;
+                            side: "new" | "old"; startLine: number; endLine: number;
+                            severity: FindingSeverity; body: string /* ≤ 4000 */ };
+                          result: { findingId: FindingId } };                                          // —      none send
+  "findings.resolve":   { args: { findingId: FindingId }; result: {} };                               // —      none send
+  "findings.reopen":    { args: { findingId: FindingId }; result: {} };                               // —      none send
 
   // ── Plans [M5] (§5.12, §6 "Plans") ──
   "plan.dispatch":      { args: { projectId: ProjectId; path: string; binding: BindingInput;          // —      none send
@@ -619,8 +629,12 @@ interface Queries {
   "cleanup.preview":    { params: { projects: ProjectId[]; threads: ThreadId[] } /* ≤1000 each */;
                           result: { projects: CleanupProject[]; threads: CleanupThread[] } };        // §5.3b
   "diff.summary":       { params: { threadId: ThreadId; scope: DiffScope }; result: DiffSummary };
-  "diff.file":          { params: { threadId: ThreadId; scope: DiffScope; path: string; contextLines?: number /* default 3 */ };
+  "diff.file":          { params: { threadId: ThreadId; scope: DiffScope; path: string; from?: string /* a renamed file's old path */;
+                            contextLines?: number /* default 3 */ };
                           result: FileDiff };                 // ≤ 2 MiB; else truncated: true
+                          // scope `snapshots` still answers once the attempt's worktree was removed
+  "attempt.changesPreview": { params: { threadId: ThreadId }; result: RequestChangesPreview };        // [M4.5] §5.4a
+  "attempt.totals":     { params: { taskId: TaskId }; result: { attempts: AttemptTotals[] /* oldest first */ } }; // [M4.5] §5.4a
   "receipt.get":        { params: { receiptId: ReceiptId }; result: { receipt: Receipt; checkRuns: CheckRun[] /* checkRunIds, then reproRunIds */ } };
   "receipt.list":       { params: { threadId: ThreadId; limit?: number }; result: { receipts: Receipt[] } };
   // Requests routed to a parent agent (decisions/0006), any state, oldest first: those a thread's
@@ -680,6 +694,7 @@ type ThreadId = `thr_${string}`; type TurnId = `trn_${string}`;   type QueueEntr
 type RequestId = `req_${string}`; type ItemId = `itm_${string}`;  type ReceiptId = `rcp_${string}`;
 type CheckId = `chk_${string}`;  type CheckRunId = `ckr_${string}`; type CheckoutId = `cko_${string}`;
 type SnapshotId = `snp_${string}`; type CriterionId = `crt_${string}`; type EvaluationId = `evl_${string}`;
+type FindingId = `fnd_${string}`;
 type ChildTaskId = `dlg_${string}`; /* delegated tasks; see subagents.md §3.2 */
 type RunSessionId = `rns_${string}`; type RunFindId = `rnf_${string}`; type TerminalId = `trm_${string}`;
 type OutputId = `out_${string}`;
@@ -1006,6 +1021,62 @@ computes it whenever it serves a `criterionEvaluation`, a `receipt` or a `passed
 check decides its verdict in one place, `verdictOfRun` (core, `lifecycle/criterion.ts`). The Receipt reads
 the task topic and calls `verdictOf` and `isMet` per attempt.
 
+### 5.4a Findings and Request changes [M4.5]
+
+```ts
+type FindingSeverity = "blocker" | "shouldFix" | "note";   // how much it matters; none of them blocks Keep or Land
+interface Finding {                                        // a note on lines of one attempt's diff
+  id: FindingId; taskId: TaskId; attemptThreadId: ThreadId;
+  path: string; startLine: number; endLine: number;        // where its lines are now; endLine is the last one
+  side: "new" | "old";                                     // new: lines of the attempt's files; old: lines it removed,
+                                                           // numbered as the base has them
+  severity: FindingSeverity; body: string;
+  source: "user" | "review"; reviewRunId?: string;         // review: the second opinion it came from (M4.7)
+  createdAt: Iso; resolvedAt?: Iso;
+  // Set by the engine, never by who writes the finding:
+  receiptId?: ReceiptId;                                   // the Receipt whose diff `path` and the lines are in
+  outdated?: boolean;                                      // its lines are gone from that diff; they say where they last were
+  quote?: string;                                          // what the lines say, or said last (≤ 40 lines, ≤ 4000 characters)
+}
+interface RequestChangesPreview { threadId: ThreadId; text: string /* "" when there's nothing to ask for */;
+  refs: ReviewRef[] /* what it was written from, in its order */; findings: number; criteria: number }
+interface AttemptTotals { threadId: ThreadId; runs: number /* its own, ended */; durationMs: number /* theirs together */;
+  usage: UsageAmount | null /* its sub-agents' included; null: nothing reported */ }
+```
+
+A finding belongs to one attempt, and the `task` topic brings the findings of every attempt. It isn't an
+aggregate: the commands say what it should be, so they take no `expectRev`, and doing one twice changes nothing.
+
+- **`findings.add`** names the Receipt the user was looking at, so one written while a run ends isn't lost:
+  it goes on that Receipt, and the engine then follows its lines to the newest. Its file must be in that
+  Receipt's diff and not binary, and the lines must exist there; for `old`, at least one of them must have been
+  removed (`INVALID_PARAMS`). An unchanged line of a changed file is fine.
+- **The engine follows the lines** after every new Receipt (lifecycle.md §9.5) and sends the finding again
+  with its new `path`, lines, `quote` and `receiptId`, or with `outdated: true`. Between a run's end and that,
+  `receiptId` is still the Receipt before: **a client pins a finding only to the diff of the Receipt it
+  names**. An outdated one stays open and listed, with its quote, until the user resolves it. When a later run
+  puts the lines back, it's placed again.
+- **`findings.resolve`** and **`findings.reopen`** are the user's. A resolved finding rests where it was;
+  reopened, it's followed to the newest Receipt.
+- **Inside the engine**, whoever else writes findings (a second opinion, M4.7) uses core's
+  `engine.locateFinding` outside any lane, since it asks Git, and `engine.addFinding` in its own transaction on the
+  global lane. Both take the same shape, with `source` and `reviewRunId`.
+
+**Request changes** sends what's open back to the attempt's agent, and never by itself.
+
+- **`attempt.changesPreview`** writes the message: every open finding, worst first, each with its place and
+  what its lines say, then the commands under Done when that fail on the files as they are now. A failure the user
+  accepted, a stale one and a statement aren't in it. An outdated finding is, marked as being about an
+  earlier version. It's a pure read: the same facts give the same text (at most 24,000 characters, and what
+  didn't fit is counted in it).
+- **`attempt.requestChanges`** sends the `text` it's given, which the user saw and may have edited, and adds nothing
+  to it. It follows `turn.send`'s rules: a run with origin `requestChanges`, or a queue entry while the thread is
+  busy, held or over a spending limit. `refs` must be this attempt's findings and check runs, or its task's
+  criteria (`NOT_FOUND`). They aren't kept. Refused: an empty text (`INVALID_PARAMS`), a thread that isn't open
+  and a removed worktree (`INVALID_STATE`).
+- Sending resolves nothing. The findings stay open, and what the agent did shows on the next Receipt, with which
+  the attempt is `unreviewed` again, a kept one too.
+
 ### 5.5 Threads, turns, queue, requests, items
 
 ```ts
@@ -1302,7 +1373,8 @@ interface UndoRecord {                                     // on the undo notice
   afterTree?: string;                                      // once done: the undone paths as undo left them
   state: "running" | "done" | "failed" /* nothing changed */ | "partial" | "interrupted" | "redone";
 }
-type ReviewRef = { kind: "diffLine"; path: string; line: number; side: "old" | "new"; comment: string } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "criterion"; criterionId: CriterionId };
+type ReviewRef = { kind: "finding"; findingId: FindingId } /* [M4.5] */ | { kind: "diffLine"; path: string; line: number; side: "old" | "new"; comment: string }
+               | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "criterion"; criterionId: CriterionId };
 ```
 
 ### 5.7 Children (linkage only)

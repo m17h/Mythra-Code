@@ -198,23 +198,44 @@ agent has its own worktree. Idle Run tab: "Nothing is running in this checkout" 
 
 The evidence for a task's attempts, side by side, at `--receipt-max`:
 
-- Page head: "Receipt", the Done-when criteria and the base it started from (`--fs-ui`, labels in
-  `--text-3`). Until the matrix (M4.5), **Done when** is the first section: "2 of 5 met", Add, and the
-  [same lines](#done-when) as they stand on the files now, their actions always there.
+- Page head: "Receipt", and Open thread. **One attempt:** the outcome line (labels in `--text-3`), then Done when,
+  Checks, Reproduction, Risks, Agent says, Findings and Changes. **Several (M4.5):** the matrix first, then the
+  outcome of the chosen one with its letter, Agent says, Findings and Changes, and the evidence's own sections
+  after them, since the matrix already says how they stand.
+- **Done when:** "2 of 5 met", Add, and the [same lines](#done-when) as they stand on the files now, their
+  actions always there.
 - **Stale** (M4.2): under the head, "The files changed after this Receipt. Its risks and changes are from
   before that." A check's result from before is a ghost with its reason, and counts as "out of date".
   Re-run, on the Checks head, runs them on the files as they are now; the newer result takes the old
   one's place. A reproduction (M4.4) ran on the Receipt's own files, so it stops counting too: "Not proven
   now: it ran here before the files changed. The next Receipt runs it again." Keep still commits what the
   Receipt shows, once you press "Keep it anyway".
-- **The matrix**, in one bordered well (`--r-lg`, hairline): sticky row labels (Reproduce, Typecheck,
-  Unit suite, Statement, Risks, Changes); one column per attempt with its letter tile, provider and
-  model; the chosen column tinted `--fill-selected`. Cells carry glyphs and short facts; a running cell
-  shows a spinner; a stale attempt is ghosted (`--ghost`) with its reason and Re-run; a flag beside a pass
-  marks a risk.
+- **The matrix**, in one bordered well (`--r-lg`, hairline): sticky row labels (each done criterion, the
+  reproduction checks, the other checks, Risks, Findings once there are any, Changes); a column for the starting
+  files when something ran there; one column per attempt with its letter tile, provider and model, its state, and
+  what it took ("4m 21s in 3 runs · $0.14"); the chosen column tinted `--fill-selected`. Cells carry glyphs and
+  short facts; a running cell shows a spinner; a stale attempt is ghosted (`--ghost`) with its reason and Re-run;
+  a flag beside a pass marks a risk. Three attempts fit at 1280; with more, the columns scroll under the names.
 - Click an attempt's header to choose it; below: what it says and its diff.
-- **The action bar:** **Keep A** (key), Request changes, Try another approach, Discard, and ⋯ (Hand off to
-  the main checkout, Create a pull request, Open in VS Code, Copy branch name).
+- **Changes:** the files, each opening its diff under it; the first text file is open. **Compare with** `A` `C`, on
+  the section's head, puts another attempt's diff beside each, in the matrix's order, under "Attempt A" and
+  "Attempt B".
+- **A finding on lines (M4.5).** The line numbers are the way in: a small key-coloured + shows over the one under
+  the pointer, and pressing it, or dragging over several, opens the form under the last picked line: "On lines 6–8
+  of src/tax.js", a field, **Blocker · Should fix · Note**, Cancel and **Add finding** (Ctrl+Enter). An open finding
+  is a strip on `--bg-content` right under its last line, whose numbers carry a 2 px mark: its weight in words (only
+  Blocker in `--negative`), the lines, Resolve, the text. A half-written one survives switching attempts and a run
+  that ends meanwhile: "There's a newer Receipt. These are still the changes you're writing about."
+- **Findings** lists them all, worst first: the file and lines, the text, **Show** (scrolls to it and glows) and
+  Resolve. An outdated one says "Outdated: this was about src/total.js, line 3, before it changed", with those
+  lines as a quote. Resolved ones rest behind "2 resolved", each with Reopen.
+- **Request changes** opens a dialog (640 px): who it goes to, the whole message in a field you can edit, and one
+  line under it: "From 2 findings and 1 failing check. It's sent right away." While the agent works that says it
+  waits for the run to end, and the button is "Queue for attempt B" instead of **Send to attempt B**. With nothing
+  open and nothing failing it says how to write a finding.
+- **The action bar:** **Keep A** (key), Request changes, Mark reviewed, Try another approach, Discard, and ⋯ (Hand
+  off to the main checkout, Create a pull request, Open in VS Code, Copy branch name). Once kept, Request changes
+  stays beside Land until it landed.
 - **The plan item** (M5.4), for an attempt sent from a plan. Land's dialog has a checkbox, on by default:
   "Tick M5.1 in PLAN.md once it lands". When a merge won't tick it, or it lands by pull request, a line
   says so instead. Once it landed, a row says how that ended: "M5.1 isn't ticked in PLAN.md yet." with

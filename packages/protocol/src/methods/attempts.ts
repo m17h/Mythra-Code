@@ -43,6 +43,11 @@ export const attemptCommands = {
     z.object({ commit: GitOid, branch: z.string() }),
   ),
   "attempt.discard": command("host", req("thread"), z.object({ threadId: ThreadId }), Empty),
+  /**
+   * One follow-up to the attempt's agent, exactly as the user confirmed it (M4.5): a run (origin
+   * `requestChanges`), or a queue entry while the thread is busy or held, as `turn.send`. `refs`
+   * are what it was written from (`attempt.changesPreview`); they must be this attempt's own.
+   */
   "attempt.requestChanges": command(
     "send",
     req("thread"),

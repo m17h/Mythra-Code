@@ -5,6 +5,7 @@ import {
   type CheckDefinition,
   type Checkout,
   type DeskEntry,
+  type Finding,
   type HostId,
   type Item,
   type Project,
@@ -149,7 +150,7 @@ function visibleFind(f: RunFind | null): RunFind | null {
   return f && f.status !== "dismissed" ? f : null;
 }
 
-/** A task with its done criteria and every attempt's evidence for them (§5.4). */
+/** A task with its done criteria, and every attempt's evidence and findings (§5.4, §5.4a). */
 async function taskSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSnapshotRead> {
   const attempts = threadsOfTask(id);
   const { watermark, rows } = await readNamed(ctx.store, {
@@ -158,12 +159,17 @@ async function taskSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSnap
       sql: `SELECT doc FROM threads WHERE id IN (${attempts.ids}) ORDER BY created_at, id`,
       params: { of: attempts.of },
     },
+    findings: {
+      sql: `SELECT doc FROM findings WHERE thread_id IN (${attempts.ids}) ORDER BY created_at, id`,
+      params: { of: attempts.of },
+    },
     ...evidenceQueries(attempts),
   });
   const task = parseDoc<Task>(rows.task[0]);
   if (!task) throw notFound("task", id);
   const threads = parseDocs<Thread>(rows.threads);
-  const snapshot = { task, threads, ...toEvidence(rows, ctx.trees) };
+  const findings = parseDocs<Finding>(rows.findings);
+  const snapshot = { task, threads, ...toEvidence(rows, ctx.trees), findings };
   return done(snapshot, watermark, [`task:${id}`, ...threads.map((t) => `thread:${t.id}`)]);
 }
 
