@@ -744,3 +744,26 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Removal condition: node-pty reports errors of its pipes and its worker to its user, and a kept resize
   can't throw.
 - Source: `packages/exec/src/node-pty.ts`
+
+### PLATFORM-043 — The box in Tauri's uninstaller deletes 1.x's data, because 2.0 has 1.x's identifier
+- Status: active
+- Seen in: Windows 11 (10.0.26300), Tauri 2.13.1's NSIS template, 2026-12-21
+- Symptom: with "Delete the application data" ticked, or with `/DELETEAPPDATA`, the uninstaller deletes
+  `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>`. The release's identifier is 1.x's,
+  `com.kiwi.harness`, so that's 1.x's threads, settings, chats and sign-ins. 2.0's own data is in
+  `~/.mythra`, and all of it stayed. It deletes with NSIS's `RMDir /r`, which goes through junctions: what
+  they point to is emptied too.
+- Handling: the pre-uninstall hook (apps/desktop/src-tauri/nsis/hooks.nsh) notes whether the box was ticked and
+  then unticks it, before Tauri's code looks at it, so that code never deletes anything. If it was ticked,
+  and the user says yes once more, setup's helper deletes 2.0's own folders and keys by their exact names
+  (`--installer-erase`, apps/desktop/src-tauri/src/erase.rs). It doesn't follow links. The box has our own
+  text (nsis/English.nsh). The window's files in `%LOCALAPPDATA%\com.kiwi.harness\EBWebView` stay as well:
+  1.x's window uses the same folder.
+- Proof: `scripts/uninstaller.test.mjs` reads the script inside the pinned Tauri CLI and fails when our hook
+  no longer comes first, or when Tauri deletes something new. The tests in erase.rs keep 1.x's folders and
+  what a link points to. `pnpm staging:drill` uninstalls with the box ticked, next to stand-ins for 1.x's
+  data.
+- Last known versions: Tauri CLI 2.13.1, NSIS 3.13
+- Removal condition: the release gets an identifier that 1.x never had. (It's a continuity value, PLAN.md
+  section 4.)
+- Source: the generated installer.nsi (`Section Uninstall`, `$DeleteAppDataCheckboxState`)

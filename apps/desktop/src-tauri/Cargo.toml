@@ -32,6 +32,7 @@ webview2-com = "0.39"
 windows-sys = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_Security_Credentials",
   "Win32_System_Console",
   "Win32_System_LibraryLoader",
   "Win32_System_Threading",

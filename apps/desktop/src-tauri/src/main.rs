@@ -8,6 +8,8 @@ mod bootstrap;
 mod chrome;
 mod engine;
 mod engine_http;
+#[cfg(windows)]
+mod erase;
 mod frame_host;
 mod installer;
 mod notify;
