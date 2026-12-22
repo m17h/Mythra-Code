@@ -1,7 +1,7 @@
 // Subscriptions (protocol.md §3): catch-up from the watermark after a reconnect, a fresh snapshot
 // after an engine restart or a delta gap, and one engine subscription shared by many consumers.
 import { afterEach, describe, expect, it } from "vitest";
-import { connectToFake, settle, waitFor } from "../test-support/harness.ts";
+import { connectToFake, itemOf, settle, waitFor } from "../test-support/harness.ts";
 import { FakeEngine, makeDeskEntry, makeItem, makeThread } from "../test-support/index.ts";
 import type { MythraClient } from "./client.ts";
 import { selectDesk, selectThreadItems } from "./selectors.ts";
@@ -13,7 +13,7 @@ const KEY = `thread:${T}`;
 let client: MythraClient | undefined;
 
 const textOf = (s: ClientState, itemId: string) =>
-  (s.entities.item.get(itemId) as { text?: string } | undefined)?.text;
+  (itemOf(s, itemId) as { text?: string } | undefined)?.text;
 afterEach(() => client?.close());
 
 const itemIds = (c: MythraClient) =>
@@ -44,7 +44,7 @@ describe("subscriptions", () => {
     expect(c.store.getSnapshot().topics.get(KEY)?.phase).toBe("stale");
     engine.put("item", makeItem({ id: "itm_2", threadId: T, seq: 2, text: "two" }));
 
-    await waitFor(c, (s) => s.connection.phase === "ready" && s.entities.item.has("itm_2"));
+    await waitFor(c, (s) => s.connection.phase === "ready" && !!itemOf(s, "itm_2"));
     expect(subOpens(engine).at(-1)?.since).toBe(watermark);
     expect(itemIds(c)).toEqual(["itm_1", "itm_2"]);
     expect(textOf(c.store.getSnapshot(), "itm_1")).toBe("one more");
@@ -56,7 +56,7 @@ describe("subscriptions", () => {
     engine.restart();
     engine.world.delete("item", "itm_1");
     engine.world.set("item", "itm_3", makeItem({ id: "itm_3", threadId: T, seq: 3 }));
-    await waitFor(c, (s) => s.entities.item.has("itm_3"));
+    await waitFor(c, (s) => !!itemOf(s, "itm_3"));
     expect(itemIds(c)).toEqual(["itm_3"]);
   });
 
@@ -67,7 +67,7 @@ describe("subscriptions", () => {
     engine.put("item", makeItem({ id: "itm_2", threadId: T, seq: 2 }));
     engine.put("item", makeItem({ id: "itm_3", threadId: T, seq: 3 }));
 
-    await waitFor(c, (s) => s.entities.item.has("itm_2") && s.entities.item.has("itm_3"));
+    await waitFor(c, (s) => !!itemOf(s, "itm_2") && !!itemOf(s, "itm_3"));
     const opens = subOpens(engine);
     expect(opens).toHaveLength(2);
     expect(opens[1]?.since).toBeUndefined();
@@ -77,8 +77,59 @@ describe("subscriptions", () => {
 
     // The new subscription's deltas apply normally.
     engine.put("item", makeItem({ id: "itm_4", threadId: T, seq: 4 }));
-    await waitFor(c, (s) => s.entities.item.has("itm_4"));
+    await waitFor(c, (s) => !!itemOf(s, "itm_4"));
     expect(itemIds(c)).toEqual(["itm_1", "itm_2", "itm_3", "itm_4"]);
+  });
+
+  // The UI applies deltas once a frame. Anything else that arrives has to find the earlier ones
+  // applied: text added again onto a newer snapshot would show twice, and code that awaits a
+  // command reads the store right after.
+  it("applies waiting deltas as one change, before whatever arrives after them", async () => {
+    const engine = new FakeEngine();
+    engine.put("thread", makeThread({ id: T }));
+    engine.put("item", makeItem({ id: "itm_1", threadId: T, seq: 1, text: "one" }));
+    let frame = () => {};
+    ({ client } = connectToFake(engine, {
+      schedule: (apply) => {
+        frame = apply;
+      },
+    }));
+    const c = client;
+    const text = () => textOf(c.store.getSnapshot(), "itm_1");
+    c.subscribe("thread", { threadId: T });
+    await waitFor(c, (s) => s.topics.get(KEY)?.phase === "live");
+    let changes = 0;
+    c.store.subscribe(() => changes++);
+
+    engine.appendText("itm_1", " two");
+    engine.put("item", makeItem({ id: "itm_2", threadId: T, seq: 2 }));
+    engine.appendText("itm_1", " three");
+    await settle();
+    expect(changes).toBe(0);
+    frame();
+    expect(changes).toBe(1);
+    expect(text()).toBe("one two three");
+    expect(itemIds(c)).toEqual(["itm_1", "itm_2"]);
+
+    engine.appendText("itm_1", " four");
+    engine.handle("thread.items", () => ({ items: [], hasMore: false }));
+    await c.call("thread.items", { threadId: T });
+    expect(text()).toBe("one two three four");
+
+    engine.appendText("itm_1", " five");
+    engine.resnapshot(KEY);
+    await waitFor(c, () => text()?.endsWith("five") === true);
+    frame();
+    expect(text()).toBe("one two three four five");
+
+    engine.appendText("itm_1", " six");
+    await settle();
+    engine.dropConnections();
+    engine.appendText("itm_1", " seven");
+    await waitFor(c, () => text()?.endsWith("seven") === true);
+    frame();
+    expect(text()).toBe("one two three four five six seven");
+    expect(subOpens(engine)).toHaveLength(2); // caught up from the last delta it had
   });
 
   it("applies an engine resnapshot (overflow) and keeps going", async () => {
@@ -87,14 +138,15 @@ describe("subscriptions", () => {
     engine.world.delete("item", "itm_1");
     engine.world.set("item", "itm_9", makeItem({ id: "itm_9", threadId: T, seq: 9 }));
     engine.resnapshot(KEY);
-    await waitFor(c, (s) => s.entities.item.has("itm_9") && !s.entities.item.has("itm_1"));
+    await waitFor(c, (s) => !!itemOf(s, "itm_9") && !itemOf(s, "itm_1"));
     engine.put("item", makeItem({ id: "itm_10", threadId: T, seq: 10 }));
-    await waitFor(c, (s) => s.entities.item.has("itm_10"));
+    await waitFor(c, (s) => !!itemOf(s, "itm_10"));
   });
 
   it("shares one engine subscription between consumers and closes it after the last", async () => {
     const engine = new FakeEngine();
     engine.put("deskEntry", makeDeskEntry({ id: "desk_1" }));
+    engine.put("deskEntry", makeDeskEntry({ id: "desk_2" }));
     ({ client } = connectToFake(engine));
     const a = client.subscribe("desk");
     const b = client.subscribe("desk");
@@ -106,7 +158,7 @@ describe("subscriptions", () => {
     a.unsubscribe(); // a second call doesn't release b's reference
     await settle();
     expect(engine.openSubscriptions("desk")).toBe(1);
-    expect(selectDesk(client.store.getSnapshot()).map((e) => e.id)).toEqual(["desk_1"]);
+    expect(selectDesk(client.store.getSnapshot()).map((e) => e.id)).toEqual(["desk_1", "desk_2"]);
 
     b.unsubscribe();
     await settle();

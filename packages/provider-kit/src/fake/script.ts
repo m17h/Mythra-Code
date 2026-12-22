@@ -6,8 +6,18 @@ import type { Billing, PermissionMode, ToolKind } from "@mythra/protocol";
 export type FakeStep =
   /** The start reply (`turn.started`). Automatic unless the turn says `start: "manual"`. */
   | { op: "start" }
-  /** Streams text as deltas of `chunk` characters (default: one delta). */
-  | { op: "text"; text: string; channel?: "assistant" | "reasoning"; chunk?: number; id?: string }
+  /**
+   * Streams text as deltas of `chunk` characters (default: one delta), `everyMs` apart (default:
+   * back to back), so a long stream runs at a provider's pace. An interrupt cuts a paced one short.
+   */
+  | {
+      op: "text";
+      text: string;
+      channel?: "assistant" | "reasoning";
+      chunk?: number;
+      everyMs?: number;
+      id?: string;
+    }
   | {
       op: "toolStart";
       id: string;
@@ -53,6 +63,8 @@ export type FakeStep =
     }
   /** Waits; an interrupt cuts it short. */
   | { op: "sleep"; ms: number }
+  /** Waits while this file exists (see `hold`); an interrupt cuts it short. */
+  | { op: "hold"; file: string }
   /** Blocks until a steer arrives (or the turn is interrupted). */
   | { op: "waitSteer" }
   /**

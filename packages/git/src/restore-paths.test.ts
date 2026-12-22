@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { locateRepo } from "./repo.ts";
+import { locateHead } from "./repo.ts";
 import { restorePaths } from "./restore-paths.ts";
 import { createGit } from "./run.ts";
 import { captureTrees } from "./snapshots.ts";
@@ -11,7 +11,7 @@ const git = createGit();
 afterAll(removeTempDirs);
 
 async function treeOf(dir: string): Promise<string> {
-  return (await captureTrees(git, await locateRepo(git, dir))).tree;
+  return (await captureTrees(git, await locateHead(git, dir))).tree;
 }
 
 describe("restorePaths", () => {

@@ -391,6 +391,22 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: gh 2.97.0
 - Removal condition: gh makes `pr create` idempotent for an existing head and base.
 
+### GIT-027 — On Windows the `git` on the PATH can be a launcher that starts Git a second time
+- Status: active
+- Seen in: 2.0 (M7.6), Git for Windows 2.53.0
+- Symptom: Git for Windows puts `Git\cmd` on the PATH. Its `git.exe` (46 KB) only sets up a few
+  variables and starts `Git\mingw64\bin\git.exe`, so every command is two processes, and starting a
+  process is most of what a short Git command costs on Windows: 64 to 71 ms a command through the
+  launcher against 45 to 51 ms without it, on a busy PC. A snapshot is seven commands in a row.
+- Handling: `gitProgram` looks where the PATH's first `git.exe` is and, if that Git installation has
+  the real program next to it (`mingw64`, `clangarm64` or `mingw32`), runs that one. Hooks, SSH, the
+  credential helper and LFS see the same setup either way. Anything else on the PATH runs as it is.
+- Proof: "starts Git itself, not the launcher that Git for Windows puts on the PATH" in
+  `packages/git/src/run.test.ts`.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git for Windows puts the real program on the PATH.
+- Source: `packages/git/src/run.ts`.
+
 ### GIT-028 — A worktree whose making was cut short blocks making it again
 - Status: active
 - Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Git 2.53.0.windows.1

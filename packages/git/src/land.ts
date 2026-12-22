@@ -8,7 +8,7 @@ import { GitError } from "./errors.ts";
 import { identityEnv } from "./keep.ts";
 import { splitNul } from "./parse.ts";
 import { readBranch, readHead, resolveCommit } from "./repo.ts";
-import type { Git } from "./run.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 /** `upToDate`: the target has it all; `fastForward`: only the source moved; `merge`: both did. */
 export type LandKind = "upToDate" | "fastForward" | "merge";
@@ -203,7 +203,11 @@ async function moveFiles(git: Git, cwd: string, from: string, to: string): Promi
   // quirk: GIT-017
   // Two-tree `read-tree -m -u` refuses to overwrite untracked and ignored files, unlike `ort`.
   // Paths that are already as `to` has them stay, so moving back a move that never began is a no-op.
-  const move = await git.run(["read-tree", "-m", "-u", from, to], { cwd, okCodes });
+  const move = await git.run(["read-tree", "-m", "-u", from, to], {
+    cwd,
+    okCodes,
+    timeoutMs: CHECKOUT_TIMEOUT_MS,
+  });
   if (move.code === 0) return;
   const why = move.stderr.split(/\r?\n/).find((l) => l.trim() !== "") ?? "local changes";
   throw new GitError("dirty", `Local changes are in the way: ${why}`, { stderr: move.stderr });

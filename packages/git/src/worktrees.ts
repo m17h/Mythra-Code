@@ -10,7 +10,7 @@ import { parseWorktreeList, type WorktreeRecord } from "./parse.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
 import { locateRepo, readBranch, readHead, readStatus, resolveCommit } from "./repo.ts";
 import { inRepoLane } from "./repo-lane.ts";
-import type { Git } from "./run.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 export const BRANCH_PREFIX = "mythra/";
 /** Lives in the worktree's admin dir (`.git/worktrees/<name>/`), never in the working tree. */
@@ -121,7 +121,10 @@ export async function createWorktree(git: Git, o: CreateWorktreeOptions): Promis
     // quirk: GIT-009
     // A folder deleted outside Mythra leaves a registration that blocks its branch; prune first.
     await git.run(["worktree", "prune"], { cwd: repo });
-    await git.run(["worktree", "add", "--quiet", "-b", shortBranch, wtPath, base], { cwd: repo });
+    await git.run(["worktree", "add", "--quiet", "-b", shortBranch, wtPath, base], {
+      cwd: repo,
+      timeoutMs: CHECKOUT_TIMEOUT_MS,
+    });
   });
 
   const adminDir = normalizePath(

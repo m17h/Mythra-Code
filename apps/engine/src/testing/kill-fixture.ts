@@ -5,7 +5,6 @@
 // the engine had started is gone with it.
 import { type ChildProcess, execFileSync } from "node:child_process";
 import {
-  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -33,6 +32,7 @@ import {
   startEngineProcess,
   untilGone,
 } from "./engine-process.ts";
+import { initRepo } from "./repo.ts";
 
 export type Scripts = Partial<Record<ProviderId, FakeScript>>;
 
@@ -110,11 +110,13 @@ export class KillFixture {
 
   /**
    * Ends the engine the way a crash does, and waits until every process below it is gone too.
-   * Returns what ran below it.
+   * Returns what ran below it. `letGo` runs once the engine is dead: a Git command that the test
+   * holds up outlives it, and finishes then (PLATFORM-038).
    */
-  async crash(): Promise<ProcInfo[]> {
+  async crash(letGo?: () => void): Promise<ProcInfo[]> {
     const tree = descendants(this.engine.pid);
     await this.engine.kill();
+    letGo?.();
     const left = await untilGone(tree);
     expect(left, `left from the killed engine's tree:\n${describeProcs(left)}`).toEqual([]);
     await this.until("the client to notice", () => this.state.connection.phase !== "ready");
@@ -211,12 +213,16 @@ export class KillFixture {
     return client;
   }
 
-  /** What the UI's timeline says from Land, oldest first. */
+  /** The thread's timeline, oldest first. */
+  items(threadId: string): readonly EntityOf<"item">[] {
+    return this.state.threadItems.get(threadId) ?? [];
+  }
+
+  /** What the timeline says in its notices of one kind. */
   notices(threadId: string, kind: string): string[] {
-    return [...this.state.entities.item.values()]
-      .filter((i) => i.threadId === threadId && i.type === "notice" && i.notice === kind)
-      .sort((a, b) => a.seq - b.seq)
-      .map((i) => (i.type === "notice" ? i.text : ""));
+    return this.items(threadId).flatMap((i) =>
+      i.type === "notice" && i.notice === kind ? [i.text] : [],
+    );
   }
 
   /** The provider calls (open, resume, send, answer) one engine process made, oldest first. */
@@ -253,21 +259,9 @@ export const git = (cwd: string, ...args: string[]): string =>
     env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
   }).trim();
 
-const REPO_CONFIG = `[user]
-\temail = test@example.invalid
-\tname = Test
-[commit]
-\tgpgsign = false
-[core]
-\tautocrlf = false
-`;
-
 /** A new repository on `main` with one commit: `notes.txt`, "hello". */
 export function newRepo(dir: string): void {
   mkdirSync(dir, { recursive: true });
-  git(dir, "init", "-q", "-b", "main");
-  appendFileSync(join(dir, ".git", "config"), REPO_CONFIG);
   writeFileSync(join(dir, "notes.txt"), "hello\n");
-  git(dir, "add", ".");
-  git(dir, "commit", "-q", "-m", "init");
+  initRepo(dir);
 }

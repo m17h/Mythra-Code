@@ -213,9 +213,7 @@ describe.skipIf("skip" in helper)("the engine killed in the middle of everything
       endReason: "engineLost",
       delivery: "accepted",
     });
-    const tools = [...f.state.entities.item.values()].filter(
-      (i) => i.threadId === busy.threadId && i.type === "tool",
-    );
+    const tools = f.items(busy.threadId).filter((i) => i.type === "tool");
     expect(tools.map((i) => (i.type === "tool" ? i.status : null))).toEqual(["cancelled"]);
     // The snapshot carries only open and claimed requests.
     expect(f.state.entities.request.get(approval.id)).toBeUndefined();

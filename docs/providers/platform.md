@@ -77,8 +77,20 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Handling: `mythra-spawn` sets `CREATE_NO_WINDOW` on every background child. A provider sign-in that
   needs a terminal uses `CREATE_NEW_CONSOLE` (or 2.0 opens the user's own terminal). Node's
   `windowsHide: true` alone isn't enough for grandchildren that the provider starts itself.
+  Git is the one exception: `packages/git` leaves the flag off. With it, each command gets a console of
+  its own, whose `conhost.exe` takes almost as long to start as Git does (62 ms a command against 35 on
+  a busy PC), and every turn runs about 20 of them. The commands that start the user's programs again
+  and again (filters, SSH, GnuPG) share the hidden console `mythra-spawn --detach` gives the engine.
+  The ones that have to outlive the engine get none (`detached`, PLATFORM-038), and there a window is
+  still possible: when a filter is a single word, Git starts it without its shell, and if that
+  program starts another console program, that one opens a window for a moment. Providers, checks, Run
+  and `gh` keep the flag: what they send to their console (Ctrl+C, a new title) must not reach the
+  engine's.
 - Proof: Windows launch fixture: spawn `cmd /c echo` through `mythra-spawn` and assert no window via
-  `EnumWindows` for the child PID.
+  `EnumWindows` for the child PID. Git, 2026-12-21, by hand: a program with a hidden console ran Git
+  commands with `EnumWindows` polled meanwhile. Detached ones whose hooks, filter and alias start Node,
+  cmd, PowerShell and Git again, and a remote over HTTPS: no window. A one-word filter that starts
+  `cmd`: no window with the shared console, one with none.
 - Last known versions: Windows 11
 - Removal condition: Never.
 - Source: src-tauri/src/process_launch.rs:5-53
@@ -325,13 +337,19 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 
 ### PLATFORM-021 — WebView2 can't reload after its browser process exits
 - Status: active (shell)
-- Seen in: 1.x
+- Seen in: 1.x; 2.0 in the M7.5 drill, 2026-12-21, where RivaTuner's overlay (`RTSSHooks64.dll`, part of
+  MSI Afterburner) crashed WebView2 2.5 s after the app opened, in about 1 start in 25
 - Symptom: When the whole WebView2 browser process exits, `reload` on the control does nothing; the window
-  is dead. WKWebView's default handler reloads on every termination, which loops on a broken document.
-- Handling: The shell recreates the webview (or the window) on a browser-process exit; cap automatic
-  reloads (1.x: two in two minutes). Native close protection stays until the new document is listening.
-- Proof: manual QA on the PC (kill `msedgewebview2.exe`), recorded in the M1.9 checklist.
-- Last known versions: WebView2 runtime at 2026-11, macOS 14
+  is dead. In 2.0 it's a white window without buttons, because the web view draws those too. WKWebView's
+  default handler reloads on every termination, which loops on a broken document.
+- Handling: `revive.rs` in the shell listens for WebView2's `ProcessFailed`. When the browser process has
+  ended, it closes the window and makes a new one; when only the page's has, it reloads. The engine and
+  its agents don't notice. After two in two minutes it closes the window and asks. A window hidden in the
+  tray comes back when the user opens it. The Mac's half (its own limit instead of WKWebView's default)
+  comes with M3.8.
+- Proof: by hand on the staging app, ending its own WebView2 processes (apps/desktop/README.md, "Verified
+  on the PC for M7.5"); the limit has a test in revive.rs.
+- Last known versions: WebView2 159.0.4402.72, Tauri 2.13.1, macOS 14
 - Removal condition: Never.
 - Source: src-tauri/src/close_guard.rs:70-79, :447-449; docs/features/provider-recovery.md:11
 
@@ -370,19 +388,29 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Removal condition: 2.0 never shells out to `tar`.
 - Source: T3 provider/CodexInstallation.ts:727
 
-### PLATFORM-025 — Defender and process rundown hold executables briefly after exit
-- Status: unverified
-- Seen in: T3
-- Symptom: After a probe like `--version` exits, `codex.exe` can't be renamed or replaced for a short time;
-  a running executable can never be overwritten.
-- Handling: Retry file replacement ~10 × 100 ms; close helpers before updating the shell's sidecar or
-  `mythra-spawn` binaries. Setup's helper (apps/desktop/src-tauri/src/installer.rs) waits up to 15 s
-  for the install folder's executables to come free after the engine's verified exit; on this PC
-  they were free at once (M7.3 QA), so the hold stays unseen.
-- Proof: none (installer QA).
-- Last known versions: Windows 11 (T3)
+### PLATFORM-025 — Windows' scanners open an app's files again and again after it exits
+- Status: active
+- Seen in: T3; Windows 11 (10.0.26300), 2026-12-21
+- Symptom: After a program exits, its files can't be overwritten, renamed or deleted for a short time.
+  Defender (`MsMpEng.exe`) and the app inventory service (`InventorySvc`) open them for 200–300 ms at a
+  time, several times within seconds, so a file that was free a moment ago is held again. In the update
+  drill, setup stopped halfway on "Error opening file for writing: mythra-node.exe" right after its hook
+  had found that file free (once in about nine updates). Tauri's own "app is running" check (Restart
+  Manager) lists the service as well, a second or two after the exit, and aborts because it may not close
+  it. That's the likely cause of a silent uninstall that removed nothing. T3 saw `codex.exe` held after a
+  `--version` probe. A running executable can never be overwritten.
+- Handling: never write over an old program file. Setup's helper (`clear` in
+  apps/desktop/src-tauri/src/installer.rs) moves each one into a folder beside it at a moment when nobody
+  has it open, trying every 20 ms for up to 15 s, and deletes that folder. If one stays in use, all go
+  back and setup stops with nothing changed. The uninstaller does the same. With the shell's exe gone,
+  Tauri's check finds nobody either. For any other replacement: retry for a second or more, and close
+  helpers first.
+- Proof: the tests in installer.rs, where another handle opens the files again and again, and
+  `pnpm staging:drill`, which updates once while `mythra-node.exe` is held the same way. Under that same
+  hold, the hook that only waited for free files ended on the error box.
+- Last known versions: Windows 11 (10.0.26300)
 - Removal condition: Never.
-- Source: T3 provider/CodexInstallation.ts:768-772, provider/CodexProvider.ts:942-944
+- Source: the M7.5 drill; T3 provider/CodexInstallation.ts:768-772, provider/CodexProvider.ts:942-944
 
 ### PLATFORM-026 — Private per-process folders: purge only confirmed-dead, never through a link
 - Status: active
@@ -628,17 +656,22 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Windows 11 (10.0.26300), Node 22.18, Git
   2.53.0.windows.1
 - Symptom: The engine starts Git itself, not through `mythra-spawn`. When the engine is killed,
-  Windows ends its direct children with it (Node keeps them in a kill-on-close job) but not theirs,
-  and the `git.exe` on a normal PATH (`Git\cmd\git.exe`) only starts the real one. So the command
-  goes on and finishes, and may still be writing when the next engine starts.
-- Handling: Left as it is on purpose: a Git ended half way leaves `index.lock` and half-written files
-  (GIT-006), one that finishes leaves a whole step. What recovery puts right waits for it first:
-  `undoCutMove` for the folder's `index.lock` (up to 10 s), `clearCutWorktree` for the lock Git holds
-  on a worktree it's making (up to 60 s). Every ref moves by compare-and-set, and a push or pull
-  request is only ever looked up (GIT-015, GIT-026).
-- Proof: packages/git/src/land.test.ts, "a move cut short is undone once, after the Git still at it, and
-  never over later edits"; packages/git/src/worktrees.test.ts, "clears a worktree whose making was cut
-  short, so it can be made again, but never commits".
+  Windows ends its direct children with it (Node keeps them in a kill-on-close job) but not theirs.
+  A Git ended like that leaves the user's repository locked (`index.lock`), files half moved, and the
+  one it was at gone. Through the launcher on the PATH (`Git\cmd\git.exe`) the real Git was a
+  grandchild and lived on; since the engine starts the real one (GIT-027) it's a direct child.
+- Handling: On Windows `packages/git` starts every command that may write to the user's files, index or
+  branches `detached`, which keeps it out of Node's job, so it goes on and finishes: that leaves a
+  whole step, which recovery knows how to put right. The few that leave nothing half done
+  (`ENDS_WITH_ENGINE` in run.ts) still end with the engine. A command may still be writing when the next
+  engine starts, so recovery waits for it first: `undoCutMove` for the folder's `index.lock` (up to
+  10 s), `clearCutWorktree` for the lock Git holds on a worktree it's making (up to 60 s). Every ref
+  moves by compare-and-set, and a push or pull request is only ever looked up (GIT-015, GIT-026).
+- Proof: apps/engine/src/kill-reopen-land.test.ts, "Land, with Git still moving the project folder's
+  files", where Git is in the middle of writing a file when the engine dies; packages/git/src/land.test.ts,
+  "a move cut short is undone once, after the Git still at it, and never over later edits";
+  packages/git/src/worktrees.test.ts, "clears a worktree whose making was cut short, so it can be made
+  again, but never commits".
 - Last known versions: Windows 11 (10.0.26300), Git 2.53.0.windows.1
 - Removal condition: the engine starts Git contained, and still lets the command it's at finish.
 - Source: packages/git/src/run.ts, packages/git/src/land.ts, packages/git/src/worktrees.ts
@@ -657,6 +690,33 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Node 22.18.0 (SQLite 3.50.2)
 - Removal condition: Never (SQLite documents that an interrupted `VACUUM INTO` may leave a corrupt file).
 - Source: packages/core/src/store/migrate.ts
+
+### PLATFORM-040 — Tauri's updater leaves every setup it downloads in the temp folder
+- Status: active
+- Seen in: Windows 11 (10.0.26300), tauri-plugin-updater 2.14.1 and 2.10.1 (1.37.3), 2026-12-21
+- Symptom: the plugin writes the downloaded setup to `%TEMP%\<product>-<version>-updater-<random>\`,
+  starts it and ends the app, so nobody deletes it. Every update leaves about 30 MB behind.
+- Handling: a minute after its first check the app deletes the folders with its own product name
+  (`sweep_downloads` in apps/desktop/src-tauri/src/updater.rs). The setup that just ran is done by then,
+  and a folder still in use stays until the next start.
+- Proof: by hand on the staging app (apps/desktop/README.md, "Verified on the PC for M7.5"). The drill's
+  cleanup (`leftovers` in scripts/staging/app.mjs) looks for the same folders.
+- Last known versions: tauri-plugin-updater 2.14.1
+- Removal condition: the plugin deletes its download, or setup deletes itself.
+- Source: tauri-plugin-updater src/updater.rs (`install_inner`, `make_temp_dir`)
+
+### PLATFORM-041 — An NSIS update never removes the old version's files
+- Status: active
+- Seen in: Windows 11 (10.0.26300), Tauri 2.13.1's NSIS template, 2026-12-21
+- Symptom: with `/UPDATE` the new setup copies its files over the old ones and never runs the old
+  uninstaller, so a file the new version doesn't have stays. esbuild names the engine's chunks after
+  their content, so every update would leave the last version's chunks in the program folder.
+- Handling: the pre-install hook (apps/desktop/src-tauri/nsis/hooks.nsh) takes the old program files away
+  once the engine has exited (PLATFORM-025), the `engine\` folder only when it holds Mythra's engine.
+- Proof: `pnpm staging:drill` compares the program folder after two updates with a fresh install's.
+- Last known versions: Tauri 2.13.1
+- Removal condition: Tauri's template removes the previous version's files on an update.
+- Source: tauri-bundler's installer.nsi (`UpdateMode` skips the reinstall page and the uninstaller)
 
 ### PLATFORM-042 — node-pty's errors reach nobody, so a closing terminal ended the engine
 - Status: active

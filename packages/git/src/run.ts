@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { GitError } from "./errors.ts";
 import { toChildPath } from "./paths.ts";
 
 export type Env = Record<string, string | undefined>;
 
 export interface GitOptions {
-  /** The git executable. The engine passes the one it found on its enriched PATH (PLATFORM-005). */
+  /** The git executable. Default: the first on the PATH in `env` (`gitProgram`). */
   binary?: string;
   /** Base environment, default `process.env`. Inherited `GIT_*` variables are always removed. */
   env?: Env;
@@ -41,12 +43,32 @@ export interface Git {
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;
+/** For commands that write a work tree. A big one takes long, and the limit cuts them off halfway. */
+export const CHECKOUT_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_MAX_OUTPUT = 64 * 1024 * 1024;
 const MAX_STDERR = 64 * 1024;
 /** How long to keep reading pipes after git itself exited. */
 const PIPE_GRACE_MS = 2_000;
 export const WINDOWS_COMMAND_LINE_LIMIT = 32_767;
 const COMMAND_LINE_MARGIN = 2_048;
+
+// quirk: PLATFORM-038
+/**
+ * On Windows these end with the engine when it's killed; every other command goes on and finishes,
+ * as it may be halfway through the user's files, index or branches. Cut short, these leave nothing
+ * half done: they read, fill an index of Mythra's own, make an object, or talk to a remote. They
+ * also start the user's own programs (filters, SSH, GnuPG), some of them after every turn, and those
+ * may open a window unless Git has a console to share with them (PLATFORM-004).
+ */
+const ENDS_WITH_ENGINE: ReadonlySet<string> = new Set([
+  "add",
+  "commit-tree",
+  "fetch",
+  "ls-remote",
+  "push",
+  "status",
+  "write-tree",
+]);
 
 // quirk: GIT-002
 // Every command runs with these, so a repository's config can't start a program on a read.
@@ -107,9 +129,26 @@ export function dropTrailingNewline(s: string): string {
   return s.endsWith("\n") ? s.slice(0, -1) : s;
 }
 
+/**
+ * The program that `git` on this PATH ends up running. Git for Windows puts a launcher there
+ * (`cmd\git.exe`), which starts the real one as a second process for every command; so when the
+ * PATH's first Git is that launcher, this is the real one beside it.
+ * quirk: GIT-027
+ */
+export function gitProgram(env: Env, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== "win32") return "git";
+  const list = Object.entries(env).find(([name]) => name.toUpperCase() === "PATH")?.[1] ?? "";
+  const dirs = list.split(";").flatMap((dir) => dir.replaceAll('"', "") || []);
+  const first = dirs.find((dir) => existsSync(path.join(dir, "git.exe")));
+  const real = ["mingw64", "clangarm64", "mingw32"]
+    .map((arch) => path.join(first ?? "", "..", arch, "bin", "git.exe"))
+    .find((file) => first && existsSync(file));
+  return real ?? "git";
+}
+
 export function createGit(options: GitOptions = {}): Git {
-  const binary = options.binary ?? "git";
   const baseEnv = options.env ?? process.env;
+  const binary = options.binary ?? gitProgram(baseEnv);
   const defaultTimeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const run = (args: readonly string[], o: RunOptions) =>
     runGit(binary, baseEnv, defaultTimeout, args, o);
@@ -145,8 +184,14 @@ function runGit(
     const child = spawn(binary, argv, {
       cwd: toChildPath(o.cwd),
       env: gitChildEnv(baseEnv, o.env),
-      windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
+      // quirk: PLATFORM-038
+      // Node ends its direct children with the engine on Windows, except detached ones.
+      // quirk: PLATFORM-004
+      // Those have no console, and the others share the engine's own hidden one. Not `windowsHide`:
+      // with that, Windows starts a console host for every command, which takes almost as long as
+      // the command does.
+      detached: process.platform === "win32" && !ENDS_WITH_ENGINE.has(args[0] ?? ""),
     });
     const out: Buffer[] = [];
     const err: Buffer[] = [];

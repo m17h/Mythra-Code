@@ -13,9 +13,9 @@ import path from "node:path";
 import { deleteFolder } from "./disk.ts";
 import { GitError, isGitError } from "./errors.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
-import { locateRepo } from "./repo.ts";
+import { locateHead } from "./repo.ts";
 import { inRepoLane } from "./repo-lane.ts";
-import type { Git } from "./run.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 import { captureTrees } from "./snapshots.ts";
 import { listWorktrees } from "./worktrees.ts";
 
@@ -33,8 +33,6 @@ export interface DisposableOptions {
   onLeft?: ((err: unknown) => void) | undefined;
 }
 
-/** Writing a big tree takes longer than Git's usual deadline. */
-const CHECKOUT_TIMEOUT_MS = 10 * 60_000;
 const ID = /^([0-9a-f]{8})\.json$/;
 
 export class DisposableTrees {
@@ -100,7 +98,7 @@ export class DisposableTrees {
     await inRepoLane(git, at.repo, () => git.run(add, { ...o, cwd: at.repo }));
     await git.run(["read-tree", "--reset", "-u", at.tree], { ...o, cwd: dir });
     // Hashed again from disk: what runs here is evidence about this exact tree.
-    const now = await captureTrees(git, await locateRepo(git, dir));
+    const now = await captureTrees(git, await locateHead(git, dir));
     if (now.tree !== at.tree) {
       throw new GitError("restore-mismatch", `The copy of ${at.tree} came out as ${now.tree}`);
     }

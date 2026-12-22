@@ -33,12 +33,16 @@ The write-up PLAN.md owes Morgan before 2.0. Researched 2026-12-21.
 
 ## How it would plug in
 
-- `bundle.windows.signCommand` in the Tauri config calls Microsoft's `artifact-signing-cli` (the older
-  `trusted-signing-cli` is deprecated) or `dotnet sign`. It signs the shell, `mythra-spawn` and the NSIS
-  installer, and leaves `mythra-node.exe` alone.
+- `bundle.windows.signCommand` in the Tauri config calls Microsoft's `dotnet sign`, or
+  `artifact-signing-cli` (the older `trusted-signing-cli` is deprecated), which Tauri's docs use but which is
+  one developer's project. It signs the shell, `mythra-spawn` and the NSIS installer, and leaves
+  `mythra-node.exe` alone.
+- **The hook is in place, and off** (M7.2). [Releasing](../operations/releasing.md#windows-code-signing-off)
+  has the steps to turn it on.
 - Azure credentials come from environment variables on the release machine. As with the updater key,
   release tooling must never print or copy them.
-- This is about half a day of M7.2 work once an account exists. Nothing in Alpha 1 depends on it.
+- What's left once an account exists: install the tool, fill in its command and credentials, and try it on a
+  staging build. Nothing in Alpha 1 depends on it.
 
 ## Recommendation
 

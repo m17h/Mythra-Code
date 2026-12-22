@@ -1,7 +1,8 @@
 // The leak guard, once per test run (see setup.mjs for what it does in each test file). On Windows
 // it runs the helper that owns the Job Objects (guard.cs) and hands every test worker a pipe to it.
-// When the run is over it looks at the files that never got to check for themselves, because their
-// worker crashed or was ended: what they left running is ended too, and fails the run.
+// A file that never gets to check for itself, because its worker died or a hook of its own threw, is
+// checked here: when the worker begins its next file, or when the run is over. What it left running is
+// ended too, and fails the run.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
@@ -31,18 +32,33 @@ export default async function setup(project) {
   const exited = new Promise((done) => helper.once("close", done));
   const ask = lineClient(helper.stdout, helper.stdin, () => `the leak guard ended: ${errors}`);
 
-  /** The jobs whose test file hasn't checked them yet, with that file. */
+  /** The file each job is at, until that file has checked. */
   const unchecked = new Map();
+  const left = [];
+  const checkFor = async (job) => {
+    const file = unchecked.get(job);
+    unchecked.delete(job);
+    const ended = file ? readEnded(await ask("end", job)) : [];
+    if (ended.length > 0) {
+      left.push(report(`${relative(process.cwd(), file)} never finished, and left`, ended));
+    }
+  };
+  const answer = async (verb, job, ...rest) => {
+    if (verb === "done") unchecked.delete(job);
+    else if (verb === "begin") {
+      await checkFor(job);
+      unchecked.set(job, decodeURIComponent(rest[0]));
+    } else return ask(verb, job, ...rest);
+    return "";
+  };
   const server = createServer((socket) => {
     socket.on("error", () => {});
     createInterface({ input: socket }).on("line", async (line) => {
-      const [id, verb, job, ...rest] = line.split(" ");
-      if (verb === "join") unchecked.set(job, decodeURIComponent(rest.pop()));
-      const reply = await ask(verb, job, ...rest).then(
+      const [id, ...request] = line.split(" ");
+      const reply = await answer(...request).then(
         (r) => `ok ${r}`,
         (e) => `error ${e.message}`,
       );
-      if (verb === "close") unchecked.delete(job);
       socket.write(`${id} ${reply}\n`);
     });
   });
@@ -51,13 +67,7 @@ export default async function setup(project) {
   project.provide("leakGuard", pipe);
 
   return async () => {
-    const left = [];
-    for (const [job, file] of unchecked) {
-      const ended = readEnded(await ask("end", job));
-      if (ended.length > 0) {
-        left.push(report(`${relative(process.cwd(), file)} never finished, and left`, ended));
-      }
-    }
+    for (const job of [...unchecked.keys()]) await checkFor(job);
     server.close();
     helper.stdin.end();
     await exited;

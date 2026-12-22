@@ -67,8 +67,10 @@ describe.skipIf("skip" in helper)("the engine killed in the middle of a migratio
     f.env.MYTHRA_FAKE_UPDATE = "done";
     await f.start(SCRIPT);
     expect(withDb(db, versionOf, true)).toBe(before + 2);
-    const items = [...f.state.entities.item.values()].filter((i) => i.threadId === threadId);
-    expect(items.some((i) => i.type === "assistant" && i.text === "the first answer")).toBe(true);
+    const said = f
+      .items(threadId)
+      .some((i) => i.type === "assistant" && i.text === "the first answer");
+    expect(said).toBe(true);
     expect(f.turnRow(turnId)?.status).toBe("completed");
     expect(f.turnRow(request.turnId)).toMatchObject({
       status: "interrupted",

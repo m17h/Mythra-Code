@@ -68,6 +68,9 @@ These rules apply to every agent and every session, whatever the provider. `CLAU
 - **A test has to earn its place** by guarding a real bug or a known quirk. No coverage targets and
   no UI snapshot tests.
 - **The whole suite stays under 90 seconds.** A test that pushes it over gets cut.
+- **Test files outside `apps/web` share processes.** `vitest.setup.ts` gives each file fresh modules
+  and puts the environment, folder, clock and stubbed globals back. A test undoes anything else it
+  changes (a listener on `process`, a global set by hand).
 - **A flaky test is deleted or quarantined the same day.** Never retry it and never wait on it.
 - **Waits poll state with no clock of their own** (the `until` helpers): the per-test limit is the one
   hang detector. Don't add a time budget per wait. Assert a duration only against something that

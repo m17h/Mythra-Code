@@ -15,7 +15,11 @@ interface StoredReceipt {
   applied_at: string;
 }
 
-/** The writer connection, with the pragmas from decision 0001 §2.8. */
+/**
+ * The writer connection, with the pragmas from decision 0001 §2.8. The page cache holds 32 MB, taken
+ * only as pages are read. At SQLite's 2 MB a bigger table reads its pages over and over: summing a
+ * usage history of 244,000 requests took five times as long (M7.6).
+ */
 export function openWriter(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
   db.exec(`
@@ -23,6 +27,7 @@ export function openWriter(path: string): DatabaseSync {
     PRAGMA synchronous = NORMAL;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
+    PRAGMA cache_size = -32768;
   `);
   return db;
 }

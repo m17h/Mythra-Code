@@ -1,12 +1,11 @@
-// The Windows half of the test run's leak guard: a Job Object per test file. Windows puts every
-// process a member starts into the same job, so the job's list is everything a file started and
-// that still runs, however deep, even when the processes in between are gone.
+// The Windows half of the test run's leak guard: a Job Object per test worker. Windows puts every
+// process a member starts into the same job, so the job's list is everything the worker's files
+// started and that still runs, however deep, even when the processes in between are gone.
 //
 // Started by global-setup.mjs through PowerShell's Add-Type (C# 5), one line in, one line out:
 //   <id> join <job> <pid>   put the test worker into a new job, before it starts anything
 //   <id> list <job>         the job's members, without the worker
 //   <id> end <job>          end those members; answers what they were
-//   <id> close <job>        forget the job
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -59,7 +58,6 @@ public static class LeakGuard
         Job job = jobs[p[2]];
         if (p[1] == "list") return string.Join(",", Members(job));
         if (p[1] == "end") return End(job);
-        if (p[1] == "close") { jobs.Remove(p[2]); CloseHandle(job.Handle); return ""; }
         throw new ArgumentException("unknown request " + p[1]);
     }
 

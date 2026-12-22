@@ -15,7 +15,7 @@ import {
 } from "./bootstrap/index.ts";
 import { startComposedEngine } from "./compose.ts";
 import { createFeaturePorts } from "./features/index.ts";
-import { BUNDLED, DEV_BUILD, ENGINE_VERSION } from "./version.ts";
+import { APP_ID, BUNDLED, DEV_BUILD, ENGINE_VERSION } from "./version.ts";
 
 const paths = enginePaths(resolveHome());
 const log = createFileLog(paths.logDir);
@@ -33,12 +33,12 @@ process.on("unhandledRejection", (e) => {
 
 // The voice key lives in the OS keychain under the build's own identity. The OpenRouter provider
 // runs on the same entry (decisions/0010). The API keys Claude and Codex can bill have an entry
-// each under the same identity (decisions/0011).
-const service = DEV_BUILD ? "com.mythra.code.dev" : "com.mythra.code.beta";
-const keyStore = keyringBackend({ service });
+// each under the same identity (decisions/0011). The release shares 1.x's identity but none of its
+// entry names, so neither ever reads the other's keys.
+const keyStore = keyringBackend({ service: APP_ID });
 const providerKeys = {
-  claude: keyringBackend({ service, account: PROVIDER_KEY_ACCOUNTS.claude }),
-  codex: keyringBackend({ service, account: PROVIDER_KEY_ACCOUNTS.codex }),
+  claude: keyringBackend({ service: APP_ID, account: PROVIDER_KEY_ACCOUNTS.claude }),
+  codex: keyringBackend({ service: APP_ID, account: PROVIDER_KEY_ACCOUNTS.codex }),
 };
 
 const exe = process.platform === "win32" ? "mythra-spawn.exe" : "mythra-spawn";

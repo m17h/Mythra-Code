@@ -66,6 +66,8 @@ export interface ConnectionHooks {
   onReady(hello: Lenient<HelloResult>): void;
   onDisconnected(): void;
   onNotification(method: string, params: unknown): void;
+  /** An answer arrived; called before the request's own `done`. */
+  onAnswer(): void;
 }
 
 export type Outcome = { ok: true; result: unknown } | { ok: false; error: CallError };
@@ -210,6 +212,7 @@ export class Connection {
     const done = typeof frame.id === "number" ? this.pending.get(frame.id) : undefined;
     if (!done) return;
     this.pending.delete(frame.id as number);
+    this.hooks.onAnswer();
     if (frame.error !== undefined) done({ ok: false, error: CallError.fromWire(frame.error) });
     else done({ ok: true, result: frame.result });
   }

@@ -11,7 +11,7 @@ import { GitError } from "./errors.ts";
 import { splitNul } from "./parse.ts";
 import { toGitEnvPath } from "./paths.ts";
 import { locateRepo, readHead } from "./repo.ts";
-import type { Git } from "./run.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 /** One path that differs between two trees. A rename is a deletion plus an addition. */
 export interface TreeChange {
@@ -177,7 +177,12 @@ async function apply(
   await git.run(["read-tree", tree], { cwd, env });
   // quirk: GIT-013
   // Git writes each file, link and mode itself, with the repository's own line-ending settings.
-  await git.run(["checkout-index", "-f", "-z", "--stdin"], { cwd, env, input: nul(put) });
+  await git.run(["checkout-index", "-f", "-z", "--stdin"], {
+    cwd,
+    env,
+    input: nul(put),
+    timeoutMs: CHECKOUT_TIMEOUT_MS,
+  });
 }
 
 /**

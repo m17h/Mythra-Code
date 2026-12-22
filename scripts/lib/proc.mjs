@@ -27,10 +27,11 @@ export function binPath(pkgName, binName = pkgName) {
 }
 
 /** Kill a child we spawned and still own, with its whole tree (tsc/biome start native children). */
-function killTree(child) {
+export function killTree(child) {
   if (child.exitCode !== null || child.pid === undefined) return;
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    const args = ["/pid", String(child.pid), "/T", "/F"];
+    spawnSync("taskkill", args, { stdio: "ignore", timeout: 10_000, windowsHide: true });
   } else {
     child.kill("SIGKILL");
   }

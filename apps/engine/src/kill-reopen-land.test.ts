@@ -5,7 +5,7 @@
 // side: the UI shows what Git says, no folder is left half moved, the lease is free, nothing was
 // committed, pushed or opened twice, and the user can go on.
 // Needs a current mythra-spawn build; skips cleanly without one.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EntityOf } from "@mythra/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -169,9 +169,9 @@ async function tickItem(a: Attempt): Promise<string> {
   return (r.result as { commit: string }).commit;
 }
 
-/** An approved check that runs for as long as the attempt's gate file exists. */
-async function gateCheck(a: Attempt): Promise<void> {
-  const script = join(f.root, `${a.name}-check.js`);
+/** A command that runs for as long as the attempt's gate file exists; what it's given comes out again. */
+function gated(a: Attempt): string {
+  const script = join(f.root, `${a.name}-gated.js`);
   writeFileSync(gate(a), "");
   writeFileSync(
     script,
@@ -180,13 +180,25 @@ async function gateCheck(a: Attempt): Promise<void> {
       `fs.writeFileSync(${JSON.stringify(`${gate(a)}.running`)}, "");`,
       `const wait = () => fs.existsSync(${JSON.stringify(gate(a))}) && setTimeout(wait, 20);`,
       "wait();",
+      "process.stdin.pipe(process.stdout);",
     ].join("\n"),
   );
-  const command = `node "${script.replaceAll("\\", "/")}"`;
+  return `node "${script.replaceAll("\\", "/")}"`;
+}
+
+/** An approved check that waits at the attempt's gate. */
+async function gateCheck(a: Attempt): Promise<void> {
   await f.client.call("checks.save", {
     projectId: a.projectId,
-    draft: { name: "gate", command, kind: "candidate" },
+    draft: { name: "gate", command: gated(a), kind: "candidate" },
   });
+}
+
+/** Git itself waits at the attempt's gate from now on, with `notes.txt` half written. */
+function gateGit(a: Attempt): void {
+  git(a.repo, "config", "filter.gate.smudge", gated(a));
+  mkdirSync(join(a.repo, ".git", "info"), { recursive: true });
+  writeFileSync(join(a.repo, ".git", "info", "attributes"), "notes.txt filter=gate\n");
 }
 
 describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick and a check", () => {
@@ -220,9 +232,10 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
     keeping = keepIt(keep);
     const others = [attempt, folder, landed, cleanup, push, pr, check, landCheck, tick];
     await Promise.all(others.map(keepIt));
-    // The files have moved, in the attempt's folder and in the project folder; the branch hasn't.
+    // The files have moved in the attempt's folder, and its branch hasn't.
     hold(attempt, "git read-tree -m -u", attempt.dir);
-    hold(folder, "git read-tree -m -u", folder.repo);
+    // Git is still moving the files in the project folder.
+    gateGit(folder);
     // Main has moved, the push has landed, the pull request is open; the engine hasn't heard.
     hold(landed, "git update-ref -m mythra: land", landed.repo);
     // Main has moved and the worktree is gone; its branch isn't.
@@ -248,11 +261,12 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
     making = await sendItem(makingRepo, await f.project(makingRepo));
     makingBase = head(makingRepo);
     await f.until("every attempt to be at its step", () => {
-      const running = [check, landCheck].every((a) => existsSync(`${gate(a)}.running`));
-      return heldAt(f.home).length === 9 && running;
+      const running = [folder, check, landCheck].every((a) => existsSync(`${gate(a)}.running`));
+      return heldAt(f.home).length === 8 && running;
     });
 
-    tree = await f.crash();
+    // Git outlives the engine; it goes on with the files only then.
+    tree = await f.crash(() => rmSync(gate(folder)));
     clearHolds(f.home);
     // The user goes on in the project before Mythra is open again.
     git(makingRepo, "commit", "-q", "--allow-empty", "-m", "something else");
@@ -291,7 +305,7 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
     expect(status(attempt.repo)).toBe("");
   });
 
-  it.concurrent("Land, with the project folder's files moved and not main: puts them back, and lands when asked again", async () => {
+  it.concurrent("Land, with Git still moving the project folder's files: it finishes, then they go back, and it lands when asked again", async () => {
     expect(landOf(folder)).toMatchObject({ state: "interrupted", step: null });
     expect(leaseOf(folder)).toBe("free");
     expect(head(folder.repo)).toBe(folder.main);
@@ -377,7 +391,7 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
   });
 
   it.concurrent("a check: cancelled, not failed, its process gone, and it can run again", async () => {
-    expect(tree.some((p) => p.commandLine.includes("check-check.js"))).toBe(true);
+    expect(tree.some((p) => p.commandLine.includes("/check-gated.js"))).toBe(true);
     const run = () => f.state.entities.checkRun.get(checkRunId);
     expect(run()).toMatchObject({ status: "cancelled", cancelReason: "engineStopped" });
     expect(leaseOf(check)).toBe("free");
@@ -389,7 +403,7 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
   });
 
   it.concurrent("Land's own check: Land is interrupted with main as it was, and lands when asked again", async () => {
-    expect(tree.some((p) => p.commandLine.includes("land-check-check.js"))).toBe(true);
+    expect(tree.some((p) => p.commandLine.includes("/land-check-gated.js"))).toBe(true);
     expect(landOf(landCheck)).toMatchObject({ state: "interrupted", step: null });
     expect(leaseOf(landCheck)).toBe("free");
     expect(head(landCheck.repo)).toBe(landCheck.main);

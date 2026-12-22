@@ -5,7 +5,13 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { GitError, isGitError } from "./errors.ts";
 import { toGitEnvPath } from "./paths.ts";
-import { locateRepo, type ObjectFormat, type RepoLocation, readHead } from "./repo.ts";
+import {
+  type HeadLocation,
+  locateHead,
+  locateRepo,
+  type ObjectFormat,
+  type RepoLocation,
+} from "./repo.ts";
 import type { Git } from "./run.ts";
 
 export const SNAPSHOT_REF_PREFIX = "refs/mythra/snapshots/";
@@ -107,10 +113,10 @@ async function scratchObjects(tmp: string, loc: RepoLocation) {
  */
 export async function captureTrees(
   git: Git,
-  loc: RepoLocation,
+  loc: HeadLocation,
   o: HashOptions = {},
 ): Promise<CapturedTrees> {
-  const cwd = loc.root;
+  const { root: cwd, head } = loc;
   const tmp = await mkdtemp(path.join(os.tmpdir(), "mythra-snap-"));
   try {
     const objects = o.discard ? await scratchObjects(tmp, loc) : {};
@@ -126,7 +132,7 @@ export async function captureTrees(
         throw e;
       });
     };
-    const [head, indexTree] = await Promise.all([readHead(git, cwd), stagedTree()]);
+    const indexTree = await stagedTree();
 
     const work = { ...objects, GIT_INDEX_FILE: toGitEnvPath(path.join(tmp, "work.index")) };
     const seed = indexTree ?? head;
@@ -147,7 +153,7 @@ export async function captureSnapshot(
   at: string,
   o: CaptureOptions = {},
 ): Promise<Snapshot> {
-  const loc = await locateRepo(git, at);
+  const loc = await locateHead(git, at);
   const id = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
   const ref = snapshotRef(id, o.scope);
   const trees = await captureTrees(git, loc);
@@ -155,9 +161,10 @@ export async function captureSnapshot(
   const env = SNAPSHOT_IDENTITY;
   const headParent = trees.head ? ["-p", trees.head] : [];
 
-  // The index tree gets its own commit so it stays reachable from the ref.
+  // The index tree gets its own commit so it stays reachable from the ref, unless it already is:
+  // with nothing staged it's HEAD's own tree, and with everything staged the snapshot's.
   let indexCommit: string | null = null;
-  if (trees.indexTree) {
+  if (trees.indexTree && trees.indexTree !== loc.headTree && trees.indexTree !== trees.tree) {
     indexCommit = await git.text(
       ["commit-tree", "--no-gpg-sign", trees.indexTree, ...headParent, "-m", `mythra index ${id}`],
       { cwd, env },
@@ -227,10 +234,10 @@ export function treeIdentity(t: Pick<CapturedTrees, "objectFormat" | "tree">): s
 
 /** The tree on disk now, by its id alone: nothing is written to the repository. */
 export async function hashTree(git: Git, at: string): Promise<string> {
-  return (await captureTrees(git, await locateRepo(git, at), { discard: true })).tree;
+  return (await captureTrees(git, await locateHead(git, at), { discard: true })).tree;
 }
 
 /** The identity of what's on disk now, without creating a ref. */
 export async function currentTreeIdentity(git: Git, at: string): Promise<string> {
-  return treeIdentity(await captureTrees(git, await locateRepo(git, at), { discard: true }));
+  return treeIdentity(await captureTrees(git, await locateHead(git, at), { discard: true }));
 }

@@ -15,11 +15,33 @@ async function browserTicket(): Promise<unknown> {
   return response.json();
 }
 
+/** A window that stops getting frames without being hidden (covered, minimized) still updates. */
+const NO_FRAME_MS = 100;
+
+/**
+ * Runs `apply` just before the next frame, so everything the engine sent since the last one costs
+ * one render (motion.md, "Performance budget"). A hidden window has no frames to wait for.
+ */
+export function beforeNextFrame(apply: () => void): void {
+  if (document.hidden) {
+    apply();
+    return;
+  }
+  const run = () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    apply();
+  };
+  const frame = requestAnimationFrame(run);
+  const timer = setTimeout(run, NO_FRAME_MS);
+}
+
 export function connectWeb(
   ticket = () => (isTauri() ? invoke("engine_connection") : browserTicket()),
-  options: Pick<BootstrapOptions, "createSocket" | "backoff" | "logger"> = {},
+  options: Pick<BootstrapOptions, "createSocket" | "backoff" | "logger" | "schedule"> = {},
 ) {
   return connect({
+    schedule: beforeNextFrame,
     ...options,
     client: { kind: isTauri() ? "desktop" : "web", version },
     async endpoint() {

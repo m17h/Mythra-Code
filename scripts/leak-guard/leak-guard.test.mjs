@@ -1,6 +1,7 @@
-// The guard exists to fail a test run, so this starts one: a file that orphans a process, a file
-// whose worker dies with one running, and a tidy file (fixtures/). Every process they start holds a
-// connection to this test, so "it is gone" is that connection closing.
+// The guard exists to fail a test run, so this starts one (fixtures/): a file whose worker dies with
+// a process running; and, in one worker, a file whose cleanup throws, a file that orphans a process
+// and a tidy file. Every process they start holds a connection to this test, so "it is gone" is that
+// connection closing.
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -27,16 +28,18 @@ it.skipIf(process.platform !== "win32")(
         },
       });
 
-      // The orphan's file failed, the tidy one passed; the third is an error, its worker died.
-      expect(run.output).toMatch(/Test Files\s+1 failed \| 1 passed \(3\)/);
+      // The tidy one passed, though the two before it in its worker left something; the fourth is an
+      // error, its worker died.
+      expect(run.output).toMatch(/Test Files\s+2 failed \| 1 passed \(4\)/);
       expect(run.output).toMatch(
         /This test file left a process running[\s\S]*node\s+hold\.mjs \d+ .*\n\s*started by the test "ends the shell, but not what runs below it"/,
       );
-      expect(run.output).toMatch(
-        /crash\.fixture\.mjs never finished, and left a process running[\s\S]*node\s+hold\.mjs/,
-      );
+      for (const file of ["broken-cleanup", "crash"]) {
+        const said = `${file}\\.fixture\\.mjs never finished, and left a process running.*\\n\\s*node\\s+hold\\.mjs`;
+        expect(run.output).toMatch(new RegExp(said));
+      }
       expect(run.code).toBe(1);
-      expect(closed).toHaveLength(3);
+      expect(closed).toHaveLength(4);
       await Promise.all(closed);
     } finally {
       server.close();
