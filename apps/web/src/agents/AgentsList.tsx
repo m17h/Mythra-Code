@@ -1,37 +1,51 @@
-// The Agents panel's contents (screens.md › The Agents panel; feedback rule 21): every sub-agent at
-// work, grouped by the thread that started it, for watching and jumping. It never shows a request
-// and never uses the accent: sub-agents ask their thread's agent, never you (rule 17, 0006).
-import type { EntityOf } from "@mythra/client";
+// The Agents panel's contents (screens.md › The Agents panel; feedback rule 21): the sub-agents of the
+// thread you're in, for watching and jumping. It never shows a request and never uses the accent:
+// sub-agents ask their thread's agent, never you (rule 17, 0006).
+import { type EntityOf, selectThread } from "@mythra/client";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useLayoutEffect, useState } from "react";
 import { agentName } from "../composer/binding.ts";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { useModels } from "../composer/useModels.ts";
-import { useProjects, useSelector } from "../data/hooks.ts";
+import { useSelector } from "../data/hooks.ts";
+import { useAgentsGlide } from "../frame/agentsGlide.ts";
 import { useMinute } from "../frame/clock.ts";
-import { age, initials } from "../frame/threads.ts";
-import { threadPath } from "../routes/nav.ts";
+import { age } from "../frame/threads.ts";
 import { formatDuration } from "../timeline/rows.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import styles from "./Agents.module.css";
 import { noteOpened } from "./back.ts";
-import { useAgentNames, useAgentNow } from "./data.ts";
+import { useAgentNames, useAgentNow, useAgentsLoaded, useRunBy } from "./data.ts";
 import {
   AGENT_GLYPH,
-  type AgentGroup,
   agentState,
   type Child,
   finishedLabel,
   isActive,
+  type Listed,
+  type Native,
+  nativeState,
+  type ThreadAgents,
 } from "./model.ts";
 
 type Provider = Pick<EntityOf<"provider">, "id">;
 
-export function AgentsList({ groups, shown }: { groups: readonly AgentGroup[]; shown: boolean }) {
-  const params = useParams({ strict: false }) as { threadId?: string; agentId?: string };
-  const box = useRef<HTMLElement>(null);
-  const names = useAgentNames(groups.map((g) => g.parent));
+export function AgentsList({
+  threadId,
+  agents: { active, finished },
+  shown,
+}: {
+  threadId: string | undefined;
+  agents: ThreadAgents;
+  shown: boolean;
+}) {
+  const navigate = useNavigate();
+  const { agentId } = useParams({ strict: false }) as { agentId?: string };
+  const thread = useSelector((s) => (threadId ? selectThread(s, threadId) : undefined));
+  const parentAgent = useAgentNames([thread])(thread);
+  const { box, ghosts } = useAgentsGlide(useAgentsLoaded(threadId) && shown);
+  const [open, setOpen] = useState(false);
 
   // The list is one Tab stop: the agent on screen if it's listed, else the first row.
   useLayoutEffect(() => {
@@ -41,36 +55,79 @@ export function AgentsList({ groups, shown }: { groups: readonly AgentGroup[]; s
     (here ?? rows[0])?.setAttribute("tabindex", "0");
   });
 
-  if (!groups.length) {
-    return (
-      <div className={styles.empty}>
-        <p>No agents are working.</p>
-        <p>
-          When a thread starts sub-agents, each one shows up here while it works. Click one to open
-          its thread.
-        </p>
-      </div>
+  const openAgent = (c: Child) => {
+    if (!thread) return;
+    noteOpened(c.childThreadId, "panel");
+    void navigate({
+      to: "/projects/$projectId/threads/$threadId/agents/$agentId",
+      params: {
+        projectId: String(thread.projectId),
+        threadId: String(thread.id),
+        agentId: c.childThreadId,
+      },
+    });
+  };
+  const row = (a: Listed) =>
+    a.native ? (
+      <NativeRow key={a.id} agent={a.native} threadId={threadId ?? ""} />
+    ) : isActive(a.state) ? (
+      <AgentRow
+        key={a.id}
+        child={a.child}
+        parentAgent={parentAgent}
+        current={a.child.childThreadId === agentId}
+        watch={shown}
+        onOpen={() => openAgent(a.child)}
+      />
+    ) : (
+      <DoneRow
+        key={a.id}
+        child={a.child}
+        current={a.child.childThreadId === agentId}
+        onOpen={() => openAgent(a.child)}
+      />
     );
-  }
+
   return (
-    <nav
-      ref={box}
-      className={styles.list}
-      aria-label="Agents by thread"
-      aria-keyshortcuts="ArrowUp ArrowDown J K Home End"
-      onKeyDown={(e) => rove(box.current, e)}
-    >
-      {groups.map((g) => (
-        <Group
-          key={g.parentThreadId}
-          group={g}
-          parentAgent={names(g.parent)}
-          here={params.threadId}
-          agentId={params.agentId}
-          watch={shown}
-        />
-      ))}
-    </nav>
+    <div ref={box} className={styles.box}>
+      {active.length || finished.length ? (
+        <nav
+          className={styles.list}
+          aria-label="This thread's agents"
+          aria-keyshortcuts="ArrowUp ArrowDown J K Home End"
+          onKeyDown={(e) => rove(box.current, e)}
+        >
+          {active.map(row)}
+          {finished.length > 0 && (
+            <button
+              type="button"
+              data-nav=""
+              data-glide-row="finished"
+              tabIndex={-1}
+              className={styles.fin}
+              aria-expanded={open}
+              onClick={() => setOpen((o) => !o)}
+            >
+              <span className={styles.chev}>
+                <Icon name="chevron-right" size={12} />
+              </span>
+              <span>{finishedLabel(finished)}</span>
+            </button>
+          )}
+          {open && finished.map(row)}
+        </nav>
+      ) : (
+        <div className={styles.empty} data-glide-row="empty">
+          <p>{threadId ? "No agents are working." : "No thread is open."}</p>
+          <p>
+            {threadId
+              ? "When this thread starts sub-agents, each one shows up here while it works. Click one to open its thread."
+              : "Open a thread to see its sub-agents at work."}
+          </p>
+        </div>
+      )}
+      <div ref={ghosts} className={styles.ghosts} aria-hidden="true" inert />
+    </div>
   );
 }
 
@@ -92,100 +149,6 @@ function rove(box: HTMLElement | null, e: KeyboardEvent) {
   for (const r of rows) r.tabIndex = -1;
   row.tabIndex = 0;
   row.focus();
-}
-
-function Group({
-  group,
-  parentAgent,
-  here,
-  agentId,
-  watch,
-}: {
-  group: AgentGroup;
-  parentAgent: string;
-  here: string | undefined;
-  agentId: string | undefined;
-  watch: boolean;
-}) {
-  const navigate = useNavigate();
-  const { projects } = useProjects();
-  const [open, setOpen] = useState(false);
-  const parent = group.parent;
-  const childThreads = useSelector((s) => s.entities.thread);
-  const projectId = String(
-    parent?.projectId ??
-      childThreads.get(group.active[0]?.childThreadId ?? group.finished[0]?.childThreadId ?? "")
-        ?.projectId ??
-      "",
-  );
-  const project = projects.get(projectId as never);
-  const title = parent?.title ?? "A thread";
-  const inside =
-    agentId !== undefined &&
-    [...group.active, ...group.finished].some((c) => c.childThreadId === agentId);
-  const current = here === group.parentThreadId && !agentId;
-  const openAgent = (c: Child) => {
-    noteOpened(c.childThreadId, "panel");
-    void navigate({
-      to: "/projects/$projectId/threads/$threadId/agents/$agentId",
-      params: { projectId, threadId: group.parentThreadId, agentId: c.childThreadId },
-    });
-  };
-  const label = finishedLabel(group.finished);
-  return (
-    <section className={styles.group} aria-label={`Agents for ${title}`}>
-      <button
-        type="button"
-        data-nav=""
-        tabIndex={-1}
-        className={styles.head}
-        aria-current={current ? "page" : undefined}
-        data-inside={inside ? "" : undefined}
-        data-tip="Open the thread"
-        disabled={!projectId}
-        onClick={() => void navigate(threadPath(projectId, group.parentThreadId))}
-      >
-        <span className={styles.tile} aria-hidden="true">
-          {initials(project?.name ?? "")}
-        </span>
-        <span className={styles.ell}>{title}</span>
-      </button>
-      {group.active.map((c) => (
-        <AgentRow
-          key={c.id}
-          child={c}
-          parentAgent={parentAgent}
-          current={c.childThreadId === agentId}
-          watch={watch}
-          onOpen={() => openAgent(c)}
-        />
-      ))}
-      {group.finished.length > 0 && (
-        <button
-          type="button"
-          data-nav=""
-          tabIndex={-1}
-          className={styles.fin}
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <span className={styles.chev}>
-            <Icon name="chevron-right" size={12} />
-          </span>
-          <span>{label}</span>
-        </button>
-      )}
-      {open &&
-        group.finished.map((c) => (
-          <DoneRow
-            key={c.id}
-            child={c}
-            current={c.childThreadId === agentId}
-            onOpen={() => openAgent(c)}
-          />
-        ))}
-    </section>
-  );
 }
 
 function AgentRow({
@@ -212,6 +175,7 @@ function AgentRow({
       type="button"
       data-nav=""
       data-agent-row={child.childThreadId}
+      data-glide-row={child.id}
       tabIndex={-1}
       className={styles.row}
       aria-current={current ? "page" : undefined}
@@ -259,6 +223,7 @@ function DoneRow({
       type="button"
       data-nav=""
       data-agent-row={child.childThreadId}
+      data-glide-row={`${child.id}:done`}
       tabIndex={-1}
       className={styles.done}
       aria-current={current ? "page" : undefined}
@@ -270,5 +235,42 @@ function DoneRow({
       </span>
       <span className={styles.age}>{isActive(state) ? "" : state === "done" ? took : state}</span>
     </button>
+  );
+}
+
+/** One the provider started itself: it has no thread, so there's nothing to open. */
+function NativeRow({ agent, threadId }: { agent: Native; threadId: string }) {
+  const state = nativeState(agent);
+  const now = useMinute();
+  const { provider, name } = useRunBy(threadId);
+  const working = isActive(state);
+  return (
+    <div
+      className={styles.native}
+      data-glide-row={agent.id}
+      data-tip={`${name} started this one itself, not through Mythra. It has no thread to open.`}
+    >
+      <span className={styles.l1}>
+        <StateGlyph kind={AGENT_GLYPH[state]} />
+        <span className={styles.ell} data-tip-overflow="">
+          <span data-truncate="">{agent.title}</span>
+        </span>
+        <span className={styles.age}>
+          {working ? age(agent.at, now) : state === "done" ? "" : state}
+        </span>
+      </span>
+      <span className={styles.l2}>
+        <ProviderLogo provider={provider} size={12} />
+        <span className={styles.model}>Run by {name} itself</span>
+        {agent.summary && (
+          <>
+            <span className={styles.dot} aria-hidden="true" />
+            <span className={styles.ell} data-tip-overflow="">
+              <span data-truncate="">{agent.summary}</span>
+            </span>
+          </>
+        )}
+      </span>
+    </div>
   );
 }

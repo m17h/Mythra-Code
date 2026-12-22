@@ -10,6 +10,7 @@ import { diskCommands, diskQueries } from "./methods/disk.ts";
 import { findingCommands, findingQueries } from "./methods/findings.ts";
 import { githubCommands, githubQueries } from "./methods/github.ts";
 import { planCommands, planQueries } from "./methods/plans.ts";
+import { programUpdateCommands, programUpdateQueries } from "./methods/program-updates.ts";
 import { projectCommands } from "./methods/projects.ts";
 import { queries } from "./methods/queries.ts";
 import { reviewCommands } from "./methods/reviews.ts";
@@ -38,6 +39,7 @@ export const COMMANDS = {
   ...accountCommands,
   ...planCommands,
   ...githubCommands,
+  ...programUpdateCommands,
 } as const;
 
 export const QUERIES = {
@@ -48,6 +50,7 @@ export const QUERIES = {
   ...diskQueries,
   ...planQueries,
   ...githubQueries,
+  ...programUpdateQueries,
 } as const;
 export const STREAMS = streamCommands;
 

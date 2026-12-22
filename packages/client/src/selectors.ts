@@ -197,6 +197,10 @@ export const selectDiskUsage = (s: ClientState): EntityOf<"diskUsage"> | null =>
 export const selectGitHubStatus = (s: ClientState): EntityOf<"githubStatus"> | null =>
   s.entities.githubStatus.get(SINGLETON_ID) ?? null;
 
+/** The providers' programs and their updates (the `updates` topic). */
+export const selectProgramUpdates = (s: ClientState): EntityOf<"programUpdates"> | null =>
+  s.entities.programUpdates.get(SINGLETON_ID) ?? null;
+
 export const selectEngineStatus = (s: ClientState): EntityOf<"engine"> | null =>
   s.entities.engine.get(SINGLETON_ID) ?? null;
 

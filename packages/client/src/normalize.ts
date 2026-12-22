@@ -82,6 +82,7 @@ const SNAPSHOT_FIELDS: Record<TopicName, Record<string, EntityType>> = {
   relay: { status: "relayStatus" },
   disk: { usage: "diskUsage" },
   github: { status: "githubStatus" },
+  updates: { updates: "programUpdates" },
 };
 
 /** Parses a topic snapshot. Returns null (and logs) when it isn't readable even tolerantly. */

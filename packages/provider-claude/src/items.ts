@@ -1,6 +1,7 @@
 // Claude's message content as normalized items: streamed text and thinking, assistant envelopes,
 // tool calls and their results. One mapper per turn.
-import type { NormalizedEvent } from "@mythra/provider-kit";
+import type { EventOf, NormalizedEvent } from "@mythra/provider-kit";
+import { NativeAgents } from "./native-agents.ts";
 import { toolKind } from "./permissions.ts";
 
 type Rec = Record<string, unknown>;
@@ -30,9 +31,13 @@ export class ItemMapper {
   readonly #tools = new Set<string>();
   /** Tool name and row title per root tool call, for the images its result carries. */
   readonly #toolNames = new Map<string, { name: string; title: string }>();
+  /** `Agent` calls whose agent hasn't started: a refused call never gets an agent's row. */
+  readonly #calls = new Map<string, EventOf<"tool.started">>();
   readonly #finished = new Set<string>();
   /** Tool calls that run a shell command (Bash, PowerShell): their result text is their output. */
   readonly #commands = new Set<string>();
+  /** Sub-agents Claude Code started by itself. quirk: CLAUDE-082 */
+  readonly #agents = new NativeAgents();
   #streamMsg: string | null = null;
 
   /**
@@ -80,7 +85,8 @@ export class ItemMapper {
     } else {
       this.#blocks.set(id, content.length);
     }
-    const out: NormalizedEvent[] = [];
+    // Its agent is at work, whether or not the CLI said that it started.
+    const out: NormalizedEvent[] = parent === null ? [] : this.#calledAgent(parent);
     content.forEach((block, i) => {
       const itemId = `${id}:${first + i}`;
       if (block.type === "tool_use") {
@@ -90,8 +96,9 @@ export class ItemMapper {
       if (parent !== null) {
         // A child's words belong to its sub-agent row, never to the root answer.
         const text = str(block.text);
-        if (block.type === "text" && text?.trim() && this.#tools.has(parent)) {
-          out.push({ type: "tool.updated", itemId: parent, summary: clip(text) });
+        const row = this.#agents.rowOf(parent) ?? parent;
+        if (block.type === "text" && text?.trim() && this.#open(row)) {
+          out.push({ type: "tool.updated", itemId: row, summary: clip(text) });
         }
         return;
       }
@@ -124,7 +131,10 @@ export class ItemMapper {
     for (const block of content.map(obj)) {
       if (block.type !== "tool_result") continue;
       const id = str(block.tool_use_id);
-      if (!id || !this.#tools.has(id) || this.#finished.has(id)) continue;
+      if (id) out.push(...this.#calledAgent(id, block.is_error === true));
+      if (!id || !this.#open(id)) continue;
+      // "Launched" isn't the end of a background agent: its notification is. quirk: CLAUDE-082
+      if (block.is_error !== true && this.#agents.holds(id)) continue;
       this.#finished.add(id);
       const failed = block.is_error === true;
       if (!failed && !frame.parent_tool_use_id) out.push(...this.#images(id, block.content));
@@ -171,22 +181,70 @@ export class ItemMapper {
 
   /** Progress of a task tied to a tool call (a sub-agent's summary, a shell's description). */
   progress(frame: Rec): NormalizedEvent[] {
-    const id = str(frame.tool_use_id);
+    const id = this.#agents.itemOf(frame) ?? str(frame.tool_use_id);
     const summary = str(frame.summary) ?? str(frame.description);
-    if (!id || !summary || !this.#tools.has(id) || this.#finished.has(id)) return [];
+    if (!id || !summary || !this.#open(id) || this.#agents.isName(frame, summary)) return [];
     return [{ type: "tool.updated", itemId: id, summary: clip(summary) }];
+  }
+
+  /**
+   * A task started. One that is an agent gets a row, unless the tool call that started it is one
+   * already (`Agent`): a skill that forks, or a slash command, has none.
+   * quirk: CLAUDE-082
+   */
+  agentStarted(frame: Rec): NormalizedEvent[] {
+    const call = str(frame.tool_use_id);
+    const itemId = this.#agents.started(frame, call !== undefined && this.#calls.has(call));
+    if (itemId && itemId === call) return this.#calledAgent(call);
+    if (!itemId || this.#tools.has(itemId)) return [];
+    this.#tools.add(itemId);
+    const description = clip(str(frame.description) || "Sub-agent");
+    const agentType = str(frame.subagent_type);
+    return [
+      {
+        type: "tool.started",
+        itemId,
+        tool: "subagent",
+        title: description,
+        subagent: { description, ...(agentType ? { agentType } : {}) },
+      },
+    ];
+  }
+
+  /** A task ended: its last words, then the end of its row. quirk: CLAUDE-082 */
+  taskEnded(frame: Rec): NormalizedEvent[] {
+    const out = this.progress(frame);
+    const itemId = this.#agents.ended(frame);
+    if (!itemId || !this.#open(itemId)) return out;
+    this.#finished.add(itemId);
+    const status =
+      frame.status === "completed" ? "done" : frame.status === "failed" ? "failed" : "cancelled";
+    return [...out, { type: "tool.completed", itemId, status }];
+  }
+
+  /** The row of an `Agent` call, once: its agent started, or the call was refused. */
+  #calledAgent(id: string, refused = false): NormalizedEvent[] {
+    const row = this.#calls.get(id);
+    if (!row || this.#tools.has(id)) return [];
+    this.#tools.add(id);
+    if (!refused) return [row];
+    const { subagent: _, ...call } = row;
+    return [{ ...call, tool: "other" }];
+  }
+
+  #open(id: string): boolean {
+    return this.#tools.has(id) && !this.#finished.has(id);
   }
 
   /** Tools still open when the turn ends; they finished with it. */
   unfinished(): string[] {
-    return [...this.#tools].filter((id) => !this.#finished.has(id));
+    return [...this.#tools].filter((id) => this.#open(id));
   }
 
   #toolStarted(block: Rec, parent: string | null): NormalizedEvent[] {
     const id = str(block.id);
     const name = str(block.name) ?? "tool";
-    if (!id || this.#tools.has(id)) return [];
-    this.#tools.add(id);
+    if (!id || this.#tools.has(id) || this.#calls.has(id)) return [];
     const input = obj(block.input);
     const kind = toolKind(name);
     const path = str(input.file_path) ?? str(input.notebook_path) ?? str(input.path);
@@ -207,30 +265,33 @@ export class ItemMapper {
                 : name;
     if (parent === null) this.#toolNames.set(id, { name, title: clip(title) });
     if (kind === "command" && command) this.#commands.add(id);
-    return [
-      {
-        type: "tool.started",
-        itemId: id,
-        tool: kind,
-        title: clip(title),
-        ...(parent !== null && this.#tools.has(parent) && parent !== id
-          ? { parentItemId: parent }
-          : {}),
-        ...(command ? { command: { cmd: command } } : {}),
-        ...(path ? { paths: [path] } : {}),
-        ...(mcp && mcp.length >= 3
-          ? { mcp: { server: mcp[1] ?? "", tool: mcp.slice(2).join("__") } }
-          : {}),
-        ...(kind === "subagent"
-          ? {
-              subagent: {
-                description: description ?? str(input.prompt)?.slice(0, 200) ?? "Sub-agent",
-                ...(str(input.subagent_type) ? { agentType: input.subagent_type as string } : {}),
-                ...(str(input.model) ? { model: input.model as string } : {}),
-              },
-            }
-          : {}),
-      },
-    ];
+    const owner = parent === null ? null : (this.#agents.rowOf(parent) ?? parent);
+    const started: EventOf<"tool.started"> = {
+      type: "tool.started",
+      itemId: id,
+      tool: kind,
+      title: clip(title),
+      ...(owner !== null && this.#tools.has(owner) && owner !== id ? { parentItemId: owner } : {}),
+      ...(command ? { command: { cmd: command } } : {}),
+      ...(path ? { paths: [path] } : {}),
+      ...(mcp && mcp.length >= 3
+        ? { mcp: { server: mcp[1] ?? "", tool: mcp.slice(2).join("__") } }
+        : {}),
+      ...(kind === "subagent"
+        ? {
+            subagent: {
+              description: description ?? str(input.prompt)?.slice(0, 200) ?? "Sub-agent",
+              ...(str(input.subagent_type) ? { agentType: input.subagent_type as string } : {}),
+              ...(str(input.model) ? { model: input.model as string } : {}),
+            },
+          }
+        : {}),
+    };
+    if (kind === "subagent") {
+      this.#calls.set(id, started);
+      return [];
+    }
+    this.#tools.add(id);
+    return [started];
   }
 }

@@ -3,6 +3,7 @@
 // above its reply; a sub-agent launch becomes the turn's agents record instead of a work-log line.
 // How a turn ended comes from the engine's Turn, never from a timer.
 import type { EntityOf } from "@mythra/client";
+import { isNative, type Native } from "../agents/model.ts";
 import { clock } from "../locale.ts";
 
 export type Item = EntityOf<"item">;
@@ -23,6 +24,7 @@ export type Row =
   | { kind: "request"; key: string; item: ItemOf<"request"> }
   | { kind: "report"; key: string; item: ItemOf<"report"> }
   | { kind: "agents"; key: string; children: readonly Child[] }
+  | { kind: "native"; key: string; item: Native }
   | { kind: "launched"; key: string; launches: readonly Launch[] }
   | { kind: "ended"; key: string; turn: Turn }
   | { kind: "unknown"; key: string; item: Item };
@@ -124,8 +126,10 @@ function itemRow(item: Item): Row | null {
     case "report":
       return { kind: "report", key: item.id, item };
     case "tool":
+      // One the provider ran itself, not through Mythra: it has no record of its own to be in.
+      return isNative(item) ? { kind: "native", key: item.id, item } : null;
     case "reasoning":
-      return null; // in the run row's work log, or the agents record
+      return null; // in the run row's work log
     default:
       return { kind: "unknown", key: item.id, item };
   }

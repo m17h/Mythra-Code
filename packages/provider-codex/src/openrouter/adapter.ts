@@ -293,6 +293,9 @@ export function createOpenRouterAdapter(o: OpenRouterAdapterOptions): OpenRouter
       },
     },
 
+    // It runs on Codex, so Codex's update is its own.
+    ...(codex.updates ? { updates: codex.updates } : {}),
+
     catalog: () => catalog,
     dispose: () => codex.dispose(),
   };

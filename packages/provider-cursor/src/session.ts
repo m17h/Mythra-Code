@@ -204,6 +204,8 @@ export class CursorSession implements ProviderSession, AcpSink {
         .respondError(id, -32601, `Mythra doesn't handle "${method}" requests; refused.`)
         .catch(() => {});
     }
+    // quirk: CURSOR-026
+    if (p.acknowledge) void this.#d.proc.rpc.respond(p.acknowledge.id, {}).catch(() => {});
     for (const e of p.turn) {
       if (e.type === "request.opened" && !this.#open(e)) continue;
       this.#turn?.queue.push(e);

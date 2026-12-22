@@ -22,6 +22,7 @@ import {
   turnFailure,
   usageEvent,
 } from "./items.ts";
+import { NativeAgents } from "./native-agents.ts";
 import { classify, isObject, type JsonObject, str } from "./wire.ts";
 
 export interface CodexParsed {
@@ -53,6 +54,7 @@ export class CodexParser implements FrameParser {
   readonly #tools = new Set<string>();
   readonly #files = new Map<string, string[]>();
   readonly #compactions = new Set<string>();
+  readonly #agents = new NativeAgents();
   readonly #summaryParts = new SummaryParts();
   #lastError: JsonObject | null = null;
   #failing = false;
@@ -208,7 +210,7 @@ export class CodexParser implements FrameParser {
       case "item/started":
         if (!item) return { turn: [], outside: [] };
         if (str(item.type) === "fileChange") this.#rememberFiles(item);
-        return forTurn(isToolItem(item) ? this.#startTool(item) : []);
+        return forTurn(this.#agents.events(item) ?? this.#startTool(item));
       case "item/completed":
         return item ? forTurn(this.#completed(item, turnId)) : { turn: [], outside: [] };
       case "item/agentMessage/delta":
@@ -337,6 +339,8 @@ export class CodexParser implements FrameParser {
         { type: "diagnostic", level: "info", message: "Codex compacted the conversation context." },
       ];
     }
+    const agent = this.#agents.events(item);
+    if (agent) return agent;
     if (!isToolItem(item) || !itemId) return [];
     const start = this.#tools.has(itemId) ? [] : this.#startTool(item);
     this.#tools.delete(itemId);
@@ -345,6 +349,7 @@ export class CodexParser implements FrameParser {
   }
 
   #startTool(item: JsonObject): NormalizedEvent[] {
+    if (!isToolItem(item)) return [];
     const e = toolStarted(item);
     if (this.#tools.has(e.itemId)) return [];
     this.#tools.add(e.itemId);
@@ -385,7 +390,7 @@ export class CodexParser implements FrameParser {
   /** Settles per-turn state before a terminal event: open tools are cancelled. */
   #finish(end: NormalizedEvent[]): NormalizedEvent[] {
     if (end.length === 0) return end;
-    const tools = this.#closeTools();
+    const tools = [...this.#agents.close(end), ...this.#closeTools()];
     this.#summaryParts.done();
     this.turnId = null;
     this.#failing = false;

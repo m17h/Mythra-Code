@@ -5,6 +5,8 @@ import "./MythraMarkColors.css";
 /** The website starts idling 1300ms after assembly begins: just after the last
  *  piece (0.36s delay + 0.9s) has landed. */
 const ASSEMBLE_MS = 1300;
+/** The apart pose's own transition (AnimatedMythraLogo.css), so a breath ends as hover arrives. */
+const APART = { duration: 500, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 
 const FOLD = "M495 344 685 229q15-9 30 0l119 71-195 127Z";
 const RIGHT = "M704 385 834 300v329q0 17-15 26l-111 67q-20 12-20-12V408Z";
@@ -26,14 +28,13 @@ function setTilt(host: HTMLElement, rx: string, ry: string) {
 }
 
 /**
- * Plays the assembly (unless `assemble` is false) and keeps the idle effects
- * running only while the mark is on screen and the document is visible.
- * Returns a cleanup that leaves the mark assembled and still.
+ * Plays the assembly and keeps the idle effects running only while the mark is
+ * on screen and the document is visible. Returns a cleanup that leaves the mark
+ * assembled and still.
  */
-function startMotion(host: HTMLElement, assemble: boolean) {
-  let assembled = !assemble;
+function startMotion(host: HTMLElement) {
+  let assembled = false;
   let onScreen = true;
-  let frame = 0;
   let timer = 0;
   const sync = () => {
     host.toggleAttribute(
@@ -42,20 +43,17 @@ function startMotion(host: HTMLElement, assemble: boolean) {
     );
   };
 
-  if (assemble) {
-    host.setAttribute("data-scattered", "");
-    // Commit the scattered pose now, so dropping it next frame transitions
-    // rather than snapping straight to the assembled mark.
-    host.getBoundingClientRect();
-    frame = window.requestAnimationFrame(() => {
-      frame = 0;
-      host.removeAttribute("data-scattered");
-      timer = window.setTimeout(() => {
-        assembled = true;
-        sync();
-      }, ASSEMBLE_MS);
-    });
-  }
+  host.setAttribute("data-scattered", "");
+  // Commit the scattered pose now, so dropping it next frame transitions
+  // rather than snapping straight to the assembled mark.
+  host.getBoundingClientRect();
+  const frame = window.requestAnimationFrame(() => {
+    host.removeAttribute("data-scattered");
+    timer = window.setTimeout(() => {
+      assembled = true;
+      sync();
+    }, ASSEMBLE_MS);
+  });
 
   const observer =
     typeof IntersectionObserver === "function"
@@ -66,7 +64,6 @@ function startMotion(host: HTMLElement, assemble: boolean) {
       : null;
   observer?.observe(host);
   document.addEventListener("visibilitychange", sync);
-  sync();
 
   return () => {
     window.cancelAnimationFrame(frame);
@@ -79,13 +76,29 @@ function startMotion(host: HTMLElement, assemble: boolean) {
 }
 
 /**
+ * Hands the pieces from the idle breath to the apart pose: each inner group
+ * glides from wherever its breath had it back to its place while the outer one
+ * moves apart, so the apart pose is always the same.
+ */
+function holdBreath(host: HTMLElement) {
+  if (host.hasAttribute("data-held")) return;
+  const bobs = [...host.querySelectorAll(".mythra-logo__bob")];
+  const from = bobs.map((bob) => getComputedStyle(bob).transform);
+  host.setAttribute("data-held", "");
+  bobs.forEach((bob, i) => {
+    const transform = from[i];
+    if (transform && transform !== "none") bob.animate({ transform: [transform, "none"] }, APART);
+  });
+}
+
+/**
  * The Mythra.work hero mark: it assembles on mount, idles (breathes, glints,
  * blinks) while on screen, tilts toward the pointer, and comes apart on mouse
  * hover or on click, tap or keyboard activation.
  *
  * The markup renders the assembled mark, so it is visible before any effect
- * runs. With full motion a layout effect scatters it before first paint and
- * lets it assemble; with reduced motion it stays assembled and still.
+ * runs; a layout effect scatters it before first paint and lets it assemble.
+ * It never reads the motion setting (decisions/0017).
  */
 export function AnimatedMythraLogo({ className, motionSnapshot }: AnimatedMythraLogoProps) {
   // Instance-unique and reduced to characters that are safe inside url(#…).
@@ -93,7 +106,6 @@ export function AnimatedMythraLogo({ className, motionSnapshot }: AnimatedMythra
   const url = (name: string) => `url(#${ids}-${name})`;
 
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const reducedMotionRef = useRef(false);
   const tiltFrameRef = useRef(0);
   const pointerRef = useRef({ x: 0, y: 0 });
   const [exploded, setExploded] = useState(false);
@@ -101,37 +113,25 @@ export function AnimatedMythraLogo({ className, motionSnapshot }: AnimatedMythra
   useLayoutEffect(() => {
     const host = buttonRef.current;
     if (!host || motionSnapshot) return;
-    // The app's motion setting (data-motion on <html>), never the OS's.
-    const root = document.documentElement;
-    const reduced = () => root.getAttribute("data-motion") === "reduced";
-    const watch = new MutationObserver(() => {
-      if (reduced() !== reducedMotionRef.current) apply();
-    });
-    let stopMotion: (() => void) | null = null;
-    // Only the first run assembles; turning motion back on later just idles.
-    let assemble = true;
-    const apply = () => {
-      stopMotion?.();
-      stopMotion = null;
-      reducedMotionRef.current = reduced();
-      if (reducedMotionRef.current) {
-        window.cancelAnimationFrame(tiltFrameRef.current);
-        tiltFrameRef.current = 0;
-        setTilt(host, "0deg", "0deg");
-      } else {
-        stopMotion = startMotion(host, assemble);
-      }
-      assemble = false;
-    };
-    apply();
-    watch.observe(root, { attributes: true, attributeFilter: ["data-motion"] });
+    const stopMotion = startMotion(host);
     return () => {
-      watch.disconnect();
-      stopMotion?.();
+      stopMotion();
       window.cancelAnimationFrame(tiltFrameRef.current);
       tiltFrameRef.current = 0;
     };
   }, [motionSnapshot]);
+
+  // While apart the breath is held; it starts again from rest once the pieces are back together.
+  useLayoutEffect(() => {
+    const host = buttonRef.current;
+    if (!host) return;
+    if (exploded) {
+      holdBreath(host);
+      return;
+    }
+    const timer = window.setTimeout(() => host.removeAttribute("data-held"), ASSEMBLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [exploded]);
 
   const onPointerEnter = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.pointerType === "mouse") setExploded(true);
@@ -146,13 +146,12 @@ export function AnimatedMythraLogo({ className, motionSnapshot }: AnimatedMythra
 
   // Tilt writes CSS variables directly, at most once a frame; moves never render.
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    if (reducedMotionRef.current) return;
     pointerRef.current = { x: event.clientX, y: event.clientY };
     if (tiltFrameRef.current) return;
     tiltFrameRef.current = window.requestAnimationFrame(() => {
       tiltFrameRef.current = 0;
       const host = buttonRef.current;
-      if (!host || reducedMotionRef.current) return;
+      if (!host) return;
       const rect = host.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const px = (pointerRef.current.x - rect.left) / rect.width - 0.5;

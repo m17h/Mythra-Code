@@ -21,6 +21,7 @@ import {
   type ProviderCreditsSource,
   type ProviderLimitsSource,
   type ProviderModel,
+  type UpdateSupport,
 } from "@mythra/provider-kit";
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend, type SecretBackend } from "@mythra/voice";
@@ -63,6 +64,9 @@ export interface HarnessOptions {
   limits?: ProviderLimitsSource;
   /** The usage history, on logs in the temp folder (off otherwise). */
   usageHistory?: UsageHistoryOptions;
+  /** Each fake's program and its updates (none otherwise). */
+  programs?: Partial<Record<"codex" | "claude", UpdateSupport>>;
+  updateTimeoutMs?: number;
   /** Gets the done criteria of items sent from a plan (`criteria.pin` otherwise). */
   criteria?: engine.CriteriaSeeder;
 }
@@ -89,6 +93,8 @@ export class FeatureHarness {
   readonly opened: OpenedCall[] = [];
   /** The providers re-detected after their own key changed, in order. */
   readonly keyChanges: ProviderId[] = [];
+  /** The providers re-detected after an update of their program. */
+  readonly programChanges: ProviderId[] = [];
   /** What the fake voice upstream answers. */
   respond: () => Response | Promise<Response> = () => Response.json({ text: "hello there" });
   features!: Partial<engine.FeaturePorts>;
@@ -132,6 +138,7 @@ export class FeatureHarness {
       return {
         ...a,
         ...(provider === "codex" && this.#o.credits ? { credits: this.#o.credits } : {}),
+        ...(this.#o.programs?.[provider] ? { updates: this.#o.programs[provider] } : {}),
         ...(provider === "claude" && this.#o.limits ? { limits: this.#o.limits } : {}),
         open: (o) => {
           this.opened.push({ provider, resumeId: null, options: o });
@@ -179,6 +186,16 @@ export class FeatureHarness {
       launcher: this.#o.launcher,
       usageHistory: this.#o.usageHistory,
       github: this.#o.github,
+      ...(this.#o.programs
+        ? {
+            programUpdates: {
+              changed: async (provider) => {
+                this.programChanges.push(provider);
+              },
+              timeoutMs: this.#o.updateTimeoutMs,
+            },
+          }
+        : {}),
     });
     // One object serves the ports; catch the host it's attached to.
     const port = this.features.checks as engine.FeaturePort;

@@ -2,6 +2,7 @@
 // owns ordering and turn state.
 import type { ToolKind } from "@mythra/protocol";
 import type { EventOf, NormalizedEvent } from "@mythra/provider-kit";
+import { agentFields } from "./native-agents.ts";
 import { commandOfTitle, plainTitle } from "./permissions.ts";
 import { arr, isObject, type JsonObject, str } from "./wire.ts";
 
@@ -67,15 +68,8 @@ export function toolStarted(
   };
   if (mcp) return { ...base, tool: mythraServers.has(mcp.server) ? "mythra" : "mcp", mcp };
   if (input._toolName === "task") {
-    const agentType = str(input.subagentType);
-    return {
-      ...base,
-      tool: "subagent",
-      subagent: {
-        description: str(input.description) ?? title.replace(/^Task: /, ""),
-        ...(agentType ? { agentType } : {}),
-      },
-    };
+    // quirk: CURSOR-025
+    return { ...base, ...agentFields(input) };
   }
   const acpKind = str(update.kind) ?? "other";
   if (acpKind === "execute") {

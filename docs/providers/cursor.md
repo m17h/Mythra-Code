@@ -14,7 +14,7 @@ Sources:
   ACP entry. acp.md stays as the starting point for a generic ACP adapter.
 - **Fixtures** are in `packages/provider-cursor/fixtures/cursor/`. `signed-out.jsonl` is a live
   recording. The CLI's saved sign-in had expired (2026-12-13), so `plain`, `approval`,
-  `interrupt`, `usage-limit` and `load-replay` are written by hand from the CLI's own code, and
+  `interrupt`, `usage-limit`, `load-replay` and `native-task` are written by hand from the CLI's own code, and
   their headers say so. Re-record them once Cursor is signed in. Subprocess-fake cases live in
   `packages/provider-cursor/src/testing/`.
 
@@ -299,18 +299,25 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Removal condition: Never.
 - Source: `911.index.js` session metadata (`isRunEverything`)
 
-### CURSOR-018 — No system channel
+### CURSOR-018 — No system channel, but an MCP server's `instructions` reach the model
 - Status: active
 - Seen in: CLI; 1.x (ACP-014)
 - Symptom: ACP has no system prompt. Text in a user message stays in history and can be lost to
   summarisation. Cursor reads AGENTS.md, CLAUDE.md and `.cursor/rules` from its folder itself.
-- Handling: `instructions.injection: "none"`: Mythra's instruction blocks aren't sent. Cursor sees
-  Mythra's tools through their MCP descriptions only. 1.x's "send a snapshot when it changes"
-  scheme is not built.
-- Proof: none automated; the capability is declared in `adapter.ts` (`cursorCapabilities`).
+  It also reads the `instructions` each MCP server answers `initialize` with, those given in
+  `session/new` and `session/load` included, and sends them with every request
+  (`mcp_instructions` in the request context). How its backend words them for the model isn't known.
+- Handling: `instructions.injection: "mcpServer"`. The adapter adds the header
+  `x-mythra-instructions` to Mythra's server, and `/mcp` then answers `initialize` with the blocks
+  the other providers get in the prompt: Mythra's tools (`mythra_delegate` as the only way to start a
+  sub-agent) and the user's sub-agent guidance. Without the header there are none, so nobody gets
+  them twice. Relay's injected files and a handoff's briefing still don't reach Cursor.
+- Proof: `session.test.ts` (the header, "runs in the session's folder …");
+  `apps/engine/src/mcp/mcp.test.ts` ("enforces depth and fan-out limits …" compares both texts).
 - Last known versions: cursor-agent 2026.08.11-e8db854 (code)
-- Removal condition: ACP adds a system channel, or the snapshot scheme is built.
-- Source: harvested as ACP-014
+- Removal condition: ACP adds a system channel.
+- Source: `911.index.js` (session MCP servers), `index.js` `McpManager.getInstructions`; harvested as
+  ACP-014
 
 ### CURSOR-019 — Declare no client file system or terminal; refuse unknown requests
 - Status: active
@@ -389,3 +396,51 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Last known versions: Cursor agent CLI, December 2026
 - Removal condition: Cursor writes usage locally or reports it in ACP; then read it.
 - Source: `apps/engine/src/features/usage-history.ts` (`#sources`)
+
+### CURSOR-025 — Cursor's own sub-agents can't be turned off in ACP
+- Status: active
+- Seen in: CLI (code)
+- Symptom: Cursor's agent has a Task tool that starts sub-agents (`explore`, `shell`, `browser_use`, the
+  user's own from `.cursor/agents` and others). They run inside Cursor: no thread, nothing to open,
+  steer or stop. Which tools the model gets is the backend's choice, and none of the CLI's ways to
+  change it is open to Mythra:
+  - `--exclude-tools` and `--allowed-tools` exist but are hidden ("internal only"). They only add a
+    request header (`x-cursor-agent-exclude-tools`) in the terminal and `--print` modes.
+    `cursor-agent acp` accepts them and does nothing with them.
+  - Permission rules have no entry for Task, and starting one sends no permission request.
+  - A `subagentStart` hook can deny one, but hooks load only from the user's `~/.cursor`, the project,
+    the computer's managed folder and the team's dashboard, not from `CURSOR_CONFIG_DIR`. Mythra
+    writes none of those. Users also report denials that weren't enforced (forum, 2026-07).
+- Handling: `mythra_delegate` is described as the only way to start a sub-agent, as with the others
+  (CURSOR-018). One Cursor starts anyway has a `subagent` row named after its task, which the UI marks
+  as run by Cursor itself, in the conversation and the Agents panel, as for CLAUDE-082.
+  `nativeSubagents` stays true.
+- Proof: `fixtures/cursor/native-task.jsonl` (hand-written); `parser.test.ts` ("gives each one row, from
+  its start to its end, and no refusals").
+- Last known versions: cursor-agent 2026.08.11-e8db854 (code)
+- Removal condition: `cursor-agent acp` gets a way to leave tools out. Then turn Task off, as for
+  CLAUDE-081.
+- Source: `index.js` (options), `6201.index.js` `exclude-tools-headers.ts`, `911.index.js` `acp/run.ts` and
+  `session-resources.ts`, `190.index.js` (hook paths);
+  https://forum.cursor.com/t/subagentstart-hook-deny-is-not-enforced/166143
+
+### CURSOR-026 — A sub-agent's call can end before the agent does, and is followed by a request
+- Status: active
+- Seen in: CLI (code)
+- Symptom: A Task call is an ordinary `tool_call` with `rawInput._toolName: "task"`. It can be
+  announced before its description has streamed ("Task: Subagent task"), and no later update names
+  it. A background agent's call is `completed` at once with `rawOutput.isBackground: true`; ACP
+  never says when the agent ends. What an agent does inside isn't sent. After the call, Cursor
+  sends `cursor/task` (also `cursor/update_todos` and `cursor/generate_image` after theirs), which it
+  calls a notification but sends as a request. Refused, each one showed in the thread as "Denied a
+  request Mythra doesn't support".
+- Handling: One row per call. One without a name is "Cursor sub-agent". A background agent's row stays
+  open until the turn ends: done after a completed turn, else stopped. The agent may work on after
+  that in Cursor's process, unseen, until the session closes. The three requests get an empty result
+  and show nothing.
+- Proof: `fixtures/cursor/native-task.jsonl` (hand-written); `parser.test.ts` ("sub-agents Cursor starts
+  itself"); `session.test.ts` ("answers what Cursor only tells it with an empty result …").
+- Last known versions: cursor-agent 2026.08.11-e8db854 (code)
+- Removal condition: ACP reports an agent's end and Cursor sends these as notifications.
+- Source: `911.index.js` (`sendUpdate`, `extractToolCallOutput`, `sendToolExtensionNotification`),
+  `201.index.js` `cli-subagent-host-adapter.ts`

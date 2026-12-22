@@ -1,4 +1,3 @@
-import type { CallResult } from "@mythra/client";
 import type { CleanupTarget, ProjectId, ThreadId } from "@mythra/protocol";
 import { useEffect, useMemo, useState } from "react";
 import { useCommand } from "../../data/commands.ts";
@@ -9,25 +8,15 @@ import { Dialog } from "../../ui/Dialog.tsx";
 import { Spinner } from "../../ui/Icon.tsx";
 import styles from "./cleanup.module.css";
 import type { Picked } from "./selection.tsx";
-import { countText, listText, type Removal, removedText } from "./text.ts";
-
-type Preview = CallResult<"cleanup.preview">;
-type Item = Preview["threads"][number];
-
-const WHY: Record<string, string> = {
-  waiting: "Needs you",
-  running: "Working",
-  checks: "Checks running",
-  run: "Run or terminal open",
-  setup: "Setting up",
-  quarantined: "Waiting after a restart",
-  busy: "Busy with Git",
-};
-
-const lossText = (t: Item) =>
-  t.loses?.kind === "files"
-    ? `${t.loses.count === 1 ? "1 file" : `${t.loses.count} files`} in its folder`
-    : `${t.loses?.count === 1 ? "1 changed file" : `${t.loses?.count ?? 0} changed files`}`;
+import {
+  countText,
+  listText,
+  lossText,
+  type Preview,
+  type Removal,
+  removedText,
+  WHY,
+} from "./text.ts";
 
 /** What goes, what stays and why, and the targets to send, from the preview. */
 function plan(p: Preview, keep: boolean) {

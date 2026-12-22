@@ -86,7 +86,10 @@ export const DelegateInput = z.strictObject({
   target: z
     .strictObject({
       providerId: z.string().optional().describe("From mythra_delegate_targets. Default: yours."),
-      model: z.string().optional().describe("Default: the provider's default."),
+      model: z
+        .string()
+        .optional()
+        .describe("Default: yours, or the provider's default if it's another provider."),
       effort: z.string().optional(),
     })
     .optional(),

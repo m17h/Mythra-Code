@@ -14,13 +14,16 @@ import {
   type FrameMessage,
   frameHostUrl,
   frameOrigin,
+  frameTokens,
   loadFrameFonts,
   loadFrameLibraries,
   readFrameMessage,
   sendFrameDocument,
+  setFrameTheme,
 } from "../../visuals/index.ts";
 import { renderMermaid } from "./mermaid.ts";
 import { useColorMode } from "./useColorMode.ts";
+import { useFrameTokens } from "./useFrameTokens.ts";
 import { useVisualFonts } from "./useVisualFonts.ts";
 
 export type Built = { attrs: FrameAttributes } | { error: string } | null;
@@ -30,9 +33,13 @@ export function useFrameId(): string {
   return `v${useId().replace(/[^\w-]/g, "")}`;
 }
 
+/** A page or an agent's drawing follows the mode where it is; what Mythra draws is drawn again. */
+const followsMode = (kind: string) => kind === "html" || kind === "svg";
+
 /**
- * Builds the frame for this content, theme and fonts, and again when one of them changes; null while
- * a font, a library or the diagram loads.
+ * Builds the frame for this content, look and fonts, and again when one of them changes; null while
+ * a font, a library or the diagram loads. A change of mode only rebuilds what Mythra draws: a page
+ * keeps what you did in it (`Frame` tells it).
  */
 export function useFrame(
   kind: VisualKind | string,
@@ -44,19 +51,26 @@ export function useFrame(
   const theme = useColorMode();
   const { chat, code } = useVisualFonts();
   const [state, setState] = useState<{ key: string; built: Built }>({ key: "", built: null });
-  const key = `${kind}\n${theme}\n${chat}\n${code}\n${chartHeight ?? ""}\n${content ?? ""}`;
+  const tokens = useFrameTokens();
+  const drawnFor = followsMode(kind) ? "" : theme;
+  const latest = useRef(theme);
+  latest.current = theme;
+  const key = `${kind}\n${drawnFor}\n${tokens}\n${chat}\n${code}\n${chartHeight ?? ""}\n${content ?? ""}`;
   useEffect(() => {
     if (content === null) return;
     let live = true;
     const done = (built: Built) => live && setState({ key, built });
+    const mode = drawnFor || latest.current;
     const build = (k: VisualKind, c: string, libs: FrameLibraries, fonts: FrameFonts) => {
-      const options = { frameId, theme, fonts, ...(chartHeight ? { chartHeight } : {}) };
+      const ours = kind === "mermaid";
+      const size = chartHeight ? { chartHeight } : {};
+      const options = { frameId, theme: mode, fonts, tokens, ours, ...size };
       done({ attrs: buildVisualFrame({ kind: k, title, content: c }, libs, options) });
     };
     const draw = async () => {
       if (kind === "mermaid") {
         const fonts = await loadFrameFonts(chat, code);
-        build("svg", await renderMermaid(content, theme, fonts), {}, fonts);
+        build("svg", await renderMermaid(content, mode, fonts), {}, fonts);
       } else if (kind === "html" || kind === "svg" || kind === "chart") {
         const [fonts, libs] = await Promise.all([
           loadFrameFonts(chat, code),
@@ -71,19 +85,25 @@ export function useFrame(
     return () => {
       live = false;
     };
-  }, [key, kind, content, theme, chat, code, frameId, title, chartHeight]);
+  }, [key, kind, content, drawnFor, tokens, chat, code, frameId, title, chartHeight]);
   return state.key === key ? state.built : null;
 }
 
 export function Frame({
   attrs,
   frameId,
+  mode,
+  interactive = false,
   className,
   style,
   onMessage,
 }: {
   attrs: FrameAttributes;
   frameId: string;
+  /** The mode the page asked for, when it isn't the app's. */
+  mode?: "light" | "dark" | undefined;
+  /** It's there to be used, so Tab reaches it. */
+  interactive?: boolean;
   className?: string | undefined;
   style?: CSSProperties | undefined;
   onMessage: (m: FrameMessage) => void;
@@ -99,32 +119,37 @@ export function Frame({
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
   }, [frameId]);
+  const theme = useColorMode();
+  useEffect(() => {
+    if (ref.current) setFrameTheme(ref.current, frameId, theme);
+  }, [frameId, theme]);
+  // It may have loaded after the mode changed (frames off screen wait).
+  const loaded = (frame: HTMLIFrameElement) => setFrameTheme(frame, frameId, theme);
+  // The page's `prefers-color-scheme` follows its frame's color-scheme.
+  const shared = {
+    ref,
+    className,
+    style: { ...style, colorScheme: mode ?? theme },
+    // Unless it has controls, it's a picture here, and Tab passes it by.
+    tabIndex: interactive ? 0 : -1,
+  };
   const { doc, ...frameAttrs } = attrs;
   const origin = frameOrigin();
-  // Not tabbable: the frame is a picture here; full size is where you use it.
   if (!origin) {
     return (
-      <iframe
-        ref={ref}
-        className={className}
-        style={style}
-        tabIndex={-1}
-        {...frameAttrs}
-        srcDoc={doc}
-      />
+      <iframe {...shared} {...frameAttrs} srcDoc={doc} onLoad={(e) => loaded(e.currentTarget)} />
     );
   }
   return (
     <iframe
       // The host page takes one document, so a new one (theme, size, content) gets a new frame.
       key={generation(attrs)}
-      ref={ref}
-      className={className}
-      style={style}
-      tabIndex={-1}
+      {...shared}
       {...frameAttrs}
       src={frameHostUrl(origin)}
-      onLoad={(e) => sendFrameDocument(e.currentTarget, doc)}
+      onLoad={(e) => {
+        if (!sendFrameDocument(e.currentTarget, doc)) loaded(e.currentTarget);
+      }}
     />
   );
 }
@@ -166,6 +191,10 @@ export function describeBlocked(b: { url: string; directive: string }): {
             : "something";
   return { what, host };
 }
+
+/** Fonts from Google: every page asks, and every page gets the user's own instead. Nothing's missing. */
+export const harmless = (b: { url: string }) =>
+  /^https?:\/\/fonts\.(googleapis|gstatic)\.com\b/i.test(b.url);
 
 /** A blocked script means the page didn't run; a blocked font or image only looks a bit off. */
 export const blocksPage = (b: { url: string; directive: string }) =>

@@ -167,6 +167,12 @@ export class CodexSupervisor {
     await Promise.all(keys.map((key) => this.restartWhenIdle(key)));
   }
 
+  /** Stops every idle process now, so an update can replace the program's files. quirk: CODEX-046 */
+  async stopIdle(): Promise<void> {
+    await Promise.all([...this.#entries.keys()].map((key) => this.restartWhenIdle(key)));
+    await Promise.all([...this.#stopping]);
+  }
+
   async dispose(): Promise<void> {
     const all = [...this.#dedicated];
     for (const e of this.#entries.values()) {

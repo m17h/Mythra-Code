@@ -101,7 +101,7 @@ export function darkModeTurns(png: string): FakeTurn[] {
           alt: "The header with the new toggle",
         },
         text(
-          "Dark mode is in.\n\n- `src/theme.ts` keeps the mode and saves it to `localStorage`.\n- The header has a toggle (see the screenshot).\n- Tests and the type check pass.\n\nOne thing to decide: should **System** be the default for new visitors?",
+          "Dark mode is in.\n\n- `src/theme.ts:3` keeps the mode and saves it to `localStorage`.\n- The [header](src/components/Header.tsx) has a toggle (see the screenshot), typed with `@types/react`.\n- Tests and the type check pass.\n\nOne thing to decide: should **System** be the default for new visitors?",
         ),
         usage(18_400, 2_150, 0.071),
         end(),
@@ -242,6 +242,8 @@ export const ROUTER_TURN: FakeTurn = {
   steps: [
     think("The router mixes data loading with rendering; split loaders out first."),
     ...tool("r1", "read", "Read src/router.ts", ["src/router.ts"]),
+    // One the provider runs itself (CLAUDE-082): no child thread, and marked as such.
+    { op: "toolStart", id: "n1", kind: "subagent", title: "/list-routes" },
     text("Splitting the loaders out of `src/router.ts`. I'll keep the dev server running."),
     cmd("c1", "Start the dev server", "pnpm dev"),
     out("c1", `\n  ${green("VITE")} ready in 198 ms\n\n  ➜  Local:   http://localhost:5174/\n`),

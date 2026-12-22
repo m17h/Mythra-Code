@@ -2,11 +2,13 @@
 // permission answers, and the privacy of the committed fixtures.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readFixture } from "@mythra/provider-kit";
 import { describe, expect, it } from "vitest";
+import { claudeCapabilities } from "./adapter.ts";
 import { withClaudeEnv } from "./env.ts";
 import { FIXTURE_DIR } from "./fake/harness.ts";
 import { checkToolDescription } from "./mcp.ts";
-import { argvValue, buildSessionOptions, claudeEffort } from "./options.ts";
+import { argvValue, buildSessionOptions, claudeEffort, OWN_AGENT_TOOLS } from "./options.ts";
 import { autoDecision, permissionResult, promptFor } from "./permissions.ts";
 import { resolveShim } from "./shims.ts";
 import { isSupportedVersion, outdatedCliMessage, parseVersion } from "./version.ts";
@@ -131,6 +133,20 @@ describe("session options", () => {
     expect(JSON.stringify(o.extraArgs ?? {})).not.toContain("secret");
     // Mythra's tools are allowed by the callback; an allow-list entry would skip it.
     expect(o.allowedTools).toBeUndefined();
+  });
+
+  it("turns Claude Code's own sub-agents off in every session (CLAUDE-081)", () => {
+    const o = input(false);
+    for (const open of [o.open, { ...o.open, ephemeral: true }, { ...o.open, readsOnly: true }]) {
+      expect(buildSessionOptions({ ...o, open }).disallowedTools).toEqual(OWN_AGENT_TOOLS);
+    }
+    // What the installed CLI offered the model with that list, and without it.
+    const offered = (name: string) =>
+      readFixture(join(FIXTURE_DIR, `${name}.jsonl`)).header.offered as string[];
+    const agents = (name: string) => offered(name).filter((t) => OWN_AGENT_TOOLS.includes(t));
+    expect(agents("subagents-on")).toEqual(["Agent", "ListAgents", "Workflow"]);
+    expect(agents("subagents-off")).toEqual([]);
+    expect(claudeCapabilities().nativeSubagents).toBe(false);
   });
 
   it("keeps no history of a one-off session, but a thread's session persists (CLAUDE-074)", () => {

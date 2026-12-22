@@ -4,7 +4,7 @@
 
 Mythra looks for a new version when it opens, and every six hours. It never updates by itself.
 
-1. When there's a new version, press **Update to** in **Settings › General**, or in the menu of the tray icon
+1. When there's a new version, press **Update to** in **Settings › Updates**, or in the menu of the tray icon
    beside the clock.
 2. Press **Update and restart**.
 3. If agents are working, choose **Wait, then update** to let them finish first, for up to ten minutes. With
@@ -13,6 +13,18 @@ Mythra looks for a new version when it opens, and every six hours. It never upda
 
 To look right away, press **Check for updates** in either place. Before it installs an update, Mythra checks
 that it really comes from us.
+
+## Update Claude Code and Codex
+
+**Settings › Updates** also shows which Claude Code and Codex you have, and whether there's a newer one. Press
+**Update** beside it. Mythra updates it the way you installed it: with its own installer, npm, Homebrew or
+WinGet. The new version is in use from your next message.
+
+- **If agents are working**, Mythra tells you first. With the program's own installer they can finish on the old
+  version. With npm, Homebrew or WinGet the update has to wait for them.
+- **If it doesn't work**, the row says why, and shows what the update printed and the command to run yourself.
+- **If there's no Update button**, open the row. Some installs need administrator rights, or Mythra can't tell how
+  they were made. Those you update yourself.
 
 ## Coming from 1.x
 

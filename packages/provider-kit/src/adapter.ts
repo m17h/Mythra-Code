@@ -216,6 +216,8 @@ export interface ProviderAdapter {
   readonly credits?: ProviderCreditsSource;
   /** Present when the provider can run more than one sign-in, each from its own folder (M3.38). */
   readonly accounts?: AccountSupport;
+  /** Present when Mythra can tell how the program was installed, and update it that way. */
+  readonly updates?: UpdateSupport;
 }
 
 /**
@@ -236,4 +238,41 @@ export interface ProviderCreditsSource {
    * didn't answer, or answered without a number: the engine then shows them as unavailable.
    */
   read(ctx: DetectContext): Promise<CreditsReport | null>;
+}
+
+// ── Updating the program (Settings › Updates; what the ways of installing share is in updates.ts) ──
+
+/** How the engine starts an update: the program itself, or a fixed line through the shell. */
+export type UpdateCommand =
+  { kind: "argv"; file: string; args: readonly string[] } | { kind: "shell"; line: string };
+
+/** The user's install of a program. */
+export interface InstalledProgram {
+  path: string;
+  version: string;
+  /** How it was installed, in words: "npm", "Homebrew", "Its own installer". */
+  method: string;
+  /** Null: Mythra can't update this install, and `note` says why. */
+  run: { command: UpdateCommand; env: Record<string, string>; cwd: string } | null;
+  /** What the user would type; null when Mythra can't tell. */
+  command: string | null;
+  note: string | null;
+  /**
+   * The update installs beside the running version and never touches its files. False: it replaces
+   * them, so nothing may run the program meanwhile (Windows can't overwrite a running one).
+   */
+  sideBySide: boolean;
+  /** Asks for the newest version this way of installing offers. Throws when nobody answered. */
+  latest(get: typeof fetch): Promise<string>;
+}
+
+export interface UpdateSupport {
+  /** Which program it is; providers with the same one share an install (OpenRouter runs on Codex). */
+  readonly program: string;
+  /** Finds the program again, whatever was found before. Null: not installed. */
+  inspect(ctx: DetectContext): Promise<InstalledProgram | null>;
+  /** Ends the adapter's idle processes of the program, so its files can be replaced. */
+  release?(): Promise<void>;
+  /** Why an update failed, from what it printed, when the text says; the engine's words otherwise. */
+  explain?(log: string): string | null;
 }

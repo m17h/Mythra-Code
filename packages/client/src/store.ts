@@ -68,6 +68,7 @@ const SINGLETONS: ReadonlySet<EntityType> = new Set([
   "usageHistoryStatus",
   "diskUsage",
   "githubStatus",
+  "programUpdates",
 ]);
 export const SINGLETON_ID = "_";
 

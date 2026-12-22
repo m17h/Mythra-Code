@@ -54,6 +54,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* A new agent on top pushes the others down, also when the list is scrolled. */
+  overflow-anchor: none;
   padding: 0 var(--sp-8) var(--sp-24);
   scrollbar-gutter: stable;
 }

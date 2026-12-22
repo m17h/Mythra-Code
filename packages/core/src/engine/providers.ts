@@ -21,8 +21,15 @@ import {
   ProviderError,
   toProtocolCapabilities,
 } from "@mythra/provider-kit";
-import type { OpenedSession, ProviderAccountsPort, ProviderPort } from "./ports.ts";
+import type {
+  OpenedSession,
+  OpenSessionRequest,
+  ProviderAccountsPort,
+  ProviderPort,
+  ProviderProgramsPort,
+} from "./ports.ts";
 import { ProviderAccounts } from "./provider-accounts.ts";
+import { ProviderPrograms } from "./provider-programs.ts";
 
 export interface AdapterProviderOptions {
   adapters: Partial<Record<ProviderId, ProviderAdapter>>;
@@ -39,6 +46,7 @@ export interface AdapterProviderPort extends ProviderPort {
   refresh(provider?: ProviderId): Promise<void>;
   setBilling(choices: Partial<Record<ProviderId, BillingChoice>>): void;
   accounts: ProviderAccountsPort;
+  programs: ProviderProgramsPort;
 }
 
 const SIGNED_OUT: DetectResult = { status: "signedOut" };
@@ -72,6 +80,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
   });
   const entries = () =>
     Object.entries(o.adapters).filter((e): e is [ProviderId, ProviderAdapter] => !!e[1]);
+  const programs = new ProviderPrograms(entries, (id) => ctx(id));
   // The first full detection; later refreshes keep the last result visible while they run.
   let first: Promise<void> | null = null;
 
@@ -100,6 +109,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     const adapter = o.adapters[provider];
     const s = support(provider);
     if (!adapter || !s || !registry.has(provider, account)) return;
+    await programs.free(provider);
     let d: DetectResult;
     try {
       const home = registry.home(provider, s, account);
@@ -116,6 +126,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
   async function detect(only?: ProviderId): Promise<void> {
     for (const [id, adapter] of entries()) {
       if (only && only !== id) continue;
+      await programs.free(id);
       const d = await adapter.detect(ctx(id));
       const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
       const models = d.status === "ready" ? await adapter.models(ctx(id)) : [];
@@ -158,6 +169,67 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       }
     }
     return null;
+  }
+
+  /** `ended` is called once the session is gone, closed or not. */
+  async function openSession(
+    adapter: ProviderAdapter,
+    req: OpenSessionRequest,
+    ended: () => void,
+  ): Promise<OpenedSession> {
+    const account = req.account ?? MAIN_ACCOUNT;
+    const bills = req.billing ?? billing[req.provider];
+    const s = support(req.provider);
+    const home = s ? registry.home(req.provider, s, account) : null;
+    if (s && account !== MAIN_ACCOUNT && home) {
+      // The shared settings are brought up to date before each session (M3.38).
+      s.prepare(home, s.mainHome(process.env, homedir()));
+    }
+    const opts: OpenOptions = {
+      ...(bills ? { billing: bills } : {}),
+      cwd: req.cwd,
+      model: req.model,
+      effort: req.effort,
+      permissionMode: req.permissionMode,
+      env: withHome(req.provider, account, o.env),
+      launcher: o.launcher,
+      onSessionEvent: (e) => {
+        if (e.type === "exited") ended();
+        req.onSessionEvent(e);
+      },
+      ...(req.mcpServers?.length ? { mcpServers: req.mcpServers } : {}),
+      ...(req.instructions?.length ? { instructions: req.instructions } : {}),
+      ...(req.skillRoots?.length ? { skillRoots: req.skillRoots } : {}),
+      ...(req.ephemeral ? { ephemeral: true } : {}),
+      ...(req.readsOnly ? { readsOnly: true } : {}),
+    };
+    let opened: OpenedSession | null = null;
+    const carry = req.carry;
+    if (carry && s && home) {
+      // The conversation moves with the thread: its transcript when the provider can carry
+      // one, else (or when that resume fails) a session that starts from the briefing.
+      const from =
+        registry.home(req.provider, s, carry.from) ?? registry.folder(req.provider, carry.from);
+      const copied =
+        !!req.resumeSessionId && !!from && !!s.carry?.(req.resumeSessionId, from, home);
+      const session = copied ? await openOn(adapter, opts, req.resumeSessionId) : null;
+      if (session) opened = { session, carried: "transcript" };
+      else {
+        const instructions = [...(opts.instructions ?? []), carry.briefing];
+        opened = { session: await adapter.open({ ...opts, instructions }), carried: "briefing" };
+      }
+    } else {
+      const session = await openOn(adapter, opts, req.resumeSessionId);
+      opened = session ? { session, resumed: true } : { session: await adapter.open(opts) };
+    }
+    const untrack = registry.track(req.provider, account, opened.session);
+    const close = opened.session.close.bind(opened.session);
+    opened.session.close = () => {
+      untrack();
+      ended();
+      return close();
+    };
+    return opened;
   }
 
   const accounts: ProviderAccountsPort = {
@@ -214,65 +286,25 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     },
 
     accounts,
+    programs,
 
     async open(req): Promise<OpenedSession> {
       const adapter = o.adapters[req.provider];
       if (!adapter) throw new Error(`no adapter for ${req.provider}`);
-      const account = req.account ?? MAIN_ACCOUNT;
-      const bills = req.billing ?? billing[req.provider];
-      const s = support(req.provider);
-      const home = s ? registry.home(req.provider, s, account) : null;
-      if (s && account !== MAIN_ACCOUNT && home) {
-        // The shared settings are brought up to date before each session (M3.38).
-        s.prepare(home, s.mainHome(process.env, homedir()));
+      const opening = await programs.opening(req.provider);
+      try {
+        return await openSession(adapter, req, opening);
+      } catch (err) {
+        opening();
+        throw err;
       }
-      const opts: OpenOptions = {
-        ...(bills ? { billing: bills } : {}),
-        cwd: req.cwd,
-        model: req.model,
-        effort: req.effort,
-        permissionMode: req.permissionMode,
-        env: withHome(req.provider, account, o.env),
-        launcher: o.launcher,
-        onSessionEvent: req.onSessionEvent,
-        ...(req.mcpServers?.length ? { mcpServers: req.mcpServers } : {}),
-        ...(req.instructions?.length ? { instructions: req.instructions } : {}),
-        ...(req.skillRoots?.length ? { skillRoots: req.skillRoots } : {}),
-        ...(req.ephemeral ? { ephemeral: true } : {}),
-        ...(req.readsOnly ? { readsOnly: true } : {}),
-      };
-      let opened: OpenedSession | null = null;
-      const carry = req.carry;
-      if (carry && s && home) {
-        // The conversation moves with the thread: its transcript when the provider can carry
-        // one, else (or when that resume fails) a session that starts from the briefing.
-        const from =
-          registry.home(req.provider, s, carry.from) ?? registry.folder(req.provider, carry.from);
-        const copied =
-          !!req.resumeSessionId && !!from && !!s.carry?.(req.resumeSessionId, from, home);
-        const session = copied ? await openOn(adapter, opts, req.resumeSessionId) : null;
-        if (session) opened = { session, carried: "transcript" };
-        else {
-          const instructions = [...(opts.instructions ?? []), carry.briefing];
-          opened = { session: await adapter.open({ ...opts, instructions }), carried: "briefing" };
-        }
-      } else {
-        const session = await openOn(adapter, opts, req.resumeSessionId);
-        opened = session ? { session, resumed: true } : { session: await adapter.open(opts) };
-      }
-      const untrack = registry.track(req.provider, account, opened.session);
-      const close = opened.session.close.bind(opened.session);
-      opened.session.close = () => {
-        untrack();
-        return close();
-      };
-      return opened;
     },
 
     limitProviders: () => entries().flatMap(([id, a]) => (a.limits ? [id] : [])),
 
     async readLimits(provider, account = MAIN_ACCOUNT) {
       const source = o.adapters[provider]?.limits;
+      await programs.free(provider);
       return source ? source.read(ctx(provider, account)) : null;
     },
 
@@ -295,6 +327,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     async models(provider): Promise<ModelInfo[]> {
       const adapter = o.adapters[provider];
       if (!adapter) return [];
+      await programs.free(provider);
       return (await adapter.models(ctx(provider))).map((m) => ({ ...m, provider }));
     },
   };

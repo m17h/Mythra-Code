@@ -122,10 +122,12 @@ type EngineCapability =
   | "chats"                                   // chat.create and the chats project (§5.3a)
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
   | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
+  | "fileLinks"                               // files.locate and host.reveal: files as links to their folder (§5.5d)
   | "accounts"                                // accounts.* and thread.continueOnAccount (§5.2, M3.38)
   | "disk"                                    // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
   | "feedback"                                // feedback on TurnInput and on drafts (§5.5c, decisions/0017)
-  | "github";                                 // the github topic and github.* commands (§5.10c, decisions/0017)
+  | "github"                                  // the github topic and github.* commands (§5.10c, decisions/0017)
+  | "programUpdates";                         // the updates topic and updates.* (§5.10d)
 ```
 
 `plans` covers `plan.*`, `Task.planItem` and Land's `tickPlan` (§5.12, §6 "Plans").
@@ -190,7 +192,8 @@ type EntityType =
   | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation" | "finding"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
   | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "finishedWork" | "usageSummary" | "budget" | "providerLimit"
-  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus" | "diskUsage" | "githubStatus";
+  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus" | "diskUsage" | "githubStatus"
+  | "programUpdates";
 ```
 
 The client applies ops in order. `upsert` replaces the whole entity (entities are small; large content lives in
@@ -224,7 +227,8 @@ type TopicRef =
   | { topic: "settings" }                            // [A1]
   | { topic: "relay" }                               // [A1]
   | { topic: "disk" }                                // [M4.6]
-  | { topic: "github" };                             // [A1] M7.8 F7
+  | { topic: "github" }                              // [A1] M7.8 F7
+  | { topic: "updates" };                            // [A1] Settings › Updates
 ```
 
 | Topic | Snapshot | Entity types in deltas |
@@ -243,6 +247,7 @@ type TopicRef =
 | `relay` | `{status: RelayStatus}` | `relayStatus` |
 | `disk` | `{usage: DiskUsage}`: the last sizes at once; opening it measures what changed since, and the answers follow as deltas (§5.10b) | `diskUsage` |
 | `github` | `{status: GitHubStatus}`; opening it checks, at most every 10 minutes, that GitHub still takes the sign-in (§5.10c) | `githubStatus` |
+| `updates` | `{updates: ProgramUpdates}`: what's known at once; opening it looks at the installed programs, and asks for their newest versions at most once an hour (§5.10d) | `programUpdates` |
 
 ```ts
 interface ThreadSnapshot {
@@ -566,6 +571,9 @@ interface Commands {
   "github.signIn":       { args: {}; result: {} };                                                   // —      none host
   "github.cancelSignIn": { args: {}; result: {} };                                                   // —      none host
   "github.signOut":      { args: {}; result: {} };                                                   // —      none host
+  // Updating the providers' programs (§5.10d). How it goes arrives on the updates topic.
+  "updates.check":       { args: {}; result: {} };                                                   // —      none host
+  "updates.run":         { args: { provider: ProviderId; whileRunning?: boolean }; result: {} };     // —      none host
   "disk.measure":       { args: {}; result: {} };                                                    // —      none host  (every folder again, in the background)
   "disk.clean":         { args: { worktrees: { checkoutId: CheckoutId; rev: number }[] /* 1–500 */ }; // —     none host
                           result: { inventory: LandInventory; freedBytes: number } };
@@ -645,6 +653,7 @@ interface Commands {
   // ── Host actions (local principal only) [A1] ──
   "host.openUrl":       { args: { url: string /* http/https only */ }; result: {} };
   "host.openInEditor":  { args: { path: string; line?: number; column?: number; checkoutId?: CheckoutId }; result: {} }; // real path (links and junctions resolved) must lie inside a known project or checkout; a relative path needs checkoutId
+  "host.reveal":        { args: { threadId: ThreadId; path: string } | { projectId: ProjectId }; result: {} }; // shows it in File Explorer or Finder, never opens or runs it (§5.5d)
   "host.openTerminal":  { args: { checkoutId: CheckoutId }; result: {} };                             // launches the user's own terminal app
 }
 ```
@@ -693,8 +702,11 @@ interface Queries {
   "undo.preview":       { params: { threadId: ThreadId; turnId: TurnId }; result: UndoPreview };     // §6 "Undo this turn"
   "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
+  "files.locate":       { params: { threadId: ThreadId; paths: string[] /* ≤ 200 of ≤ 1,024 characters */ };
+                          result: { files: { path: string /* as asked */; fullPath: string; dir: boolean }[] } }; // only those that exist (§5.5d)
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
   "github.status":      { params: {}; result: { identity: "own" | "github" | "none" } };              // who a new project's commits would be made as (§5.10c)
+  "updates.agents":     { params: { provider: ProviderId }; result: { running: number } };           // turns running on that provider's program (§5.10d)
   "plan.list":          { params: { projectId: ProjectId }; result: { plans: PlanFile[] /* ≤ 50, the likeliest first */ } }; // [M5] §5.12
   "plan.read":          { params: { projectId: ProjectId; path: string }; result: PlanBoard };
   "plan.tickPreview":   { params: { taskId: TaskId; item?: string /* a key from `choices` */ }; result: PlanTickPreview };
@@ -990,6 +1002,14 @@ interface CleanupResult {
   except those that end work (`turn.stop`, `child.cancel`, `followUp.cancel`, `runSession.stop`,
   `checks.cancel`, `review.cancel`, `terminal.close`, `request.answer`). Nothing restores it; adding the same folder again
   makes a new project.
+- **One project from its ⋯ menu** ("Remove from Mythra…", decisions/0019, G10) is this same command, with the
+  project and every thread in it as targets. The client sends it only when no thread is `blocked`, so a
+  project with work going on stays whole. `project.remove` only hides a project and leaves its threads and
+  worktrees; the UI doesn't use it.
+- **What's left of a removed project.** Its checkout leases are free by then: work that holds one keeps
+  its thread, and so the project. Trust, checks, Run commands and personal agent settings belong to the
+  removed project, so the new one starts without them; `.mythra/project.json` and the instructions files
+  are in the user's folder and apply again. Usage history keeps its numbers.
 
 ### 5.4 Tasks, criteria
 
@@ -1372,6 +1392,10 @@ interface ChartSpec {
   and 20,000 values, an image 10 MiB; per turn 24 visuals and images and 40 MiB. `mythra_show` refuses an
   over-limit item with `visual_limit`; a provider image over a limit is skipped and the turn gets one
   `info` notice.
+- **Pages that need the web.** `mythra_show` refuses HTML or SVG that asks for a script or stylesheet from the web
+  (`refused`, naming the URLs), so the agent fixes it before the user sees it. Remote pictures don't stop it: the
+  result's `notes` lists what won't load. Google Fonts links are ignored, because pages get the user's fonts. This
+  only helps the agent; what keeps a page off the network is the frame's policy below.
 - **Image paths** (`mythra_show.imagePath`, Codex `imageView`) are read only when their real path, every
   symlink and junction resolved, is inside the thread's checkout (or, for `mythra_show`, the engine's blob
   store). Anything else is `path_outside`. The engine trusts no name or MIME hint: the bytes must be PNG,
@@ -1400,7 +1424,10 @@ interface ChartSpec {
 
   Images render as `<img>` from a `blob:` URL of the bytes, never by opening the bytes as a document.
   `apps/web/src/visuals/` builds the frame (`buildVisualFrame`), hands it its document (`host.ts`) and
-  reads its size and error messages (`readFrameMessage`).
+  reads its messages (`readFrameMessage`): size, script errors, what the policy blocked, a blank page, controls to
+  use, and the mode it can be read in. The parent sends a frame only its document, a change of mode and a request for
+  a snapshot. A script ahead of the agent's own (`prelude.ts`) does this, and gives the page an in-memory
+  `localStorage`, which would otherwise throw in an opaque origin.
 
 ### 5.5b File mentions [A1] (decisions/0010, M3.29)
 
@@ -1459,6 +1486,23 @@ and an account move's stopped request carry them the same way.
 - **Claude** gets a message with passages composed, unless the user's own text mentions a file, so an
   `@path` the agent wrote isn't read in (CLAUDE-075). A slash command can't carry them (CLAUDE-064).
 - **Clients** offer it only when the engine reports `feedback`: an older one would drop the field.
+
+### 5.5d File links [A1] (decisions/0019, G4)
+
+A file an agent mentions in a reply is a link that shows it in its folder: selected in File Explorer, or
+revealed in Finder. A folder opens there. Nothing is ever opened or run.
+
+- **What's asked about.** Once a reply is finished, the client collects what reads like a path: a code span
+  (`src/app.ts`, `src/app.ts:42`), a Markdown link to a local path, and an absolute path in the text. The
+  position is dropped. URLs, package names (`@types/node`), versions, globs and home paths aren't asked about.
+- **`files.locate`** answers which of them exist, in one query for all the replies on screen; the client
+  keeps the answer per message. A relative path resolves against the thread's checkout, or against the
+  project folder once the checkout was removed. A path counts only when its real path, every link and
+  junction resolved, is a file or folder inside that checkout or the project folder (in a chat, only the
+  chat's own folder). The rest are left out, without saying why. Network paths are never touched (PLATFORM-010).
+- **`host.reveal`** checks the path again by the same rules before it shows it, so a client can't have
+  anything else shown. With `projectId` it opens the project's folder (the project's ⋯ menu).
+- **Agents** are told to name files as code, by path from their working folder (subagents.md §2.4).
 
 ### 5.6 Receipts, diffs, handoff, land
 
@@ -1896,6 +1940,41 @@ interface GitHubStatus {                                   // the `github` topic
 - **`github.signOut`** deletes them, then asks GitHub once to end the access token. That may fail unseen.
 - **The scope is `repo`**, the smallest an OAuth App can make a private repository with.
 - **The OAuth App's ID and secret** are built into the engine and never in the repository (`apps/desktop/README.md`).
+
+### 5.10d The providers' programs and their updates [A1]
+
+Settings › Updates shows the installed Claude Code and Codex and updates them the way the user installed them.
+Capability `programUpdates`. `ProgramUpdates`, `ProgramUpdate` and `ProgramUpdateRun` are defined in
+`packages/protocol/src/entities/program-updates.ts`. Mythra Code's own updates are the shell's
+(decisions/0015), not this.
+
+- **Which programs.** Those of the adapters that say how theirs was installed (`ProviderAdapter.updates`).
+  Providers on one program share its row: OpenRouter runs on Codex.
+- **Looking** reads files, runs `--version` and makes one GET for the newest version, on the release channel of
+  that way of installing. Nothing about the user goes along. Opening the topic asks at most once an hour,
+  `updates.check` always.
+
+| Installed with | Updated with | Running agents |
+| --- | --- | --- |
+| Its own installer | `claude update`, `codex update` | `finish` |
+| npm, globally | `npm install -g <package>@latest` (Claude Code: `@stable` on the stable channel) | `block` |
+| Homebrew | `brew upgrade --cask <cask>` | `block` |
+| WinGet | `winget upgrade --id <id> --exact` | `block` |
+| pnpm, Bun, Volta, the ChatGPT app, a path the user set, or anything else | by hand; `note` says so | – |
+
+- **`agents: "finish"`**: the new version installs beside the old one, so running turns go on. `updates.run`
+  answers INVALID_STATE `agentsRunning` until `whileRunning` says the user knows. Afterwards every thread's
+  next message opens a new session, on the new version.
+- **`agents: "block"`**: the update replaces files, which Windows refuses while they run and which would pull
+  the program from under an agent elsewhere. `agentsRunning` whatever `whileRunning` says. While it runs, idle
+  sessions on the program are closed, and new ones, detections and limit reads wait for its end.
+- **The update** is one child of the engine's, started through mythra-spawn, with 10 minutes at most. Its output's
+  last 16 KB are in `run.log`, in memory only. It succeeded when a newer version answers `--version`, whatever the
+  exit code said. The engine idles only after it, and stopping the engine ends it.
+- **Afterwards** the engine detects every provider on the program again: version, abilities and models.
+- **Never:** administrator rights (an install that needs them has no button, and `note` says what to run), signing
+  in or out, or writing a provider's settings or credentials. What the program's own updater keeps for itself
+  is its business (CLAUDE-083, CODEX-074).
 
 ### 5.11 Project instructions and agent config [A1]
 

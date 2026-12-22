@@ -28,12 +28,14 @@ import {
   buildProviderEnv,
   createProcessLauncher,
   type OpenOptions,
+  type ProcessLauncher,
   type ProviderSession,
   TurnReader,
   turnStreamProblems,
 } from "@mythra/provider-kit";
 import { codexAccounts } from "../src/accounts.ts";
 import { type CodexAdapter, createCodexAdapter } from "../src/adapter.ts";
+import { delegationPins } from "../src/config.ts";
 import { prepareIsolatedHome } from "../src/home.ts";
 import { writePlugin } from "../src/testing/plugin.ts";
 import { startLoopback } from "./lib/loopback.ts";
@@ -172,7 +174,47 @@ interface Scenario {
   project?: string;
   /** Also records what Codex logs. */
   stderr?: boolean;
-  run(options: OpenOptions, adapter: () => CodexAdapter, rec: Recording): Promise<void>;
+  /** May return more for the fixture's first line. */
+  run(options: OpenOptions, adapter: () => CodexAdapter, rec: Recording): Promise<unknown>;
+}
+
+const AGENTS_ON =
+  "[agents]\nenabled = true\n\n[features]\nmulti_agent = true\nmulti_agent_v2 = true\n";
+
+/** Codex as it runs without Mythra's pins: they're taken out of what's sent to it. */
+function withoutPins(launcher: ProcessLauncher): ProcessLauncher {
+  const pins = JSON.stringify(delegationPins()).slice(1, -1);
+  return {
+    ...launcher,
+    spawn(spec) {
+      const proc = launcher.spawn(spec);
+      return { ...proc, write: (text, o) => proc.write(text.replace(pins, ""), o) };
+    },
+  };
+}
+
+/** On two generations of models: which tools are offered, and what a call to start one does. */
+async function ownAgents(options: OpenOptions, adapter: () => CodexAdapter) {
+  const offered: Record<string, string[]> = {};
+  for (const model of [MODEL, "gpt-6.3-astra"]) {
+    loopback.offered.length = 0;
+    loopback.answers.push(
+      {
+        call: "spawn_agent",
+        namespace: "collaboration",
+        args: { task_name: "count_files", message: "Count the files.", agent_type: "default" },
+      },
+      // The parent's next words, slower than the sub-agent's: that one ends first.
+      { say: "Counted.", after: 1_500 },
+      { say: "Three files." },
+    );
+    const s = await adapter().open({ ...options, model });
+    await turn(s, "Start a sub-agent that counts the files.");
+    await s.close();
+    loopback.answers.length = 0;
+    offered[model] = loopback.offered[0] ?? [];
+  }
+  return { offered };
 }
 
 const scenarios: Record<string, Scenario> = {
@@ -291,6 +333,17 @@ const scenarios: Record<string, Scenario> = {
       }
     },
   },
+  // Mythra's pins against a project that asks for Codex's own sub-agents. quirk: CODEX-006
+  ownagents: {
+    project: AGENTS_ON,
+    run: (options, adapter) => ownAgents(options, adapter),
+  },
+  // What Codex says when one does start: the same without the pins. quirk: CODEX-073
+  nativeagent: {
+    project: AGENTS_ON,
+    run: (options, adapter) =>
+      ownAgents({ ...options, launcher: withoutPins(options.launcher) }, adapter),
+  },
   usagelimit: {
     async run(options, adapter) {
       loopback.answers.push({ limit: true });
@@ -354,13 +407,14 @@ async function recordTurns(wanted: [string, Scenario][]): Promise<void> {
       env: envFor(home),
       launcher: rec.launcher,
     };
+    let more: unknown;
     try {
-      await scenario.run(options, adapter, rec);
+      more = await scenario.run(options, adapter, rec);
     } finally {
       await Promise.all(adapters.map((a) => a.dispose()));
       rmSync(join(repo, ".codex"), { recursive: true, force: true });
     }
-    console.log(`  ${await rec.save()} frames`);
+    console.log(`  ${await rec.save((more ?? {}) as Record<string, unknown>)} frames`);
   }
 }
 

@@ -25,7 +25,7 @@ import {
 } from "./account.ts";
 import { codexAccounts } from "./accounts.ts";
 import { offeredEfforts, PERMISSION_MODES, sandboxPolicy, threadParams } from "./config.ts";
-import { findCodex, versionLess } from "./discovery.ts";
+import { fileIdentity, findCodex, versionLess } from "./discovery.ts";
 import { codexChildEnv, effectiveHome, prepareIsolatedHome } from "./home.ts";
 import { type CodexRoute, checkRoutedProvider, nativeProvider } from "./route.ts";
 import type { CodexRuntime, RuntimeProfile } from "./runtime.ts";
@@ -33,6 +33,7 @@ import { defaultServerFolder, prepareServerFolder } from "./sandbox.ts";
 import { CodexSession } from "./session.ts";
 import { startThread } from "./start.ts";
 import { CodexSupervisor, type Lease, type SupervisorOptions } from "./supervisor.ts";
+import { codexUpdates } from "./updates.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
 export const MIN_CODEX_VERSION = "0.177.0";
@@ -112,20 +113,27 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
   // quirk: CODEX-053
   const textOnly = new Set<string>();
   const capsFor = (model: string) => codexCapabilities({ images: !textOnly.has(model) });
-  let found: { path: string; args: readonly string[]; version: string | null } | null =
-    options.command
-      ? { path: options.command.path, args: options.command.args ?? ["app-server"], version: null }
-      : null;
+  /** `identity` is the file's when it was found; none for a command given by a test. */
+  let found: {
+    path: string;
+    args: readonly string[];
+    version: string | null;
+    identity?: string;
+  } | null = options.command
+    ? { path: options.command.path, args: options.command.args ?? ["app-server"], version: null }
+    : null;
 
   const command = async (
     env: Readonly<Record<string, string | undefined>>,
     launcher: ProcessLauncher,
   ) => {
-    if (found) return found;
+    // An update, Mythra's or the user's own, puts another program at the same path: look again.
+    // quirk: CODEX-029
+    if (found && (!found.identity || fileIdentity(found.path) === found.identity)) return found;
     const r = await findCodex({ env, launcher, homeDir, platform });
     if (!r) throw new ProviderError("notInstalled", "Codex isn't installed.");
     if ("error" in r) throw new ProviderError("notInstalled", r.error);
-    found = { path: r.path, args: ["app-server"], version: r.version };
+    found = { path: r.path, args: ["app-server"], version: r.version, identity: r.identity };
     return found;
   };
 
@@ -150,8 +158,18 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       .update(JSON.stringify(Object.entries(childEnv).sort(([a], [b]) => a.localeCompare(b))))
       .digest("hex");
     return {
-      // One process is shared only between profiles that would start it identically.
-      key: JSON.stringify([cmd.path, cmd.args, cwd, mode, billing, home, envHash]),
+      // One process is shared only between profiles that would start it identically; after an
+      // update, sessions still running keep the old one.
+      key: JSON.stringify([
+        cmd.path,
+        cmd.identity ?? "",
+        cmd.args,
+        cwd,
+        mode,
+        billing,
+        home,
+        envHash,
+      ]),
       command: cmd.path,
       args: cmd.args,
       cwd,
@@ -260,6 +278,8 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
     logo: "codex",
     supervisor,
     accounts: { ...codexAccounts, release: (home) => supervisor.stopIdleHome(home) },
+
+    updates: codexUpdates({ homeDir, platform, release: () => supervisor.stopIdle() }),
 
     async locate(ctx) {
       const c = await command(ctx.env, ctx.launcher);

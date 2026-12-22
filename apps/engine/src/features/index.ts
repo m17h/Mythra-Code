@@ -25,6 +25,7 @@ import { type GitHubDeps, GitHubFeature } from "./github.ts";
 import { HostActions } from "./host-actions.ts";
 import { hostPlatform, type Launcher, nodeLauncher } from "./host-open.ts";
 import { Outputs } from "./outputs.ts";
+import { type ProgramUpdatesDeps, ProgramUpdatesFeature } from "./program-updates.ts";
 import { ProviderKeys, type ProviderKeysDeps } from "./provider-keys.ts";
 import { RelayFeature, type RelayFeatureOptions } from "./relay.ts";
 import { RunSessions } from "./run.ts";
@@ -53,6 +54,11 @@ export interface FeatureDeps {
   providerKeys?: ProviderKeysDeps | undefined;
   /** Mythra's sign-in to GitHub (decisions/0017). Off when absent, so tests never reach GitHub. */
   github?: GitHubDeps | undefined;
+  /**
+   * Updating Claude Code and Codex (Settings › Updates). Off when absent, so tests never look at
+   * the installed ones or ask the network.
+   */
+  programUpdates?: ProgramUpdatesDeps | undefined;
   relay?: Omit<RelayFeatureOptions, "disabledSkills"> | undefined;
   /** The user's time zone for daily and monthly budgets (default: the system's). */
   timeZone?: string | undefined;
@@ -116,6 +122,9 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     },
   });
   const github = deps.github ? new GitHubFeature(a, git, deps.github) : null;
+  const updates = deps.programUpdates
+    ? new ProgramUpdatesFeature(a, deps.spawner, deps.programUpdates)
+    : null;
   const keys = new ProviderKeys(a, deps.providerKeys ?? { backends: {} });
   const agentConfig = new AgentConfigFeature(a, deps.relay?.env);
   const relay = new RelayFeature(a, {
@@ -286,6 +295,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
         terminals.dispose(),
         signIns.dispose(),
         github?.close(),
+        updates?.close(),
         checks.close(),
         reviews.close(),
         setups.close(),
@@ -302,6 +312,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       terminals.activeWork() +
       signIns.activeWork() +
       (github?.activeWork() ?? 0) +
+      (updates?.activeWork() ?? 0) +
       checks.activeWork() +
       reviews.activeWork() +
       setups.activeWork() +
@@ -354,12 +365,21 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
           },
         }
       : {}),
+    ...(updates
+      ? {
+          programUpdates: {
+            command: (call, tx) => updates.command(call, tx),
+            query: (method, params) => updates.query(method, params),
+            topic: () => updates.topic(),
+          },
+        }
+      : {}),
     relay: port,
     agentConfig: port,
     titles: port,
     // Core answers `checkout.remove` itself (M2.4).
     host: {
-      // `host.openUrl` and `host.openInEditor`; other `host.*` and `blob.*` stay unsupported.
+      // `host.openUrl`, `host.openInEditor` and `host.reveal`; other `host.*` and `blob.*` stay unsupported.
       async prepare(call) {
         return HostActions.handles(call.method) ? hostActions.prepare(call) : undefined;
       },

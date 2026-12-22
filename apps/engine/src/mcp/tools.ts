@@ -19,6 +19,7 @@ import type { Credential } from "./registry.ts";
 /** What the endpoint needs from the engine; `core.Engine` satisfies it. */
 export interface McpEngine {
   readonly agent: engine.AgentApi;
+  readonly store: engine.Engine["store"];
   dispatch(p: Principal, e: engine.Envelope): Promise<engine.DispatchReply>;
   snapshot(topic: TopicName, params?: Record<string, string>): Promise<{ snapshot: unknown }>;
 }

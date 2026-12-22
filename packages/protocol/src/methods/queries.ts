@@ -12,6 +12,7 @@ import {
   CriterionVersion,
   DiffScope,
   DiffSummary,
+  FILE_LOCATE_LIMITS,
   FILE_SEARCH_LIMITS,
   FileDiff,
   FileSearchResult,
@@ -20,6 +21,7 @@ import {
   HandoffPreview,
   Item,
   LandPreview,
+  LocatedFile,
   ModelInfo,
   Receipt,
   Request,
@@ -202,6 +204,20 @@ export const queries = {
       z.object({ projectId: ProjectId, ...fileQuery }),
     ]),
     FileSearchResult,
+  ),
+  /**
+   * Which of these paths, as an agent wrote them, exist in the thread's checkout or project folder.
+   * A relative path resolves against the checkout. The rest are left out, without saying why.
+   */
+  "files.locate": query(
+    z.object({
+      threadId: ThreadId,
+      paths: z
+        .array(z.string().min(1).max(FILE_LOCATE_LIMITS.pathChars))
+        .min(1)
+        .max(FILE_LOCATE_LIMITS.paths),
+    }),
+    z.object({ files: z.array(LocatedFile) }),
   ),
   /** What `turn.undo` would do for this turn right now (decisions/0010). */
   "undo.preview": query(z.object({ threadId: ThreadId, turnId: TurnId }), UndoPreview),

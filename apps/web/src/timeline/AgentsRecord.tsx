@@ -4,8 +4,8 @@
 // the user, decisions/0006), each count from the engine (`child.requests`). Unfolded: one row per
 // agent that opens its thread, then the requests its agent answered, one line each.
 import { selectThread } from "@mythra/client";
-import { answered, useAgentNames, useRoutedRequests } from "../agents/data.ts";
-import { AGENT_GLYPH, agentState, stateCounts } from "../agents/model.ts";
+import { answered, useAgentNames, useRoutedRequests, useRunBy } from "../agents/data.ts";
+import { AGENT_GLYPH, agentState, type Native, nativeState, stateCounts } from "../agents/model.ts";
 import { agentName } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
 import { useSelector } from "../data/hooks.ts";
@@ -95,6 +95,21 @@ export function AgentsRecord({ rowKey, agents }: { rowKey: string; agents: reado
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A sub-agent the provider ran itself: one line that says so, with nothing to open. */
+export function NativeAgent({ item }: { item: Native }) {
+  const { name } = useRunBy(useTimelineEnv().threadId);
+  const state = nativeState(item);
+  return (
+    <div className={styles.rec}>
+      <StateGlyph kind={AGENT_GLYPH[state]} />
+      <span className={styles.recText}>
+        <span className={styles.nativeName}>{item.title}</span>, a sub-agent {name} ran itself, not
+        through Mythra
+      </span>
     </div>
   );
 }

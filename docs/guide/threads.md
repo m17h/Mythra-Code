@@ -154,3 +154,6 @@ did, but it can miss one, and it doesn't check pictures. Read the page over befo
 - **Remove many at once** with **Edit**, beside **Projects** in the sidebar. Your project folders stay
   where they are. Mythra deletes only the copies and chat folders it made, and warns you first about
   changes nobody kept.
+- **Remove one project** from its ⋯ button, with **Remove from Mythra…**. Its threads go with it; your
+  folder and its files stay on your computer. Stop anything still running in it first. You can add the
+  folder again at any time and start fresh. **Show in File Explorer**, in the same menu, opens the folder.

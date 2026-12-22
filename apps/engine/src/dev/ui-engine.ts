@@ -29,6 +29,7 @@ import { withBillingChoice } from "./billing-slot.ts";
 import { cursorDevAdapter } from "./cursor-slot.ts";
 import { fakeGh } from "./fake-gh.ts";
 import { fakeGitHub } from "./fake-github.ts";
+import { fakeProgram } from "./fake-program.ts";
 import { openRouterDevAdapter } from "./openrouter-slot.ts";
 import { RoutedSlot } from "./routed-adapter.ts";
 import { DEFAULT_TURN } from "./scripts.ts";
@@ -190,6 +191,34 @@ if (process.env.MYTHRA_DEV_NO_AGENTS === "1") {
   adapters.codex = missing(adapters.codex, { status: "signedOut" });
 }
 
+// Settings › Updates: programs of the harness's own, never the installed Claude Code and Codex. Codex
+// has a newer version and Update takes a few seconds; with MYTHRA_DEV_UPDATES=current both are up to
+// date, with `fail` the update stops with an error, and with `hang` it runs until the harness stops.
+const updatesAs = process.env.MYTHRA_DEV_UPDATES;
+const programs = {
+  claude: fakeProgram(join(run, "programs"), {
+    program: "claude",
+    name: "Claude Code",
+    installed: updatesAs === "current" ? "2.1.356" : "2.1.346",
+    newest: "2.1.356",
+    sideBySide: true,
+    outcome: updatesAs === "hang" || updatesAs === "fail" ? updatesAs : "ok",
+    error: "Error: getaddrinfo ENOTFOUND downloads.claude.ai",
+    stepMs: 2_000,
+  }),
+  codex: fakeProgram(join(run, "programs"), {
+    program: "codex",
+    name: "Codex",
+    installed: updatesAs === "current" ? "0.179.0" : "0.177.1",
+    newest: "0.179.0",
+    sideBySide: false,
+    outcome: updatesAs === "hang" || updatesAs === "fail" ? updatesAs : "ok",
+    stepMs: 1_000,
+    method: "npm",
+    command: "npm install -g @openai/codex@latest",
+  }),
+};
+
 // Signing in to GitHub and a new project's repository go to a stand-in on this computer. No browser
 // opens: the user approves by themselves after 2 seconds, or never with MYTHRA_DEV_GITHUB=wait.
 // MYTHRA_DEV_GITHUB=off is a build without Mythra's OAuth App.
@@ -207,7 +236,11 @@ const result = await startComposedEngine({
   shutdown,
   log,
   spawnHelper: process.env.MYTHRA_SPAWN || null,
-  adapters,
+  adapters: {
+    ...adapters,
+    claude: { ...adapters.claude, updates: programs.claude },
+    codex: { ...adapters.codex, updates: programs.codex },
+  },
   // Land's pull requests go to a fake gh, never the real GitHub (seed-land.ts).
   land: { gh: fakeGh(join(run, "gh")).gh },
   detectWaitMs: 5_000,
@@ -231,6 +264,7 @@ const result = await startComposedEngine({
           setTimeout(() => void github.browse(url).catch(() => {}), 2_000);
         },
       },
+      programUpdates: { changed: ctx.programChanged },
       pricing: ctx.pricing,
       relay: { env: { home: join(run, "user-home"), platform: process.platform }, watch: false },
       // The usage history reads no logs unless `--real-usage` asked for this computer's own.

@@ -109,6 +109,13 @@ describe("bulk cleanup", () => {
     );
     expect(!unarchive.ok && unarchive.error.data.code).toBe("NOT_FOUND");
     await expect(x.thread(b.threadId)).rejects.toThrow();
+
+    // The same folder added again is a new project: no old threads, and trust is asked for again.
+    const added = await x.ok<{ projectId: string }>("project.add", { path: x.projectDir });
+    expect(added.projectId).not.toBe(projectId);
+    expect((await preview(x, [added.projectId], [])).projects[0]?.threads).toEqual([]);
+    const now = await x.snapshot<{ projects: Project[] }>("projects");
+    expect(now.projects.map((q) => [q.id, q.trusted])).toEqual([[added.projectId, false]]);
   });
 
   it("leaves a thread with work going on, and its project, until the work is stopped; archived threads go with their project", async () => {

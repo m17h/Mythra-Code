@@ -14,6 +14,7 @@ import type {
 } from "@mythra/protocol";
 import type {
   CreditsReport,
+  InstalledProgram,
   LimitsReport,
   McpServerConfig,
   ProviderSession,
@@ -110,6 +111,25 @@ export interface ProviderAccountsPort {
   nameOf(provider: ProviderId, accountId: string): string;
 }
 
+/** The programs providers run on, and updating them (Settings › Updates). */
+export interface ProviderProgramsPort {
+  /** Each program once: the provider it belongs to, its name, and every provider that runs on it. */
+  list(): { provider: ProviderId; name: string; providers: ProviderId[] }[];
+  /** Finds a provider's program again. Null: not installed. */
+  inspect(provider: ProviderId): Promise<InstalledProgram | null>;
+  explain(provider: ProviderId, log: string): string | null;
+  /** Sessions open on these providers, one-off ones (a title, a second opinion) included. */
+  openSessions(providers: readonly ProviderId[]): number;
+  /**
+   * Runs `fn` while nothing new starts on these providers: a session or a detection asked for
+   * meanwhile waits for its end. `release`, once their sessions closed, ends their idle processes.
+   */
+  hold<T>(
+    providers: readonly ProviderId[],
+    fn: (release: () => Promise<void>) => Promise<T>,
+  ): Promise<T>;
+}
+
 /** The installed providers, behind the adapter interface. The engine never names a provider. */
 export interface ProviderPort {
   /** Status, auth source and capabilities as last detected; null when the provider is unknown. */
@@ -140,6 +160,8 @@ export interface ProviderPort {
   ): () => void;
   /** More than one sign-in per provider (M3.38). Absent: each provider has one. */
   accounts?: ProviderAccountsPort;
+  /** The programs behind the providers; absent when no adapter can update its own. */
+  programs?: ProviderProgramsPort;
   /** The providers that report the prepaid credits left on their key (M3.34). */
   creditProviders?(): ProviderId[];
   /**

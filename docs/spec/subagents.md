@@ -299,10 +299,11 @@ lines at maximum depth.
 
 ```
 ## Mythra sub-agents
-- Use your provider's native sub-agent tool for quick helpers on your own provider and model.
-  Use mythra_delegate for another provider or model, a separate checkout (isolation:"worktree"),
-  or work Morgan should be able to open and steer.
-- Call mythra_delegate_targets once before your first mythra_delegate.
+- To start a sub-agent, call mythra_delegate. It is the only way: when the user asks for a
+  sub-agent, a helper or work in parallel, or asks you to spin up, spawn or delegate, call it
+  once per sub-agent instead of doing the work yourself.
+- Only `task` is required; it runs on your own provider and model. For another one, call
+  mythra_delegate_targets first and set `target`.
 - The child sees only `task`: include the goal, files, constraints, what "done" means, and how to report.
 - Default mode is async. After delegating, continue other work and end your turn when none is left;
   completion wakes you. Do not poll mythra_task_status or sleep.
@@ -311,6 +312,13 @@ lines at maximum depth.
 - Your children's approvals and questions come to you, never to Morgan. Answer each with
   mythra_request_answer before you end your turn; unanswered ones are denied.
 ```
+
+**Every sub-agent goes through Mythra.** The providers' own sub-agent tools are off in every session
+(CLAUDE-081, CODEX-006), children included: one started that way has no thread to open, steer or stop. A
+few can't be turned off, such as a Claude Code skill marked `context: fork` (CLAUDE-082). Those show in
+the conversation and in the Agents panel, marked as run by the provider itself, with nothing to open.
+Cursor's can't be turned off either (CURSOR-025), and show the same way. It takes no instructions from
+Mythra directly, so it gets this block and the guidance below from the `/mcp` server (CURSOR-018).
 
 Children also get: `You are a sub-agent (depth N of M). Report with mythra_report when done.`
 
@@ -328,9 +336,11 @@ A child at the maximum depth can't delegate, so it never gets it. The runner ass
 context and this section's block when it opens a session; the guidance is part of the session's reuse
 key, so a change reaches each thread's next run (its session is reopened or resumed) and never a running
 one.
-Every agent, at any depth, also gets two lines about `mythra_show` (decisions/0007, protocol.md §5.5a):
+Every agent, at any depth, also gets a few lines about `mythra_show` (decisions/0007, protocol.md §5.5a):
 use it to explain or show work visually (a chart, diagram, page, or a screenshot it took), and don't
-paste big HTML into the reply.
+paste big HTML into the reply. How to write a page that fits the app is in the tool's description, which is
+always loaded. One more line asks it to name files as code by their path from its working folder, which Mythra
+turns into links (protocol.md §5.5d).
 
 ---
 
@@ -345,7 +355,7 @@ in one transaction, following PLAN §2 persistence.
 | --- | --- | --- |
 | `parent_thread_id` | TEXT NULL FK threads | null for a top-level thread |
 | `root_thread_id` | TEXT NOT NULL | equals `id` for a top-level thread |
-| `relationship` | TEXT NULL | `delegated` for a `mythra_delegate` child, or `native` for a provider-native sub-agent, which is read-only |
+| `relationship` | TEXT NULL | `delegated` for a `mythra_delegate` child. A sub-agent a provider ran itself has no thread: it's a tool item (§2.4) |
 | `depth` | INTEGER NOT NULL DEFAULT 0 | parent depth + 1 |
 | `origin_task_id` | TEXT NULL FK delegated_tasks | the task that created the thread |
 
@@ -749,7 +759,8 @@ the prompt.
 1. **Sidebar.**
    - Child threads are nested under their parent, collapsed by default, with a count badge ("3 children,
      1 running"). Never as top-level rows.
-   - Native sub-agents don't appear in the sidebar. They're activity in the Work log.
+   - Sub-agents a provider ran itself don't appear in the sidebar. They're a line in the conversation and
+     a row in the Agents panel (§2.4).
 2. **The roster in the parent thread.** A sticky strip at the top of the parent timeline, shown while any
    task exists. One chip per task shows:
    - the title, and the provider and model (executed model on hover);

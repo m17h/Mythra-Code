@@ -65,11 +65,11 @@ export class Recording {
     };
   }
 
-  /** Writes the fixture and returns how many frames it holds. */
-  async save(): Promise<number> {
+  /** Writes the fixture, `more` on its first line, and returns how many frames it holds. */
+  async save(more: Readonly<Record<string, unknown>> = {}): Promise<number> {
     await this.#recorder.close();
     const raw = readFileSync(this.#recorder.path, "utf8");
-    const text = tidy(raw, this.#o.folders, this.#o.header);
+    const text = tidy(raw, this.#o.folders, { ...this.#o.header, ...more });
     writeFileSync(join(FIXTURES, `${this.#o.scenario}.jsonl`), text);
     return text.trimEnd().split("\n").length - 1;
   }

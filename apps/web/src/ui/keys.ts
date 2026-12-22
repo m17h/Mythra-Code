@@ -7,6 +7,9 @@ export const IS_MAC =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
+/** The menu entry, and what a file link does, in this system's words. */
+export const SHOW_IN_FILES = IS_MAC ? "Show in Finder" : "Show in File Explorer";
+
 const MAC_CAPS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧", Backspace: "⌫" };
 
 /** The keycaps for a shortcut on this platform: "Ctrl+Shift+A" → ["Ctrl", "Shift", "A"] or ["⌘", "⇧", "A"]. */

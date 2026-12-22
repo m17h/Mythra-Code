@@ -76,6 +76,11 @@ export interface FeatureHost {
     threadId: ThreadId,
     r: { receipts?: readonly Receipt[]; checkRuns?: readonly CheckRun[] },
   ): Promise<{ receipts: Receipt[]; checkRuns: CheckRun[] }>;
+  /**
+   * The provider's program changed: idle sessions on it close, and every other thread's next turn
+   * opens a new one, so it runs the program as it is then. Running turns go on.
+   */
+  renewSessions(providers: readonly ProviderId[]): Promise<void>;
   /** The thread's checks settled (followups.md §4.3); call after the results committed. */
   checksSettled(threadId: ThreadId, passed: boolean): void;
   log(message: string, err?: unknown): void;
@@ -272,6 +277,8 @@ export interface FeaturePorts {
   titles: TitlesPort;
   disk: DiskPort;
   github: GitHubPort;
+  /** Updating the programs providers run on (`updates.*`, Settings › Updates). */
+  programUpdates: FeaturePort;
 }
 
 /**

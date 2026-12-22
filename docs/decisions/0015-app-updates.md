@@ -18,7 +18,8 @@ available in settings as well."
 
 1. **The app checks one second after it opens.** It also checks every six hours, as 1.x does, because it
    can stay open for days.
-2. **Settings › General › Updates** shows the version and "Check for updates". Once there's a newer version
+2. **Settings › Updates** (until 2026-12-22 a group in Settings › General; it has the updates of Claude Code and
+   Codex too, protocol.md §5.10d) shows the version and "Check for updates". Once there's a newer version
    the button says "Update to 2.0.1…". The tray menu has the same entry.
 3. **The feed is the public repo's `latest.json`**, the continuity value 1.x already uses. Builds without
    a feed (dev, beta) check nothing and show no Updates group.

@@ -78,6 +78,8 @@ export const EngineCapability = z.enum([
   "cleanup",
   /** @ file mentions: `files.search` lists the files a message can mention (decisions/0010). */
   "fileMentions",
+  /** `files.locate` and `host.reveal`: the files an agent mentions, as links to their folder. */
+  "fileLinks",
   /** `TurnInput.feedback`: passages of the agent's replies sent with a message (decisions/0017). */
   "feedback",
   /** More than one sign-in per provider: `accounts.*` and `thread.continueOnAccount` (M3.38). */
@@ -88,6 +90,8 @@ export const EngineCapability = z.enum([
   "disk",
   /** `github.*`: signing in to GitHub in Mythra (decisions/0017, 7). */
   "github",
+  /** The `updates` topic and `updates.*`: updating the providers' programs (Settings › Updates). */
+  "programUpdates",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 
@@ -136,6 +140,7 @@ export const EntityType = z.enum([
   "relayStatus",
   "diskUsage",
   "githubStatus",
+  "programUpdates",
 ]);
 export type EntityType = z.infer<typeof EntityType>;
 

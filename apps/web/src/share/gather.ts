@@ -37,6 +37,7 @@ const PART: Record<Row["kind"], "conversation" | "work"> = {
   run: "work",
   request: "work",
   agents: "work",
+  native: "work",
   launched: "work",
 };
 

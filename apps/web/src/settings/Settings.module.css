@@ -336,3 +336,9 @@
   align-items: center;
   gap: var(--sp-6);
 }
+
+/* What an update printed can be long; it scrolls in its own box. */
+.log pre {
+  max-block-size: 320px;
+  overflow-y: auto;
+}

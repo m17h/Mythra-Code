@@ -33,17 +33,27 @@ function quiet(root: ParentNode): void {
   }
 }
 
+/** Media queries for a mode settled as they were: a saved page keeps the mode it was drawn in. */
+const settleMode = (css: string, mode: string) =>
+  css.replace(/\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)/gi, (_, asked: string) =>
+    asked.toLowerCase() === mode ? "(min-width: 0px)" : "(max-width: 0px)",
+  );
+
 /** A frame's snapshot as a page of its own, for an `<iframe sandbox="" srcdoc>`. */
-export function staticPage(html: string, mode: "light" | "dark"): string {
+export function staticPage(html: string, mode: "light" | "dark", scale = 1): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   quiet(doc);
+  // A page that can only be read in the other mode was shown in that one (visuals/prelude.ts).
+  const shown = doc.documentElement.style.colorScheme || mode;
+  for (const s of doc.querySelectorAll("style"))
+    s.textContent = settleMode(s.textContent ?? "", shown);
   const styles = [...doc.head.querySelectorAll("style")].map((s) => s.outerHTML).join("");
   const root = doc.documentElement;
   const attrs = ["class", "style", "lang", "dir"]
     .filter((name) => root.hasAttribute(name))
     .map((name) => ` ${name}="${(root.getAttribute(name) ?? "").replace(/"/g, "&quot;")}"`)
     .join("");
-  return `<!doctype html><html${attrs}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${STILL_CSP}"><meta name="color-scheme" content="${mode}">${styles}</head>${doc.body.outerHTML}</html>`;
+  return `<!doctype html><html${attrs}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${STILL_CSP}"><meta name="color-scheme" content="${mode}">${styles}<style>html{scrollbar-width:auto${scale < 1 ? `;zoom:${scale.toFixed(4)}` : ""}}</style></head>${doc.body.outerHTML}</html>`;
 }
 
 const px = (v: string | null | undefined): number | undefined => {

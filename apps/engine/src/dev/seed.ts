@@ -1,9 +1,9 @@
 // Seeds the UI dev harness's engine: two Git sample projects and threads in every state the UI
 // draws (a finished work log with commands, a picture and a chart; a Q&A with a diagram; stopped,
 // failed, waiting on an approval or a question; running; a parent with sub-agents), chats with
-// no project (an answer, one with a diagram, one waiting on a question), a second account each for
-// Claude and Codex with a thread stopped at a plan limit (seed-accounts.ts), this repo's plan with
-// items at work (seed-plan.ts), Done when in each of its states (seed-criteria.ts), a task with
+// no project (an answer, one with a diagram, one with HTML pages, one waiting on a question), a
+// second account each for Claude and Codex with a thread stopped at a plan limit (seed-accounts.ts),
+// this repo's plan with items at work (seed-plan.ts), Done when in each of its states (seed-criteria.ts), a task with
 // three attempts and one with two (seed-attempts.ts), second opinions on two of them
 // (seed-second-opinion.ts), and Land's scenes (seed-land.ts). Threads are created one at a time, so
 // each session takes the script queued for it. Agent tools are called through `/mcp` with the
@@ -25,6 +25,7 @@ import { seedCriteria } from "./seed-criteria.ts";
 import { seedLand } from "./seed-land.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
 import { seedSecondOpinions } from "./seed-second-opinion.ts";
+import { VISUALS_TURNS } from "./seed-visuals.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
 const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
@@ -157,6 +158,11 @@ export class Seeder {
     });
     await this.#allow(flow.threadId);
     await this.#until(flow.threadId, "completed");
+    const pages = await this.#thread(null, "claude", "Show me with pages", VISUALS_TURNS);
+    for (let n = 2; n <= VISUALS_TURNS.length; n++) {
+      await this.#send(pages.threadId, "And the next one?");
+      await this.#until(pages.threadId, "completed", n);
+    }
     await this.#thread(null, "claude", "Plan a team offsite", [S.CHAT_QUESTION_TURN], {
       wait: "request",
     });

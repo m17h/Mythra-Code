@@ -1,6 +1,7 @@
 // What the full-size view shows for each kind. The stage keeps the visual's own shape, as large as
 // the window allows: an image never past its own pixels; a page drawn at the width it was written
-// for (the conversation's) and scaled up, so it doesn't reflow; a chart redrawn at the stage's size.
+// for (the conversation's, or its own when wider) and scaled up, so it doesn't reflow; a page too tall
+// for that at a readable size laid out wider, and scrolled; a chart redrawn at the stage's size.
 import { type ReactNode, type RefObject, useMemo, useState, useSyncExternalStore } from "react";
 import { useTimelineEnv } from "../context.ts";
 import { Icon } from "../icons.tsx";
@@ -16,7 +17,7 @@ import {
 } from "./gallery.ts";
 import { useImageActions } from "./ImageItem.tsx";
 import { Layout } from "./ViewerLayout.tsx";
-import { contentHeights } from "./VisualFrame.tsx";
+import { contentSizes } from "./VisualFrame.tsx";
 import styles from "./viewer.module.css";
 
 type Shell = {
@@ -181,6 +182,11 @@ export function VisualView({
   );
 }
 
+/** How far a small page is blown up, how wide a tall one is laid out, and room for its scrollbar. */
+const MAX_SCALE = 2.5;
+const TALL_W = 1_120;
+const SCROLLBAR = 12;
+
 function Preview({
   entry,
   content,
@@ -196,20 +202,38 @@ function Preview({
   // The width it was drawn at in the conversation, and its own height there.
   const [base] = useState(() => {
     const inline = document.querySelector<HTMLElement>(`[data-visual="${CSS.escape(entry.key)}"]`);
-    return { w: inline?.clientWidth || 720, h: contentHeights.get(entry.key) ?? 400 };
+    const size = contentSizes.get(entry.key);
+    return { w: size?.width ?? (inline?.clientWidth || 720), h: size?.height ?? 400 };
   });
   const [h0, setH0] = useState(base.h);
-  const [blocked, setBlocked] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [mode, setMode] = useState<"light" | "dark">();
   const chart = entry.kind === "chart";
+  const page = entry.kind === "html";
+  // Fitting a tall page to the window would shrink its text, so it scrolls. Decided once: laid out
+  // wider it gets shorter, and must not go back.
+  const [tall, setTall] = useState(page && base.h > room.h);
+  const width = tall ? Math.max(base.w, Math.min(room.w, TALL_W)) : base.w;
   // A chart is redrawn at the stage's size; anything else is drawn at its own width and scaled.
-  const scale = Math.min(room.w / base.w, room.h / h0, 2.5);
+  const scale = tall
+    ? Math.min(1, room.w / width)
+    : Math.min(room.w / base.w, room.h / h0, MAX_SCALE);
+  const full = Math.round(h0 * scale);
+  const scrolls = tall && full > room.h;
   const stage = chart
     ? fit(base.w / base.h, room, 1080)
-    : { w: Math.round(base.w * scale), h: Math.round(h0 * scale) };
+    : {
+        w: Math.round(width * scale) + (scrolls ? SCROLLBAR : 0),
+        h: tall ? Math.min(full, room.h) : full,
+      };
   const built = useFrame(entry.kind, content, frameId, entry.title, chart ? stage.h : undefined);
-  const error = blocked ?? (built && "error" in built ? built.error : undefined);
+  const error = problem ?? (built && "error" in built ? built.error : undefined);
   return (
-    <div ref={mediaRef} className={styles.media} style={{ width: stage.w, height: stage.h }}>
+    <div
+      ref={mediaRef}
+      className={`${styles.media} ${scrolls ? styles.scrolls : ""}`}
+      style={{ width: stage.w, height: stage.h }}
+    >
       {error ? (
         <p className={styles.error}>{error}</p>
       ) : (
@@ -218,17 +242,23 @@ function Preview({
           <Frame
             attrs={built.attrs}
             frameId={frameId}
+            mode={mode}
+            interactive={page}
             className={styles.iframe}
             style={
               chart
                 ? { width: stage.w, height: stage.h }
-                : { width: base.w, height: h0, transform: `scale(${scale.toFixed(4)})` }
+                : { width, height: h0, transform: `scale(${scale.toFixed(4)})` }
             }
             onMessage={(m) => {
-              if (!chart && m.type === "size" && m.height > 0) setH0(m.height);
-              if (m.type === "blocked" && blocksPage(m)) {
+              if (!chart && m.type === "size" && m.height > 0) {
+                setH0(m.height);
+                if (page && m.height > room.h) setTall(true);
+              } else if (m.type === "mode") setMode(m.mode);
+              else if (m.type === "empty") setProblem("This page came out blank.");
+              else if (m.type === "blocked" && blocksPage(m)) {
                 const b = describeBlocked(m);
-                setBlocked(`Blocked: this page tried to load ${b.what} from ${b.host}.`);
+                setProblem(`Blocked: this page tried to load ${b.what} from ${b.host}.`);
               }
             }}
           />

@@ -5,12 +5,15 @@ import type { AgentToolName } from "@mythra/protocol/mcp";
 
 export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
   mythra_delegate_targets:
-    "List the providers and models you can delegate to, your limits (depth, active children, " +
-    "launches this run) and your access ceiling. Call once before your first mythra_delegate.",
+    "List the providers and models a sub-agent can run on, your limits (depth, active children, " +
+    "launches this run) and your access ceiling. Needed only to pick a target other than your own.",
   mythra_delegate:
-    "Start a managed sub-agent: a child thread the user can open and steer, on any provider or " +
-    "model from mythra_delegate_targets, optionally in its own worktree. The child sees only " +
-    "`task`, so include the goal, files, constraints, what done means and how to report. " +
+    "Start a sub-agent. Use this whenever the user asks for a sub-agent, subagent, helper or " +
+    "parallel agents, or asks you to spin up, spawn or delegate, and whenever you want one " +
+    "yourself. It's the only way to start one here. Only `task` is required: the sub-agent runs " +
+    "on your own provider and model unless you set `target`. Call it once per sub-agent; several " +
+    "run in parallel. It gets a thread of its own that the user can watch, open and steer. It " +
+    "sees only `task`, so include the goal, files, constraints, what done means and how to report. " +
     "Default mode is async: keep working and end your turn when nothing is left; the result " +
     "wakes you. Use mode:'wait' only when this turn needs the result now. Set clientRequestId " +
     "and reuse it to retry the same call; without it, two calls start two children.",
@@ -47,12 +50,30 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Record your final report for this run: a short summary, what you verified and how, what " +
     "you couldn't verify, risks and follow-ups. Call it once when your work is done, before " +
     "your final message.",
+  // The names here are the frame's (apps/web/src/visuals/base.ts): change them together.
   mythra_show:
-    "Show the user something visual inside the conversation: a chart, a Mermaid diagram, SVG, a " +
-    "self-contained HTML page (inline CSS/JS, no network), or an image file such as a screenshot " +
-    "you took. Use it to explain or show your work when a picture says it better than text. " +
-    "Give a title and exactly one of html, svg, mermaid, chart or imagePath. It renders sandboxed, in " +
-    "the user's own fonts: don't set a font-family, except monospace for code.",
+    "Show the user something visual inside the conversation, when a picture says it better than text: " +
+    "a chart (numbers), Mermaid (flows, sequences), SVG, an HTML page (comparisons, dashboards, " +
+    "explainers, interactive demos), or an image file such as a screenshot you took. Give a title " +
+    "and exactly one of html, svg, mermaid, chart or imagePath.\n\n" +
+    "Pages (html):\n" +
+    "- Plain HTML already looks like the app, in light and dark: headings, tables, code, buttons, " +
+    "inputs, details. Add only the CSS you need. The title is shown above it, so don't repeat it.\n" +
+    "- Colours: use these variables, never fixed colours, or it's wrong in one mode. --text-1 " +
+    "--text-2 --text-3; --bg-raised (the page) --bg-sunken --fill-quiet; --line-1 --line-2 " +
+    "(borders); --link; --positive --negative (each with -soft, a background); --series-1 to " +
+    "--series-4 (chart series); --accent (sparingly). Radii: --r-sm --r-md --r-lg.\n" +
+    "- Classes: m-grid (columns that wrap), m-card, m-stat (span label, b figure, small note), " +
+    "m-badge (plus good or bad), m-muted.\n" +
+    "- Size: about 650px wide, as tall as its content. Let it wrap, down to 320px. Don't use 100vh. " +
+    "A click opens it full size; one with controls is used in place.\n" +
+    "- Scripts and CSS animation run. Nothing loads from the web: no CDN, web fonts, remote images " +
+    "or fetch; inline it, and use data: URLs or SVG for pictures. No links out, form submits (use a " +
+    "button's click), alert() or storage that lasts.\n" +
+    "- Don't set a font-family, except monospace for code: it uses the user's fonts.\n\n" +
+    'Example: <div class="m-grid"><div class="m-card m-stat"><span>Tests</span><b>212</b>' +
+    "<small>all passing</small></div></div><table><tr><th>Route</th><th>p95</th></tr><tr><td>/pay" +
+    '</td><td>184 ms <span class="m-badge good">-22 ms</span></td></tr></table>',
   mythra_run_start:
     "Start this thread's Run command (the project's dev server or app). Without full access, " +
     "The user approves it in Mythra first and the status says so.",
@@ -121,22 +142,14 @@ export function agentInstructions(p: InstructionProfile): string {
       "  worktrees and new project threads aren't available here.",
     );
   }
-  if (p.canDelegate && p.chat) {
-    lines.push(
-      "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
-      "  Use mythra_delegate for another provider or model, or work the user should be able to open",
-      "  and steer. Children work in this chat's folder.",
-    );
-  } else if (p.canDelegate) {
-    lines.push(
-      "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
-      '  Use mythra_delegate for another provider or model, a separate checkout (isolation:"worktree"),',
-      "  or work the user should be able to open and steer.",
-    );
-  }
   if (p.canDelegate) {
     lines.push(
-      "- Call mythra_delegate_targets once before your first mythra_delegate.",
+      "- To start a sub-agent, call mythra_delegate. It is the only way: when the user asks for a",
+      "  sub-agent, a helper or work in parallel, or asks you to spin up, spawn or delegate, call it",
+      "  once per sub-agent instead of doing the work yourself.",
+      "- Only `task` is required; it runs on your own provider and model. For another one, call",
+      "  mythra_delegate_targets first and set `target`.",
+      ...(p.chat ? ["- Sub-agents work in this chat's folder."] : []),
       '- The child sees only `task`: include the goal, files, constraints, what "done" means, and how to report.',
       "- Default mode is async. After delegating, continue other work and end your turn when none is left;",
       "  completion wakes you. Do not poll mythra_task_status or sleep.",
@@ -159,7 +172,11 @@ export function agentInstructions(p: InstructionProfile): string {
   }
   lines.push(
     "- To explain or show your work visually (a chart, diagram, page or a screenshot you took),",
-    "  call mythra_show; it appears in the conversation. Don't paste big HTML into your reply.",
+    "  call mythra_show; it appears in the conversation. Its description says how to make a page that",
+    "  fits the app. Don't paste big HTML into your reply.",
+  );
+  lines.push(
+    "- Name files as code, by path from your working folder: `src/app.ts:42`. The user can click them.",
   );
   lines.push("- When your work is done, call mythra_report once before your final message.");
   if (p.depth > 0) {

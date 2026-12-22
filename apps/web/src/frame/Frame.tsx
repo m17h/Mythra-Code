@@ -12,6 +12,7 @@ import type { SettingsSection } from "../routes/settings-sections.ts";
 import { ToastProvider, ToastRegion } from "../ui/Toast.tsx";
 import { TooltipLayer } from "../ui/Tooltip.tsx";
 import { AgentsPanel } from "./AgentsPanel.tsx";
+import { RemoveProjectHost } from "./cleanup/RemoveProject.tsx";
 import { EngineBanner } from "./EngineBanner.tsx";
 import styles from "./Frame.module.css";
 import { useFrameKeys } from "./keys.ts";
@@ -91,6 +92,7 @@ function FrameView() {
       <OnboardingHost />
       <TooltipLayer />
       <DiskHost />
+      <RemoveProjectHost />
       <Palette />
       <Opening />
       <OnScreen />

@@ -95,6 +95,27 @@ describe("mythra_show", () => {
     });
   });
 
+  // A page built on a CDN reached the user as a "Blocked" panel before the agent knew.
+  it("refuses a page that needs the web and says what a page will miss", async () => {
+    h = await Harness.start({ turns: [blocked()] });
+    const { threadId, caller } = await runningThread(h);
+    const cdn = "https://cdn.example.com/chart.js";
+    for (const html of [
+      `<script src="${cdn}"></script><p>x</p>`,
+      '<link rel="stylesheet" href=//cdn.example.com/a.css>',
+      '<style>@import url("https://cdn.example.com/a.css");</style>',
+    ]) {
+      await expect(show(caller, { title: "CDN", html })).rejects.toMatchObject({ code: "refused" });
+    }
+    const gap = await show(caller, { title: "Gap", html: '<img src="https://example.com/a.png">' });
+    expect(gap.notes?.[0]).toContain("https://example.com/a.png");
+    const fine =
+      `<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet"><!-- <script src="${cdn}"></script> -->` +
+      '<a href="https://example.com">docs</a><svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    expect(await show(caller, { title: "Fine", html: fine })).not.toHaveProperty("notes");
+    expect((await items(threadId)).filter((i) => i.type === "visual")).toHaveLength(2);
+  });
+
   it("shows an image inside the checkout and refuses one outside it, also through a junction", async () => {
     h = await Harness.start({ turns: [blocked()] });
     const { threadId, caller } = await runningThread(h);

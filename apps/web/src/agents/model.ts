@@ -1,12 +1,10 @@
-// What the Agents panel, its toolbar count and the agents record show about sub-agents, as pure
+// What the Agents panel, its toolbar count and the agents records show about sub-agents, as pure
 // functions of what the engine reported (child tasks, threads, items). Nothing here reads a clock to
 // decide a state (AGENTS.md: the UI never infers state from timers).
 import type { EntityOf } from "@mythra/client";
-import { byText } from "../locale.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 
 export type Child = EntityOf<"childTask">;
-type Thread = EntityOf<"thread">;
 type Item = EntityOf<"item">;
 
 /** The five words the design uses for a sub-agent's state, plus failed. */
@@ -50,18 +48,10 @@ export const AGENT_GLYPH: Record<AgentState, GlyphKind> = {
   failed: "failed",
 };
 
-/** The toolbar's count: agents working, waiting or queued, across every thread it heard of. */
-export function atWork(children: Iterable<Child>): number {
-  let n = 0;
-  for (const c of children) if (isActive(agentState(c))) n++;
-  return n;
-}
-
 /** "7 working · 1 waiting · 2 queued" (only what's at work), or "" when nothing is. */
-export function totals(children: Iterable<Child>): string {
+export function totals(agents: Iterable<Listed>): string {
   const n = { working: 0, waiting: 0, queued: 0 };
-  for (const c of children) {
-    const s = agentState(c);
+  for (const { state: s } of agents) {
     if (s === "working" || s === "waiting" || s === "queued") n[s]++;
   }
   return (["working", "waiting", "queued"] as const)
@@ -77,67 +67,73 @@ export function stateCounts(children: readonly Child[]): string {
   return STATE_ORDER.flatMap((s) => (n.get(s) ? [`${n.get(s)} ${s}`] : [])).join(" · ");
 }
 
-/** "5 done · 1 stopped" for a group's folded line. */
-export function finishedLabel(finished: readonly Child[]): string {
-  const stopped = finished.filter((c) => agentState(c) === "stopped").length;
-  const failed = finished.filter((c) => agentState(c) === "failed").length;
+/** "5 done · 1 stopped" for the folded line. */
+export function finishedLabel(finished: readonly Listed[]): string {
+  const stopped = finished.filter((a) => a.state === "stopped").length;
+  const failed = finished.filter((a) => a.state === "failed").length;
   const done = finished.length - stopped - failed;
   return [done && `${done} done`, stopped && `${stopped} stopped`, failed && `${failed} failed`]
     .filter(Boolean)
     .join(" · ");
 }
 
-export interface AgentGroup {
-  parentThreadId: string;
-  parent: Thread | undefined;
-  /** Working, waiting or queued, in launch order. */
-  active: Child[];
-  /** Finished in the parent's latest launching turn, shown folded until the parent lands. */
-  finished: Child[];
+/**
+ * A sub-agent the provider started by itself, not through Mythra: a tool call in the thread, with
+ * no thread of its own to open. Mythra turns these off, but a few can't be (CLAUDE-082).
+ */
+export type Native = Extract<Item, { type: "tool" | "unknown" }>;
+
+export const isNative = (i: Item): i is Native => i.type === "tool" && i.tool === "subagent";
+
+const NATIVE_STATE: Record<string, AgentState> = {
+  running: "working",
+  done: "done",
+  failed: "failed",
+  cancelled: "stopped",
+};
+
+export const nativeState = (n: Pick<Native, "status">): AgentState =>
+  NATIVE_STATE[n.status] ?? "done";
+
+/** One sub-agent of a thread: Mythra's, with a thread, or the provider's own. */
+export type Listed = {
+  id: string;
+  turnId: string;
+  at: string;
+  state: AgentState;
+} & ({ child: Child; native?: never } | { native: Native; child?: never });
+
+export interface ThreadAgents {
+  /** Working, waiting or queued, the newest first: a new one pushes the others down. */
+  active: Listed[];
+  /** Finished in the thread's latest turn that started any, shown folded until the thread lands. */
+  finished: Listed[];
 }
 
-const byCreated = (a: Child, b: Child) =>
-  a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1;
+const newestFirst = (a: Listed, b: Listed) =>
+  a.at > b.at ? -1 : a.at < b.at ? 1 : a.id > b.id ? -1 : 1;
 
-/**
- * The panel's groups: one per thread that started agents, while any is at work, or while its
- * agents have all finished but the thread hasn't landed (its activity isn't idle). In sidebar
- * order: by project, then the most recently active thread first.
- */
-export function agentGroups(
+/** What the panel lists for a thread: its own sub-agents, and no other thread's. */
+export function threadAgents(
+  threadId: string | undefined,
   children: Iterable<Child>,
-  threads: ReadonlyMap<string, Thread>,
-  projectOrder: readonly string[],
-): AgentGroup[] {
-  const byParent = new Map<string, Child[]>();
+  natives: readonly Native[],
+  busy: boolean,
+): ThreadAgents {
+  const all: Listed[] = natives.map((n) => ({
+    ...{ id: n.id, turnId: String(n.turnId), at: n.at, state: nativeState(n) },
+    native: n,
+  }));
   for (const c of children) {
-    const list = byParent.get(c.parentThreadId);
-    if (list) list.push(c);
-    else byParent.set(c.parentThreadId, [c]);
+    if (c.parentThreadId !== threadId) continue;
+    all.push({ id: c.id, turnId: c.parentTurnId, at: c.createdAt, state: agentState(c), child: c });
   }
-  const groups: AgentGroup[] = [];
-  for (const [parentThreadId, list] of byParent) {
-    list.sort(byCreated);
-    const parent = threads.get(parentThreadId);
-    const latestTurn = list.at(-1)?.parentTurnId;
-    const active = list.filter((c) => isActive(agentState(c)));
-    const busy = parent !== undefined && parent.activity !== "idle";
-    const finished =
-      busy || active.length
-        ? list.filter((c) => !isActive(agentState(c)) && c.parentTurnId === latestTurn)
-        : [];
-    if (!active.length && !(busy && finished.length)) continue;
-    groups.push({ parentThreadId, parent, active, finished });
-  }
-  const rank = (g: AgentGroup) => {
-    const i = projectOrder.indexOf(String(g.parent?.projectId ?? ""));
-    return i < 0 ? projectOrder.length : i;
-  };
-  return groups.sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      byText(String(b.parent?.updatedAt ?? ""), String(a.parent?.updatedAt ?? "")),
-  );
+  all.sort(newestFirst);
+  const active = all.filter((a) => isActive(a.state));
+  const latest = all[0]?.turnId;
+  const finished =
+    busy || active.length ? all.filter((a) => !isActive(a.state) && a.turnId === latest) : [];
+  return { active, finished };
 }
 
 function toolNow(item: Extract<Item, { type: "tool" | "unknown" }>): string {

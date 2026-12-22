@@ -1,9 +1,9 @@
-# 0019 · Eleven changes from Morgan's second look at the dev build
+# 0019 · Sixteen changes from Morgan's second look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings G1–G11 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
+- **Changes:** M7.8 findings G1–G16 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
   panel, the sidebar project menu, Inbox, the sidebar footer, adding a project); Settings › Updates
 
 ## Context
@@ -22,15 +22,56 @@ recorded under each.
    dropped. The Agents panel lists only sub-agents, and only those of the thread being viewed. A new one fades in
    and glides down a little from the top, pushing the others down a spot, the same whatever the motion setting
    says.
+   - Cause: Mythra's own guidance told agents to use the provider's sub-agent tool for helpers on the same
+     provider, Claude Code's `Agent` tool was left on, and the thread dropped what it started; the panel listed
+     only Mythra's sub-agents, and every thread's rather than the open one's.
+   - As built: Claude Code's and Codex's own sub-agent tools are off in every session, sub-agents' included
+     (CLAUDE-081, CODEX-073), and `mythra_delegate` is described as the only way; a sub-agent at the maximum
+     depth therefore can't start helpers. A native sub-agent that still starts (a Claude skill set to run in its
+     own fork, CLAUDE-082) is shown in the thread and panel, marked "Run by Claude Code itself". The panel lists
+     the open thread's sub-agents, newest first (a sub-agent's page shows its parent's); Ctrl+K still finds
+     working agents everywhere. New rows fade in sliding down 8 px while the others glide down a spot. Two real
+     Haiku runs asked to start a sub-agent both used `mythra_delegate`.
+   - Cursor: its Task tool can't be turned off in the mode Mythra uses (CURSOR-025), so its sub-agents are shown,
+     marked "Run by Cursor itself" (CURSOR-026), and Cursor sessions now get the same `mythra_delegate` guidance
+     through Mythra's MCP server (CURSOR-018). Its follow-up requests no longer show as denied. Not yet tried on a
+     live Cursor turn: the CLI on Morgan's PC is signed out.
 3. **G3 · Agents can show better HTML and CSS in the chat.** Improve what agents can show (the app's look inside
    the visual, sizing, guidance, a clear fallback) without loosening the sandbox. Bigger ideas come back to Morgan.
+   - Before: almost no guidance, so pages came out bare, unreadable in dark mode, too tall (`100vh`), cut off
+     when wide; `localStorage` stopped a page's script; controls opened full size instead of working; a blank
+     page said "Rendering…" forever.
+   - As built: pages get Mythra's colours, radii and a small base stylesheet (the agent's own styles win), follow
+     light and dark live, and a page readable in only one mode is shown in that mode. Height follows fonts,
+     animations and resizing; wide pages scale to fit, tall ones scroll at full size. Controls work in place. A
+     blank or failing page says so, with the error, View source and "Ask the agent to fix it". `mythra_show`'s
+     description lists the colours, classes, limits and an example, and a page that needs a script or stylesheet
+     from the web is refused with the reason. The sandbox and its content policy are unchanged.
+   - Not built, for Morgan: Chart.js inside pages (~200 KB each), links that open in the browser after a prompt,
+     buttons that send a reply (needs a confirm), the agent seeing a picture of its own page, updating a visual
+     in place, project images inside pages.
 4. **G4 · Files an agent mentions are links.** Clicking one shows it in File Explorer (Finder on a Mac) with the
    file selected. Only real files inside the thread's checkout or project are linked; a link reveals, never opens
    or runs.
+   - As built: inline code paths (with or without `:line`), absolute paths and Markdown links to local paths, in
+     replies and the Receipt. The engine checks each message's paths in one cached batch (`files.locate`); only a
+     real file or folder inside the thread's checkout (or the project once the checkout is gone), after following
+     junctions, becomes a link. Click or Enter selects it in File Explorer or Finder; folders open. Agents are told
+     to name files by their path from the working folder.
 5. **G5 · New Claude models show up.** Opus 5.6 and Sonnet 5.6 were missing from the picker; new models should
    appear without a code change where the provider allows it.
 6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
    for the installed Claude Code and Codex, run the right way for how each was installed.
+   - As built: rows for Mythra Code (check for updates moved here from General; the tray keeps its shortcut),
+     Claude Code and Codex, each with its version, how it was installed and the newest version (read from the
+     same channel). Supported: each program's own installer (`claude update`, `codex update`), npm global,
+     Homebrew and WinGet; pnpm, Bun, Volta, the ChatGPT app, custom paths and anything needing administrator
+     rights get the command to run by hand, and Mythra never asks for elevation. The update runs as the
+     engine's own child with a 10-minute limit and its log shown, and counts as done only when a newer version
+     answers `--version`. With agents running, an own-installer update installs beside the old version after a
+     confirm (threads use it from their next message); npm, Homebrew and WinGet wait until agents finish. The
+     engine then detects versions, abilities and models again (CLAUDE-083, CLAUDE-084, CODEX-074, CODEX-075,
+     PLATFORM-046). No real update was run on Morgan's PC.
 7. **G7 · The Inbox loses its subtitle.**
    - As built: the title sits where other pages' titles do; "Back to the default order" moved beside it and shows
      only once something has been moved.
@@ -40,6 +81,11 @@ recorded under each.
    threads (decision 0018), and can be changed in the project's settings with the same rules.
 10. **G10 · The project's ⋯ menu gets "Show in File Explorer" and "Remove from Mythra".** Removing takes the project
     out of the app only; its folder and files stay on the computer.
+    - As built: removal can't start while any of the project's threads or sub-agents is working, waiting on the
+      user, or running checks or a terminal; the dialog lists them to stop first. Then every thread leaves Mythra,
+      the worktrees Mythra made are deleted (uncommitted changes in them are listed first; unmerged branches are
+      kept), and trust, checks, Run commands and personal agent settings are forgotten. The folder, including
+      `.mythra/project.json`, stays; adding it again makes a new, untrusted project.
 11. **G11 · In a thread, the usage footer follows the thread's provider.** The user can still switch it by hand, as
     now.
     - As built: in a thread the footer shows the limit of the account that thread runs on (the 5-hour one, else
@@ -47,6 +93,33 @@ recorded under each.
       today's API spend if there is some; never $0.00. A limit picked in a thread lasts while the user stays on
       it (Settings, the Receipt or a sub-agent opened from it keep it), ends on going to another thread or page,
       and never changes the saved pin. A sub-agent shows its own provider. Switching threads crossfades.
+
+12. **G12 · A welcoming first run.** Added by Morgan later on 2026-12-22. A new user is welcomed warmly and guided
+    through what matters most: connecting a provider, optionally GitHub, a first project, then a short look at
+    how to work in Mythra. Every step after providers can be skipped, the flow resumes after a restart, can be run
+    again later, and isn't forced on people upgrading.
+
+13. **G13 · The animated logo.** Added by Morgan later on 2026-12-22. The `>` blinks in light mode as it does in
+    dark. Every so often the logo's pieces drift gently apart and settle back together, as the original logo
+    animation on the Mythra website did; the hover animation stays as it is.
+    - Cause: the `>` is a hole in the mark, filled cream when "on"; on a near-white background on and off looked
+      the same. In light mode it now fills with the theme's ink (`--text-1`).
+    - The original (website `88a28dc`, `@keyframes breathe`): a 5.6 s ease-in-out cycle, pieces 0.35 s apart, each
+      drifting a few logo units. The app already had it, but at 120 px it moved about 2 px and was off under
+      Reduced motion. It now drifts 2.5 times as far (`--mythra-logo-breath`), ignores the motion setting, eases
+      back to rest when hover starts and resumes 1.3 s after the pointer leaves, and stops while hidden.
+
+14. **G14 · An animated welcome scene.** Added by Morgan later on 2026-12-22. Onboarding opens on a crafted,
+    original animation: a bunch of flowers, the camera tilting up to look down on them, the flowers forming the
+    Mythra Code logo, which turns to leaves, grass, circuit boards and drafting tools, then settles. Skippable at
+    any moment.
+15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
+    inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
+    updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a
+    reply as the user (questions, G16, are the way to ask).
+16. **G16 · Links and questions in the chat.** Added by Morgan later on 2026-12-22. Web and `localhost` links an
+    agent writes open in the user's browser. Agents on every provider can ask the user questions (choices,
+    several at once, free text) and get the answers, at every access level.
 
 ## What it rules out
 

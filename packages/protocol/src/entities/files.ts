@@ -1,5 +1,6 @@
 // @ file mentions (decisions/0010, PLAN M3.29): the files a message can point the agent at, found by
-// `files.search` in the folder the thread works in.
+// `files.search` in the folder the thread works in. And the other way round: the files an agent's
+// reply mentions, found by `files.locate`, so the reply can link to them.
 import { z } from "zod";
 
 export const FILE_SEARCH_LIMITS = {
@@ -25,3 +26,16 @@ export const FileSearchResult = z.object({
   truncated: z.boolean(),
 });
 export type FileSearchResult = z.infer<typeof FileSearchResult>;
+
+/** What one `files.locate` may ask. */
+export const FILE_LOCATE_LIMITS = { paths: 200, pathChars: 1_024 };
+
+/** A file or folder an agent mentioned that exists in the thread's checkout or project. */
+export const LocatedFile = z.object({
+  /** As asked. */
+  path: z.string(),
+  /** Its real path, every link and junction resolved. */
+  fullPath: z.string().min(1),
+  dir: z.boolean(),
+});
+export type LocatedFile = z.infer<typeof LocatedFile>;

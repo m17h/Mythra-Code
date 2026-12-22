@@ -27,12 +27,12 @@ export function Toolbar() {
   const frame = useFrame();
   const navigate = useNavigate();
   const { needs } = useInbox();
-  const agents = useAgentsAtWork();
   const params = useParams({ strict: false }) as {
     projectId?: string;
     threadId?: string;
     agentId?: string;
   };
+  const agents = useAgentsAtWork(params.threadId);
   const open = frame.layout.sidebar !== "closed";
   const sidebarLabel = open ? "Hide sidebar" : "Show sidebar";
 
