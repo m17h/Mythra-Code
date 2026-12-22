@@ -26,6 +26,8 @@ export interface ResolvedTarget {
   provider: ProviderId;
   model: string;
   effort: string | null;
+  /** The efforts this model takes. */
+  efforts: readonly string[];
   info: ProviderInfo;
 }
 
@@ -88,7 +90,8 @@ export async function resolveTarget(
   // An effort the provider doesn't list is dropped, never passed through (project-config).
   const efforts = info.capabilities.efforts;
   const effort = t.effort && efforts?.includes(t.effort) ? t.effort : null;
-  return { provider, model, effort, info };
+  const levels = models.find((m) => m.id === model)?.efforts ?? efforts ?? [];
+  return { provider, model, effort, efforts: levels, info };
 }
 
 /**

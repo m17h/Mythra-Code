@@ -2,8 +2,9 @@
 // providers and models offered there, and what to do with the pick. Below its two panes sit the
 // effort of the current model, where the caller takes one, and a footnote.
 import type { ReactNode } from "react";
-import { effortLabel, effortsFor, type Model, type Provider } from "../composer/binding.ts";
-import { type OpenerProps, Picker, PickerFoot, PickerSegmented } from "../ui/Picker/index.ts";
+import { effortsFor, type Model, type Provider } from "../composer/binding.ts";
+import { type OpenerProps, Picker, PickerFoot } from "../ui/Picker/index.ts";
+import { EffortRow } from "./EffortRow.tsx";
 import { type ModelRef, useFavorites } from "./favorites.ts";
 import styles from "./ModelPicker.module.css";
 import { type Inherit, Panes } from "./Panes.tsx";
@@ -35,7 +36,7 @@ export function ModelPopover({
   opener: (props: OpenerProps) => ReactNode;
   align?: "start" | "end" | undefined;
   disabled?: boolean | undefined;
-  /** The providers whose models can be picked here, in order. */
+  /** The providers whose models can be picked here, in order. Those not set up aren't shown. */
   providers: readonly Provider[];
   models: ReadonlyMap<string, readonly Model[]>;
   value: ModelRef | null;
@@ -71,15 +72,11 @@ export function ModelPopover({
       {(efforts.length > 0 || foot) && (
         <div className={styles.foot}>
           {onEffort && efforts.length > 0 && (
-            <>
-              <div className={styles.title}>Effort</div>
-              <PickerSegmented
-                label="Effort"
-                options={efforts.map((e) => ({ value: e, label: effortLabel(e) }))}
-                value={effort && efforts.includes(effort) ? effort : undefined}
-                onChange={onEffort}
-              />
-            </>
+            <EffortRow
+              efforts={efforts}
+              value={effort && efforts.includes(effort) ? effort : undefined}
+              onChange={onEffort}
+            />
           )}
           {foot && <PickerFoot>{foot}</PickerFoot>}
         </div>

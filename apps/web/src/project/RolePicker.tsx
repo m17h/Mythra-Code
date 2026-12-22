@@ -30,7 +30,7 @@ export function RolePicker({
   own: boolean;
   providers: readonly Provider[];
   models: ReadonlyMap<string, readonly ModelInfo[]>;
-  /** "Same as Threads" for sub-agent roles; "Provider default" for Threads. */
+  /** "Same as Threads" for sub-agent roles; "Your default model" for Threads. */
   inheritLabel: string;
   onChange: (next: RoleChange) => void;
   disabled?: boolean | undefined;

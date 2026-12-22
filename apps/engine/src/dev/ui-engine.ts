@@ -3,6 +3,7 @@
 // OpenRouter's slot needs a key first, as the real one does (the harness's in-memory keychain), and
 // Claude's and Codex's offer the billing choice with a key entry each (billing-slot.ts), and take
 // a second sign-in each, "Work", whose fake sign-in and windows are account-slot.ts's.
+// Cursor isn't installed, unless `--all-providers` sets it and OpenRouter up from the start.
 // It seeds sample data, prints MYTHRA_DEV_UI_READY, and stops when its stdin closes (the harness
 // exited or was killed), ending its own provider processes on the way out.
 //
@@ -25,6 +26,7 @@ import { startComposedEngine } from "../compose.ts";
 import { createFeaturePorts } from "../features/index.ts";
 import { withDevAccounts } from "./account-slot.ts";
 import { withBillingChoice } from "./billing-slot.ts";
+import { cursorDevAdapter } from "./cursor-slot.ts";
 import { fakeGh } from "./fake-gh.ts";
 import { fakeGitHub } from "./fake-github.ts";
 import { openRouterDevAdapter } from "./openrouter-slot.ts";
@@ -57,14 +59,15 @@ const base = (
   turns: [DEFAULT_TURN, DEFAULT_TURN, DEFAULT_TURN],
   permissionModes,
 });
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const slots = {
   codex: {
     model: "gpt-6.3-astra",
     slot: new RoutedSlot(
       base("subscription", "gpt-6.3-astra", CODEX_PERMISSION_MODES, "ChatGPT Pro"),
       [
-        { id: "gpt-6.3-astra", label: "GPT-6.3", default: true },
-        { id: "gpt-6-luna", label: "GPT-6 Luna" },
+        { id: "gpt-6.3-astra", label: "GPT-6.3", default: true, efforts: EFFORTS.slice(0, 4) },
+        { id: "gpt-6-luna", label: "GPT-6 Luna", efforts: ["low", "high"] },
       ],
       { displayName: "Codex", logo: "codex" },
     ),
@@ -74,7 +77,7 @@ const slots = {
     slot: new RoutedSlot(
       base("subscription", "opus", CLAUDE_PERMISSION_MODES, "Claude Max"),
       [
-        { id: "opus", label: "Opus 5.5", default: true },
+        { id: "opus", label: "Opus 5.5", default: true, efforts: EFFORTS },
         { id: "haiku", label: "Haiku 5.5" },
       ],
       { displayName: "Claude Code", logo: "claude" },
@@ -84,6 +87,13 @@ const slots = {
 
 // Dictation's key and OpenRouter's: one entry, as in the app.
 const keyStore = memoryBackend();
+const allProviders = process.env.MYTHRA_DEV_ALL_PROVIDERS === "1";
+if (allProviders)
+  await keyStore.write(JSON.stringify({ v: 1, provider: "openrouter", key: "sk-or-dev" }));
+const cursor = cursorDevAdapter(
+  base("subscription", "auto", CLAUDE_PERMISSION_MODES, "Cursor Pro"),
+  allProviders,
+);
 const openrouter = openRouterDevAdapter(
   base("apiKey", "anthropic/claude-sonnet-4.5", CODEX_PERMISSION_MODES),
   keyStore,
@@ -164,6 +174,7 @@ const adapters = {
     },
   ),
   openrouter,
+  cursor,
 };
 
 // Signing in to GitHub and a new project's repository go to a stand-in on this computer. No browser

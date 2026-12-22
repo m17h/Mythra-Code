@@ -94,24 +94,34 @@ checked and gets focus when the menu opens.
 One component everywhere a model is picked (decisions/0017): a dialog of one size (`--picker-w` ×
 `--picker-h`), so it never jumps as the list changes.
 
+- **Only providers that are set up** (`status` is `ready`) are here: in the rail, in search and in Favorites.
+  The others come back by themselves once they're ready.
 - **The rail** (left): **Favorites** (a star), a hairline, then each provider's logo with its name as the
-  tooltip. A provider without a bundled logo shows its initial. One that can't be used now is dimmed but still
-  opens, and its pane says why.
+  tooltip. A provider without a bundled logo shows its initial. While one isn't set up, a quiet **+** at the
+  bottom, "Set up more providers", opens Settings › Providers (not in a dialog).
 - **The search field** (top right, focused on open) finds models in every provider by name, id or provider.
   Each result says which provider it's from; Enter picks the first, which is filled.
 - **The pane:** the provider and account ("Claude Code · Claude Max"), then its models, the current one ticked. At
   most 40 rows of a provider at once ("Showing 40 of 243. Search to narrow the list."). A choice that isn't a
   model ("Same as Threads") leads the list.
 - **The star** ends each row: on hover or focus, and always when starred. It's ink, never the accent. Starring
-  neither picks the model nor closes the picker. Favorites keep the order they were starred in and are saved by
-  the engine (`settings.favoriteModels`). A starred model its provider no longer lists is greyed, "Not offered
+  neither picks the model nor closes the picker. The engine keeps them (`settings.favoriteModels`). A starred model its provider no longer lists is greyed, "Not offered
   right now", and can be unstarred.
+- **Favorites are in the user's own order.** A new star goes last. Drag a row (by touch, its grip) or press
+  Alt+↑ / Alt+↓ to move it; the others glide out of its way, Esc puts it back, and the order is saved once, on
+  the drop. Only the Favorites pane can be reordered. A favorite that's hidden keeps its place.
+- **The default for new threads** is the first favorite that can run, tagged **Default** [`.badge`] in
+  Favorites (rule: [screens.md › New thread](screens.md#new-thread)).
 - **It opens** on Favorites when the current model is starred, otherwise on its provider, so the current model
   is always in view.
-- Under both panes: **Effort** and the footnote, where the picker has them.
+- Under both panes: **Effort** and the footnote, where the picker has them. Choosing an effort applies it and
+  leaves the picker open; picking a model closes it. A right-click on a level (Shift+F10 or the menu key when
+  it has focus; the tooltip says "Right-click to make default") makes it the default for new threads
+  (`settings.defaultEffort`, Medium at first). "Default" stands under that level, or "Default: Medium" beside
+  the title when the model doesn't have it.
 
-Provider logos: waiting on round 3.2 (see the [README](README.md#waiting-on-round-32)). Read the logo
-from provider metadata, never from a provider name.
+Provider logos are the official marks, bundled in `apps/web/src/composer/logos/`; where each came from is at the
+top of `marks.generated.ts`. Read the logo from provider metadata, never from a provider name.
 
 ## List rows [`.row`, `.arow`]
 

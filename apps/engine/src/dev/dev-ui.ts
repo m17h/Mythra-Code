@@ -19,6 +19,8 @@ if (process.argv.includes("--real-usage")) process.env.MYTHRA_DEV_REAL_USAGE = "
 // `--stale-limits`: each sign-in answers only its first plan-limits read, so the Usage page shows
 // kept figures getting older ("as of 2 min ago"), and a window resets while it's open (M3.37).
 if (process.argv.includes("--stale-limits")) process.env.MYTHRA_DEV_LIMITS = "stale";
+// `--all-providers`: Cursor and OpenRouter are set up too, so every provider's logo and models show.
+if (process.argv.includes("--all-providers")) process.env.MYTHRA_DEV_ALL_PROVIDERS = "1";
 // `--port 5180`: Vite's port (5173 by default), for a second harness beside one already running.
 const portAt = process.argv.indexOf("--port");
 const PORT = Number(portAt > 0 ? process.argv[portAt + 1] : process.env.MYTHRA_DEV_UI_PORT) || 5173;

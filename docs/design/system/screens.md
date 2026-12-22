@@ -36,6 +36,16 @@ New thread skip the menu and open the last choice; the palette also has New chat
 project chip changes projects and doesn't offer Chat. An engine without the `chats` capability has no menu:
 the button opens the last project.
 
+**What a new thread starts with** (decisions/0017, F13 and F14), here, in a chat and in a plan's send bar:
+
+- **Model:** the project's own default (its Threads role), else the first favorite whose provider is set up and
+  still lists it, else the first ready provider's default model. Whatever is chosen on the screen wins, and
+  stays when the defaults change.
+- **Effort:** the project's, else the user's default (Medium until they set one). A model without that level
+  gets the nearest one it has, the lower of two as near; a model without levels uses its own default.
+- A thread an agent launches keeps its launcher's model unless the agent names another, and starts on the
+  user's default effort unless the agent asks for one.
+
 In a chat, the toolbar's Run control and terminal button give way to a quiet **Chat** note (chat icon,
 `--text-3`, tooltip "Chats have no project, so Run, the terminal, checks and worktrees aren't here. Add
 a project to use them."); the palette's Run, terminal and drawer actions are disabled with a short

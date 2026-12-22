@@ -108,6 +108,8 @@ Enter by reflex allows nothing.
 | letters, Enter (model picker) | search every provider's models, from anywhere in it; Enter in the field picks the first result |
 | ↓ / ↑, Home / End (model picker) | move in the list or the rail; ↓ from the search field enters the list, ↑ from the first row goes back |
 | ← / → (model picker) | cross between the rail, a model and its star; Enter or Space on the star stars it |
+| Alt+↑ / Alt+↓ (model picker, on a favorite) | move it up or down; the first is the default for new threads |
+| Shift+F10, menu key (model picker, on an effort) | make it the default effort for new threads |
 | Tab, Esc (model picker) | move between the rail, the field, the list and the effort; close |
 | Tab (dialog) | trapped inside; Esc cancels; Enter activates the focused button only |
 

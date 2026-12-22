@@ -45,7 +45,7 @@ export function ModelPicker({
   const list = models.get(value.provider);
   const model = list?.find((m) => m.id === value.model);
   const efforts = effortsFor(model, provider);
-  const name = agentName(list, value.model);
+  const name = value.model ? agentName(list, value.model) : "Model";
   const effort = value.effort && efforts.includes(value.effort) ? value.effort : undefined;
   return (
     <ModelPopover

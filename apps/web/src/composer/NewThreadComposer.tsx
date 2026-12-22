@@ -57,7 +57,9 @@ export function NewThreadComposer({
         ? "This engine can't start chats yet"
         : project && (project.state !== "ready" || project.kind === "unknown")
           ? "This project isn't ready"
-          : unavailable(provider);
+          : choice.loading
+            ? "Loading your defaults"
+            : unavailable(provider);
   const attachWhy =
     blocked ??
     (provider?.capabilities.images === true ? undefined : `${choice.name} can't read images`);

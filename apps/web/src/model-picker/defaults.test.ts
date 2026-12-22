@@ -1,0 +1,65 @@
+// What a new thread starts with (decisions/0017, F13 and F14). Gone wrong, every new thread quietly runs
+// on another model than the one marked "Default", or on one whose provider can't run.
+import { expect, it } from "vitest";
+import type { Model, Provider } from "../composer/binding.ts";
+import { effortOn, startingModel, topFavorite } from "./defaults.ts";
+import { arranged, type ModelRef } from "./favorites.ts";
+
+const provider = (id: string, status = "ready") =>
+  ({
+    id,
+    status,
+    minVersion: "1",
+    capabilities: { efforts: ["low", "high"] },
+  }) as unknown as Provider;
+const model = (on: string, id: string, o: Partial<Model> = {}) =>
+  ({ id, provider: on, label: id, ...o }) as Model;
+const ref = (key: string): ModelRef => {
+  const [on = "", id = ""] = key.split("/");
+  return { provider: on, model: id };
+};
+
+const providers = [provider("codex"), provider("claude"), provider("openrouter", "needsSetup")];
+const models = new Map([
+  ["codex", [model("codex", "gpt-mini"), model("codex", "gpt", { default: true })]],
+  ["claude", [model("claude", "opus"), model("claude", "haiku")]],
+  ["openrouter", []],
+]);
+const start = (favorites: string[], project?: { provider?: string; model?: string }) =>
+  startingModel({ project, favorites: favorites.map(ref), providers, models, settings: null });
+
+it("starts on the project's model, else the top favorite, else the first provider's default", () => {
+  expect(start(["claude/haiku"], ref("claude/opus"))).toEqual(ref("claude/opus"));
+  expect(start(["claude/haiku", "codex/gpt"])).toEqual(ref("claude/haiku"));
+  expect(start([])).toEqual(ref("codex/gpt"));
+  // A project whose provider was signed out keeps it: the composer says why it can't send.
+  expect(start(["codex/gpt"], ref("openrouter/x"))).toEqual(ref("openrouter/x"));
+});
+
+it("skips a favorite that can't run: its provider isn't set up, or dropped the model", () => {
+  expect(start(["openrouter/x", "claude/retired", "claude/opus"])).toEqual(ref("claude/opus"));
+  expect(start(["openrouter/x"])).toEqual(ref("codex/gpt"));
+  // Set up again, it's first again.
+  const ready = [...providers.slice(0, 2), provider("openrouter")];
+  const listed = new Map([...models, ["openrouter", [model("openrouter", "x")]]]);
+  const favorites = ["openrouter/x", "claude/opus"].map(ref);
+  expect(topFavorite(favorites, ready, listed)).toEqual(ref("openrouter/x"));
+});
+
+it("reorders what's shown, and leaves a hidden favorite in its place", () => {
+  const list = ["openrouter/x", "claude/opus", "cursor/y", "codex/gpt"].map(ref);
+  expect(arranged(list, ["codex/gpt", "claude/opus"].map(ref))).toEqual(
+    ["openrouter/x", "codex/gpt", "cursor/y", "claude/opus"].map(ref),
+  );
+});
+
+it("starts on Medium until the user sets a default effort, as near as the model has it", () => {
+  const [codex] = providers;
+  const three = model("codex", "gpt", { efforts: ["low", "medium", "high"] });
+  expect(effortOn(three, codex, undefined, null)).toBe("medium");
+  expect(effortOn(three, codex, undefined, { defaultEffort: "max" } as never)).toBe("high");
+  expect(effortOn(three, codex, "low", { defaultEffort: "high" } as never)).toBe("low");
+  // A model without a list takes its provider's; one with none has no effort.
+  expect(effortOn(model("codex", "m"), codex, undefined, null)).toBe("low");
+  expect(effortOn(model("codex", "m", { efforts: [] }), codex, undefined, null)).toBeNull();
+});

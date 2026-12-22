@@ -90,8 +90,23 @@ export const isConflict = (err: unknown) =>
  * The project's agent config. Read strictly typed: a value this build doesn't know (a newer
  * engine's provider id) is still shown, through ProviderLogo's neutral tile.
  */
-export function useAgentConfig(projectId: ProjectId) {
-  return useEngineQuery("projectConfig.get", { projectId }) as Query<ResultOf<"projectConfig.get">>;
+export function useAgentConfig(projectId: ProjectId | null) {
+  const config = useEngineQuery("projectConfig.get", projectId && { projectId }) as Query<
+    ResultOf<"projectConfig.get">
+  >;
+  const { refresh } = config;
+  useEffect(() => {
+    configReaders.add(refresh);
+    return () => void configReaders.delete(refresh);
+  }, [refresh]);
+  return config;
+}
+
+const configReaders = new Set<() => void>();
+
+/** After a write here: everything on screen that shows an agent config reads it again. */
+export function agentConfigChanged(): void {
+  for (const refresh of configReaders) refresh();
 }
 
 export function useInstructions(projectId: ProjectId) {

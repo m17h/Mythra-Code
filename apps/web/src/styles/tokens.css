@@ -419,8 +419,11 @@
   --negative-soft: light-dark(oklch(0.966 0.017 27), oklch(0.302 0.032 19));
   --live: light-dark(oklch(0.62 0.13 158), oklch(0.78 0.13 158)); /* the Run dot: it's up */
 
-  /* Provider logos (design round 3.2): the Claude Spark keeps Anthropic's Clay in both modes */
+  /* Provider logos: the Claude Spark keeps Anthropic's Clay in both modes; Cursor's cube and
+     OpenRouter's glyph take the light and dark inks their brand kits ship */
   --logo-claude: #d97757;
+  --logo-cursor: light-dark(#26251e, #edecec);
+  --logo-openrouter: light-dark(#03080a, #fcfcfe);
 
   /* Windows' close caption button keeps the system's red under the pointer, in both modes */
   --caption-close: #c42b1c;

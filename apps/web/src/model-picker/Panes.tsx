@@ -1,15 +1,19 @@
 // The model picker's two panes (decisions/0017): the rail of providers with Favorites on top, and
 // beside it a search over every provider and the models of what's picked in the rail.
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { accountLabel, type Model, type Provider, unavailable } from "../composer/binding.ts";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
+import { flip } from "../frame/flip.ts";
 import { usePickerClose } from "../ui/Picker/index.ts";
-import type { Favorites, ModelRef } from "./favorites.ts";
+import { useTopFavorite } from "./defaults.ts";
+import { type Favorites, type ModelRef, same } from "./favorites.ts";
 import { onPanesKey } from "./keys.ts";
 import styles from "./ModelPicker.module.css";
 import { FAVORITES, Rail } from "./Rail.tsx";
 import { Row } from "./Row.tsx";
 import { favoriteRows, type ModelRow, providerRows, type Rows, searchRows } from "./rows.ts";
+import { useReorder } from "./useReorder.ts";
 
 /** A choice that isn't a model ("Same as Threads"), above the list in every pane. */
 export interface Inherit {
@@ -24,7 +28,7 @@ export interface Inherit {
 const INHERIT = "inherit";
 
 export function Panes({
-  providers,
+  providers: offered,
   models,
   value,
   favorites,
@@ -42,15 +46,22 @@ export function Panes({
   onPick: (provider: Provider, model: Model) => void;
 }) {
   const close = usePickerClose();
+  // One that isn't set up isn't offered at all; Settings › Providers says what it needs.
+  const providers = offered.filter((p) => !unavailable(p));
+  const defaultOf = useTopFavorite();
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const moving = useRef(false);
+  /** What a move did, for screen readers. */
+  const [said, setSaid] = useState("");
   const [query, setQuery] = useState("");
   // Opens where the current model is: Favorites when it's starred, else its provider.
   const [view, setView] = useState<string>(() => {
     if (value && favorites.has(value)) return FAVORITES;
     const start = providers.find((p) => p.id === value?.provider);
-    return (start ?? providers.find((p) => !unavailable(p)) ?? providers[0])?.id ?? FAVORITES;
+    return (start ?? providers[0])?.id ?? FAVORITES;
   });
   const [focused, setFocused] = useState<string>();
 
@@ -86,7 +97,7 @@ export function Panes({
   // Unstarring a model in Favorites removes its row, and the focus with it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the favorites change
   useEffect(() => {
-    if (document.activeElement === document.body) search.current?.focus();
+    if (!moving.current && document.activeElement === document.body) search.current?.focus();
   }, [favorites.list]);
 
   function pick(r: ModelRow) {
@@ -100,7 +111,39 @@ export function Panes({
     setView(next);
   }
 
-  const why = provider && !searching ? unavailable(provider) : undefined;
+  // Favorites have the user's own order, and the first one is the default for new threads.
+  const inFavorites = !provider && !searching;
+  const standard = inFavorites ? defaultOf(favorites.list) : undefined;
+  const sortable = inFavorites && rows.length > 1 && favorites.canArrange;
+  const refOf = (r: ModelRow): ModelRef => ({ provider: r.provider.id, model: r.id });
+  function reorder(from: number, to: number) {
+    const next = rows.map(refOf);
+    const [ref] = next.splice(from, 1);
+    const row = rows[from];
+    if (!ref || !row) return;
+    next.splice(to, 0, ref);
+    const held = list.current?.children[from]?.contains(document.activeElement);
+    moving.current = true;
+    const all = flushSync(() => favorites.arrange(next));
+    moving.current = false;
+    // Moving its row takes the focus from it.
+    const main = list.current?.children[to]?.querySelector<HTMLElement>("[data-mp-main]");
+    if (held) main?.focus({ preventScroll: true });
+    if (!all) return;
+    const top = defaultOf(all);
+    const now = top && same(top, ref) ? " It's the default for new threads." : "";
+    setSaid(`${row.label} is ${to + 1} of ${rows.length}.${now}`);
+  }
+  const drag = useReorder(list, reorder);
+  function moveByKey(from: number, to: number) {
+    const ul = list.current;
+    if (!ul) return;
+    flip(ul, () => {
+      reorder(from, to);
+      ul.children[to]?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+    });
+  }
+
   const title = searching
     ? "All providers"
     : provider
@@ -111,14 +154,15 @@ export function Panes({
       return `Showing ${rows.length} of ${total}. ${searching ? "Type more" : "Search"} to narrow the list.`;
     if (rows.length) return null;
     if (searching) return `No model matches “${query.trim()}”.`;
-    if (provider) return why ? null : "Loading models…";
+    if (provider) return "Loading models…";
+    if (!providers.length) return "No provider is set up yet.";
     return favorites.list.length
       ? "None of your favorites can be used here."
-      : "No favorites yet. Star a model to keep it here.";
+      : "No favorites yet. Star a model to keep it here. The first one is the default for new threads.";
   }
 
   function modelRow(r: ModelRow) {
-    const ref = { provider: r.provider.id, model: r.id };
+    const ref = refOf(r);
     const from = provider && !searching ? undefined : providerName(r.provider);
     // A provider's own pane says how it's billed in its title.
     const billed = from && r.provider.auth.billing === "apiKey" ? "API key" : undefined;
@@ -135,6 +179,8 @@ export function Panes({
         next={r === first}
         onFocus={() => setFocused(r.key)}
         onPick={() => pick(r)}
+        standard={standard && same(standard, ref)}
+        drag={sortable ? drag : undefined}
         star={{
           on: favorites.has(ref),
           blocked: favorites.blocked(ref),
@@ -149,10 +195,16 @@ export function Panes({
     <div
       ref={root}
       className={styles.panes}
-      onKeyDown={(e) => onPanesKey(e, () => first && pick(first))}
+      onKeyDown={(e) =>
+        onPanesKey(e, {
+          pickFirst: () => first && pick(first),
+          reorder: sortable ? moveByKey : undefined,
+        })
+      }
     >
       <Rail
         providers={providers}
+        more={providers.length < offered.length}
         view={provider ? view : FAVORITES}
         searching={searching}
         panelId={panelId}
@@ -176,7 +228,7 @@ export function Panes({
             }}
           />
         </div>
-        <div className={styles.scroll}>
+        <div className={styles.scroll} data-mp-scroll="">
           {top && (
             <ul aria-label="Default" className={styles.lead}>
               <Row
@@ -195,12 +247,14 @@ export function Panes({
             </ul>
           )}
           <div className={styles.title}>{title}</div>
-          {why && <p className={styles.note}>{why}</p>}
-          <ul aria-label="Models" className={styles.list}>
+          <ul ref={list} data-mp-list="" aria-label="Models" className={styles.list}>
             {rows.map(modelRow)}
           </ul>
           <p className={styles.note} role="status">
             {status()}
+          </p>
+          <p className={styles.srOnly} role="status">
+            {said}
           </p>
           {favorites.error && (
             <p className={styles.note} role="alert">

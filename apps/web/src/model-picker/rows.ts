@@ -1,6 +1,6 @@
 // What the model picker's right pane lists: one provider's models, the starred ones, or a search
-// across every provider. At most SHOWN rows of a provider at once (OpenRouter lists hundreds).
-import { type Model, type Provider, unavailable } from "../composer/binding.ts";
+// across every provider. Every provider given here is set up. At most SHOWN rows of a provider at once (OpenRouter lists hundreds).
+import type { Model, Provider } from "../composer/binding.ts";
 import { providerName } from "../composer/ProviderLogo.tsx";
 import type { ModelRef } from "./favorites.ts";
 
@@ -32,7 +32,7 @@ const rowOf = (provider: Provider, model: Model): ModelRow => ({
   id: model.id,
   label: model.label,
   model,
-  why: unavailable(provider),
+  why: undefined,
 });
 
 /** A provider's models. The chosen one leads a list too long to show whole, so it's always there. */
@@ -48,7 +48,7 @@ export function providerRows(
 }
 
 /**
- * The starred models of the providers offered here, in the order they were starred. One its
+ * The starred models of the providers offered here, in the user's own order. One its
  * provider doesn't list stays, greyed, so it can be unstarred.
  */
 export function favoriteRows(
@@ -69,7 +69,7 @@ export function favoriteRows(
         id: f.model,
         label: f.model,
         model: undefined,
-        why: unavailable(provider) ?? (list ? "Not offered right now" : "Loading models…"),
+        why: list ? "Not offered right now" : "Loading models…",
       },
     ];
   });
@@ -77,17 +77,13 @@ export function favoriteRows(
 }
 
 /**
- * The models whose id, name or provider's name hold every word typed, in every provider. Those that
- * can be picked come first, and no provider's long list pushes out another's matches.
+ * The models whose id, name or provider's name hold every word typed, in every provider given.
+ * No provider's long list pushes out another's matches.
  */
 export function searchRows(query: string, providers: readonly Provider[], models: Models): Rows {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const ordered = [
-    ...providers.filter((p) => !unavailable(p)),
-    ...providers.filter((p) => unavailable(p)),
-  ];
   let total = 0;
-  const rows = ordered.flatMap((p) => {
+  const rows = providers.flatMap((p) => {
     const found = (models.get(p.id) ?? []).filter((m) => {
       const text = `${m.id} ${m.label} ${providerName(p)}`.toLowerCase();
       return words.every((w) => text.includes(w));

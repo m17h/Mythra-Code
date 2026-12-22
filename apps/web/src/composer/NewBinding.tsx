@@ -1,9 +1,13 @@
 // What a new thread starts with: model, effort, access and account. The composer on New thread and a
 // plan's send bar choose them with the same chips and start from the same defaults.
-import { type EntityOf, selectSettings } from "@mythra/client";
-import type { BindingInput } from "@mythra/protocol";
+import type { EntityOf } from "@mythra/client";
+import type { BindingInput, ProjectId } from "@mythra/protocol";
 import { useState } from "react";
-import { useProviders, useSelector } from "../data/hooks.ts";
+import { useProviders } from "../data/hooks.ts";
+import { effortOn, type ProjectDefault, startingModel } from "../model-picker/defaults.ts";
+import type { ModelRef } from "../model-picker/favorites.ts";
+import { useAgentConfig } from "../project/data.ts";
+import { useEngineSettings } from "../settings/data.ts";
 import { AccountPicker } from "./AccountPicker.tsx";
 import { accessChoices, agentName } from "./binding.ts";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
@@ -11,34 +15,50 @@ import { useModels } from "./useModels.ts";
 
 export type NewBinding = ReturnType<typeof useNewBinding>;
 
+const NO_FAVORITES: readonly ModelRef[] = [];
+
 /**
- * What was chosen here, else the project's default, else the user's settings, else the provider's
- * own default model and its "Ask first" mode.
+ * What was chosen here, else the default for new threads (decisions/0017, model-picker/defaults.ts): the
+ * project's own model, else the top favorite, else the first ready provider's; the project's effort,
+ * else the user's default one, or the nearest the model has. Access is the provider's "Ask first" mode.
  */
 export function useNewBinding(project: EntityOf<"project"> | null) {
-  const settings = useSelector(selectSettings);
+  const { settings, phase } = useEngineSettings();
+  const config = useAgentConfig(project ? (project.id as ProjectId) : null);
   const { status, providers } = useProviders();
   const list = [...providers.values()].filter((p) => p.id !== "unknown");
   const models = useModels(list.map((p) => String(p.id)));
   const [chosen, setChosen] = useState<Partial<BindingInput>>({});
 
-  const providerId =
-    chosen.provider ??
-    project?.defaultProvider ??
-    list.find((p) => p.status === "ready")?.id ??
-    list[0]?.id;
+  // Until both are read the defaults aren't known, and a message could go to the wrong model.
+  const loading =
+    (!settings && phase !== "live" && phase !== "error") ||
+    (project !== null && !config.data && !config.error);
+  const own: ProjectDefault | undefined = config.data
+    ? config.data.resolved.effective.roles.main
+    : project
+      ? { provider: project.defaultProvider, model: project.defaultModel }
+      : undefined;
+  const start = startingModel({
+    project: own,
+    favorites: settings?.favoriteModels ?? NO_FAVORITES,
+    providers: list,
+    models,
+    settings,
+  });
+  const providerId = (chosen.provider ?? (loading ? undefined : start.provider)) as
+    | BindingInput["provider"]
+    | undefined;
   const provider = providerId ? providers.get(providerId) : undefined;
-  const defaults = providerId
-    ? settings?.providers[providerId as BindingInput["provider"]]
-    : undefined;
+  const defaults = providerId ? settings?.providers[providerId] : undefined;
   const options = models.get(String(providerId)) ?? [];
-  const model =
-    chosen.model ??
-    (project && project.defaultProvider === providerId ? project.defaultModel : undefined) ??
-    defaults?.defaultModel ??
-    options.find((m) => m.default)?.id ??
-    options[0]?.id;
-  const effort = chosen.effort !== undefined ? chosen.effort : (defaults?.defaultEffort ?? null);
+  const model = chosen.model ?? (loading ? undefined : start.model);
+  const effort = effortOn(
+    options.find((m) => m.id === model),
+    provider,
+    chosen.effort ?? own?.effort,
+    settings,
+  );
   const modes = accessChoices(provider?.capabilities.permissionModes);
   const permissionMode =
     chosen.permissionMode ??
@@ -59,16 +79,26 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
       : null;
 
   const choose = (next: Partial<BindingInput>) =>
-    setChosen((now) =>
+    setChosen((now) => {
+      // Any choice keeps the model it was made on, whatever becomes the default meanwhile.
+      const all = { ...now };
+      if (providerId && model) Object.assign(all, { provider: providerId, model });
       // Another provider has its own access levels and sign-ins.
-      next.provider && next.provider !== providerId
-        ? { ...without(without(now, "permissionMode"), "account"), ...next }
-        : { ...now, ...next },
-    );
+      if (next.provider && next.provider !== providerId) {
+        delete all.permissionMode;
+        delete all.account;
+      }
+      Object.assign(all, next);
+      // The new model doesn't take the effort chosen for the last one: back to the default.
+      if (all.effort === null) delete all.effort;
+      return all;
+    });
 
   return {
     /** The providers topic is live. */
     live: status?.phase === "live",
+    /** The defaults for new threads aren't read yet. */
+    loading,
     list,
     models,
     provider,
@@ -117,9 +147,4 @@ export function BindingChips({
       />
     </>
   );
-}
-
-function without<T extends object, K extends keyof T>(value: T, key: K): Omit<T, K> {
-  const { [key]: _gone, ...rest } = value;
-  return rest;
 }

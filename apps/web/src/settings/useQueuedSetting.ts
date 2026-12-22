@@ -1,4 +1,4 @@
-// One setting the user changes in quick moves (the Inbox's order, starred models). A move shows at
+// One setting the user changes in quick moves (the Inbox's order, starred models, default effort). A move shows at
 // once and is saved behind it: one `settings.update` at a time, and moves made meanwhile go out
 // together as the next one. A save the engine refuses is dropped and said, never sent again.
 import type { SettingsPatch } from "@mythra/protocol";
@@ -17,7 +17,7 @@ export interface QueuedSetting<T> {
   error: string | undefined;
 }
 
-export function useQueuedSetting<T extends object>(
+export function useQueuedSetting<T extends object | string>(
   read: (settings: Settings | null) => T,
   patch: (value: T) => SettingsPatch,
 ): QueuedSetting<T> {
@@ -44,13 +44,13 @@ export function useQueuedSetting<T extends object>(
     if (q.busy) return;
     q.busy = true;
     try {
-      while (q.next) {
+      while (q.next !== null) {
         const value = q.next;
         q.next = null;
         const { revs } = await client.call("settings.update", { patch: patch(value) });
         const rev = Object.entries(revs).find(([key]) => key.startsWith("settings:"))?.[1];
         // Nothing newer waits: the engine's settings take over once they're at this revision.
-        if (!q.next) setWanted((w) => (w ? { ...w, rev: rev ?? 0 } : w));
+        if (q.next === null) setWanted((w) => (w ? { ...w, rev: rev ?? 0 } : w));
       }
     } catch (err) {
       q.next = null;

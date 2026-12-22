@@ -277,6 +277,9 @@ export const FAVORITE_MODELS_MAX = 100;
 export const FavoriteModel = z.object({ provider: ProviderId, model: z.string().min(1) });
 export type FavoriteModel = z.infer<typeof FavoriteModel>;
 
+/** An effort as a provider names it ("medium", "xhigh"). */
+const EffortLevel = z.string().min(1).max(40);
+
 const VoiceProvider = z.enum(["openai", "openrouter"]);
 export const VoiceProviderId = VoiceProvider;
 
@@ -307,8 +310,13 @@ const settingsShape = {
   usage: z.object({ show: UsageShow, pinned: UsagePin.nullable().optional() }).optional(),
   /** Pins and order in the Inbox (M4.6). Absent (older stored settings) = the default order. */
   inbox: InboxSettings.optional(),
-  /** Starred models, in the order they were starred (M7.8 F3). Absent (older stored settings) = none. */
+  /**
+   * Starred models, in the user's order (M7.8 F3, F13): the first one whose provider is ready is the
+   * default for new threads. Absent (older stored settings) = none.
+   */
   favoriteModels: z.array(FavoriteModel).max(FAVORITE_MODELS_MAX).optional(),
+  /** The effort new threads start with (M7.8 F14, `startingEffort`). Absent = `DEFAULT_EFFORT`. */
+  defaultEffort: EffortLevel.optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -335,6 +343,7 @@ export const SettingsPatch = z
     inbox: InboxSettings.partial(),
     /** Replaces the stored list. */
     favoriteModels: z.array(FavoriteModel).max(FAVORITE_MODELS_MAX),
+    defaultEffort: EffortLevel,
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;

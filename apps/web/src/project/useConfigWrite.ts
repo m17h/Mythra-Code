@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { applyPatch, type Patch } from "./config.ts";
-import { isConflict, message, type useAgentConfig } from "./data.ts";
+import { agentConfigChanged, isConflict, message, type useAgentConfig } from "./data.ts";
 
 /** Who a change is for: the project file everyone shares, or this user's own override. */
 export type Scope = "project" | "personal";
@@ -62,7 +62,7 @@ export function useConfigWrite(
     } finally {
       lock.current = false;
       setPending(false);
-      config.refresh();
+      agentConfigChanged();
     }
   }
 
@@ -81,7 +81,7 @@ export function useConfigWrite(
     } finally {
       lock.current = false;
       setPending(false);
-      config.refresh();
+      agentConfigChanged();
     }
   }
 

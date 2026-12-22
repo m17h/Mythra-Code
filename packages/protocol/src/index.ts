@@ -4,6 +4,7 @@
 export const packageName = "@mythra/protocol";
 export * from "./disk.ts";
 export * from "./downgrade/index.ts";
+export * from "./effort.ts";
 export * from "./entities/index.ts";
 export * from "./errors.ts";
 export * from "./github-name.ts";
