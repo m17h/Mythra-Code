@@ -21,6 +21,7 @@ import {
   sendFrameDocument,
   setFrameTheme,
 } from "../../visuals/index.ts";
+import { useTimelineEnv } from "../context.ts";
 import { renderMermaid } from "./mermaid.ts";
 import { useColorMode } from "./useColorMode.ts";
 import { useFrameTokens } from "./useFrameTokens.ts";
@@ -33,13 +34,17 @@ export function useFrameId(): string {
   return `v${useId().replace(/[^\w-]/g, "")}`;
 }
 
-/** A page or an agent's drawing follows the mode where it is; what Mythra draws is drawn again. */
-const followsMode = (kind: string) => kind === "html" || kind === "svg";
+/** Everything follows the mode where it is but a Mermaid diagram, which is drawn again. */
+const followsMode = (kind: string) => kind !== "mermaid";
+
+/** Room around a visual in its frame, for focus rings and shadows: visuals.module.css takes it back
+ * outside, so what's in the frame lines up with the reply. */
+export const GUTTER = 8;
 
 /**
  * Builds the frame for this content, look and fonts, and again when one of them changes; null while
- * a font, a library or the diagram loads. A change of mode only rebuilds what Mythra draws: a page
- * keeps what you did in it (`Frame` tells it).
+ * a font, a library or the diagram loads. A change of mode only rebuilds a diagram: the rest keep what
+ * you did in them (`Frame` tells them).
  */
 export function useFrame(
   kind: VisualKind | string,
@@ -47,6 +52,7 @@ export function useFrame(
   frameId: string,
   title: string,
   chartHeight?: number,
+  gutter = GUTTER,
 ): Built {
   const theme = useColorMode();
   const { chat, code } = useVisualFonts();
@@ -55,7 +61,7 @@ export function useFrame(
   const drawnFor = followsMode(kind) ? "" : theme;
   const latest = useRef(theme);
   latest.current = theme;
-  const key = `${kind}\n${drawnFor}\n${tokens}\n${chat}\n${code}\n${chartHeight ?? ""}\n${content ?? ""}`;
+  const key = `${kind}\n${drawnFor}\n${tokens}\n${chat}\n${code}\n${chartHeight ?? ""}\n${gutter}\n${content ?? ""}`;
   useEffect(() => {
     if (content === null) return;
     let live = true;
@@ -64,7 +70,7 @@ export function useFrame(
     const build = (k: VisualKind, c: string, libs: FrameLibraries, fonts: FrameFonts) => {
       const ours = kind === "mermaid";
       const size = chartHeight ? { chartHeight } : {};
-      const options = { frameId, theme: mode, fonts, tokens, ours, ...size };
+      const options = { frameId, theme: mode, fonts, tokens, ours, gutter, ...size };
       done({ attrs: buildVisualFrame({ kind: k, title, content: c }, libs, options) });
     };
     const draw = async () => {
@@ -74,7 +80,7 @@ export function useFrame(
       } else if (kind === "html" || kind === "svg" || kind === "chart") {
         const [fonts, libs] = await Promise.all([
           loadFrameFonts(chat, code),
-          loadFrameLibraries(kind),
+          loadFrameLibraries(kind, content),
         ]);
         build(kind, content, libs, fonts);
       } else throw new Error("This kind of visual needs a newer Mythra Code.");
@@ -85,7 +91,7 @@ export function useFrame(
     return () => {
       live = false;
     };
-  }, [key, kind, content, drawnFor, tokens, chat, code, frameId, title, chartHeight]);
+  }, [key, kind, content, drawnFor, tokens, chat, code, frameId, title, chartHeight, gutter]);
   return state.key === key ? state.built : null;
 }
 
@@ -109,8 +115,12 @@ export function Frame({
   onMessage: (m: FrameMessage) => void;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const env = useTimelineEnv();
   const handler = useRef(onMessage);
-  handler.current = onMessage;
+  handler.current = (m) => {
+    if (m.type !== "link") onMessage(m);
+    else if (ref.current) env.askLink?.(frameId, m.url, ref.current);
+  };
   useEffect(() => {
     const listen = (e: MessageEvent) => {
       const m = readFrameMessage(e, ref.current?.contentWindow, frameId);

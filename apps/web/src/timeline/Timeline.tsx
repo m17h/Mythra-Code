@@ -19,6 +19,7 @@ import { initialStick, type StickEvent, stick } from "./stick.ts";
 import styles from "./timeline.module.css";
 import { ROW_KEY, useKeepSelected } from "./useKeepSelected.ts";
 import { useTimeline } from "./useTimeline.ts";
+import { usePageLinks } from "./visuals/PageLinks.tsx";
 import { Viewer } from "./visuals/Viewer.tsx";
 
 /** Column padding (screens.md: the column starts 32 px under the toolbar), and the older control. */
@@ -65,7 +66,9 @@ export function Timeline({
   const openUrlCmd = useCommand("host.openUrl");
   const openEditorCmd = useCommand("host.openInEditor");
   const sendCmd = useCommand("turn.send");
+  const links = usePageLinks(threadId);
   const latest = useRef({
+    askLink: links.ask,
     openUrlCmd,
     openEditorCmd,
     sendCmd,
@@ -73,6 +76,7 @@ export function Timeline({
     openThread,
   });
   latest.current = {
+    askLink: links.ask,
     openUrlCmd,
     openEditorCmd,
     sendCmd,
@@ -103,6 +107,7 @@ export function Timeline({
       },
       openThread: (id: string) => latest.current.openThread?.(id),
       sendMessage: (text: string) => void latest.current.sendCmd.run({ threadId, input: { text } }),
+      askLink: (...a) => latest.current.askLink(...a),
       disclosure,
       viewer,
     };
@@ -278,6 +283,7 @@ export function Timeline({
         </button>
         <FeedbackButton threadId={threadId} view={view} scroller={scroller} />
         <Viewer rows={rows} />
+        {links.dialog}
       </section>
     </TimelineContext>
   );

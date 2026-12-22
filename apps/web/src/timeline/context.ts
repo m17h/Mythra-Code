@@ -3,6 +3,7 @@
 // here and not in the rows (screens.md: "each view remembers its own open logs").
 import type { TextLink } from "@mythra/client";
 import { createContext, useContext, useSyncExternalStore } from "react";
+import type { AskLink } from "./visuals/PageLinks.tsx";
 
 export interface TimelineEnv {
   threadId: string;
@@ -15,6 +16,8 @@ export interface TimelineEnv {
   openThread?: ((threadId: string) => void) | undefined;
   /** Sends a message to this thread's agent (turn.send); absent without the scope. */
   sendMessage?: ((text: string) => void) | undefined;
+  /** Asks the user to open a link in an agent's page (visuals/PageLinks.tsx). */
+  askLink?: AskLink | undefined;
   disclosure: Disclosure;
   viewer: Viewer;
   /** Set when the rows are drawn once, for a page without scripts (share/). */

@@ -1,26 +1,33 @@
-// An agent's chart, diagram, SVG or HTML page in the conversation (decisions/0007, protocol §5.5a,
-// round 3.2 ia.md §1): a quiet frame with a head (kind icon, title, kind and one fact, Source and
-// Full size) over the visual itself. The whole picture is one button to full size. The frame takes
-// its height from the page (a checked postMessage), up to a maximum with "Show all" past it. Content
-// wider than the conversation is scaled to fit, and a page with controls is used where it is, so only
-// its head opens full size. A page that tried the network, stopped or came out blank says so, with
-// View source and a one-click fix.
+// An agent's chart, diagram, SVG or HTML page in the conversation (decisions/0007, protocol §5.5a). It
+// reads as part of the reply: no box, no header, the reply's own column, type and background. What
+// it's called, its source and full size are in a small toolbar that comes with the pointer or the
+// keyboard, and so does an outline of how far it goes. One that asks for something only Mythra asks (an
+// approval, a password) keeps its outline and its label all the time. The frame takes its height from
+// the page (a checked postMessage), up to a maximum with "Show all" past it. Content wider than the
+// conversation is scaled to fit. Pages and charts are used where they are; a drawing or a diagram is one
+// button to full size. A page that tried the network, stopped or came out blank says so, with View
+// source and a one-click fix.
 import type { VisualKind } from "@mythra/protocol";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { FrameMessage } from "../../visuals/index.ts";
 import { stillOf, useTimelineEnv, useViewerOpen } from "../context.ts";
 import { Icon, Spinner } from "../icons.tsx";
 import { blocksPage, describeBlocked, Frame, harmless, useFrame, useFrameId } from "./Frame.tsx";
-import { kindIcon, kindLabel, visualMeta } from "./gallery.ts";
+import { kindLabel } from "./gallery.ts";
 import { StillPicture } from "./StillPicture.tsx";
 import styles from "./visuals.module.css";
 
 const MIN_H = 40;
-export const INLINE_MAX_H = 640;
+/** Taller than this is cut, with "Show all": a page can't run away with the conversation. */
+const INLINE_MAX_H = 1_200;
 const DEFAULT_H: Record<string, number> = { chart: 336, mermaid: 240, html: 240, svg: 200 };
 /** The content's own size by frame key, so a row scrolled back into view (or opened full size)
- * starts at its real size. `width` is there when it's wider than the conversation. */
-export const contentSizes = new Map<string, { height: number; width?: number | undefined }>();
+ * starts at its real size. `width` is there when it's wider than the conversation, `filled` when it has a
+ * background of its own. */
+export const contentSizes = new Map<
+  string,
+  { height: number; width?: number | undefined; filled?: boolean | undefined }
+>();
 
 const LOADING: Record<string, string> = {
   html: "Rendering the page…",
@@ -37,6 +44,9 @@ export function VisualFrame({
   content,
   preferredHeight,
   loadError,
+  row = false,
+  tools,
+  note,
 }: {
   frameKey: string;
   kind: VisualKind | string;
@@ -45,6 +55,11 @@ export function VisualFrame({
   content: string | null;
   preferredHeight?: number | undefined;
   loadError?: string | undefined;
+  /** It's a row of its own (`mythra_show`), not a block inside a reply's text. */
+  row?: boolean;
+  /** More for its toolbar, and a line under it (Versions.tsx). */
+  tools?: ReactNode;
+  note?: ReactNode;
 }) {
   const env = useTimelineEnv();
   const open = useViewerOpen(frameKey);
@@ -52,29 +67,37 @@ export function VisualFrame({
   const still = stillOf(env, frameKey);
   const built = useFrame(kind, still ? null : content, frameId, title);
   const [size, setSize] = useState(() => contentSizes.get(frameKey));
-  const height = size?.height;
+  const height = size?.height || undefined;
   const media = useRef<HTMLDivElement>(null);
   const room = useWidth(media, size?.width !== undefined);
-  const [interactive, setInteractive] = useState(false);
+  const [controls, setControls] = useState(false);
+  const [asks, setAsks] = useState(false);
+  const [over, setOver] = useState(false);
   const [empty, setEmpty] = useState(false);
   const [mode, setMode] = useState<"light" | "dark">();
   const [blocked, setBlocked] = useState<Blocked>();
   const [scriptError, setScriptError] = useState<string>();
   const [showAll, setShowAll] = useState(false);
 
+  const remember = (now: { height?: number; width?: number | undefined; filled?: boolean }) => {
+    const next = { height: 0, ...contentSizes.get(frameKey), ...now };
+    contentSizes.set(frameKey, next);
+    setSize(next);
+  };
   const onMessage = (m: FrameMessage) => {
     if (m.type === "size") {
       if (m.height <= 0) return;
       // Once drawn at its own width it no longer sticks out, so it says no width: keep the widest.
       const wide = Math.max(contentSizes.get(frameKey)?.width ?? 0, m.width ?? 0);
-      const next = { height: m.height, width: wide || undefined };
-      contentSizes.set(frameKey, next);
-      setSize(next);
+      remember({ height: m.height, width: wide || undefined });
     } else if (m.type === "error") setScriptError((e) => e ?? m.message);
     else if (m.type === "empty") setEmpty(true);
-    else if (m.type === "interactive") setInteractive(true);
+    else if (m.type === "interactive") setControls(true);
+    else if (m.type === "filled") remember({ filled: m.on });
+    else if (m.type === "pointer") setOver(m.on);
+    else if (m.type === "asks") setAsks(true);
     else if (m.type === "mode") setMode(m.mode);
-    else if (!harmless(m)) setBlocked((b) => b ?? m);
+    else if (m.type === "blocked" && !harmless(m)) setBlocked((b) => b ?? m);
   };
 
   const buildError = built && "error" in built ? built.error : undefined;
@@ -87,7 +110,8 @@ export function VisualFrame({
   const pageBlocked = blocked && blocksPage(blocked) ? blocked : undefined;
   const broken = !!(failed || pageBlocked || empty);
   const label = kindLabel(kind);
-  const meta = broken ? `${label} · didn't load` : visualMeta(kind, content ?? undefined);
+  const inPlace = controls || kind === "html" || kind === "chart";
+  // Its column is the reply's; the frame reaches a gutter past it on each side.
   // Wider than the conversation: drawn at its own width, then scaled to fit like a picture.
   const wide = size?.width && room ? Math.max(size.width, room) : undefined;
   const scale = wide && room ? room / wide : 1;
@@ -98,17 +122,25 @@ export function VisualFrame({
   const openSource = () => env.viewer.open(frameKey, "source");
 
   return (
-    <figure className={styles.vis} data-open={open || undefined}>
-      <div className={styles.frame}>
-        <div className={styles.head}>
-          <span className={styles.kindIcon}>
-            <Icon name={broken ? "block" : kindIcon(kind)} />
-          </span>
-          <span className={styles.title} title={title}>
-            {title}
-          </span>
-          <span className={styles.meta}>{meta}</span>
-          <span className={styles.acts}>
+    <figure
+      className={`${styles.vis} ${styles.native}`}
+      aria-label={title}
+      data-row={row || undefined}
+      data-open={open || undefined}
+      data-filled={size?.filled || undefined}
+      data-over={over || undefined}
+      data-asks={asks || undefined}
+    >
+      <div className={styles.page}>
+        {!still && (
+          <div className={styles.tools} data-share="skip">
+            <span className={styles.title} title={title}>
+              {title}
+            </span>
+            <span className={styles.meta}>
+              {asks ? "Made by the agent, not a Mythra question" : `${label} by the agent`}
+            </span>
+            {tools}
             {content !== null && (
               <button
                 type="button"
@@ -132,8 +164,8 @@ export function VisualFrame({
                 <Icon name="expand" />
               </button>
             )}
-          </span>
-        </div>
+          </div>
+        )}
         {broken ? (
           <Broken
             {...explain({ label, title, blocked: pageBlocked, failed, scriptError })}
@@ -153,7 +185,7 @@ export function VisualFrame({
                 attrs={built.attrs}
                 frameId={frameId}
                 mode={mode}
-                interactive={interactive}
+                interactive={controls}
                 className={styles.iframe}
                 style={{
                   height: drawn,
@@ -164,18 +196,13 @@ export function VisualFrame({
             )}
             {height === undefined && (
               <div className={styles.loading}>
-                <div className={styles.sk}>
-                  <i />
-                  <i />
-                  <i />
-                </div>
                 <span className={styles.ld}>
                   <Spinner />
                   {LOADING[kind] ?? "Drawing it…"}
                 </span>
               </div>
             )}
-            {!interactive && (
+            {!inPlace && (
               <button
                 type="button"
                 className={styles.hit}
@@ -193,6 +220,7 @@ export function VisualFrame({
           </button>
         )}
       </div>
+      {note}
       {!broken && (scriptError || blocked) && (
         <p className={styles.note}>
           {blocked

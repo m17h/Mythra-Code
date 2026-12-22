@@ -102,7 +102,9 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
         throw new ToolError(
           "refused",
           `Not shown: visuals have no network, and this page needs ${needs.join(", ")}.`,
-          "Put the CSS and JS inside the page, or use chart or mermaid, then show it again.",
+          needs.some((url) => /chart(?:\.umd)?(?:\.min)?\.js/i.test(url))
+            ? 'Chart.js is built in: load it with <script src="mythra:chart.js"></script> instead.'
+            : "Put the CSS and JS inside the page, or use chart or mermaid, then show it again.",
         );
       }
       if (misses.length) {

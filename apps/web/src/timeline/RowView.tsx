@@ -134,6 +134,7 @@ function VisualRow({ item }: { item: ItemOf<"visual"> }) {
       content={content.value ?? null}
       preferredHeight={item.height}
       loadError={content.error}
+      row
     />
   );
 }

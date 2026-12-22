@@ -25,7 +25,7 @@ import { seedCriteria } from "./seed-criteria.ts";
 import { seedLand } from "./seed-land.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
 import { seedSecondOpinions } from "./seed-second-opinion.ts";
-import { VISUALS_TURNS } from "./seed-visuals.ts";
+import { SHOWN, SHOWN_TURNS, VISUALS_TURNS } from "./seed-visuals.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
 const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
@@ -158,10 +158,20 @@ export class Seeder {
     });
     await this.#allow(flow.threadId);
     await this.#until(flow.threadId, "completed");
-    const pages = await this.#thread(null, "claude", "Show me with pages", VISUALS_TURNS);
+    const pages = await this.#thread(null, "claude", "Show me with pages", [
+      ...VISUALS_TURNS,
+      ...SHOWN_TURNS,
+    ]);
     for (let n = 2; n <= VISUALS_TURNS.length; n++) {
       await this.#send(pages.threadId, "And the next one?");
       await this.#until(pages.threadId, "completed", n);
+    }
+    for (const [i, { show }] of SHOWN.entries()) {
+      await this.#send(pages.threadId, "Show me that one too.");
+      await this.#until(pages.threadId, "request");
+      for (const args of show) await this.#tool(pages.server, "mythra_show", args);
+      await this.#allow(pages.threadId);
+      await this.#until(pages.threadId, "completed", VISUALS_TURNS.length + i + 1);
     }
     await this.#thread(null, "claude", "Plan a team offsite", [S.CHAT_QUESTION_TURN], {
       wait: "request",
@@ -303,7 +313,7 @@ export class Seeder {
             ? st.some((x) => ["failed", "interrupted", "cancelled", "completed"].includes(x))
             : wait === "running"
               ? st.includes("running")
-              : s.requests.length > 0;
+              : s.requests.some((r) => r.state === "open");
       if (ok) return;
       if (Date.now() > end) throw new Error(`seed: ${threadId} never reached ${wait} (${st})`);
       await new Promise((r) => setTimeout(r, 50));

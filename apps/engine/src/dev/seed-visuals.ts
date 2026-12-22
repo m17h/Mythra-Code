@@ -125,6 +125,29 @@ const BROKEN = `<title>Deploys by hour</title>
   root.textContent = data.length + " deploys";
 </script>`;
 
+/** Chart.js from the app itself: hover it, and switch a line off in its legend. */
+const CHARTS = `<title>Latency this week</title>
+<script src="mythra:chart.js"></script>
+<h3>p95 latency by route</h3>
+<canvas id="latency"></canvas>
+<div class="m-grid" style="margin-top:16px">
+  <div class="m-card"><h4>Requests by region</h4><canvas id="regions" height="220"></canvas></div>
+  <div class="m-card"><h4>Errors per day</h4><canvas id="errors" height="220"></canvas></div>
+</div>
+<script>
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  new Chart(latency, { type: "line", data: { labels: days, datasets: [
+    { label: "/pay", data: [212, 208, 231, 246, 219, 188, 184] },
+    { label: "/search", data: [96, 101, 98, 143, 122, 90, 88] },
+    { label: "/login", data: [61, 58, 64, 62, 60, 55, 54] } ] },
+    options: { scales: { y: { ticks: { callback: (v) => v + " ms" } } } } });
+  new Chart(regions, { type: "doughnut", data: { labels: ["Europe", "Americas", "Asia", "Other"],
+    datasets: [{ data: [46, 31, 18, 5] }] } });
+  new Chart(errors, { type: "bar", data: { labels: days, datasets: [
+    { label: "Errors", data: [12, 9, 14, 41, 22, 7, 5], backgroundColor: "var(--negative)" }] },
+    options: { plugins: { legend: { display: false } } } });
+</script>`;
+
 const fence = (html: string) => `\`\`\`html\n${html}\n\`\`\``;
 
 /** One answer per page, so each can be looked at on its own. */
@@ -135,9 +158,65 @@ export const VISUALS_TURNS: FakeTurn[] = [
   ["This is what one request goes through.", FLOW],
   ["Two things block 2.1.", NATIVE],
   ["Deploys, by hour of the day.", BROKEN],
+  ["Thursday's release is what slowed `/pay` and `/search`.", CHARTS],
 ].map(([said, html]) => ({
   steps: [
     { op: "text", text: `${said}\n\n${fence(html ?? "")}`, chunk: 4_000 },
+    { op: "end", status: "completed" },
+  ],
+}));
+
+/** What the agent says, shows with `mythra_show` in the middle of saying it, and says after. */
+export interface Shown {
+  before: string;
+  show: Record<string, unknown>[];
+  after: string;
+}
+
+/** A page in the middle of a reply that has a table of its own, so the two can be compared. */
+const FLOW_PAGE = `<h2>What each setting does</h2>
+<p>Every client has a bucket. A request takes <strong>one token</strong>, and tokens come back at a steady rate set in <code>rate-limit.ts</code>.</p>
+<table>
+  <thead><tr><th>Setting</th><th>Value</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>capacity</code></td><td>20</td><td>The largest burst</td></tr>
+    <tr><td><code>refillPerSecond</code></td><td>5</td><td>The steady rate</td></tr>
+  </tbody>
+</table>
+<p><label>Burst size <input id="n" type="range" min="1" max="40" value="28"></label> <button onclick="n.value=20;draw()">Reset</button></p>
+<p id="out"></p>
+<script>
+  function draw() {
+    const v = Number(n.value);
+    out.textContent = v <= 20 ? v + " requests: all pass." : v + " requests: 20 pass, " + (v - 20) + " wait.";
+  }
+  n.oninput = draw; draw();
+</script>`;
+
+export const SHOWN: Shown[] = [
+  {
+    before: [
+      "The public API now limits each client. Nothing changes for a client under the limit:",
+      "",
+      "| Client | Before | Now |",
+      "| --- | --- | --- |",
+      "| Web app | No limit | 20 at once |",
+      "| Partners | No limit | 60 at once |",
+      "",
+      "Here's how the limit behaves. Drag the slider to try a burst:",
+    ].join("\n"),
+    show: [{ title: "How a token bucket works", html: FLOW_PAGE }],
+    after:
+      "Partners get their higher limit from `limits.json`, so you can change it without a release. Want me to add a header that says how many tokens are left?",
+  },
+];
+
+/** The turn pauses at an approval, where the seeder calls `mythra_show` as its agent would. */
+export const SHOWN_TURNS: FakeTurn[] = SHOWN.map((s) => ({
+  steps: [
+    { op: "text", text: s.before, chunk: 4_000 },
+    { op: "approval", id: "show", title: "Read rate-limit.ts" },
+    { op: "text", text: s.after, chunk: 4_000 },
     { op: "end", status: "completed" },
   ],
 }));

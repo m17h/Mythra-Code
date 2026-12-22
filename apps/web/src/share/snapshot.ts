@@ -40,7 +40,7 @@ async function snapshotFrame(
   ours = false,
 ) {
   const frameId = `share${++last}`;
-  const libs = await loadFrameLibraries(kind);
+  const libs = await loadFrameLibraries(kind, content);
   const attrs = buildVisualFrame({ kind, title, content }, libs, {
     frameId,
     theme: mode,
