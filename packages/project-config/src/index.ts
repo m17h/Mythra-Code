@@ -5,6 +5,7 @@
 // A library the engine calls; it keeps no state and never runs a provider.
 export const packageName = "@mythra/project-config";
 
+export { ownAccessAfter } from "./access.ts";
 export type {
   ConfigPatch,
   ConfigUpdateResult,

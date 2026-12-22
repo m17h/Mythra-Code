@@ -11,6 +11,7 @@ import {
   BUILTIN_PRESETS,
   discoverInstructions,
   linkInstructions,
+  ownAccessAfter,
   readInstructionFile,
   readProjectConfig,
   resolveAgentConfig,
@@ -197,7 +198,9 @@ export class AgentConfigFeature {
             { details: { state: "newerVersion" } },
           );
         }
-        return { revision: written(r, "patch", "the project file").revision };
+        const { revision } = written(r, "patch", "the project file");
+        await this.#keepOwnAccess(call, tx, project, revision);
+        return { revision };
       }
       case "projectConfig.setPersonal":
         return this.#setPersonal(call, tx);
@@ -268,14 +271,49 @@ export class AgentConfigFeature {
         },
       );
     }
-    const next = rev + 1;
+    this.#writePersonal(call, tx, a.projectId, a.layer, rev + 1);
+    return { rev: rev + 1 };
+  }
+
+  #writePersonal(
+    call: engine.CommandCall,
+    tx: Tx,
+    projectId: ProjectId,
+    layer: AgentSettingsLayer | null,
+    rev: number,
+  ): void {
     tx.write({
       sql: `INSERT INTO personal_agent_config (project_id, rev, updated_at, doc) VALUES (?, ?, ?, ?)
             ON CONFLICT (project_id) DO UPDATE SET rev = excluded.rev,
               updated_at = excluded.updated_at, doc = excluded.doc`,
-      params: [a.projectId, next, call.at, JSON.stringify(a.layer)],
+      params: [projectId, rev, call.at, JSON.stringify(layer)],
     });
-    return { rev: next };
+  }
+
+  /**
+   * An access level the user chose for the project's file is their own choice too. The file travels
+   * with the repository, so a level above "Ask first" counts only from this copy (decisions/0018).
+   */
+  async #keepOwnAccess(
+    call: engine.CommandCall,
+    tx: Tx,
+    project: Project,
+    revision: string,
+  ): Promise<void> {
+    const { patch } = call.args as { patch: Record<string, unknown> };
+    const [file, personal, custom] = await Promise.all([
+      readProjectConfig(project.path),
+      this.#personal(project.id),
+      this.#presets(),
+    ]);
+    // Changed again since: that isn't what the user chose.
+    if (file.status !== "ok" || file.revision !== revision) return;
+    const { access: before, ...rest } = personal.layer ?? {};
+    const presets = [...BUILTIN_PRESETS, ...custom];
+    const access = ownAccessAfter(patch, file.settings, personal.layer ?? {}, presets);
+    if (access === before) return;
+    const layer = access ? { ...rest, access } : Object.keys(rest).length ? rest : null;
+    this.#writePersonal(call, tx, project.id, layer, personal.rev + 1);
   }
 
   async #savePreset(call: engine.CommandCall, tx: Tx): Promise<unknown> {

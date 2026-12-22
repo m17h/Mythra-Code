@@ -253,6 +253,10 @@
   gap: var(--sp-8);
 }
 
+.notice {
+  margin-top: var(--sp-12);
+}
+
 .choice {
   display: flex;
   align-items: flex-start;

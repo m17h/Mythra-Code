@@ -1,9 +1,10 @@
 // A project's Agents section (M3.18): presets, role defaults, permissions, sub-agent limits and
 // follow-ups. Shared settings go to `.mythra/project.json`; "Only me" goes to the user's own
 // override in the engine (decisions/0004). Everything shown is the engine's resolved config.
-import type { AgentRole, AgentSettingsLayer, ProjectId } from "@mythra/protocol";
+import type { AccessLevel, AgentRole, AgentSettingsLayer, ProjectId } from "@mythra/protocol";
 import { useMemo, useState } from "react";
 import { useModels } from "../composer/useModels.ts";
+import { useCanCall } from "../data/commands.ts";
 import { Segmented } from "../ui/Field.tsx";
 import { clearPaths, originLabel, overridesInLayer, type Patch, ROLES } from "./config.ts";
 import { useAgentConfig, usePresets, useReadyProviders } from "./data.ts";
@@ -140,12 +141,15 @@ const SCOPES = [
 export function AgentsSection({ projectId }: { projectId: ProjectId }) {
   const [scope, setScope] = useState<Scope>("project");
   const m = useAgents(projectId, scope);
+  const canPersonal = useCanCall("projectConfig.setPersonal");
   const data = m.config.data;
   const props = data && {
     effective: data.resolved.effective,
     resolved: data.resolved,
     presetNames: m.presetNames,
     write: (p: Patch) => void m.writer.write(p),
+    allow: (access: AccessLevel) => void m.writer.write({ access }, "personal"),
+    allowDisabled: m.writer.pending || !canPersonal,
     disabled: m.writer.disabled,
   };
   const personalCount = overridesInLayer(data?.personal.layer as AgentSettingsLayer | null).length;

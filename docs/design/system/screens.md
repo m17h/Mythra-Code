@@ -43,6 +43,10 @@ the button opens the last project.
   stays when the defaults change.
 - **Effort:** the project's, else the user's default (Medium until they set one). A model without that level
   gets the nearest one it has, the lower of two as near; a model without levels uses its own default.
+- **Access:** the project's own level (Permissions on its Agents page), else the user's default mode for the
+  provider, else Ask first; a provider without that level gets the widest one below it. A level above Ask first
+  that only the repository's file asks for doesn't count (decisions/0018): Permissions says "This repository's
+  settings ask for Full access" with an **Allow Full access** button.
 - A thread an agent launches keeps its launcher's model unless the agent names another, and starts on the
   user's default effort unless the agent asks for one.
 

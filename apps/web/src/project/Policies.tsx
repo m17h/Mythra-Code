@@ -1,6 +1,7 @@
 // Permissions, sub-agent limits and follow-up policy for a project (M3.18). Each control writes
 // one field through `useConfigWrite`; what is shown is always the engine's resolved value.
 import type { AccessLevel, EffectiveAgentSettings, ResolvedAgentConfig } from "@mythra/protocol";
+import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
 import { depthFor, originLabel, type Patch, shownDepth } from "./config.ts";
 import { type CardOption, Choices, Group, parts, Row, Rows, Stepper, Switch } from "./parts.tsx";
@@ -10,6 +11,9 @@ interface Props {
   resolved: ResolvedAgentConfig;
   presetNames: ReadonlyMap<string, string>;
   write: (patch: Patch) => void;
+  /** Takes the looser level the repository's file asks for, for this user only. */
+  allow: (access: AccessLevel) => void;
+  allowDisabled: boolean;
   disabled: boolean;
 }
 
@@ -38,7 +42,10 @@ const ACCESS: readonly CardOption<AccessLevel>[] = [
   },
 ];
 
-export function AccessGroup({ effective, resolved, presetNames, write, disabled }: Props) {
+export function AccessGroup(props: Props) {
+  const { effective, resolved, presetNames, write, allow, allowDisabled, disabled } = props;
+  const refused = resolved.refusedAccess;
+  const level = ACCESS.find((a) => a.value === refused)?.title;
   return (
     <Group title="Permissions" meta={originLabel(resolved, "access", presetNames)}>
       <Choices
@@ -48,6 +55,24 @@ export function AccessGroup({ effective, resolved, presetNames, write, disabled 
         disabled={disabled}
         onChange={(access) => write({ access })}
       />
+      {refused && level && (
+        <div className={parts.notice}>
+          <Rows>
+            <Row
+              title={`This repository's settings ask for ${level}`}
+              desc="Mythra only allows that if you choose it here."
+            >
+              <Button size="sm" disabled={allowDisabled} onClick={() => allow(refused)}>
+                Allow {level}
+              </Button>
+            </Row>
+          </Rows>
+        </div>
+      )}
+      <p className={parts.src}>
+        New threads here start on this. Edit files and Full access count only on a computer where
+        someone chose them in Mythra.
+      </p>
       <p className={parts.src}>
         Sub-agents get the same access as the agent that starts them, never more. Their requests go
         to that agent, not to you.

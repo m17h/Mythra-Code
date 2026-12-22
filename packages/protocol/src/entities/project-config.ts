@@ -110,6 +110,11 @@ export const ResolvedAgentConfig = z.object({
   /** Keyed by dotted path of each leaf in `effective`, e.g. `roles.review.model`, `subagents.maxDepth`. */
   origins: z.record(z.string(), ValueOrigin),
   problems: z.array(z.object({ source: AgentConfigSource, path: z.string(), detail: z.string() })),
+  /**
+   * A level above "Ask first" that the repository's file asks for. It doesn't count until the user
+   * chooses it in Mythra (decisions/0018).
+   */
+  refusedAccess: AccessLevel.optional(),
 });
 export type ResolvedAgentConfig = z.infer<typeof ResolvedAgentConfig>;
 

@@ -1,7 +1,14 @@
 // What a new thread starts with (decisions/0017, F13 and F14), and what the model picker marks
 // "Default": one rule for both, from what the engine reports.
-import { DEFAULT_EFFORT, startingEffort } from "@mythra/protocol";
-import { effortsFor, type Model, type Provider, unavailable } from "../composer/binding.ts";
+import { DEFAULT_EFFORT, type ResolvedAgentConfig, startingEffort } from "@mythra/protocol";
+import {
+  accessChoices,
+  effortsFor,
+  type Model,
+  modeAtMost,
+  type Provider,
+  unavailable,
+} from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
 import { useProviders } from "../data/hooks.ts";
 import type { Settings } from "../settings/data.ts";
@@ -68,6 +75,24 @@ export function effortOn(
     wanted ?? settings?.defaultEffort ?? DEFAULT_EFFORT,
     effortsFor(model, provider),
   );
+}
+
+/**
+ * The access level it starts on, as the provider's mode: the project's own, else the user's default for
+ * the provider, else "Ask first". The engine has already refused what only the repository's file asks
+ * for (decisions/0018). A provider without the level gets the widest one below it.
+ */
+export function startingAccess(
+  config: Pick<ResolvedAgentConfig, "effective" | "origins"> | undefined,
+  provider: Provider | undefined,
+  settings: Settings | null,
+): string | undefined {
+  const modes = provider?.capabilities.permissionModes;
+  const origin = config?.origins.access;
+  const own = origin && origin.source !== "builtin" ? config?.effective.access : undefined;
+  const set = settings?.providers[provider?.id as keyof Settings["providers"]];
+  if (!own && set?.defaultPermissionMode) return set.defaultPermissionMode;
+  return (modeAtMost(modes, own ?? "ask") ?? accessChoices(modes)[0]?.mode)?.id;
 }
 
 /** Which of some favorites new threads start with, whatever this picker offers. */
