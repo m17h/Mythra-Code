@@ -12,7 +12,7 @@ import {
 import { checkToolDescription } from "@mythra/provider-claude";
 import type { FakeScript } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
-import { agentInstructions, TOOL_DESCRIPTIONS } from "./descriptions.ts";
+import { ALWAYS_LOAD, agentInstructions, TOOL_DESCRIPTIONS } from "./descriptions.ts";
 import { call, McpFixture, until } from "./testing.ts";
 
 const { GUIDANCE_INTRO } = engine;
@@ -476,6 +476,20 @@ describe("/mcp tool definitions", () => {
     expect(agentInstructions({ depth: 1, maxDepth: 2, canDelegate: true })).toContain(
       "depth 1 of 2",
     );
+  });
+
+  // Told to use its provider's own sub-agents for quick helpers, a model did, and nothing showed.
+  it("send every sub-agent through mythra_delegate, and never to a provider's own tool", () => {
+    for (const chat of [false, true]) {
+      const text = agentInstructions({ depth: 0, maxDepth: 1, canDelegate: true, chat });
+      expect(text).toContain("To start a sub-agent, call mythra_delegate. It is the only way");
+      expect(text).not.toMatch(/native|provider's own/i);
+    }
+    // What a user says when they want one, on the tool the model sees without looking it up.
+    for (const said of ["sub-agent", "subagent", "helper", "parallel", "spin up", "delegate"]) {
+      expect(TOOL_DESCRIPTIONS.mythra_delegate).toContain(said);
+    }
+    expect(ALWAYS_LOAD).toContain("mythra_delegate");
   });
 
   it("keep the sub-agent guidance block inside Codex's per-block limit, even for emoji", () => {

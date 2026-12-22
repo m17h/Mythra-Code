@@ -294,9 +294,11 @@ export class ClaudeParser implements FrameParser {
         );
         return this.#maybeEnd();
       }
+      case "task_started":
+        return t.items.agentStarted(f);
       case "task_notification":
         t.agents.delete(String(f.task_id));
-        return [...t.items.progress(f), ...this.#maybeEnd()];
+        return [...t.items.taskEnded(f), ...this.#maybeEnd()];
       case "task_progress":
         return t.items.progress(f);
       case "api_retry":

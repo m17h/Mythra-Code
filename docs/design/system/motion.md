@@ -102,7 +102,7 @@ is one switch.
 | Checks running → passed | each spinner fades and its tick pops (`--dur-5`, pop), as the engine reports them |
 | Run landing | the landing card rides in with the conversation (`--dur-4`); one sheen crosses it 260 ms later; the sidebar glyph pops from spinner to ink dot |
 | Run started (F5) | the Run control morphs ▶ Run → ◌ Starting 0:00 → ● Running; the drawer opens on Run if closed; output lines arrive 24 ms apart; the live dot pops |
-| Agents at work change | a new row rises 8 px (`--dur-3`); a finished row fades (120 ms) and the rows below close the gap after 90 ms; the "5 done" line takes the count; the Agents button's count pops |
+| A sub-agent starts, or leaves the list (the Agents panel) | the new one takes the top place: it fades in (220 ms) and comes down 8 px into it, after 90 ms, while the ones below glide down one place (360 ms, the first send's curve). One that finishes fades where it was (120 ms) and the rows below glide up; the "5 done" line takes the count. A change halfway carries on from where the rows are. Opening a thread, or the panel, plays nothing for agents that were there. The Agents button's count pops. It never reads the motion setting (decisions/0017; `frame/agentsGlide.ts`) |
 | A status glyph changes | the new glyph pops in (spring-pop); a spinner fades out. The pop is how the eye finds the change |
 | Inbox: answer, move | the answered row slides 16 px left and fades (120 ms), the rest close the gap after 90 ms; J/K moves the selection at once |
 | Usage chart | bars grow from the baseline (scaleY, 420 ms glide), 40 ms apart, once per visit |

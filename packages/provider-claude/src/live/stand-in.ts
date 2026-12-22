@@ -47,6 +47,8 @@ export interface StandIn {
   /** What the sub-agents' calls returned, from their own requests: a background one's aren't in
    *  the stream. */
   subResults: SubResult[];
+  /** The tools the main agent's latest request offered, by name. */
+  offered?: string[];
 }
 
 /** A proxy that refuses every connection and notes where it was going. */
@@ -176,6 +178,7 @@ function answer(state: StandIn, json: Json): { kind: string; msg: Json } {
   const first = textOf(messages[0]?.content);
   const sub = first.includes(script.marker);
   const background = first.includes(script.backgroundMarker);
+  if (!sub) state.offered = tools.map((t) => String(t.name));
   const steps = sub ? script.sub(background) : script.main;
   const results = toolResults(messages);
   const i = results.length;

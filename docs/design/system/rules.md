@@ -26,7 +26,7 @@ the screen; if a rule seems wrong, raise it, don't work around it. `feedback.md`
 | 18 | Put nothing between the toolbar and the conversation. Done when and follow-ups hang under the message that set them | No strip of chips above the chat |
 | 19 | Give each panel one purpose and a clear label, shown only when asked | No mystery panel that shows a terminal one moment and an agent the next |
 | 20 | Open a sub-agent in the main window with "← Back to <thread>" always visible, Esc and Alt+← too, and the parent's scroll kept | Never open a sub-agent in a side panel |
-| 21 | Keep one Agents panel: every active sub-agent with name, provider and model, what it's doing, how long, state; toggled by its button and Ctrl+Shift+A, remembered, with a count while hidden; readable at 10+ agents | No approving from it, no accent in it |
+| 21 | Keep one Agents panel, for the thread you're in: each of its active sub-agents with name, provider and model, what it's doing, how long, state; toggled by its button and Ctrl+Shift+A, remembered, with a count while hidden; readable at 10+ agents | No approving from it, no accent in it |
 | 22 | Show the real Claude and Codex logos wherever a model or provider appears, chosen from provider metadata (round 3.2 supplies them) | No generic glyphs for providers, no checks on provider names |
 | 23 | Render agents' charts, diagrams, HTML pages and images as timeline items, inline and full size (round 3.2) | Don't make visuals a link out or a download only |
 | 24 | Name things so nobody asks what they are: "Inbox", not "Desk" | No clever names that need explaining |

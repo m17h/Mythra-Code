@@ -367,6 +367,10 @@ code.wlText {
   color: var(--negative);
 }
 
+.nativeName {
+  color: var(--text-2);
+}
+
 .recText {
   min-width: 0;
 }

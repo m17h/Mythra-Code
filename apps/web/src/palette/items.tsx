@@ -5,7 +5,7 @@ import type { EntityOf } from "@mythra/client";
 import { attemptTitle } from "@mythra/protocol";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { useAgentGroups } from "../agents/data.ts";
+import { useAllAtWork } from "../agents/data.ts";
 import { AGENT_GLYPH, agentState } from "../agents/model.ts";
 import { userProjects } from "../data/chats.ts";
 import { useDeskByThread } from "../data/frame.ts";
@@ -50,7 +50,7 @@ export function usePaletteItems(active: boolean) {
   const settings = useSettingsNav();
   const { projects } = useProjects();
   const desk = useDeskByThread();
-  const groups = useAgentGroups();
+  const agents = useAllAtWork();
   const now = useMinute();
   const { threadId: here } = useParams({ strict: false }) as { threadId?: string };
   const listed = useAllThreads(active);
@@ -82,36 +82,35 @@ export function usePaletteItems(active: boolean) {
       });
     }
 
-    // Agents at work, found by typing (the Agents panel lists them all).
-    for (const g of groups) {
-      const parent = g.parent ?? byId.get(g.parentThreadId);
-      for (const c of g.active) {
-        const projectId = String(parent?.projectId ?? byId.get(c.childThreadId)?.projectId ?? "");
-        const state = agentState(c);
-        const away = projectId ? undefined : "Its thread hasn't loaded yet";
-        items.push({
-          id: `agent:${c.id}`,
-          group: "Agents",
-          label: c.title,
-          sub: `for ${parent?.title ?? "a thread"}`,
-          icon: <StateGlyph kind={AGENT_GLYPH[state]} label="" />,
-          meta: state,
-          primary: {
-            label: "open",
-            disabled: away,
-            run: () =>
-              void navigate({
-                to: "/projects/$projectId/threads/$threadId/agents/$agentId",
-                params: { projectId, threadId: g.parentThreadId, agentId: c.childThreadId },
-              }),
-          },
-          second: {
-            label: "open its thread",
-            disabled: away,
-            run: () => void navigate(threadPath(projectId, g.parentThreadId)),
-          },
-        });
-      }
+    // Agents at work in every thread, found by typing (the Agents panel lists the open thread's).
+    for (const { child: c, parent: known } of agents) {
+      const threadId = c.parentThreadId;
+      const parent = known ?? byId.get(threadId);
+      const projectId = String(parent?.projectId ?? byId.get(c.childThreadId)?.projectId ?? "");
+      const state = agentState(c);
+      const away = projectId ? undefined : "Its thread hasn't loaded yet";
+      items.push({
+        id: `agent:${c.id}`,
+        group: "Agents",
+        label: c.title,
+        sub: `for ${parent?.title ?? "a thread"}`,
+        icon: <StateGlyph kind={AGENT_GLYPH[state]} label="" />,
+        meta: state,
+        primary: {
+          label: "open",
+          disabled: away,
+          run: () =>
+            void navigate({
+              to: "/projects/$projectId/threads/$threadId/agents/$agentId",
+              params: { projectId, threadId, agentId: c.childThreadId },
+            }),
+        },
+        second: {
+          label: "open its thread",
+          disabled: away,
+          run: () => void navigate(threadPath(projectId, threadId)),
+        },
+      });
     }
 
     // Projects as the sidebar lists them (not the engine's chats project). Enter starts a new
@@ -150,7 +149,7 @@ export function usePaletteItems(active: boolean) {
       });
     }
     return items;
-  }, [listed.threads, groups, projects, desk, now, here, navigate, projectNav, settings]);
+  }, [listed.threads, agents, projects, desk, now, here, navigate, projectNav, settings]);
 
   // Actions sit between the agents and the projects (types.ts › GROUPS); rank.ts orders groups.
   const items = useMemo(() => [...found, ...actions], [found, actions]);

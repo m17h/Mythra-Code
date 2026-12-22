@@ -242,6 +242,8 @@ export const ROUTER_TURN: FakeTurn = {
   steps: [
     think("The router mixes data loading with rendering; split loaders out first."),
     ...tool("r1", "read", "Read src/router.ts", ["src/router.ts"]),
+    // One the provider runs itself (CLAUDE-082): no child thread, and marked as such.
+    { op: "toolStart", id: "n1", kind: "subagent", title: "/list-routes" },
     text("Splitting the loaders out of `src/router.ts`. I'll keep the dev server running."),
     cmd("c1", "Start the dev server", "pnpm dev"),
     out("c1", `\n  ${green("VITE")} ready in 198 ms\n\n  ➜  Local:   http://localhost:5174/\n`),

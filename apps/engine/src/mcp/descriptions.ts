@@ -5,12 +5,15 @@ import type { AgentToolName } from "@mythra/protocol/mcp";
 
 export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
   mythra_delegate_targets:
-    "List the providers and models you can delegate to, your limits (depth, active children, " +
-    "launches this run) and your access ceiling. Call once before your first mythra_delegate.",
+    "List the providers and models a sub-agent can run on, your limits (depth, active children, " +
+    "launches this run) and your access ceiling. Needed only to pick a target other than your own.",
   mythra_delegate:
-    "Start a managed sub-agent: a child thread the user can open and steer, on any provider or " +
-    "model from mythra_delegate_targets, optionally in its own worktree. The child sees only " +
-    "`task`, so include the goal, files, constraints, what done means and how to report. " +
+    "Start a sub-agent. Use this whenever the user asks for a sub-agent, subagent, helper or " +
+    "parallel agents, or asks you to spin up, spawn or delegate, and whenever you want one " +
+    "yourself. It's the only way to start one here. Only `task` is required: the sub-agent runs " +
+    "on your own provider and model unless you set `target`. Call it once per sub-agent; several " +
+    "run in parallel. It gets a thread of its own that the user can watch, open and steer. It " +
+    "sees only `task`, so include the goal, files, constraints, what done means and how to report. " +
     "Default mode is async: keep working and end your turn when nothing is left; the result " +
     "wakes you. Use mode:'wait' only when this turn needs the result now. Set clientRequestId " +
     "and reuse it to retry the same call; without it, two calls start two children.",
@@ -121,22 +124,14 @@ export function agentInstructions(p: InstructionProfile): string {
       "  worktrees and new project threads aren't available here.",
     );
   }
-  if (p.canDelegate && p.chat) {
-    lines.push(
-      "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
-      "  Use mythra_delegate for another provider or model, or work the user should be able to open",
-      "  and steer. Children work in this chat's folder.",
-    );
-  } else if (p.canDelegate) {
-    lines.push(
-      "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
-      '  Use mythra_delegate for another provider or model, a separate checkout (isolation:"worktree"),',
-      "  or work the user should be able to open and steer.",
-    );
-  }
   if (p.canDelegate) {
     lines.push(
-      "- Call mythra_delegate_targets once before your first mythra_delegate.",
+      "- To start a sub-agent, call mythra_delegate. It is the only way: when the user asks for a",
+      "  sub-agent, a helper or work in parallel, or asks you to spin up, spawn or delegate, call it",
+      "  once per sub-agent instead of doing the work yourself.",
+      "- Only `task` is required; it runs on your own provider and model. For another one, call",
+      "  mythra_delegate_targets first and set `target`.",
+      ...(p.chat ? ["- Sub-agents work in this chat's folder."] : []),
       '- The child sees only `task`: include the goal, files, constraints, what "done" means, and how to report.',
       "- Default mode is async. After delegating, continue other work and end your turn when none is left;",
       "  completion wakes you. Do not poll mythra_task_status or sleep.",

@@ -50,6 +50,54 @@ describe("recorded fixtures (codex-cli 0.177.1)", () => {
     });
   }
 
+  // The project asks for Codex's own sub-agents, and the model calls for one. quirk: CODEX-006
+  it("ownagents: with Mythra's pins none is offered, and a call for one starts nothing", () => {
+    const { offered } = recording("ownagents").header as unknown as {
+      offered: Record<string, string[]>;
+    };
+    for (const tools of Object.values(offered)) {
+      expect(tools).toContain("exec_command");
+      expect(tools.filter((t) => /agent/.test(t))).toEqual([]);
+    }
+    expect(
+      replayed("ownagents")
+        .flat()
+        .filter((e) => e.type === "tool.started"),
+    ).toEqual([]);
+  });
+
+  // The same without the pins: one row each, open until the agent ends. quirk: CODEX-073
+  it("nativeagent: an agent Codex starts itself has one row for as long as it works", () => {
+    for (const events of replayed("nativeagent")) {
+      const tools = events.filter((e) => e.type.startsWith("tool."));
+      expect(tools).toEqual([
+        expect.objectContaining({ tool: "subagent", title: "count files" }),
+        {
+          type: "tool.completed",
+          itemId: (tools[0] as EventOf<"tool.started">).itemId,
+          status: "done",
+        },
+      ]);
+      const [ended, answered] = ["tool.completed", "text.completed"].map((t) =>
+        types(events).indexOf(t as never),
+      );
+      expect(ended).toBeLessThan(answered as number);
+    }
+    const p = new CodexParser({ threadId: T });
+    const activity = (kind: string) =>
+      n("item/completed", {
+        turnId: "u1",
+        item: { type: "subAgentActivity", id: `a-${kind}`, kind, agentThreadId: "thr-2" },
+      });
+    const frames = [turnStart(), reply(), activity("started"), activity("interacted")];
+    expect(types(frames.flatMap((f) => p.push(f)))).toEqual(["turn.started", "tool.started"]);
+    // It was still at work when the turn was stopped.
+    expect(p.push(completed("u1", "interrupted"))[0]).toMatchObject({
+      itemId: "a-started",
+      status: "cancelled",
+    });
+  });
+
   // Codex was killed under a running command, then its thread resumed in a new process.
   // quirk: CODEX-001, CODEX-039, CODEX-068
   it("crash: the turn fails with Codex's last words, and the resumed thread replays nothing", () => {
