@@ -24,6 +24,12 @@
         "subagentGuidance": "",
         "usage": {
           "show": "used"
+        },
+        "worktrees": {
+          "diskBudgetBytes": null
+        },
+        "inbox": {
+          "pinned": ["thr_01JFX0THREAD0000000000001"]
         }
       }
     }

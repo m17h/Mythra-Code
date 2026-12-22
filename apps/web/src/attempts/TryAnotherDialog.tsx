@@ -1,6 +1,7 @@
 // Try another approach (product.md §2.11, M4.3): the same first message to any model, from the files
 // the task started with, in a worktree of its own. The user picks who tries, sees what's left to run
-// it on, and starts it. One press sends one command; the engine says why when it refuses.
+// it on, agrees to what it may cost when there's something to agree to (M4.6), and starts it. One
+// press sends one command; the engine says why when it refuses.
 import type { EntityOf } from "@mythra/client";
 import type { BindingInput, ThreadId } from "@mythra/protocol";
 import { useState } from "react";
@@ -15,6 +16,7 @@ import { useTask } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Headroom } from "../usage/Headroom.tsx";
+import { StartNotice, useStartGate } from "../usage/StartCheck.tsx";
 import styles from "./attempts.module.css";
 
 type Thread = EntityOf<"thread">;
@@ -59,13 +61,21 @@ function Body({
   const [account, setAccount] = useState<string>();
   const start = useCommand("attempt.tryAnother");
   const blocked = target ? unavailable(provider) : undefined;
+  const gate = useStartGate({
+    provider: target ? provider : undefined,
+    account,
+    model: target?.model,
+    models,
+    projectId: thread.projectId,
+    runs: 1,
+  });
 
   const pick = (next: Partial<BindingInput>) => {
     if (next.provider && next.provider !== target?.provider) setAccount(undefined);
     change(next);
   };
   const go = async () => {
-    if (!target) return;
+    if (!target || gate.waits) return;
     const binding = { ...bindingOf(target), ...(account ? { account } : {}) };
     const made = await start.run({ sourceThreadId: thread.id as ThreadId, binding });
     if (made) onStarted(made.result.threadId);
@@ -104,6 +114,8 @@ function Body({
         </span>
       </div>
 
+      <StartNotice gate={gate} yes="Start it anyway" />
+
       {start.error && (
         <p className={styles.refused} role="alert">
           Not started. {start.error}
@@ -115,7 +127,7 @@ function Body({
         <Button
           variant="key"
           busy={start.pending}
-          disabled={!target || !task || !!blocked || start.disabled}
+          disabled={!target || !task || !!blocked || gate.waits || start.disabled}
           {...(blocked ? { tip: blocked } : {})}
           onClick={() => void go()}
         >

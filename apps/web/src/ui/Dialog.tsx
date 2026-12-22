@@ -13,6 +13,9 @@ import { usePresence } from "./presence.ts";
 const FOCUSABLE =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+/** Every dialog that is open, the top one last; one still playing its exit isn't. */
+const OPEN = '[data-state="open"] > [aria-modal="true"]';
+
 /**
  * For a decision that must be made before anything else (primitives.md › Dialogs). Focus starts on
  * the element marked `data-autofocus` (the least destructive action, or the field), Tab is trapped,
@@ -48,8 +51,9 @@ export function Dialog({
 
   useLayoutEffect(() => {
     if (!open) return;
-    opener.current = document.activeElement;
     const el = box.current;
+    // Focus that's inside already isn't the opener's (React runs this twice in development).
+    if (!el?.contains(document.activeElement)) opener.current = document.activeElement;
     (
       el?.querySelector<HTMLElement>("[data-autofocus]") ??
       el?.querySelector<HTMLElement>(FOCUSABLE)
@@ -60,6 +64,27 @@ export function Dialog({
     if (open || !opener.current) return;
     if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
     opener.current = null;
+  }, [open]);
+
+  // What had focus can go while the dialog is open: a button that's off while it works, an editor
+  // that closed. The page has focus then, so the keys below wouldn't reach the dialog.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const lost = (e: globalThis.KeyboardEvent) => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      if ([...document.querySelectorAll(OPEN)].at(-1) !== box.current) return;
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        close.current();
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        box.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+      }
+    };
+    document.addEventListener("keydown", lost, true);
+    return () => document.removeEventListener("keydown", lost, true);
   }, [open]);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {

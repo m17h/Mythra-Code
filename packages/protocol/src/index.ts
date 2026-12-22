@@ -2,6 +2,7 @@
 
 /** Package name; the skeleton packages import it to prove the workspace wiring. */
 export const packageName = "@mythra/protocol";
+export * from "./disk.ts";
 export * from "./downgrade/index.ts";
 export * from "./entities/index.ts";
 export * from "./errors.ts";
@@ -16,6 +17,7 @@ export type {
   QuerySpec,
   StreamSpec,
 } from "./methods/define.ts";
+export { DISK_CLEAN_MAX } from "./methods/disk.ts";
 export { ThreadCheckoutChoice } from "./methods/threads.ts";
 export * from "./primitives.ts";
 export * from "./registry.ts";

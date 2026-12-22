@@ -29,7 +29,7 @@ import { resolveChildAccess } from "./access.ts";
 import { type AgentCaller, commit, type DelegationCtx, requireRun, ToolError } from "./context.ts";
 import { limitsFor } from "./profile.ts";
 import { briefOf, openLaunchRequest } from "./requests.ts";
-import { refuseOverBudget, resolveTarget } from "./targets.ts";
+import { refuseOverBudget, refuseOverDiskBudget, resolveTarget } from "./targets.ts";
 import { activeChildCount, insertTask, loadTasks, type TaskRecord } from "./tasks.ts";
 
 export function taskIdFor(commandId: string): ChildTaskId {
@@ -89,6 +89,7 @@ export async function delegate(
       'Use isolation:"shared": the child works in the same folder.',
     );
   }
+  if (args.isolation === "worktree") await refuseOverDiskBudget(core, project.id);
   const launches = await loadTasks(core.store, "parent_run_id = ?", [turn.id]);
   const decision = launchChildTask({
     parentTurnStatus: turn.status,

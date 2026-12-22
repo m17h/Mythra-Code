@@ -1,0 +1,135 @@
+/* The Inbox's order and keyboard flow (M4.6; screens.md › Inbox): the head that says how it's
+ * ordered, the folded sections, a row's ⋯ and the reasons it can't do something, and the shortcuts. */
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-16);
+}
+
+.shortcuts {
+  margin-right: calc(var(--sp-8) * -1);
+}
+
+.reset {
+  border-radius: var(--r-xs);
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 2px;
+}
+
+.reset:hover {
+  color: var(--text-1);
+}
+
+/* ── Folded sections: a head to open, one under the other ── */
+
+.folds {
+  margin-top: var(--sp-32);
+}
+
+.fold + .fold {
+  margin-top: var(--sp-4);
+}
+
+.foldHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: calc(100% + 2 * var(--sp-12));
+  height: var(--row-h);
+  margin: 0 calc(var(--sp-12) * -1);
+  padding: 0 var(--sp-12);
+  border-radius: var(--r-md);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-semibold);
+  text-align: left;
+  color: var(--text-2);
+}
+
+.foldHead:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.foldHead[data-selected] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}
+
+.foldHead > svg {
+  margin: 0 2px;
+  color: var(--text-3);
+  transition: transform var(--dur-3) var(--spring-snap);
+}
+
+.foldHead[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+.more {
+  margin: var(--sp-4) 0 0 calc(var(--glyph-col) + var(--sp-4));
+}
+
+.more[data-selected] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}
+
+/* ── A row's ⋯ and its reasons ── */
+
+/* On the request card there's no hover layer: ⋯ stands beside the age. */
+.cardMenu {
+  flex: none;
+  align-self: center;
+  margin: calc(var(--sp-4) * -1) calc(var(--sp-6) * -1) calc(var(--sp-4) * -1) 0;
+}
+
+.note {
+  color: var(--text-1);
+}
+
+/* ── The shortcuts ── */
+
+.groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-24) var(--sp-32);
+  margin-top: var(--sp-20);
+}
+
+.groupTitle {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--text-3);
+}
+
+.keyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  min-height: var(--row-h);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-1);
+}
+
+.keyRow + .keyRow {
+  border-top: 1px solid var(--line-1);
+}
+
+.caps {
+  display: inline-flex;
+  flex: none;
+  gap: var(--sp-4);
+}
+
+@media (max-width: 640px) {
+  .groups {
+    grid-template-columns: 1fr;
+  }
+}

@@ -30,11 +30,6 @@ export function inboxSections(entries: readonly DeskEntry[]): InboxSections {
   return s;
 }
 
-/** How many threads are working: the empty state's one fact. */
-export function runningThreads(s: InboxSections): number {
-  return new Set(s.running.map((e) => e.threadId ?? e.id)).size;
-}
-
 export type Surface =
   | { kind: "receipt"; projectId: string; threadId: string; receiptId: string }
   | { kind: "thread"; projectId: string; threadId: string }

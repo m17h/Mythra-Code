@@ -696,3 +696,6 @@ does one that first ran after the receipt);
 `waitingChildren`, and a thread with nothing else on the Desk that owns waiting follow-ups
 (`followUpWaiting`). Waiting follow-ups never add a bucket of their own to a thread that has an
 entry: they ride on its first entry as `waitingOn` (followups.md §7).
+
+A thread without an entry has nothing for the Desk to say. Clients list those from the open threads: kept and
+not landed ("Ready to land") and the rest ("Idle"), product.md §2.8. They never count as waiting on the user.

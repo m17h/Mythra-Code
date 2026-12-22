@@ -239,11 +239,28 @@ describe("/mcp managed sub-agents", () => {
     writeFileSync(join(f.projectDir, "notes.txt"), "edited, not committed\n");
     const parent = await f.parentRunning();
     const agent = await f.client(parent.server);
-    const d = await call<{ childThreadId: string; checkoutPath: string; isolation: string }>(
-      agent,
-      "mythra_delegate",
-      { task: "Fix notes.txt", target: { providerId: "claude" }, isolation: "worktree" },
-    );
+    const inWorktree = () =>
+      call<{ childThreadId: string; checkoutPath: string; isolation: string; code?: string }>(
+        agent,
+        "mythra_delegate",
+        { task: "Fix notes.txt", target: { providerId: "claude" }, isolation: "worktree" },
+      );
+    // The user's disk budget is reached (M4.6): no worktree, and nothing is created.
+    const budget = async (diskBudgetBytes: number | null) => {
+      const row = await f?.engine.store.get<{ rev: number }>("SELECT rev FROM settings");
+      const patch = { worktrees: { diskBudgetBytes } };
+      await f?.ok("settings.update", { patch }, row?.rev ?? 0);
+    };
+    await budget(0);
+    const refused = await inWorktree();
+    expect(refused).toMatchObject({ isError: true, body: { code: "disk_budget" } });
+    expect(await childrenOf(f, parent.threadId)).toEqual([]);
+    await budget(null);
+    const { settings } = (await f.engine.snapshot("settings", {})).snapshot as {
+      settings: { worktrees: object };
+    };
+    expect(settings.worktrees).not.toHaveProperty("diskBudgetBytes");
+    const d = await inWorktree();
     expect(d.isError).toBe(false);
     const fx = f;
     await until(async () => (await childrenOf(fx, parent.threadId))[0]?.status === "completed");

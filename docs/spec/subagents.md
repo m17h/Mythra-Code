@@ -739,7 +739,7 @@ the prompt.
 | `task` size | 120,000 characters | Schema. |
 | Blocking wait | 45 s maximum, 30 s default | Schema, plus a clamp. |
 | Tool response size | 30 KB (`thread_read`), 16 KB summary per TaskView | The handler truncates and sets `truncated`. |
-| Worktree children | the disk budget on the Desk | `disk_budget` when creating a worktree would exceed it. |
+| Worktree children | the user's disk budget (off by default; product.md §2.8) | `disk_budget`, before anything is created, when the worktree would go over it. The error says how much is used and suggests `isolation:"shared"`. |
 
 ---
 
@@ -796,7 +796,7 @@ the prompt.
 | F6 | Token unknown, revoked or expired | HTTP 401. The provider shows a tool error, and nothing changes. |
 | F7 | Same `clientRequestId` retried | Returns the same TaskView. The deterministic `command_id` hits the command receipt. |
 | F8 | Same `clientRequestId` with a different payload | `idempotency_conflict`, following PLAN's protocol rule. |
-| F9 | Worktree creation fails (disk budget, path too long, setup command fails) | The task becomes `failed` with `stop_cause = launch_failed`, and the wake delivers the error. The worktree is cleaned up if nothing was written. |
+| F9 | Worktree creation fails (path too long, setup command fails) | The task becomes `failed` with `stop_cause = launch_failed`, and the wake delivers the error. The worktree is cleaned up if nothing was written. |
 | F10 | Non-Git project with `worktree` | `isolation_unavailable`. |
 | F11 | The child's provider fails to start, or exits early | The child run fails. The task is `failed`, its result is the failure text, and the wake is delivered. |
 | F12 | The child completes before the start reply (PLAN's execution rule) | The reducer accepts the terminal state from `starting`. Covered by a table test. |

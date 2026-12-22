@@ -1,5 +1,5 @@
 // Git, behind a port: worktrees, snapshots, diffs, Keep and undo; and Land's runners.
-import type { Gh, Git, DiffSummary as GitDiffSummary, TreeChange } from "@mythra/git";
+import type { FolderBytes, Gh, Git, DiffSummary as GitDiffSummary, TreeChange } from "@mythra/git";
 
 /** Land (src/land) drives @mythra/git's land, remote and gh functions with these runners. */
 export interface LandTools {
@@ -137,6 +137,12 @@ export interface GitPort {
   syncIndex(o: { path: string; parent: string; commit: string }): Promise<boolean>;
   /** How many files in a worktree have changes that aren't committed (untracked ones included). */
   uncommitted(path: string): Promise<number>;
+  /** What removing a folder would free, counted in the background until it's done (M4.6). */
+  folderBytes?(path: string, signal: AbortSignal): Promise<FolderBytes>;
+  /** What the snapshots under `scopePrefix` take in a repository, or null when Git can't say. */
+  snapshotBytes?(repo: string, scopePrefix: string, signal: AbortSignal): Promise<number | null>;
+  /** Free space on the drive a folder is on, or would be; null when the system doesn't say. */
+  freeBytes?(path: string): Promise<number | null>;
   /**
    * Removes a worktree Mythra created (never another). Refuses uncommitted changes unless
    * `discardUncommitted`; deletes its branch only when no commit on it is missing elsewhere.

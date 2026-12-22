@@ -104,7 +104,7 @@ and tabular.
 | Sidebar in edit mode (M3.30) | checkbox · glyph (or a project's tile) · title · age; the whole row is the checkbox (`role="checkbox"`, `aria-checked` true, false or mixed), Space or Enter toggles; no hover actions; a picked row reads in `--text-1` with no fill, so it never passes for the current page |
 | Agents panel | two lines: glyph · name (`--text-1`) · coarse age ("3m"); then provider logo · model · what it's doing now (`--text-3`, one line, cut with tooltip) |
 | Agents record | 30 px: glyph · name · model · time or state · › |
-| Inbox | `--list-pad-y`, glyph · "**who** what" · where · age; failed and review rows float their actions over the age on hover |
+| Inbox | `--list-pad-y`, glyph · "**who** what" · where · age; its likely action and ⋯ float over the age on hover and on the selected row |
 
 States: default · hover (`--fill-hover`) · current or selected (`--fill-selected`, `--text-1`,
 `aria-current` or `aria-selected`) · focus · needs you (the accent dot in the glyph column, the only
@@ -171,9 +171,10 @@ For a decision that must be made before anything else (the close-with-agents-run
 Title `--fs-title` semibold; body `--fs-row` `--text-2`; actions right-aligned, the primary (key) last.
 A destructive primary is a key button with a plain verb ("Stop them and quit"), never red fill.
 
-Keys: focus starts on the least destructive action; Tab is trapped; Esc and clicking the scrim cancel;
-Enter activates the focused button only. Focus returns to the opener on close. `role="alertdialog"` when
-it interrupts, with `aria-labelledby` and `aria-describedby`.
+Keys: focus starts on the least destructive action; Tab is trapped; Esc and clicking the scrim cancel, also
+when what had focus went away (a button that turned off); Enter activates the focused button only. Focus
+returns to the opener on close. `role="alertdialog"` when it interrupts, with `aria-labelledby` and
+`aria-describedby`.
 
 ## Sheets [`.pop.sheet`]
 
