@@ -10,6 +10,7 @@ import { FollowUp, ThreadLaunch } from "./follow-ups.ts";
 import { CheckDefinition, Checkout, CheckRun, Project } from "./projects.ts";
 import { Receipt } from "./receipts.ts";
 import { Draft, Item, Request } from "./requests.ts";
+import { ReviewRun } from "./reviews.ts";
 import { RunConfig, RunFind, RunSession, TerminalSession } from "./run.ts";
 import { Criterion, CriterionEvaluation, Task } from "./tasks.ts";
 import { QueueEntry, Thread, Turn } from "./threads.ts";
@@ -31,6 +32,7 @@ export * from "./project-config.ts";
 export * from "./projects.ts";
 export * from "./receipts.ts";
 export * from "./requests.ts";
+export * from "./reviews.ts";
 export * from "./run.ts";
 export * from "./tasks.ts";
 export * from "./threads.ts";
@@ -64,6 +66,7 @@ export const ENTITY_SCHEMAS = {
   draft: Draft,
   receipt: Receipt,
   checkRun: CheckRun,
+  reviewRun: ReviewRun,
   childTask: ChildTask,
   followUp: FollowUp,
   threadLaunch: ThreadLaunch,

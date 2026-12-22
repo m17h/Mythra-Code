@@ -96,12 +96,13 @@ export function createLifecycle(o: LifecycleOptions): Lifecycle {
     const live = await core.readLiveWork(o.engine.store);
     o.log(
       `drain(stop): stopping ${live.turns.length} turns, ${live.runSessions.length} Run ` +
-        `sessions, ${live.checkRuns.length} checks`,
+        `sessions, ${live.checkRuns.length} checks, ${live.reviewRuns.length} reviews`,
     );
     await Promise.all([
       ...live.turns.map((x) => command("turn.stop", x)),
       ...live.runSessions.map((runSessionId) => command("runSession.stop", { runSessionId })),
       ...live.checkRuns.map((checkRunId) => command("checks.cancel", { checkRunId })),
+      ...live.reviewRuns.map((reviewRunId) => command("review.cancel", { reviewRunId })),
     ]);
   };
 

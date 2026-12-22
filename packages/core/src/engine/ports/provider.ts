@@ -56,6 +56,8 @@ export interface OpenSessionRequest {
    * command's pass): the provider keeps no history of it. Never with `resumeSessionId`.
    */
   ephemeral?: boolean;
+  /** It may only read files (a second opinion): see `OpenOptions.readsOnly`. */
+  readsOnly?: boolean;
   /** The sign-in it runs on (M3.38). Absent: the user's own. */
   account?: string;
   /**

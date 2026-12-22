@@ -1,9 +1,9 @@
-// The engine's feature ports: checks, the basic Receipt and the Find run command, Run, the user
-// terminal, voice, the provider keys, usage and spending limits, Agent Relay, the project agent
-// config and generated thread titles.
+// The engine's feature ports: checks, the basic Receipt and the Find run command, second opinions,
+// Run, the user terminal, voice, the provider keys, usage and spending limits, Agent Relay, the
+// project agent config and generated thread titles.
 // `createFeaturePorts(deps)` returns one port object that serves all of them (plus a small one
 // for receipts); compose passes it to `createEngine({ features })`. Live Run sessions, terminals,
-// checks and finds are counted by `activeWork()` on that port, for idle exit.
+// checks, finds and reviews are counted by `activeWork()` on that port, for idle exit.
 import path from "node:path";
 import type { engine } from "@mythra/core";
 import type { Env, Spawner } from "@mythra/exec";
@@ -16,7 +16,7 @@ import type {
   UsageHistoryQuery,
   UsageQuery,
 } from "@mythra/protocol";
-import type { PricingTable } from "@mythra/usage";
+import { PRICING_TABLE, type PricingTable } from "@mythra/usage";
 import { AccountSignIns, type SignInOptions } from "./account-signin.ts";
 import { AgentConfigFeature } from "./agent-config.ts";
 import { Attached, unsupported } from "./base.ts";
@@ -27,6 +27,7 @@ import { Outputs } from "./outputs.ts";
 import { ProviderKeys, type ProviderKeysDeps } from "./provider-keys.ts";
 import { RelayFeature, type RelayFeatureOptions } from "./relay.ts";
 import { RunSessions } from "./run.ts";
+import { SecondOpinions } from "./second-opinion.ts";
 import { type TerminalOptions, Terminals } from "./terminal.ts";
 import { TitleWriter } from "./titles.ts";
 import { ToolOutputs } from "./tool-outputs.ts";
@@ -54,12 +55,14 @@ export interface FeatureDeps {
   timeZone?: string | undefined;
   /** Prices for cost estimates, limits and title models (default: the bundled table). */
   pricing?: (() => PricingTable) | undefined;
-  /** Git for check runs' snapshots (default: the `git` on PATH). */
+  /** Git for check runs' snapshots and second opinions (default: the `git` on PATH). */
   git?: Git | undefined;
   /** The Find run command's model turn time limit (default 90 s). */
   findTimeoutMs?: number | undefined;
   /** A worktree setup command's time limit (default 15 minutes). */
   worktreeSetupTimeoutMs?: number | undefined;
+  /** Where second opinions read their copies (default: beside `dataDir`, never inside it). */
+  reviewsDir?: string | undefined;
   /** A generated title call's time limit (default 30 s). */
   titleTimeoutMs?: number | undefined;
   /** Starts the browser or editor for `host.open*` (default: a detached child, no shell). */
@@ -77,6 +80,7 @@ type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort & engine.Tit
 
 export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePorts> {
   const a = new Attached();
+  const git = deps.git ?? createGit();
   const outputs = new Outputs(a, deps.dataDir);
   const run = new RunSessions(a, outputs, {
     spawner: deps.spawner,
@@ -116,9 +120,10 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       (await agentConfig.resolved(projectId)).effective.skills.disabled,
   });
   const treesDir = path.join(deps.dataDir, "trees");
+  const reviewsDir = deps.reviewsDir ?? `${deps.dataDir}-reviews`;
   const checks = new ChecksFeature(a, outputs, {
     spawner: deps.spawner,
-    git: deps.git ?? createGit(),
+    git,
     env: deps.env,
     scratchDir: path.join(deps.dataDir, "run-find"),
     treesDir,
@@ -126,6 +131,12 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     budgetReached: (billing) => usage.reachedBudgetId({ billing, threadId: null }) !== null,
     usageRecorded: () => usage.usageRecorded(),
     findTimeoutMs: deps.findTimeoutMs,
+  });
+  const reviews = new SecondOpinions(a, {
+    git,
+    copiesDir: reviewsDir,
+    usage,
+    pricing: deps.pricing ?? (() => PRICING_TABLE),
   });
 
   const titles = new TitleWriter(a, {
@@ -184,6 +195,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
         return agentConfig.command(call, tx);
       }
       if (ChecksFeature.handles(m)) return checks.command(call, tx);
+      if (m.startsWith("review.")) return reviews.command(call, tx);
       throw unsupported(m);
     },
 
@@ -253,6 +265,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       await run.recover();
       await terminals.recover();
       await checks.recover();
+      await reviews.recover();
       await toolOutputs.recover();
       await usage.attach();
       await usageHistory?.attach();
@@ -269,6 +282,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
         terminals.dispose(),
         signIns.dispose(),
         checks.close(),
+        reviews.close(),
         setups.close(),
         titles.close(),
         toolOutputs.close(),
@@ -283,13 +297,14 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       terminals.activeWork() +
       signIns.activeWork() +
       checks.activeWork() +
+      reviews.activeWork() +
       setups.activeWork() +
       titles.activeWork(),
     turnChanged: (e) => titles.turnChanged(e),
     turnEnded: (e) => checks.checksTurnEnded(e),
     supersede: (e) => checks.supersede(e),
     landChecks: (e) => checks.landChecks(e),
-    copiesDir: treesDir,
+    copiesDirs: [treesDir, reviewsDir],
     checkFor: (e, tx) => checks.defs.checkFor(e, tx),
     releaseCheck: (checkId, tx) => checks.defs.release(checkId, tx),
 
@@ -316,6 +331,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     // `runConfig.*` routes to the checks port: `set` is Run's, `find` and `dismissSuggestion` checks'.
     checks: port,
     receipts,
+    reviews: port,
     runSessions: port,
     terminal: port,
     accounts: port,

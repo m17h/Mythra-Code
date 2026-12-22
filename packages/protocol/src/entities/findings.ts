@@ -2,7 +2,7 @@
 // a Receipt (M4.5) and a second opinion writes them too (M4.7), in the same shape. Request changes
 // sends the open ones back to the attempt's agent.
 import { z } from "zod";
-import { FindingId, ReceiptId, TaskId, ThreadId } from "../ids.ts";
+import { FindingId, ReceiptId, ReviewRunId, TaskId, ThreadId } from "../ids.ts";
 import { Count, Iso } from "../primitives.ts";
 import { ReviewRef } from "./receipts.ts";
 import { UsageAmount } from "./usage.ts";
@@ -26,17 +26,21 @@ export const Finding = z.object({
   taskId: TaskId,
   /** The attempt whose diff it's about. */
   attemptThreadId: ThreadId,
-  /** Where its lines are now: the engine follows them as the attempt goes on. */
-  path: z.string().min(1),
-  startLine: z.int().positive(),
+  /**
+   * Where its lines are now: the engine follows them as the attempt goes on. A second opinion can also
+   * say something that's on no line of the diff: then `path` is empty, both lines are 0, and `body`
+   * says what it's about.
+   */
+  path: z.string(),
+  startLine: Count,
   /** The last line, itself included. */
-  endLine: z.int().positive(),
+  endLine: Count,
   side: DiffSide,
   severity: FindingSeverity,
   body: z.string(),
   source: FindingSource,
   /** `review`: the second opinion it came from. */
-  reviewRunId: z.string().optional(),
+  reviewRunId: ReviewRunId.optional(),
   createdAt: Iso,
   resolvedAt: Iso.optional(),
 
@@ -78,7 +82,7 @@ export const AttemptTotals = z.object({
   /** Its own runs that ended, and how long they took together. */
   runs: Count,
   durationMs: Count,
-  /** All it used, its sub-agents' included; null while nothing was reported. */
+  /** All it used, its sub-agents' included, second opinions on it not; null: nothing reported. */
   usage: UsageAmount.nullable(),
 });
 export type AttemptTotals = z.infer<typeof AttemptTotals>;

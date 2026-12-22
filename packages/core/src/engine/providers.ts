@@ -239,6 +239,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         ...(req.instructions?.length ? { instructions: req.instructions } : {}),
         ...(req.skillRoots?.length ? { skillRoots: req.skillRoots } : {}),
         ...(req.ephemeral ? { ephemeral: true } : {}),
+        ...(req.readsOnly ? { readsOnly: true } : {}),
       };
       let opened: OpenedSession | null = null;
       const carry = req.carry;

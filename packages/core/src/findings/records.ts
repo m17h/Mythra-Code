@@ -6,7 +6,7 @@ import type { Row } from "../store/messages.ts";
 import { insertRow, updateRows } from "../store/sql.ts";
 import type { Anchor } from "./lines.ts";
 
-/** The lines a finding was written about, and the file they're in. */
+/** The lines a finding was written about, and the file they're in. No lines: it was about none. */
 export interface StoredAnchor extends Anchor {
   /** `new`: the Receipt's files. `old`: those the attempt started from. */
   readonly tree: string;

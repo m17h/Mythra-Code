@@ -142,7 +142,8 @@ function Sizes({ usage }: { usage: DiskUsage | null }) {
       <dl className={styles.parts}>
         {line(worktreesText(usage.worktrees.count), usage.worktrees.bytes)}
         {line("Snapshots", usage.snapshots.bytes)}
-        {usage.copies.bytes > 0 && line("Copies for reproduction checks", usage.copies.bytes)}
+        {usage.copies.bytes > 0 &&
+          line("Copies for checks and second opinions", usage.copies.bytes)}
         {usage.freeBytes !== null && line("Free on this drive", usage.freeBytes)}
       </dl>
       <div className={styles.when}>

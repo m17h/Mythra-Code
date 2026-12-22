@@ -63,6 +63,8 @@ export const EngineCapability = z.enum([
   "staleness",
   "tryAnother",
   "reproChecks",
+  /** `review.start`: a read-only review of an attempt by another provider (M4.7). */
+  "secondOpinion",
   "land",
   "plans",
   "pairing",
@@ -111,6 +113,7 @@ export const EntityType = z.enum([
   "draft",
   "receipt",
   "checkRun",
+  "reviewRun",
   "childTask",
   "followUp",
   "threadLaunch",

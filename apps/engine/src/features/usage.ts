@@ -149,7 +149,10 @@ export class UsageFeature {
     return queryUsage(records, params, { table: this.#pricing(), timeZone: this.#timeZone, now });
   }
 
-  /** `attempt.totals` (M4.5): the time is the attempt's own runs'; the usage its sub-agents' too. */
+  /**
+   * `attempt.totals` (M4.5): the time is the attempt's own runs'; the usage its sub-agents' too. A
+   * second opinion on it isn't its work: the review says what that one used.
+   */
   async attemptTotals(taskId: string): Promise<{ attempts: AttemptTotals[] }> {
     const { store } = this.#a;
     const attempts = await store.all<{ id: ThreadId; runs: number; seconds: number | null }>(
@@ -170,6 +173,7 @@ export class UsageFeature {
           UNION ALL
           SELECT w.attempt, t.id FROM threads t JOIN working w ON t.parent_thread_id = w.id)
         SELECT u.*, w.attempt FROM usage_records u JOIN working w ON w.id = u.thread_id
+        WHERE NOT EXISTS (SELECT 1 FROM review_runs r WHERE r.id = u.id)
         ORDER BY u.at`,
       [taskId],
     );

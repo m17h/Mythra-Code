@@ -37,6 +37,11 @@ export interface EnginePaths {
    * quirk: CODEX-056
    */
   accounts: string;
+  /**
+   * The copies second opinions read (M4.7), one per review and gone with it, beside the state
+   * folder (`~/.mythra/code-reviews`) so a sandboxed Codex can read them. quirk: CODEX-056
+   */
+  reviews: string;
   /** `engine.json`, readable only by the user (protocol.md §1). */
   engineJson: string;
   logDir: string;
@@ -62,6 +67,7 @@ export function enginePaths(
     chats: join(dirname(home), `${basename(home)}-chats`),
     cursorHome: join(dirname(home), `${basename(home)}-cursor`),
     accounts: join(dirname(home), `${basename(home)}-accounts`),
+    reviews: join(dirname(home), `${basename(home)}-reviews`),
     engineJson: join(home, "engine.json"),
     logDir: join(home, "logs"),
     lockAddress: lockAddress(home, platform, env),

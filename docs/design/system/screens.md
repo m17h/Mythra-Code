@@ -217,6 +217,21 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
   short facts; a running cell shows a spinner; a stale attempt is ghosted (`--ghost`) with its reason and Re-run;
   a flag beside a pass marks a risk. Three attempts fit at 1280; with more, the columns scroll under the names.
 - Click an attempt's header to choose it; below: what it says and its diff.
+- **Second opinion** (M4.7), between what the agent says and the findings. **Ask for one…** on its head (then
+  **Ask again…**) opens "Get a second opinion", 640 px: Reviewer (model and account), Who pays (on a key, in
+  bold: "An API key pays for this review"; on a plan, its meters, and no start at its limit), What it gets and
+  what holds it to reading, then Cancel and **Start review** (key).
+  - Each review is a well of its own, newest first. Its line is a check's line: glyph, logo and model, how it
+    stands ("Reading the changes", "1 blocker, 2 to fix, 1 note", "Found nothing to fix", "Didn't finish",
+    "Cancelled"), time and cost, and one action: Cancel, or Show and Hide. A finished one has the plain check,
+    never a passed check's green ring: it's an agent that finished, not a check that passed.
+  - Under that is what it says as a whole. What it found is in Findings, marked "Second opinion" there, and the
+    counts on its line are the ones still open.
+  - An answer that couldn't be read is there too, as it came, in a sunken well.
+  - The newest that wasn't cancelled is open; the others fold to their line. One about files that changed since
+    is a ghost that says "About earlier changes".
+  - The button that starts a review goes while it runs, and so does Cancel once it's pressed: the review's
+    row takes the focus.
 - **Changes:** the files, each opening its diff under it; the first text file is open. **Compare with** `A` `C`, on
   the section's head, puts another attempt's diff beside each, in the matrix's order, under "Attempt A" and
   "Attempt B".
@@ -228,7 +243,8 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
   that ends meanwhile: "There's a newer Receipt. These are still the changes you're writing about."
 - **Findings** lists them all, worst first: the file and lines, the text, **Show** (scrolls to it and glows) and
   Resolve. An outdated one says "Outdated: this was about src/total.js, line 3, before it changed", with those
-  lines as a quote. Resolved ones rest behind "2 resolved", each with Reopen.
+  lines as a quote. A second opinion's can be on no line: it says "Not on a line of the changes", and its text
+  starts with the place it's about. Resolved ones rest behind "2 resolved", each with Reopen.
 - **Request changes** opens a dialog (640 px): who it goes to, the whole message in a field you can edit, and one
   line under it: "From 2 findings and 1 failing check. It's sent right away." While the agent works that says it
   waits for the run to end, and the button is "Queue for attempt B" instead of **Send to attempt B**. With nothing
@@ -290,7 +306,7 @@ and from every warning about the disk budget. It's the budget's one home: Settin
   button is **Free up space…** (default). "at least" stands before a size that isn't measured to its end. No line
   while there's nothing on disk and no budget.
 - **What they take:** the total, large, with the budget and its meter; then plain lines for the worktrees and how
-  many, Snapshots, Copies for reproduction checks (only when there are some) and Free on this drive. Under them
+  many, Snapshots, Copies for checks and second opinions (only when there are some) and Free on this drive. Under them
   "Measured 3 min ago" and **Measure again**; while it measures, a spinner and how many are to go. The sizes from
   before stay until the new ones are in.
 - **Disk budget:** one row, edited in place. "Off. Set one, and Mythra asks before it starts work that would go

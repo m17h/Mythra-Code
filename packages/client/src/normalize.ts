@@ -49,6 +49,7 @@ const SNAPSHOT_FIELDS: Record<TopicName, Record<string, EntityType>> = {
     receipts: "receipt",
     checkRuns: "checkRun",
     findings: "finding",
+    reviewRuns: "reviewRun",
   },
   thread: {
     thread: "thread",

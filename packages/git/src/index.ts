@@ -55,6 +55,7 @@ export {
   type KeptTree,
   keepTree,
   readCommit,
+  treeWithEntries,
 } from "./keep.ts";
 export {
   commitTree,

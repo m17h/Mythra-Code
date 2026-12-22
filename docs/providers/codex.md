@@ -762,7 +762,9 @@ Edit files has writable roots.
 - Handling: Mythra still never writes the file. In shared mode the session stamps config.toml (size
   and mtime) before each turn and reports a diagnostic when Codex changed it. Still open: whether a
   per-thread override or a flag stops the write, and whether entries for Mythra's own worktrees are
-  acceptable to Morgan or need a cleanup step.
+  acceptable to Morgan or need a cleanup step. Not known either: whether a command in `read-only` writes
+  one. A second opinion (M4.7) is such a turn, in a throwaway folder with a new name each time, so it would
+  leave one entry per review; the stamp's diagnostic shows it.
 - Proof: `approval.jsonl`, `interrupt.jsonl` and `askfirst.jsonl` were recorded while the file gained
   the entry (removed by hand afterwards); unit test of the stamp in
   `packages/provider-codex/src/units.test.ts`.
@@ -928,7 +930,8 @@ Edit files has writable roots.
   a saved `worktrees.root` that names the old default is read as the new one (`loadSettings`), and
   the next save stores that. The user's sandbox choice is left alone: no mode changes and no extra
   grants. Worktrees made before the fix stay where they are and keep the symptom in sandboxed modes;
-  a new thread gets a worktree in the new folder. Not handled: the Find run command and title turns
+  a new thread gets a worktree in the new folder. The copies second opinions read (M4.7) go beside it
+  too, in `<state folder>-reviews` (`enginePaths().reviews`). Not handled: the Find run command and title turns
   still run in empty folders under the state folder (`run-find\`, `titles\`). They're read-only and
   shouldn't need a command, but a read there sees `C:\`, not the empty folder.
 - Proof: `packages/provider-codex/fixtures/codex/sandboxcwd.jsonl`, recorded with

@@ -3371,6 +3371,59 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     reproduction that passed after the attempt changed its tests.
   - **`pnpm check`:** passed in 38.9 s, merged with `main` at `94e249cd` (206 test files, 1585 tests,
     1 skipped).
+- **M4.7 Second opinion (2026-12-21, branch `t3/second-opinion-review-m4-7`):**
+  - **What you see.** The Receipt has a "Second opinion" section. "Ask for one…" opens a dialog that says who
+    reviews (a model and an account of any provider but the author's), who pays, what's left on that plan and
+    what the reviewer gets. An API key is said in bold: "An API key pays for this review". "Start review"
+    starts one. Its line says "Reading the changes", with the time and Cancel, and then "1 blocker, 2 to fix,
+    1 note", what it thinks of the change as a whole, how long it took and what an API key paid.
+  - **What it finds are findings like yours** (M4.5): in the same list, marked "Second opinion", under their
+    lines in the diff, followed as the attempt goes on, resolved by you, sent by Request changes. One about a
+    place the diff doesn't have (a file the attempt never touched, lines that aren't there, the change as a
+    whole) says "Not on a line of the changes", and its text starts with the place it named. What can't be read
+    as findings is shown as the reviewer wrote it, so a garbled or cut-off answer loses nothing.
+  - **It can only read.** It works in a throwaway copy of the Receipt's files, beside the state folder
+    (`~/.mythra/code-reviews`), in its provider's read-only mode and without Mythra's agent tools. Whatever it
+    asks for is refused, and the Receipt says how often. The copy is hashed again at the end: if a file changed
+    all the same, the review failed. Files that tell agents what to do (`AGENTS.md`, `.claude`, `.codex`, …)
+    are in the copy as they were before the change, so an author can't instruct its own reviewer.
+  - **Only the user starts one** (lifecycle.md §9.6, one pure reducer). Nothing retries or repeats it: after a
+    crash or a restart it has failed. One runs per attempt at a time. Idle exit and a drain wait for it, and the
+    tray's "Stop running work" cancels it.
+  - **Protocol, all additive** (protocol.md §5.4b, capability `secondOpinion`): `review.start`,
+    `review.cancel`, `ReviewRun` and `task.reviewRuns`. **Migration v16** (`review_runs`). provider-kit's
+    `OpenOptions.readsOnly` asks an adapter to take away every tool that isn't for reading.
+  - **Changed in M4.5's code.** A `Finding` with an empty `path` and lines 0 to 0 is on no line
+    (`engine.unpinnedFinding`). Only a second opinion's can be: `findings.add` still refuses it. `place.ts`,
+    `message.ts` and the Receipt's list know it. `attempt.totals` leaves out what a review used, or an attempt
+    on a plan would look as if it had cost money. Spending limits and the Usage page do count it.
+  - **Decided here:**
+    - What the author says about its own work isn't in the brief, so the reviewer judges the change and not the
+      claims. It gets what each check found, not the output.
+    - A provider can review if it isn't `Receipt.provider` and has a `readOnly` permission mode. The dialog
+      suggests the first with room on its plan, and nothing starts at a plan's limit.
+    - Findings never hold back Keep or Land, and the end of a review is no Inbox entry and no notification.
+    - What it wrote is kept when it fails, takes over 30 minutes or the engine stops, but not when you cancel.
+  - **Quirks.** CLAUDE-035 is active now: a session that may only read gets `Read, Glob, Grep` as an allowlist
+    and none of the folder's settings. CODEX-056 covers the new folder. CODEX-048 has one more open question:
+    whether a read-only turn adds a trust entry to the user's config.toml, which would be one per review.
+  - **Tests:** `lifecycle/review.test.ts` (20), `features/second-opinion.test.ts` (4 on one attempt, with a
+    real engine and Git: the brief, a good answer, half a one, prose, a file that changed, cancel, a crash),
+    `second-opinion-reply.test.ts` (8: what models make of "answer in JSON"), `-session.test.ts` (3: refusals,
+    and nothing sent when someone else would pay), `-copy.test.ts` (1), `findings/place.test.ts` (1), one more
+    in `provider-claude/setup.test.ts`, and `receipt/SecondOpinion.test.tsx` (3: the API key is said, two
+    presses start one review, none starts at a plan's limit, nothing it said goes missing).
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\second-opinion\`: `findings`, `running`,
+    `dialog-api-key`, `dialog-plan-limit`. `pnpm dev:ui` seeds them on "Round invoice totals to whole cents"
+    (`dev/seed-second-opinion.ts`).
+  - **Left open:**
+    - No real provider has reviewed anything yet, because that costs money. The first real one of each (M4.9)
+      should confirm Claude's tool list in `init.tools` and compare config.toml before and after Codex.
+    - Only Codex has a sandbox under its read-only mode, and OpenRouter, which runs on it. With Claude and
+      Cursor the refusals and the hash at the end are what holds, and the dialog says so. A Codex reviewer can
+      still use MCP servers from the user's own Codex settings.
+  - **`pnpm check`:** passed in 59.2 s, merged with `main` at `c7dcf77f` (213 test files, 1630 tests,
+    1 skipped).
 - **M4.6 Full Desk (2026-12-21, branch `t3/desk-ordering-keyboard-budget-headroom`; product.md §2.8 and §2.11):**
   - **What you see.** The Inbox lists every task now, not only what waits on you: Needs you, Failed checks, Ready to
     review, **Ready to land** (kept, not landed yet), then Running, Follow-ups waiting and Idle, folded because nothing
@@ -3395,10 +3448,12 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Protocol, all additive** (protocol.md §5.10b, capability `disk`): the `disk` topic, `disk.measure`, `disk.preview`,
     `disk.clean`, `settings.inbox` (pins and moves), and `worktrees.diskBudgetBytes: null` in a patch to turn the
     budget off. **No migration:** the sizes are one row in `meta`.
-  - **For M4.7 (Second opinion),** which starts an extra run too: `useStartGate` and `StartNotice`
-    (`apps/web/src/usage/StartCheck.tsx`) are the whole check. Give them the provider, account, model, project and
-    number of runs, and keep the button off while `gate.waits`. They count a worktree per run for the disk budget,
-    so a read-only review in the attempt's own folder needs a switch for that part.
+  - **Second opinion (M4.7) keeps a check of its own.** It landed while this was being finished. Its dialog says who
+    pays, shows what's left and doesn't start at a plan's limit, but it asks for no tick on an API key or near a
+    limit. The Receipt isn't this item's, so that's unchanged. `useStartGate` and `StartNotice`
+    (`apps/web/src/usage/StartCheck.tsx`) would make it ask the same way: give them the provider, account, model,
+    project and number of runs, and keep the button off while `gate.waits`. They count a worktree per run for the
+    disk budget, and a review makes none, so that part needs a switch. Its copies do count in the disk sizes.
   - **Decided here:**
     - The agreement is asked in the app, not by the engine. No provider says what a run will take, so the room is a rule
       of thumb: 20% of a window of hours, 10% of a daily one, 5% of a weekly one and 3% of a monthly one, more for
@@ -3427,3 +3482,4 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     fill in). A file some program holds open can leave a worktree half deleted, as with Land's cleanup (M4.8).
     Discarding an attempt doesn't commit its changes, so its worktree stays until its thread is removed (Edit in the
     sidebar, which asks first); Disk space says so.
+  - **`pnpm check`:** passed in 43.6 s, merged with `main` at `ee694d28` (224 test files, 1727 tests, 1 skipped).

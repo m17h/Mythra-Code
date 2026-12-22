@@ -207,8 +207,50 @@
         "severity": "note",
         "body": "This check is gone; is that on purpose?",
         "source": "review",
-        "reviewRunId": "rvw_1",
-        "createdAt": "2026-12-19T10:06:30.000Z"
+        "reviewRunId": "rvw_01JFX0REV1EW000000000001",
+        "createdAt": "2026-12-19T10:07:30.000Z"
+      },
+      {
+        "id": "fnd_01JFX0F1ND1NG000000000003",
+        "taskId": "tsk_01JFX0TASK00000000000000A1",
+        "attemptThreadId": "thr_01JFX0THREAD0000000000001",
+        "path": "",
+        "startLine": 0,
+        "endLine": 0,
+        "side": "new",
+        "severity": "blocker",
+        "body": "src/auth/session.ts, line 88: It still sends expired sessions to /undefined.",
+        "source": "review",
+        "reviewRunId": "rvw_01JFX0REV1EW000000000001",
+        "createdAt": "2026-12-19T10:07:30.000Z",
+        "receiptId": "rcp_01JFX0RECE1PT00000000001"
+      }
+    ],
+    "reviewRuns": [
+      {
+        "id": "rvw_01JFX0REV1EW000000000001",
+        "taskId": "tsk_01JFX0TASK00000000000000A1",
+        "attemptThreadId": "thr_01JFX0THREAD0000000000001",
+        "receiptId": "rcp_01JFX0RECE1PT00000000001",
+        "tree": "23503d7adb268576bc8892fd4a05bec88840903a",
+        "provider": "codex",
+        "model": "gpt-5.6-codex",
+        "effort": "high",
+        "billing": "subscription",
+        "status": "done",
+        "summary": "The fix works for a live session. An expired one still ends up on the wrong page.",
+        "rawText": "I couldn't run the tests, so I only read them.",
+        "refused": 1,
+        "usage": {
+          "inputTokens": 41000,
+          "outputTokens": 1900,
+          "cachedInputTokens": 30000,
+          "reasoningTokens": 1200,
+          "estimatedCostUsd": 0.08,
+          "billing": "subscription"
+        },
+        "startedAt": "2026-12-19T10:05:00.000Z",
+        "endedAt": "2026-12-19T10:07:30.000Z"
       }
     ]
   },
@@ -335,6 +377,30 @@
             "quote": "const next = params.get(\"next\");",
             "outdated": true,
             "resolvedAt": "2026-12-19T10:09:00.000Z"
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "reviewRun",
+            "id": "rvw_01JFX0REV1EW000000000002"
+          },
+          "value": {
+            "id": "rvw_01JFX0REV1EW000000000002",
+            "taskId": "tsk_01JFX0TASK00000000000000A1",
+            "attemptThreadId": "thr_01JFX0THREAD0000000000001",
+            "receiptId": "rcp_01JFX0RECE1PT00000000001",
+            "tree": "23503d7adb268576bc8892fd4a05bec88840903a",
+            "provider": "cursor",
+            "model": "composer-3",
+            "effort": null,
+            "account": "work1",
+            "billing": "apiKey",
+            "status": "failed",
+            "error": "The engine stopped during the review.",
+            "refused": 0,
+            "startedAt": "2026-12-19T10:09:00.000Z",
+            "endedAt": "2026-12-19T10:09:40.000Z"
           }
         }
       ]

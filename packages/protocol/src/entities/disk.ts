@@ -1,7 +1,7 @@
 // What Mythra's own folders take on disk (M4.6, product.md §2.8, protocol.md §5.10b): the worktrees
-// it made, the throwaway copies reproduction checks run in, and the snapshots it keeps in each
-// project's Git data. The engine measures in the background and keeps the last sizes, so everything
-// here says what was found when it last looked, never what the user must wait for.
+// it made, the throwaway copies its checks and second opinions work in, and the snapshots it keeps in
+// each project's Git data. The engine measures in the background and keeps the last sizes, so
+// everything here says what was found when it last looked, never what the user must wait for.
 import { z } from "zod";
 import { CheckoutId, ProjectId, ThreadId } from "../ids.ts";
 import { Count, Iso, Rev } from "../primitives.ts";
@@ -12,7 +12,7 @@ import { Count, Iso, Rev } from "../primitives.ts";
  */
 export const DiskUsage = z.object({
   worktrees: z.object({ count: Count, bytes: Count }),
-  /** Reproduction checks' copies. Each goes when its check ends, so this is mostly 0. */
+  /** Reproduction checks' and second opinions' copies. Each goes when it ends, so mostly 0. */
   copies: z.object({ bytes: Count }),
   /** Files only Mythra's snapshots keep in the projects' Git data (Undo, Receipts, comparisons). */
   snapshots: z.object({ bytes: Count }),

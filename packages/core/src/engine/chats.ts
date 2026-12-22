@@ -54,6 +54,7 @@ export const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "checkout.remove",
   "attempt.keep",
   "attempt.tryAnother",
+  "review.start",
   "land.start",
   "land.refresh",
   "plan.dispatch",

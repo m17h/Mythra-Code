@@ -27,8 +27,9 @@ export async function placeOnNewest(
   const placed: PlacedFinding[] = [];
   for (const o of open) {
     const { finding: f, receipt } = o;
-    if (f.receiptId === receipt.id) {
-      placed.push(f);
+    // One on no line has nothing to follow: it's about the attempt as it goes on.
+    if (f.receiptId === receipt.id || o.anchor.lines.length === 0) {
+      placed.push({ ...f, receiptId: receipt.id });
       continue;
     }
     try {

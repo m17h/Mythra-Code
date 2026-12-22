@@ -1,9 +1,9 @@
 // The disk budget's sizes (M4.6, product.md §2.8, protocol.md §5.10b): what the worktrees Mythra
-// made, reproduction checks' copies and its snapshots take on disk. Measured in the background, one
-// folder at a time and off the event loop, while a client shows the `disk` topic (or when it asks),
-// and kept in the database, so a restart shows the last sizes at once. Nobody waits for a
-// measurement: the budget check answers from the last sizes. What can go is folders.ts; removing
-// it, clean.ts.
+// made, the throwaway copies its checks and reviews work in, and its snapshots take on disk. Measured
+// in the background, one folder at a time and off the event loop, while a client shows the `disk`
+// topic (or when it asks), and kept in the database, so a restart shows the last sizes at once.
+// Nobody waits for a measurement: the budget check answers from the last sizes. What can go is
+// folders.ts; removing it, clean.ts.
 import { overDiskBudget, type ProjectId, type QueryName } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
 import type { CommandCall, DiskPort, FeatureTopicRead } from "../engine/ports.ts";
@@ -169,7 +169,7 @@ export class DiskService implements DiskPort {
     this.#measuring = work;
     await this.#publish(worktrees, repos);
     for (const w of dueWorktrees) {
-      const size = await this.#count(ports.git.folderBytes?.(w.checkout.path, signal));
+      const size = await this.#count([w.checkout.path], signal);
       if (signal.aborted) return;
       if (!size) continue;
       this.#sizes = {
@@ -187,9 +187,8 @@ export class DiskService implements DiskPort {
       this.#sizes = { ...this.#sizes, snapshots: { ...this.#sizes.snapshots, [r.id]: size } };
       await this.#publish();
     }
-    // Empty but for the moments a reproduction runs, so it's always counted.
-    const copiesDir = ports.features.checks.copiesDir;
-    const copies = copiesDir ? await this.#count(ports.git.folderBytes?.(copiesDir, signal)) : null;
+    // Empty but for the moments something works in one, so they're always counted.
+    const copies = await this.#count(ports.features.checks.copiesDirs ?? [], signal);
     if (signal.aborted) return;
     this.#sizes = { ...this.#sizes, copies: copies ?? this.#sizes.copies };
     if (work || this.#sizes.measuredAt === null) {
@@ -199,11 +198,17 @@ export class DiskService implements DiskPort {
     await this.#publish();
   }
 
-  async #count(
-    folder: Promise<{ bytes: number; complete: boolean }> | undefined,
-  ): Promise<Size | null> {
-    const r = await folder;
-    return r ? { bytes: r.bytes, complete: r.complete, at: this.#core.ports.clock.now() } : null;
+  /** What folders take together; null when nothing here can count. */
+  async #count(dirs: readonly string[], signal: AbortSignal): Promise<Size | null> {
+    const { git, clock } = this.#core.ports;
+    if (!git.folderBytes || dirs.length === 0) return null;
+    const size = { bytes: 0, complete: true };
+    for (const dir of dirs) {
+      const r = await git.folderBytes(dir, signal);
+      size.bytes += r.bytes;
+      size.complete &&= r.complete;
+    }
+    return { ...size, at: clock.now() };
   }
 
   async #free(news: boolean): Promise<void> {

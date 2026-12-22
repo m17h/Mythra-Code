@@ -176,8 +176,11 @@ export interface ChecksPort extends FeaturePort, TurnEndHooks {
   ): Promise<CheckId>;
   /** No criterion uses this check any more: one that was made for a task is turned off. */
   releaseCheck?(checkId: CheckId, tx: Tx): Promise<void>;
-  /** Where reproduction checks' throwaway copies are (M4.4), for the disk budget (M4.6). */
-  copiesDir?: string;
+  /**
+   * Where the throwaway copies are that reproduction checks (M4.4) and second opinions (M4.7) work
+   * in, for the disk budget (M4.6).
+   */
+  copiesDirs?: readonly string[];
 }
 
 /** What Mythra's folders take, and safe cleanup (M4.6); core's `disk/` implements it. */
@@ -237,6 +240,8 @@ export interface HostPort extends FeaturePort {
 export interface FeaturePorts {
   checks: ChecksPort;
   receipts: FeaturePort & TurnEndHooks;
+  /** Second opinions (`review.*`, M4.7). */
+  reviews: FeaturePort;
   runSessions: FeaturePort;
   terminal: FeaturePort;
   /** Signing extra Claude and Codex accounts in (`accounts.signIn`, M3.38). */
