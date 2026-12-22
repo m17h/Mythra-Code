@@ -3,14 +3,16 @@
 // the same objects as last time keeps its rows. New text in a 10,000-item thread then rebuilds one
 // turn and doesn't even look at the ones before it.
 import {
-  buildRows,
   type Child,
   type Item,
   type Launch,
   type Row,
   type RowInput,
+  reuse,
   type Turn,
+  turnRows,
 } from "./rows.ts";
+import { joinVersions } from "./versionRows.ts";
 
 /** The key of the live line, which comes after the last row. */
 export const LIVE_KEY = "live";
@@ -43,6 +45,9 @@ export function rowList(): (input: RowInput) => RowList {
   let last: RowInput = { items: [], turns: new Map(), children: [] };
   let parts: readonly Placed[] = [];
   let list: RowList = { rows: [], keyAt: () => LIVE_KEY };
+  /** The rows turn by turn, before a visual updated in a later turn moved to it. */
+  let single: readonly Row[] = [];
+  let moved: ReadonlyMap<string, Row> = new Map();
 
   return (input) => {
     const kept = parts.slice(0, untouched(parts, last, input));
@@ -51,7 +56,7 @@ export function rowList(): (input: RowInput) => RowList {
     const others = new Map(parts.slice(kept.length).map(({ part }) => [part.items[0]?.id, part]));
     const childrenOf = byTurn(input.children, (c) => c.parentTurnId);
     const launchesOf = byTurn(input.launches ?? [], (l) => l.launcherTurnId);
-    const rows = list.rows.slice(0, rowsTo);
+    const rows = single.slice(0, rowsTo);
     eachPart(input.items, start, (from, to, turnIds) => {
       const old = others.get(input.items[from]?.id);
       const turns = turnIds.map((turnId): TurnParts => {
@@ -69,7 +74,10 @@ export function rowList(): (input: RowInput) => RowList {
       : (index: number) => rows[index]?.key ?? LIVE_KEY;
     last = input;
     parts = kept;
-    list = { rows, keyAt };
+    single = rows;
+    const joined = joinVersions(rows, (row) => reuse(row, moved));
+    moved = new Map(joined.flatMap((row, i) => (row === rows[i] ? [] : [[row.key, row]])));
+    list = { rows: joined, keyAt };
     return list;
   };
 }
@@ -98,7 +106,7 @@ function build(
   const children = turns.flatMap(([, c]) => c ?? []);
   const launches = turns.flatMap(([, , l]) => l ?? []);
   const previous = old && new Map(old.rows.map((r) => [r.key, r]));
-  const rows = buildRows({ items, turns: input.turns, children, launches }, previous);
+  const rows = turnRows({ items, turns: input.turns, children, launches }, previous);
   return { items, turnIds, turns, rows };
 }
 

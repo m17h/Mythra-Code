@@ -9,7 +9,7 @@ import { motionReduced } from "../../theme/tokens.ts";
 import { useTimelineEnv, useViewer, type ViewerTarget } from "../context.ts";
 import { Icon } from "../icons.tsx";
 import type { Row } from "../rows.ts";
-import { galleryOf } from "./gallery.ts";
+import { galleryOf, inGallery } from "./gallery.ts";
 import { ImageView, VisualView } from "./ViewerStage.tsx";
 import styles from "./viewer.module.css";
 
@@ -48,8 +48,8 @@ function fromFrame(media: HTMLElement, key: string): { src: HTMLElement; t: stri
 function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) {
   const { viewer } = useTimelineEnv();
   const gallery = useMemo(() => galleryOf(rows), [rows]);
-  const index = gallery.findIndex((e) => e.key === target.key);
-  const entry = gallery[index];
+  const found = inGallery(gallery, target.key);
+  const { index, entry } = found ?? { index: -1, entry: undefined };
   const dialog = useRef<HTMLDivElement>(null);
   const media = useRef<HTMLDivElement>(null);
   const closing = useRef(false);

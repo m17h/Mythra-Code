@@ -181,6 +181,10 @@ interface Resnapshot { subId: string; reason: "overflow" | "scopeChanged" | "eng
 interface SubClosed { subId: string; reason: "notFound" | "forbidden" | "revoked" | "deleted" }
 // "engine.notice"
 interface EngineNotice { kind: "draining" | "stopping" | "diskFull" | "diskOk" | "updateReady"; message: string }
+// "visual.check": draw this once more, out of sight, and answer with `visual.checked` (§5.5a). Sent only to
+// connections that may `send`.
+interface VisualCheckAsk { checkId: string; threadId: ThreadId; kind: VisualKind; title: string;
+  content?: string; blob?: BlobRef /* one of the two, as in the item */; mode?: "light" | "dark" /* unset: the app's own */ }
 
 type DeltaOp =
   | { op: "upsert"; ref: EntityRef; value: unknown /* the full entity, typed by ref.type */ }
@@ -465,6 +469,8 @@ interface Commands {
                           // PNG, JPEG, GIF or WebP (never SVG; else INVALID_PARAMS; over the cap TOO_LARGE); `blob.mime` is
                           // what they are, whatever `mime` said. The same bytes always give the same blob, stored once.
                           // An upload nothing references (a draft, queue entry or turn) is collected after an hour.
+  "visual.checked":     { args: { checkId: string; outcome: { pngBase64: string; facts: VisualCheckFacts } | { failed: string } };  // — — send
+                          result: {} };                      // §5.5a. The first answer counts; the picture is stored nowhere
 
   // ── Turns and queue [A1] ──
   "turn.send":          { args: { threadId: ThreadId; input: TurnInput; binding?: Partial<BindingInput> }; // thread opt send
@@ -1354,7 +1360,8 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
   | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */ | "freshStart" /* the agent started without the conversation so far (product.md §2.12) */; text: string; refs?: EntityRef[];
       undo?: UndoRecord /* notice "undo" only (§5.6) */ }
   | { type: "visual"; title: string; kind: VisualKind; content?: string /* ≤ 16 KiB */; blob?: BlobRef /* exactly one of the two */;
-      size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */ }     // §5.5a
+      size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */;
+      update?: { of: ItemId /* the first version */; version: number /* ≥ 2 */; replaces: ItemId /* the one before */ } }     // §5.5a
   | { type: "image"; source: ImageSource; mime: ImageMime; blob: BlobRef; width?: number; height?: number;
       title?: string; alt?: string; caption?: string }                                                  // §5.5a
 );
@@ -1404,6 +1411,24 @@ interface ChartSpec {
   (`refused`, naming the URLs), so the agent fixes it before the user sees it. Remote pictures don't stop it: the
   result's `notes` lists what won't load. Google Fonts links are ignored, because pages get the user's fonts. This
   only helps the agent; what keeps a page off the network is the frame's policy below.
+- **Pictures from the project.** A page may name a PNG, JPEG, GIF, WebP or SVG file by its path, in `<img src>`,
+  an SVG `<image>`, a CSS `url()` or an `<img>` in a script's string. The engine puts each one in the page as a
+  `data:` URL before it stores it. The path is found under the same rules as `files.locate` (only inside the
+  thread's checkout or project, links and junctions resolved, never a network share), and what it is comes from its
+  bytes. Each picture can be 2 MiB, and a page 20 pictures and 5 MiB of them. One that isn't there, is too big or
+  isn't a picture leaves a visible gap, and the result's `notes` says why. These bytes count toward the turn's
+  40 MiB, not the page's own 512 KiB.
+- **Charts in a page.** A page with `<script src="mythra:chart.js">` gets the build's own pinned Chart.js, inside the
+  frame, in the app's colours and fonts. No other script address is ever honoured.
+- **Updates.** `mythra_show` with `replaces: <itemId>` shows a newer version of a visual of the same thread. Every
+  version is an item of its own with `update`, so older ones stay readable. Clients show the newest where the first
+  was when both are in one turn. When a later turn updates it, the newest shows in that turn, and a line stays where
+  it was.
+- **The agent looks at its page.** `mythra_show` with `check: "current" | "light" | "dark"` asks the connected clients,
+  with `visual.check`, to draw the page out of sight in the same frame. The first `visual.checked` is the answer: a
+  PNG, the page's size, script errors and console messages, and what the network policy blocked. The tool result then
+  carries the picture as an image block. With no client connected, or none that answers in time, the page is still
+  shown and the result says there is no picture. Nothing of a check is stored.
 - **Image paths** (`mythra_show.imagePath`, Codex `imageView`) are read only when their real path, every
   symlink and junction resolved, is inside the thread's checkout (or, for `mythra_show`, the engine's blob
   store). Anything else is `path_outside`. The engine trusts no name or MIME hint: the bytes must be PNG,
@@ -1427,13 +1452,20 @@ interface ChartSpec {
     origin serves nothing else (quirk PLATFORM-033).
   - **Where the page has no CSP** (a plain browser, `pnpm dev:ui`), the document goes in as `srcdoc`, and
     its meta tag is the frame's policy.
+  - **Links.** A page can't open anything. A link or `window.open` in it only posts `link` to the client, which hears
+    it while the user is using that page (its frame has the focus and the browser reports a fresh click or key).
+    The client then asks, showing the whole address: `http` and `https` go to `host.openUrl`, a file of the thread
+    to `host.reveal`, and the engine checks both again. Every other scheme, an address with a name or password
+    before its host, a network share and anything over 2,048 characters is refused. There is one question at a time,
+    and after three refusals in a row a page isn't heard for a minute.
   - The showing page's own CSP limits `frame-src` to the frame origin, so a visual can't navigate its
     frame to the app's pages or the web.
 
   Images render as `<img>` from a `blob:` URL of the bytes, never by opening the bytes as a document.
   `apps/web/src/visuals/` builds the frame (`buildVisualFrame`), hands it its document (`host.ts`) and
   reads its messages (`readFrameMessage`): size, script errors, what the policy blocked, a blank page, controls to
-  use, and the mode it can be read in. The parent sends a frame only its document, a change of mode and a request for
+  use, a button or field like those of Mythra's own requests (the client then keeps "Made by the agent, not a Mythra
+  question" in view), a link to open, console messages during a check, and the mode it can be read in. The parent sends a frame only its document, a change of mode and a request for
   a snapshot. A script ahead of the agent's own (`prelude.ts`) does this, and gives the page an in-memory
   `localStorage`, which would otherwise throw in an opaque origin.
 
@@ -2261,7 +2293,7 @@ interface PlanTickPreview {                                // a pure read: pins 
   credentials. Features use `kind === "agent"` to apply agent rules, such as the Run approval above.
 - **`mythra_show`** needs the caller's running turn (`parent_not_active` otherwise) and attaches a visual
   or image item to it (§5.5a). Errors: `visual_limit` (an item or the turn's budget), `path_outside`,
-  `not_found` (no such file), `refused` (not a raster image). It is always loaded, at every depth.
+  `not_found` (no such file, or no such visual to replace), `refused` (not a raster image). It is always loaded, at every depth.
 - **`mythra_ask`** asks whoever answers this thread's requests: the user, or a sub-agent's parent
   agent. Only sessions whose provider says `mythraAsk` are offered it. It takes 1 to 4 questions, each with
   up to 8 options and always room for a typed answer, and opens an ordinary `question` request on the

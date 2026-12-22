@@ -1,6 +1,7 @@
 // Subscriptions: sub.open/sub.close, deltas, resnapshots and engine notifications (protocol.md §3).
 import { z } from "zod";
 import { ENTITY_SCHEMAS, type EntityMap } from "./entities/index.ts";
+import { VisualCheckAsk } from "./entities/visuals.ts";
 import { ItemId, OutputId } from "./ids.ts";
 import { Count, EntityRef, type EntityType, Watermark } from "./primitives.ts";
 import { type DeltaOpKind, TOPICS, type TopicName, TopicRef, TopicSnapshot } from "./topics.ts";
@@ -110,6 +111,7 @@ export const NOTIFICATIONS = {
   "sub.resnapshot": Resnapshot,
   "sub.closed": SubClosed,
   "engine.notice": EngineNotice,
+  "visual.check": VisualCheckAsk,
 } as const;
 export type NotificationName = keyof typeof NOTIFICATIONS;
 export type NotificationParams<N extends NotificationName> = z.output<(typeof NOTIFICATIONS)[N]>;

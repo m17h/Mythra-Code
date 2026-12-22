@@ -7,6 +7,8 @@ import {
   FeedbackPassages,
   RequestAnswer,
   TurnInput,
+  VISUAL_CHECK,
+  VisualCheckFacts,
 } from "../entities/index.ts";
 import {
   CheckoutId,
@@ -125,6 +127,22 @@ export const threadCommands = {
       dataBase64: base64Max(ATTACHMENT_LIMITS.imageBytes),
     }),
     z.object({ blob: BlobRef }),
+  ),
+  /**
+   * The answer to a `visual.check`: the picture and how the page came out, or why there is none. The
+   * first answer counts; a late one is dropped. The picture goes to the agent and is stored nowhere.
+   */
+  "visual.checked": command(
+    "send",
+    none,
+    z.object({
+      checkId: z.string().min(1),
+      outcome: z.union([
+        z.object({ pngBase64: base64Max(VISUAL_CHECK.pngBytes), facts: VisualCheckFacts }),
+        z.object({ failed: z.string().max(VISUAL_CHECK.messageChars) }),
+      ]),
+    }),
+    Empty,
   ),
 
   /** Idle → turn; busy or held → queue entry. */

@@ -3,6 +3,7 @@
 import { splitFencedVisuals } from "../../visuals/index.ts";
 import type { IconName } from "../icons.tsx";
 import type { ItemOf, Row } from "../rows.ts";
+import { olderVersion } from "./versions.ts";
 
 export type GalleryEntry =
   | {
@@ -12,6 +13,8 @@ export type GalleryEntry =
       title: string;
       /** The `mythra_show` item, when the visual is one; fenced blocks carry their content. */
       item?: ItemOf<"visual">;
+      /** Every version of it that is here, when there are several (Versions.tsx). */
+      versions?: readonly ItemOf<"visual">[] | undefined;
       content?: string;
     }
   | { key: string; type: "image"; item: ItemOf<"image"> };
@@ -88,6 +91,24 @@ function fencedOf(item: ItemOf<"assistant">): GalleryEntry[] {
   return out;
 }
 
+/** Where `key` is in the gallery, as itself: an older version opens in the place of the newest. */
+export function inGallery(
+  gallery: readonly GalleryEntry[],
+  key: string,
+): { index: number; entry: GalleryEntry } | null {
+  for (const [index, entry] of gallery.entries()) {
+    if (entry.key === key) return { index, entry };
+    if (entry.type !== "visual") continue;
+    const older = entry.versions?.find((v) => v.id === key) ?? olderVersion(entry.item, key);
+    if (older)
+      return {
+        index,
+        entry: { ...entry, key, item: older, title: older.title, kind: older.kind },
+      };
+  }
+  return null;
+}
+
 /** Every visual and image in the thread, in timeline order. Keys match the inline frames'. */
 export function galleryOf(rows: readonly Row[]): GalleryEntry[] {
   const out: GalleryEntry[] = [];
@@ -99,6 +120,7 @@ export function galleryOf(rows: readonly Row[]): GalleryEntry[] {
         kind: row.item.kind,
         title: row.item.title,
         item: row.item,
+        versions: row.versions,
       });
     else if (row.kind === "image") out.push({ key: row.item.id, type: "image", item: row.item });
     else if (row.kind === "text") out.push(...fencedOf(row.item));

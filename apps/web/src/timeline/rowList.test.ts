@@ -46,6 +46,29 @@ it("shows what a full rebuild shows, whatever changes", () => {
   }
 });
 
+it("shows an updated visual once, in the turn that updated it last", () => {
+  const visual = (id: string, turnId: string, update?: object) =>
+    ({ id, type: "visual", turnId, title: id, update }) as unknown as Item;
+  const v = (n: number, turnId: string) =>
+    visual(`v${n}`, turnId, { of: "v1", version: n, replaces: `v${n - 1}` });
+  const rest = { turns: new Map<string, Turn>(), children: [] };
+  const shown = (items: Item[]) =>
+    build({ items, ...rest }).rows.map((r) =>
+      r.kind === "visual"
+        ? [r.key, r.item.id, r.versions?.map((x) => x.id).join() ?? ""]
+        : r.kind === "updated"
+          ? [r.key, "line", r.latest.id]
+          : r.kind,
+    );
+  const build = rowList();
+  const one = [visual("v1", "trn_1"), item("assistant", "trn_1"), v(2, "trn_1")];
+  // Within a turn: where it was, not again after the text.
+  expect(shown(one)).toEqual([["v1", "v2", "v1,v2"], "text"]);
+  const later = [...one, item("user", "trn_2"), v(3, "trn_2")];
+  expect(shown(later)).toEqual([["v1", "line", "v3"], "text", "user", ["v3", "v3", "v1,v2,v3"]]);
+  expect(build({ items: later, ...rest }).rows).toEqual(buildRows({ items: later, ...rest }));
+});
+
 it("leaves the rest of a long thread alone while text streams in", () => {
   const items = ["trn_1", "trn_2", "trn_3"].flatMap((id) => [
     item("user", id),

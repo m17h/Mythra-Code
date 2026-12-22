@@ -13,12 +13,16 @@
 // - Fonts come in as data: URLs inside the document (fonts.ts), so the frame needs no way to load one.
 // - Mermaid and Chart.js run inside the frame from the pinned copies in this build (libraries.ts),
 //   inlined into the document; nothing is ever loaded from a CDN.
+// - A link never navigates: it asks the app, which asks the user (links.ts). Pictures from the project are
+//   already in the page as data: URLs when it gets here (core/visuals/page-images.ts).
 // The page hosting the frame must also keep its own `frame-src` to the frame origin, because a
 // frame may still try to navigate itself; that navigation is checked against the page's policy.
 import { ChartSpec, type VisualKind } from "@mythra/protocol";
 import { pageStyle } from "./base.ts";
 import { chartConfig } from "./chart.ts";
 import { type FrameFonts, fontScript, fontStyle, MERMAID_CONFIG, scriptJson } from "./fonts.ts";
+import { LINK_MAX } from "./links.ts";
+import { CHART_TAG, wantsChart, withChart } from "./page-chart.ts";
 import { prelude } from "./prelude.ts";
 
 /** The only sandbox tokens a visual frame ever gets. */
@@ -44,7 +48,7 @@ export const FRAME_CSP = [
 export interface FrameLibraries {
   /** The pinned mermaid.min.js source (needed for `mermaid`). */
   mermaid?: string;
-  /** The pinned Chart.js UMD source (needed for `chart`). */
+  /** The pinned Chart.js UMD source (needed for `chart`, and for a page that asks for it). */
   chart?: string;
 }
 
@@ -58,8 +62,8 @@ export interface FrameOptions {
   tokens?: string;
   /** Drawn by Mythra (Mermaid's SVG), so there's nothing about it to mend. */
   ours?: boolean;
-  /** Series colours for charts; a neutral default otherwise. */
-  palette?: readonly string[];
+  /** Room around the page in CSS pixels, for focus rings and shadows; none once it has a background. */
+  gutter?: number;
   /** Height in CSS pixels for a chart's drawing area (default 320). */
   chartHeight?: number;
   /** How many pixels a chart draws per CSS pixel; the screen's own when unset. */
@@ -99,7 +103,12 @@ const escapeHtml = (s: string) =>
 function body(v: VisualSource, libs: FrameLibraries, o: FrameOptions): string {
   switch (v.kind) {
     case "html":
-      return v.content;
+      return wantsChart(v.content)
+        ? withChart(v.content, inlineLibrary("Chart.js", libs.chart), {
+            font: o.fonts.text,
+            scale: o.chartScale,
+          })
+        : v.content;
     case "svg":
       return `<div class="mythra-svg">${v.content}</div>`;
     case "mermaid":
@@ -116,23 +125,21 @@ document.getElementById("mythra-mermaid").innerHTML=r.svg;}catch(e){__mythraFail
       }
       const height = o.chartHeight ?? 320;
       return `<div style="position:relative;height:${height}px"><canvas id="mythra-chart"></canvas></div>
-${inlineLibrary("Chart.js", libs.chart)}
-<script>globalThis.__mythraDrawn=(async()=>{try{const cfg=${scriptJson(chartConfig(spec, o.theme, o.palette))};${o.chartScale ? `cfg.options.devicePixelRatio=${Number(o.chartScale)};` : ""}const unit=${scriptJson(spec.unit?.trim() ?? "")};
+${withChart(CHART_TAG, inlineLibrary("Chart.js", libs.chart), { font: o.fonts.text, scale: o.chartScale })}
+<script>try{const cfg=${scriptJson(chartConfig(spec))},unit=${scriptJson(spec.unit?.trim() ?? "")};
 if(unit){const fmt=(v)=>v+" "+unit;cfg.options.plugins.tooltip={callbacks:{label:(c)=>(c.dataset.label?c.dataset.label+": ":"")+c.formattedValue+" "+unit}};
 const axis=cfg.options.indexAxis==="y"?"x":"y";if(cfg.options.scales&&cfg.options.scales[axis])Object.assign(cfg.options.scales[axis].ticks,{callback:fmt});}
-Chart.defaults.font.family=${scriptJson(o.fonts.text)};await __mythraFonts();
-new Chart(document.getElementById("mythra-chart"),cfg);}catch(e){__mythraFail(e&&e.message||e);}})();</script>`;
+new Chart(document.getElementById("mythra-chart"),cfg);}catch(e){__mythraFail(e&&e.message||e);}</script>`;
     }
   }
 }
 
-const baseStyle = (fonts: FrameFonts) => `html,body{margin:0;padding:0;background:transparent}
-html{forced-color-adjust:none}
-body{font:14px/1.45 ${fonts.text};overflow-wrap:anywhere}
+const baseStyle = (fonts: FrameFonts, gutter: number) => `html,body{margin:0;padding:0}
+html{forced-color-adjust:none;border:0 solid transparent;border-width:${gutter}px!important}
+body{font-family:${fonts.text};overflow-wrap:anywhere}
 button,input,select,textarea{font-family:inherit}
 code,kbd,samp,pre,tt{font-family:${fonts.code}}
-.mythra-svg{padding:16px}
-.mythra-svg svg,#mythra-mermaid svg{display:block;max-width:100%;height:auto;margin:0 auto}
+.mythra-svg svg,#mythra-mermaid svg{display:block;max-width:100%;height:auto}
 .mythra-error{margin:8px;white-space:pre-wrap;font-size:12px}`;
 
 /** The document and attributes for one visual. Throws only when a needed library is missing. */
@@ -150,8 +157,8 @@ export function buildVisualFrame(
 <meta name="color-scheme" content="${scheme}">
 <title>${escapeHtml(v.title)}</title>
 ${fontStyle(o.fonts)}
-<style>${baseStyle(o.fonts)}</style>
-${page ? pageStyle(o.tokens ?? "", o.fonts.code) : ""}
+<style>${baseStyle(o.fonts, o.gutter ?? 0)}</style>
+${o.ours ? `<style id="mythra-base">@layer mythra{body{font-size:14px;line-height:1.45}}</style>` : pageStyle(o.tokens ?? "", o.fonts.code)}
 ${prelude(o.frameId, scheme, page)}
 ${fontScript(o.fonts)}
 </head><body>
@@ -171,12 +178,22 @@ export type FrameMessage =
   /** `width` is the content's, only when it's wider than the frame. */
   | { type: "size"; height: number; width?: number }
   | { type: "error"; message: string }
+  /** `console.error` or `console.warn`: for an agent checking its page (page-check/). */
+  | { type: "console"; message: string }
   /** The page has loaded and there's nothing to see. */
   | { type: "empty" }
   /** It has controls, or listens to the pointer or keys: it's to be used, not only looked at. */
   | { type: "interactive" }
+  /** It has a background of its own, so it's a box and not part of the reply. */
+  | { type: "filled"; on: boolean }
+  /** The pointer came over the page, or left it. */
+  | { type: "pointer"; on: boolean }
+  /** It has something that reads like an approval or a password prompt, which only Mythra's own are. */
+  | { type: "asks" }
   /** It can only be read in this mode, whatever the app's. */
   | { type: "mode"; mode: "light" | "dark" }
+  /** The page wants a link opened. Nothing has happened yet, and nothing in it is trusted (links.ts). */
+  | { type: "link"; url: string }
   /** The CSP refused something: `url` is what the page asked for, `directive` the rule it hit. */
   | { type: "blocked"; url: string; directive: string };
 
@@ -213,12 +230,16 @@ export function readFrameMessage(
       ...(wide ? { width: Math.min(Number(d.width), MAX_WIDTH) } : {}),
     };
   }
-  if (d.type === "error" && typeof d.message === "string") {
-    return { type: "error", message: d.message.slice(0, 2_000) };
+  if ((d.type === "error" || d.type === "console") && typeof d.message === "string") {
+    return { type: d.type, message: d.message.slice(0, 2_000) };
   }
-  if (d.type === "empty" || d.type === "interactive") return { type: d.type };
+  if (d.type === "empty" || d.type === "interactive" || d.type === "asks") return { type: d.type };
+  if (d.type === "filled" || d.type === "pointer") return { type: d.type, on: d.on === true };
   if (d.type === "mode" && (d.mode === "light" || d.mode === "dark")) {
     return { type: "mode", mode: d.mode };
+  }
+  if (d.type === "link" && typeof d.url === "string") {
+    return { type: "link", url: d.url.slice(0, LINK_MAX + 1) }; // one over: refused, not shortened
   }
   if (d.type === "blocked" && typeof d.url === "string" && typeof d.directive === "string") {
     return { type: "blocked", url: d.url.slice(0, 2_000), directive: d.directive.slice(0, 64) };

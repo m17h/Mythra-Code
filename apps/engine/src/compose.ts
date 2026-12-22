@@ -322,6 +322,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         accepting: () => !o.shutdown.started && lifecycle?.state !== "stopping",
         log: o.log,
       });
+      engine.onVisualCheck((ask) => ws.visualCheck(ask));
       // E10: clients hear `stopping` and get 4009 before the store closes (hooks run newest first).
       o.shutdown.onShutdown(async () => {
         ws.notice({ kind: "stopping", message: "The engine is stopping." });

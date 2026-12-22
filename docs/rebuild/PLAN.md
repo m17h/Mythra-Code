@@ -698,7 +698,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [ ] G12 A welcoming first-run flow: connect a provider, optionally GitHub, a first project, and a short tour of how to work in Mythra; everyone sees it once on first opening the new version (upgraders get "Welcome to the new Mythra Code"); skippable, resumable, rerunnable.
   - [x] G13 The animated logo's `>` blinks in light mode too, and every so often the logo's pieces drift apart and back together, as on the original website; hover stays as it is.
   - [x] G14 An animated welcome scene opens onboarding: flowers seen from above form the Mythra logo, which turns to leaves, grass, circuits and drafting tools, then settles.
-  - [ ] G15 Agents' pages get interactive charts, links that open in the browser after a prompt, a picture of themselves for the agent, updates in place, and project images.
+  - [x] G15 Agents' pages get interactive charts, links that open in the browser after a prompt, a picture of themselves for the agent, updates in place, and project images.
   - [x] G16 Web and localhost links in the chat open in the browser, and agents on every provider can ask the user questions.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.

@@ -15,6 +15,7 @@ import { BlobStore } from "../store/blobs.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
 import { scheduleBlobGc } from "../visuals/blob-gc.ts";
+import type { CheckListener } from "../visuals/check.ts";
 import { type EngineActivity, readActivity } from "./activity.ts";
 import { applyBillingChoices, publishProviders } from "./billing-choice.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
@@ -85,6 +86,8 @@ export interface Engine {
   readonly store: Store;
   /** The engine side of the `/mcp` agent tools; the endpoint authenticates the caller first. */
   readonly agent: AgentApi;
+  /** Who tells the connected windows to picture a page (`visual.check`). */
+  onVisualCheck(listener: CheckListener): void;
   dispatch(principal: Principal, envelope: Envelope): Promise<DispatchReply>;
   /**
    * Registers first, then reads the snapshot; later deltas (or a resnapshot after an overflow)
@@ -215,6 +218,9 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     hostId,
     store,
     agent: createAgentApi(delegation),
+    onVisualCheck(listener) {
+      core.checks.listener = listener;
+    },
     dispatch: (principal, envelope) => dispatch(core, principal, envelope),
     subscribe: (topic, params, sink) => core.bus.subscribe(refOf(topic, params), sink),
     async snapshot(topic, params) {

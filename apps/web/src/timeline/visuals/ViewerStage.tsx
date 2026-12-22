@@ -6,7 +6,7 @@ import { type ReactNode, type RefObject, useMemo, useState, useSyncExternalStore
 import { useTimelineEnv } from "../context.ts";
 import { Icon } from "../icons.tsx";
 import { useVisualContent } from "./content.ts";
-import { blocksPage, describeBlocked, Frame, useFrame, useFrameId } from "./Frame.tsx";
+import { blocksPage, describeBlocked, Frame, GUTTER, useFrame, useFrameId } from "./Frame.tsx";
 import {
   type GalleryEntry,
   imageIcon,
@@ -186,6 +186,8 @@ export function VisualView({
 const MAX_SCALE = 2.5;
 const TALL_W = 1_120;
 const SCROLLBAR = 12;
+/** Full size is a frame around the page, so the page gets more room in it than in the reply. */
+const ROOM = 24;
 
 function Preview({
   entry,
@@ -203,7 +205,12 @@ function Preview({
   const [base] = useState(() => {
     const inline = document.querySelector<HTMLElement>(`[data-visual="${CSS.escape(entry.key)}"]`);
     const size = contentSizes.get(entry.key);
-    return { w: size?.width ?? (inline?.clientWidth || 720), h: size?.height ?? 400 };
+    const more = size?.filled ? 0 : 2 * (ROOM - GUTTER);
+    return {
+      // The page says a width when it sticks out, and that can be from a moment it was laid out narrow.
+      w: Math.max(size?.width ?? 0, inline?.clientWidth || 720) + more,
+      h: (size?.height || 400) + more,
+    };
   });
   const [h0, setH0] = useState(base.h);
   const [problem, setProblem] = useState<string>();
@@ -226,7 +233,14 @@ function Preview({
         w: Math.round(width * scale) + (scrolls ? SCROLLBAR : 0),
         h: tall ? Math.min(full, room.h) : full,
       };
-  const built = useFrame(entry.kind, content, frameId, entry.title, chart ? stage.h : undefined);
+  const built = useFrame(
+    entry.kind,
+    content,
+    frameId,
+    entry.title,
+    chart ? stage.h - 2 * ROOM : undefined,
+    ROOM,
+  );
   const error = problem ?? (built && "error" in built ? built.error : undefined);
   return (
     <div
@@ -268,9 +282,18 @@ function Preview({
   );
 }
 
+/** A picture inside the page, as one word: nobody reads a megabyte of base64. Copy still takes it all. */
+const shortFiles = (text: string) =>
+  text.replace(
+    /(data:[\w/+.-]+;base64,)([A-Za-z0-9+/=]{200,})/g,
+    (_, head: string, data: string) => {
+      return `${head}… (${Math.max(1, Math.round((data.length * 3) / 4096))} KB)`;
+    },
+  );
+
 /** The source with line numbers; plain until Shiki is wired. */
 function Source({ text }: { text: string }) {
-  const lines = useMemo(() => text.split("\n"), [text]);
+  const lines = useMemo(() => shortFiles(text).split("\n"), [text]);
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take keyboard focus
     <pre className={styles.source} tabIndex={0}>

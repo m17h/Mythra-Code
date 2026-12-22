@@ -65,20 +65,29 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "explainers, interactive demos), or an image file such as a screenshot you took. Give a title " +
     "and exactly one of html, svg, mermaid, chart or imagePath.\n\n" +
     "Pages (html):\n" +
-    "- Plain HTML already looks like the app, in light and dark: headings, tables, code, buttons, " +
-    "inputs, details. Add only the CSS you need. The title is shown above it, so don't repeat it.\n" +
+    "- A page is part of your reply, where you call this: same column, type and background, no frame. " +
+    "So don't wrap it in a card or repeat what your text says. The title only shows on hover: if the " +
+    "page needs a heading, write one.\n" +
+    "- Plain HTML already looks like your reply, in light and dark: headings, tables, code, buttons, " +
+    "inputs, details. Add only the CSS you need.\n" +
     "- Colours: use these variables, never fixed colours, or it's wrong in one mode. --text-1 " +
-    "--text-2 --text-3; --bg-raised (the page) --bg-sunken --fill-quiet; --line-1 --line-2 " +
+    "--text-2 --text-3; --bg-content (the page) --bg-sunken --fill-quiet; --line-1 --line-2 " +
     "(borders); --link; --positive --negative (each with -soft, a background); --series-1 to " +
     "--series-4 (chart series); --accent (sparingly). Radii: --r-sm --r-md --r-lg.\n" +
     "- Classes: m-grid (columns that wrap), m-card, m-stat (span label, b figure, small note), " +
     "m-badge (plus good or bad), m-muted.\n" +
-    "- Size: about 650px wide, as tall as its content. Let it wrap, down to 320px. Don't use 100vh. " +
-    "A click opens it full size; one with controls is used in place.\n" +
+    "- Size: about 650px wide, as tall as its content. Let it wrap, down to 320px. Don't use 100vh.\n" +
     "- Scripts and CSS animation run. Nothing loads from the web: no CDN, web fonts, remote images " +
-    "or fetch; inline it, and use data: URLs or SVG for pictures. No links out, form submits (use a " +
-    "button's click), alert() or storage that lasts.\n" +
+    "or fetch. No form submits (use a button's click), alert() or storage that lasts.\n" +
+    '- Charts in a page: <script src="mythra:chart.js"></script> gives you Chart.js 4 (global Chart), ' +
+    "with tooltips and the app's colours already set.\n" +
+    '- Pictures: <img src="docs/shot.png"> by path from your working folder (PNG, JPEG, GIF, WebP, ' +
+    "SVG) is put inside the page. notes says which weren't.\n" +
+    "- Links: http(s) links and paths of project files open after the user confirms.\n" +
     "- Don't set a font-family, except monospace for code: it uses the user's fonts.\n\n" +
+    "To change something you showed, pass its itemId as replaces: it's updated in place. To see how a " +
+    "page came out, set check: you get its picture, size and script errors (about 300 to 1,500 " +
+    "tokens). Worth it for a page that matters or draws with script, not every time.\n\n" +
     'Example: <div class="m-grid"><div class="m-card m-stat"><span>Tests</span><b>212</b>' +
     "<small>all passing</small></div></div><table><tr><th>Route</th><th>p95</th></tr><tr><td>/pay" +
     '</td><td>184 ms <span class="m-badge good">-22 ms</span></td></tr></table>',
@@ -196,8 +205,8 @@ export function agentInstructions(p: InstructionProfile): string {
   }
   lines.push(
     "- To explain or show your work visually (a chart, diagram, page or a screenshot you took),",
-    "  call mythra_show; it appears in the conversation. Its description says how to make a page that",
-    "  fits the app. Don't paste big HTML into your reply.",
+    "  call mythra_show; it appears as part of your reply. Its description says how to make a page",
+    "  that fits. Update a page you showed with `replaces`. Don't paste big HTML into your reply.",
   );
   lines.push(
     "- Name files as code, by path from your working folder: `src/app.ts:42`. The user can click them.",

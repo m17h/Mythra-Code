@@ -7,6 +7,7 @@ import { splitFencedVisuals } from "./fenced.ts";
 import { loadFrameFonts } from "./fonts.ts";
 import { buildVisualFrame, FRAME_SANDBOX, readFrameMessage, type VisualSource } from "./frame.ts";
 import { loadFrameLibraries } from "./libraries.ts";
+import { LinkGate, readPageLink } from "./links.ts";
 
 const LIBS = { mermaid: "globalThis.mermaid={};", chart: "globalThis.Chart=function(){};" };
 const FONT = { text: '"Literata", serif', code: '"Fira Code", monospace', faces: "" };
@@ -61,7 +62,7 @@ describe("visual frames", () => {
       ),
     );
     expect([...embedded].sort()).toEqual(["Cascadia Mono", "Fira Code", "IBM Plex Sans", "Inter"]);
-    expect(f.doc).toContain(`body{font:14px/1.45 ${fonts.text}`);
+    expect(f.doc).toContain(`body{font-family:${fonts.text}`);
     for (const stack of f.doc.match(/<style>[\s\S]*?<\/style>/)?.[0].match(/font[^:;{]*:[^;}]+/g) ??
       [])
       for (const [, name] of stack.matchAll(/"([^"]+)"/g)) expect(embedded).toContain(name);
@@ -115,6 +116,66 @@ describe("visual frames", () => {
     expect(readFrameMessage({ source: {}, origin: "null", data }, win, "f1")).toBeNull();
     expect(readFrameMessage({ source: win, origin: "https://x", data }, win, "f1")).toBeNull();
     expect(readFrameMessage({ source: win, origin: "null", data }, win, "f2")).toBeNull();
+  });
+});
+
+describe("Chart.js in a page", () => {
+  const page = (content: string) =>
+    buildVisualFrame({ kind: "html", title: "x", content }, LIBS, OPTS).doc;
+  it("comes only when the page asks, once, and never from an address", async () => {
+    expect(page("<canvas></canvas><script>mythra:chart.js</script>")).not.toContain(LIBS.chart);
+    expect(page('<script src="https://cdn.example/chart.js"></script>')).not.toContain(LIBS.chart);
+    const twice = page(
+      "<script src='mythra:chart.js' defer></script><script src=mythra:chart></script>",
+    );
+    expect(twice.split(LIBS.chart)).toHaveLength(2);
+    expect(twice).not.toContain("mythra:chart");
+    expect(await loadFrameLibraries("html", "<p>hi</p>")).toEqual({});
+  });
+});
+
+describe("links in a page", () => {
+  it("opens only web addresses and paths, and refuses every other scheme", () => {
+    expect(readPageLink("https://Example.com/a?b=1#c")).toEqual({
+      kind: "web",
+      url: "https://example.com/a?b=1#c",
+      host: "example.com",
+    });
+    expect(readPageLink("http://localhost:3000/x")).toMatchObject({ host: "localhost:3000" });
+    expect(readPageLink("docs/a%20b.md#top")).toEqual({ kind: "file", path: "docs/a b.md" });
+    expect(readPageLink("file:///C:/repo/a.ts")).toEqual({ kind: "file", path: "C:/repo/a.ts" });
+    for (const bad of [
+      "javascript:alert(1)",
+      "data:text/html,<p>x",
+      "ms-settings:privacy",
+      "vscode://file/c:/x",
+      "blob:https://a.b/c",
+      "file://server/share/x.exe",
+      "\\\\server\\share\\x",
+      "%5C%5Cserver/share",
+      "https://google.com@evil.example/",
+      "https://user:pw@evil.example/",
+      "java\nscript:alert(1)",
+      `https://a.example/${"x".repeat(3_000)}`,
+      "",
+    ])
+      expect(readPageLink(bad), bad).toBeNull();
+  });
+
+  it("asks one question at a time and stops hearing a page that keeps asking", () => {
+    const gate = new LinkGate();
+    let now = 10_000;
+    expect(gate.ask("a", now)).toBe(true);
+    expect(gate.ask("b", now)).toBe(false);
+    gate.answered("a", false, now);
+    expect(gate.ask("a", now + 500)).toBe(false);
+    for (let i = 0; i < 2; i++) {
+      now += 2_000;
+      expect(gate.ask("a", now)).toBe(true);
+      gate.answered("a", false, now);
+    }
+    expect(gate.ask("a", now + 30_000)).toBe(false);
+    expect(gate.ask("b", now + 30_000)).toBe(true);
   });
 });
 

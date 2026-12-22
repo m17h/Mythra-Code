@@ -156,6 +156,16 @@ recorded under each.
     - First, Morgan's later ask: a page appears as part of the reply, not as a separate box. No border, header or
       background at rest; the reply's column, type and rhythm; controls and a faint outline only on hover or focus,
       so it is still clear what the agent drew.
+    - As built: no box at rest, the reply's column, type and spacing, at the place `mythra_show` was called; the
+      toolbar and outline appear on hover or focus, and a background the agent chose is kept. A page with an
+      Allow, Approve or Deny style button or a password field always shows its outline and "Made by the agent,
+      not a Mythra question". Charts: `<script src="mythra:chart.js">` loads the app's pinned Chart.js, themed.
+      Links: a real click asks, with the full address and the site in bold; web links open in the browser and
+      the thread's own files show in their folder; three refusals in a row silence a page for a minute. The
+      agent's view: `check: current|light|dark` returns a picture of the page with its size, script errors and
+      blocked requests (needs the app open). Updates: `replaces` makes a new version and keeps the older ones
+      readable. Pictures: PNG, JPEG, GIF, WebP and SVG from the project, up to 2 MiB each and 20 or 5 MiB per
+      page, embedded by the engine under G4's path rules. The sandbox stays sealed otherwise.
 16. **G16 · Links and questions in the chat.** Added by Morgan later on 2026-12-22. Web and `localhost` links an
     agent writes open in the user's browser. Agents on every provider can ask the user questions (choices,
     several at once, free text) and get the answers, at every access level.

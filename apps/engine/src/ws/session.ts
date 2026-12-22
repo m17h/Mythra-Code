@@ -17,6 +17,7 @@ import {
   SubCloseParams,
   SubOpenParams,
   type VersionAdapter,
+  type VisualCheckAsk,
   WS_CLOSE_CODES,
 } from "@mythra/protocol";
 import type { EngineBridge, HelloInfo, Transport, Versions, WsLimits } from "./types.ts";
@@ -136,6 +137,13 @@ export class Session {
 
   notice(n: EngineNotice): void {
     if (this.#phase === "ready") this.#notify("engine.notice", n);
+  }
+
+  visualCheck(ask: VisualCheckAsk): boolean {
+    // `visual.checked` needs `send`: a connection that can't answer isn't shown the page either.
+    if (this.#phase !== "ready" || !this.#principal?.scopes.includes("send")) return false;
+    this.#notify("visual.check", ask);
+    return true;
   }
 
   close(code: number, reason: string): void {

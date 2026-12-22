@@ -24,9 +24,10 @@ import { seedAccounts } from "./seed-accounts.ts";
 import { seedAttempts, seedPair } from "./seed-attempts.ts";
 import { seedCriteria } from "./seed-criteria.ts";
 import { seedLand } from "./seed-land.ts";
+import { writePictures } from "./seed-pictures.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
 import { seedSecondOpinions } from "./seed-second-opinion.ts";
-import { VISUALS_TURNS } from "./seed-visuals.ts";
+import { LAST, SHOWN, SHOWN_TURNS, VISUALS_TURNS } from "./seed-visuals.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
 const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
@@ -160,10 +161,30 @@ export class Seeder {
     await this.#allow(flow.threadId);
     await this.#until(flow.threadId, "completed");
     await this.#thread(null, "claude", "Where is the dev server?", [CHAT_LINKS_TURN]);
-    const pages = await this.#thread(null, "claude", "Show me with pages", VISUALS_TURNS);
+    const pages = await this.#thread(null, "claude", "Show me with pages", [
+      ...VISUALS_TURNS,
+      ...SHOWN_TURNS,
+    ]);
     for (let n = 2; n <= VISUALS_TURNS.length; n++) {
       await this.#send(pages.threadId, "And the next one?");
       await this.#until(pages.threadId, "completed", n);
+    }
+    const { checkout } = (await this.#e.snapshot("thread", { threadId: pages.threadId }))
+      .snapshot as ThreadSnapshot;
+    if (checkout) writePictures(checkout.path);
+    let last = "";
+    for (const [i, { show }] of SHOWN.entries()) {
+      await this.#send(pages.threadId, "Show me that one too.");
+      await this.#until(pages.threadId, "request");
+      for (const args of show) {
+        const shown = await this.#tool(pages.server, "mythra_show", {
+          ...args,
+          ...(args.replaces === LAST ? { replaces: last } : {}),
+        });
+        last = (JSON.parse(shown) as { itemId: string }).itemId;
+      }
+      await this.#allow(pages.threadId);
+      await this.#until(pages.threadId, "completed", VISUALS_TURNS.length + i + 1);
     }
     await this.#thread(null, "claude", "Plan a team offsite", [CHAT_QUESTION_TURN], {
       wait: "request",
@@ -309,14 +330,14 @@ export class Seeder {
             ? st.some((x) => ["failed", "interrupted", "cancelled", "completed"].includes(x))
             : wait === "running"
               ? st.includes("running")
-              : s.requests.length > 0;
+              : s.requests.some((r) => r.state === "open");
       if (ok) return;
       if (Date.now() > end) throw new Error(`seed: ${threadId} never reached ${wait} (${st})`);
       await new Promise((r) => setTimeout(r, 50));
     }
   }
 
-  async #tool(server: McpServerConfig | null, name: string, args: unknown): Promise<void> {
+  async #tool(server: McpServerConfig | null, name: string, args: unknown): Promise<string> {
     if (!server) throw new Error(`seed: no /mcp server for ${name}`);
     const c = new Client({ name: "mythra-dev-ui", version: "1.0.0" });
     await c.connect(
@@ -330,6 +351,7 @@ export class Seeder {
       content: { text?: string }[];
     };
     if (r.isError) throw new Error(`seed: ${name} failed: ${r.content[0]?.text ?? ""}`);
+    return r.content[0]?.text ?? "";
   }
 
   async #ok<T = unknown>(method: string, args: unknown, expectRev?: number): Promise<T> {

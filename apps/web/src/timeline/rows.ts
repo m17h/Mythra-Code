@@ -2,32 +2,12 @@
 // virtualized element. An agent turn condenses its work (tool calls, reasoning) into one run row
 // above its reply; a sub-agent launch becomes the turn's agents record instead of a work-log line.
 // How a turn ended comes from the engine's Turn, never from a timer.
-import type { EntityOf } from "@mythra/client";
-import { isNative, type Native } from "../agents/model.ts";
+import { isNative } from "../agents/model.ts";
 import { clock } from "../locale.ts";
+import type { Child, Item, Launch, Row, Turn, WorkItem } from "./rowTypes.ts";
+import { joinVersions, versionsInTurn, visualRow } from "./versionRows.ts";
 
-export type Item = EntityOf<"item">;
-export type Turn = EntityOf<"turn">;
-export type Child = EntityOf<"childTask">;
-export type Launch = EntityOf<"threadLaunch">;
-// Store types are Lenient: every discriminant also allows "unknown" (a newer engine's value).
-export type ItemOf<T extends string> = Extract<Item, { type: T | "unknown" }>;
-export type WorkItem = ItemOf<"tool"> | ItemOf<"reasoning">;
-
-export type Row =
-  | { kind: "user"; key: string; item: ItemOf<"user"> }
-  | { kind: "run"; key: string; turn: Turn | undefined; work: readonly WorkItem[] }
-  | { kind: "text"; key: string; item: ItemOf<"assistant"> }
-  | { kind: "visual"; key: string; item: ItemOf<"visual"> }
-  | { kind: "image"; key: string; item: ItemOf<"image"> }
-  | { kind: "notice"; key: string; item: ItemOf<"notice"> }
-  | { kind: "request"; key: string; item: ItemOf<"request"> }
-  | { kind: "report"; key: string; item: ItemOf<"report"> }
-  | { kind: "agents"; key: string; children: readonly Child[] }
-  | { kind: "native"; key: string; item: Native }
-  | { kind: "launched"; key: string; launches: readonly Launch[] }
-  | { kind: "ended"; key: string; turn: Turn }
-  | { kind: "unknown"; key: string; item: Item };
+export type * from "./rowTypes.ts";
 
 /** Turn statuses that end a turn with something to say about it. */
 const ENDED: ReadonlySet<string> = new Set(["interrupted", "failed", "cancelled", "abandoned"]);
@@ -49,8 +29,14 @@ export interface RowInput {
   launches?: readonly Launch[];
 }
 
-/** Rows in timeline order. `previous` lends unchanged rows their identity, so memoized rows skip. */
-export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>): Row[] {
+/** Rows in timeline order. */
+export const buildRows = (input: RowInput): readonly Row[] => joinVersions(turnRows(input));
+
+/**
+ * The rows of whole turns, each knowing only its own turn: `joinVersions` finishes them. `previous`
+ * lends unchanged rows their identity, so memoized rows skip.
+ */
+export function turnRows(input: RowInput, previous?: ReadonlyMap<string, Row>): Row[] {
   const { items, turns } = input;
   const work = new Map<string, WorkItem[]>();
   const lastIndex = new Map<string, number>();
@@ -76,6 +62,7 @@ export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>):
     else launchesOf.set(l.launcherTurnId, [l]);
   }
 
+  const versions = versionsInTurn(items);
   const rows: Row[] = [];
   const runShown = new Set<string>();
   const push = (row: Row) => rows.push(reuse(row, previous));
@@ -91,7 +78,7 @@ export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>):
         push({ kind: "run", key: `run:${turnId}`, turn, work: done ?? [] });
       }
     }
-    const row = itemRow(item);
+    const row = item.type === "visual" ? visualRow(item, versions) : itemRow(item);
     if (row) push(row);
     if (turnId && lastIndex.get(turnId) === i) {
       if (item.type === "user" && turn && ACTIVE.has(turn.status) && !runShown.has(turnId)) {
@@ -115,8 +102,6 @@ function itemRow(item: Item): Row | null {
       return { kind: "user", key: item.id, item };
     case "assistant":
       return item.text || item.streaming ? { kind: "text", key: item.id, item } : null;
-    case "visual":
-      return { kind: "visual", key: item.id, item };
     case "image":
       return { kind: "image", key: item.id, item };
     case "notice":
@@ -136,7 +121,7 @@ function itemRow(item: Item): Row | null {
 }
 
 /** The previous row object when nothing it shows changed (shallow, one level into arrays). */
-function reuse(row: Row, previous?: ReadonlyMap<string, Row>): Row {
+export function reuse(row: Row, previous?: ReadonlyMap<string, Row>): Row {
   const old = previous?.get(row.key);
   if (!old || old.kind !== row.kind) return row;
   const a = row as Record<string, unknown>;

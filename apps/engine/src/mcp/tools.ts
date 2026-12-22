@@ -12,6 +12,7 @@ import {
   type McpErrorCode,
   type McpToolError,
   type RequestAnswerArgs,
+  type ShowArgs,
 } from "@mythra/protocol/mcp";
 import { ASK_REFUSAL, CHAT_REFUSAL, DELEGATE_ONLY, PROJECT_ONLY } from "./descriptions.ts";
 import type { Credential } from "./registry.ts";
@@ -25,7 +26,10 @@ export interface McpEngine {
 }
 
 export interface ToolResult {
-  content: { type: "text"; text: string }[];
+  content: (
+    | { type: "text"; text: string }
+    | { type: "image"; data: string; mimeType: "image/png" }
+  )[];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
@@ -70,6 +74,7 @@ export async function callTool(
     if (!parsed.success) {
       throw fail("refused", `Invalid arguments: ${parsed.error.issues.map(issueText).join("; ")}`);
     }
+    if (name === "mythra_show") return await showResult(e, parsed.data as ShowArgs, ctx);
     const out = await run(e, name, parsed.data as never, ctx);
     const text = JSON.stringify(out);
     return { content: [{ type: "text", text }], structuredContent: out as Record<string, unknown> };
@@ -77,6 +82,15 @@ export async function callTool(
     const body = errorBody(err, ctx, name);
     return { content: [{ type: "text", text: JSON.stringify(body) }], isError: true };
   }
+}
+
+/** With `check`, the picture goes beside the text. Then there's no `structuredContent`: a client may show
+ * its model that one alone, and the picture would be lost. */
+async function showResult(e: McpEngine, a: ShowArgs, ctx: CallContext): Promise<ToolResult> {
+  const { result, pngBase64 } = await e.agent.show(callerOf(ctx.cred), a);
+  const text = { type: "text" as const, text: JSON.stringify(result) };
+  if (!pngBase64) return { content: [text], structuredContent: result };
+  return { content: [text, { type: "image", data: pngBase64, mimeType: "image/png" }] };
 }
 
 function issueText(i: { path: PropertyKey[]; message: string }): string {
@@ -101,8 +115,13 @@ const callerOf = (c: Credential): engine.AgentCaller => ({
   ceiling: c.ceiling,
 });
 
-// biome-ignore lint/suspicious/noExplicitAny: each branch gets its own tool's parsed input.
-async function run(e: McpEngine, name: AgentToolName, a: any, ctx: CallContext): Promise<unknown> {
+async function run(
+  e: McpEngine,
+  name: Exclude<AgentToolName, "mythra_show">,
+  // biome-ignore lint/suspicious/noExplicitAny: each branch gets its own tool's parsed input.
+  a: any,
+  ctx: CallContext,
+): Promise<unknown> {
   const c = callerOf(ctx.cred);
   switch (name) {
     case "mythra_delegate_targets":
@@ -119,8 +138,6 @@ async function run(e: McpEngine, name: AgentToolName, a: any, ctx: CallContext):
       return e.agent.threadRead(c, a);
     case "mythra_report":
       return e.agent.report(c, a);
-    case "mythra_show":
-      return e.agent.show(c, a);
     case "mythra_ask":
       return e.agent.ask(c, a, ctx.signal);
     case "mythra_thread_launch":
