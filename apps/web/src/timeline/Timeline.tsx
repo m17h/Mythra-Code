@@ -200,6 +200,7 @@ export function Timeline({
           ref={scroller}
           className={styles.scroll}
           data-conversation-scroll=""
+          data-following={stuck || undefined}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: the conversation scrolls with the keyboard
           tabIndex={0}
           onScroll={onScroll}

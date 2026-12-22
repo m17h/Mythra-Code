@@ -3,6 +3,7 @@
 // you; Stop (Ctrl+.) stops this thread's agent. Everything it shows is what the engine reports.
 import type { BindingInput, ThreadId } from "@mythra/protocol";
 import { useRef, useState } from "react";
+import { composerGlide } from "../frame/composerGlide.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { AccountPicker } from "./AccountPicker.tsx";
 import { Box } from "./Box.tsx";
@@ -10,7 +11,7 @@ import { isLevel } from "./binding.ts";
 import styles from "./Composer.module.css";
 import { ProviderChange } from "./ProviderChange.tsx";
 import { providerName } from "./ProviderLogo.tsx";
-import { Note, QueueRow, SendButton, StopButton, Thumbs, UploadFailed } from "./parts.tsx";
+import { Note, Notices, QueueRow, SendButton, StopButton, Thumbs, UploadFailed } from "./parts.tsx";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
 import { useStopKey } from "./stopKey.ts";
 import { useUploads } from "./uploads.ts";
@@ -57,7 +58,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
       : `Message ${c.agent}`;
 
   return (
-    <div className={styles.wrap} data-docked="" data-draft-kept="">
+    <div ref={composerGlide} className={styles.wrap} data-docked="" data-draft-kept="">
       {c.queue.map((q) => (
         <QueueRow
           key={q.id}
@@ -230,5 +231,5 @@ function Notes({
         queue until it is.
       </Note>,
     );
-  return notes.length ? <div className={styles.notes}>{notes}</div> : null;
+  return <Notices>{notes}</Notices>;
 }

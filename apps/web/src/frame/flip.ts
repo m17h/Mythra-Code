@@ -52,7 +52,8 @@ export function flip(root: HTMLElement, change: () => void) {
 }
 
 /**
- * Slides an element that's already in its new place from `dx`, `dy` away.
+ * Slides an element that's already in its new place from `dx`, `dy` away. It takes over from a slide
+ * that's still running, whose offset the caller has counted in `dx` and `dy`.
  */
 export function slide(
   el: HTMLElement,
@@ -65,6 +66,7 @@ export function slide(
     [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
     { duration: ms, easing, fill: "none" },
   );
+  running.get(el)?.cancel();
   running.set(el, anim);
   anim.onfinish = () => running.delete(el);
 }

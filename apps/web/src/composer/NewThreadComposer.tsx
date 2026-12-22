@@ -7,12 +7,13 @@ import { type ReactNode, useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
 import { DiskNote } from "../disk/DiskNote.tsx";
+import { composerGlide } from "../frame/composerGlide.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { Box } from "./Box.tsx";
 import { unavailable } from "./binding.ts";
 import styles from "./Composer.module.css";
 import { BindingChips, useNewBinding } from "./NewBinding.tsx";
-import { Note, SendButton, Thumbs, UploadFailed } from "./parts.tsx";
+import { Note, Notices, SendButton, Thumbs, UploadFailed } from "./parts.tsx";
 import { startsIn } from "./startsIn.ts";
 import { describe, Gate, isEmpty, toInput } from "./submit.ts";
 import { useUploads } from "./uploads.ts";
@@ -95,7 +96,7 @@ export function NewThreadComposer({
   }
 
   return (
-    <div className={styles.wrap} data-new="">
+    <div ref={composerGlide} className={styles.wrap} data-new="">
       <Box
         fieldRef={field}
         recording={voice.phase === "recording"}
@@ -134,7 +135,7 @@ export function NewThreadComposer({
         />
       </Box>
       {context}
-      <div className={styles.notes}>
+      <Notices>
         <VoiceNote voice={voice} />
         {!live && <Note>Reconnecting to the engine. Nothing you type is lost.</Note>}
         {project && startsIn(project) === "newWorktree" && <DiskNote projectId={project.id} />}
@@ -145,7 +146,7 @@ export function NewThreadComposer({
         )}
         <UploadFailed uploads={uploads.uploads} dismiss={uploads.dismiss} />
         {uploads.notice && <Note dismiss={uploads.clearNotice}>{uploads.notice}</Note>}
-      </div>
+      </Notices>
     </div>
   );
 }
