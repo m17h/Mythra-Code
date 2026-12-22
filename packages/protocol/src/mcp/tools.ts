@@ -49,37 +49,12 @@ export const RunReadResult = z.object({
   links: z.array(z.object({ kind: z.string(), target: z.string() })),
 });
 
-export const ChecksRunInput = z.strictObject({
-  checkIds: z.array(z.string()).max(50).optional().describe("Default: every approved check."),
-});
-
-export const ChecksStatusInput = z.strictObject({
-  checkRunIds: z.array(z.string()).min(1).max(50),
-});
-
-export const CheckRunSummary = z.object({
-  checkRunId: z.string(),
-  status: z.string(),
-  exitCode: z.int().nullable(),
-  outputTail: z.string(),
-});
-
 export const OTHER_TOOLS = {
   mythra_report: { access: "mutate", input: ReportInput, result: ReportResult },
   mythra_show: { access: "mutate", input: ShowInput, result: ShowResult },
   mythra_run_start: { access: "mutate", input: RunStartInput, result: RunStartResult },
   mythra_run_stop: { access: "mutate", input: RunStopInput, result: z.object({}) },
   mythra_run_read: { access: "read", input: RunReadInput, result: RunReadResult },
-  mythra_checks_run: {
-    access: "mutate",
-    input: ChecksRunInput,
-    result: z.object({ checkRunIds: z.array(z.string()), next: z.string() }),
-  },
-  mythra_checks_status: {
-    access: "read",
-    input: ChecksStatusInput,
-    result: z.object({ checkRuns: z.array(CheckRunSummary) }),
-  },
 } as const;
 
 /** Every tool the engine's `/mcp` server can offer. Names are unique and prefixed (CODEX-007). */

@@ -37,7 +37,6 @@ export interface CallContext {
 
 const AGENT_SCOPES: Scope[] = ["view", "host", "stop"];
 const TERMINAL_RUN = new Set(["exited", "failed", "lost"]);
-const TAIL_BYTES = 2_000;
 
 const fail = (code: McpErrorCode, message: string, next?: string) =>
   new ToolFailure({ code, message, ...(next ? { next } : {}) });
@@ -134,10 +133,6 @@ async function run(e: McpEngine, name: AgentToolName, a: any, ctx: CallContext):
       return runStop(e, c, a);
     case "mythra_run_read":
       return runRead(e, c, a);
-    case "mythra_checks_run":
-      return checksRun(e, c, a);
-    case "mythra_checks_status":
-      return checksStatus(e, c, a);
     case "mythra_request_answer":
       return requestAnswer(e, c, a);
   }
@@ -307,37 +302,4 @@ async function readOutput(
     nextOffset: end,
     eof: true,
   };
-}
-
-async function checksRun(e: McpEngine, c: engine.AgentCaller, a: { checkIds?: string[] }) {
-  const p = await principalFor(e, c);
-  const args = { threadId: c.threadId, ...(a.checkIds ? { checkIds: a.checkIds } : {}) };
-  const r = await command<{ checkRunIds: string[] }>(e, p, "checks.run", args);
-  return { checkRunIds: r.checkRunIds, next: "Read results with mythra_checks_status." };
-}
-
-async function checksStatus(e: McpEngine, c: engine.AgentCaller, a: { checkRunIds: string[] }) {
-  const p = await principalFor(e, c);
-  const checkRuns = [];
-  for (const id of a.checkRunIds) {
-    const { checkRun } = await query<{
-      checkRun: {
-        id: string;
-        threadId: string;
-        status: string;
-        exitCode?: number;
-        outputId: string;
-      };
-    }>(e, p, "checkRun.get", { checkRunId: id });
-    if (checkRun.threadId !== c.threadId)
-      throw fail("not_found", `No check run ${id} on this thread.`);
-    const tail = await readOutput(e, p, checkRun.outputId, undefined, TAIL_BYTES).catch(() => null);
-    checkRuns.push({
-      checkRunId: checkRun.id,
-      status: checkRun.status,
-      exitCode: checkRun.exitCode ?? null,
-      outputTail: tail?.output ?? "",
-    });
-  }
-  return { checkRuns };
 }

@@ -4144,6 +4144,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Found on the way, not changed:**
     - Agents are offered `mythra_checks_run`, but every call is refused: "a turn is running in this checkout". They only
       call it during a turn, and checks never run during one (I-K3).
+      **Fixed by the coordinator (2026-12-22):** `mythra_checks_run` and `mythra_checks_status` are no longer offered.
+      Checks run by themselves when a turn ends, and an agent can still run a project's tests in its own shell.
     - The Inbox doesn't show that checks started by hand are running. The Desk sends no change when they start,
       because their rows are written outside the thread's own step; read anew, it does say so.
     - Both were tried with fake agents.

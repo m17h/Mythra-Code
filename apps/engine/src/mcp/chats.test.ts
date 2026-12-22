@@ -49,7 +49,7 @@ describe("/mcp in a chat", () => {
     // Hidden isn't enough: an agent that knows the name is refused with the chat's reason.
     for (const [name, args] of [
       ["mythra_run_start", {}],
-      ["mythra_checks_run", { which: "candidate" }],
+      ["mythra_run_read", {}],
       ["mythra_thread_launch", { title: "x", task: "y" }],
     ] as const) {
       const r = await call<{ code: string; message: string }>(agent, name, args);

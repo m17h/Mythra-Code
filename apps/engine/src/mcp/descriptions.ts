@@ -58,10 +58,6 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
   mythra_run_stop: "Stop this thread's Run.",
   mythra_run_read:
     "Read the Run's output (newest bytes by default), its status, exit code and detected links.",
-  mythra_checks_run:
-    "Run the project's approved checks (tests, lint, build) against this thread's checkout. " +
-    "Returns check run ids for mythra_checks_status.",
-  mythra_checks_status: "Read check runs' status, exit code and the tail of their output.",
 };
 
 /** Always loaded for every session, at any depth (decisions/0007). */
@@ -82,7 +78,7 @@ export const DELEGATE_ONLY: readonly AgentToolName[] = [
   "mythra_delegate_targets",
 ];
 
-/** Tools about a project's Run, checks and threads: a chat has none (decisions/0010). */
+/** Tools about a project's Run and threads: a chat has none (decisions/0010). */
 export const PROJECT_ONLY: readonly AgentToolName[] = [
   "mythra_thread_launch",
   "mythra_followup_create",
@@ -91,8 +87,6 @@ export const PROJECT_ONLY: readonly AgentToolName[] = [
   "mythra_run_start",
   "mythra_run_stop",
   "mythra_run_read",
-  "mythra_checks_run",
-  "mythra_checks_status",
 ];
 
 /** What a chat's agent hears when it asks for one of them anyway. */
