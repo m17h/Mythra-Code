@@ -1,16 +1,16 @@
-# 0017 · Fourteen changes from Morgan's first look at the dev build
+# 0017 · Fifteen changes from Morgan's first look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings F1–F14 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+- **Changes:** M7.8 findings F1–F15 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
   model picker, the sidebar footer);
   Settings › Appearance (design/system)
 
 ## Context
 
 Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
-Morgan added F6 and F7 later the same day, and F8 to F14 after looking at the dev build again.
+Morgan added F6 and F7 later the same day, and F8 to F15 after looking at the dev build again.
 
 ## Decisions
 
@@ -116,6 +116,11 @@ Morgan added F6 and F7 later the same day, and F8 to F14 after looking at the de
     by Morgan later on 2026-12-22. Clicking an effort level applies it and leaves the picker open; clicking outside
     it (or Esc) closes it. Right-clicking a level makes it the default for new threads, and the picker marks it.
     The app's default is **Medium**. A model without the default level uses its nearest one.
+
+15. **F15 · The composer glides when a notice appears under it or goes away.** Added by Morgan later on 2026-12-22,
+    after the voice button's "needs an API key" notice moved the composer up instantly and back down when closed. Any
+    notice that changes where the composer sits glides it there, with the same curve as the first send (F5), and
+    plays the same whatever the motion setting says.
 
 ## What it rules out
 
