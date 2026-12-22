@@ -78,7 +78,8 @@ Notes stay open until you press **Resolve**.
 
 Under **Second opinion**, press **Ask for one…**. An agent from another provider reads the changes and
 lists what it would fix. It can't change anything. It runs only when you ask, on the plan or key shown
-under **Who pays**.
+under **Who pays**. If it costs extra, or may use up your plan, Mythra
+[asks first](usage.md#before-extra-work-starts).
 
 ## Keep it, then land it
 

@@ -32,14 +32,16 @@ its own logs after 30 days. From then on, Mythra keeps the numbers.
 
 ## Before extra work starts
 
-**Try another approach** and sending plan items start extra work. Both show what's left on the plan or key that
-pays for it. You have to tick a box first, such as **Start it anyway**, when:
+A second attempt, a second opinion and plan items you send are extra work. Before any of them starts, you see
+what's left on the plan or key that pays for it. You have to tick a box first, such as **Start it anyway**,
+when:
 
 - an API key or a cloud account pays for it, or Mythra can't tell what does;
 - your plan's limit is used up, or may not have enough left;
 - it would go over your [disk budget](inbox.md#free-up-disk-space).
 
-You can also pick another model or account right there. Mythra never does that for you.
+You can also pick another model or account right there. Mythra never does that for you. A second opinion can't
+start on a plan that's used up.
 
 ## Set a spending limit
 
