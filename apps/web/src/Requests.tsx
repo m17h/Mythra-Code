@@ -230,9 +230,12 @@ export function Requests({ threadId }: { threadId: ThreadId }) {
   const { requests, status } = usePendingRequests(threadId);
   if (!requests.length) return null;
   return (
-    <section aria-label="Pending requests" className={styles.requests}>
+    <section aria-label="Pending requests" className={styles.requests} data-composer-cards="">
       {requests.map((r) => (
-        <RequestCard key={`${r.id}:${r.rev}`} request={r} live={status?.phase === "live"} />
+        // The slot is one request's, whatever its revision: what moves (frame/composerGlide.ts).
+        <div key={r.id} className={styles.slot} data-composer-card="">
+          <RequestCard key={r.rev} request={r} live={status?.phase === "live"} />
+        </div>
       ))}
     </section>
   );

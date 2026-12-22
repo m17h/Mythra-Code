@@ -76,7 +76,10 @@ export class Seeder {
     await this.#send(dark.threadId, "Make System the default for new visitors.");
     await this.#until(dark.threadId, "completed", 2);
 
-    await this.#thread(api, "claude", "Explain the invoice model", [S.INVOICE_TURN]);
+    await this.#thread(api, "claude", "Explain the invoice model", [
+      S.INVOICE_TURN,
+      ...Array.from({ length: 20 }, () => S.INVOICE_ASK_TURN),
+    ]);
     await this.#thread(api, "codex", "Rate limit the public API", [S.RATE_LIMIT_TURN], {
       worktree: true,
       wait: "ended",

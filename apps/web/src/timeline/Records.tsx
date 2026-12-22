@@ -150,6 +150,8 @@ export function RequestRecord({ item }: { item: ItemOf<"request"> }) {
             ? prompt.taskPreview
             : "a request";
   const byParent = request.routedTo?.kind === "parentAgent";
+  // Answered, and the agent hasn't taken it yet: its card is still there. The record comes as it goes.
+  if (request.state === "claimed" && !byParent) return null;
   const answered = answerWords(request);
   if (!answered) {
     if (request.state === "expired" || request.state === "undelivered") {
