@@ -24,6 +24,7 @@ import {
   storeVisualContent,
   turnUsage,
 } from "./media.ts";
+import { outsideLoads } from "./outside.ts";
 import { checkReadablePath } from "./paths.ts";
 
 const MAX_BYTES: Record<VisualKind, number> = {
@@ -84,6 +85,7 @@ async function prepareImage(
 export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Promise<ShowResult> {
   const turn = await requireRun(ctx, c);
   let visual: NewVisual | null = null;
+  const notes: string[] = [];
   if (a.imagePath === undefined) {
     const { kind, text } = visualText(a);
     const bytes = Buffer.byteLength(text, "utf8");
@@ -93,6 +95,21 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
         `This ${kind} is ${bytes} bytes; the limit is ${MAX_BYTES[kind]}.`,
         SMALLER,
       );
+    }
+    if (kind === "html" || kind === "svg") {
+      const { needs, misses } = outsideLoads(text);
+      if (needs.length) {
+        throw new ToolError(
+          "refused",
+          `Not shown: visuals have no network, and this page needs ${needs.join(", ")}.`,
+          "Put the CSS and JS inside the page, or use chart or mermaid, then show it again.",
+        );
+      }
+      if (misses.length) {
+        notes.push(
+          `These won't load (visuals have no network): ${misses.join(", ")}. Use data: URLs or inline SVG.`,
+        );
+      }
     }
     const stored = await storeVisualContent(ctx.core.ports.blobs, kind, text);
     visual = { title: a.title, kind, stored, height: a.height };
@@ -113,5 +130,12 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
     return { item, bytes, left: remaining(usage, bytes) };
   });
   const kind = value.item.type === "visual" ? value.item.kind : "image";
-  return { shown: true, itemId: value.item.id, kind, bytes: value.bytes, remaining: value.left };
+  return {
+    shown: true,
+    itemId: value.item.id,
+    kind,
+    bytes: value.bytes,
+    remaining: value.left,
+    ...(notes.length ? { notes } : {}),
+  };
 }

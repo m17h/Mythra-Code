@@ -18,7 +18,10 @@ export const ShowInput = z
       .min(1)
       .max(VISUAL_LIMITS.htmlBytes)
       .optional()
-      .describe("A self-contained HTML page or fragment: inline CSS and JS only, no network."),
+      .describe(
+        "An HTML fragment or page: inline CSS and JS only, no network. Plain HTML is already styled; " +
+          "use var(--…) colours so it fits light and dark.",
+      ),
     svg: z.string().min(1).max(VISUAL_LIMITS.svgBytes).optional().describe("SVG markup."),
     mermaid: z
       .string()
@@ -47,7 +50,9 @@ export const ShowInput = z
       .min(40)
       .max(4_000)
       .optional()
-      .describe("Preferred height in pixels for html, svg, mermaid or chart."),
+      .describe(
+        "The height to hold while it draws, in pixels. Rarely needed: it's then as tall as its content.",
+      ),
   })
   .superRefine((a, ctx) => {
     const given = PAYLOADS.filter((k) => a[k] !== undefined);
@@ -70,5 +75,7 @@ export const ShowResult = z.object({
   bytes: z.int().min(0),
   /** What this turn has left before the per-turn limits. */
   remaining: z.object({ items: z.int().min(0), bytes: z.int().min(0) }),
+  /** What to put right in it: things it asks the web for, which won't load. */
+  notes: z.array(z.string()).optional(),
 });
 export type ShowResult = z.infer<typeof ShowResult>;

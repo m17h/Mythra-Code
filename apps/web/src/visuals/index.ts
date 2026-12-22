@@ -1,6 +1,7 @@
 // Agent visuals in the conversation (decisions/0007, PLAN M3.21): the sandboxed frame builder, how a
 // frame gets its document, the pinned renderer libraries, and the finder for fenced
 // html/svg/mermaid blocks in markdown. No styling lives here; the timeline UI wraps these.
+export { frameTokens } from "./base.ts";
 export { chartConfig, DEFAULT_PALETTE } from "./chart.ts";
 export {
   type FencedKind,
@@ -20,6 +21,7 @@ export {
   type FrameOptions,
   readFrameMessage,
   readFrameSnapshot,
+  setFrameTheme,
   type VisualSource,
 } from "./frame.ts";
 export {

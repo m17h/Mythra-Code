@@ -16,8 +16,10 @@
 // The page hosting the frame must also keep its own `frame-src` to the frame origin, because a
 // frame may still try to navigate itself; that navigation is checked against the page's policy.
 import { ChartSpec, type VisualKind } from "@mythra/protocol";
+import { pageStyle } from "./base.ts";
 import { chartConfig } from "./chart.ts";
 import { type FrameFonts, fontScript, fontStyle, MERMAID_CONFIG, scriptJson } from "./fonts.ts";
+import { prelude } from "./prelude.ts";
 
 /** The only sandbox tokens a visual frame ever gets. */
 export const FRAME_SANDBOX = "allow-scripts";
@@ -52,6 +54,10 @@ export interface FrameOptions {
   theme: "light" | "dark";
   /** The user's Chat and Code fonts, embedded (`loadFrameFonts`). */
   fonts: FrameFonts;
+  /** Mythra's tokens as CSS declarations, for a page to use (`frameTokens`). */
+  tokens?: string;
+  /** Drawn by Mythra (Mermaid's SVG), so there's nothing about it to mend. */
+  ours?: boolean;
   /** Series colours for charts; a neutral default otherwise. */
   palette?: readonly string[];
   /** Height in CSS pixels for a chart's drawing area (default 320). */
@@ -90,31 +96,6 @@ function inlineLibrary(name: string, source: string | undefined): string {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-/**
- * Reports the content's height, any script error and anything the CSP blocked (a page that tried the
- * network) to the parent, tagged with the frame id. Asked by the parent (`askForSnapshot`), it also
- * answers with the page as it looks once its fonts are in and a chart is drawn: each canvas as a
- * picture, each stylesheet as it is after fonts.ts changed it, and only the fonts it uses.
- */
-function prelude(frameId: string): string {
-  return `<script>(()=>{const id=${scriptJson(frameId)};let last=-1;
-const post=(m)=>parent.postMessage(Object.assign({mythraFrame:id},m),"*");
-const size=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h!==last){last=h;post({type:"size",height:h});}};
-new ResizeObserver(size).observe(document.documentElement);addEventListener("load",size);
-addEventListener("error",(e)=>post({type:"error",message:String(e.message||"Script error")}));
-addEventListener("securitypolicyviolation",(e)=>post({type:"blocked",url:String(e.blockedURI||""),directive:String(e.effectiveDirective||"")}));
-addEventListener("message",async(e)=>{if(e.source!==parent||!e.data||e.data.mythraSnapshot!==id)return;
-await globalThis.__mythraDrawn;await document.fonts.ready;
-const page=document.documentElement.cloneNode(true),to=page.querySelectorAll("canvas");
-document.querySelectorAll("canvas").forEach((c,i)=>{try{const p=document.createElement("img"),r=c.getBoundingClientRect();p.src=c.toDataURL();p.width=Math.round(r.width);p.height=Math.round(r.height);p.style.cssText=c.style.cssText;to[i].replaceWith(p);}catch{}});
-const css=page.querySelectorAll("style"),name=(f,w,s)=>[f.replace(/["']/g,""),w,s].join();
-const used=new Set([...document.fonts].filter((f)=>f.status==="loaded").map((f)=>name(f.family,f.weight,f.style)));
-document.querySelectorAll("style").forEach((s,i)=>{if(s.sheet)css[i].textContent=[...s.sheet.cssRules].filter((r)=>s.id!=="mythra-fonts"||used.has(name(...["family","weight","style"].map((p)=>r.style.getPropertyValue("font-"+p))))).map((r)=>r.cssText).join(" ");});
-post({type:"snapshot",html:page.outerHTML,height:Math.ceil(document.documentElement.getBoundingClientRect().height)});});
-globalThis.__mythraFail=(m)=>{post({type:"error",message:String(m)});const p=document.createElement("pre");p.className="mythra-error";p.textContent=String(m);document.body.append(p);};
-})();</script>`;
-}
-
 function body(v: VisualSource, libs: FrameLibraries, o: FrameOptions): string {
   switch (v.kind) {
     case "html":
@@ -150,7 +131,8 @@ html{forced-color-adjust:none}
 body{font:14px/1.45 ${fonts.text};overflow-wrap:anywhere}
 button,input,select,textarea{font-family:inherit}
 code,kbd,samp,pre,tt{font-family:${fonts.code}}
-.mythra-svg svg,#mythra-mermaid svg{display:block;max-width:100%;height:auto}
+.mythra-svg{padding:16px}
+.mythra-svg svg,#mythra-mermaid svg{display:block;max-width:100%;height:auto;margin:0 auto}
 .mythra-error{margin:8px;white-space:pre-wrap;font-size:12px}`;
 
 /** The document and attributes for one visual. Throws only when a needed library is missing. */
@@ -160,6 +142,7 @@ export function buildVisualFrame(
   o: FrameOptions,
 ): FrameAttributes {
   const scheme = o.theme === "dark" ? "dark" : "light";
+  const page = (v.kind === "html" || v.kind === "svg") && !o.ours;
   const doc = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${escapeHtml(FRAME_CSP)}">
 <meta http-equiv="x-dns-prefetch-control" content="off">
@@ -168,7 +151,8 @@ export function buildVisualFrame(
 <title>${escapeHtml(v.title)}</title>
 ${fontStyle(o.fonts)}
 <style>${baseStyle(o.fonts)}</style>
-${prelude(o.frameId)}
+${page ? pageStyle(o.tokens ?? "", o.fonts.code) : ""}
+${prelude(o.frameId, scheme, page)}
 ${fontScript(o.fonts)}
 </head><body>
 ${body(v, libs, o)}
@@ -184,8 +168,15 @@ ${body(v, libs, o)}
 }
 
 export type FrameMessage =
-  | { type: "size"; height: number }
+  /** `width` is the content's, only when it's wider than the frame. */
+  | { type: "size"; height: number; width?: number }
   | { type: "error"; message: string }
+  /** The page has loaded and there's nothing to see. */
+  | { type: "empty" }
+  /** It has controls, or listens to the pointer or keys: it's to be used, not only looked at. */
+  | { type: "interactive" }
+  /** It can only be read in this mode, whatever the app's. */
+  | { type: "mode"; mode: "light" | "dark" }
   /** The CSP refused something: `url` is what the page asked for, `directive` the rule it hit. */
   | { type: "blocked"; url: string; directive: string };
 
@@ -199,6 +190,8 @@ function fromFrame(e: FrameEvent, frameWindow: unknown, frameId: string) {
 }
 
 const MAX_HEIGHT = 20_000;
+/** Wider content is cut here: scaled down further, nothing in it could be read. */
+const MAX_WIDTH = 1_600;
 
 /**
  * A message from a visual frame, or null. Only messages whose source is that frame's window, with
@@ -212,15 +205,34 @@ export function readFrameMessage(
   const d = fromFrame(e, frameWindow, frameId);
   if (!d) return null;
   if (d.type === "size" && typeof d.height === "number" && Number.isFinite(d.height)) {
-    return { type: "size", height: Math.max(0, Math.min(d.height, MAX_HEIGHT)) };
+    const height = Math.max(0, Math.min(d.height, MAX_HEIGHT));
+    const wide = typeof d.width === "number" && d.width > 0;
+    return {
+      type: "size",
+      height,
+      ...(wide ? { width: Math.min(Number(d.width), MAX_WIDTH) } : {}),
+    };
   }
   if (d.type === "error" && typeof d.message === "string") {
     return { type: "error", message: d.message.slice(0, 2_000) };
+  }
+  if (d.type === "empty" || d.type === "interactive") return { type: d.type };
+  if (d.type === "mode" && (d.mode === "light" || d.mode === "dark")) {
+    return { type: "mode", mode: d.mode };
   }
   if (d.type === "blocked" && typeof d.url === "string" && typeof d.directive === "string") {
     return { type: "blocked", url: d.url.slice(0, 2_000), directive: d.directive.slice(0, 64) };
   }
   return null;
+}
+
+/** Tells a page or drawing the app's mode changed, so it follows without starting over. */
+export function setFrameTheme(
+  frame: HTMLIFrameElement,
+  frameId: string,
+  theme: "light" | "dark",
+): void {
+  frame.contentWindow?.postMessage({ mythraTheme: frameId, theme }, "*");
 }
 
 /** Asks a frame for its page as it looks now; `readFrameSnapshot` reads the answer. */
@@ -234,9 +246,13 @@ export function readFrameSnapshot(
   e: FrameEvent,
   frameWindow: unknown,
   frameId: string,
-): { html: string; height: number } | null {
+): { html: string; height: number; blank: boolean } | null {
   const d = fromFrame(e, frameWindow, frameId);
   if (d?.type !== "snapshot" || typeof d.html !== "string") return null;
   const height = typeof d.height === "number" && Number.isFinite(d.height) ? d.height : 0;
-  return { html: d.html, height: Math.max(0, Math.min(height, MAX_HEIGHT)) };
+  return {
+    html: d.html,
+    height: Math.max(0, Math.min(height, MAX_HEIGHT)),
+    blank: d.blank === true,
+  };
 }

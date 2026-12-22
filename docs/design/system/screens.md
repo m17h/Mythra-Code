@@ -575,6 +575,31 @@ timeline items: inline preview, one click to full size, view source, save. Until
 constraints: agent HTML renders in a sandboxed frame with no access to the app or network; charts use
 `--chart-bar` / `--chart-grid` with the current period in ink, never the accent.
 
+**Look.** An agent's page starts out looking like the app (`apps/web/src/visuals/base.ts`). The frame carries
+Mythra's tokens as CSS variables (surfaces, text, lines, status, `--series-1` to `--series-4`, radii) and a small
+stylesheet for plain HTML: headings, tables, code, buttons, inputs, details, plus `m-grid`, `m-card`, `m-stat`,
+`m-badge` and `m-muted`. It's one cascade layer, so anything the agent styles wins. `mythra_show`'s description
+tells agents these names; a test keeps the two in step.
+
+**Mode.** A page follows Light and Dark where it is, `prefers-color-scheme` included, and keeps what you did in
+it. A page written for one mode only (light table heads under the app's light text) is shown in the mode it can be
+read in. The theme or the accent changing redraws it.
+
+**Size.** As tall as its content, whenever that changes; past 640 px, "Show all". `100vh` doesn't stretch it:
+as a minimum height it's dropped, elsewhere it means 540 px. Content wider than the conversation is drawn at its
+own width (up to 1,600 px) and scaled to fit. Text or a card that would touch the frame's edge gets 16 × 20 px of
+padding; a picture or a coloured band stays flush. At full size a page keeps its layout and is scaled up; one too
+tall to fit is laid out up to 1,120 px wide at its real size and scrolls.
+
+**Use.** A page with controls, or whose script listens to the pointer or keys, is used where it is, and only the
+button in its head opens full size. Any other visual opens with a click anywhere on it. Links in a page go nowhere
+(`#id` scrolls), and its `localStorage` lasts as long as the frame. Mythra's motion setting leaves a page's own
+animation alone.
+
+**When it breaks.** A page that asks for a script from the web, or has nothing to see 1.5 s after it loads, says so in
+place of the visual, with the error, View source and "Ask the agent to fix it". A page that works but hit an error,
+or missed a picture, says so in a line under it.
+
 **Fonts.** Text in a visual is in the Chat font and code in the Code font, and an open visual is redrawn when
 either changes in Settings › Appearance. The fonts are embedded in the frame's document
 (`apps/web/src/visuals/fonts.ts`), so the frame still loads nothing. Mermaid and Chart.js are set to them too,
