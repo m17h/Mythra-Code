@@ -64,7 +64,7 @@ is one switch.
    at `--dur-1` so sweeping the pointer down a list doesn't flicker.
 7. **Nothing loops forever** except a spinner while something really runs, and every spinner turns in
    step (one shared phase): ten working agents read as one rhythm. The idle brand mark animates only
-   while on screen and the window is visible.
+   while on screen and the window is visible (below).
 8. **While a resize handle is dragged, nothing animates,** so the edge follows the pointer exactly.
 9. **Appearance changes are instant.** Cross-fading every colour repaints the whole window.
 10. **The UI never animates a state the engine didn't report.** A timer may count up from an engine
@@ -107,6 +107,18 @@ is one switch.
 | Inbox: answer, move | the answered row slides 16 px left and fades (120 ms), the rest close the gap after 90 ms; J/K moves the selection at once |
 | Usage chart | bars grow from the baseline (scaleY, 420 ms glide), 40 ms apart, once per visit |
 
+## The animated mark
+
+`brand/AnimatedMythraLogo.tsx`, wherever the big mark appears (New thread and its Welcome). It never reads
+the motion setting (decisions/0017).
+
+| Part | Motion |
+| --- | --- |
+| Arriving | the four pieces fly together, 900 ms each, 120 ms apart |
+| Idle | every 5.6 s the pieces drift gently apart and settle back together, ease-in-out, each 350 ms after the last. The timing is the original website's; the distance is 2.5 times its own for the smaller mark, so about 5 px at 120 px. A sheen crosses every 7.5 s |
+| The `>` | blinks every 1.1 s, through idle and hover alike: cream on a dark canvas, ink on a light one |
+| Hover, click or tap | the pieces come apart over 500 ms, and an idle drift glides back to nothing in the same 500 ms, so the apart pose is always the same. Leaving brings them together (900 ms); the idle drift starts again from rest 1.3 s after |
+
 ## Reduced motion
 
 Settings › Appearance › Motion is Full (the default) or Reduced, as `data-motion="full" | "reduced"` on
@@ -116,8 +128,7 @@ tokens, so most components need nothing:
 - nothing travels: `--rise`, `--nudge`, `--push` are 0 and `--pop-from` is 1; moves (`--dur-4`, `--dur-5`)
   take 1 ms, so positions change at once;
 - arrivals and exits are quick cross-fades (90 ms and 60 ms); nothing staggers or waits for room;
-- components must also: make spinners pulse instead of turning; keep the brand mark still (no assembly,
-  no idle); drop the landing sheen.
+- components must also: make spinners pulse instead of turning; drop the landing sheen.
   In a CSS module: `:global([data-motion="reduced"]) .spinner { … }`; in Tailwind: `motion-reduce:`.
 
 ## Performance budget
