@@ -238,24 +238,33 @@ it("asks for the key before billing it, and goes back to the sign-in in one clic
   expect(calls("providers.clearKey")).toHaveLength(0);
 });
 
-it("says who writes titles by each provider's reported name, never its id", async () => {
-  // QA saw "Haiku 5.5 for claude threads, GPT-6-Luna for codex threads".
-  for (const [id, displayName] of [
-    ["claude", "Claude Code"],
-    ["codex", "Codex"],
-  ]) {
-    engine.put("provider", provider(id as string, displayName as string));
-  }
-  engine.handle("titles.models", () => ({
-    providers: [
-      { provider: "claude", models: [{ id: "h", label: "Haiku 5.5" }], suggested: "h" },
-      { provider: "codex", models: [{ id: "l", label: "GPT-6-Luna" }], suggested: "l" },
-    ],
-  }));
+it("shows which model writes titles automatically, and follows the providers", async () => {
+  engine.put("provider", provider("codex", "Codex"));
+  engine.put("provider", provider("claude", "Claude Code"));
+  const claude = { provider: "claude", models: [{ id: "h", label: "Haiku 5.5" }], suggested: "h" };
+  const codex = { provider: "codex", models: [{ id: "l", label: "GPT-6 Luna" }], suggested: "l" };
+  let answer: unknown = {
+    providers: [claude, codex],
+    automatic: { provider: "codex", model: "l" },
+  };
+  engine.handle("titles.models", () => answer);
   await mount(<General />);
-  const said = "Haiku 5.5 for Claude Code threads, GPT-6-Luna for Codex threads.";
-  while (!host.textContent?.includes(said)) await settle();
-  expect(host.textContent).not.toMatch(/for (claude|codex) threads/);
+  const shows = async (text: string) => {
+    while (!host.textContent?.includes(text)) await settle();
+  };
+  await shows("Automatic · GPT-6 Luna");
+
+  // Codex signs out: the engine reports it again, and Settings asks who writes titles now.
+  answer = { providers: [claude], automatic: { provider: "claude", model: "h" } };
+  await act(async () =>
+    engine.put("provider", provider("codex", "Codex", { status: "signedOut" })),
+  );
+  await shows("Automatic · Haiku 5.5");
+  answer = { providers: [], automatic: null };
+  await act(async () =>
+    engine.put("provider", provider("claude", "Claude Code", { status: "signedOut" })),
+  );
+  await shows("Automatic · Off");
 });
 
 const SIGN_IN = "Your Claude sign-in";

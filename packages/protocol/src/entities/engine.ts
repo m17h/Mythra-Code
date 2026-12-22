@@ -206,8 +206,10 @@ const ProviderSettingsPatch = ProviderSettings.omit({
 }).partial();
 
 /**
- * Generated thread titles (M3.22, decisions/0007). `provider` and `model` null: the thread's own
- * provider and its cheapest model. Absent (older stored settings) = `DEFAULT_TITLE_SETTINGS`.
+ * Generated thread titles (M3.22, decisions/0007). `provider` null: automatic, so the engine picks
+ * from what's ready (`titles.models`' `automatic`) and writes none when that's nothing
+ * (decisions/0017, 9). A provider with `model` null: its cheapest model. `enabled` false is always
+ * the user's choice. Absent (older stored settings) = `DEFAULT_TITLE_SETTINGS`.
  */
 export const TitleSettings = z.object({
   enabled: z.boolean(),

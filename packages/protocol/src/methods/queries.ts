@@ -219,7 +219,9 @@ export const queries = {
   ),
   /**
    * Who can write generated titles (M3.22): each ready provider that offers a read-only mode, its
-   * models, and the one used when Settings names none (its cheapest known model).
+   * models, and its cheapest known one (`suggested`). `automatic` is who writes titles while the
+   * user hasn't chosen (decisions/0017, 9): the newest GPT Luna, else the newest Claude Haiku, else
+   * null, and then no titles are written. Ask again when a provider is reported again.
    */
   "titles.models": query(
     Empty,
@@ -231,6 +233,7 @@ export const queries = {
           suggested: z.string().nullable(),
         }),
       ),
+      automatic: z.object({ provider: ProviderId, model: z.string() }).nullable(),
     }),
   ),
   "usage.query": query(

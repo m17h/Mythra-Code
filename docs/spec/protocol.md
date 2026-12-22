@@ -699,8 +699,11 @@ interface Queries {
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
   "thread.agentContext": { params: { threadId: ThreadId }; result: AgentContext };       // §5.10, M3.6
   "providers.models":   { params: { provider: ProviderId }; result: { models: ModelInfo[] } };
-  "titles.models":      { params: {}; result: { providers: { provider: ProviderId; models: ModelInfo[]; suggested: string | null }[] } };
-                                                           // M3.22: ready providers with a read-only mode; `suggested` = used when unset
+  "titles.models":      { params: {}; result: { providers: { provider: ProviderId; models: ModelInfo[]; suggested: string | null }[];
+                                    automatic: { provider: ProviderId; model: string } | null } };
+                                                           // M3.22: ready providers with a read-only mode; `suggested` = its cheapest model.
+                                                           // automatic (decisions/0017, 9): who writes titles while settings.titles.provider is
+                                                           // null; null = nobody, so none are written. Ask again when a provider is reported again
   "usage.query":        { params: UsageQuery; result: { rows: UsageRow[]; pricingTableDate: string } };
   "usage.history":      { params: UsageHistoryQuery; result: UsageHistory };          // [M3.35] §5.9, capability usageHistory
   "voice.status":       { params: {}; result: { configured: boolean; provider?: "openai" | "openrouter" } };
@@ -814,7 +817,8 @@ interface Settings {
   notifications?: { enabled: boolean };                    // desktop shell toasts; absent = on
   titles?: { enabled: boolean; provider: ProviderId | null; model: string | null };
                                                            // M3.22; absent = { enabled: true, provider: null, model: null };
-                                                           // null provider/model = the thread's provider, its cheapest model
+                                                           // null provider = automatic (titles.models › automatic);
+                                                           // a provider with a null model = its cheapest model
   window?: { onClose: "quit" | "tray" };                   // M3.23, read by the desktop shell; absent = "quit"
   subagentGuidance?: string;                               // M3.24, ≤ 2,000 chars; "" or absent = none. Added to the
                                                            // instructions of sessions that can delegate, from their next run

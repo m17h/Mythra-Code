@@ -91,23 +91,41 @@ export interface TitleProvider {
   suggested: string | null;
 }
 
-/** `titles.models`: who can write titles. A query, so asking again on reconnect is safe. */
+/** Who can write titles, and who does while the user hasn't chosen (null: nobody). */
+export interface TitleModels {
+  providers: readonly TitleProvider[];
+  automatic: { provider: ProviderId; model: string } | null;
+}
+
+/**
+ * `titles.models`: a query, so asking again is safe. Asked on every connection and each time the
+ * engine reports a provider again, so "Automatic" follows what's ready.
+ */
 export function useTitleModels() {
   const client = useClient();
+  const reported = useSelector((s) => s.entities.provider);
   const connection = useSelector(selectConnection);
   const ready = connection.phase === "ready";
-  const [state, setState] = useState<{ providers?: readonly TitleProvider[]; error?: string }>({});
+  const [state, setState] = useState<{ list?: TitleModels; error?: string }>({});
   useEffect(() => {
+    void reported;
     if (!ready) return;
     let live = true;
     client.call("titles.models", {}).then(
-      (r) => live && setState({ providers: (r?.providers ?? []) as TitleProvider[] }),
+      (r) =>
+        live &&
+        setState({
+          list: {
+            providers: (r?.providers ?? []) as TitleProvider[],
+            automatic: (r?.automatic ?? null) as TitleModels["automatic"],
+          },
+        }),
       (err) => live && setState({ error: callFailure(err) }),
     );
     return () => {
       live = false;
     };
-  }, [client, ready]);
+  }, [client, ready, reported]);
   return state;
 }
 

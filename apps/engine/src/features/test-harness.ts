@@ -18,6 +18,7 @@ import {
   type ProviderAdapter,
   type ProviderCreditsSource,
   type ProviderLimitsSource,
+  type ProviderModel,
 } from "@mythra/provider-kit";
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend, type SecretBackend } from "@mythra/voice";
@@ -39,6 +40,8 @@ export interface HarnessOptions {
   claude?: Partial<FakeScript>;
   /** Overrides for the codex fake's script. */
   codex?: Partial<FakeScript>;
+  /** The models each fake lists ("fake-model" otherwise). */
+  models?: Partial<Record<"codex" | "claude", ProviderModel[]>>;
   /** A generated title call's time limit (the feature's default otherwise). */
   titleTimeoutMs?: number;
   /** Mythra's agent tools as the engine hands them to sessions (none otherwise). */
@@ -123,6 +126,7 @@ export class FeatureHarness {
       const a = createFakeAdapter({
         script: { session: { billing }, turns: TURNS, ...extra },
         closeGraceMs: 300,
+        ...(this.#o.models?.[provider] ? { models: this.#o.models[provider] } : {}),
       });
       return {
         ...a,

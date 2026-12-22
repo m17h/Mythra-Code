@@ -326,12 +326,6 @@
   color: var(--text-3);
 }
 
-.logoPair {
-  display: inline-flex;
-  flex: none;
-  gap: var(--sp-4);
-}
-
 .muted {
   color: var(--text-3);
 }
