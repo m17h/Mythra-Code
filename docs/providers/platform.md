@@ -358,8 +358,10 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Seen in: 1.x
 - Symptom: The dialog plugin maps Escape, the X button and rfd errors to the Cancel label. Swapping labels
   can make Escape discard work.
-- Handling: Put the safe choice first and keep the third/Cancel label non-destructive.
-- Proof: none (UI review rule).
+- Handling: Put the safe choice first and keep the third/Cancel label non-destructive. Where a button stops
+  agents, only its own label does: any other answer is Cancel (`close_choice`).
+- Proof: unit test (`only_its_own_button_stops_the_agents`, apps/desktop/src-tauri/src/tray.rs); the rest is a
+  UI review rule.
 - Last known versions: tauri-plugin-dialog 2.x
 - Removal condition: When the shell stops using native message dialogs.
 - Source: src-tauri/src/close_guard.rs:638-641

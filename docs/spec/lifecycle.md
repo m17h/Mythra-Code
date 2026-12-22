@@ -591,10 +591,13 @@ Tray **Quit** asks: **Wait for running work** (`drain(wait)`, then quit shell), 
 
 - `tray`: hide the window; nothing else changes.
 - `quit`: read `/admin/status`. With no `activeWork`, `drain(wait)` (the engine exits at once; work that
-  starts in the meantime still finishes) and quit the shell. Otherwise one dialog: **Stop them and quit**
-  (`drain(stop)`, then quit the shell) or **Cancel** (nothing happens; Escape and the close button pick
-  it, PLATFORM-022). Stopped turns end `interrupted` through E8/T14, or by §10.4 recovery if the engine
-  dies first, so they show as interrupted on the next launch either way.
+  starts in the meantime still finishes) and quit the shell. Otherwise one dialog:
+  - **Leave them running**: hide the window, as `tray` does. The engine isn't told anything.
+  - **Stop them and quit**: `drain(stop)`, then quit the shell. Stopped turns end `interrupted` through
+    E8/T14, or by §10.4 recovery if the engine dies first, so they show as interrupted on the next launch
+    either way.
+  - **Cancel**: nothing happens. Escape, the dialog's close button and an answer the shell doesn't know count
+    as this (PLATFORM-022).
 
 ### 10.3 Update (2.x → 2.x)
 

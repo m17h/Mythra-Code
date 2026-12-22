@@ -24,12 +24,15 @@ const APP_CHROME: &str = r#"Object.defineProperty(globalThis,"__MYTHRA_CHROME__"
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowState {
+    /// The window is open, minimized or not. False once it went to the tray.
+    pub shown: bool,
     pub maximized: bool,
     pub maximize_hover: bool,
     pub maximize_pressed: bool,
 }
 
 static STATE: Mutex<WindowState> = Mutex::new(WindowState {
+    shown: true,
     maximized: false,
     maximize_hover: false,
     maximize_pressed: false,
@@ -183,6 +186,7 @@ mod tests {
     fn state_matches_the_protocol_fixture() {
         let fixture = include_str!("../../../../packages/protocol/fixtures/v1/shell/window.json");
         let state = WindowState {
+            shown: true,
             maximized: true,
             maximize_hover: true,
             maximize_pressed: false,

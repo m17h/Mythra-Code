@@ -192,12 +192,17 @@ and no Updates group in Settings, and ask nobody.
 - **Closing the window** follows Settings, "When I close the window" (`settings.window.onClose`, M3.23,
   read from the shell's `settings` subscription):
   - **Quit** (the default, also before the first settings snapshot arrives): the shell asks the engine
-    to stop and exits. With work running (`/admin/status`), one dialog first: **Stop them and quit**
-    (`drain(stop)`) or **Cancel** (Escape and the close button pick Cancel, PLATFORM-022). With nothing
-    running it sends `drain(wait)`, so the engine exits at once.
+    to stop and exits. With nothing running it sends `drain(wait)`, so the engine exits at once. With
+    work running (`/admin/status`), one dialog first:
+    - **Leave them running** hides the window, as "Keep running in the tray" does. The engine hears
+      nothing of it.
+    - **Stop them and quit** sends `drain(stop)` and exits.
+    - **Cancel** does nothing. Escape and the dialog's close button pick it (PLATFORM-022), and so does
+      any answer that isn't one of these buttons (`close_choice`, with a unit test).
   - **Keep running in the tray**: the window hides; the shell stays in the tray with its counts and
     notifications until tray Quit, and the engine keeps running.
-  - Not yet verified by hand on the PC: the settings screen to switch it doesn't exist yet.
+  - A hidden window's page lives on. `ShellWindowState.shown` tells it when it's hidden and when the user
+    opens it again, so it can open on the Inbox if something is new there (product.md §2.8).
 - **The shell's own engine connection** (`watch.rs`, `attention.rs`). The shell holds one `desktop`
   WebSocket client, subscribed to `desk` and `settings`, so the tray and notifications work while the
   window is hidden and don't depend on the web view.
@@ -289,11 +294,11 @@ bar's `--caption-zone` (layout.md › Platform). The window is built in code
   (`pnpm dev:ui`) or on macOS.
   - The buttons call `shell_window_minimize`, `shell_window_toggle_maximize` and
     `shell_window_close`.
-  - Close goes through `tray::window_close_requested`, the same path as the system's close: it quits,
-    or it hides to the tray when Settings says so.
-- **Window state.** `shell_window_state` and the `mythra:window` event (`ShellWindowState`) carry
-  three things: whether the window is maximized (for the restore glyph), and whether the pointer is
-  over or pressing the maximize button (see Snap Layouts).
+  - Close goes through `tray::window_close_requested`, the same path as the system's close (see "Closing
+    the window").
+- **Window state.** `shell_window_state` and the `mythra:window` event (`ShellWindowState`) carry four
+  things: whether the window is open or in the tray, whether it's maximized (for the restore glyph), and
+  whether the pointer is over or pressing the maximize button (see Snap Layouts).
 - **Dragging.** Elements marked `data-window-drag` drag the window from their empty space: the
   toolbar, the sidebar's brand row, the layer and Settings heads, and the viewer's bar.
   - Controls inside them don't drag: buttons, links, fields, anything with a control role or a

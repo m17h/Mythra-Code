@@ -631,8 +631,11 @@ do. A longer answer is cut at a word boundary, never mid-word and never ending o
 A setting, **When I close the window**: **Quit Mythra Code** (default) or **Keep running in the tray**.
 
 - **Quit** closes the app and asks the engine to stop. If agents (or checks, or Run commands) are still
-  working, one dialog says how many and offers **Stop them and quit** or **Cancel**. Stopped runs show as
-  interrupted the next time, as after any stop.
+  working, one dialog says how many and asks what to do with them. Nothing stops unless the user says so.
+  - **Leave them running** closes only the window, as if the setting were "Keep running in the tray" this once.
+    The tray icon, or starting the app again, opens it.
+  - **Stop them and quit**: stopped runs show as interrupted the next time, as after any stop.
+  - **Cancel** changes nothing. Escape does the same.
 - **Keep running in the tray** hides the window; the tray keeps counts and notifications going, and the
   engine keeps serving other devices (phone access needs this).
 - Tray **Quit** asks as before (lifecycle.md §10.2).

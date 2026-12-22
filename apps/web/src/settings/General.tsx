@@ -40,7 +40,7 @@ const CLOSE_OPTIONS = [
     value: "quit",
     title: "Quit Mythra Code",
     tag: "Default",
-    desc: "Closes the app. If agents are working, Mythra asks before it stops them, and they show as interrupted next time.",
+    desc: "Closes the app. If agents are working, Mythra first asks whether to leave them running or stop them.",
   },
   {
     value: "tray",
