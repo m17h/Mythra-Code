@@ -25,7 +25,9 @@ same table. Keycaps in tooltips and menus come from this table; nothing else inv
 | Ctrl+Space | dictate into the composer on screen: hold to talk and let go to transcribe, or tap to start and tap again to finish. Settings can change the key (`voice.pushToTalkKey`) |
 
 A held key never answers two requests: Ctrl+Enter and Ctrl+Backspace ignore key repeat, so the next
-request has to be read first.
+request has to be read first. Nor do two quick presses: a request answers a key only after it has been
+in front for half a second, so the one that moves up when the first is answered waits, as in the Inbox.
+This holds for the thread's cards and for Ctrl+Enter in an empty composer.
 
 ## Composer
 
