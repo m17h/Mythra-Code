@@ -3713,3 +3713,46 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - M7.7's other two findings: agents told that the user is called Morgan was fixed in `293503d5`, and the
       uninstaller isn't part of this.
   - **`pnpm check`:** passed in 50.5 s (239 test files, 1810 tests).
+- **Uninstaller keeps 1.x data (2026-12-21, branch `t3/uninstaller-keeps-1x-data`), for M7.8:**
+  - **The bug.** The box "Delete the application data" in Tauri's uninstaller deletes the two folders named after
+    the identifier, `%APPDATA%\com.kiwi.harness` and `%LOCALAPPDATA%\com.kiwi.harness`. The release has 1.x's
+    identifier, so those are 1.x's: its threads, settings, chats and sign-ins. Of 2.0's own data, in
+    `~/.mythra`, it deleted nothing (PLATFORM-043).
+  - **Now** the uninstaller never deletes anything of 1.x's. Its box says "Also delete my Mythra Code 2 threads,
+    settings and keys (1.x data is kept)". Ticked, and after one more question, it deletes 2.0's folders in
+    `~/.mythra` and 2.0's three keys, each by its exact name. Without it all data stays, as before (M7.3).
+  - **How.** Tauri's script is unchanged. Our hook unticks the box before that script looks at it, and setup's
+    helper does the deleting (`--installer-erase`, `erase.rs`). It doesn't follow links, which NSIS's own delete
+    does: an added account's folder has links into the user's `~/.claude`. The box's text comes from
+    `nsis/English.nsh` through Tauri's `customLanguageFiles`. The continuity values are as they were.
+  - **Decided here:**
+    - The release leaves the window's own files in `%LOCALAPPDATA%\com.kiwi.harness\EBWebView`. 1.x's window uses
+      the same folder, so no part of it is 2.0's alone. 2.0 has only its look and what was open last in there.
+      The beta's identifier was never 1.x's, so the beta does delete its own.
+    - The question's default is **No** (keep the data), and Escape cancels the uninstall.
+    - `uninstall.exe /S /DELETEAPPDATA` deletes without asking. An update never deletes anything.
+    - Whatever a program still has open after 10 s is left, and the uninstaller says so.
+  - **How it was checked.**
+    - `pnpm staging:drill`, twice, every step. A real 1.37.3 still updates itself to 2.0. A plain uninstall keeps
+      all of 2.0's data (seven folders, three keys). One in the window with the box ticked deletes all of it. After
+      both, 1.x's stand-in files and key, the window's files and the folder an account links to are still there.
+      The real app, the beta and the real 1.x's data folders were as before.
+    - Tauri's uninstaller, compiled with the old hooks and with ours, in a throwaway profile folder. With the box
+      ticked the old one deletes 1.x's data and keeps 2.0's. Ours keeps 1.x's every time: not ticked, ticked with
+      Yes, No and Cancel, silent, an update, with a file held open, and with the program deleted by hand.
+    - `scripts/uninstaller.test.mjs` (4 tests) fails with the old hooks. Four new tests in `erase.rs`.
+  - **Shots** in `%LOCALAPPDATA%\mythra-dev\shots\uninstaller\`: `release-page`, `page-ticked`, `question`,
+    `done`, and `old-page` for comparison.
+  - **Docs:** the guide says what the box deletes and what stays, and the release notes no longer warn about it.
+  - **Left open:**
+    - **Mythra Work has an uninstaller of its own, and its list for Mythra Code is 1.x's** (`src-tauri/catalog.json`
+      in that repo). Uninstalling 2.0 there deletes 1.x's caches in both `com.kiwi.harness` folders, which is
+      ticked from the start, and with "Chats, projects and settings" ticked also 1.x's threads. 2.0's own data
+      isn't in the list. That has to change in Mythra Work before 2.0.0 is published.
+    - The real identity itself, which can't be tried on this PC. It's in the release-time steps now (step 5 in
+      `update-drill.md`, in a second Windows account).
+    - 1.x's own uninstaller still has Tauri's box. It runs if someone starts 2.0's setup by hand over 1.x and
+      leaves "Uninstall before installing" chosen. The box isn't ticked there unless they tick it.
+    - 2.0's window could have a WebView2 folder of its own (a small change in the shell). Then the uninstaller could
+      delete that too. It would have to come before 2.0.0, or people lose their theme and layout once.
+  - **`pnpm check`:** passed in 48.0 s, merged with `main` at `c169e81e` (240 test files, 1814 tests).

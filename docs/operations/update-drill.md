@@ -11,11 +11,14 @@ The staging kit ([`scripts/staging/`](../../scripts/staging/)) builds the app un
 own: "Mythra Code Staging", `com.mythra.code.staging`, data in `~/.mythra/code-staging`. Its updater
 reads a feed on this machine (`http://127.0.0.1:47370/latest.json`) and trusts only a throwaway key made
 for the drill, so nothing in it can reach the real app, key or feed. It installs next to the real app and
-the beta, and the drill compares the size and time of every file of those two, and their registry
-values, before and after.
+the beta, and the drill compares the size and time of every file of those two, what's directly in the real
+1.x's data folders, and their registry values, before and after.
 
 The 1.x end is the real 1.37.3, rebuilt from this repo's own history (`a50aedc4`) with the staging
-identity, key and feed. Its updater, update notice and installer are 1.x's own.
+identity, key and feed. Its updater, update notice and installer are 1.x's own. It runs in its own
+release-QA mode (more below), which has its data in another folder. So the drill puts stand-ins where a real
+1.x has its data: files in `%APPDATA%\com.mythra.code.staging` and `%LOCALAPPDATA%\com.mythra.code.staging`,
+and an API key.
 
 | Step | Proves |
 | --- | --- |
@@ -23,8 +26,10 @@ identity, key and feed. Its updater, update notice and installer are 1.x's own.
 | Make a project and a thread; update to 2.0.1 while something keeps opening the engine's program file | A second update works, also with Windows' own scanners in the way (PLATFORM-025). The old engine is gone, the new one runs, and the thread is still there. |
 | Offer a file with another file's signature, then an old signature under a new version number | 2.0 refuses both, says why, and goes on working. |
 | Start a Run command and ask for 2.0.2: **Cancel**, then **Stop them and update** | An update never stops work without asking. |
-| Uninstall; delete the data; install 2.0.2 fresh and open it from the Start menu | Uninstalling keeps the data, a fresh install works, and the updated app had the same files as the fresh one. |
-| Remove everything | Nothing is left behind, and the real app and the beta are as they were. |
+| Uninstall; install 2.0.2 again and open it | A plain uninstall keeps all of 2.0's data and all of 1.x's. The thread is still there. |
+| Uninstall in the window, with its box ticked | 2.0's folders and keys go. 1.x's data stays, and so does what a link in 2.0's folders points to (PLATFORM-043). |
+| Install 2.0.2 once more and open it from the Start menu | A fresh install works, it's empty, and the updated app had the same files. |
+| Remove everything | Nothing is left behind, and the real app, the beta and 1.x's data are as they were. |
 
 "Works" means each time: Windows lists the new version, the window is open, the engine answers `/health`
 as that version, and both the window and the tray are connected to it.
@@ -39,8 +44,8 @@ as that version, and both the window and the tray are connected to it.
 - **`pnpm staging:clean`** then removes all of it: the staging app and its data, the installers, the
   throwaway key and the logs.
 
-1.37.3 runs in its own release-QA mode, which keeps it away from the real 1.x's data, sign-ins and
-keychain. That mode also blocks its agents, so the drill can't update a 1.x that's working.
+1.37.3's release-QA mode keeps it away from the real 1.x's data, sign-ins and keychain. It also blocks its
+agents, so the drill can't update a 1.x that's working.
 
 An overlay such as RivaTuner's crashes the web view of either version now and then (PLATFORM-021). 2.0
 brings its window back by itself. 1.37.3 can't, so while the drill waits for its offer it opens 1.37.3
@@ -65,8 +70,9 @@ Microsoft account".)
 4. Uninstall it, install 1.37.3 again, sign in to a provider there and give an agent something long to
    do. Repeat step 2. Setup waits up to 20 seconds for 1.x to close. If it says Mythra Code is still open,
    nothing has changed: that's a finding, not damage.
-5. Uninstall, then install by double-clicking the setup, as a new user would (SmartScreen: More info › Run
-   anyway).
+5. Uninstall in Settings › Apps with the box ticked, and answer **Yes**. The `code` folders in `~/.mythra` are
+   gone. 1.x's data is still in `%APPDATA%\com.kiwi.harness`. Then install by double-clicking the setup, as a
+   new user would (SmartScreen: More info › Run anyway).
 6. Right after promoting: install 1.37.3 once more and let it find the update and restart by itself. This
    is the only full run over the real feed, so do it first. If it fails, make 1.37.3 the latest again
    ([releasing](releasing.md#when-something-fails)).

@@ -12,6 +12,8 @@
 //!       Takes the old program files away, all or none of them. Exit code 0 when done, 23 when
 //!       one of them stays in use.
 //!
+//! The uninstaller has one more, for the user's data and only when they ask: `erase.rs`.
+//!
 //! 64 is wrong usage.
 //!
 //! Nothing is ever killed here (I-E6): the shell is asked to quit through a named event it
@@ -67,6 +69,8 @@ pub fn from_args() -> Option<i32> {
                 }
             }
         }
+        #[cfg(windows)]
+        Some("--installer-erase") if args.len() == 2 => crate::erase::run(&args[1]),
         Some(flag) if flag.starts_with("--installer-") => 64,
         _ => return None,
     };
