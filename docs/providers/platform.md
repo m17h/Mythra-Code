@@ -837,3 +837,21 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: npm 11
 - Removal condition: Never.
 - Source: `packages/provider-kit/src/updates.ts`
+
+### PLATFORM-047 — A window the engine opens stays behind Mythra
+- Status: active (shell)
+- Seen in: Windows 11 (10.0.26300), Cursor from "Open in editor", 2026-12-22
+- Symptom: The editor opens behind Mythra, or only its taskbar button flashes, so it looks like nothing happened.
+  Windows lets a program take the foreground only if it's in front itself, was started by the one in front, or
+  got permission from it. The engine is a background process, so what it starts has none. An editor or browser
+  that already runs is asked by the new copy to show the window, and that copy has no permission to pass on.
+- Handling: Just before a call that opens a window (`apps/web/src/data/foreground.ts`), the web view has the shell call
+  `AllowSetForegroundWindow(ASFW_ANY)`, and the shell does the same before each program it starts itself
+  (open.rs). The permission ends at the user's next click or key press in another program, so an editor that
+  takes long to start while the user works on can still open behind. Other systems need nothing: `open` on the
+  Mac activates the program.
+- Proof: `apps/web/src/data/foreground.test.ts` for the order. Not reproduced outside the app: in a script,
+  Explorer came to the front with and without the permission, so check it with an editor in the desktop build.
+- Last known versions: Windows 11 (10.0.26300)
+- Removal condition: Never.
+- Source: Microsoft's reference for `AllowSetForegroundWindow` and `SetForegroundWindow`

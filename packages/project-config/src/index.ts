@@ -31,6 +31,7 @@ export {
   readInstructionFile,
   writeInstructionFile,
 } from "./instructions.ts";
+export { ownLimitsAfter } from "./limits.ts";
 export type { ResolveInput } from "./resolve.ts";
 export { BUILTIN_DEFAULTS, BUILTIN_PRESETS, resolveAgentConfig } from "./resolve.ts";
 export type { LinkOptions, LinkResolution, LinkResult, SyncFiles } from "./sync.ts";

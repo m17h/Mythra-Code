@@ -1,7 +1,7 @@
 // A project's Agents section (M3.18): presets, role defaults, permissions, sub-agent limits and
 // follow-ups. Shared settings go to `.mythra/project.json`; "Only me" goes to the user's own
 // override in the engine (decisions/0004). Everything shown is the engine's resolved config.
-import type { AccessLevel, AgentRole, AgentSettingsLayer, ProjectId } from "@mythra/protocol";
+import type { AgentRole, AgentSettingsLayer, ProjectId } from "@mythra/protocol";
 import { useMemo, useState } from "react";
 import { useModels } from "../composer/useModels.ts";
 import { useCanCall } from "../data/commands.ts";
@@ -153,7 +153,7 @@ export function AgentsSection({ projectId }: { projectId: ProjectId }) {
     resolved: data.resolved,
     presetNames: m.presetNames,
     write: (p: Patch) => void m.writer.write(p),
-    allow: (access: AccessLevel) => void m.writer.write({ access }, "personal"),
+    allow: (p: Patch) => void m.writer.write(p, "personal"),
     allowDisabled: m.writer.pending || !canPersonal,
     disabled: m.writer.disabled,
   };

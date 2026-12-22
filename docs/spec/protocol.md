@@ -1990,6 +1990,10 @@ asks for is in `resolved.refusedAccess` and doesn't count; `projectConfig.setPer
 accepts it. A `projectConfig.update` that chooses an access level, or a preset that brings one, is the user's
 choice: a loose level is also written to their personal layer, and a strict one removes a loose one from it.
 
+The limits in `effective.subagents` and `effective.followUps` (all but `defaultWhen` and `delayMinutes`) follow
+the same rule, one by one, against the user's own preset or Mythra's defaults. What the file asks for beyond
+that is in `resolved.refusedLimits`. The engine applies exactly these resolved limits.
+
 ### 5.12 Plans [M5]
 
 A plan is a Markdown file of the project with checkbox items (product.md §2.23). `packages/plans` parses

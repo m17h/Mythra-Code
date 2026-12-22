@@ -6,13 +6,16 @@
 // `Project.defaultProvider` / `defaultModel` (project.update) predate the agent config. They are
 // the base of the personal layer's `roles.main`: an explicit personal override wins over them.
 import { basename, isAbsolute, relative, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { engine } from "@mythra/core";
 import {
+  BUILTIN_DEFAULTS,
   BUILTIN_PRESETS,
   discoverInstructions,
   leadsOutside,
   linkInstructions,
   ownAccessAfter,
+  ownLimitsAfter,
   readInstructionFile,
   readProjectConfig,
   resolveAgentConfig,
@@ -150,10 +153,16 @@ export class AgentConfigFeature {
     return { file, personal, resolved };
   }
 
-  /** The effective config for a project (relay reads `skills.disabled` from it). */
+  /** The effective config for a project: what Settings shows is what applies. */
   async resolved(projectId: ProjectId): Promise<ResolvedAgentConfig> {
     return ((await this.get(projectId)) as { resolved: ResolvedAgentConfig }).resolved;
   }
+
+  /** The limits the engine enforces on delegation and follow-ups. */
+  readonly agents: engine.AgentConfigPort = {
+    subagents: async (id) => (await this.resolved(id as ProjectId)).effective.subagents,
+    followUps: async (id) => (await this.resolved(id as ProjectId)).effective.followUps,
+  };
 
   async listPresets(): Promise<unknown> {
     const rows = await this.#a.store.all<{ rev: number; doc: string }>(
@@ -200,7 +209,7 @@ export class AgentConfigFeature {
           );
         }
         const { revision } = written(r, "patch", "the project file");
-        await this.#keepOwnAccess(call, tx, project, revision);
+        await this.#keepOwnChoices(call, tx, project, revision);
         return { revision };
       }
       case "projectConfig.setPersonal":
@@ -297,10 +306,11 @@ export class AgentConfigFeature {
   }
 
   /**
-   * An access level the user chose for the project's file is their own choice too. The file travels
-   * with the repository, so a level above "Ask first" counts only from this copy (decisions/0018).
+   * An access level or a limit the user chose for the project's file is their own choice too. The
+   * file travels with the repository, so a level above "Ask first", or a limit looser than Mythra's,
+   * counts only from this copy (decisions/0018).
    */
-  async #keepOwnAccess(
+  async #keepOwnChoices(
     call: engine.CommandCall,
     tx: Tx,
     project: Project,
@@ -314,11 +324,14 @@ export class AgentConfigFeature {
     ]);
     // Changed again since: that isn't what the user chose.
     if (file.status !== "ok" || file.revision !== revision) return;
-    const { access: before, ...rest } = personal.layer ?? {};
+    const own = personal.layer ?? {};
+    const { access: _a, subagents: _s, followUps: _f, ...rest } = own;
     const presets = [...BUILTIN_PRESETS, ...custom];
-    const access = ownAccessAfter(patch, file.settings, personal.layer ?? {}, presets);
-    if (access === before) return;
-    const layer = access ? { ...rest, access } : Object.keys(rest).length ? rest : null;
+    const access = ownAccessAfter(patch, file.settings, own, presets);
+    const limits = ownLimitsAfter(patch, file.settings, own, presets, BUILTIN_DEFAULTS);
+    const next = { ...rest, ...(access ? { access } : {}), ...limits };
+    if (isDeepStrictEqual(next, own)) return;
+    const layer = Object.keys(next).length ? next : null;
     this.#writePersonal(call, tx, project.id, layer, personal.rev + 1);
   }
 

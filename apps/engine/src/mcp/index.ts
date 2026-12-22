@@ -1,5 +1,4 @@
 // The engine's `/mcp` server: managed sub-agents and the other agent tools (PLAN M3.5, M3.11).
-export { projectAgentConfig } from "./agent-config.ts";
 export { agentInstructions, TOOL_DESCRIPTIONS } from "./descriptions.ts";
 export {
   createMcpEndpoint,
