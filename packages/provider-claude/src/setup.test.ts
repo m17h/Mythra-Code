@@ -215,6 +215,17 @@ describe("permissions", () => {
       behavior: "allow",
       updatedInput: { answers: { "Which?": "Red, Blue" } },
     });
+    // Words typed beside a pick reach Claude too, and a skipped question says so.
+    expect(
+      permissionResult(ask, {
+        kind: "question",
+        answers: [{ questionId: "q0", optionIds: ["o0"], text: "or teal" }],
+      }),
+    ).toMatchObject({ updatedInput: { answers: { "Which?": "Red, or teal" } } });
+    expect(permissionResult(ask, { kind: "question", answers: [] })).toMatchObject({
+      behavior: "deny",
+      message: expect.stringContaining("skipped"),
+    });
     expect(permissionResult(req("Bash"), { kind: "approval", optionId: "bogus" })).toMatchObject({
       behavior: "deny",
     });

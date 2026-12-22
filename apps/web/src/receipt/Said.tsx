@@ -3,14 +3,14 @@
 // heard more isn't judged like the others.
 import type { EntityOf } from "@mythra/client";
 import type { AttemptTotals } from "@mythra/protocol";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { agentName } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
-import { useClient } from "../data/hooks.ts";
 import { when } from "../done-when/model.ts";
 import { useLaunches } from "../thread-about/data.ts";
 import { FileLinks } from "../timeline/markdown/FileLinks.tsx";
 import { Markdown } from "../timeline/markdown/Markdown.tsx";
+import { LinkedText, useOpenUrl } from "../timeline/markdown/WebLink.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import rc from "./Receipt.module.css";
@@ -25,6 +25,7 @@ export const extraWords = (n: number) => `${n} extra ${n === 1 ? "instruction" :
 /** Under the attempt's outcome; nothing when its first message was all it got. */
 export function Told({ threadId, all }: { threadId: string; all: Instructions }) {
   const [open, setOpen] = useState(false);
+  const openUrl = useOpenUrl();
   // In a thread an agent launched, that agent's messages can't be told from yours (followups.md §2.4).
   const { launchedBy } = useLaunches(threadId);
   if (all.length === 0) return null;
@@ -47,7 +48,11 @@ export function Told({ threadId, all }: { threadId: string; all: Instructions })
             <li key={i.itemId}>
               <time dateTime={i.at}>{when(i.at, now)}</time>
               <span className={styles.text}>
-                {i.text.trim() || "An image, without words"}
+                {i.text.trim() ? (
+                  <LinkedText text={i.text.trim()} openUrl={openUrl} />
+                ) : (
+                  "An image, without words"
+                )}
                 {i.truncated && "…"}
               </span>
             </li>
@@ -64,6 +69,7 @@ export function AgentSays({ receipt }: { receipt: Receipt }) {
   const model = agentName(useModels([provider]).get(provider), receipt.model);
   const r = receipt.agentReport;
   const last = receipt.lastMessage;
+  const openUrl = useOpenUrl();
   return (
     <section className={rc.sec} aria-labelledby="rc-says">
       <h2 className={rc.secHead} id="rc-says">
@@ -71,7 +77,9 @@ export function AgentSays({ receipt }: { receipt: Receipt }) {
       </h2>
       {r ? (
         <div className={styles.says}>
-          <p>{r.summary}</p>
+          <p>
+            <LinkedText text={r.summary} openUrl={openUrl} />
+          </p>
           <ReportList title="Verified" items={r.verified} />
           <ReportList title="Not verified" items={r.notVerified} />
           <ReportList title="Risks it sees" items={r.risks} />
@@ -96,11 +104,7 @@ function LastMessage({
   threadId: string;
   message: NonNullable<Receipt["lastMessage"]>;
 }) {
-  const client = useClient();
-  const openUrl = useCallback(
-    (url: string) => void client.call("host.openUrl", { url }).catch(() => {}),
-    [client],
-  );
+  const openUrl = useOpenUrl();
   const [all, setAll] = useState(false);
   const long = message.text.length > 1_000 || message.text.split("\n").length > 14;
   return (
@@ -132,13 +136,16 @@ function LastMessage({
 }
 
 function ReportList({ title, items }: { title: string; items: readonly string[] }) {
+  const openUrl = useOpenUrl();
   if (items.length === 0) return null;
   return (
     <>
       <h3 className={styles.listHead}>{title}</h3>
       <ul>
         {items.map((t) => (
-          <li key={t}>{t}</li>
+          <li key={t}>
+            <LinkedText text={t} openUrl={openUrl} />
+          </li>
         ))}
       </ul>
     </>

@@ -67,7 +67,7 @@ PLAN §2 says "a session token for each run". Claude's SDK and Codex's config fi
 | --- | --- | --- |
 | Server | `options.mcpServers.mythra = { type: "http", url, headers: { Authorization }, timeout: 3_900_000 }` | Thread config override `mcp_servers.mythra = { url, http_headers: { Authorization }, tool_timeout_sec: 3900 }` |
 | Pre-approval | The permission callback (`canUseTool`) allows `mcp__mythra__*` in every mode. These tools take no privileged action; a child's approvals go to its parent agent (§4.5), not to Morgan. No `allowedTools` entry: one would make the SDK skip the callback for those tools. | The `mythra` server's entry says `default_tools_approval_mode: "approve"`, for the same reason. Without it Codex refuses these tools everywhere but in Full access (CODEX-069) |
-| Deferred tools | `_meta["anthropic/alwaysLoad"] = true` on `mythra_delegate`, `mythra_task_status`, `mythra_task_cancel` and `mythra_request_answer` (quirk CLAUDE-MCP-DEFER), and at every depth on `mythra_show` (decisions/0007) | If Code Mode nests blocking calls, add a direct-only second registration as T3 does (quirk CODEX-MCP-NESTED, to be verified in M3.5) |
+| Deferred tools | `_meta["anthropic/alwaysLoad"] = true` on `mythra_delegate`, `mythra_task_status`, `mythra_task_cancel` and `mythra_request_answer` (quirk CLAUDE-MCP-DEFER), and at every depth on `mythra_show` (decisions/0007) and `mythra_ask` | If Code Mode nests blocking calls, add a direct-only second registration as T3 does (quirk CODEX-MCP-NESTED, to be verified in M3.5) |
 | Instructions | Append §2.4 to `systemPrompt: { type: "preset", preset: "claude_code", append }` | `developer_instructions`. Each block stays under 4,000 bytes (quirk CODEX-DEVINSTR-4K) |
 
 The tool timeout (65 min) is far above any blocking wait (at most 45 s), so a wait never trips it.
@@ -340,7 +340,8 @@ Every agent, at any depth, also gets a few lines about `mythra_show` (decisions/
 use it to explain or show work visually (a chart, diagram, page, or a screenshot it took), and don't
 paste big HTML into the reply. How to write a page that fits the app is in the tool's description, which is
 always loaded. One more line asks it to name files as code by their path from its working folder, which Mythra
-turns into links (protocol.md §5.5d).
+turns into links (protocol.md §5.5d). An agent whose provider's own question tool can't be relied on is told to
+ask with `mythra_ask` (protocol.md §6) instead.
 
 ---
 

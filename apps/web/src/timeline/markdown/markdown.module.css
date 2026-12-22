@@ -64,11 +64,31 @@
   color: var(--text-3);
 }
 
-.prose a {
+.web {
   color: var(--link);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
   text-underline-offset: 2px;
+}
+
+.web:hover {
+  text-decoration-color: currentColor;
+}
+
+/* An address as code keeps its fill, and reads as the link it is. */
+.prose .web > code {
+  color: inherit;
+}
+
+/* Where a link really leads, before it opens. */
+.address {
+  margin: 0;
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--r-md);
+  background: var(--fill-quiet);
+  font: var(--fs-code) / var(--lh-code) var(--font-mono);
+  color: var(--text-1);
+  overflow-wrap: anywhere;
 }
 
 /* A file the agent mentioned: a click shows it in its folder. Code keeps its fill. */

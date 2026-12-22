@@ -351,20 +351,6 @@ export const CHAT_FLOW_TURNS: FakeTurn[] = [
   },
 ];
 
-/** A chat waiting on the user's answer. */
-export const CHAT_QUESTION_TURN: FakeTurn = {
-  steps: [
-    text("Happy to plan it. First:"),
-    {
-      op: "question",
-      id: "q1",
-      text: "How many days should the offsite be?",
-      options: ["One day", "Two days", "Three days"],
-    },
-    end(),
-  ],
-};
-
 /** Any thread created in the UI: a short answer with a command, so a send shows something. */
 export const DEFAULT_TURN: FakeTurn = {
   steps: [

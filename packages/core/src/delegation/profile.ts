@@ -44,13 +44,15 @@ export async function sessionProfile(
     v.thread.id,
   ]);
   const limits = await limitsFor(io.ports.agentConfig, v.project.path);
+  const { provider } = v.thread.binding;
   return {
     threadId: v.thread.id,
-    provider: v.thread.binding.provider,
+    provider,
     generation,
     depth: Number(row?.depth ?? 0),
     maxDepth: limits.maxDepth,
     ceiling: v.thread.binding.accessLevel,
     ...(isChats(v.project) ? { chat: true } : {}),
+    ...(io.ports.providers.info(provider)?.capabilities.mythraAsk ? { asks: true } : {}),
   };
 }

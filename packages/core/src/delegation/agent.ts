@@ -4,6 +4,8 @@
 // stored outcome instead of acting again (F7).
 import type { AgentReport, ThreadId, TurnId } from "@mythra/protocol";
 import {
+  type AskArgs,
+  type AskOutcome,
   accessToMcp,
   type DelegateArgs,
   type DelegateTargets,
@@ -33,6 +35,7 @@ import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { show } from "../visuals/show.ts";
 import { accessRank } from "./access.ts";
 import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
+import { ask } from "./ask.ts";
 import { closeRoute } from "./child-requests.ts";
 import { type AgentCaller, activeTurn, commit, requireRun, ToolError } from "./context.ts";
 import { delegate, taskIdFor } from "./launch.ts";
@@ -60,6 +63,8 @@ export interface AgentApi extends FollowUpApi {
   report(c: AgentCaller, a: ReportArgs): Promise<{ recorded: true; report: AgentReport }>;
   /** mythra_show: a visual or image on the caller's running turn (decisions/0007). */
   show(c: AgentCaller, a: ShowArgs): Promise<ShowResult>;
+  /** mythra_ask: asks, or keeps waiting for an answer; waits at most 45 s. */
+  ask(c: AgentCaller, a: AskArgs, signal?: AbortSignal): Promise<AskOutcome>;
   /** The caller's running turn, or `parent_not_active` (for tools that dispatch commands). */
   activeRun(c: AgentCaller): Promise<{ turnId: TurnId }>;
   /** mythra_request_answer, checked before `/mcp` dispatches `request.answer` (decisions/0006). */
@@ -197,6 +202,10 @@ export function createAgentApi(d: Delegation): AgentApi {
 
     show(c, a) {
       return show(d, c, a);
+    },
+
+    ask(c, a, signal) {
+      return ask(d, c, a, signal);
     },
 
     async activeRun(c) {

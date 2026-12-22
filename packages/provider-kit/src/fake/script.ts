@@ -1,7 +1,7 @@
 // The fake provider's script DSL (M1.6). A script is plain JSON: it crosses a real stdio pipe to
 // the fake child process, which plays one turn script per `send()`. This file has no runtime
 // imports, because the child loads it with Node's type stripping and must start fast.
-import type { Billing, PermissionMode, ToolKind } from "@mythra/protocol";
+import type { Billing, PermissionMode, RequestPrompt, ToolKind } from "@mythra/protocol";
 
 export type FakeStep =
   /** The start reply (`turn.started`). Automatic unless the turn says `start: "manual"`. */
@@ -48,8 +48,14 @@ export type FakeStep =
       action?: "command" | "fileChange" | "network" | "mcpTool" | "outsideCheckout" | "other";
       command?: string;
     }
-  /** Raises a question and blocks until it's answered. */
-  | { op: "question"; id: string; text: string; options?: string[] }
+  /** Raises a question and blocks until it's answered. `questions` asks these instead, in full. */
+  | {
+      op: "question";
+      id: string;
+      text: string;
+      options?: string[];
+      questions?: Extract<RequestPrompt, { kind: "question" }>["questions"];
+    }
   /** Raises a request of a kind no adapter knows; the adapter must deny it. Blocks until it does. */
   | { op: "unknownRequest"; id: string; method: string }
   | { op: "plan"; steps: { text: string; status: "pending" | "inProgress" | "completed" }[] }
@@ -125,6 +131,7 @@ export interface FakeScript {
     resume?: boolean;
     images?: boolean;
     steerReply?: "refuse";
+    mythraAsk?: boolean;
   };
   permissionModes?: PermissionMode[];
 }

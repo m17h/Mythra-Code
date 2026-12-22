@@ -231,7 +231,9 @@ key (CURSOR-004), and nothing from it is kept or shown.
   request instead. Its options are then `allow_once` choices plus `__ask_question_skip__`, which
   a mode's automatic "allow once" would answer for the user.
 - Handling: Answer `cursor/ask_question` directly. The user picks among the offered options only
-  (`allowText: false`). No choice sends `skipped`, with any typed text as the reason.
+  (`allowText: false`). No choice sends `skipped`, with any typed text as the reason. The tool takes
+  no typed answer, and whether a model gets it is decided on Cursor's servers, so a Cursor agent is
+  also given Mythra's own `mythra_ask` (the `mythraAsk` capability) and told to ask with it.
 - Proof: the contract suite's question scenario with the fake (hand-written frames).
 - Last known versions: cursor-agent 2026.08.11-e8db854 (code)
 - Removal condition: ACP standardises questions.
@@ -444,3 +446,15 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Removal condition: ACP reports an agent's end and Cursor sends these as notifications.
 - Source: `911.index.js` (`sendUpdate`, `extractToolCallOutput`, `sendToolExtensionNotification`),
   `201.index.js` `cli-subagent-host-adapter.ts`
+
+### CURSOR-027 — Cursor gives up on an MCP call after a minute
+- Status: active
+- Seen in: CLI (code)
+- Symptom: Cursor calls a tool with the MCP SDK's default time limit of 60 seconds, and progress messages
+  don't extend it. A tool that waits for the user would fail while they think.
+- Handling: `mythra_ask` answers `waiting` with the request's id after 45 seconds, while the card stays open; the
+  agent calls again with that id. An answer given in between isn't lost: the next call returns it.
+- Proof: `apps/engine/src/mcp/ask.test.ts` ("keeps the question open between calls").
+- Last known versions: cursor-agent 2026.08.11-e8db854 (code)
+- Removal condition: Cursor waits for a tool as long as it takes, or lets a server say how long.
+- Source: `index.js` (`callTool` without a `timeout`)

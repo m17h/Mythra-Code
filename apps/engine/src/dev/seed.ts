@@ -17,6 +17,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { engine } from "@mythra/core";
 import { type Principal, type ProviderInfo, Scope, type ThreadSnapshot } from "@mythra/protocol";
 import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
+import { CHAT_LINKS_TURN, CHAT_QUESTION_TURN } from "./chat-scripts.ts";
 import type { RoutedSlot } from "./routed-adapter.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
@@ -158,12 +159,13 @@ export class Seeder {
     });
     await this.#allow(flow.threadId);
     await this.#until(flow.threadId, "completed");
+    await this.#thread(null, "claude", "Where is the dev server?", [CHAT_LINKS_TURN]);
     const pages = await this.#thread(null, "claude", "Show me with pages", VISUALS_TURNS);
     for (let n = 2; n <= VISUALS_TURNS.length; n++) {
       await this.#send(pages.threadId, "And the next one?");
       await this.#until(pages.threadId, "completed", n);
     }
-    await this.#thread(null, "claude", "Plan a team offsite", [S.CHAT_QUESTION_TURN], {
+    await this.#thread(null, "claude", "Plan a team offsite", [CHAT_QUESTION_TURN], {
       wait: "request",
     });
   }

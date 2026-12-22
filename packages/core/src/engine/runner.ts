@@ -10,6 +10,7 @@ import type {
   ProviderId,
   RequestAnswer,
   RequestId,
+  RequestPrompt,
   TurnId,
   TurnInput,
 } from "@mythra/protocol";
@@ -25,7 +26,7 @@ import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
 import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipeline.ts";
 import type { OpenedSession } from "./ports.ts";
-import { requestEvent } from "./requests.ts";
+import { openRequestInStep, requestEvent } from "./requests.ts";
 import { recordSession, type SessionRecord, sessionContext } from "./session-record.ts";
 import { type SteerOutcome, steerSession } from "./steer.ts";
 import { iso } from "./support.ts";
@@ -406,7 +407,8 @@ export class Runner implements PipelineHost {
   async respond(requestId: RequestId, answer: RequestAnswer): Promise<void> {
     const native = this.stream?.nativeRequests.get(requestId);
     const live = this.#live;
-    let ok = false;
+    // The agent's own `mythra_ask` call reads the answer from the request: nothing to hand over.
+    let ok = this.stream?.asks.has(requestId) === true;
     if (native && live && !live.closed) {
       try {
         await live.opened.session.respond(native, answer);
@@ -419,6 +421,38 @@ export class Runner implements PipelineHost {
     await this.step((s) => {
       const r = s.view.requests.find((x) => x.id === requestId);
       if (r) requestEvent(s, r, { type: ok ? "respondSucceeded" : "respondFailed" });
+    });
+    this.stream?.asked(requestId);
+  }
+
+  /** Raises a `mythra_ask` question on the running turn `turnId`; null once that turn is over. */
+  async ask(turnId: TurnId, prompt: RequestPrompt): Promise<RequestId | null> {
+    const stream = this.stream;
+    if (stream?.turnId !== turnId || stream.ended) return null;
+    const id = await this.step((s) => {
+      const t = s.view.activeTurn;
+      if (t?.id !== turnId || t.status !== "running") return null;
+      const r = openRequestInStep(s, this.io, t, { prompt, options: [] });
+      if (r) stream.asks.set(r.id, new Set());
+      return r?.id ?? null;
+    });
+    return id as RequestId | null;
+  }
+
+  /** Until that question is answered or its turn ends, at most `ms`. */
+  asked(id: RequestId, ms: number, signal?: AbortSignal): Promise<void> {
+    const waiting = this.stream?.asks.get(id);
+    if (!waiting || signal?.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        waiting.delete(done);
+        cancel();
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      const cancel = this.io.ports.clock.setTimer(ms, done);
+      waiting.add(done);
+      signal?.addEventListener("abort", done, { once: true });
     });
   }
 

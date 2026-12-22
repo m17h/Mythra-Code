@@ -1,5 +1,6 @@
 // Ctrl+Enter and Ctrl+Backspace on a thread (keyboard.md › Global): allow once, or deny, the request
-// in front of you, wherever focus is. The composer answers Ctrl+Enter itself (with text it steers),
+// in front of you, wherever focus is; on a question, the next one (or send) and skip, and 1 to 9 pick
+// an option. The composer answers Ctrl+Enter itself (with text it steers),
 // and in any other field both keys stay the field's own. Only a card on screen answers: not one
 // under a pushed sub-agent (its thread stays mounted), a layer or the palette (both make it inert).
 // A card has to be in front for a moment before a key answers it, as in the Inbox (inbox/view.ts):
@@ -42,8 +43,23 @@ function seen(el: HTMLElement, now: number): boolean {
   return last.el === el || now - last.at >= SEEN_MS;
 }
 
+/** 1 to 9: the option with that number on the first card, when that card is a question. */
+function pick(e: KeyboardEvent): boolean {
+  if (!/^[1-9]$/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey) return false;
+  const front = [...cards.keys()]
+    .sort(before)
+    .find((el) => el.isConnected && !el.closest("[inert], [data-pushed]"));
+  const option = front?.querySelector<HTMLInputElement>(`[data-pick="${e.key}"]:enabled`);
+  if (!option || e.repeat) return false;
+  // With focus on it, Enter goes on from there.
+  option.focus();
+  option.click();
+  return true;
+}
+
 function onKey(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || typingTarget(e.target)) return;
+  if (pick(e)) return e.preventDefault();
   const kind = matches(e, "Ctrl+Enter") ? "allow" : matches(e, "Ctrl+Backspace") ? "deny" : null;
   const front = kind && inFront(kind);
   if (!front) return;
@@ -68,16 +84,18 @@ export function useRequestKeys(
   request: EntityOf<"request">,
   choices: readonly { id: string; label: string; choose: () => unknown }[],
   disabled: boolean,
+  /** What the keys do on a question, which has nothing to allow or deny. */
+  question: Keys | null = null,
 ) {
   const once = allowOnceAnswer(request);
   const kindOf = (id: string) => request.options.find((o) => o.id === id)?.kind;
   const keys = useRef<Keys>({});
   keys.current = disabled
     ? {}
-    : {
+    : (question ?? {
         allow: once && choices.find((c) => sameAnswer(c.id, once))?.choose,
         deny: choices.find((c) => c.label === "Deny" || kindOf(c.id) === "deny")?.choose,
-      };
+      });
   useEffect(() => {
     const el = card.current;
     if (!el) return;

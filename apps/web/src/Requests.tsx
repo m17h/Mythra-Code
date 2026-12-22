@@ -4,9 +4,10 @@
 // data/requests.ts; this file only lays them out on the tokens.
 import type { EntityOf } from "@mythra/client";
 import type { RequestPrompt, ThreadId } from "@mythra/protocol";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { usePendingRequests } from "./data/hooks.ts";
-import { type Questions, useRequest } from "./data/requests.ts";
+import { useRequest } from "./data/requests.ts";
+import { QuestionFields } from "./Questions.tsx";
 import styles from "./Requests.module.css";
 import { useRequestKeys } from "./requestKeys.ts";
 import { useUsage, useUsageShow } from "./usage/data.ts";
@@ -29,64 +30,6 @@ function Headroom({ budgetId, remainingUsd }: { budgetId: string; remainingUsd: 
     <p className={styles.meta}>
       {BUDGET_NAME[budget?.scope ?? "unknown"]} · {headroomText(remainingUsd, budget, show)}
     </p>
-  );
-}
-
-function QuestionFields({
-  questions,
-  answer,
-}: {
-  questions: Questions;
-  answer: (form: FormData) => boolean;
-}) {
-  const [incomplete, setIncomplete] = useState(false);
-  return (
-    <form
-      className={styles.form}
-      onSubmit={(event) => {
-        event.preventDefault();
-        setIncomplete(!answer(new FormData(event.currentTarget)));
-      }}
-    >
-      {questions.map((q, i) => (
-        <fieldset key={q.id} className={styles.question}>
-          <legend className={styles.why}>{q.text}</legend>
-          {q.options?.map((o) => (
-            <label key={o.id} className={styles.option}>
-              <input
-                type={q.multiSelect ? "checkbox" : "radio"}
-                name={`option-${i}`}
-                value={o.id}
-              />
-              <span>
-                {o.label}
-                {o.description && <span className={styles.optionNote}> {o.description}</span>}
-              </span>
-            </label>
-          ))}
-          {q.allowText && (
-            <textarea
-              className={styles.text}
-              name={`text-${i}`}
-              aria-label={q.text}
-              rows={2}
-              placeholder="Or answer in your own words"
-              spellCheck
-            />
-          )}
-        </fieldset>
-      ))}
-      {incomplete && (
-        <p role="alert" className={styles.error}>
-          Please answer each question.
-        </p>
-      )}
-      <div className={styles.actions}>
-        <button type="submit" className={`${styles.button} ${styles.key}`}>
-          Submit answers
-        </button>
-      </div>
-    </form>
   );
 }
 
@@ -160,7 +103,10 @@ const HEADLINE: Record<string, string> = {
 
 function headline(request: EntityOf<"request">, prompt: RequestPrompt | undefined): string {
   if (prompt?.kind === "approval") return HEADLINE[prompt.action] ?? prompt.title;
-  if (prompt?.kind === "question") return "has a question";
+  if (prompt?.kind === "question")
+    return prompt.questions.length > 1
+      ? `has ${prompt.questions.length} questions`
+      : "has a question";
   if (prompt?.kind === "runControl") return `wants to ${prompt.action} Run`;
   if (prompt?.kind === "childLaunch") return "wants to start an agent";
   return `sent a ${request.kind} request`;
@@ -175,9 +121,12 @@ function variant(label: string, all: readonly { label: string }[]): "key" | "gho
 }
 
 function RequestCard({ request, live }: { request: EntityOf<"request">; live: boolean }) {
-  const { choices, prompt, submitQuestions, disabled, error } = useRequest(request, live);
+  const { choices, prompt, send, disabled, error } = useRequest(request, live);
   const card = useRef<HTMLFieldSetElement>(null);
-  useRequestKeys(card, request, choices, disabled);
+  const questions = prompt?.kind === "question" ? prompt.questions : null;
+  const skip = () => void send({ kind: "question", answers: [] });
+  const next = () => card.current?.querySelector("form")?.requestSubmit();
+  useRequestKeys(card, request, choices, disabled, questions ? { allow: next, deny: skip } : null);
   const title = prompt?.kind === "approval" && HEADLINE[prompt.action] ? prompt.title : null;
   return (
     <fieldset ref={card} disabled={disabled} className={styles.card}>
@@ -190,7 +139,12 @@ function RequestCard({ request, live }: { request: EntityOf<"request">; live: bo
       <div className={styles.body}>
         {title && <p className={styles.title}>{title}</p>}
         {prompt?.kind === "question" ? (
-          <QuestionFields questions={prompt.questions} answer={submitQuestions} />
+          <QuestionFields
+            requestId={request.id}
+            questions={prompt.questions}
+            send={send}
+            skip={skip}
+          />
         ) : (
           <>
             {prompt ? (

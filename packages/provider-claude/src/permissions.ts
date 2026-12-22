@@ -178,6 +178,7 @@ export function promptFor(req: CanUseToolRequest): Opened {
         kind: "question",
         questions: askQuestions(input).map((q, i) => ({
           id: `q${i}`,
+          ...(q.header ? { header: q.header } : {}),
           text: q.question,
           options: (q.options ?? []).map((o, j) => ({
             id: `o${j}`,
@@ -229,11 +230,16 @@ export function promptFor(req: CanUseToolRequest): Opened {
   };
 }
 
+const SKIPPED =
+  "The user skipped the question. Go on with your best judgement and say what you assumed.";
+
 /** The SDK result for the user's answer. Anything unrecognised denies (fail closed). */
 export function permissionResult(req: CanUseToolRequest, answer: ProviderAnswer): PermissionResult {
   const input = req.input ?? {};
   if (answer.kind === "question" && req.tool_name === "AskUserQuestion") {
     const qs = askQuestions(input);
+    // Skipped: said plainly, or Claude reads an empty answer as whatever it likes.
+    if (answer.answers.length === 0) return { behavior: "deny", message: SKIPPED };
     const answers: Record<string, string> = {};
     for (const a of answer.answers) {
       const q = qs[Number(a.questionId.replace(/^q/, ""))];
@@ -242,7 +248,7 @@ export function permissionResult(req: CanUseToolRequest, answer: ProviderAnswer)
         .map((id) => q.options?.[Number(id.replace(/^o/, ""))]?.label)
         .filter((l): l is string => !!l);
       const text = a.text?.trim();
-      answers[q.question] = [...labels, ...(text && labels.length === 0 ? [text] : [])].join(", ");
+      answers[q.question] = [...labels, ...(text ? [text] : [])].join(", ");
     }
     return { behavior: "allow", updatedInput: { ...input, answers } };
   }
