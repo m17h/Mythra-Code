@@ -63,7 +63,7 @@ export function snapshotRef(id: string, scope?: string): string {
 
 /**
  * An object store that goes away with `tmp`, reading everything else from the repository's own.
- * quirk: GIT-028
+ * quirk: GIT-030
  */
 async function scratchObjects(tmp: string, loc: RepoLocation) {
   const dir = path.join(tmp, "objects");

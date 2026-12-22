@@ -199,13 +199,14 @@ export function freshReceipt(r: Receipt, f: LiveFiles): Receipt {
 }
 
 /** Only a result has freshness: a run that errored or was cancelled says nothing about a tree. */
+const isResult = (run: CheckRun) => run.status === "passed" || run.status === "failed";
+
 export function freshRun(row: Row, run: CheckRun, f: LiveFiles): CheckRun {
-  if (run.status !== "passed" && run.status !== "failed") return run;
+  if (!isResult(run)) return run;
   const check = { ranVersion: run.checkVersion, ...checkNow(row) };
-  return {
-    ...run,
-    freshness: freshness({ liveTree: liveFor(f, run.tree), resultTree: run.tree, check }),
-  };
+  // A run on the base (M4.4) is about those files, whatever the attempt did since.
+  const liveTree = run.target === "base" ? run.tree : liveFor(f, run.tree);
+  return { ...run, freshness: freshness({ liveTree, resultTree: run.tree, check }) };
 }
 
 export function freshVerdict(
@@ -241,7 +242,9 @@ export async function withFreshness(
   r: { receipts?: readonly Receipt[]; checkRuns?: readonly CheckRun[] },
 ): Promise<{ receipts: Receipt[]; checkRuns: CheckRun[] }> {
   const { receipts = [], checkRuns = [] } = r;
-  if (receipts.length === 0 && checkRuns.length === 0) return { receipts: [], checkRuns: [] };
+  if (receipts.length === 0 && !checkRuns.some(isResult)) {
+    return { receipts: [], checkRuns: [...checkRuns] };
+  }
   const files = await readFiles(core, threadId);
   const checks = await core.store.all(
     `SELECT id, version AS check_version, state AS check_state FROM check_definitions

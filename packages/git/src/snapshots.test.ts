@@ -118,7 +118,7 @@ describe("snapshots", () => {
     expect(treeIdentity(snap)).toBe(await currentTreeIdentity(git, wt.path));
   });
 
-  // quirk: GIT-028
+  // quirk: GIT-030
   it("hashes the files again and again without growing the repository", async () => {
     const repo = makeRepo();
     repo.write("a.txt", "a\n");
@@ -135,7 +135,7 @@ describe("snapshots", () => {
     expect((await captureSnapshot(git, repo.dir)).tree).toBe(edited);
   });
 
-  // quirk: GIT-027
+  // quirk: GIT-029
   it("tells an ignored path from one that counts, tracked files included", async () => {
     const repo = makeRepo();
     repo.write(".gitignore", "*.log\nbuild/\n");

@@ -273,7 +273,7 @@ each:
 | Bucket | Entry kinds |
 | --- | --- |
 | 1 · Needs you | `question`, `approval`, `childLaunch`, `runControl`, `deliveryUnknown`, `queueHeld`, `checkoutQuarantined`, `spendingLimit`, `providerSignedOut`, `childResultsHeld` |
-| 2 · Failed checks | Attempts whose current receipt has a failed/errored check |
+| 2 · Failed checks | Attempts whose current receipt has a failed/errored check. A check run again since counts by its newest result |
 | 3 · Ready to review | Attempts with an `unreviewed` receipt |
 | 4 · Running | Attempts with an active run, children nested under their parent |
 

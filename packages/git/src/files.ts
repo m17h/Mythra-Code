@@ -65,7 +65,7 @@ export async function listFiles(git: Git, cwd: string, o: ListFilesOptions): Pro
  * Which of these paths (relative to `cwd`, `/`-separated) Git ignores. A change to one of them can't
  * change a snapshot. A tracked file is never ignored, whatever the rules say.
  *
- * quirk: GIT-027
+ * quirk: GIT-029
  * `check-ignore` refuses the literal pathspecs every command here runs with; it reads plain paths
  * anyway.
  */

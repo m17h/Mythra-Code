@@ -79,7 +79,7 @@ export interface GitPort {
   liveTree(path: string): Promise<string>;
   /**
    * The same id and nothing else: the tree itself can't be read afterwards, and the repository
-   * doesn't grow, however often it's asked (GIT-028). Default `liveTree`.
+   * doesn't grow, however often it's asked (GIT-030). Default `liveTree`.
    */
   hashTree?(path: string): Promise<string>;
   /** Which of these paths, relative to `path`, Git ignores. Without it, every change counts. */

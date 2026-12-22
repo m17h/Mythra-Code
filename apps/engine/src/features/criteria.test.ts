@@ -1,7 +1,8 @@
 // Done criteria and staleness (M4.1, M4.2; lifecycle.md §9.3 and §9.4) through a real engine: a temp
 // Git repository, real checks and a real file watcher. Each test is a way the evidence could lie: a
-// verdict that outlives the files or the criterion it judged, an override that reads as a pass, one
-// attempt's result counting for another, a result lost in a crash.
+// verdict that outlives the files or the criterion it judged, a result lost in a crash, one attempt's
+// result counting for another, an override that reads as a pass. They share one task and run in
+// order, each from where the last one stopped: starting over each time nearly doubled the cost.
 import { randomUUID } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,11 +20,11 @@ import {
   type ThreadSnapshot,
   verdictOf,
 } from "@mythra/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { FeatureHarness, principal, until } from "./test-harness.ts";
 
 let h: FeatureHarness;
-afterEach(async () => {
+afterAll(async () => {
   await h?.close();
 });
 
@@ -31,30 +32,11 @@ afterEach(async () => {
 const CHECK = "node check.js";
 const notes = (dir: string, text: string) => writeFileSync(join(dir, "notes.txt"), text);
 
-/** A trusted Git project with the check's script, and a thread whose first turn has a Receipt. */
-async function start(text = "good\n") {
-  h = await FeatureHarness.start({ git: true });
-  writeFileSync(
-    join(h.projectDir, "check.js"),
-    `process.exit(require("node:fs").readFileSync("notes.txt", "utf8").includes("good") ? 0 : 1);`,
-  );
-  notes(h.projectDir, text);
-  const projectId = await h.project();
-  return { projectId, ...(await thread(projectId)) };
-}
-
-async function thread(projectId: string) {
-  const { threadId } = await h.thread(projectId, "codex", "Make the notes good");
-  await until(async () => (await snap(threadId)).latestReceipt);
-  const { taskId } = (await snap(threadId)).thread;
-  return { threadId, taskId };
-}
-
 const snap = async (threadId: string) =>
   (await h.engine.snapshot("thread", { threadId })).snapshot as ThreadSnapshot;
 
-const code = async (method: Parameters<typeof h.dispatch>[0], args: unknown) => {
-  const r = await h.dispatch(method, args, { expectRev: 0 });
+const code = async (method: Parameters<typeof h.dispatch>[0], args: unknown, expectRev = 0) => {
+  const r = await h.dispatch(method, args, { expectRev });
   return r.ok ? "ok" : `${r.error.data.code} ${JSON.stringify(r.error.data.details ?? {})}`;
 };
 
@@ -87,6 +69,7 @@ async function open(taskId: string) {
       const v = verdictOf(c, all<CriterionEvaluation>("evl_"), threadId);
       return v ? `${v.status} ${words(v.freshness)}${isMet(c, v) ? " met" : ""}` : "none";
     },
+    rev: (criterionId: string) => (sent.get(criterionId) as Criterion).rev,
     /** The freshness of every Receipt and check result. */
     results: () =>
       [...all<Receipt>("rcp_"), ...all<CheckRun>("ckr_")].map((x) => words(x.freshness)).join(" "),
@@ -94,8 +77,15 @@ async function open(taskId: string) {
 }
 
 const run = (threadId: string) => h.ok("checks.run", { threadId });
-const pin = async (taskId: string, kind: string, text: string) =>
-  (await h.ok("criteria.pin", { taskId, kind, text }, { expectRev: 0 })).criterionId as string;
+async function pin(taskId: string, kind: string, text: string): Promise<string> {
+  const { task } = (await h.engine.snapshot("task", { taskId })).snapshot as SnapshotOf<"task">;
+  const { criterionId } = await h.ok(
+    "criteria.pin",
+    { taskId, kind, text },
+    { expectRev: task.rev },
+  );
+  return String(criterionId);
+}
 const history = (criterionId: string) =>
   h.query<{ versions: { text: string }[]; evaluations: CriterionEvaluation[] }>(
     "criteria.history",
@@ -105,21 +95,36 @@ const checksOf = async (projectId: string) =>
   ((await h.engine.snapshot("project", { projectId })).snapshot as { checks: CheckDefinition[] })
     .checks;
 
-describe("done criteria", () => {
+describe("done criteria, on one task", () => {
+  let projectId: string;
+  let taskId: string;
+  let first: string;
+  let second: string;
+  let c: string;
+
   it("a verdict holds for the files and the version it judged, and none is ever lost", async () => {
-    const { taskId, threadId } = await start();
+    h = await FeatureHarness.start({ git: true });
+    writeFileSync(
+      join(h.projectDir, "check.js"),
+      `process.exit(require("node:fs").readFileSync("notes.txt", "utf8").includes("good") ? 0 : 1);`,
+    );
+    notes(h.projectDir, "good\n");
+    projectId = await h.project();
+    first = (await h.thread(projectId)).threadId;
+    taskId = (await snap(first)).thread.taskId;
     const client = await open(taskId);
-    const c = await pin(taskId, "command", CHECK);
-    expect(client.says(c, threadId)).toBe("none");
-    await run(threadId);
-    await until(() => client.says(c, threadId) === "passed current met");
+    c = await pin(taskId, "command", CHECK);
+    expect(client.says(c, first)).toBe("none");
+    // The agent's turn ends, and its check runs.
+    await h.ok("turn.send", { threadId: first, input: { text: "Make the notes good" } });
+    await until(() => client.says(c, first) === "passed current met");
 
     // Nobody asks: the engine sees the edit, and that it was undone. So do the Receipt and the run.
     notes(h.projectDir, "good, more or less\n");
-    await until(() => client.says(c, threadId) === "passed treeChanged");
+    await until(() => client.says(c, first) === "passed treeChanged");
     expect(client.results()).toBe("treeChanged treeChanged");
     notes(h.projectDir, "good\n");
-    await until(() => client.says(c, threadId) === "passed current met");
+    await until(() => client.says(c, first) === "passed current met");
     expect(client.results()).toBe("current current");
 
     // The same words again change nothing; other words are another criterion to prove.
@@ -127,9 +132,9 @@ describe("done criteria", () => {
       h.ok<{ version: number }>("criteria.edit", { criterionId: c, text }, { expectRev: 0 });
     expect((await edit(CHECK)).version).toBe(1);
     expect((await edit(`${CHECK} --strict`)).version).toBe(2);
-    await until(() => client.says(c, threadId) === "passed definitionChanged+criterionChanged");
-    await run(threadId);
-    await until(() => client.says(c, threadId) === "passed current met");
+    await until(() => client.says(c, first) === "passed definitionChanged+criterionChanged");
+    await run(first);
+    await until(() => client.says(c, first) === "passed current met");
 
     // A crash before the verdict was written: it's there again after the restart.
     await h.engine.store.transact({
@@ -147,105 +152,110 @@ describe("done criteria", () => {
     ]);
   });
 
-  it("an override never reads as met, and only the user's own word can be taken back", async () => {
-    const { taskId, threadId } = await start("bad\n");
-    const client = await open(taskId);
-    const c = await pin(taskId, "command", CHECK);
-    await run(threadId);
-    await until(() => client.says(c, threadId) === "failed current");
-    const { tree } = await h.query<{ tree: string }>("checkout.liveTree", { threadId });
-
-    // A command is proven, never signed off; an agent does neither.
-    const on = { criterionId: c, threadId, tree };
-    expect(await code("criteria.signOff", on)).toBe('INVALID_STATE {"state":"command"}');
-    const asAgent = await h.engine.dispatch(
-      { ...principal, id: "agent:x", kind: "agent" },
-      {
-        method: "criteria.override",
-        params: { cmd: { id: randomUUID(), expectRev: 0 }, args: { ...on, reason: "trust me" } },
-      },
-    );
-    expect(asAgent.ok ? "ok" : asAgent.error.data.code).toBe("FORBIDDEN");
-
-    const accept = () =>
-      h.ok("criteria.override", { ...on, reason: "known flake" }, { expectRev: 0 });
-    const { evaluationId } = await accept();
-    await until(() => client.says(c, threadId) === "overridden current");
-    await h.ok("criteria.revoke", { evaluationId }, { expectRev: 0 });
-    await until(() => client.says(c, threadId) === "failed current");
-
-    // Nor is it offered for files the user hasn't seen, and it dies with the files it accepted.
-    await accept();
-    notes(h.projectDir, "worse\n");
-    await until(() => client.says(c, threadId) === "overridden treeChanged");
-    expect(await code("criteria.override", { ...on, reason: "still" })).toContain("INVALID_STATE");
-    const statement = await pin(taskId, "statement", "The notes are good");
-    const signOff = { criterionId: statement, threadId, tree };
-    expect(await code("criteria.signOff", signOff)).toContain("STALE_EVIDENCE");
-    const now = await h.query<{ tree: string }>("checkout.liveTree", { threadId });
-    await h.ok("criteria.signOff", { ...signOff, tree: now.tree }, { expectRev: 0 });
-    await until(() => client.says(statement, threadId) === "signedOff current met");
-    expect((await history(c)).evaluations.map((e) => [e.status, !!e.revokedAt])).toEqual([
-      ["overridden", false],
-      ["overridden", true],
-      ["failed", false],
-    ]);
-  });
-
   it("every attempt inherits the criteria and none of the verdicts, and other tasks neither", async () => {
-    const { projectId, taskId, threadId } = await start();
     const client = await open(taskId);
-    const c = await pin(taskId, "command", CHECK);
-    await run(threadId);
-    await until(() => client.says(c, threadId) === "passed current met");
-
-    // The second attempt, in a worktree of its own, breaks it; the first one's verdict stands.
     const target = { provider: "claude", model: "fake-model", permissionMode: "ask" };
-    const p = await h.query<HandoffPreview>("handoff.preview", {
-      sourceThreadId: threadId,
-      target,
-    });
-    const { rev } = (await snap(threadId)).thread;
-    const second = await h.ok(
+    const p = await h.query<HandoffPreview>("handoff.preview", { sourceThreadId: first, target });
+    const made = await h.ok(
       "handoff.start",
       {
-        sourceThreadId: threadId,
+        sourceThreadId: first,
         previewId: p.previewId,
         sourceTree: p.sourceTree,
         briefing: p.briefing,
         target,
         checkout: "newWorktree",
       },
-      { expectRev: rev },
+      { expectRev: (await snap(first)).thread.rev },
     );
-    const other = String(second.threadId);
-    // It ran after the new attempt's own turn, without a new check or pin.
-    await until(() => client.says(c, other) === "passed current met");
-    const checkout = (await snap(other)).checkout;
-    const path = checkout?.path ?? "";
-    notes(path, "bad\n");
-    await until(() => client.says(c, other) === "passed treeChanged");
-    await run(other);
-    await until(() => client.says(c, other) === "failed current");
-    expect(client.says(c, threadId)).toBe("passed current met");
+    second = String(made.threadId);
+    // The check ran after the new attempt's own turn, without a new check or pin.
+    await until(() => client.says(c, second) === "passed current met");
 
-    // The check belongs to this task: another thread doesn't run it, and it can't be pulled away.
-    const [check] = await checksOf(projectId);
-    expect(check).toMatchObject({ taskId, command: CHECK, state: "approved" });
-    const elsewhere = await thread(projectId);
+    // It breaks what it did, in a worktree of its own. The first one's verdict stands.
+    notes((await snap(second)).checkout?.path ?? "", "bad\n");
+    await until(() => client.says(c, second) === "passed treeChanged");
+    await run(second);
+    await until(() => client.says(c, second) === "failed current");
+    expect(client.says(c, first)).toBe("passed current met");
+    // Its Receipt lists the pass; the Inbox goes by the newer result.
+    const desk = (await h.engine.snapshot("desk", {})).snapshot as SnapshotOf<"desk">;
+    expect(desk.entries.find((e) => e.threadId === second)?.kind).toBe("checksFailed");
+
+    // The check belongs to this task: another one's thread doesn't run it, and it can't be pulled
+    // away.
+    const check = (await checksOf(projectId)).find((d) => d.state === "approved");
+    expect(check).toMatchObject({ taskId, command: `${CHECK} --strict` });
+    const elsewhere = await h.thread(projectId);
     expect(await code("checks.run", { threadId: elsewhere.threadId })).toContain("noChecks");
     expect(await code("checks.remove", { checkId: check?.id })).toContain('"criterion"');
+  });
 
-    // A removed worktree isn't held open by the watcher, and its verdict still describes its files.
+  it("an override never reads as met, dies with the files it accepted, and stays on record", async () => {
+    const client = await open(taskId);
+    const { checkout } = await snap(second);
+    const path = checkout?.path ?? "";
+    const liveTree = async () =>
+      (await h.query<{ tree: string }>("checkout.liveTree", { threadId: second })).tree;
+    const seen = { criterionId: c, threadId: second, tree: await liveTree() };
+    const rev = client.rev(c);
+
+    // Only the user decides, and only their own word can be taken back.
+    const asAgent = await h.engine.dispatch(
+      { ...principal, id: "agent:x", kind: "agent" },
+      {
+        method: "criteria.override",
+        params: {
+          cmd: { id: randomUUID(), expectRev: rev },
+          args: { ...seen, reason: "trust me" },
+        },
+      },
+    );
+    expect(asAgent.ok ? "ok" : asAgent.error.data.code).toBe("FORBIDDEN");
+    const accept = () =>
+      h.ok("criteria.override", { ...seen, reason: "known flake" }, { expectRev: rev });
+    const { evaluationId } = await accept();
+    await until(() => client.says(c, second) === "overridden current");
+    await h.ok("criteria.revoke", { evaluationId }, { expectRev: rev });
+    await until(() => client.says(c, second) === "failed current");
+    await accept();
+
+    // Nobody can vouch for files they haven't seen.
+    notes(path, "worse\n");
+    await until(() => client.says(c, second) === "overridden treeChanged");
+    expect(await code("criteria.override", { ...seen, reason: "still" }, rev)).toContain(
+      "INVALID_STATE",
+    );
+    const statement = await pin(taskId, "statement", "The notes are good");
+    const signOff = { ...seen, criterionId: statement };
+    expect(await code("criteria.signOff", signOff)).toContain("STALE_EVIDENCE");
+    await h.ok("criteria.signOff", { ...signOff, tree: await liveTree() }, { expectRev: 0 });
+    await until(() => client.says(statement, second) === "signedOff current met");
+
+    // The watcher doesn't hold a removed worktree open. A removed criterion lets go of its check, and
+    // what was found on every attempt stays.
     await h.ok(
       "checkout.remove",
       { checkoutId: checkout?.id, discardUncommitted: true },
-      { expectRev: (await snap(other)).checkout?.rev ?? 0 },
+      { expectRev: (await snap(second)).checkout?.rev ?? 0 },
     );
     await until(() => !existsSync(path));
-
-    await h.ok("criteria.remove", { criterionId: c }, { expectRev: 0 });
-    expect((await checksOf(projectId))[0]?.state).toBe("disabled");
-    expect((await history(c)).evaluations).toHaveLength(3);
+    await h.ok("criteria.remove", { criterionId: c }, { expectRev: rev });
+    expect((await checksOf(projectId)).map((d) => d.state)).toEqual(["disabled", "disabled"]);
+    const { evaluations } = await history(c);
+    expect(
+      evaluations.map((e) => [
+        e.threadId === first ? "first" : "second",
+        e.criterionVersion,
+        e.revokedAt ? "taken back" : e.status,
+      ]),
+    ).toEqual([
+      ["second", 2, "overridden"],
+      ["second", 2, "taken back"],
+      ["second", 2, "failed"],
+      ["second", 2, "passed"],
+      ["first", 2, "passed"],
+      ["first", 1, "passed"],
+    ]);
   });
 });

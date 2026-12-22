@@ -932,7 +932,8 @@ interface CriterionEvaluation {                            // [M4.1] one verdict
   Making one, or giving it a new command, approves a command to run on this machine: it needs scope `host`
   (`FORBIDDEN`) and a trusted project (`PROJECT_UNTRUSTED`). When its last criterion goes, it's disabled, and its
   runs stay. `checks.remove` refuses a check a criterion still uses (`INVALID_STATE {state:"criterion"}`), and
-  a check that's turned off can't be linked (`INVALID_STATE {state:"disabled"}`).
+  a check that's turned off can't be linked (`INVALID_STATE {state:"disabled"}`). Nor can a reproduction check
+  (`{state:"reproduction"}`): its pass says nothing without its run on the base (M4.4).
 - **Editing a command.** With `checkId` left out, the criterion keeps its check, unless the old text was that
   check's command and the new one isn't: then the engine finds or makes the one for the new text. `null` does
   that in any case. A command is one line (`INVALID_PARAMS`).
@@ -1195,7 +1196,8 @@ interface Receipt {
   snapshotId: SnapshotId; tree: string; baseSnapshotId: SnapshotId;
   stats: { files: number; insertions: number; deletions: number; binary: number };
   files: { path: string; status: "added" | "modified" | "deleted" | "renamed"; from?: string; insertions: number; deletions: number; binary: boolean }[];
-  checkRunIds: CheckRunId[]; risks: RiskFlag[]; agentReport: AgentReport | null;
+  checkRunIds: CheckRunId[];                               // the checks' runs for this tree: queued after the turn, or a result it already had
+  risks: RiskFlag[]; agentReport: AgentReport | null;
   usage?: UsageAmount; durationMs: number; provider: ProviderId; model: string;
   freshness?: Freshness;                                   // [M4.2] computed when served, never stored (§5.4)
   keepMessage?: string;                                    // Keep's draft: task title, blank line, report summary

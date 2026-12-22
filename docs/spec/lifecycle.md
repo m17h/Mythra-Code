@@ -78,7 +78,8 @@ States: `queued → starting → running → stopping → {completed, failed, in
 4. If the thread is a child: advance its child task (C6/C7).
 5. Leave the writer group (L3); the lease frees when no member of the group is active.
 6. Build a `Receipt` for `completed`/`interrupted`/`failed` when the checkout is Git and the turn was accepted.
-7. Trigger post-run checks (K1) when the tree differs from the last checked tree.
+7. Trigger post-run checks (K1): each check whose latest result isn't for this tree and its current
+   version. The Receipt lists those that already have one beside the new runs.
 8. `thread.activeTurnId = null`; dispatch the next queue entry (Q3).
 
 ### 2.2 Invariants
@@ -373,7 +374,7 @@ freshness(result, attempt) =
 Every reason that applies is listed. A Receipt depends on its tree alone.
 
 **The live tree** is hashed from a temporary index (tracked + non-ignored untracked files), and hashing leaves
-nothing behind in the repository (GIT-028). The engine watches a checkout while a client is subscribed to one
+nothing behind in the repository (GIT-030). The engine watches a checkout while a client is subscribed to one
 of its threads or their task, and for a minute after:
 
 - `T_treeDebounce` after the last file event (`T_treeMaxWait` after the first, if they never pause) it hashes
@@ -545,7 +546,9 @@ is absent.
 | 10 | otherwise | `idle` |
 
 Desk bucket mapping (protocol `DeskEntry.bucket`): 1 ← `unresolved`, `waitingOnYou`, `held`, quarantined
-checkout, reached budget, provider signed out, held child results or follow-ups (`childResultsHeld`); 2 ← latest receipt has a `failed`/`errored`/`timedOut` check;
+checkout, reached budget, provider signed out, held child results or follow-ups (`childResultsHeld`); 2 ← latest receipt has a `failed`/`errored`/`timedOut` check
+(a check that ran again since counts by its newest run on the attempt, unless that was cancelled; so
+does one that first ran after the receipt);
 3 ← `review = unreviewed` and `idle`; 4 ← `starting`, `running`, `stopping`, `queued`, `checking`,
 `waitingChildren`, and a thread with nothing else on the Desk that owns waiting follow-ups
 (`followUpWaiting`). Waiting follow-ups never add a bucket of their own to a thread that has an

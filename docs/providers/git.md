@@ -380,7 +380,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: gh 2.97.0
 - Removal condition: gh makes `pr create` idempotent for an existing head and base.
 
-### GIT-027 — `check-ignore` refuses the literal pathspecs every other command runs with
+### GIT-029 — `check-ignore` refuses the literal pathspecs every other command runs with
 - Status: active (verified on Windows 11, 2026-12-21)
 - Seen in: building staleness (M4.2), Git 2.53.0.windows.1
 - Symptom: `git --literal-pathspecs check-ignore -z --stdin` exits 128 with
@@ -394,7 +394,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Removal condition: `check-ignore` accepts literal pathspecs.
 - Source: `packages/git/src/files.ts`.
 
-### GIT-028 — Hashing the work tree writes objects into the repository
+### GIT-030 — Hashing the work tree writes objects into the repository
 - Status: active (verified on Windows 11, 2026-12-21)
 - Seen in: building staleness (M4.2), Git 2.53.0.windows.1
 - Symptom: `add -A` and `write-tree` into a temporary index still write every changed file and every new

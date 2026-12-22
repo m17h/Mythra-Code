@@ -126,14 +126,20 @@ describe("checks", () => {
 
     const receipt = await until(async () => (await threadSnap(threadId)).latestReceipt);
     expect(receipt.checkRunIds).toHaveLength(1);
-    const got = await until(async () => {
-      const r = await h.query<{ receipt: Receipt; checkRuns: CheckRun[] }>("receipt.get", {
-        receiptId: receipt.id,
-      });
-      return r.checkRuns[0]?.status === "passed" ? r : null;
+    await until(async () => (await threadSnap(threadId)).checkRuns[0]?.status === "passed");
+    const got = await h.query<{ receipt: Receipt; checkRuns: CheckRun[] }>("receipt.get", {
+      receiptId: receipt.id,
     });
     expect(got.checkRuns[0]).toMatchObject({ checkId, freshness: { state: "current" } });
     const id = got.checkRuns[0]?.id as string;
+
+    // A turn that changes nothing needs no new run, and its Receipt doesn't forget the result.
+    await h.ok("turn.send", { threadId, input: { text: "why?" } });
+    const second = await until(async () => {
+      const r = (await threadSnap(threadId)).latestReceipt;
+      return r && r.id !== receipt.id ? r : null;
+    });
+    expect(second.checkRunIds).toEqual([id]);
 
     const notes = join(h.projectDir, "notes.txt");
     const before = readFileSync(notes, "utf8");

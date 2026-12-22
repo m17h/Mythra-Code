@@ -199,8 +199,9 @@ export class ChecksFeature {
         s.tx.afterCommit(() => this.runs.launch(planned));
       }
       if (receipt) {
-        const r = { ...receipt, checkRunIds: runs.map((x) => x.id) };
-        this.receipts.insert(s.tx, r, s, runs);
+        const all = [...(planned?.standing ?? []), ...runs];
+        const r = { ...receipt, checkRunIds: all.map((x) => x.id) };
+        this.receipts.insert(s.tx, r, s, all);
       } else {
         for (const run of runs) s.checkRunChanged(run);
       }
