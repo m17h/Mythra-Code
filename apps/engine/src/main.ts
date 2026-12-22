@@ -83,6 +83,7 @@ try {
         providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
         accounts: { changed: ctx.accountChanged },
         github,
+        programUpdates: { changed: ctx.programChanged },
         pricing: ctx.pricing,
         // The provider logs, read-only (decisions/0012), extra accounts' included (M3.38); the
         // bundle ships the scan worker apart.

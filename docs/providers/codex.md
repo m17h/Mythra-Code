@@ -528,7 +528,9 @@ Edit files has writable roots.
   version loaded.
 - Handling: Identify the executable by file identity (volume serial + file index on Windows, dev + inode
   elsewhere) plus size and mtime, before and after `--version`. Report "installed differs from running"
-  and restart only when idle. See PLATFORM-012 for identity details.
+  and restart only when idle. The adapter looks for Codex again when the identity at its path changed, and the
+  identity is part of the app-server's profile, so new sessions never join a process of the old version.
+  See PLATFORM-012 for identity details.
 - Proof: test that swaps the file between the two identity reads; probe result is discarded.
 - Last known versions: Codex 0.172
 - Removal condition: Never.
@@ -782,15 +784,20 @@ Edit files has writable roots.
   src/lib/codexEvents.ts:51-53
 
 ### CODEX-046 — Windows: Codex's own install leaves handles open and can't be overwritten while running
-- Status: unverified
+- Status: active
 - Seen in: T3
 - Symptom: Windows Defender or process rundown holds `codex.exe` briefly after `--version` exits; Windows
   refuses to overwrite or delete a running executable, so a warm helper process blocks updates.
 - Handling: Retry renames for ~1 s; keep idle helper app-servers short-lived (T3: 30 s); close every
-  Codex process before an update. Mythra doesn't install Codex in 2.0, but its probes still hold handles.
-- Proof: none until 2.0 updates Codex.
+  Codex process before an update. Settings › Updates does that for an install whose files are replaced (npm,
+  WinGet): it waits for running agents, closes idle sessions and idle app-servers (`stopIdle`), and holds new
+  ones back until the update ended. A Codex open elsewhere still blocks it, and the row says so. Codex's own
+  installer puts each release in a folder of its own, so it isn't affected (CODEX-073).
+- Proof: `program-updates.test.ts` in apps/engine: refused while a turn runs, idle session closed and reopened;
+  `updates.test.ts` with `fixtures/codex/update.json`: npm's EBUSY text in plain words. The Windows refusal
+  itself was seen by T3, not on 2.0.
 - Last known versions: T3 against current Codex
-- Removal condition: 2.0 never updates Codex itself.
+- Removal condition: Mythra no longer updates Codex.
 - Source: T3 provider/CodexInstallation.ts:768-772, provider/CodexProvider.ts:942-944
 
 ### CODEX-047 — Expand `~` in `CODEX_HOME` before spawning
@@ -1454,3 +1461,37 @@ Edit files has writable roots.
 - Last known versions: Codex 0.177.1
 - Removal condition: none while Codex can run sub-agents of its own.
 - Source: `packages/provider-codex/src/native-agents.ts`
+
+## Updating Codex
+
+### CODEX-074 — `codex update` installs beside the running version, but may change PATH and waits for ever
+- Status: active
+- Seen in: codex.exe 0.177.1 and its installer script (`https://chatgpt.com/codex/install.ps1`), both read on
+  2026-12-22 and never run; this PC's standalone install.
+- Symptom: `codex update` downloads and runs the installer script. The script checks the download's SHA-256, puts
+  the release in `CODEX_HOME/packages/standalone/releases/<version>`, then points the `current` junction there, so
+  a running app-server keeps its files. It writes neither config.toml nor auth.json. But it waits for another
+  install's lock without a limit, and when the first `codex` on PATH belongs to npm, it puts its own folder
+  first on the user's PATH for good.
+- Handling: Run it with a time limit (10 minutes), with `CODEX_NON_INTERACTIVE=1`, and with the install's own
+  folder first on the child's PATH, so the script finds nothing to change. Running agents may finish.
+- Proof: `packages/provider-codex/src/updates.test.ts` (the command, its PATH, side by side);
+  `apps/engine/src/features/program-updates.test.ts` (the limit, agents that go on). No real update was run.
+- Last known versions: Codex 0.177.1
+- Removal condition: Mythra no longer updates Codex. Re-read the script when Codex's install layout changes.
+- Source: `packages/provider-codex/src/updates.ts`
+
+### CODEX-075 — `codex update` can't tell npm's install when it isn't started by npm's launcher
+- Status: active
+- Seen in: codex.exe 0.177.1 (its texts and environment variables, 2026-12-22)
+- Symptom: npm's launcher sets `CODEX_MANAGED_BY_NPM` and starts the native program. Mythra runs that program
+  itself (CODEX-030), so its `codex update` ends with "Could not detect the Codex installation method. Please
+  update manually".
+- Handling: Read the way of installing from the program's real path, and run npm, Homebrew or WinGet directly;
+  `codex update` only for Codex's own installer. The newest version is `tag_name` in
+  `https://releases.openai.com/codex/channels/latest`, npm's `latest` tag, or Homebrew's cask.
+- Proof: `packages/provider-codex/src/updates.test.ts` with `fixtures/codex/update.json`: each layout's command, and
+  that text in plain words. The fixture's lines are the program's texts, not a recording.
+- Last known versions: Codex 0.177.1
+- Removal condition: `codex update` knows every install by itself.
+- Source: `packages/provider-codex/src/updates.ts`

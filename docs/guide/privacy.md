@@ -16,7 +16,9 @@ Mythra keeps your work on your own computer. There's no Mythra account, and the 
 Sharing a thread as a web page uploads nothing: Mythra saves a file, and you decide who gets it.
 
 Mythra also asks GitHub whether there's a new version, and your providers which models they have and how much
-is left on your plan or key. Nothing of your work goes along with those questions.
+is left on your plan or key. When you open
+**Settings › Updates**, it asks where Claude Code and Codex are published for their newest versions. Nothing of
+your work goes along with those questions.
 
 Good to know:
 

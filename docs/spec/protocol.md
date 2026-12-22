@@ -126,7 +126,8 @@ type EngineCapability =
   | "accounts"                                // accounts.* and thread.continueOnAccount (§5.2, M3.38)
   | "disk"                                    // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
   | "feedback"                                // feedback on TurnInput and on drafts (§5.5c, decisions/0017)
-  | "github";                                 // the github topic and github.* commands (§5.10c, decisions/0017)
+  | "github"                                  // the github topic and github.* commands (§5.10c, decisions/0017)
+  | "programUpdates";                         // the updates topic and updates.* (§5.10d)
 ```
 
 `plans` covers `plan.*`, `Task.planItem` and Land's `tickPlan` (§5.12, §6 "Plans").
@@ -191,7 +192,8 @@ type EntityType =
   | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation" | "finding"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
   | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "finishedWork" | "usageSummary" | "budget" | "providerLimit"
-  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus" | "diskUsage" | "githubStatus";
+  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus" | "diskUsage" | "githubStatus"
+  | "programUpdates";
 ```
 
 The client applies ops in order. `upsert` replaces the whole entity (entities are small; large content lives in
@@ -225,7 +227,8 @@ type TopicRef =
   | { topic: "settings" }                            // [A1]
   | { topic: "relay" }                               // [A1]
   | { topic: "disk" }                                // [M4.6]
-  | { topic: "github" };                             // [A1] M7.8 F7
+  | { topic: "github" }                              // [A1] M7.8 F7
+  | { topic: "updates" };                            // [A1] Settings › Updates
 ```
 
 | Topic | Snapshot | Entity types in deltas |
@@ -244,6 +247,7 @@ type TopicRef =
 | `relay` | `{status: RelayStatus}` | `relayStatus` |
 | `disk` | `{usage: DiskUsage}`: the last sizes at once; opening it measures what changed since, and the answers follow as deltas (§5.10b) | `diskUsage` |
 | `github` | `{status: GitHubStatus}`; opening it checks, at most every 10 minutes, that GitHub still takes the sign-in (§5.10c) | `githubStatus` |
+| `updates` | `{updates: ProgramUpdates}`: what's known at once; opening it looks at the installed programs, and asks for their newest versions at most once an hour (§5.10d) | `programUpdates` |
 
 ```ts
 interface ThreadSnapshot {
@@ -567,6 +571,9 @@ interface Commands {
   "github.signIn":       { args: {}; result: {} };                                                   // —      none host
   "github.cancelSignIn": { args: {}; result: {} };                                                   // —      none host
   "github.signOut":      { args: {}; result: {} };                                                   // —      none host
+  // Updating the providers' programs (§5.10d). How it goes arrives on the updates topic.
+  "updates.check":       { args: {}; result: {} };                                                   // —      none host
+  "updates.run":         { args: { provider: ProviderId; whileRunning?: boolean }; result: {} };     // —      none host
   "disk.measure":       { args: {}; result: {} };                                                    // —      none host  (every folder again, in the background)
   "disk.clean":         { args: { worktrees: { checkoutId: CheckoutId; rev: number }[] /* 1–500 */ }; // —     none host
                           result: { inventory: LandInventory; freedBytes: number } };
@@ -699,6 +706,7 @@ interface Queries {
                           result: { files: { path: string /* as asked */; fullPath: string; dir: boolean }[] } }; // only those that exist (§5.5d)
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
   "github.status":      { params: {}; result: { identity: "own" | "github" | "none" } };              // who a new project's commits would be made as (§5.10c)
+  "updates.agents":     { params: { provider: ProviderId }; result: { running: number } };           // turns running on that provider's program (§5.10d)
   "plan.list":          { params: { projectId: ProjectId }; result: { plans: PlanFile[] /* ≤ 50, the likeliest first */ } }; // [M5] §5.12
   "plan.read":          { params: { projectId: ProjectId; path: string }; result: PlanBoard };
   "plan.tickPreview":   { params: { taskId: TaskId; item?: string /* a key from `choices` */ }; result: PlanTickPreview };
@@ -1925,6 +1933,41 @@ interface GitHubStatus {                                   // the `github` topic
 - **`github.signOut`** deletes them, then asks GitHub once to end the access token. That may fail unseen.
 - **The scope is `repo`**, the smallest an OAuth App can make a private repository with.
 - **The OAuth App's ID and secret** are built into the engine and never in the repository (`apps/desktop/README.md`).
+
+### 5.10d The providers' programs and their updates [A1]
+
+Settings › Updates shows the installed Claude Code and Codex and updates them the way the user installed them.
+Capability `programUpdates`. `ProgramUpdates`, `ProgramUpdate` and `ProgramUpdateRun` are defined in
+`packages/protocol/src/entities/program-updates.ts`. Mythra Code's own updates are the shell's
+(decisions/0015), not this.
+
+- **Which programs.** Those of the adapters that say how theirs was installed (`ProviderAdapter.updates`).
+  Providers on one program share its row: OpenRouter runs on Codex.
+- **Looking** reads files, runs `--version` and makes one GET for the newest version, on the release channel of
+  that way of installing. Nothing about the user goes along. Opening the topic asks at most once an hour,
+  `updates.check` always.
+
+| Installed with | Updated with | Running agents |
+| --- | --- | --- |
+| Its own installer | `claude update`, `codex update` | `finish` |
+| npm, globally | `npm install -g <package>@latest` (Claude Code: `@stable` on the stable channel) | `block` |
+| Homebrew | `brew upgrade --cask <cask>` | `block` |
+| WinGet | `winget upgrade --id <id> --exact` | `block` |
+| pnpm, Bun, Volta, the ChatGPT app, a path the user set, or anything else | by hand; `note` says so | – |
+
+- **`agents: "finish"`**: the new version installs beside the old one, so running turns go on. `updates.run`
+  answers INVALID_STATE `agentsRunning` until `whileRunning` says the user knows. Afterwards every thread's
+  next message opens a new session, on the new version.
+- **`agents: "block"`**: the update replaces files, which Windows refuses while they run and which would pull
+  the program from under an agent elsewhere. `agentsRunning` whatever `whileRunning` says. While it runs, idle
+  sessions on the program are closed, and new ones, detections and limit reads wait for its end.
+- **The update** is one child of the engine's, started through mythra-spawn, with 10 minutes at most. Its output's
+  last 16 KB are in `run.log`, in memory only. It succeeded when a newer version answers `--version`, whatever the
+  exit code said. The engine idles only after it, and stopping the engine ends it.
+- **Afterwards** the engine detects every provider on the program again: version, abilities and models.
+- **Never:** administrator rights (an install that needs them has no button, and `note` says what to run), signing
+  in or out, or writing a provider's settings or credentials. What the program's own updater keeps for itself
+  is its business (CLAUDE-083, CODEX-074).
 
 ### 5.11 Project instructions and agent config [A1]
 

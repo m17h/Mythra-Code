@@ -8,6 +8,7 @@ import { EngineStatus, ProviderInfo, Settings } from "./engine.ts";
 import { Finding } from "./findings.ts";
 import { FollowUp, ThreadLaunch } from "./follow-ups.ts";
 import { GitHubStatus } from "./github.ts";
+import { ProgramUpdates } from "./program-updates.ts";
 import { CheckDefinition, Checkout, CheckRun, Project } from "./projects.ts";
 import { Receipt } from "./receipts.ts";
 import { Draft, Item, Request } from "./requests.ts";
@@ -30,6 +31,7 @@ export * from "./follow-ups.ts";
 export * from "./github.ts";
 export * from "./land.ts";
 export * from "./plans.ts";
+export * from "./program-updates.ts";
 export * from "./project-config.ts";
 export * from "./projects.ts";
 export * from "./receipts.ts";
@@ -48,7 +50,7 @@ export * from "./visuals.ts";
  * entities without one (see NOTES.md): `engine` → hostId, `runConfig` → projectId, `draft` → threadId,
  * `providerLimit` → `<provider>:<window>` (`<provider>@<account>:<window>` for an extra sign-in),
  * and the singletons `settings`, `usageSummary`, `relayStatus`, `usageHistoryStatus`, `diskUsage`,
- * `githubStatus` → hostId.
+ * `githubStatus`, `programUpdates` → hostId.
  */
 export const ENTITY_SCHEMAS = {
   engine: EngineStatus,
@@ -91,6 +93,8 @@ export const ENTITY_SCHEMAS = {
   diskUsage: DiskUsage,
   /** Singleton. */
   githubStatus: GitHubStatus,
+  /** Singleton. */
+  programUpdates: ProgramUpdates,
 } as const satisfies Record<EntityType, z.ZodType>;
 
 export type EntityMap = { [K in EntityType]: z.infer<(typeof ENTITY_SCHEMAS)[K]> };

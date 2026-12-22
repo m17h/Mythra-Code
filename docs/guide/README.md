@@ -17,7 +17,7 @@ To get here from the app, press `Ctrl+K` and choose **User guide**. It's in **Se
 | [Run your app](run.md) | Start your project with one button, and use the terminal. |
 | [Voice input](voice.md) | Talk instead of typing. |
 | [Skills and Agent Relay](skills.md) | See which skills and instructions your agents get. |
-| [Updates](updates.md) | Update the app, come from 1.x, or uninstall. |
+| [Updates](updates.md) | Update the app, Claude Code and Codex, come from 1.x, or uninstall. |
 | [Privacy and your data](privacy.md) | Know what's stored where, and what leaves your computer. |
 
 What changed since 1.x is in the [2.0 release notes](../releases/2.0.0.md). Something wrong or unclear?

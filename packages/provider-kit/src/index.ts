@@ -25,5 +25,6 @@ export * from "./recorder.ts";
 export * from "./replay.ts";
 export * from "./requests.ts";
 export * from "./turn-guard.ts";
+export * from "./updates.ts";
 
 export const packageName = "@mythra/provider-kit";

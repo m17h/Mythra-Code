@@ -90,6 +90,8 @@ export const EngineCapability = z.enum([
   "disk",
   /** `github.*`: signing in to GitHub in Mythra (decisions/0017, 7). */
   "github",
+  /** The `updates` topic and `updates.*`: updating the providers' programs (Settings › Updates). */
+  "programUpdates",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 
@@ -138,6 +140,7 @@ export const EntityType = z.enum([
   "relayStatus",
   "diskUsage",
   "githubStatus",
+  "programUpdates",
 ]);
 export type EntityType = z.infer<typeof EntityType>;
 

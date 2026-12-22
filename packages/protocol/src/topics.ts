@@ -19,6 +19,7 @@ import {
   GitHubStatus,
   Item,
   OutputInfo,
+  ProgramUpdates,
   Project,
   ProviderCredits,
   ProviderInfo,
@@ -267,6 +268,14 @@ export const TOPICS = {
     ops: ENTITY_OPS,
     tag: "A1",
   },
+  /** The providers' programs and their updates. Opening it looks for newer ones, once an hour. */
+  updates: {
+    ref: ref("updates"),
+    snapshot: z.object({ updates: ProgramUpdates }),
+    entityTypes: ["programUpdates"],
+    ops: ENTITY_OPS,
+    tag: "A1",
+  },
 } as const satisfies Record<string, TopicSpec>;
 
 export type TopicName = keyof typeof TOPICS;
@@ -287,6 +296,7 @@ export const TopicRef = z.discriminatedUnion("topic", [
   TOPICS.relay.ref,
   TOPICS.disk.ref,
   TOPICS.github.ref,
+  TOPICS.updates.ref,
 ]);
 export type TopicRef = z.infer<typeof TopicRef>;
 
@@ -306,6 +316,7 @@ export const TopicSnapshot = z.union([
   TOPICS.relay.snapshot,
   TOPICS.disk.snapshot,
   TOPICS.github.snapshot,
+  TOPICS.updates.snapshot,
 ]);
 export type TopicSnapshot = z.infer<typeof TopicSnapshot>;
 

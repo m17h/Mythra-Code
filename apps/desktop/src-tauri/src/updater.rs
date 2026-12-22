@@ -2,7 +2,7 @@
 //! the staging kit's builds. Dev builds and betas have none (PLAN.md §4).
 //!
 //! The feed is checked one second after the app opens, every six hours after that, and whenever the
-//! user asks: "Check for updates" is in the tray and in Settings › General. A new version shows in
+//! user asks: "Check for updates" is in the tray and in Settings › Updates. A new version shows in
 //! both and as one toast, and nothing is downloaded until the user says so. Then: download (the
 //! plugin checks the signature, and the version signed with it), ask about running work, drain the
 //! engine and wait for its verified exit, and hand over to the installer, which opens the new version.

@@ -1,0 +1,105 @@
+{
+  "ref": {
+    "topic": "updates"
+  },
+  "snapshot": {
+    "updates": {
+      "checking": false,
+      "programs": [
+        {
+          "provider": "claude",
+          "name": "Claude Code",
+          "installed": "2.1.356",
+          "method": "Its own installer",
+          "path": "C:\\Users\\sam\\.local\\bin\\claude.exe",
+          "latest": "2.1.356",
+          "latestAt": "2026-12-22T09:00:00.000Z",
+          "newer": false,
+          "runnable": true,
+          "command": "claude update",
+          "note": null,
+          "agents": "finish",
+          "problem": null,
+          "run": null
+        },
+        {
+          "provider": "codex",
+          "name": "Codex",
+          "installed": "0.177.1",
+          "method": "npm",
+          "path": "C:\\Users\\sam\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\codex.exe",
+          "latest": "0.179.0",
+          "latestAt": "2026-12-22T09:00:00.000Z",
+          "newer": true,
+          "runnable": true,
+          "command": "npm install -g @openai/codex@latest",
+          "note": null,
+          "agents": "block",
+          "problem": null,
+          "run": null
+        }
+      ]
+    }
+  },
+  "deltas": [
+    {
+      "subId": "sub_up",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "programUpdates",
+            "id": "hst_01JFX0H0ST000000000000000A"
+          },
+          "value": {
+            "checking": false,
+            "programs": [
+              {
+                "provider": "claude",
+                "name": "Claude Code",
+                "installed": "2.1.356",
+                "method": "Its own installer",
+                "path": "C:\\Users\\sam\\.local\\bin\\claude.exe",
+                "latest": "2.1.356",
+                "latestAt": "2026-12-22T09:00:00.000Z",
+                "newer": false,
+                "runnable": true,
+                "command": "claude update",
+                "note": null,
+                "agents": "finish",
+                "problem": null,
+                "run": null
+              },
+              {
+                "provider": "codex",
+                "name": "Codex",
+                "installed": "0.179.0",
+                "method": "npm",
+                "path": "C:\\Users\\sam\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\codex.exe",
+                "latest": "0.179.0",
+                "latestAt": "2026-12-22T09:00:00.000Z",
+                "newer": false,
+                "runnable": true,
+                "command": "npm install -g @openai/codex@latest",
+                "note": null,
+                "agents": "block",
+                "problem": null,
+                "run": {
+                  "state": "succeeded",
+                  "startedAt": "2026-12-22T09:01:00.000Z",
+                  "endedAt": "2026-12-22T09:01:20.000Z",
+                  "from": "0.177.1",
+                  "to": "0.179.0",
+                  "problem": null,
+                  "log": "changed 2 packages in 14s\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
