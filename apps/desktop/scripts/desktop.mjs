@@ -3,6 +3,8 @@
 //   stage [--dev]   Node (pinned, SHA-256 checked, cached outside the repo), mythra-spawn and the
 //                   esbuild engine bundle, staged in src-tauri/binaries/ (git-ignored)
 //   dev             stage --dev, then `tauri dev` with the dev identity (com.mythra.code.dev)
+//   perf            the shell `pnpm perf` measures in (com.mythra.code.perf): the built UI in a debug
+//                   shell, no sidecars (the harness starts its own engine), never bundled
 //   build           stage, then `tauri build`: the NSIS installer (com.mythra.code.beta). Older
 //                   installers of this product are deleted first, so only the latest stays.
 //
@@ -254,6 +256,29 @@ async function main() {
       env: cargoEnv(),
     });
   }
+  if (command === "perf") {
+    const config = join(tauriDir, "tauri.perf.conf.json");
+    // Debug, so it never touches the release output an installer is made from. Only our own crate
+    // drops its debug assertions: that makes it a window program with no console, like the release.
+    const windowed = "profile.dev.package.mythra-code.debug-assertions=false";
+    const args = [
+      "build",
+      "--debug",
+      "--no-bundle",
+      "--config",
+      config,
+      "--",
+      "--config",
+      windowed,
+    ];
+    await run("tauri build (perf)", process.execPath, [tauriBin(), ...args], {
+      env: cargoEnv(),
+      timeoutMs: 20 * MIN,
+    });
+    const exe = process.platform === "win32" ? ".exe" : "";
+    console.log(`perf shell: ${join(cargoTargetDir(), "debug", `mythra-code-perf${exe}`)}`);
+    return;
+  }
   if (command === "build") {
     await stage(false);
     removeOldInstallers();
@@ -266,7 +291,7 @@ async function main() {
     }
     return;
   }
-  console.error("usage: node scripts/desktop.mjs stage [--dev] | dev | build");
+  console.error("usage: node scripts/desktop.mjs stage [--dev] | dev | perf | build");
   process.exitCode = 64;
 }
 

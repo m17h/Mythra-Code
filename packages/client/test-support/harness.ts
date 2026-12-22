@@ -1,6 +1,6 @@
 // Connecting a real client to a FakeEngine, and waiting on its store without sleeps.
 import { type ConnectOptions, connect, type MythraClient } from "../src/client.ts";
-import type { ClientState } from "../src/store.ts";
+import type { ClientState, EntityOf } from "../src/store.ts";
 import type { FakeEngine } from "./fake-engine.ts";
 
 export interface FakeConnection {
@@ -55,6 +55,10 @@ export function waitFor(
     check();
   });
 }
+
+/** An item of any thread, by id. */
+export const itemOf = (s: ClientState, id: string): EntityOf<"item"> | undefined =>
+  [...s.threadItems.values()].flat().find((i) => i.id === id);
 
 /** Lets queued frames and timers run (the fake delivers each frame in a microtask). */
 export const settle = (ms = 5) => new Promise<void>((r) => setTimeout(r, ms));

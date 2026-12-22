@@ -23,6 +23,11 @@ export interface ConnectOptions extends Omit<ConnectionOptions, "client" | "endp
    * StrictMode, route changes) doesn't resnapshot. Default 1000 ms; 0 closes at once.
    */
   subscriptionGraceMs?: number;
+  /**
+   * Runs `apply` once, soon. Deltas that arrive before it runs are applied together, as one change
+   * of the store, so a busy moment costs the UI one render. Default: at once.
+   */
+  schedule?: (apply: () => void) => void;
 }
 
 /** The desktop shell returns the URL and ticket together on every attempt. */
@@ -101,14 +106,21 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
       onReady: () => subs.onReady(),
       onDisconnected: () => subs.onDisconnected(),
       onNotification: (method, params) => subs.onNotification(method, params),
+      onAnswer: () => subs.flush(),
     },
     log,
     logger,
   );
-  const lookup = (type: string, id: string) =>
-    (store.getSnapshot().entities as Record<string, ReadonlyMap<string, unknown>>)[type]?.get(id);
+  const lookup = (type: string, id: string) => {
+    subs.flush(); // a command goes out with the newest revision received
+    const { entities } = store.getSnapshot();
+    return (entities as Record<string, ReadonlyMap<string, unknown>>)[type]?.get(id);
+  };
   calls = new Calls(conn, lookup, log, logger, uuid);
-  subs = new Subscriptions(conn, store, log, logger, opts.subscriptionGraceMs ?? 1000);
+  subs = new Subscriptions(conn, store, log, logger, {
+    graceMs: opts.subscriptionGraceMs ?? 1000,
+    schedule: opts.schedule ?? ((apply) => apply()),
+  });
 
   const call = <M extends MethodName>(method: M, args: CallArgs<M>, o?: CallOptions) =>
     calls.call(method, args, o);
@@ -121,12 +133,7 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
     const state = store.getSnapshot();
     const paging = state.itemPaging.get(threadId);
     if (!paging?.hasMore || paging.loadingOlder) return;
-    let oldest: number | undefined;
-    for (const item of state.entities.item.values()) {
-      if (item.threadId === threadId && (oldest === undefined || item.seq < oldest)) {
-        oldest = item.seq;
-      }
-    }
+    const oldest = state.threadItems.get(threadId)?.[0]?.seq;
     // A resnapshot (or closing and reopening the topic) replaces the paging object.
     // A late result from the previous snapshot must never fill holes in the new one.
     const pending = { ...paging, loadingOlder: true };

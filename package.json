@@ -19,6 +19,7 @@
     "live:smoke": "node apps/engine/src/live/smoke.ts",
     "dev:web": "pnpm --filter @mythra/web dev",
     "dev:ui": "node apps/engine/src/dev/dev-ui.ts",
+    "perf": "node apps/engine/src/dev/perf/perf.ts",
     "build:web": "pnpm --filter @mythra/web build",
     "desktop:dev": "pnpm --filter @mythra/desktop dev",
     "desktop:build": "pnpm --filter @mythra/desktop build",

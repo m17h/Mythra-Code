@@ -3,9 +3,9 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   redirect,
 } from "@tanstack/react-router";
-import { lazy } from "react";
 import { Frame } from "../frame/Frame.tsx";
 import { InboxPage } from "../inbox/InboxPage.tsx";
 import { type ProjectSearch, parseProjectSearch } from "../project/nav.ts";
@@ -26,13 +26,12 @@ import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts"
  *   ?projectSettings=<p>&section=<s>        a project's page, a layer (project/nav.ts)
  *   ?setup=new|<p>&step=<s>                 Add project, or setting a project up again
  */
-const NewThreadPage = lazy(() =>
-  import("./NewThreadPage.tsx").then((m) => ({ default: m.NewThreadPage })),
-);
-const ThreadPage = lazy(() => import("./ThreadPage.tsx").then((m) => ({ default: m.ThreadPage })));
-const ReceiptPage = lazy(() =>
-  import("../receipt/ReceiptPage.tsx").then((m) => ({ default: m.ReceiptPage })),
-);
+// The router loads a page's code before it switches to it. React.lazy shows the Suspense fallback
+// instead, and React holds whatever replaces a fallback back for 300 ms: that was most of the wait
+// when opening the first thread.
+const NewThreadPage = lazyRouteComponent(() => import("./NewThreadPage.tsx"), "NewThreadPage");
+const ThreadPage = lazyRouteComponent(() => import("./ThreadPage.tsx"), "ThreadPage");
+const ReceiptPage = lazyRouteComponent(() => import("../receipt/ReceiptPage.tsx"), "ReceiptPage");
 
 export interface RootSearch extends ProjectSearch {
   settings?: SettingsSection;

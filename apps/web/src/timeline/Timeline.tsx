@@ -49,8 +49,8 @@ export function Timeline({
   openThread?: (threadId: string) => void;
 }) {
   const data = useTimeline(threadId);
-  const { rows, hasMore, loadingOlder, status, loadOlder, thread, activeTurn, childCount } = data;
-  const live = thread ? liveLine(thread, childCount) : null;
+  const { rows, keyAt, hasMore, loadingOlder, status, loadOlder, thread, activeTurn } = data;
+  const live = thread ? liveLine(thread, data.childCount) : null;
   const count = rows.length + (live ? 1 : 0);
   const scroller = useRef<HTMLDivElement>(null);
   const [olderError, setOlderError] = useState<string>();
@@ -106,7 +106,7 @@ export function Timeline({
     count,
     getScrollElement: () => scroller.current,
     estimateSize: (i) => ESTIMATE[rows[i]?.kind ?? "live"],
-    getItemKey: (i) => rows[i]?.key ?? "live",
+    getItemKey: keyAt,
     paddingStart: PAD_TOP + (hasMore ? OLDER_H : 0),
     paddingEnd: PAD_END,
     anchorTo: "end",

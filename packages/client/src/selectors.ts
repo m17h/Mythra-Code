@@ -85,20 +85,22 @@ export interface ThreadItems {
 }
 
 const NO_PAGING: ItemPaging = { hasMore: false, loadingOlder: false };
+const NO_ITEMS: readonly Item[] = [];
 
-const itemsMemo = memo(
-  (s, threadId: string) => [s.entities.item, s.itemPaging.get(threadId)],
-  (s, threadId): ThreadItems => {
-    const items = [...s.entities.item.values()]
-      .filter((i) => i.threadId === threadId)
-      .sort((a, b) => a.seq - b.seq);
-    const paging = s.itemPaging.get(threadId) ?? NO_PAGING;
-    return { items, hasMore: paging.hasMore, loadingOlder: paging.loadingOlder };
-  },
-);
+/** Kept only as long as the items themselves, so a long thread is freed once nobody shows it. */
+const transcripts = new WeakMap<readonly Item[] | ItemPaging, ThreadItems>();
 
 /** A thread's transcript, oldest first, with its paging state. */
-export const selectThreadItems = (s: ClientState, threadId: string) => itemsMemo(s, threadId);
+export function selectThreadItems(s: ClientState, threadId: string): ThreadItems {
+  const items = s.threadItems.get(threadId);
+  const paging = s.itemPaging.get(threadId) ?? NO_PAGING;
+  const { hasMore, loadingOlder } = paging;
+  const hit = transcripts.get(items ?? paging);
+  if (hit && hit.hasMore === hasMore && hit.loadingOlder === loadingOlder) return hit;
+  const value = { items: items ?? NO_ITEMS, hasMore, loadingOlder };
+  transcripts.set(items ?? paging, value);
+  return value;
+}
 
 const OPEN_REQUEST_STATES: ReadonlySet<string> = new Set(["open", "claimed"]);
 
