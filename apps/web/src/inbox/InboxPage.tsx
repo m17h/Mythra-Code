@@ -5,7 +5,7 @@ import { DiskLine } from "../disk/DiskLine.tsx";
 import { useMinute } from "../frame/clock.ts";
 import { NewThreadMenu } from "../frame/NewThreadMenu.tsx";
 import { landRunning } from "../receipt/land.ts";
-import { Button, Kbd } from "../ui/Button.tsx";
+import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { type CurrentInbox, offerInbox } from "./current.ts";
 import { useAgentNames, useHeldActions, useThreadTopics } from "./data.ts";
@@ -14,7 +14,7 @@ import { useHeldMessage } from "./HeldBody.tsx";
 import styles from "./Inbox.module.css";
 import { Fold, type RowContext, Section } from "./InboxList.tsx";
 import { KeysDialog } from "./KeysDialog.tsx";
-import { HELP_KEY, ROW_KEYS } from "./keys.ts";
+import { HELP_KEY } from "./keys.ts";
 import { LandHost } from "./LandHost.tsx";
 import { isHold } from "./model.ts";
 import { type InboxRow, SECTIONS, type SectionKind, type Sections } from "./order.ts";
@@ -161,7 +161,6 @@ export function InboxPage() {
           </p>
         ))}
         <DiskLine />
-        <Hints />
         <KeysDialog open={help} onClose={() => setHelp(false)} />
         {landing?.row.thread && (
           <LandHost
@@ -266,30 +265,6 @@ function Calm({ running }: { running: readonly InboxRow[] }) {
           </Button>
         )}
       />
-    </div>
-  );
-}
-
-/** The keys used most, at the end of the list; the rest are under Shortcuts. */
-function Hints() {
-  const hint = (does: string, ...keys: string[]) => (
-    <span>
-      {keys.map((k) => (
-        <Kbd key={k} keys={k} />
-      ))}{" "}
-      {does}
-    </span>
-  );
-  return (
-    <div className={styles.keys} aria-hidden="true">
-      {hint("move", "J", "K")}
-      {hint("open", ROW_KEYS.open)}
-      {hint("allow", "Ctrl+Enter")}
-      {hint("deny", "Ctrl+Backspace")}
-      {hint("land", ROW_KEYS.land)}
-      {hint("archive", ROW_KEYS.archive)}
-      {hint("pin", ROW_KEYS.pin)}
-      {hint("all shortcuts", HELP_KEY)}
     </div>
   );
 }

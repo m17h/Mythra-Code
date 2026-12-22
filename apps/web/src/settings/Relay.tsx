@@ -1,7 +1,8 @@
 // Settings › Agent Relay: what the engine's Relay feature found on this computer (`relay` topic) —
 // whether Relay is set up, its library folder, what each agent gets — read-only, plus Sync now
 // (`relay.syncNow`, which runs Relay's own helper and then re-reads the status). The engine watches
-// Relay's files, so the status updates by itself.
+// Relay's files, so the status updates by itself. Without Relay on this computer, the page says what
+// it is instead (relay/AboutRelay.tsx).
 import type { ProviderId } from "@mythra/protocol";
 import { useState } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
@@ -11,6 +12,7 @@ import { clock, shortDay } from "../locale.ts";
 import { Button } from "../ui/Button.tsx";
 import { callFailure, type RelayStatus, useRelay } from "./data.ts";
 import { Group, Problem, Row, SectionHead, StatusLine } from "./parts.tsx";
+import { AboutRelay, NotInstalled } from "./relay/AboutRelay.tsx";
 import styles from "./Settings.module.css";
 
 type RelayAgent = NonNullable<RelayStatus["agents"][ProviderId]>;
@@ -22,6 +24,12 @@ export function syncedWhen(at: string, now = new Date()): string {
     ? `synced ${clock(d)}`
     : `synced ${shortDay(d)}, ${clock(d)}`;
 }
+
+/**
+ * Nothing of Relay's is here. Settings that can't be read, or its helper skill without settings, are
+ * a Relay with a problem: the page has to show that, not offer the download.
+ */
+const notInstalled = (s: RelayStatus) => !s.configured && !s.helperPresent && s.errors.length === 0;
 
 function syncLine(status: RelayStatus): { ok: boolean; text: string } {
   if (!status.configured) return { ok: false, text: "Not set up on this computer" };
@@ -77,12 +85,14 @@ function SyncNow({ status }: { status: RelayStatus }) {
 
 export function Relay() {
   const { status, phase } = useRelay();
+  const [about, setAbout] = useState(false);
+  const missing = !!status && notInstalled(status);
   const agents = status ? (Object.entries(status.agents) as [ProviderId, RelayAgent][]) : [];
   return (
     <>
       <SectionHead
         title="Agent Relay"
-        sub="Keeps your skills and your own instruction files the same on every computer. Mythra reads what Relay set up and changes nothing here."
+        sub={`Keeps your skills and your own instruction files the same on every computer.${missing ? "" : " Mythra reads what Relay set up and changes nothing here."}`}
       />
       {!status ? (
         <Group>
@@ -92,6 +102,8 @@ export function Relay() {
             }
           />
         </Group>
+      ) : missing ? (
+        <NotInstalled onAbout={() => setAbout(true)} />
       ) : (
         <>
           <Group>
@@ -152,8 +164,12 @@ export function Relay() {
               ))}
             </Group>
           )}
+          <Button variant="ghost" size="sm" className={styles.about} onClick={() => setAbout(true)}>
+            About Agent Relay
+          </Button>
         </>
       )}
+      <AboutRelay open={about} onClose={() => setAbout(false)} />
     </>
   );
 }

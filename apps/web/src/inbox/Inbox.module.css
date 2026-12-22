@@ -303,22 +303,7 @@
   color: var(--negative);
 }
 
-/* ── Keys, empty, loading ── */
-
-.keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-8) var(--sp-20);
-  margin-top: var(--sp-32);
-  font-size: var(--fs-meta);
-  color: var(--text-3);
-}
-
-.keys span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-6);
-}
+/* ── Empty, loading ── */
 
 /* Nothing waiting (round 3.2 k-inbox-empty): calm, centred, one way forward */
 .calm {
