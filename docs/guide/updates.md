@@ -37,7 +37,9 @@ What's new, and what's gone, is in the [release notes](../releases/2.0.0.md).
 
 1. Quit Mythra. In Windows, open **Settings › Apps › Installed apps**, find Mythra Code and choose
    **Uninstall**.
-2. **If you ever used 1.x, leave "Delete the application data" unticked.** It would delete your 1.x threads.
+2. To delete your data as well, tick **Also delete my Mythra Code 2 threads, settings and keys (1.x data is
+   kept)**. Mythra asks once more before it deletes anything.
 
-Your threads, your keys and Mythra's copies of your projects stay on your computer, in case you come back. To
-get rid of those too, follow [Delete your data](privacy.md#delete-your-data) before you uninstall.
+If you leave that box empty, your threads, your keys and Mythra's copies of your projects stay on your
+computer, in case you come back. Everything from 1.x stays either way.
+[Delete your data](privacy.md#delete-your-data) lists what the box deletes.

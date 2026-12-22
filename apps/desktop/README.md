@@ -12,7 +12,8 @@ src-tauri/            the shell: window, tray and counts, notifications, open-in
                       single instance, engine bootstrap, engine_connection, setup's drain helper,
                       updates (updater.rs), the app-drawn window frame on Windows (chrome.rs,
                       snap.rs), the agent visuals' frame origin (frame_host.rs)
-src-tauri/nsis/       hooks.nsh: drain-then-install and drain-then-uninstall (M7.3)
+src-tauri/nsis/       hooks.nsh: drain-then-install, drain-then-uninstall (M7.3) and deleting the user's
+                      data when they ask; English.nsh: setup's texts
 scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; perf; build (NSIS)
 ```
 
@@ -101,27 +102,34 @@ in `engine\node_modules`, and then take the old program files away. Nothing is e
    (Restart Manager on the shell's exe path) finds nothing left to close.
 
 **Uninstall** drains and clears the same way, then removes the program folder, the Start menu and
-desktop shortcuts and the uninstall entry. It leaves the user's data alone and says so in its details:
+desktop shortcuts and the uninstall entry. It keeps the user's data and says so in its details. Its window has
+one box: **Also delete my Mythra Code 2 threads, settings and keys (1.x data is kept)** (`nsis/English.nsh`;
+the beta's names the beta). With the box ticked it asks once more, **Yes** to delete, **No** to keep the data
+and **Cancel** to change nothing, and then these go too:
 
-- the data root, `~/.mythra/code-beta` for the beta (threads, settings, logs, outputs);
-- the voice key in Credential Manager (service `com.mythra.code.beta`, account `voice-api-key`);
-- snapshot refs (`refs/mythra/snapshots/...`) and worktrees in the user's own repositories.
+| What | Where |
+| --- | --- |
+| Threads, settings, logs, outputs | the data root, `~/.mythra/code` |
+| Worktrees, chats, added accounts, and the providers' own folders | beside it: `code-worktrees`, `code-chats`, `code-accounts`, `code-reviews`, `code-codex-server`, `code-cursor` |
+| API keys | Credential Manager: `voice-api-key.<identifier>`, `claude-api-key.…`, `codex-api-key.…` |
+| The installer's own registry key | `HKCU\Software\<publisher>\<product name>` |
+| The window's WebView2 profile, **only the beta's** | `%LOCALAPPDATA%\com.mythra.code.beta` |
 
-Tauri's **Delete app data** checkbox removes only the window's WebView2 profile
-(`%LOCALAPPDATA%\com.mythra.code.beta`) and the installer's own registry key.
-
-**Removing everything by hand**, after uninstalling:
-
-```powershell
-Remove-Item -Recurse -Force "$env:USERPROFILE\.mythra\code-beta"
-Remove-Item -Recurse -Force "$env:LOCALAPPDATA\com.mythra.code.beta" -ErrorAction SilentlyContinue
-Remove-Item -Recurse "HKCU:\Software\mythra\Mythra Code Beta" -ErrorAction SilentlyContinue
-cmdkey /delete:voice-api-key.com.mythra.code.beta   # only if a voice key was saved
-```
-
-The voice key's Windows target name is `voice-api-key.com.mythra.code.beta` (checked with
-`cmdkey /list`); Control Panel → Credential Manager → Windows Credentials can delete it too. Snapshot refs can be removed per repository with
-`git for-each-ref --format="%(refname)" refs/mythra/ | ForEach-Object { git update-ref -d $_ }`.
+- **The helper deletes them** (`--installer-erase <identifier>`, `erase.rs`), as the uninstaller's last step
+  and only by these names. A link goes, and what it points to stays: an added account's folder has links into
+  the user's `~/.claude`. What's still in use after 10 s is left, and the uninstaller says so (the helper's
+  exit code is 24).
+- **1.x's data always stays.** The release has 1.x's identifier, and Tauri's own version of the box deletes
+  the two folders named after it. The hook unticks the box before Tauri's code looks at it (PLATFORM-043), and
+  `scripts/uninstaller.test.mjs` fails when a new Tauri would get around that. So `%APPDATA%\com.kiwi.harness`
+  stays (1.x's threads, settings, chats and sign-ins), with 1.x's keys, and so does
+  `%LOCALAPPDATA%\com.kiwi.harness`: 2.0's window uses the same WebView2 profile there as 1.x's, so no part
+  of it is 2.0's alone. 2.0 keeps only its look and what was open last in it.
+- **From a script:** `uninstall.exe /S` keeps the data, and `uninstall.exe /S /DELETEAPPDATA` deletes it
+  without asking. An update never deletes any, and nothing is deleted while `MYTHRA_HOME` is set.
+- **What always stays:** the `mythra/…` branches and the snapshot refs in the user's own repositories. Per
+  repository, `git for-each-ref --format="%(refname)" refs/mythra/ | ForEach-Object { git update-ref -d $_ }`
+  removes the snapshots.
 
 **Beta identity** (PLAN.md section 4): installs per user (`currentUser`) into
 `%LOCALAPPDATA%\Mythra Code Beta\`; Start menu `Mythra Code Beta.lnk` with the AppUserModelID

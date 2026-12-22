@@ -1,6 +1,7 @@
 // The staging app's engine, asked over its own protocol, the way the app's window asks it.
 import { connectClient, httpCall } from "../../apps/engine/src/testing/engine-process.ts";
-import { dataRoot, engineJson, until } from "./app.mjs";
+import { engineJson, until } from "./app.mjs";
+import { dataRoot } from "./data.mjs";
 
 /** Connects, subscribes to a topic and gives `work` the client once the engine has answered. */
 async function withClient(topic, params, step, work) {

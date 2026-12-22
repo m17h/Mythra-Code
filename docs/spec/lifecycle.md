@@ -605,7 +605,9 @@ work (`/admin/status`) and, if there is any, asks **wait** / **stop** / **cancel
 work running stops and changes nothing). It then asks the shell to quit, sends `drain(mode)`, and waits
 for the verified exit within a hard limit (wait 600 s, stop 90 s). At the limit it stops with nothing
 changed and never kills. Then it takes the old program files away, all or none (PLATFORM-025), and only
-then writes the new ones. Details: [apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
+then writes the new ones. An uninstall keeps the user's data unless they tick its box and say yes once more.
+Then 2.0's own data goes, after the program. 1.x's stays either way (PLATFORM-043). Details:
+[apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
 
 Updater (Windows, M7.5), in a build with an update feed. It checks the feed 1 s after the app opens, every
 6 hours, and when the user asks; nothing is downloaded before the user says yes. Then, in this order:
