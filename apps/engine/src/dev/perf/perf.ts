@@ -117,6 +117,10 @@ function table(runs: readonly Values[]): string {
 
 try {
   const exe = option("--shell") ?? buildShell(join(folder, "mythra-code-perf.exe"));
+  // Temp files go with the run: playwright-core leaves a folder for each try before the window is up.
+  const temp = join(folder, "temp");
+  mkdirSync(temp);
+  process.env.TEMP = process.env.TMP = temp;
   setTimeout(() => {
     console.error(`perf: stopped after ${LIMIT_MS / 60_000} minutes`);
     void cleanUp().then(() => process.exit(1));

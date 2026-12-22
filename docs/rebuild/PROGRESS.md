@@ -4087,4 +4087,4 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - Code blocks have no syntax colours yet. Run `pnpm perf` again when they land.
     - By reading: a Git filter or a `pre-push` hook that sends Ctrl+Break to its whole console would reach the
       engine, because the commands that start them share its console.
-  - **`pnpm check`:** passed in 45.6 s, merged with `main` at `a65e2617` (247 test files, 1858 tests).
+  - **`pnpm check`:** passed in 45.8 s, merged with `main` at `a65e2617` (247 test files, 1858 tests).
