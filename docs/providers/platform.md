@@ -322,13 +322,19 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 
 ### PLATFORM-021 — WebView2 can't reload after its browser process exits
 - Status: active (shell)
-- Seen in: 1.x
+- Seen in: 1.x; 2.0 in the M7.5 drill, 2026-12-21, where RivaTuner's overlay (`RTSSHooks64.dll`, part of
+  MSI Afterburner) crashed WebView2 2.5 s after the app opened, in about 1 start in 25
 - Symptom: When the whole WebView2 browser process exits, `reload` on the control does nothing; the window
-  is dead. WKWebView's default handler reloads on every termination, which loops on a broken document.
-- Handling: The shell recreates the webview (or the window) on a browser-process exit; cap automatic
-  reloads (1.x: two in two minutes). Native close protection stays until the new document is listening.
-- Proof: manual QA on the PC (kill `msedgewebview2.exe`), recorded in the M1.9 checklist.
-- Last known versions: WebView2 runtime at 2026-11, macOS 14
+  is dead. In 2.0 it's a white window without buttons, because the web view draws those too. WKWebView's
+  default handler reloads on every termination, which loops on a broken document.
+- Handling: `revive.rs` in the shell listens for WebView2's `ProcessFailed`. When the browser process has
+  ended, it closes the window and makes a new one; when only the page's has, it reloads. The engine and
+  its agents don't notice. After two in two minutes it closes the window and asks. A window hidden in the
+  tray comes back when the user opens it. The Mac's half (its own limit instead of WKWebView's default)
+  comes with M3.8.
+- Proof: by hand on the staging app, ending its own WebView2 processes (apps/desktop/README.md, "Verified
+  on the PC for M7.5"); the limit has a test in revive.rs.
+- Last known versions: WebView2 159.0.4402.72, Tauri 2.13.1, macOS 14
 - Removal condition: Never.
 - Source: src-tauri/src/close_guard.rs:70-79, :447-449; docs/features/provider-recovery.md:11
 

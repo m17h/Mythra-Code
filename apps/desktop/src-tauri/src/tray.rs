@@ -15,6 +15,7 @@ use tauri_plugin_dialog::{
 use crate::engine::Engine;
 use crate::engine_http;
 use crate::paths::log_line;
+use crate::revive;
 use crate::updater;
 use crate::watch::Watch;
 
@@ -130,6 +131,13 @@ pub fn set_count(app: &AppHandle, n: usize) {
         }));
         let _ = tray.set_icon(dotted.clone());
     }
+    mark_window(app);
+}
+
+/// The window's share of the count: the dot on its taskbar button.
+pub fn mark_window(app: &AppHandle) {
+    let state = app.state::<TrayState>();
+    let n = state.shown.load(Ordering::Relaxed);
     if let Some(w) = app.get_webview_window("main") {
         #[cfg(windows)]
         let _ = w.set_overlay_icon(state.icon.as_ref().filter(|_| n > 0).map(|i| dot_only(i)));
@@ -171,11 +179,12 @@ fn paint_dot(mut rgba: Vec<u8>, w: u32, h: u32) -> Image<'static> {
 }
 
 pub fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
+    let Some(w) = app.get_webview_window("main") else {
+        return revive::reopen(app);
+    };
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
 }
 
 /// The window's close button. "Keep running in the tray" hides the window as before; "Quit" (the

@@ -244,6 +244,13 @@ and no Updates group in Settings, and ask nobody.
   - Tauri treats the scheme's pages as the app's own, and on Windows its IPC script runs in every
     frame. So the scheme must never serve app content or anything a visual supplies (PLATFORM-033).
 - **Single instance**: a second launch focuses the running window.
+- **After a crash of the web view** (`revive.rs`, PLATFORM-021). The window comes back by itself: a new one
+  when WebView2's browser process ended, a reload when only the page's did. The engine and its agents
+  don't notice.
+  - It opens like the app does: on the last thread, whose draft the engine has, at the default size and
+    place.
+  - After two crashes in two minutes it closes the window and asks. With "Not now", the app stays in the
+    tray, and opening it from there or the Start menu makes a new window.
 - **Engine bootstrap** (`apps/engine/src/bootstrap/`): the singleton lock, the state folder's DACL,
   `engine.json`, `/health`, tickets and shutdown. `createEngineHttpServer()` is the seam for the
   WebSocket server (M1.5): attach to `RunningEngine.http.server`, call `checkHostAndOrigin` on
@@ -444,6 +451,10 @@ dark, and of its questions are in `%LOCALAPPDATA%\mythra-dev\shots\updates\`.
 | Nothing newer, and a download that isn't there | ✔ "You have the latest version, 2.0.1." and "The update couldn't be downloaded. Check your connection and try again." |
 | The downloaded setup | ✔ Gone from `%TEMP%` a minute after the new version had started (PLATFORM-040). |
 | Uninstalling right after the app closed, 10 times | ✔ Nothing was left, 10 times out of 10 (PLATFORM-025). |
+| WebView2's browser process ended (PLATFORM-021) | ✔ A new window within seconds, 9 times, 6 of them while the app was starting. The shell and the engine were the same processes, the new page reached both, the Snap Layouts target was over the maximize button, and the taskbar button kept its dot. One of the 6 was a real crash in the overlay (`RTSSHooks64.dll`). |
+| The page's process ended | ✔ Reloaded in place, still in Settings. |
+| The third crash in two minutes | ✔ The window closed and the app asked. After "Not now" the app stayed in the tray, and starting it again made a new window. "Open it again" did too. |
+| A crash while the window is hidden | ✔ Nothing appeared until the app was opened again. |
 
 Not checked: a click on the toast's popup; a click on the tray's entry (the drill uses `--update`, which
 calls the same function); an engine that doesn't stop during an update, which shows an error and changes

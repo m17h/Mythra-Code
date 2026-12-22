@@ -42,8 +42,9 @@ as that version, and both the window and the tray are connected to it.
 1.37.3 runs in its own release-QA mode, which keeps it away from the real 1.x's data, sign-ins and
 keychain. That mode also blocks its agents, so the drill can't update a 1.x that's working.
 
-An overlay such as RivaTuner's crashes the web view now and then (PLATFORM-021), and the window is dead
-then. While the drill waits for 1.37.3's offer, it opens 1.37.3 again, as a user would, and says so.
+An overlay such as RivaTuner's crashes the web view of either version now and then (PLATFORM-021). 2.0
+brings its window back by itself. 1.37.3 can't, so while the drill waits for its offer it opens 1.37.3
+again, as a user would, and says so.
 
 ## At release time
 
