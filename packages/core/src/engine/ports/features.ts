@@ -225,6 +225,8 @@ export interface HostPort extends FeaturePort {
 export interface FeaturePorts {
   checks: ChecksPort;
   receipts: FeaturePort & TurnEndHooks;
+  /** Second opinions (`review.*`, M4.7). */
+  reviews: FeaturePort;
   runSessions: FeaturePort;
   terminal: FeaturePort;
   /** Signing extra Claude and Codex accounts in (`accounts.signIn`, M3.38). */

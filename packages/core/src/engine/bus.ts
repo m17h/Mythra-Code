@@ -78,6 +78,7 @@ const WHILE_DRAINING: ReadonlySet<string> = new Set([
   "followUp.cancel",
   "runSession.stop",
   "checks.cancel",
+  "review.cancel",
   "terminal.close",
   "draft.set",
   "engine.drain",
@@ -95,6 +96,7 @@ const CAPTURES_BINDING: ReadonlySet<string> = new Set([
   "handoff.start",
   "attempt.tryAnother",
   "attempt.requestChanges",
+  "review.start",
   "plan.dispatch",
 ]);
 

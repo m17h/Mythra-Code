@@ -4,9 +4,10 @@
 // no project (an answer, one with a diagram, one waiting on a question), a second account each for
 // Claude and Codex with a thread stopped at a plan limit (seed-accounts.ts), this repo's plan with
 // items at work (seed-plan.ts), Done when in each of its states (seed-criteria.ts), a task with
-// three attempts (seed-attempts.ts), and Land's scenes (seed-land.ts). Threads are created one at a
-// time, so each session takes the script queued for it. Agent tools are called through `/mcp` with
-// the session's own credential, as a provider would.
+// three attempts (seed-attempts.ts) and second opinions on two of them (seed-second-opinion.ts), and
+// Land's scenes (seed-land.ts). Threads are created one at a time, so each session takes the script
+// queued for it. Agent tools are called through `/mcp` with the session's own credential, as a
+// provider would.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,6 +24,7 @@ import { seedAttempts } from "./seed-attempts.ts";
 import { seedCriteria } from "./seed-criteria.ts";
 import { seedLand } from "./seed-land.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
+import { seedSecondOpinions } from "./seed-second-opinion.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
 const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
@@ -111,9 +113,9 @@ export class Seeder {
       this.#log(`seed: plan scene cut short: ${err.message}`),
     );
     const ledger = { ...this.#scene(), dir: join(projectsDir, "ledger") };
-    await seedAttempts(ledger).catch((err: Error) =>
-      this.#log(`seed: attempts skipped: ${err.message}`),
-    );
+    await seedAttempts(ledger)
+      .then((attempts) => seedSecondOpinions(ledger, attempts))
+      .catch((err: Error) => this.#log(`seed: attempts cut short: ${err.message}`));
     // Land's scenes last: they move acme-web's main. A failure there leaves the rest usable.
     const land = { ...this.#scene(), projectId: web, dir: join(projectsDir, "acme-web") };
     const apiAt = { projectId: api, dir: join(projectsDir, "billing-api") };

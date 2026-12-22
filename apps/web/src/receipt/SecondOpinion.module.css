@@ -1,0 +1,140 @@
+/* The Receipt's second opinions: one well per review. Its own line is the checks' line (glyph, who,
+ * how it stands, facts, one action); what it found is a row each on the same glyph column. */
+
+/* As tall as its button, which goes while a review runs. */
+.head {
+  min-height: var(--control-h-sm);
+}
+
+/* Its focus ring goes around the well. */
+.review {
+  border-radius: var(--r-lg);
+}
+
+.review + .review {
+  margin-top: var(--sp-8);
+}
+
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.stands {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+/* About files the attempt has changed since: a ghost, like a check's result from before. */
+.earlier > :first-child,
+.earlier > .stands {
+  opacity: var(--ghost);
+}
+
+.said {
+  max-width: var(--measure);
+  margin: 0 0 var(--sp-4) calc(var(--glyph-col) + var(--sp-8));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-prose);
+}
+
+.why {
+  color: var(--negative);
+}
+
+.finding {
+  display: grid;
+  grid-template-columns: var(--glyph-col) minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-8);
+  padding: var(--sp-12);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-8);
+  color: var(--text-3);
+}
+
+.severity {
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.finding[data-severity="blocker"] .mark,
+.finding[data-severity="blocker"] .severity {
+  color: var(--negative);
+}
+
+.finding[data-severity="shouldFix"] .mark {
+  color: var(--text-1);
+}
+
+.where code {
+  font: var(--fs-code) / var(--lh-code) var(--font-mono);
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+.body {
+  grid-column: 2;
+  max-width: var(--measure);
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-prose);
+}
+
+/* Its answer as it wrote it, in a well like a check's output. Mostly prose, so in the text font. */
+.raw {
+  grid-column: 2;
+  max-width: var(--measure);
+  max-height: 320px;
+  margin: var(--sp-8) 0 0;
+  padding: var(--sp-8) var(--sp-12);
+  overflow: auto;
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  font: var(--fs-ui) / var(--lh-ui) var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-prose);
+}
+
+/* ── The dialog ── */
+
+.payer {
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.payer strong {
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.refused {
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--negative);
+}

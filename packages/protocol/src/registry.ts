@@ -9,6 +9,7 @@ import type { CommandSpec, MethodSpec, QuerySpec, StreamSpec } from "./methods/d
 import { planCommands, planQueries } from "./methods/plans.ts";
 import { projectCommands } from "./methods/projects.ts";
 import { queries } from "./methods/queries.ts";
+import { reviewCommands } from "./methods/reviews.ts";
 import { streamCommands, systemCommands } from "./methods/system.ts";
 import { threadCommands } from "./methods/threads.ts";
 import type { Scope } from "./primitives.ts";
@@ -25,6 +26,7 @@ export const COMMANDS = {
   ...projectCommands,
   ...threadCommands,
   ...attemptCommands,
+  ...reviewCommands,
   ...systemCommands,
   ...agentConfigCommands,
   ...cleanupCommands,

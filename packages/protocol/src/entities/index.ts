@@ -4,10 +4,12 @@ import type { EntityType } from "../primitives.ts";
 import { ChildTask } from "./children.ts";
 import { DeskEntry, RelayStatus } from "./desk.ts";
 import { EngineStatus, ProviderInfo, Settings } from "./engine.ts";
+import { Finding } from "./findings.ts";
 import { FollowUp, ThreadLaunch } from "./follow-ups.ts";
 import { CheckDefinition, Checkout, CheckRun, Project } from "./projects.ts";
 import { Receipt } from "./receipts.ts";
 import { Draft, Item, Request } from "./requests.ts";
+import { ReviewRun } from "./reviews.ts";
 import { RunConfig, RunFind, RunSession, TerminalSession } from "./run.ts";
 import { Criterion, CriterionEvaluation, Task } from "./tasks.ts";
 import { QueueEntry, Thread, Turn } from "./threads.ts";
@@ -20,6 +22,7 @@ export * from "./children.ts";
 export * from "./desk.ts";
 export * from "./engine.ts";
 export * from "./files.ts";
+export * from "./findings.ts";
 export * from "./follow-ups.ts";
 export * from "./land.ts";
 export * from "./plans.ts";
@@ -27,6 +30,7 @@ export * from "./project-config.ts";
 export * from "./projects.ts";
 export * from "./receipts.ts";
 export * from "./requests.ts";
+export * from "./reviews.ts";
 export * from "./run.ts";
 export * from "./tasks.ts";
 export * from "./threads.ts";
@@ -50,6 +54,7 @@ export const ENTITY_SCHEMAS = {
   task: Task,
   criterion: Criterion,
   criterionEvaluation: CriterionEvaluation,
+  finding: Finding,
   thread: Thread,
   turn: Turn,
   queueEntry: QueueEntry,
@@ -58,6 +63,7 @@ export const ENTITY_SCHEMAS = {
   draft: Draft,
   receipt: Receipt,
   checkRun: CheckRun,
+  reviewRun: ReviewRun,
   childTask: ChildTask,
   followUp: FollowUp,
   threadLaunch: ThreadLaunch,

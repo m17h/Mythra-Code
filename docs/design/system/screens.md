@@ -213,6 +213,22 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
   shows a spinner; a stale attempt is ghosted (`--ghost`) with its reason and Re-run; a flag beside a pass
   marks a risk.
 - Click an attempt's header to choose it; below: what it says and its diff.
+- **Second opinion** (M4.7), between what the agent says and the changes. **Ask for one…** on its head (then
+  **Ask again…**) opens "Get a second opinion", 640 px: Reviewer (model and account), Who pays (on a key, in
+  bold: "An API key pays for this review"; on a plan, its meters, and no start at its limit), What it gets and
+  what holds it to reading, then Cancel and **Start review** (key).
+  - Each review is a well of its own, newest first. Its first line is a check's line: glyph, logo and model, how
+    it stands ("Reading the changes", "2 blockers · 1 to fix · 1 note", "Found nothing to fix", "Didn't finish",
+    "Cancelled"), time and cost, and one action: Cancel, or Show and Hide. A finished one has the plain check,
+    never a passed check's green ring: it's an agent that finished, not a check that passed.
+  - Below it, what it says as a whole, then a row per finding on the same glyph column: a flag (a note has the
+    bubble), the severity, the file and lines in mono, and the text at `--measure`. A blocker's flag and word are
+    `--negative`. Nothing here is the accent.
+  - The newest that wasn't cancelled is open; the others fold to their line. One about files that changed since
+    is a ghost that says "About earlier changes".
+  - An answer that couldn't be read is one note, with the text as it came in a sunken well.
+  - The button that starts a review goes while it runs, and so does Cancel once it's pressed: the review's
+    row takes the focus.
 - **The action bar:** **Keep A** (key), Request changes, Try another approach, Discard, and ⋯ (Hand off to
   the main checkout, Create a pull request, Open in VS Code, Copy branch name).
 - **The plan item** (M5.4), for an attempt sent from a plan. Land's dialog has a checkbox, on by default:

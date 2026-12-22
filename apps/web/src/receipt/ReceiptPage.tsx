@@ -23,6 +23,7 @@ import { Paths } from "./Paths.tsx";
 import styles from "./Receipt.module.css";
 import { Reproduction } from "./Repro.tsx";
 import { reproChecks } from "./repro.ts";
+import { SecondOpinion } from "./SecondOpinion.tsx";
 import { useLandLook } from "./useLand.ts";
 import { duration, outcomeWord, riskWord } from "./words.ts";
 
@@ -153,6 +154,7 @@ function ReceiptFor({
         {reproOn && <Reproduction thread={thread} checks={repro} setup={setup} />}
         <Risks receipt={receipt} />
         <AgentSays receipt={receipt} />
+        <SecondOpinion thread={thread} receipt={receipt} />
         <Changes receipt={receipt} />
         <LandStatus thread={thread} />
         <Actions thread={thread} receipt={receipt} checkRuns={runs} lease={lease} done={done} />

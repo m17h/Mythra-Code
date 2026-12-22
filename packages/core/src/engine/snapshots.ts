@@ -5,12 +5,14 @@ import {
   type CheckDefinition,
   type Checkout,
   type DeskEntry,
+  type Finding,
   type HostId,
   type Item,
   type Project,
   ProviderId,
   type QueueEntry,
   type Request,
+  type ReviewRun,
   type RunConfig,
   type RunFind,
   type RunSession,
@@ -58,6 +60,8 @@ const LIVE_RUN = "('awaitingApproval', 'preparing', 'running', 'stopping')";
 
 const ITEMS_IN_SNAPSHOT = 100;
 const TERMINAL_TURNS_IN_SNAPSHOT = 20;
+/** Second opinions of one attempt that the task shows, newest first, with what they found. */
+const REVIEWS_IN_SNAPSHOT = 10;
 
 function done(snapshot: unknown, watermark: string, interest: string[]): TopicSnapshotRead {
   return { snapshot, watermark, seq: parseWatermark(watermark)?.seq ?? 0, interest };
@@ -149,21 +153,42 @@ function visibleFind(f: RunFind | null): RunFind | null {
   return f && f.status !== "dismissed" ? f : null;
 }
 
-/** A task with its done criteria and every attempt's evidence for them (§5.4). */
+/** A task with its done criteria, every attempt's evidence for them, and what others say of it (§5.4). */
 async function taskSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSnapshotRead> {
   const attempts = threadsOfTask(id);
+  const of = { of: attempts.of };
+  const reviews = `SELECT id FROM (SELECT id, row_number() OVER
+      (PARTITION BY thread_id ORDER BY started_at DESC, id DESC) AS n
+    FROM review_runs WHERE thread_id IN (${attempts.ids})) WHERE n <= ${REVIEWS_IN_SNAPSHOT}`;
   const { watermark, rows } = await readNamed(ctx.store, {
     task: { sql: "SELECT doc FROM tasks WHERE id = ?", params: [id] },
     threads: {
       sql: `SELECT doc FROM threads WHERE id IN (${attempts.ids}) ORDER BY created_at, id`,
-      params: { of: attempts.of },
+      params: of,
     },
     ...evidenceQueries(attempts),
+    reviewRuns: {
+      sql: `SELECT doc FROM review_runs WHERE id IN (${reviews}) ORDER BY started_at, id`,
+      params: of,
+    },
+    findings: {
+      sql: `SELECT doc FROM findings WHERE thread_id IN (${attempts.ids})
+              AND (json_extract(doc, '$.reviewRunId') IS NULL
+                OR json_extract(doc, '$.reviewRunId') IN (${reviews}))
+              ORDER BY created_at, rowid`,
+      params: of,
+    },
   });
   const task = parseDoc<Task>(rows.task[0]);
   if (!task) throw notFound("task", id);
   const threads = parseDocs<Thread>(rows.threads);
-  const snapshot = { task, threads, ...toEvidence(rows, ctx.trees) };
+  const snapshot = {
+    task,
+    threads,
+    ...toEvidence(rows, ctx.trees),
+    findings: parseDocs<Finding>(rows.findings),
+    reviewRuns: parseDocs<ReviewRun>(rows.reviewRuns),
+  };
   return done(snapshot, watermark, [`task:${id}`, ...threads.map((t) => `thread:${t.id}`)]);
 }
 

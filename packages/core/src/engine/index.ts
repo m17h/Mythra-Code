@@ -1,9 +1,11 @@
 // The engine: command bus, thread actors, provider event pipeline and publish bus (M1.4).
 export { type Asker, type Pin, pinCriterion } from "../criteria/pin.ts";
+export { type Standing, standingOn } from "../criteria/read.ts";
 export type { AgentApi } from "../delegation/agent.ts";
 export { type AgentCaller, ToolError } from "../delegation/context.ts";
 export { GUIDANCE_INTRO, guidanceBlock } from "../delegation/guidance.ts";
 export { DEFAULT_LIMITS as DEFAULT_SUBAGENT_LIMITS } from "../delegation/profile.ts";
+export { clip, criteriaLines } from "../handoff/briefing.ts";
 export {
   drainWork,
   type EngineActivity,
@@ -14,7 +16,7 @@ export {
 export type { CommandMeta } from "./actor.ts";
 export type { DispatchReply, Envelope } from "./bus.ts";
 export type { EngineState } from "./core.ts";
-export { diffSummary } from "./diffs.ts";
+export { diffSummary, parsePatch } from "./diffs.ts";
 export { createEngine, type Engine, type EngineOptions, type TopicParams } from "./engine.ts";
 export { EngineError, toEngineError } from "./errors.ts";
 export { createGitPort } from "./git-port.ts";

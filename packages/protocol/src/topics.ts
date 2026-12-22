@@ -12,6 +12,7 @@ import {
   DeskEntry,
   Draft,
   EngineStatus,
+  Finding,
   FollowUp,
   Item,
   OutputInfo,
@@ -23,6 +24,7 @@ import {
   Receipt,
   RelayStatus,
   Request,
+  ReviewRun,
   RunConfig,
   RunFind,
   RunSession,
@@ -143,8 +145,21 @@ export const TOPICS = {
       receipts: z.array(Receipt),
       /** Referenced by those receipts. */
       checkRuns: z.array(CheckRun),
+      /** Every finding on those threads, oldest first. */
+      findings: z.array(Finding).optional(),
+      /** Their second opinions, oldest first; absent from engines before M4.7. */
+      reviewRuns: z.array(ReviewRun).optional(),
     }),
-    entityTypes: ["task", "criterion", "criterionEvaluation", "thread", "receipt", "checkRun"],
+    entityTypes: [
+      "task",
+      "criterion",
+      "criterionEvaluation",
+      "thread",
+      "receipt",
+      "checkRun",
+      "finding",
+      "reviewRun",
+    ],
     ops: ENTITY_OPS,
     tag: "A1",
   },

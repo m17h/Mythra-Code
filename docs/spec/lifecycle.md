@@ -26,6 +26,7 @@ Timers (defaults; settings may not lower them below these):
 | `T_stopGrace` | 10 s | Turn `stopping` before forcing |
 | `T_runStopGrace` | 5 s | Run session `stopping` before killing the job |
 | `T_checkTimeout` | per check, default 600 s | Check run |
+| `T_review` | 30 min | Second opinion (§9.6), from its start to its answer |
 | `T_treeDebounce` | 300 ms | Tree hash recomputation after file events |
 | `T_treeMaxWait` | 2 s | The same, when file events never pause |
 | `T_idle` | 10 min | Engine idle exit |
@@ -460,6 +461,37 @@ Invariants (checks, freshness and verdicts):
   crash or a file still in use left behind is deleted before the next reproduction run, and when the engine
   starts.
 
+### 9.6 Second opinions [M4.7]
+
+One review of one Receipt's changes by an agent of another provider. protocol.md §5.4b has the wire rules.
+
+States: `running → {done, failed, cancelled}`.
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| O1 | — | `review.start` | **the user** sent it; the thread isn't a sub-agent's and isn't `discarded`; `receiptId` is its newest Receipt, which lists changed files and whose files are still kept; no review of this attempt is `running`; the reviewer is another provider than the Receipt's, `ready`, and has a mode that only reads; it bills what the user was shown; its plan isn't at its limit; no spending limit pauses the attempt's paid runs | `running` | after the commit: a throwaway copy of the Receipt's files; one read-only session in it and one message; arm `T_review` |
+| O2 | `running` | the reviewer's turn completed, it wrote something, and its copy is as it was | — | `done` | close the session; what it wrote becomes findings |
+| O3 | `running` | the copy, the session or the turn failed; it wrote nothing; a file in its copy changed; the session bills something else than O1 said (nothing is sent then); `T_review` | — | `failed`, with the reason | as O2, for what it had written by then |
+| O4 | `running` | `review.cancel` | — | `cancelled` | close the session; what it wrote is dropped |
+| O5 | `running` | the engine stops, or finds it `running` at its next start | — | `failed` ("The engine stopped during the review.") | close the session |
+
+The first event ends the run, and any later one changes nothing: a cancel and an answer that cross can't both
+win. The copy is deleted however the run ends. One that a crash or a file still in use left behind goes before
+the next review, or when the engine starts.
+
+Invariants:
+- **I-O1** Only the user starts a review. The engine never starts one by itself, never tries a failed one again
+  and never sends its message twice; after a restart it's `failed`, not repeated.
+- **I-O2** The reviewer can only read. It works in its own copy and never in the attempt's checkout, in its
+  provider's read-only mode, without Mythra's agent tools. Every request it makes is denied. If a file in the
+  copy changed all the same, whatever let it through, the review is `failed`. Agents' settings, hooks, servers
+  and instructions in the copy are those from before the change, so the author can't have its reviewer's
+  provider start something, or tell it what to say.
+- **I-O3** Nothing the reviewer wrote is lost, unless the user cancelled: what can't be read as findings is kept
+  word for word as one note.
+- **I-O4** A review changes nothing but itself and its findings. It makes no Receipt, check result, verdict or
+  Desk entry, and it never holds back Keep or Land.
+
 ---
 
 ## 10. Engine
@@ -475,13 +507,13 @@ Invariants (checks, freshness and verdicts):
 | E5 | `recovering` | done | — | `ready` | bind loopback port; write `engine.json` (new `instanceId`, `bootstrapSecret`); `/health` returns `ready` |
 | E6 | `ready` | idle condition holds for `T_idle` | `!keepRunningInBackground` | `stopping` | — |
 | E7 | `ready` | `/admin/drain(wait)` or `engine.drain(wait)` or newer shell | — | `draining` | gate closed (§4.3); `engine.notice(draining)`; running work continues |
-| E8 | `ready` | `drain(stop)` (tray "Stop running work") | — | `draining` | stop all turns (T14), Run sessions (S6), checks (K8) |
-| E9 | `draining` | no turn in `starting/running/stopping`, no running check, no running Run session, no Land `checking`/`landing` | — | `stopping` | — |
+| E8 | `ready` | `drain(stop)` (tray "Stop running work") | — | `draining` | stop all turns (T14), Run sessions (S6), checks (K8), second opinions (O4) |
+| E9 | `draining` | no turn in `starting/running/stopping`, no running check, no running Run session, no Land `checking`/`landing`, no running second opinion | — | `stopping` | — |
 | E10 | `stopping` | — | — | exit 0 | close WS with `4009`; flush; remove `engine.json`; release lock (Job Objects kill remaining children) |
 | E11 | `*` | crash | — | (dead) | next start runs §10.4 |
 
 **Idle condition:** zero connected clients **and** no turn in `queued/starting/running/stopping` **and** no
-running check, Run session, Land or open terminal **and** no `open` request on a live turn **and** no
+running check, Run session, Land, second opinion or open terminal **and** no `open` request on a live turn **and** no
 follow-up waiting on a time (`afterDelay`, [followups.md](followups.md) §4.1). Persisted-only
 decisions (an `unresolved` turn, a held queue) do not keep the engine alive; they survive restarts.
 
@@ -536,6 +568,7 @@ changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/RE
 | Queue entry `dispatching` | — | `pending` (the transaction never committed a turn) |
 | Queue entry `dispatching` with `steer` | — | `held` (`deliveryUnknown`): the steer may have been written (Q16) |
 | Check run non-terminal | — | `cancelled` (`engineStopped`) |
+| Second opinion `running` (§9.6) | — | `failed` (O5); never started again |
 | Run session non-terminal | — | `lost` |
 | Terminal non-terminal | — | `closed` |
 | Child task non-terminal | — | follows its turn's row; ended ones → `interrupted` (C9); open wakes → `held`; `queued`/`awaitingLaunchApproval` stay |
@@ -581,6 +614,8 @@ is absent.
 | 8 | a check run of the thread non-terminal | `checking` |
 | 9 | turn ended, delegated children still active | `waitingChildren` |
 | 10 | otherwise | `idle` |
+
+A second opinion isn't an activity of its thread: it reads a copy, and the thread can go on meanwhile.
 
 Desk bucket mapping (protocol `DeskEntry.bucket`): 1 ← `unresolved`, `waitingOnYou`, `held`, quarantined
 checkout, reached budget, provider signed out, held child results or follow-ups (`childResultsHeld`); 2 ← latest receipt has a `failed`/`errored`/`timedOut` check
