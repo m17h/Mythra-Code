@@ -3,7 +3,7 @@
 Every task from every project in one list, with what's waiting for you on top. The number beside **Inbox** in
 the sidebar is how many things need you.
 
-![The Inbox: a pinned task, then the ones that need you, with a command to allow or deny](images/inbox.png)
+![The Inbox: a pinned task, then what needs you, with a task's two attempts and a command to allow](images/inbox.png)
 
 ## What's in it
 
