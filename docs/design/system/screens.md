@@ -4,6 +4,20 @@ What each screen holds, in order, and what to get right. The prototype shows eac
 `../round3.1/index.html` and use the route in brackets (README there lists the flags). Shots are in
 [`../round3.1/shots/`](../round3.1/shots/) and, for screens 3.1 didn't change, `../round3/shots/`.
 
+## Welcome scene
+
+[`#/dev/welcome-scene` in `pnpm dev:ui`, development builds only; `?bare` hides its controls]
+
+`<WelcomeScene onSettled={…} />` from `apps/web/src/brand/welcome-scene` fills its container: onboarding's first
+step gives it the whole window. It holds no text and no controls; the host puts its own over it.
+
+- **Where to put words:** it ends with the mark 54% of the height, a little above the middle, so the bottom quarter is
+  clear. Show them from `onSettled`, which is called once: at the end, on a skip, or at once when the scene can't
+  play. A click on a host's button outside the scene's element doesn't skip it.
+- **Its edges are the window's own canvas** (`--bg-content`, whatever the theme), with a pool of warm light in the
+  middle, so it has no frame. Light and dark can change while it plays.
+- What happens when: [motion.md](motion.md#the-welcome-scene).
+
 ## New thread
 
 [`#/new`; shot `k-new-thread-1920`; no projects: `m-empty-1280`]

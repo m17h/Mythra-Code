@@ -119,6 +119,32 @@ the motion setting (decisions/0017).
 | The `>` | blinks every 1.1 s, through idle and hover alike: cream on a dark canvas, ink on a light one |
 | Hover, click or tap | the pieces come apart over 500 ms, and an idle drift glides back to nothing in the same 500 ms, so the apart pose is always the same. Leaving brings them together (900 ms); the idle drift starts again from rest 1.3 s after |
 
+## The welcome scene
+
+`brand/welcome-scene/`, the first thing onboarding shows. It plays once, 12 s, then idles. It never reads the
+motion setting (decisions/0017). `timeline.ts` holds every time below; one unbroken camera move runs through it.
+
+| From | What happens | Camera |
+| --- | --- | --- |
+| 0 s | a bunch of flowers opens from bud, stirring in the wind | low and close, drifting round |
+| 2.2 s | the stems let go; the flowers lift and turn, each to the side it was already on | rises to look straight down |
+| 4.9 s | they land as the mark: amber sides, coral middle, wine fold, daisies for the caret | still |
+| 5.1 s | leaves unfurl through them, corner to corner | leans |
+| 6.6 s | grass grows out from the caret; gusts cross it | leans further, for its depth |
+| 8 s | a circuit board sweeps in from the left; parts drop on, copper draws itself, signals run | swings round |
+| 9.5 s | a blueprint comes down it; glyphs, a rule, a set square; a compass draws a circle | steps back |
+| 10.7 s | the mark's own enamel spreads from the caret; the tools leave; flowers grow round two corners | settles over it |
+| 12 s | the pieces breathe apart and back (5.6 s, as the animated mark's), a sheen every 7.5 s, the caret dims slowly | floats, a few degrees |
+
+- **The fold is always darkest, the middle deep and the sides bright,** in every living material and the drawing,
+  so the mark is read before its outline is. Each change crosses it its own way.
+- **Skipping:** a click in it, or a key that no focused control wants, goes to the settled frame (a 320 ms fade).
+- **It gives way before it stutters:** when 24 frames average 21 ms or more it lowers its sharpness, then its shadows,
+  in three steps; still over 55 ms, it goes to the settled frame. Settled, it draws about 30 frames a second.
+- **It stops** while the window is hidden or it's off screen, and carries on from the same moment.
+- **Without WebGL2 on a real graphics card,** or if the card is lost, the animated mark stands in its place.
+- It isn't bound by rule 1 (`transform` and `opacity`): it's one canvas, and nothing in the page moves.
+
 ## Reduced motion
 
 Settings › Appearance › Motion is Full (the default) or Reduced, as `data-motion="full" | "reduced"` on

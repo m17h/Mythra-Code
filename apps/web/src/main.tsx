@@ -30,13 +30,24 @@ if (isTauri()) {
   // Asked before the page draws: a notification's click may be what opened this window.
   void followClicks();
 }
-const client = connectWeb();
-if (import.meta.hot) import.meta.hot.dispose(() => client.close());
-createRoot(root).render(
-  <StrictMode>
-    <App client={client} />
-  </StrictMode>,
-);
+if (import.meta.env.DEV && location.hash.startsWith("#/dev/welcome-scene")) {
+  // The welcome scene alone, with no engine. The condition is false in a build, so none of it ships.
+  void import("./brand/welcome-scene/DevPage.tsx").then(({ DevPage }) =>
+    createRoot(root).render(
+      <StrictMode>
+        <DevPage />
+      </StrictMode>,
+    ),
+  );
+} else {
+  const client = connectWeb();
+  if (import.meta.hot) import.meta.hot.dispose(() => client.close());
+  createRoot(root).render(
+    <StrictMode>
+      <App client={client} />
+    </StrictMode>,
+  );
+}
 if (chrome) {
   createRoot(document.body.appendChild(document.createElement("div"))).render(
     <StrictMode>
