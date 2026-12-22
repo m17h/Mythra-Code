@@ -27,6 +27,10 @@ Three things go with that yes:
 | Explain in under 60 s, without a conversation | Yes: 10 s |
 | Edit a file: its results go stale within 1 s, and the history stays | Yes: 0.5 s, four times out of four |
 
+**Since then** (2026-12-22, "M4.9 follow-ups" in [PROGRESS.md](../rebuild/PROGRESS.md)) the first two rows are a full
+yes: the Inbox puts a task's attempts together, and the X can leave the agents running. This page describes the app
+as it was in the demo. Points 9 to 12 of section 6 are done too.
+
 ## 2. How it was run
 
 - **Who drove.** An AI agent (Claude), through scripts that click and type in the real windows. The short times are the
@@ -192,7 +196,7 @@ nothing else that should hold up 2.0.
   ChatGPT's apps may need a setting of their own, which wasn't tried. If all stays as it is, the Access menu and the
   user guide should say it.
 
-**Nice to have,** the most useful first:
+**Nice to have,** the most useful first. 1 to 4 are done since, and so is the Inbox's part of 6:
 
 1. When there's no report, show the agent's last message under "Agent says", marked as such (11). Sub-agents' results
    do that already. It would also have shown B's question (12).

@@ -221,11 +221,17 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
   Receipt shows, once you press "Keep it anyway".
 - **The matrix**, in one bordered well (`--r-lg`, hairline): sticky row labels (each done criterion, the
   reproduction checks, the other checks, Risks, Findings once there are any, Changes); a column for the starting
-  files when something ran there; one column per attempt with its letter tile, provider and model, its state, and
-  what it took ("4m 21s in 3 runs · $0.14"); the chosen column tinted `--fill-selected`. Cells carry glyphs and
+  files when something ran there; one column per attempt with its letter tile, provider and model, its state,
+  what it took ("4m 21s in 3 runs · $0.14") and, if it was told more than the request they all got, "1 extra
+  instruction" (M4.9); the chosen column tinted `--fill-selected`. Cells carry glyphs and
   short facts; a running cell shows a spinner; a stale attempt is ghosted (`--ghost`) with its reason and Re-run;
   a flag beside a pass marks a risk. Three attempts fit at 1280; with more, the columns scroll under the names.
 - Click an attempt's header to choose it; below: what it says and its diff.
+- **Extra instructions** (M4.9), a fold right under the outcome line: "› Got 1 extra instruction from you". Open, it
+  has when you sent each and your words, as a quote. An attempt that got none has no such line.
+- **Agent says** is the report it filed. With none, a small line says so, "It didn't file a report, so this is its
+  last message, in its own words.", and the message follows as a quote (M4.9): its first ten lines, faded out at the
+  end, then **Show all**.
 - **Second opinion** (M4.7), between what the agent says and the findings. **Ask for one…** on its head (then
   **Ask again…**) opens "Get a second opinion", 640 px: Reviewer (model and account), Who pays (on a key, in
   bold: "An API key pays for this review"; on a plan, its meters, and no start at its limit), What it gets and

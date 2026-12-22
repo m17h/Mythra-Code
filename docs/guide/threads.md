@@ -89,6 +89,21 @@ that started them for permission, never you, and never get more access than it h
 Press the eye button, **What this agent sees**, for the instructions, skills and tools this thread's agent
 gets. More in [Skills and Agent Relay](skills.md).
 
+## Close the window while agents work
+
+Mythra asks what you want:
+
+- **Leave them running**: only the window closes. To open it again, press Mythra's icon beside the Windows
+  clock, or start Mythra as usual.
+- **Stop them and quit**: next time, their threads say **Interrupted**.
+- **Cancel**: nothing changes.
+
+If something finished, failed or needs you when you open Mythra again, you start in your
+[Inbox](inbox.md).
+
+With **Keep running in the tray** in **Settings › General**, closing the window always leaves them running,
+without asking.
+
 ## If Mythra or your computer stopped
 
 Open the thread again. Mythra never sends a message twice by itself, so look at what it says:
