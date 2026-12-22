@@ -152,8 +152,12 @@ it("tells the reviewer the task, its criteria, what the checks found and the num
     run({ target: "base", status: "failed", exitCode: 1 }),
     run({ target: "attempt", status: "passed", needsReview }),
   ];
-  expect(checkLines([], [], reproduction)).toEqual([
-    "- A check (`node r.mjs`), a reproduction: failed (exit 1) before the change, passed with it. The change also edits a.test.ts",
+  const said =
+    "- A check (`node r.mjs`), a reproduction: failed (exit 1) before the change, passed with it";
+  expect(checkLines([], [], reproduction)).toEqual([`${said}. The change also edits a.test.ts`]);
+  const own = run({ target: "attempt", status: "passed", replacedScripts: ["r.mjs"] });
+  expect(checkLines([], [], [reproduction[0] as CheckRun, own])).toEqual([
+    `${said}. The change edits r.mjs too, but the approved version ran`,
   ]);
 });
 

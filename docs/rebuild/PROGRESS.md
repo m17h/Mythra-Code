@@ -3795,3 +3795,94 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       Cursor may still run. Not tried.
     - On the PC, Codex wrote a trust line for each demo folder into `config.toml` (CODEX-048). They're removed.
   - **`pnpm check`:** passed in 79.1 s, merged with `main` at `b71ab64a` (242 test files, 1822 tests).
+- **2.0's window has a folder of its own (2026-12-22, branch `t3/separate-webview2-data-folder`), for M7.8:**
+  - **Before.** Tauri keeps the window's files (WebView2's caches, and the page's storage with the theme and the
+    layout) in the folder named after the identifier. The release has 1.x's, so 2.0's window would have shared
+    `%LOCALAPPDATA%\com.kiwi.harness` with 1.x's, and the uninstaller had to leave 2.0's part of it behind. It was
+    left open in "Uninstaller keeps 1.x data", above.
+  - **Now** the release's window has `~/.mythra/code-window`, beside the data root (PLATFORM-044), and 2.0 keeps
+    nothing in 1.x's two folders. The uninstaller's box deletes the new folder too, by its exact name. The beta and the
+    dev build have theirs where they were. The continuity values are as they were.
+  - **How.** One function names the folder (`window_files` in `paths.rs`). The window is made with it (`chrome.rs`),
+    and the uninstaller's helper deletes what it names (`erase.rs`).
+  - **What only the window keeps:** Settings › Appearance, which panels are open and how wide, the thread that was open
+    last, the project picked last in New thread, and the view of the Usage page. Everything else is in the engine.
+    Nothing is moved over: a 2.0 with the release's identity was never published, and 2.0 never read 1.x's settings.
+  - **Decided here:**
+    - Beside the data root, not in it: the engine sets the permissions of everything in there at every start, just
+      when WebView2 starts too.
+    - Not in a folder inside `%LOCALAPPDATA%\com.kiwi.harness`: that one is 1.x's, and Mythra Work's uninstaller
+      deletes it whole.
+    - Not with `dataDirectory` in `tauri.conf.json`, which Tauri would make `%LOCALAPPDATA%\main\…`, and not with its
+      `profile_identifier`, which on Windows is a second profile inside 1.x's folder.
+    - Only the beta, dev and perf builds use Tauri's folder. A build with any other identifier gets one of its own, so
+      a new one can't end up in 1.x's by accident.
+  - **How it was checked.**
+    - `pnpm staging:drill`, twice, every step. After a real 1.37.3 has updated itself to 2.0, 2.0's window runs on
+      `~/.mythra/code-staging-window`, and from then on no file in 1.x's two folders appeared, changed or went: not
+      through two more updates, two uninstalls and two installs. A plain uninstall keeps the new folder, and one with
+      the box ticked deletes it. With the window forced into 1.x's folder, as before, the new step doesn't pass.
+    - By hand on the staging app: a theme picked in Settings is still there after a restart, and after a plain
+      uninstall and a new install. `uninstall.exe /S /DELETEAPPDATA` deletes its folder and nothing of 1.x's.
+    - `cargo test`: 32, one of them new. `scripts/uninstaller.test.mjs` has a new test, which fails when the release is
+      put back in Tauri's folder or the window stops asking `window_files`.
+  - **Shot:** `%LOCALAPPDATA%\mythra-dev\shots\window-folder\uninstalled.png`, the uninstaller's list of what it
+    deleted and kept.
+  - **Docs:** the guide's privacy page has the new place and lists the window's files with what the box deletes. The
+    update page and the release notes were right already.
+  - **Left open:**
+    - Mythra Work's list for Mythra Code needs `~/.mythra/code-window` with 2.0's data, when it gets that ("Uninstaller
+      keeps 1.x data", above).
+    - The Mac (M3.8): WebKit keeps the storage by bundle identifier, so there 2.0 would still share 1.x's. The two use
+      different names in it, so nothing clashes. Tauri's `profile_identifier` would separate them (macOS 14 and
+      later).
+    - The real identity, which can't be tried on this PC. The release-time steps in `update-drill.md` look for the
+      folder now.
+  - **`pnpm check`:** passed in 49.8 s, merged with `main` at `cc5b255c` (242 test files, 1823 tests).
+- **The approved script's pass counts, and Codex asks before it uses your own tools (2026-12-22, branch
+  `t3/receipt-pass-and-codex-mcp-ask`; decisions/0016):** the two questions M4.9 left open, decided for the release
+  candidate. A coordinator default: Morgan may overrule either. No plan item is ticked.
+  - **What you see:**
+    - **On the Receipt,** a pass counts when the only test the attempt changed is the reproduction check's approved
+      script. It has the green mark, in the table too, and proves a done criterion. The flag stays: "Edited this
+      check's script. The version you approved ran instead, so the pass counts". Any other changed test still holds
+      the pass back.
+    - **Codex at Ask first** asks before each use of one of the user's own tools, also one that calls itself harmless:
+      from their MCP servers, their plugins and ChatGPT's apps. Allow once, Allow for this thread, Deny. The other
+      three levels and Mythra's own tools are as they were.
+    - **Claude Code** needed no change. It asks about every such tool already, whatever its label says (an offline probe
+      with 2.1.346, in its registry now).
+    - The Access menu's text says nothing about such tools, so it's as it was. The guide explains them (threads.md).
+  - **How, on the Receipt.** The edit isn't in the run's `needsReview` any more but in a field of its own,
+    `replacedScripts`. So the rule everything reads, a pass counts without `needsReview`, didn't change. The field is
+    additive in the protocol, and there's no migration.
+  - **How, with Codex.** `default_tools_approval_mode = "prompt"` works per place, and no setting covers them all
+    (CODEX-072). So a thread at Ask first names each one in its own config: every server, every plugin's servers, and
+    ChatGPT's apps, which do have a setting of their own (`apps._default`). `config.toml` isn't touched. Told to ask
+    every time, Codex forgets "for this thread", so Mythra's session remembers it.
+  - **Decided here:**
+    - A script the attempt wrote for the check, and nobody approved, holds the pass back: that one did run. It says
+      "Wrote a script for this check that you haven't approved".
+    - What the user allowed for good in Codex's own settings runs unasked. What a plugin's maker allowed doesn't.
+    - At Ask first, plugins Mythra can't name stay off, or one that Codex installs meanwhile would join the thread
+      unasked. It's there the next time the thread is opened.
+    - In a folder Codex doesn't know, a new thread at Ask first starts twice. Codex names the project's own servers only
+      once it trusts the folder, which it does by itself at the first start (CODEX-048).
+  - **Tests:** 11 new ones and four changed. Nine of these fail on the old code. `provider-codex`: `own-tools.test.ts`
+    (2), `openrouter.test.ts` and `parser.test.ts` (1 each). `engine`: `repro.test.ts` (2) and `second-opinion.test.ts`
+    (1). `web`: `receipt/repro.test.ts` and `receipt/matrix.test.ts` (1 each). The other six test a function the old
+    code doesn't have, or hold on to what must not change.
+  - **Recordings,** both free and offline, of the installed Codex 0.177.1: `asktools` (new: a tool from each place) and
+    `mcptools` (again). No real turn was used, on Codex or on Claude. The recorder keeps the user's own setup out of
+    every recording now, and folders are replaced in keys too.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\approved-script\`: `table`, `reproduction`.
+  - **Left open:**
+    - In Edit files and Read only, Codex still goes by what a tool says about itself.
+    - A plugin installed on the ChatGPT account also works in a thread on an API key or on OpenRouter, except at Ask
+      first. `features.remote_plugin`, meant to keep it out, doesn't do that per thread. Found here, not fixed
+      (CODEX-063).
+    - Reading an MCP resource isn't a use of a tool, to Codex and to Claude Code. Neither asks about it.
+    - Offline, Codex can't say which plugins the account has. After 15 s an Ask first thread starts without them.
+    - With two reproduction checks on one task, an edit to the script of one is still a changed test for the other.
+    - A pass that an edited script held back before this change stays so until the check runs again.
+  - **`pnpm check`:** passed in 46.5 s, merged with `main` at `63631ce4` (243 test files, 1834 tests).

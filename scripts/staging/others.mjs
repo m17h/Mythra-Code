@@ -11,30 +11,32 @@ const APPS = [
   { name: "Mythra Code", publisher: "kiwi" },
   { name: "Mythra Code Beta", publisher: "mythra" },
 ];
-const DATA = ["code", "code-beta", "code-beta-codex-server", "code-beta-cursor"];
+const DATA = ["code", "code-window", "code-beta", "code-beta-codex-server", "code-beta-cursor"];
 /** 1.x's data, too much to look at every file: what's directly in its two folders. */
 const LEGACY = [join(roaming, "com.kiwi.harness"), join(local, "com.kiwi.harness")];
 
+/** A file's path, size and time in one line. */
+const line = (path) => {
+  const { size, mtimeMs } = statSync(path);
+  return `${path} ${size} ${mtimeMs}`;
+};
+
+/** Every file in a folder and below it, one line each. None if there's no such folder. */
+export const filesIn = (folder) =>
+  (existsSync(folder) ? readdirSync(folder, { recursive: true, withFileTypes: true }) : [])
+    .filter((entry) => entry.isFile())
+    .map((entry) => line(join(entry.parentPath, entry.name)));
+
 /** Every file of theirs with its size and time, and their registry keys: one line each. */
 export async function others(step) {
-  const lines = [];
-  const add = (path) => {
-    const { size, mtimeMs } = statSync(path);
-    lines.push(`${path} ${size} ${mtimeMs}`);
-  };
-  const folders = [
+  const lines = [
     ...APPS.map(({ name }) => join(local, name)),
     ...DATA.map((name) => join(homedir(), ".mythra", name)),
-  ];
-  for (const folder of folders.filter(existsSync)) {
-    for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
-      if (entry.isFile()) add(join(entry.parentPath, entry.name));
-    }
-  }
+  ].flatMap(filesIn);
   for (const folder of LEGACY.filter(existsSync)) {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      if (entry.isFile()) add(join(folder, entry.name));
-      else lines.push(join(folder, entry.name));
+      const path = join(folder, entry.name);
+      lines.push(entry.isFile() ? line(path) : path);
     }
   }
   for (const { name, publisher } of APPS) {
@@ -42,15 +44,15 @@ export async function others(step) {
       join(roaming, "Microsoft", "Windows", "Start Menu", "Programs", `${name}.lnk`),
       join(homedir(), "Desktop", `${name}.lnk`),
     ];
-    shortcuts.filter(existsSync).forEach(add);
+    lines.push(...shortcuts.filter(existsSync).map(line));
     const keys = [
       `HKCU\\Software\\${publisher}\\${name}`,
       `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${name}`,
     ];
     for (const key of keys) {
       const { stdout } = await exec("reg.exe", ["query", key, "/s"], step);
-      for (const line of stdout.split(/\r?\n/))
-        if (line.trim()) lines.push(`${key} ${line.trim()}`);
+      for (const value of stdout.split(/\r?\n/))
+        if (value.trim()) lines.push(`${key} ${value.trim()}`);
     }
   }
   return new Set(lines);

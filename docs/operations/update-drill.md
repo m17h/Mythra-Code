@@ -18,16 +18,16 @@ The 1.x end is the real 1.37.3, rebuilt from this repo's own history (`a50aedc4`
 identity, key and feed. Its updater, update notice and installer are 1.x's own. It runs in its own
 release-QA mode (more below), which has its data in another folder. So the drill puts stand-ins where a real
 1.x has its data: files in `%APPDATA%\com.mythra.code.staging` and `%LOCALAPPDATA%\com.mythra.code.staging`,
-and an API key.
+and an API key. Its window's files aren't stand-ins: 1.37.3 makes them itself, in the second of those folders.
 
 | Step | Proves |
 | --- | --- |
-| Install 1.37.3; it offers 2.0.0; press its "Restart to update" | 1.x accepts 2.0's feed, signature and installer. 2.0 opens by itself and its engine starts. |
+| Install 1.37.3; it offers 2.0.0; press its "Restart to update" | 1.x accepts 2.0's feed, signature and installer. 2.0 opens by itself and its engine starts. Its window has a folder of its own, `~/.mythra/code-staging-window`, and nothing in 1.x's two folders changes from here on (PLATFORM-044). |
 | Make a project and a thread; update to 2.0.1 while something keeps opening the engine's program file | A second update works, also with Windows' own scanners in the way (PLATFORM-025). The old engine is gone, the new one runs, and the thread is still there. |
 | Offer a file with another file's signature, then an old signature under a new version number | 2.0 refuses both, says why, and goes on working. |
 | Start a Run command and ask for 2.0.2: **Cancel**, then **Stop them and update** | An update never stops work without asking. |
 | Uninstall; install 2.0.2 again and open it | A plain uninstall keeps all of 2.0's data and all of 1.x's. The thread is still there. |
-| Uninstall in the window, with its box ticked | 2.0's folders and keys go. 1.x's data stays, and so does what a link in 2.0's folders points to (PLATFORM-043). |
+| Uninstall in the window, with its box ticked | 2.0's folders and keys go, its window's folder too. 1.x's data stays, and so does what a link in 2.0's folders points to (PLATFORM-043). |
 | Install 2.0.2 once more and open it from the Start menu | A fresh install works, it's empty, and the updated app had the same files. |
 | Remove everything | Nothing is left behind, and the real app, the beta and 1.x's data are as they were. |
 
@@ -66,13 +66,15 @@ Microsoft account".)
 2. Download the prerelease's `MythraCode_<version>_x64-setup.exe`. In PowerShell, start it with
    `.\MythraCode_<version>_x64-setup.exe /P /UPDATE /R` and quit 1.x from its tray icon at once. 1.x's
    updater does the same two things, in that order.
-3. 2.0 opens by itself, empty, and a new thread answers. 1.x's data is still on disk.
+3. 2.0 opens by itself, empty, and a new thread answers. 1.x's data is still on disk, and 2.0's window has its
+   files in `~/.mythra/code-window`.
 4. Uninstall it, install 1.37.3 again, sign in to a provider there and give an agent something long to
    do. Repeat step 2. Setup waits up to 20 seconds for 1.x to close. If it says Mythra Code is still open,
    nothing has changed: that's a finding, not damage.
 5. Uninstall in Settings › Apps with the box ticked, and answer **Yes**. The `code` folders in `~/.mythra` are
-   gone. 1.x's data is still in `%APPDATA%\com.kiwi.harness`. Then install by double-clicking the setup, as a
-   new user would (SmartScreen: More info › Run anyway).
+   gone, `code-window` too. 1.x's data is still in both `com.kiwi.harness` folders, in `%APPDATA%` and in
+   `%LOCALAPPDATA%`. Then install by double-clicking the setup, as a new user would (SmartScreen: More info ›
+   Run anyway).
 6. Right after promoting: install 1.37.3 once more and let it find the update and restart by itself. This
    is the only full run over the real feed, so do it first. If it fails, make 1.37.3 the latest again
    ([releasing](releasing.md#when-something-fails)).

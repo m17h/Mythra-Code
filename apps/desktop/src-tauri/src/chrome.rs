@@ -8,9 +8,13 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
+use tauri::Manager;
 use tauri::{AppHandle, Emitter, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 
 use crate::tray;
+#[cfg(windows)]
+use crate::{engine::Engine, paths::window_files};
 
 pub const MAIN: &str = "main";
 /// `SHELL_EVENTS.window`.
@@ -80,6 +84,12 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // shadow and Windows 11's rounded corners.
     #[cfg(windows)]
     let builder = builder.decorations(false).initialization_script(APP_CHROME);
+    // Not `dataDirectory` in tauri.conf.json: Tauri reads that as a path below `%LOCALAPPDATA%\main`.
+    #[cfg(windows)]
+    let builder = match window_files(&app.config().identifier, &app.state::<Engine>().home) {
+        Some(folder) => builder.data_directory(folder),
+        None => builder,
+    };
     let window = builder.build()?;
     #[cfg(windows)]
     crate::revive::watch(&window);

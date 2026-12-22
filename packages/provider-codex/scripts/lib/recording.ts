@@ -28,6 +28,8 @@ export interface RecordingOptions {
   folders: Readonly<Record<string, string>>;
   /** More about the recording, for the fixture's first line. */
   header?: Readonly<Record<string, unknown>>;
+  /** The Codex home is a throwaway one. What's set up in the user's own is never recorded. */
+  throwaway?: boolean;
   /** Also what Codex logs, which can name the user's own setup: throwaway homes only. */
   stderr?: boolean;
 }
@@ -74,9 +76,10 @@ export class Recording {
 
   #tap(proc: ProviderProcess): ProviderProcess {
     const recorder = this.#recorder;
+    const { asked, answered } = this.#o.throwaway ? EVERYTHING : withoutSetup();
     async function* lines() {
       for await (const line of proc.lines) {
-        recorder.record("out", frameData(line));
+        recorder.record("out", answered(frameData(line)));
         yield line;
       }
     }
@@ -84,12 +87,59 @@ export class Recording {
       ...proc,
       lines: lines(),
       write(text, options) {
-        recorder.record("in", frameData(text));
+        recorder.record("in", asked(frameData(text)));
         return proc.write(text, options);
       },
     };
   }
 }
+
+/** What Codex says is set up in a home, as an empty one would answer. */
+const SETUP: Readonly<Record<string, unknown>> = {
+  "config/read": { config: {} },
+  "plugin/installed": { marketplaces: [], marketplaceLoadErrors: [] },
+};
+
+interface Filter {
+  /** A frame to Codex, and one from it, as they may be recorded. */
+  asked(data: unknown): unknown;
+  answered(data: unknown): unknown;
+}
+const EVERYTHING: Filter = { asked: (data) => data, answered: (data) => data };
+
+/**
+ * Takes the user's own setup out of the frames before they reach the disk: what Codex says it is,
+ * with the env their MCP servers get, and the servers, plugins and apps a thread at Ask first names.
+ */
+function withoutSetup(): Filter {
+  const waiting = new Map<unknown, unknown>();
+  return {
+    asked(data) {
+      const f = data as Frame;
+      if (f.method && f.method in SETUP) waiting.set(f.id, SETUP[f.method]);
+      const config = f.params?.config as Record<string, unknown> | undefined;
+      if (!config) return data;
+      const kept = Object.entries(config).map(([k, v]) => [k, NAMED.has(k) ? unnamed(v) : v]);
+      return { ...f, params: { ...f.params, config: Object.fromEntries(kept) } };
+    },
+    answered(data) {
+      const { id, method } = data as Frame;
+      if (method || !waiting.has(id)) return data;
+      const result = waiting.get(id);
+      waiting.delete(id);
+      return { id, result };
+    },
+  };
+}
+
+const NAMED = new Set(["mcp_servers", "plugins", "apps"]);
+/** Only Codex's defaults, and Mythra's own server: the one with an address. */
+const unnamed = (table: unknown) =>
+  Object.fromEntries(
+    Object.entries(table as Record<string, object>).filter(
+      ([name, entry]) => name === "_default" || "url" in entry,
+    ),
+  );
 
 /** Fields that name the user, their machine or how much of their plan is used. */
 const OWN: Readonly<Record<string, string | number>> = {
@@ -150,7 +200,8 @@ export function tidy(
     return Object.fromEntries(
       Object.entries(v).map(([k, inner]) => {
         const own = OWN[k];
-        return [k, own !== undefined && typeof inner === typeof own ? own : walk(inner)];
+        // Codex names the folders it trusts in keys.
+        return [text(k), own !== undefined && typeof inner === typeof own ? own : walk(inner)];
       }),
     );
   };
@@ -173,6 +224,7 @@ export function tidy(
 }
 
 interface Frame {
+  id?: unknown;
   method?: string;
   params?: Record<string, unknown>;
   result?: { data?: unknown };
@@ -184,7 +236,10 @@ function model(entry: unknown): unknown {
   return Object.fromEntries(Object.entries(entry).filter(([k]) => MODEL_FIELDS.has(k)));
 }
 
-/** Each folder in the forms it can take in a frame, longest first; the recorder already ran. */
+/**
+ * Each folder in the forms it can take in a frame, longest first. The recorder already ran: it
+ * shortens the home folder, but not in keys.
+ */
 function folderRules(folders: Readonly<Record<string, string>>): { from: RegExp; to: string }[] {
   const forms: ((p: string) => string)[] = [
     (p) => p.replaceAll("\\", "\\\\"),
@@ -192,7 +247,10 @@ function folderRules(folders: Readonly<Record<string, string>>): { from: RegExp;
     (p) => p.replaceAll("\\", "/"),
   ];
   return Object.entries(folders)
-    .map(([from, to]) => [scrubSecrets(from, { homeDir: homedir() }) as string, to] as const)
+    .flatMap(([from, to]) => {
+      const scrubbed = scrubSecrets(from, { homeDir: homedir() }) as string;
+      return [[from, to] as const, [scrubbed, to] as const];
+    })
     .sort(([a], [b]) => b.length - a.length)
     .flatMap(([from, to]) =>
       forms.map((form) => ({

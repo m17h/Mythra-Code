@@ -1,6 +1,7 @@
-// An uninstall of 2.0 must never delete what 1.x left (decisions/0011). 2.0 has 1.x's identifier, and the
-// box in Tauri's uninstaller deletes the folders named after it (PLATFORM-043). `pnpm staging:drill`
-// uninstalls for real; these are the parts that a change here or an update of Tauri could break unseen.
+// An uninstall of 2.0 must never delete what 1.x left (decisions/0011). 2.0 has 1.x's identifier: the box
+// in Tauri's uninstaller deletes the folders named after it (PLATFORM-043), and Tauri would have put the
+// window's files in one of them (PLATFORM-044). `pnpm staging:drill` uninstalls for real; these are the
+// parts that a change here or an update of Tauri could break unseen.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
@@ -46,6 +47,14 @@ function between(text, from, to) {
   return text.slice(start, end);
 }
 
+/** The names in one of the shell's lists. */
+function list(file, name) {
+  const [, items] = source("src", file).match(
+    new RegExp(`const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`),
+  );
+  return [...items.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+}
+
 const deletes = (text) => instructions(text).filter((line) => /^(RMDir|Delete)\s/i.test(line));
 const strings = (text) =>
   Object.fromEntries(
@@ -89,19 +98,26 @@ describe("the uninstaller", () => {
   });
 
   it("deletes 2.0's own folders and keys when asked, all of them and no others", () => {
-    const erase = source("src", "erase.rs");
-    const list = (name) => {
-      const [, items] = erase.match(
-        new RegExp(`const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`),
-      );
-      return [...items.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
-    };
     const root = join("home", ".mythra", "code");
     const beside = Object.values(enginePaths(root))
       .filter((path) => path !== root && dirname(path) === dirname(root))
       .map((path) => basename(path).replace("code-", ""));
-    expect(list("BESIDE")).toEqual(beside.sort());
-    expect(list("KEYS")).toEqual([...KEY_ACCOUNTS].sort());
+    expect(list("erase.rs", "BESIDE")).toEqual(beside.sort());
+    expect(list("erase.rs", "KEYS")).toEqual([...KEY_ACCOUNTS].sort());
+    // This one is the window's.
+    expect(beside).not.toContain("window");
+  });
+
+  it("deletes the window's files where the window has them, which is never 1.x's folder", () => {
+    // These builds have them in the folder named after the identifier, and an uninstall deletes that.
+    const named = list("paths.rs", "NEVER_1X");
+    for (const flavor of ["release", "staging"]) {
+      expect(named).not.toContain(flavorConf(flavor).identifier);
+    }
+    // The window and the eraser ask the same function.
+    for (const file of ["chrome.rs", "erase.rs"]) {
+      expect(source("src", file), file).toContain("window_files(");
+    }
   });
 
   it("says so in the box, and has Tauri's own words everywhere else", () => {

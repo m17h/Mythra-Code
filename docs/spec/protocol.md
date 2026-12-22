@@ -854,8 +854,9 @@ interface CheckRun {
   id: CheckRunId; checkId: CheckId; checkVersion: number; threadId: ThreadId; turnId?: TurnId;
   kind?: "candidate" | "reproduction";                     // absent: candidate. A reproduction ran on a disposable tree, so `cwd` is relative to it [M4.4]
   target: "attempt" | "base";                              // base: a reproduction on the files the task started from [M4.4]
-  needsReview?: { kind: "reproScriptEdited" | "testsDeleted" | "testsSkipped" | "testsModified" | "configChanged"; paths: string[] }[];
+  needsReview?: { kind: "reproScriptUnapproved" | "testsDeleted" | "testsSkipped" | "testsModified" | "configChanged" | "reproScriptEdited" /* only on runs from before `replacedScripts` */; paths: string[] }[];
                                                            // how the attempt changed what judges it: a pass proves nothing until the user looks [M4.4]
+  replacedScripts?: string[];                              // the approved scripts the attempt edited or deleted: the approved versions ran, so this alone takes nothing from a pass (decisions/0016)
   tree: string; treeAfter?: string;                        // before/after snapshots
   status: "queued" | "preparing" | "running" | "verifying" | "passed" | "failed" | "errored" | "timedOut" | "cancelled";
   cancelReason?: "user" | "superseded" | "engineStopped";
@@ -1910,8 +1911,8 @@ interface PlanTickPreview {                                // a pure read: pins 
     Receipt came in meanwhile (`newReceipt`). A run and its changes go to every attempt of the task, since they
     share the base's.
   - **Reading one.** The attempt fixed the problem when its run `passed`, the base's `failed` or `timedOut`, and
-    `needsReview` is absent. A base run is never a verdict on an attempt: it isn't counted in Desk entries, in a
-    hand-off's briefing or in "checks passed".
+    `needsReview` is absent, whether or not it has `replacedScripts`. A base run is never a verdict on an attempt:
+    it isn't counted in Desk entries, in a hand-off's briefing or in "checks passed".
 - **Undo this turn** (`turn.undo`, decisions/0010) puts the thread's checkout files back as they were when a
   finished turn started, using the engine's own snapshots: it never resets, commits or moves HEAD or the
   branch, and leaves Git's index as it is. Undoing an earlier turn undoes every later turn's changes too.

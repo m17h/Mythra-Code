@@ -5,6 +5,8 @@ import type { GlyphKind } from "../ui/StateGlyph.tsx";
 type CheckRun = EntityOf<"checkRun">;
 type Receipt = EntityOf<"receipt">;
 type Risk = Receipt["risks"][number];
+/** A risk, or why a reproduction's pass needs a look. */
+export type Flagged = Pick<Risk, "paths" | "detail"> & { kind: string };
 
 export function checkWord(status: CheckRun["status"]): string {
   switch (status) {
@@ -77,7 +79,7 @@ const RISK: Partial<Record<Risk["kind"], string>> = {
  * Whether the tests it changed only gained lines, so every test that was there still says what it
  * said. Rewriting what a test expects never looks like this. A list that was cut can't tell.
  */
-export function onlyAdded(risk: Risk, files: Receipt["files"]): boolean {
+export function onlyAdded(risk: Flagged, files: Receipt["files"]): boolean {
   if (risk.kind !== "testsModified" || risk.detail) return false;
   return risk.paths.every((path) => {
     const f = files.find((x) => x.path === path);

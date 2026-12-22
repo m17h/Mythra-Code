@@ -17,7 +17,7 @@ import { useOutput } from "./output.tsx";
 import { Paths } from "./Paths.tsx";
 import rc from "./Receipt.module.css";
 import styles from "./Repro.module.css";
-import { type ReproCheck, reasonText, verdict } from "./repro.ts";
+import { type ReproCheck, touched, verdict } from "./repro.ts";
 import { checkFacts, checkGlyph, checkWord } from "./words.ts";
 
 type Thread = EntityOf<"thread">;
@@ -165,14 +165,14 @@ function Check({ check, thread }: { check: ReproCheck; thread: Thread }) {
       </p>
       {base && <Side key={base.id} where="Starting files" run={base} />}
       {own && <Side key={own.id} where={`Attempt ${thread.label}`} run={own} />}
-      {own?.needsReview?.map((r) => (
-        <div key={r.kind} className={styles.reason}>
+      {(own ? touched(own, said.glyph === "passed") : []).map((t) => (
+        <div key={t.text} className={styles.reason}>
           <span className={styles.flag}>
             <Icon name="flag" size={14} />
-            {reasonText(r.kind)}
+            {t.text}
           </span>
-          <Paths paths={r.paths} />
-          {r.kind === "reproScriptEdited" && def && live.length === 0 && (
+          <Paths paths={t.paths} />
+          {t.scripts && def && live.length === 0 && (
             <Button
               size="sm"
               busy={save.pending}

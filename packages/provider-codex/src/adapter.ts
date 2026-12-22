@@ -24,22 +24,14 @@ import {
   threadAuth,
 } from "./account.ts";
 import { codexAccounts } from "./accounts.ts";
-import {
-  mergeConfig,
-  offeredEfforts,
-  PERMISSION_MODES,
-  readingConfig,
-  sandboxPolicy,
-  threadParams,
-} from "./config.ts";
-import { RpcReplyError } from "./connection.ts";
+import { offeredEfforts, PERMISSION_MODES, sandboxPolicy, threadParams } from "./config.ts";
 import { findCodex, versionLess } from "./discovery.ts";
 import { codexChildEnv, effectiveHome, prepareIsolatedHome } from "./home.ts";
-import { describeStartFailure } from "./items.ts";
 import { type CodexRoute, checkRoutedProvider, nativeProvider } from "./route.ts";
 import type { CodexRuntime, RuntimeProfile } from "./runtime.ts";
 import { defaultServerFolder, prepareServerFolder } from "./sandbox.ts";
 import { CodexSession } from "./session.ts";
+import { startThread } from "./start.ts";
 import { CodexSupervisor, type Lease, type SupervisorOptions } from "./supervisor.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
@@ -218,10 +210,6 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         ...(route ? { route } : {}),
       });
       const params: JsonObject = { ...threadParams(o, route?.thread(o)) };
-      if (o.readsOnly) {
-        const reading = readingConfig(await rt.ownServers(o.cwd));
-        params.config = mergeConfig(params.config as JsonObject, reading);
-      }
       if (resumeId !== null) {
         Object.assign(params, { threadId: resumeId, excludeTurns: true });
         // The reply still names the provider, so a thread Codex didn't move bills nobody
@@ -232,28 +220,22 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       // `~/.codex/sessions`: it never shows in the user's own Codex history, and it starts no
       // memory job that stopping Codex would cut off. quirk: CODEX-067
       else if (o.ephemeral) params.ephemeral = true;
-      let result: JsonObject;
-      try {
-        result = await rt.request<JsonObject>(method, params, session);
-      } catch (err) {
-        if (err instanceof RpcReplyError) {
-          const message = describeStartFailure(err.rpc.message);
-          throw new ProviderError(resumeId === null ? "protocol" : "resumeFailed", message);
-        }
-        throw err;
-      }
-      const threadId = isObject(result.thread) ? str(result.thread.id) : undefined;
-      if (!threadId) throw new ProviderError("protocol", `${method} returned no thread id`);
-      if (route) checkRoutedProvider(route, str(result.modelProvider));
+      const { threadId, reply } = await startThread(rt, session, {
+        method,
+        params,
+        options: o,
+        account: !route,
+      });
+      if (route) checkRoutedProvider(route, str(reply.modelProvider));
       session.bind(threadId);
       rt.attach(threadId, session, binding(o));
       session.init = {
         sessionId: threadId,
-        model: str(result.model) ?? o.model,
+        model: str(reply.model) ?? o.model,
         version: rt.version,
         // quirk: CODEX-024
-        auth: route ? account : threadAuth(account, str(result.modelProvider) ?? provider),
-        capabilities: capsFor(str(result.model) ?? o.model),
+        auth: route ? account : threadAuth(account, str(reply.modelProvider) ?? provider),
+        capabilities: capsFor(str(reply.model) ?? o.model),
       };
       return session;
     } catch (err) {

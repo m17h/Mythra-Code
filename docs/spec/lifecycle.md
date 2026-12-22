@@ -382,8 +382,10 @@ result comes from the attempt's changes.
   Every run checks the digests and puts these versions in place, so an attempt's edits to them never run. That
   leaves no input to watch: the check never becomes `needsReapproval`.
 - **Edited tests.** What a script imports isn't followed. So a run on an attempt carries `needsReview` when the
-  attempt changed an approved script, any other test or the test runner's configuration. A pass then proves
-  nothing until the user has looked.
+  attempt changed a test or the test runner's configuration, or wrote a script for the check that nobody
+  approved. A pass then proves nothing until the user has looked. An approved script is the exception, also when
+  it's a test itself: its approved version ran, so an edit to it is only named (`replacedScripts` on the run,
+  `reproScriptEdited` among the Receipt's risks) and the pass counts (decisions/0016).
 - **Freshness** (§9.3). A run on the base is compared with its own tree, never with the attempt's live files.
 
 ### 9.2 Definition

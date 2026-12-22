@@ -1,7 +1,8 @@
 // What the staging app keeps on this PC, and what a 1.x under the same identity would. 2.0 has 1.x's
-// identifier, so an uninstaller that goes by it deletes 1.x's data (PLATFORM-043): the drill checks what
-// each uninstall keeps and what it deletes. The staged 1.37.3 has its data elsewhere (QA mode), so
-// stand-ins go where a real 1.x keeps it.
+// identifier, so an uninstaller that goes by it deletes 1.x's data (PLATFORM-043), and a window that does
+// writes into 1.x's files (PLATFORM-044): the drill checks where 2.0's window has its own, and what each
+// uninstall keeps and deletes. The staged 1.37.3 has its data elsewhere (QA mode), so stand-ins go where
+// a real 1.x keeps it. Its window's files are in the real place.
 import {
   existsSync,
   mkdirSync,
@@ -15,26 +16,34 @@ import { dirname, join } from "node:path";
 import { enginePaths } from "../../apps/engine/src/bootstrap/paths.ts";
 import { KEY_ACCOUNTS, keychainEntry } from "../../apps/engine/src/testing/keychain.ts";
 import { IDENTITY, workDir } from "./kit.mjs";
+import { filesIn } from "./others.mjs";
 
 const { productName, identifier } = IDENTITY;
 export const local = process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local");
 export const roaming = process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
 export const dataRoot = join(homedir(), ".mythra", "code-staging");
 
-/** The data root and every folder 2.0 keeps beside it. */
-const FOLDERS = Object.values(enginePaths(dataRoot)).filter(
-  (path) => dirname(path) === dirname(dataRoot),
-);
+/** The files of 2.0's window (`window_files` in the shell's paths.rs). */
+export const ownWindow = `${dataRoot}-window`;
 
+/** The data root and every folder 2.0 keeps beside it. */
+const FOLDERS = [
+  ...Object.values(enginePaths(dataRoot)).filter((path) => dirname(path) === dirname(dataRoot)),
+  ownWindow,
+];
+
+/** 1.x's two folders. The files of its window are in the second one, where 1.37.3 makes them itself. */
+const [legacyData, legacyWindow] = [join(roaming, identifier), join(local, identifier)];
 const LEGACY_FILES = [
-  join(roaming, identifier, "openkiwi.sqlite3"),
-  join(roaming, identifier, "codex-home", "auth.json"),
-  join(roaming, identifier, "normal-chats", "one", "notes.md"),
-  join(local, identifier, "theme-preview-webview", "Local State"),
+  join(legacyData, "openkiwi.sqlite3"),
+  join(legacyData, "codex-home", "auth.json"),
+  join(legacyData, "normal-chats", "one", "notes.md"),
+  join(legacyWindow, "theme-preview-webview", "Local State"),
 ];
 const LEGACY_KEY = "openai-api-key";
-/** The windows' own files, one folder for both versions. 1.37.3 makes it here too. */
-const windowFiles = join(local, identifier, "EBWebView");
+const legacyFiles = () => new Set([legacyData, legacyWindow].flatMap(filesIn));
+/** Every file in them as 1.x left it. */
+let leftBy1x;
 
 /** A folder of the user's own that an added account links to, as 2.0 makes it for their skills. */
 const linked = join(workDir, "linked", "skills");
@@ -50,11 +59,22 @@ export async function addLegacyData() {
   await key(LEGACY_KEY).write("1.x");
 }
 
-/** What's gone or different: 1.x's data, or what an account links to. */
+/**
+ * Whether 1.x's window is gone and 2.0's is open, on files of its own. WebView2 keeps a `lockfile` in a
+ * folder for as long as a window uses it. From here on nothing in 1.x's folders may change (`lost`).
+ */
+export function windowsApart() {
+  const inUse = (folder) => existsSync(join(folder, "EBWebView", "lockfile"));
+  if (inUse(legacyWindow) || !inUse(ownWindow)) return false;
+  leftBy1x = legacyFiles();
+  return true;
+}
+
+/** What's gone, new or different: 1.x's data, or what an account links to. */
 export async function lost() {
   const same = (file) => existsSync(file) && readFileSync(file, "utf8") === `1.x's ${file}\n`;
   const gone = LEGACY_FILES.filter((file) => !same(file));
-  if (!existsSync(windowFiles)) gone.push(windowFiles);
+  gone.push(...leftBy1x.symmetricDifference(legacyFiles()));
   if (!existsSync(join(linked, "SKILL.md"))) gone.push(linked);
   if ((await key(LEGACY_KEY).read()) !== "1.x") gone.push(`the key ${LEGACY_KEY}`);
   return gone;

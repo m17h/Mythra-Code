@@ -21,6 +21,7 @@ import { responseFor } from "./approvals.ts";
 import { redactFrame, turnParams, userInput } from "./config.ts";
 import { isDeliveryUnknown, RpcReplyError } from "./connection.ts";
 import { configStamp } from "./home.ts";
+import { turnUnsent } from "./items.ts";
 import type { CodexParsed } from "./parser.ts";
 import { CodexParser } from "./parser.ts";
 import { type CodexRoute, routeChanged } from "./route.ts";
@@ -65,6 +66,8 @@ export class CodexSession implements ProviderSession, RuntimeSink {
   readonly #tracker = new RequestTracker();
   readonly #recorder: FrameRecorder | null;
   readonly #steers = new Map<string, (r: SteerResult) => void>();
+  /** The answer for each MCP tool the user allowed for this thread. quirk: CODEX-072 */
+  readonly #allowed = new Map<string, unknown>();
   #turn: Turn | null = null;
   #closed = false;
   #steerSeq = 0;
@@ -189,6 +192,9 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     }
     const result = responseFor(pending, answer);
     this.#tracker.claim(requestId, answer);
+    if (pending.tool && answer.kind === "approval" && answer.optionId === "acceptForSession") {
+      this.#allowed.set(pending.tool, result);
+    }
     await this.#rt.rpc.respond(pending.rawId, result, this);
   }
 
@@ -305,23 +311,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
 
   #endUnsent(turn: Turn, err: unknown): void {
     if (this.#turn !== turn) return;
-    const event: NormalizedEvent =
-      err === null
-        ? { type: "turn.ended", status: "interrupted", notAccepted: true }
-        : {
-            type: "turn.ended",
-            status: "failed",
-            error: {
-              kind:
-                err instanceof ProviderError &&
-                (err.code === "billingAmbiguous" || err.code === "signedOut")
-                  ? "auth"
-                  : "protocol",
-              message: err instanceof Error ? err.message : String(err),
-            },
-            notAccepted: true,
-          };
-    turn.queue.push(event);
+    turn.queue.push(turnUnsent(err));
     this.#settleTurn();
   }
 
@@ -338,7 +328,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
       this.#turn.failing ??= setTimeout(fail, this.#d.failGraceMs);
     }
     for (const e of p.turn) {
-      if (e.type === "request.opened" && !this.#track(e)) continue;
+      if (e.type === "request.opened" && (this.#answered(e.requestId) || !this.#track(e))) continue;
       if (e.type === "tool.started" && e.command) this.#turn?.commands.add(e.itemId);
       const turn = this.#turn;
       if (e.type === "turn.ended" && turn?.stop === "sent" && turn.commands.size > 0) {
@@ -375,6 +365,15 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     }
     this.#turn?.queue.close();
     this.#turn = null;
+  }
+
+  /** Codex asks again about a tool the user allowed for this thread: it gets the same answer. */
+  #answered(requestId: string): boolean {
+    const pending = this.parser.requests.get(requestId);
+    const answer = pending?.tool && this.#allowed.get(pending.tool);
+    if (!pending || !answer || this.#turn?.stop !== "none") return false;
+    void this.#rt.rpc.respond(pending.rawId, answer, this).catch(() => {});
+    return true;
   }
 
   #track(e: Extract<NormalizedEvent, { type: "request.opened" }>): boolean {
