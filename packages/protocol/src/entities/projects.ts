@@ -155,13 +155,15 @@ export type CheckRunStatus = z.infer<typeof CheckRunStatus>;
 /** One way an attempt changed what judges it (M4.4), with the files. */
 export const ReviewReason = z.object({
   kind: z.enum([
-    /** A script the check runs. The approved version ran instead. */
-    "reproScriptEdited",
+    /** A script the attempt wrote for the check, which nobody approved. */
+    "reproScriptUnapproved",
     "testsDeleted",
     "testsSkipped",
     "testsModified",
     /** The test runner's own configuration. */
     "configChanged",
+    /** An approved script, on runs from before `replacedScripts`. */
+    "reproScriptEdited",
   ]),
   paths: z.array(z.string()),
 });
@@ -196,6 +198,11 @@ export const CheckRun = z.object({
    * until the user has looked. Absent when there's nothing to look at.
    */
   needsReview: z.array(ReviewReason).min(1).optional(),
+  /**
+   * An attempt's reproduction check: the approved scripts the attempt edited or deleted. The approved
+   * versions ran in their place, so this alone takes nothing from a pass (decisions/0016).
+   */
+  replacedScripts: z.array(z.string()).min(1).optional(),
   /** On `passed` and `failed` runs (M4.2). */
   freshness: Freshness.optional(),
   startedAt: Iso.optional(),

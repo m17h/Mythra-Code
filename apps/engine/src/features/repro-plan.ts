@@ -1,7 +1,8 @@
 // What a Receipt's reproduction checks need (lifecycle.md §9.1 K11, PLAN.md M4.4): for each check
 // made for the task, one run on the files the task started from and one on what the attempt left. A
 // result for the same files and version of the check is used again, and the base's by every attempt.
-// The attempt's run says which of the tests that judge it the attempt itself changed.
+// The attempt's run says which of the tests that judge it the attempt itself changed. An approved
+// script doesn't judge it as the attempt left it, but as it was approved (decisions/0016).
 
 import type { Store } from "@mythra/core";
 import { editedScripts, type ReadFiles } from "@mythra/exec";
@@ -100,7 +101,7 @@ export async function planReproductions(
   };
   const ids = a.host.ports.ids;
   for (const def of defs) {
-    const review = await reviewReasons(def, receipt, treeFiles(git, project.path, own.tree));
+    const touched = await touchedTests(def, receipt, treeFiles(git, project.path, own.tree));
     for (const [target, at] of [["base", base] as const, ["attempt", own] as const]) {
       const has = earlier.find(
         (r) =>
@@ -126,7 +127,7 @@ export async function planReproductions(
         toolchain: {},
         outputId: ids.next("OutputId"),
         outputTruncated: false,
-        ...(target === "attempt" && review.length > 0 ? { needsReview: review } : {}),
+        ...(target === "attempt" ? touched : {}),
       };
       plan.runs.push(run);
       if (!has) plan.copies.push({ run, head: at.head });
@@ -143,22 +144,25 @@ const TEST_RISKS: readonly RiskFlag["kind"][] = [
 ];
 
 /**
- * What the attempt changed of what judges it: the check's own scripts, whose approved versions run
- * instead, and any other test, which runs as the attempt left it. A test that is one of the approved
- * scripts and still as approved needs no second look. Each file is named once, for the worst reason
- * (the order of `risks`).
+ * What the attempt changed of what judges it. The check's approved scripts run as they were approved,
+ * so an edit to one is only named. A script the attempt wrote for the check itself, or any other test
+ * it changed, runs as the attempt left it, so that holds a pass back. Each file is named once, for the
+ * worst reason (the order of `risks`).
  */
-async function reviewReasons(
+async function touchedTests(
   def: CheckDefinition,
   receipt: Receipt,
   read: ReadFiles,
-): Promise<ReviewReason[]> {
+): Promise<Pick<CheckRun, "needsReview" | "replacedScripts">> {
   const pinned = def.pinnedFiles ?? [];
+  const approved = new Set(pinned.map((p) => p.path));
   const changed = new Set(receipt.files.flatMap((f) => (f.from ? [f.path, f.from] : [f.path])));
   const edited = await editedScripts(def, pinned, read, changed);
-  const known = new Set([...edited, ...pinned.map((p) => p.path)]);
-  const reasons: ReviewReason[] = edited.length
-    ? [{ kind: "reproScriptEdited", paths: edited }]
+  const known = new Set([...edited, ...approved]);
+  const replaced = edited.filter((p) => approved.has(p));
+  const unapproved = edited.filter((p) => !approved.has(p));
+  const reasons: ReviewReason[] = unapproved.length
+    ? [{ kind: "reproScriptUnapproved", paths: unapproved }]
     : [];
   for (const { kind, paths } of receipt.risks) {
     if (!TEST_RISKS.includes(kind)) continue;
@@ -168,7 +172,10 @@ async function reviewReasons(
     for (const p of left) known.add(p);
     if (left.length > 0) reasons.push({ kind: kind as ReviewReason["kind"], paths: left });
   }
-  return reasons;
+  return {
+    ...(reasons.length > 0 ? { needsReview: reasons } : {}),
+    ...(replaced.length > 0 ? { replacedScripts: replaced } : {}),
+  };
 }
 
 /**
@@ -183,9 +190,12 @@ export async function nameReproductions(
   const checks = new Set(runs.map((r) => r.checkId));
   const earlier = await loadRuns(store, receipt.reproRunIds ?? []);
   const all = [...earlier.filter((r) => !checks.has(r.checkId)), ...runs];
-  const edited = all.flatMap(
-    (r) => r.needsReview?.find((x) => x.kind === "reproScriptEdited")?.paths ?? [],
-  );
+  // `reproScriptUnapproved`, and `reproScriptEdited` on a run from before `replacedScripts`.
+  const scripts = (r: CheckRun) => r.needsReview?.filter((x) => x.kind.startsWith("reproScript"));
+  const edited = all.flatMap((r) => [
+    ...(r.replacedScripts ?? []),
+    ...(scripts(r) ?? []).flatMap((x) => x.paths),
+  ]);
   const risks = receipt.risks.filter((r) => r.kind !== "reproScriptEdited");
   if (edited.length > 0) {
     risks.unshift({ kind: "reproScriptEdited", paths: [...new Set(edited)].sort() });

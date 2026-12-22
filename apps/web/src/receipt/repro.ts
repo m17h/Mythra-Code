@@ -1,12 +1,13 @@
 // What a reproduction check says about an attempt (product.md §2.7, M4.4), read from its two runs:
 // the task's starting files and what the attempt left. A pass counts only against a start that
 // failed, never when the attempt changed the tests that judge it, and only while the files are the
-// ones that passed (M4.2). Also what an attempt did to tests at all, which the ordinary checks need
-// said beside their passes. Pure, so it is tested alone.
+// ones that passed (M4.2). An approved script isn't among those tests: the version that was approved
+// ran, whatever the attempt did to it (decisions/0016). Also what an attempt did to tests at all,
+// which the ordinary checks need said beside their passes. Pure, so it is tested alone.
 import type { EntityOf } from "@mythra/client";
 import { isLive, staleWords } from "../done-when/model.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
-import { onlyAdded } from "./words.ts";
+import { type Flagged, onlyAdded } from "./words.ts";
 
 type CheckRun = EntityOf<"checkRun">;
 type CheckDefinition = EntityOf<"checkDefinition">;
@@ -106,6 +107,8 @@ export function reproChecks(
 type Reason = NonNullable<CheckRun["needsReview"]>[number];
 
 const REASON: Partial<Record<Reason["kind"], string>> = {
+  reproScriptUnapproved: "Wrote a script for this check that you haven't approved",
+  // On a run from before `replacedScripts`, which its next run replaces.
   reproScriptEdited: "Edited this check's script. The version you approved ran instead",
   testsDeleted: "Deleted tests",
   testsSkipped: "Skips tests",
@@ -113,11 +116,31 @@ const REASON: Partial<Record<Reason["kind"], string>> = {
   configChanged: "Changed how tests run",
 };
 
-export function reasonText(kind: Reason["kind"]): string {
-  return REASON[kind] ?? "Changed what tests it";
+export interface Touched {
+  text: string;
+  paths: readonly string[];
+  /** The check's own scripts, whose version from this attempt can be approved. */
+  scripts: boolean;
 }
 
-const TESTS: Partial<Record<Receipt["risks"][number]["kind"], string>> = {
+/**
+ * What the attempt did to what judges it, beside its run. An edit to an approved script stays in
+ * sight, and `counts` says that it takes nothing from this pass.
+ */
+export function touched(own: CheckRun, counts: boolean): Touched[] {
+  const reasons = (own.needsReview ?? []).map((r) => ({
+    text: REASON[r.kind] ?? "Changed what tests it",
+    paths: r.paths,
+    scripts: r.kind.startsWith("reproScript"),
+  }));
+  if (!own.replacedScripts) return reasons;
+  const text = `Edited this check's script. The version you approved ran instead${soItCounts(counts)}`;
+  return [{ text, paths: own.replacedScripts, scripts: true }, ...reasons];
+}
+
+export const soItCounts = (counts: boolean): string => (counts ? ", so the pass counts" : "");
+
+const TESTS: Partial<Record<string, string>> = {
   testsDeleted: "deleted",
   testsSkipped: "skipped",
   testsModified: "changed",
@@ -125,7 +148,7 @@ const TESTS: Partial<Record<Receipt["risks"][number]["kind"], string>> = {
 
 /** What the attempt did to tests: "deleted and changed", with the files. Null when it left them alone. */
 export function testsTouched(
-  risks: Receipt["risks"],
+  risks: readonly Flagged[],
   files: Receipt["files"],
 ): { did: string; paths: readonly string[] } | null {
   const hits = risks.filter((r) => TESTS[r.kind]);

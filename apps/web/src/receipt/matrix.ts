@@ -13,8 +13,8 @@ import {
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 import { isStale, runsNow } from "./evidence.ts";
 import { type Finding, openWords } from "./findings.ts";
-import { type ReproCheck, reproChecks, testsTouched, verdict } from "./repro.ts";
-import { checkFacts, checkGlyph, checkWord, riskWord } from "./words.ts";
+import { type ReproCheck, reproChecks, soItCounts, testsTouched, verdict } from "./repro.ts";
+import { checkFacts, checkGlyph, checkWord, type Flagged, riskWord } from "./words.ts";
 
 type Thread = EntityOf<"thread">;
 type Receipt = EntityOf<"receipt">;
@@ -88,7 +88,7 @@ export function matrixRows(attempts: readonly Thread[], h: Held): MatrixRow[] {
     key: c.id,
     name: c.text,
     code: c.kind === "command",
-    cells: each((a) => criterionCell(standingOf(c, a.evidence), a.receipt)),
+    cells: each((a) => criterionCell(standingOf(c, a.evidence), a.evidence.runs, a.receipt)),
   }));
 
   for (const checkId of idsOf(own.map((a) => a.repro))) {
@@ -138,15 +138,22 @@ function named(checkId: string, defs: Held["defs"], run: CheckRun | undefined) {
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** A command's pass here is its check's, with the same doubt beside it. Your own sign-off has none. */
-function criterionCell(s: Standing, receipt: Receipt | undefined): Cell {
-  const ran = s.glyph === "passed" && s.verdict?.evidence.kind === "checkRun";
+/** A command's pass here is its check's, with the same flags beside it. Your own sign-off has none. */
+function criterionCell(s: Standing, runs: readonly CheckRun[], receipt: Receipt | undefined): Cell {
+  const evidence = s.glyph === "passed" ? s.verdict?.evidence : undefined;
+  const ran = evidence?.kind === "checkRun" ? evidence.checkRunId : null;
+  const run = runs.find((r) => r.id === ran);
+  const files = receipt?.files ?? [];
+  const flags =
+    run?.kind === "reproduction"
+      ? reproFlags(run, s.met, files)
+      : testsFlag((ran && receipt?.risks) || [], files);
   return {
     glyph: s.glyph,
     label: s.label,
     text: capital(s.how || s.label),
     ghost: s.reading,
-    flags: ran && receipt ? testsFlag(receipt.risks, receipt.files) : [],
+    flags,
   };
 }
 
@@ -164,7 +171,7 @@ function runCell(run: CheckRun): Cell {
 type Flag = NonNullable<Cell["flags"]>[number];
 
 /** An attempt that changed tests can pass its own: that's said beside the pass. */
-function testsFlag(risks: Receipt["risks"], files: Receipt["files"]): Flag[] {
+function testsFlag(risks: readonly Flagged[], files: Receipt["files"]): Flag[] {
   const touched = testsTouched(risks, files);
   return touched ? [{ text: `It ${touched.did} tests`, paths: touched.paths }] : [];
 }
@@ -186,19 +193,28 @@ function reproCell(c: ReproCheck, files: Receipt["files"]): Cell {
     glyph,
     label: text,
     ...(vain ? { detail: "passes on the starting files too" } : {}),
-    flags: passed ? doubts(c.own.needsReview ?? [], files) : [],
+    flags: passed ? reproFlags(c.own, glyph === "passed", files) : [],
   };
 }
 
-const DID: Partial<Record<Receipt["risks"][number]["kind"], string>> = {
+type Reason = NonNullable<CheckRun["needsReview"]>[number];
+
+const DID: Partial<Record<Reason["kind"], string>> = {
+  reproScriptUnapproved: "It wrote a script for this check that nobody approved",
   reproScriptEdited: "It edited this check's script. The approved one ran",
   configChanged: "It changed how tests run",
 };
 
-/** Why a pass here isn't proof, shortly: the attempt's own section has it in full. */
-function doubts(reasons: Receipt["risks"], files: Receipt["files"]): Flag[] {
+/**
+ * What the attempt did to what judges a pass here, shortly (`touched` has it in full). Only an edit to
+ * the approved script leaves the pass standing: that one never ran.
+ */
+function reproFlags(run: CheckRun, counts: boolean, files: Receipt["files"]): Flag[] {
+  const reasons = run.needsReview ?? [];
   const other = reasons.filter((r) => !testsTouched([r], files));
+  const text = `It edited this check's script. The approved one ran${soItCounts(counts)}`;
   return [
+    ...(run.replacedScripts ? [{ text, paths: run.replacedScripts }] : []),
     ...testsFlag(reasons, files),
     ...other.map((r) => ({ text: DID[r.kind] ?? "It changed what tests it", paths: r.paths })),
   ];
