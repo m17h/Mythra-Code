@@ -416,12 +416,13 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   worktree without Mythra's marker stayed on disk, which cleanup never removes.
 - Handling: Recovery first removes what is left on that thread's own branch (`clearCutWorktree`): the
   folder (GIT-031), its registration with `--force --force`, since a Git that was killed leaves it
-  locked, then the branch, bound to the tip it saw (GIT-021). It does so only for a checkout that is still `pending`, where nothing has
-  run yet, and never when the branch holds commits no other branch has.
+  locked, then the branch, bound to the tip it saw (GIT-021). It does so only for a checkout that is
+  still `pending`, where nothing has run yet, and never when the branch holds commits no other branch
+  has.
 - Proof: `packages/git/src/worktrees.test.ts`, "clears a worktree whose making was cut short, so it can be
-  made again, but never commits"; `apps/engine/src/kill-reopen-land.test.ts`, "a new thread, with its
-  worktree half made"; `apps/engine/src/kill-reopen.test.ts`, the same for a sub-agent and for a thread
-  an agent launched, made again from the parent's files.
+  made again, but never commits"; `apps/engine/src/kill-reopen-land.test.ts`, "a plan's item, with its
+  worktree half made", made again from the commit it was sent from; `apps/engine/src/kill-reopen.test.ts`,
+  the same for a sub-agent and for a thread an agent launched, made again from the parent's files.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
 - Source: `packages/git/src/worktrees.ts`, `packages/core/src/engine/worktree.ts`
