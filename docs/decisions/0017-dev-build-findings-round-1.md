@@ -105,6 +105,11 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
     Chat font (the messages between the user and the agents) all offer the same list. Every font on it ships
     inside Mythra, so it looks the same on a computer that doesn't have the font installed. Only fonts whose
     licences allow that are offered.
+    - As built: 14 fonts under SIL OFL 1.1 (Figtree, Inter, Geist, Open Sans, Atkinson Hyperlegible Next, IBM Plex
+      Sans, Source Serif 4, Literata, Cascadia Mono, Cascadia Code, JetBrains Mono, Fira Code, Geist Mono, IBM Plex
+      Mono), 1.64 MB added. Interface defaults to Figtree, the closest match to Segoe UI Variable; Chat defaults
+      to "Same as interface"; Code stays Cascadia Mono. Segoe UI, Bahnschrift and Consolas are gone, and a saved
+      choice of one becomes the default.
 11. **F11 · Settings › Agent Relay explains Agent Relay when it isn't installed.** A "What is Agent Relay?" button
     opens a window that shows the app and says what it does, how it works with Mythra Code, and why it's useful
     on its own. It links to [mythra.work](https://mythra.work) to download it.

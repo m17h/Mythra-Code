@@ -674,7 +674,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] F7 Sign in to GitHub in Mythra: the browser opens, GitHub asks to authorize Mythra Code, and it's done. New projects' private repositories use it instead of `gh`, and a new project gets the account's name and no-reply address when Git has none.
   - [x] F8 Settings › Providers redesigned so it can be scanned: each provider's state at a glance, details a click away.
   - [x] F9 Automatic thread titles on by default: the newest GPT Luna, else the newest Haiku, else off.
-  - [ ] F10 More fonts, all built in, for Interface, Code and a new Chat font, with the same list for all three.
+  - [x] F10 More fonts, all built in, for Interface, Code and a new Chat font, with the same list for all three.
   - [x] F11 "What is Agent Relay?" in Settings › Agent Relay when it isn't installed, with a link to mythra.work.
   - [x] F12 The Inbox drops its list of keyboard shortcuts; the shortcuts button shows them.
   - [x] F13 The top favorite is the default model for new threads (drag to reorder, marked Default); the picker shows only providers that are set up, each with its real logo.
