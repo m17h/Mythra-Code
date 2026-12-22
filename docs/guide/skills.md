@@ -27,8 +27,9 @@ Claude Code read the same file, so all your agents follow the same rules.
 
 ## Keep skills the same on all your computers
 
-[Agent Relay](https://github.com/m17h/agent-relay/releases) is a separate app that copies your skills and your
-own instructions to every computer you use. You don't need it for Mythra.
+[Agent Relay](https://mythra.work/#agent-relay) is a separate app that copies your skills and your
+own instructions to every computer you use. You don't need it for Mythra. To see what it looks like, open
+**Settings › Agent Relay** and press **What is Agent Relay?**
 
 If you use it, **Settings › Agent Relay** shows what it set up and which skills each agent gets. **Sync now**
 fetches the latest. Mythra only reads what Agent Relay set up. To change a skill, use Agent Relay itself.

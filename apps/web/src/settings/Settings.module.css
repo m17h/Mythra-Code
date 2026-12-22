@@ -144,6 +144,11 @@
   color: var(--negative);
 }
 
+/* The way to "What is Agent Relay?" once Relay is installed: its words line up with the rows' */
+.about {
+  margin: var(--sp-12) 0 0 var(--sp-8);
+}
+
 .info {
   flex: none;
   color: var(--text-3);

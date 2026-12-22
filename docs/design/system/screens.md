@@ -324,7 +324,7 @@ over its thread, with Back.
 - **Head:** the title "Inbox" (`--fs-heading`), and under it how the list is ordered, in one sentence: "From
   every project: what needs you, then failed checks, then work to review and to land, the oldest first. Pin what
   you want on top." Once something was moved, **Back to the default order** ends that line as a link. On the
-  right **Shortcuts** (ghost, keyboard icon, `?`).
+  right **Shortcuts** (ghost, keyboard icon, `?`), which opens the dialog with every Inbox key.
 - **Sections** appear only when they have something: **Pinned**, **Needs you**, **Failed checks**, **Ready to
   review**, **Ready to land**, with heads in `--fs-ui` semibold and a `--text-3` count. Under them the three that
   wait on nobody, folded behind a chevron: **Running**, **Follow-ups waiting**, **Idle**. An open one shows 50 rows,
@@ -355,7 +355,8 @@ over its thread, with Back.
   section. A row you pin or move keeps both.
 - **Nothing jumps while you look:** a row keeps its place in its section while the page is open, and a new one
   goes in where the order says.
-- **At the end:** the [disk line](#disk-space), then the keys used most as keycaps, in `--text-3`.
+- **At the end:** the [disk line](#disk-space), and nothing under it. The page lists no keys: they're under
+  **Shortcuts** (decisions/0017, 12).
 - **Calm:** with nothing waiting, "Nothing is waiting on you", how many threads are working, and New thread,
   centred. Pinned and the folded sections stay around it.
 - The sidebar row is **Inbox** with its count in `--accent-text`, the only accent in the sidebar.
@@ -570,3 +571,16 @@ version, "Check for updates", and "Update to 2.0.1…" as the row's key button o
 - **Waiting for your browser:** **Cancel** and **Open GitHub again**. The browser ends on a page that says "You're
   signed in to Mythra Code. You can close this tab.", and Mythra's window comes to the front.
 - **Signed in:** the name, "Signed in as @login", and **Sign out**, which asks first.
+
+**Agent Relay** shows what Relay set up here: the sync and **Sync now**, the library folder, the skills, what each
+agent gets, and at the end **About Agent Relay** (small ghost), which opens the dialog below.
+
+- **Not on this computer** (decisions/0017, 11): in place of the rows, one bordered panel, centred: Relay's icon
+  (48 px), "Agent Relay isn't on this computer", that Mythra works without it, and **What is Agent Relay?** (key).
+  Relay's settings that can't be read, or its helper skill without settings, aren't this: the rows stay and say
+  what's wrong.
+- **What is Agent Relay?** is a wide dialog: one sentence on what it is; a picture of the app at the full width,
+  with its caption and a small segmented control under it (Skills, Computers) that cross-fades between the two;
+  then **With Mythra Code** and **On its own** side by side, a few sentences each. **Close** has focus; **Get
+  Agent Relay at mythra.work** (key) opens the site's Agent Relay section in the browser and leaves the dialog
+  open. The pictures are part of the app, so they show offline.
