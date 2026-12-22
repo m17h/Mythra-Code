@@ -38,7 +38,7 @@ export function TerminalPanel({ terminal, focus }: { terminal: Terminal; focus: 
   return <div ref={box} className={styles.term} />;
 }
 
-/** Keeps every terminal on the tokens when the mode, theme or accent changes. */
+/** Keeps every terminal on the tokens when the mode, theme, accent, code font or text size changes. */
 export function useTerminalTheme(scope: () => Element | null) {
   useEffect(() => {
     const apply = () => {
@@ -48,7 +48,14 @@ export function useTerminalTheme(scope: () => Element | null) {
     const mo = new MutationObserver(apply);
     mo.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-mode", "data-theme", "data-accent", "style", "class"],
+      attributeFilter: [
+        "data-mode",
+        "data-theme",
+        "data-accent",
+        "data-text-size",
+        "style",
+        "class",
+      ],
     });
     return () => mo.disconnect();
   }, [scope]);

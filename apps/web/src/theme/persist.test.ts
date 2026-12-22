@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_APPEARANCE } from "./appearance.ts";
+import { FONT_IDS } from "./fonts.ts";
 import { parseAppearance } from "./persist.ts";
 
 // A bad saved value must never leave <html> with an attribute the tokens don't know (an unstyled,
@@ -25,6 +26,22 @@ describe("parseAppearance", () => {
       ...DEFAULT_APPEARANCE,
       theme: "slate",
     });
+  });
+
+  // The fonts offered before they were bundled can't ship with the app.
+  it("turns a font no longer offered into the default and keeps the rest", () => {
+    const old = { uiFont: "bahnschrift", codeFont: "consolas", mode: "light", textSize: 16 };
+    const kept = { ...DEFAULT_APPEARANCE, mode: "light", textSize: 16 };
+    expect(parseAppearance(JSON.stringify(old))).toEqual(kept);
+    const code = { ...old, uiFont: "segoe-var", codeFont: "cascadia-code" };
+    expect(parseAppearance(JSON.stringify(code))).toEqual({ ...kept, codeFont: "cascadia-code" });
+  });
+
+  it("restores every font on the list in all three settings", () => {
+    for (const id of FONT_IDS) {
+      const saved = { ...DEFAULT_APPEARANCE, uiFont: id, chatFont: id, codeFont: id };
+      expect(parseAppearance(JSON.stringify(saved))).toEqual(saved);
+    }
   });
 
   it("keeps a valid custom accent and drops one out of range", () => {

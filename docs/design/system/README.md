@@ -62,10 +62,11 @@ because the plan names it and the M1.8 code uses it, but only as glue, on the to
 (also in the plan) are fine for behaviour (focus traps, menus, roving focus) as long as they're
 unstyled and the look comes from our modules.
 
-**Fonts.** The interface uses the system's own faces (Segoe UI Variable on Windows, SF Pro on macOS):
-native, nothing to download, and their licences forbid bundling. The code faces, Cascadia Mono
-(default) and Cascadia Code (ligatures, an Appearance option), are bundled from Microsoft's OFL
-release in `src/styles/fonts/`, so code looks the same on every machine. Nothing loads from a CDN.
+**Fonts.** Every font the app offers ships inside it (`src/fonts/`, about 2 MB, all under the SIL Open Font
+License), so Mythra looks the same on every computer and never depends on what's installed. Nothing loads
+from a CDN. Segoe UI, SF Pro and Consolas aren't offered: their licences forbid bundling. The list is
+`src/theme/fonts.ts`; sources, versions and how to add one are in
+[`THIRD_PARTY_FONTS.md`](../../../apps/web/src/fonts/THIRD_PARTY_FONTS.md).
 
 ## Waiting on round 3.2
 

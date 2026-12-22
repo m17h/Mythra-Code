@@ -1,5 +1,5 @@
 // Settings › Appearance (M3.20; round 3.2 views-config.js appearance()): mode, theme, accent, fonts,
-// conversation text size, density and motion, each one attribute on <html> through setAppearance()
+// conversation text size, density and motion, each one hook on <html> through setAppearance()
 // (theme/persist.ts → applyAppearance()). Changes apply as they're made and are saved on this PC;
 // the preview shows the same choices in both modes at once.
 import { useSyncExternalStore } from "react";
@@ -7,17 +7,15 @@ import {
   ACCENTS,
   type Accent,
   type Appearance as AppearanceValue,
-  CODE_FONTS,
-  type CodeFont,
+  CHAT_FONTS,
   DENSITIES,
   MODES,
   MOTIONS,
   TEXT_SIZES,
   type TextSize,
   THEMES,
-  UI_FONTS,
-  type UiFont,
 } from "../theme/appearance.ts";
+import { FONT_IDS, FONTS, type FontId, fontStack } from "../theme/fonts.ts";
 import { getAppearance, setAppearance, subscribeAppearance } from "../theme/persist.ts";
 import { Segmented } from "../ui/Field.tsx";
 import { Picker, PickerItem } from "../ui/Picker/index.ts";
@@ -40,16 +38,6 @@ const ACCENT_LABEL: Record<Accent, string> = {
   violet: "Violet",
   magenta: "Magenta",
   graphite: "Graphite",
-};
-const UI_FONT_LABEL: Record<UiFont, string> = {
-  "segoe-var": "Segoe UI Variable",
-  segoe: "Segoe UI",
-  bahnschrift: "Bahnschrift",
-};
-const CODE_FONT_LABEL: Record<CodeFont, string> = {
-  "cascadia-mono": "Cascadia Mono",
-  "cascadia-code": "Cascadia Code",
-  consolas: "Consolas",
 };
 const DENSITY_LABEL = { compact: "Compact", default: "Default", comfortable: "Roomy" } as const;
 const MOTION_LABEL = { full: "Full", reduced: "Reduced" } as const;
@@ -153,37 +141,56 @@ function Swatches({ value }: { value: AppearanceValue["accent"] }) {
   );
 }
 
-function FontPicker<T extends string>({
-  label,
+/** One font setting: the same list for each, every name in its own font, and a line in the choice. */
+function FontRow<T extends FontId | "interface">({
+  title,
+  desc,
+  sample,
   list,
-  labels,
   value,
-  mono,
+  stack,
   onChange,
 }: {
-  label: string;
+  title: string;
+  desc: string;
+  sample: string;
   list: readonly T[];
-  labels: Record<T, string>;
   value: T;
-  mono?: boolean;
+  /** The font-family in force, as applied to the app. */
+  stack: string;
   onChange: (v: T) => void;
 }) {
+  const name = (f: FontId | "interface") =>
+    f === "interface" ? "Same as interface" : FONTS[f].label;
+  const face = (f: FontId | "interface") => (f === "interface" ? "var(--font-ui)" : fontStack(f));
   return (
-    <Picker
-      label={label}
-      align="end"
-      opener={(props) => (
-        <SelectOpener props={props} label={`${label}: ${labels[value]}`} mono={mono}>
-          {labels[value]}
-        </SelectOpener>
-      )}
+    <Row
+      title={title}
+      desc={
+        <>
+          {desc}
+          <div className={a.sample} style={{ fontFamily: stack }}>
+            {sample}
+          </div>
+        </>
+      }
     >
-      {list.map((f) => (
-        <PickerItem key={f} checked={f === value} onSelect={() => onChange(f)}>
-          {labels[f]}
-        </PickerItem>
-      ))}
-    </Picker>
+      <Picker
+        label={title}
+        align="end"
+        opener={(props) => (
+          <SelectOpener props={props} label={`${title}: ${name(value)}`}>
+            <span style={{ fontFamily: face(value) }}>{name(value)}</span>
+          </SelectOpener>
+        )}
+      >
+        {list.map((f) => (
+          <PickerItem key={f} checked={f === value} onSelect={() => onChange(f)}>
+            <span style={{ fontFamily: face(f) }}>{name(f)}</span>
+          </PickerItem>
+        ))}
+      </Picker>
+    </Row>
   );
 }
 
@@ -223,25 +230,33 @@ export function Appearance() {
         >
           <Swatches value={ap.accent} />
         </Row>
-        <Row title="Interface font">
-          <FontPicker
-            label="Interface font"
-            list={UI_FONTS}
-            labels={UI_FONT_LABEL}
-            value={ap.uiFont}
-            onChange={(uiFont) => setAppearance({ uiFont })}
-          />
-        </Row>
-        <Row title="Code font">
-          <FontPicker
-            label="Code font"
-            list={CODE_FONTS}
-            labels={CODE_FONT_LABEL}
-            value={ap.codeFont}
-            mono
-            onChange={(codeFont) => setAppearance({ codeFont })}
-          />
-        </Row>
+        <FontRow
+          title="Interface font"
+          desc="Menus, lists, buttons and headings."
+          sample="New thread, Inbox, Settings, 12 files changed"
+          list={FONT_IDS}
+          value={ap.uiFont}
+          stack="var(--font-ui)"
+          onChange={(uiFont) => setAppearance({ uiFont })}
+        />
+        <FontRow
+          title="Chat font"
+          desc="What you and the agents write in a thread. Code in it keeps the code font."
+          sample="The queue now survives a restart. Shall I add a test?"
+          list={CHAT_FONTS}
+          value={ap.chatFont}
+          stack="var(--font-chat)"
+          onChange={(chatFont) => setAppearance({ chatFont })}
+        />
+        <FontRow
+          title="Code font"
+          desc="Code, commands, diffs and the terminal."
+          sample="if (held.length !== 0) return replay(held);"
+          list={FONT_IDS}
+          value={ap.codeFont}
+          stack="var(--font-mono)"
+          onChange={(codeFont) => setAppearance({ codeFont })}
+        />
         <Row
           title="Conversation text"
           desc="The size of messages and replies. Menus and lists keep theirs."

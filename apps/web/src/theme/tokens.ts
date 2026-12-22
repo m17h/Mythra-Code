@@ -69,6 +69,7 @@ export const TOKENS = [
   // Type
   "font-ui",
   "font-display",
+  "font-chat",
   "font-mono",
   "fs-caption",
   "fs-meta",

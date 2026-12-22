@@ -91,9 +91,24 @@ Change a colour and you re-measure it (round 3.1's system.md §2.4 has the metho
 
 ## Type
 
-System faces: Segoe UI Variable (Text for UI, Display for headings) on Windows, SF Pro on macOS. Code:
-the bundled Cascadia Mono. Three weights: 400, 500, 600. **Never all caps.** Numbers that change are
-tabular (`font-variant-numeric: tabular-nums`).
+Three roles, each a font from the one bundled list (Appearance, below):
+
+| Token | Used for | Default |
+| --- | --- | --- |
+| `--font-ui` (and `--font-display`, the same font, for headings) | the interface | Figtree |
+| `--font-chat` | what the user and the agents write: message bubbles and replies, in the thread and quoted on a receipt | the interface font |
+| `--font-mono` | code, commands, diffs, logs, the terminal; also code inside a message | Cascadia Mono |
+
+Figtree is the default because it's the closest bundled match to Segoe UI Variable, which the app was designed
+in: the same x-height (0.50 em) and cap height (0.70 em), and text about 1.5% wider (Open Sans is 6% wider, Inter
+7%). Microsoft's own stand-in, Selawik, has no medium weight and no italic. Inter, then Cascadia Mono, fill in
+characters a font lacks. The proportional fonts bring a true italic; the monospaced ones are slanted for
+emphasis in a message.
+
+Interface parts inside a message (a code block's header, a visual's frame) set `--font-ui` themselves.
+
+Three weights: 400, 500, 600. **Never all caps.** Numbers that change are tabular
+(`font-variant-numeric: tabular-nums`).
 
 | Token | Size / line | Used for | Tailwind |
 | --- | --- | --- | --- |
@@ -186,15 +201,16 @@ Nothing sets a z-index above 1 except through these. Inside a component, use 0 a
 
 Settings › Appearance writes these through `applyAppearance()` in
 [`src/theme/appearance.ts`](../../../apps/web/src/theme/appearance.ts). Every change is instant: one
-attribute, one style recalculation, no cross-fade (fading every colour repaints the window).
+attribute (or, for a font, one custom property), one style recalculation, no cross-fade (fading every colour repaints the window).
 
 | Setting | Values | Hook |
 | --- | --- | --- |
 | Mode | Light, Dark (default) | `data-mode`. `index.html` starts in dark, and `public/appearance-boot.js` puts the saved mode in its place before the first paint |
 | Theme | Mythra, Warm, Slate, High contrast | `data-theme`: canvas hue and chroma; contrast also strengthens text and lines |
 | Accent | Orange, Amber, Teal, Blue, Violet, Magenta, Graphite, or custom | `data-accent`; a custom accent sets `--accent-h`, `--accent-c` and the four lightnesses inline. M3.20 must measure a custom accent (4.5:1 text, 3:1 dots on the sidebar, both modes) before offering it |
-| Interface font | Segoe UI Variable, Segoe UI, Bahnschrift | `data-ui-font` |
-| Code font | Cascadia Mono, Cascadia Code, Consolas | `data-code-font` |
+| Interface font | Figtree (default), Inter, Geist, Open Sans, IBM Plex Sans, Atkinson Hyperlegible Next, Source Serif 4, Literata, Cascadia Mono, Cascadia Code, JetBrains Mono, Fira Code, Geist Mono, IBM Plex Mono | `--font-ui`, set inline |
+| Chat font | Same as interface (default), or any font in that list | `--font-chat`, set inline |
+| Code font | Any font in that list; Cascadia Mono by default | `--font-mono`, set inline |
 | Conversation text | 13–17 px | `data-text-size`: `--text-body-size` and the code size with it |
 | Density | Compact, Default, Roomy | `data-density` |
 | Motion | Full (default), Reduced | `data-motion`: `full` or `reduced` |
@@ -222,7 +238,7 @@ The saved settings belong to M3.20; until it lands, `main.tsx` applies `DEFAULT_
 | `--key`, `--accent*`, `--positive*`, `--negative*`, `--live`, `--focus`, `--link` | same names: `bg-key`, `text-accent-text`, `text-negative`, … |
 | `--fs-*` with `--lh-*` | `text-caption` … `text-hero` |
 | `--fw-*`, `--tracking-tight` | `font-regular`, `font-medium`, `font-semibold`, `tracking-tight` |
-| `--font-ui`, `--font-mono` | `font-sans`, `font-code` |
+| `--font-ui`, `--font-mono` | `font-sans`, `font-code` (`--font-chat`: `font-(family-name:--font-chat)`) |
 | `--r-*` | `rounded-xs` … `rounded-xl`, `rounded-full` |
 | breakpoints | `w800:`, `w1024:`, `w1280:`, `w1920:` (min-width) |
 | anything else | `h-(--toolbar-h)`, `max-w-(--measure)`, … |
