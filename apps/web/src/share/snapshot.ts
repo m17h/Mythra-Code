@@ -1,14 +1,17 @@
-// A visual as a still. Diagrams and drawings are SVG already, so they stay sharp. A chart draws on a
-// canvas and a page runs scripts, inside the same sandboxed frame as in the app (visuals/frame.ts);
-// the frame is loaded once more, out of sight, and asked for its page as it looks when it's done.
+// A visual as a still. It's loaded once more, out of sight, in the same sandboxed frame as in the app
+// (visuals/frame.ts), and the frame is asked for its page as it looks when it's done: with the user's
+// fonts in it. Diagrams and drawings are SVG, so they stay sharp; a chart is a picture of its canvas.
 import type { VisualKind } from "@mythra/protocol";
 import type { Still } from "../timeline/context.ts";
 import { blocksPage, describeBlocked } from "../timeline/visuals/Frame.tsx";
 import { renderMermaid } from "../timeline/visuals/mermaid.ts";
+import { visualFonts } from "../timeline/visuals/useVisualFonts.ts";
 import {
   askForSnapshot,
   buildVisualFrame,
+  type FrameFonts,
   loadFrameDocument,
+  loadFrameFonts,
   loadFrameLibraries,
   readFrameMessage,
   readFrameSnapshot,
@@ -20,19 +23,26 @@ type Mode = "light" | "dark";
 /** The conversation's column (--measure): what a visual was laid out for. */
 const WIDTH = 720;
 /** A page may still draw after it loaded; a chart is there at once. */
-const SETTLE_MS = { chart: 80, html: 500 } as const;
+const SETTLE_MS = { chart: 80, svg: 80, html: 500 } as const;
 const LIMIT_MS = 10_000;
 /** Charts are pixels: enough of them for a sharp screen and for print. */
 const CHART_SCALE = 2;
 
 let last = 0;
 
-async function snapshotFrame(kind: "chart" | "html", title: string, content: string, mode: Mode) {
+async function snapshotFrame(
+  kind: "chart" | "svg" | "html",
+  title: string,
+  content: string,
+  mode: Mode,
+  fonts: FrameFonts,
+) {
   const frameId = `share${++last}`;
   const libs = await loadFrameLibraries(kind);
   const attrs = buildVisualFrame({ kind, title, content }, libs, {
     frameId,
     theme: mode,
+    fonts,
     chartScale: CHART_SCALE,
   });
   const frame = document.createElement("iframe");
@@ -104,17 +114,21 @@ export async function still(
   mode: Mode,
 ): Promise<Still> {
   try {
+    const { chat, code } = visualFonts();
+    const fonts = await loadFrameFonts(chat, code);
     if (kind === "mermaid" || kind === "svg") {
-      const svg = svgPicture(kind === "svg" ? content : await renderMermaid(content, mode));
+      const drawing = kind === "svg" ? content : await renderMermaid(content, mode, fonts);
+      const { html } = await snapshotFrame("svg", title, drawing, mode, fonts);
+      const svg = svgPicture(html, fonts.text);
       if (!svg) throw new Error("There's no drawing in it.");
       return { ...svg, mode };
     }
     if (kind === "chart") {
-      const { html } = await snapshotFrame(kind, title, content, mode);
+      const { html } = await snapshotFrame(kind, title, content, mode, fonts);
       return { ...pictureIn(html), mode };
     }
     if (kind === "html") {
-      const { html, height } = await snapshotFrame(kind, title, content, mode);
+      const { html, height } = await snapshotFrame(kind, title, content, mode, fonts);
       return { doc: staticPage(html, mode), height: Math.max(40, height), mode };
     }
     throw new Error("This kind of visual needs a newer Mythra Code.");

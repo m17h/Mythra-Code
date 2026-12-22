@@ -1,13 +1,16 @@
 // The sandboxed visual frame (decisions/0007): it never gets `allow-same-origin`, its CSP allows no
-// network and comes before anything the agent wrote, the pinned libraries can be inlined, and a
-// fenced block still streaming isn't rendered half-written.
-import { describe, expect, it } from "vitest";
+// network and comes before anything the agent wrote, it carries the user's fonts inside it, the pinned
+// libraries can be inlined, and a fenced block still streaming isn't rendered half-written.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FONTS } from "../theme/fonts.ts";
 import { splitFencedVisuals } from "./fenced.ts";
+import { loadFrameFonts } from "./fonts.ts";
 import { buildVisualFrame, FRAME_SANDBOX, readFrameMessage, type VisualSource } from "./frame.ts";
 import { loadFrameLibraries } from "./libraries.ts";
 
 const LIBS = { mermaid: "globalThis.mermaid={};", chart: "globalThis.Chart=function(){};" };
-const OPTS = { frameId: "f1", theme: "light" } as const;
+const FONT = { text: '"Literata", serif', code: '"Fira Code", monospace', faces: "" };
+const OPTS = { frameId: "f1", theme: "light", fonts: FONT } as const;
 const CHART = JSON.stringify({ type: "bar", labels: ["a"], series: [{ name: "s", values: [1] }] });
 const KINDS: VisualSource[] = [
   { kind: "html", title: "Page", content: "<p>hi</p>" },
@@ -22,6 +25,10 @@ function policies(doc: string): string[] {
     (m[1] ?? "").replace(/&#39;|&apos;/g, "'"),
   );
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("visual frames", () => {
   it.each(KINDS)("$kind: sandboxed without allow-same-origin, CSP blocks the network", (v) => {
@@ -39,7 +46,33 @@ describe("visual frames", () => {
       expect(directive(d)).toBe(`${d} 'none'`);
     }
     expect(directive("img-src")).toBe("img-src data: blob:");
+    expect(directive("font-src")).toBe("font-src data:");
     expect(csp).not.toMatch(/https?:|\*|'self'|'unsafe-eval'/);
+  });
+
+  // The frame can't load the app's files, so a font it only named was the computer's own instead.
+  it("carries the files of every font it names, and names none of the computer's", async () => {
+    vi.stubGlobal("fetch", async () => new Response("font"));
+    const fonts = await loadFrameFonts("plex-sans", "fira-code");
+    const f = buildVisualFrame(KINDS[0] as VisualSource, LIBS, { ...OPTS, fonts });
+    const embedded = new Set(
+      [...f.doc.matchAll(/@font-face\s*\{[^}]*?"([^"]+)"[^}]*url\("data:font\/woff2;base64,/g)].map(
+        (m) => m[1],
+      ),
+    );
+    expect([...embedded].sort()).toEqual(["Cascadia Mono", "Fira Code", "IBM Plex Sans", "Inter"]);
+    expect(f.doc).toContain(`body{font:14px/1.45 ${fonts.text}`);
+    for (const stack of f.doc.match(/<style>[\s\S]*?<\/style>/)?.[0].match(/font[^:;{]*:[^;}]+/g) ??
+      [])
+      for (const [, name] of stack.matchAll(/"([^"]+)"/g)) expect(embedded).toContain(name);
+  });
+
+  it("can embed every font Settings offers", async () => {
+    vi.stubGlobal("fetch", async () => new Response("font"));
+    for (const [id, { label }] of Object.entries(FONTS)) {
+      const { faces } = await loadFrameFonts(id as keyof typeof FONTS, "cascadia-mono");
+      expect(faces).toContain(`"${label}"`);
+    }
   });
 
   it("declares its policy before any agent content, which can only add stricter ones", () => {

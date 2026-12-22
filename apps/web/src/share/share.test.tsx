@@ -18,6 +18,27 @@ import { EngineContext } from "../data/hooks.ts";
 import type { ShareOptions } from "./gather.ts";
 import { type SharedPage, useSharedPage } from "./useSharedPage.tsx";
 
+// This page runs no frames: a visual's frame answers with the document it was given.
+vi.mock("../visuals/index.ts", async (original) => {
+  const docs = new Map<HTMLIFrameElement, string>();
+  const say = (frame: HTMLIFrameElement, data: object) =>
+    window.dispatchEvent(
+      new MessageEvent("message", { source: frame.contentWindow, origin: "null", data }),
+    );
+  return {
+    ...(await original<typeof import("../visuals/index.ts")>()),
+    loadFrameDocument(frame: HTMLIFrameElement, doc: string) {
+      docs.set(frame, doc);
+      Object.defineProperty(frame, "contentWindow", { value: {} });
+      const mythraFrame = /const id="([^"]+)"/.exec(doc)?.[1];
+      setTimeout(() => say(frame, { mythraFrame, type: "size", height: 9 }));
+    },
+    askForSnapshot(frame: HTMLIFrameElement, mythraFrame: string) {
+      say(frame, { mythraFrame, type: "snapshot", html: docs.get(frame), height: 9 });
+    },
+  };
+});
+
 const thread = makeThread({ id: "thr_A", title: "Fix <b>it</b>" });
 const threadId = thread.id;
 const png = { digest: "a".repeat(64), mime: "image/png", size: 4 };
@@ -94,6 +115,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", async () => Promise.reject(new Error("No server here")));
   root = createRoot(document.body.appendChild(document.createElement("div")));
   engine = new FakeEngine();
   engine.put("thread", thread);

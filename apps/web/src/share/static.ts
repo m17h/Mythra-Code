@@ -52,11 +52,13 @@ const px = (v: string | null | undefined): number | undefined => {
 };
 
 /**
- * The first `<svg>` in some markup as a picture of its own, sized as the app shows it: its own width,
- * or as wide as the page. Null when there's none.
+ * The first `<svg>` in a frame's snapshot as a picture of its own, sized as the app shows it: its own
+ * width, or as wide as the page. A picture sees none of the page around it, so the fonts it uses go
+ * inside, and so does the text style it had from the frame. Null when there's no `<svg>`.
  */
 export function svgPicture(
   markup: string,
+  font: string,
 ): { src: string; width?: number | undefined; height?: number | undefined } | null {
   const doc = new DOMParser().parseFromString(markup, "text/html");
   const svg = doc.querySelector("svg");
@@ -71,6 +73,15 @@ export function svgPicture(
   const width = px(svg.getAttribute("width")) ?? px(svg.style.maxWidth) ?? (ratio ? 720 : 300);
   const height = px(svg.getAttribute("height")) ?? (ratio ? width * ratio : 150);
   if (!ratio) svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  const faces = doc.getElementById("mythra-fonts")?.textContent;
+  if (faces) {
+    const style = doc.createElementNS("http://www.w3.org/2000/svg", "style");
+    style.textContent = faces;
+    svg.prepend(style);
+  }
+  // As attributes, which any style the drawing has of its own overrides.
+  if (!svg.hasAttribute("font-family")) svg.setAttribute("font-family", font);
+  if (!svg.hasAttribute("font-size")) svg.setAttribute("font-size", "14px");
   // On its own an <svg> needs a namespace and a size.
   svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   svg.setAttribute("width", String(width));

@@ -9,16 +9,19 @@ import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import {
   buildVisualFrame,
   type FrameAttributes,
+  type FrameFonts,
   type FrameLibraries,
   type FrameMessage,
   frameHostUrl,
   frameOrigin,
+  loadFrameFonts,
   loadFrameLibraries,
   readFrameMessage,
   sendFrameDocument,
 } from "../../visuals/index.ts";
 import { renderMermaid } from "./mermaid.ts";
 import { useColorMode } from "./useColorMode.ts";
+import { useVisualFonts } from "./useVisualFonts.ts";
 
 export type Built = { attrs: FrameAttributes } | { error: string } | null;
 
@@ -27,7 +30,10 @@ export function useFrameId(): string {
   return `v${useId().replace(/[^\w-]/g, "")}`;
 }
 
-/** Builds the frame for this content and theme; null while a library or the diagram loads. */
+/**
+ * Builds the frame for this content, theme and fonts, and again when one of them changes; null while
+ * a font, a library or the diagram loads.
+ */
 export function useFrame(
   kind: VisualKind | string,
   content: string | null,
@@ -36,27 +42,36 @@ export function useFrame(
   chartHeight?: number,
 ): Built {
   const theme = useColorMode();
+  const { chat, code } = useVisualFonts();
   const [state, setState] = useState<{ key: string; built: Built }>({ key: "", built: null });
-  const key = `${kind}\n${theme}\n${chartHeight ?? ""}\n${content ?? ""}`;
+  const key = `${kind}\n${theme}\n${chat}\n${code}\n${chartHeight ?? ""}\n${content ?? ""}`;
   useEffect(() => {
     if (content === null) return;
     let live = true;
     const done = (built: Built) => live && setState({ key, built });
-    const options = { frameId, theme, ...(chartHeight ? { chartHeight } : {}) };
-    const build = (k: VisualKind, c: string, libs: FrameLibraries) =>
+    const build = (k: VisualKind, c: string, libs: FrameLibraries, fonts: FrameFonts) => {
+      const options = { frameId, theme, fonts, ...(chartHeight ? { chartHeight } : {}) };
       done({ attrs: buildVisualFrame({ kind: k, title, content: c }, libs, options) });
-    const fail = (err: unknown) =>
-      done({ error: err instanceof Error ? err.message : String(err) });
-    if (kind === "mermaid")
-      renderMermaid(content, theme).then((svg) => build("svg", svg, {}), fail);
-    else if (kind === "chart")
-      loadFrameLibraries("chart").then((libs) => build("chart", content, libs), fail);
-    else if (kind === "html" || kind === "svg") build(kind, content, {});
-    else fail(new Error("This kind of visual needs a newer Mythra Code."));
+    };
+    const draw = async () => {
+      if (kind === "mermaid") {
+        const fonts = await loadFrameFonts(chat, code);
+        build("svg", await renderMermaid(content, theme, fonts), {}, fonts);
+      } else if (kind === "html" || kind === "svg" || kind === "chart") {
+        const [fonts, libs] = await Promise.all([
+          loadFrameFonts(chat, code),
+          loadFrameLibraries(kind),
+        ]);
+        build(kind, content, libs, fonts);
+      } else throw new Error("This kind of visual needs a newer Mythra Code.");
+    };
+    draw().catch((err: unknown) =>
+      done({ error: err instanceof Error ? err.message : String(err) }),
+    );
     return () => {
       live = false;
     };
-  }, [key, kind, content, theme, frameId, title, chartHeight]);
+  }, [key, kind, content, theme, chat, code, frameId, title, chartHeight]);
   return state.key === key ? state.built : null;
 }
 

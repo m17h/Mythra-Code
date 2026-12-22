@@ -27,6 +27,9 @@ export const FONTS = {
 export type FontId = keyof typeof FONTS;
 export const FONT_IDS = Object.keys(FONTS) as FontId[];
 
+/** The two with the widest coverage, which stand in for characters the others lack. */
+export const SPARE_FONTS: readonly string[] = ["Inter", "Cascadia Mono"];
+
 /**
  * The font-family value for a font. The two bundled fonts with the widest coverage stand in for
  * characters it lacks (arrows, Greek, box drawing): the monospaced one first in code, so a
@@ -34,7 +37,7 @@ export const FONT_IDS = Object.keys(FONTS) as FontId[];
  */
 export function fontStack(id: FontId, use: "text" | "code" = "text"): string {
   const { label, kind } = FONTS[id];
-  const spare = use === "code" ? ["Cascadia Mono", "Inter"] : ["Inter", "Cascadia Mono"];
+  const spare = use === "code" ? SPARE_FONTS.toReversed() : SPARE_FONTS;
   const names = [label, ...spare.filter((name) => name !== label)];
   return `${names.map((name) => `"${name}"`).join(", ")}, ${kind}`;
 }

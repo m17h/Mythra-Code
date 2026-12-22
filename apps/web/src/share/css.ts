@@ -138,23 +138,35 @@ export async function appSheets(): Promise<Sheet[]> {
 const familiesOf = (stack: string) =>
   selectors(stack).map((f) => f.trim().replace(/^(["'])(.*)\1$/, "$2"));
 
+/** Characters some bundled fonts lack and the stand-ins have (theme/fonts.ts). */
+const UNCOMMON = /[\u0250-\u1fff\u2070-\u209f\u2100-\u2121\u2123-\u23ff\u2500-\u25ff]/;
+
 /**
  * The bundled families the text under `root` asks for: in each font stack, the first one there's a
  * face for. A system font named before it isn't in the file: whoever has it sees it, and everyone
- * else gets the bundled one.
+ * else gets the bundled one. `spares` are the next ones, where the text has characters the first may
+ * lack (arrows, Greek, box drawing), so those don't fall to the reader's own fonts.
  */
-export function usedFamilies(root: Element, faces: readonly Face[]): Set<string> {
+export function usedFamilies(
+  root: Element,
+  faces: readonly Face[],
+): { families: Set<string>; spares: Set<string> } {
   const have = new Set(faces.map((f) => f.family));
-  const stacks = new Set<string>();
-  for (const el of [root, ...root.querySelectorAll("*")])
-    if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
-      stacks.add(getComputedStyle(el).fontFamily);
-  const out = new Set<string>();
-  for (const stack of stacks) {
-    const first = familiesOf(stack).find((f) => have.has(f));
-    if (first) out.add(first);
+  const stacks = new Map<string, boolean>();
+  for (const el of [root, ...root.querySelectorAll("*")]) {
+    const text = [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : "")).join("");
+    if (!text.trim()) continue;
+    const stack = getComputedStyle(el).fontFamily;
+    stacks.set(stack, stacks.get(stack) || UNCOMMON.test(text));
   }
-  return out;
+  const families = new Set<string>();
+  const spares = new Set<string>();
+  for (const [stack, uncommon] of stacks) {
+    const [first, spare] = familiesOf(stack).filter((f) => have.has(f));
+    if (first) families.add(first);
+    if (spare && uncommon) spares.add(spare);
+  }
+  return { families, spares };
 }
 
 /** Whether a face's `unicode-range` has any of these characters; a face without one has them all. */
@@ -173,14 +185,19 @@ function covers(body: string, chars: ReadonlySet<number>): boolean {
 
 const URL_IN = /url\(\s*(["']?)([^"')]+)\1\s*\)/i;
 
-/** `@font-face` rules with their files inside. A face whose file can't be read is left out. */
+/** `@font-face` rules with their files inside; of a spare, only the upright ones. A face whose file can't be read is left out. */
 export async function embedFaces(
   faces: readonly Face[],
-  families: ReadonlySet<string>,
+  { families, spares }: { families: ReadonlySet<string>; spares: ReadonlySet<string> },
   text: string,
 ): Promise<string> {
   const chars = new Set([...text].map((c) => c.codePointAt(0) ?? 0));
-  const wanted = faces.filter((f) => families.has(f.family) && covers(f.body, chars));
+  const wanted = faces.filter(
+    (f) =>
+      (families.has(f.family) ||
+        (spares.has(f.family) && !/font-style\s*:\s*italic/i.test(f.body))) &&
+      covers(f.body, chars),
+  );
   const rules = await Promise.all(
     wanted.map(async ({ body, base }) => {
       const url = URL_IN.exec(/src\s*:\s*([\s\S]+)/i.exec(body)?.[1] ?? "")?.[2];
