@@ -3795,3 +3795,47 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       Cursor may still run. Not tried.
     - On the PC, Codex wrote a trust line for each demo folder into `config.toml` (CODEX-048). They're removed.
   - **`pnpm check`:** passed in 79.1 s, merged with `main` at `b71ab64a` (242 test files, 1822 tests).
+- **2.0's window has a folder of its own (2026-12-22, branch `t3/separate-webview2-data-folder`), for M7.8:**
+  - **Before.** Tauri keeps the window's files (WebView2's caches, and the page's storage with the theme and the
+    layout) in the folder named after the identifier. The release has 1.x's, so 2.0's window would have shared
+    `%LOCALAPPDATA%\com.kiwi.harness` with 1.x's, and the uninstaller had to leave 2.0's part of it behind. It was
+    left open in "Uninstaller keeps 1.x data", above.
+  - **Now** the release's window has `~/.mythra/code-window`, beside the data root (PLATFORM-044), and 2.0 keeps
+    nothing in 1.x's two folders. The uninstaller's box deletes the new folder too, by its exact name. The beta and the
+    dev build have theirs where they were. The continuity values are as they were.
+  - **How.** One function names the folder (`window_files` in `paths.rs`). The window is made with it (`chrome.rs`),
+    and the uninstaller's helper deletes what it names (`erase.rs`).
+  - **What only the window keeps:** Settings › Appearance, which panels are open and how wide, the thread that was open
+    last, the project picked last in New thread, and the view of the Usage page. Everything else is in the engine.
+    Nothing is moved over: a 2.0 with the release's identity was never published, and 2.0 never read 1.x's settings.
+  - **Decided here:**
+    - Beside the data root, not in it: the engine sets the permissions of everything in there at every start, just
+      when WebView2 starts too.
+    - Not in a folder inside `%LOCALAPPDATA%\com.kiwi.harness`: that one is 1.x's, and Mythra Work's uninstaller
+      deletes it whole.
+    - Not with `dataDirectory` in `tauri.conf.json`, which Tauri would make `%LOCALAPPDATA%\main\…`, and not with its
+      `profile_identifier`, which on Windows is a second profile inside 1.x's folder.
+    - Only the beta, dev and perf builds use Tauri's folder. A build with any other identifier gets one of its own, so
+      a new one can't end up in 1.x's by accident.
+  - **How it was checked.**
+    - `pnpm staging:drill`, twice, every step. After a real 1.37.3 has updated itself to 2.0, 2.0's window runs on
+      `~/.mythra/code-staging-window`, and from then on no file in 1.x's two folders appeared, changed or went: not
+      through two more updates, two uninstalls and two installs. A plain uninstall keeps the new folder, and one with
+      the box ticked deletes it. With the window forced into 1.x's folder, as before, the new step doesn't pass.
+    - By hand on the staging app: a theme picked in Settings is still there after a restart, and after a plain
+      uninstall and a new install. `uninstall.exe /S /DELETEAPPDATA` deletes its folder and nothing of 1.x's.
+    - `cargo test`: 32, one of them new. `scripts/uninstaller.test.mjs` has a new test, which fails when the release is
+      put back in Tauri's folder or the window stops asking `window_files`.
+  - **Shot:** `%LOCALAPPDATA%\mythra-dev\shots\window-folder\uninstalled.png`, the uninstaller's list of what it
+    deleted and kept.
+  - **Docs:** the guide's privacy page has the new place and lists the window's files with what the box deletes. The
+    update page and the release notes were right already.
+  - **Left open:**
+    - Mythra Work's list for Mythra Code needs `~/.mythra/code-window` with 2.0's data, when it gets that ("Uninstaller
+      keeps 1.x data", above).
+    - The Mac (M3.8): WebKit keeps the storage by bundle identifier, so there 2.0 would still share 1.x's. The two use
+      different names in it, so nothing clashes. Tauri's `profile_identifier` would separate them (macOS 14 and
+      later).
+    - The real identity, which can't be tried on this PC. The release-time steps in `update-drill.md` look for the
+      folder now.
+  - **`pnpm check`:** passed in 49.8 s, merged with `main` at `cc5b255c` (242 test files, 1823 tests).

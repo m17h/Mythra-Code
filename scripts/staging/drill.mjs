@@ -86,6 +86,9 @@ async function drill({ steps, feed, legacy, fresh }) {
     return running(FIRST, step);
   });
   note(`shell ${first.shell.pid}, engine ${first.engine.pid}, window and tray connected`);
+  const apart = "2.0's window has files of its own, not 1.x's";
+  await steps.task(apart, MIN, (step) => app.until(data.windowsApart, step));
+  note(data.ownWindow);
   const thread = await steps.task("make a thread to keep", MIN, async (step) => {
     const folder = join(workDir, "project");
     mkdirSync(folder, { recursive: true });
@@ -179,6 +182,7 @@ async function drill({ steps, feed, legacy, fresh }) {
   const clean = await steps.task(`${THIRD} opens from the Start menu`, 3 * MIN, async (step) => {
     const now = await open(step);
     check((await engine.projectCount(step)) === 0, "it isn't empty");
+    await nothingLost();
     await app.capture("11-fresh-install", step);
     return now;
   });
