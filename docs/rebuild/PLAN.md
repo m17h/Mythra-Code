@@ -650,7 +650,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
     drill on the published files (M7.10) has the last word.
   - [ ] (Mac) The same drill with a staging `.app`.
 - [ ] M7.6 [P] Performance: 8 parallel streams and a 10,000-message thread on both webviews; input p95 under 100 ms.
-- [ ] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
+- [x] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
 - [ ] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.

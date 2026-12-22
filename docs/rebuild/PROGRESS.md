@@ -3424,3 +3424,35 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       still use MCP servers from the user's own Codex settings.
   - **`pnpm check`:** passed in 59.2 s, merged with `main` at `c7dcf77f` (213 test files, 1630 tests,
     1 skipped).
+- **M7.7 README, user docs and release notes (2026-12-21, branch `t3/readme-user-docs-release-notes`):**
+  - **What's there.** `README.md` is a front page for people who use the app; setup, commands and layout moved to
+    `docs/development.md` and were brought up to date. `docs/guide/` has twelve short pages and an index, with five
+    screenshots of the sample data (636 KB). `docs/releases/2.0.0.md` has the notes: what 1.x users must know
+    first, what's new, what was dropped and why, and the known limits.
+  - **How it was checked.** Every name in bold was looked up as visible text in `apps/web/src` or the shell, and
+    what the pages say the app does was checked against the code, the specs and this log. Links, anchors and
+    images resolve. Nobody outside the project has read the pages yet.
+  - **Decided here:**
+    - The guide calls the Desk **Inbox**, because the app does (decisions/0008).
+    - One page more than the item asked for, "Working in a thread": access levels, queue and steer, Undo and Hand
+      off had no other home.
+    - The release notes list as dropped only what the plan and the decisions record. From PLAN.md's "Not
+      planned", three things aren't there because 1.x never had them: a race between models at the start, hidden
+      provider names, and telemetry.
+  - **Before 2.0.0 is published** (the list is in `docs/releases/README.md`): the version is still
+    `2.0.0-alpha.1`, so `release:publish` looks for `2.0.0-alpha.1.md` until it's raised to `2.0.0`. "Windows only
+    for now" is wrong once the Mac half is in the release. The unsigned-installer lines follow D6.
+  - **Found on the way, not changed:**
+    - **Another provider's model, picked in a started thread, gets none of the conversation, and nothing says so.**
+      The new provider is asked to resume the old one's session, and starts a new one when it can't (`sessionPlan`
+      in `account-session.ts` and `openOn` in `providers.ts` don't look at the provider). Seen with the fake
+      providers. The guide points to Hand off for this.
+    - The uninstaller's "Delete the application data" also deletes 1.x's threads, because the release keeps 1.x's
+      identifier. The notes and the guide warn about it.
+  - **Left open:**
+    - 1.x's own README lists things 2.0 doesn't have and no decision mentions: the local site preview, project
+      knowledge, editing the global instruction files in the app, project profiles, several linked pull requests
+      per thread, cloning and publishing a repository, and staging files by hand. The notes don't name them; they
+      ask people to say what they miss.
+    - Not tried with a real account, so described from the code: OpenRouter, Cursor, a second opinion, and moving a
+      conversation between two accounts.

@@ -1,0 +1,79 @@
+# Working in a thread
+
+A thread is one conversation with an agent, about one piece of work.
+
+![A thread: your request with its Done when list, the agent's reply, and the message box below](images/thread.png)
+
+## Choose the model and what the agent may do
+
+The buttons under the message box set the model, how hard it thinks (**Effort**), and what the agent may
+do. You can change them at any time. Changes count from your next message.
+
+| Access | What the agent may do |
+| --- | --- |
+| **Read only** | Read and answer. It doesn't change your files. |
+| **Ask first** | It asks you before each edit, and before each command that could change something. |
+| **Edit files** | It edits without asking. Commands ask first, or run in a sandbox (fenced in) if the agent has one. |
+| **Full access** | Anything your own account can do on this computer, without asking. |
+
+New threads start on **Ask first**, unless your project says otherwise. Cursor doesn't offer it: it can't
+ask before an edit.
+
+## Answer the agent
+
+When an agent needs permission, choose **Allow**, **Allow for this session** or **Deny**. When it has a
+question, pick an answer or write your own. The same request also waits in your [Inbox](inbox.md).
+
+What you allow runs with your own account's rights, so read a command before you allow it.
+
+## Send a message while it works
+
+- **Enter** puts your message in line. The agent gets it when it finishes this turn.
+- **Ctrl+Enter** sends it right away, into the work that's going on.
+- **Stop** (`Ctrl+.`) stops the agent.
+
+A message marked **Held** wasn't sent, because something changed after you wrote it: the turn before it
+didn't finish, say, or you picked another model. Point at it to see why. Press **Send now** if you still
+want it sent.
+
+Type `@` to point the agent at a file. Press + to attach images.
+
+## Undo a turn
+
+Point at your message and press **Undo this turn**. Mythra lists the files that go back to how they were
+before that message, and undoes any later turns too. Changed your mind? Press **Redo**.
+
+Only files go back. The conversation stays, and the agent isn't told, so mention it in your next message.
+
+## Continue with another provider
+
+Open the thread's title and choose **Hand off…**. Mythra writes a briefing from what it knows: your
+request, what changed, and how the checks went. Edit it if you like, then continue with any model, in the
+same files or in a new copy.
+
+You can also pick another provider's model under the message box, but then the new agent sees only your
+files, not the conversation so far.
+
+## Let agents work together
+
+Just ask, in your own words:
+
+- "Have Codex review this when you're done."
+- "Start three threads, one for each of these bugs."
+
+Helpers an agent starts are listed under **Agents**, at the top right, while they work. They ask the agent
+that started them for permission, never you, and never get more access than it has. In
+**Settings › Sub-agents** you can say how and when to use other models.
+
+## See what the agent knows
+
+Press the eye button, **What this agent sees**, for the instructions, skills and tools this thread's agent
+gets. More in [Skills and Agent Relay](skills.md).
+
+## Tidy up
+
+- **Archive** a finished thread from its ⋯ button in the sidebar. **Undo** shows for a moment. After that,
+  2.0 has no list of archived threads yet.
+- **Remove many at once** with **Edit**, beside **Projects** in the sidebar. Your project folders stay
+  where they are. Mythra deletes only the copies and chat folders it made, and warns you first about
+  changes nobody kept.
