@@ -3656,4 +3656,4 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       ask people to say what they miss.
     - Not tried with a real account, so described from the code: OpenRouter, Cursor, a second opinion, and moving a
       conversation between two accounts.
-  - **`pnpm check`:** passed in 69.5 s, merged with `main` at `b9288f79` (233 test files, 1785 tests, 1 skipped).
+  - **`pnpm check`:** passed in 76.5 s, merged with `main` at `008ea51b` (233 test files, 1786 tests, 1 skipped).
