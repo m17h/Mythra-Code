@@ -6,8 +6,9 @@
 // and whatever else the user had staged stays staged. Nothing is pushed or merged.
 import path from "node:path";
 import { GitError } from "./errors.ts";
+import { rememberTree } from "./known-repo.ts";
 import { toGitEnvPath } from "./paths.ts";
-import { readHead, readHeadState, resolveCommit } from "./repo.ts";
+import { locateHead, resolveCommit } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
 
@@ -169,9 +170,9 @@ export async function identityEnv(git: Git, cwd: string): Promise<Env> {
 }
 
 export async function keepTree(git: Git, o: KeepTreeOptions): Promise<KeptTree> {
-  const head = await readHead(git, o.cwd);
-  if (head !== o.expectedHead) {
-    throw new GitError("head-moved", `HEAD is ${head ?? "unborn"}, not ${o.expectedHead}`);
+  const at = await locateHead(git, o.cwd);
+  if (at.head !== o.expectedHead) {
+    throw new GitError("head-moved", `HEAD is ${at.head ?? "unborn"}, not ${o.expectedHead}`);
   }
   // The tree is an object here (a snapshot pinned it under a private ref); `commit-tree` refuses one
   // that isn't.
@@ -181,13 +182,14 @@ export async function keepTree(git: Git, o: KeepTreeOptions): Promise<KeptTree> 
     input: message,
     env: await identityEnv(git, o.cwd),
   });
+  rememberTree(at, commit, o.tree);
   // Compare-and-set: a branch that moved since the check above is left alone.
   await git.run(["update-ref", "-m", "mythra: keep", "HEAD", commit, o.expectedHead], {
     cwd: o.cwd,
   });
   // quirk: GIT-005
   // Read HEAD and the branch again rather than trusting the exit codes.
-  const { head: after, branch } = await readHeadState(git, o.cwd);
+  const { head: after, branch } = await locateHead(git, o.cwd);
   if (after !== commit) {
     throw new GitError("head-moved", `Kept ${commit}, but HEAD is now ${after ?? "unborn"}`);
   }

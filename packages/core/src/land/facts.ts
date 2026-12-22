@@ -2,13 +2,14 @@
 // the branch checked out in the project folder), and what Git and gh say about it right now. Reads
 // only: nothing here writes a file, a ref or a row.
 import {
+  betweenCommits,
   type GitHubRepo,
   ghStatus,
   type LandPlan,
+  locateHead,
   parseGitHubUrl,
   planLand,
   readHead,
-  readHeadState,
   readStatus,
   remoteUrl,
   splitNul,
@@ -82,7 +83,7 @@ export async function landFacts(core: EngineCore, x: Landable): Promise<LandFact
   const [head, status, mine] = await Promise.all([
     readHead(git, x.checkout.path),
     readStatus(git, x.checkout.path),
-    readHeadState(git, x.repo),
+    locateHead(git, x.repo),
   ]);
   const target = shortBranch(mine.branch);
   const targetTip = target ? mine.head : null;
@@ -93,37 +94,40 @@ export async function landFacts(core: EngineCore, x: Landable): Promise<LandFact
 }
 
 /** What the attempt changes since it and the target parted (binary files counted apart). */
-async function patchStats(core: EngineCore, cwd: string, plan: LandPlan): Promise<DiffStats> {
+function patchStats(core: EngineCore, cwd: string, plan: LandPlan): Promise<DiffStats> {
+  const { target, source } = plan;
+  return betweenCommits(cwd, "patchStats", [target, source], () =>
+    countPatch(core, cwd, plan),
+  ).catch(() => NO_STATS);
+}
+
+async function countPatch(core: EngineCore, cwd: string, plan: LandPlan): Promise<DiffStats> {
   const git = core.ports.land.git;
-  try {
-    const base = (await git.text(["merge-base", plan.target, plan.source], { cwd })).trim();
-    const r = await git.run(
-      [
-        "diff",
-        "--numstat",
-        "-z",
-        "--no-renames",
-        "--no-ext-diff",
-        "--no-textconv",
-        base,
-        plan.source,
-      ],
-      { cwd },
-    );
-    const s = { ...NO_STATS };
-    for (const rec of splitNul(r.stdout)) {
-      const [added, deleted] = rec.toString("utf8").split("\t");
-      s.files++;
-      if (added === "-") s.binary++;
-      else {
-        s.insertions += Number(added) || 0;
-        s.deletions += Number(deleted) || 0;
-      }
+  const base = (await git.text(["merge-base", plan.target, plan.source], { cwd })).trim();
+  const r = await git.run(
+    [
+      "diff",
+      "--numstat",
+      "-z",
+      "--no-renames",
+      "--no-ext-diff",
+      "--no-textconv",
+      base,
+      plan.source,
+    ],
+    { cwd },
+  );
+  const s = { ...NO_STATS };
+  for (const rec of splitNul(r.stdout)) {
+    const [added, deleted] = rec.toString("utf8").split("\t");
+    s.files++;
+    if (added === "-") s.binary++;
+    else {
+      s.insertions += Number(added) || 0;
+      s.deletions += Number(deleted) || 0;
     }
-    return s;
-  } catch {
-    return NO_STATS;
   }
+  return s;
 }
 
 export interface PrFacts {

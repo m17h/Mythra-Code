@@ -289,7 +289,8 @@ function runGit(
   });
 }
 
-function failed(args: readonly string[], code: number, stderr: string): GitError {
+/** The error for a command that ended with `code`. */
+export function failed(args: readonly string[], code: number, stderr: string): GitError {
   const firstLine = stderr.split(/\r?\n/).find((l) => l.trim() !== "") ?? `exit code ${code}`;
   const notRepo = /not a git repository/i.test(stderr);
   return new GitError(notRepo ? "not-a-repo" : "git-failed", `git ${args[0] ?? ""}: ${firstLine}`, {
