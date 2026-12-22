@@ -1,6 +1,6 @@
 import { type EntityOf, selectThread } from "@mythra/client";
-import type { ProjectId, ThreadId } from "@mythra/protocol";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { attemptTitle, type ProjectId, type ThreadId } from "@mythra/protocol";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   type RefObject,
@@ -11,15 +11,18 @@ import {
   useState,
 } from "react";
 import { useAgentGlyph } from "../agents/data.ts";
+import { Letter } from "../attempts/Letter.tsx";
 import { chatsProject, userProjects } from "../data/chats.ts";
 import { useCommand } from "../data/commands.ts";
 import { useDeskByThread } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { useThreads } from "../data/threads.ts";
+import { planPath } from "../plan/nav.ts";
 import { ProjectMenu } from "../project/ProjectMenu.tsx";
 import { threadPath } from "../routes/nav.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { IconButton } from "../ui/Button.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { ListRow } from "../ui/ListRow.tsx";
 import { Menu, MenuItem } from "../ui/Menu.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
@@ -114,7 +117,9 @@ function rove(box: HTMLElement | null, e: KeyboardEvent) {
   if (!box) return;
   const rows = [...box.querySelectorAll<HTMLElement>("[data-row]")];
   const active = document.activeElement as HTMLElement | null;
-  const at = rows.findIndex((r) => r === active || r.parentElement?.contains(active));
+  // On a row, or in one's actions: rows that share a parent are told apart by the first.
+  const on = active ? rows.indexOf(active) : -1;
+  const at = on < 0 ? rows.findIndex((r) => r.parentElement?.contains(active)) : on;
   let to = -1;
   if (e.key === "ArrowDown") to = Math.min(rows.length - 1, at + 1);
   else if (e.key === "ArrowUp") to = Math.max(0, at - 1);
@@ -134,6 +139,9 @@ function rove(box: HTMLElement | null, e: KeyboardEvent) {
   }
 }
 
+/** For a row that arrives while the list may be scrolled away from it. */
+const bringIntoView = (row: HTMLElement | null) => row?.scrollIntoView({ block: "nearest" });
+
 function ProjectGroup({
   project,
   desk,
@@ -142,7 +150,12 @@ function ProjectGroup({
   desk: ReadonlyMap<string, EntityOf<"deskEntry">[]>;
 }) {
   const navigate = useNavigate();
-  const params = useParams({ strict: false }) as { threadId?: string; agentId?: string };
+  const params = useParams({ strict: false }) as {
+    projectId?: string;
+    threadId?: string;
+    agentId?: string;
+  };
+  const onPlan = useLocation().pathname === `/projects/${project.id}/plan`;
   const { threads, error, refresh } = useThreads(project.id as ProjectId);
   const version = useThreadsVersion();
   const now = useMinute();
@@ -190,7 +203,7 @@ function ProjectGroup({
             <PickRow
               key={t.id}
               checked={cleanup.threadChecked(t.id, project.id)}
-              glyph={<StateGlyph kind={threadGlyph(t, desk.get(t.id))} />}
+              glyph={<RowMark thread={t} kind={threadGlyph(t, desk.get(t.id))} />}
               title={t.title}
               meta={age(t.updatedAt, now)}
               onToggle={() => cleanup.toggleThread(t.id, project.id)}
@@ -233,6 +246,18 @@ function ProjectGroup({
           </>
         }
       />
+      {/* Its plan has a row only while it's on screen, so the sidebar always says where you are. */}
+      {onPlan && (
+        <ListRow
+          ref={bringIntoView}
+          data-row=""
+          tabIndex={0}
+          current
+          glyph={<Icon name="board" size={16} />}
+          title="Plan"
+          onClick={() => void navigate(planPath(project.id))}
+        />
+      )}
       {!collapsed && error && <p className={styles.rowError}>Couldn't load threads · {error}</p>}
       {!collapsed &&
         rows.map((t) => (
@@ -246,6 +271,16 @@ function ProjectGroup({
           />
         ))}
     </div>
+  );
+}
+
+/** A row's status, then its letter when it's another attempt at a task with the same title. */
+function RowMark({ thread, kind }: { thread: Thread; kind: ReturnType<typeof threadGlyph> }) {
+  return (
+    <>
+      <StateGlyph kind={kind} />
+      <Letter thread={thread} />
+    </>
   );
 }
 
@@ -268,6 +303,7 @@ export function ThreadRow({
   const toast = useToast();
   const agentTitle = useSelector((s) => (agentId ? selectThread(s, agentId)?.title : undefined));
   const agentGlyph = useAgentGlyph(agentId);
+  const name = attemptTitle(thread);
   const setArchived = async (archived: boolean) => {
     const done = await archive.run({ threadId: thread.id as ThreadId, archived });
     if (!done) return;
@@ -275,7 +311,7 @@ export function ThreadRow({
     if (!archived) return;
     if (params.threadId === thread.id) void navigate({ to: "/new" });
     toast({
-      text: `Archived “${thread.title}”`,
+      text: `Archived “${name}”`,
       action: { label: "Undo", run: () => void setArchived(false) },
     });
   };
@@ -286,14 +322,14 @@ export function ThreadRow({
         tabIndex={current ? 0 : -1}
         current={current}
         className={agentId ? styles.parentRow : undefined}
-        glyph={<StateGlyph kind={glyph} />}
+        glyph={<RowMark thread={thread} kind={glyph} />}
         title={thread.title}
         meta={shownAge}
         data-tip-overflow=""
         onClick={() => void navigate(threadPath(thread.projectId, thread.id))}
         actions={
           <Menu
-            label={`More for ${thread.title}`}
+            label={`More for ${name}`}
             trigger={(p) => (
               <IconButton
                 {...p}
@@ -301,7 +337,7 @@ export function ThreadRow({
                 tabIndex={-1}
                 size="sm"
                 icon="more"
-                label={`More for ${thread.title}`}
+                label={`More for ${name}`}
                 tip="More"
               />
             )}

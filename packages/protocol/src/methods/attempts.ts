@@ -50,12 +50,16 @@ export const attemptCommands = {
     z.union([z.object({ turnId: TurnId }), z.object({ queueEntryId: QueueEntryId })]),
     "M4",
   ),
-  /** Target is the source thread's task. */
+  /**
+   * A sibling attempt (`B`) at the source thread's task, which is the target `expectRev` guards: the
+   * same first message, in its own worktree restored to the task's original base. Works while the
+   * source runs. `turnId` is null when a reached spending limit holds the message.
+   */
   "attempt.tryAnother": command(
     "send",
     req("task"),
     z.object({ sourceThreadId: ThreadId, binding: BindingInput }),
-    z.object({ threadId: ThreadId, turnId: TurnId }),
+    z.object({ threadId: ThreadId, turnId: TurnId.nullable() }),
     "M4",
   ),
   /**
@@ -94,6 +98,8 @@ export const attemptCommands = {
       /** `LandPreview.target`: the branch the user saw. */
       target: z.string().min(1),
       previewId: z.string().min(1),
+      /** [M5] `merge` only: tick the plan item this task does once it's in, unless that needs a look. */
+      tickPlan: z.boolean().optional(),
     }),
     z.object({ landId: z.string() }),
   ),

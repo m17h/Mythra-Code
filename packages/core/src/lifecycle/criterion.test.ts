@@ -125,7 +125,11 @@ describe("done criteria (lifecycle.md §9.4)", () => {
       verdictOfRun(c, { version: 2 }, Object.assign({}, run, o));
     expect(says(command)).toBe("passed");
     expect(says(command, { status: "failed" })).toBe("failed");
+    // The attempt changed its tests (M4.4): it can still fail, and a pass has to be looked at.
+    const needsReview = [{ kind: "testsModified", paths: ["a.test.ts"] }];
+    expect(says(command, { status: "failed", needsReview })).toBe("failed");
     for (const o of [
+      { needsReview },
       { status: "timedOut" },
       { status: "errored" },
       { status: "cancelled" },

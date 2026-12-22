@@ -46,6 +46,12 @@ const ICONS = {
     },
   ],
   sidebar: [{ r: [2, 2.75, 12, 10.5, 2] }, { d: "M6.25 2.75v10.5" }],
+  /** A project's plan as a board: three columns. */
+  board: [
+    { r: [1.75, 2.75, 3.25, 10.5, 1] },
+    { r: [6.375, 2.75, 3.25, 6.25, 1] },
+    { r: [11, 2.75, 3.25, 8.5, 1] },
+  ],
   /** A chat (no project, decisions/0010): a speech bubble. */
   chat: [
     {
@@ -143,6 +149,11 @@ const ICONS = {
     { c: [12.25, 4, 1.75] },
     { c: [12.25, 12, 1.75] },
     { d: "M5.4 7.2 10.6 4.8M5.4 8.8l5.2 2.4" },
+  ],
+  /** Another attempt at the same task: one start, two ways on. */
+  fork: [
+    { d: "M8 13.75v-3.5c0-2.5-4-1.75-4-6.5M8 10.25c0-2.5 4-1.75 4-6.5" },
+    { d: "M2 5.25 4 3.25l2 2M10 5.25l2-2 2 2" },
   ],
   sliders: [
     { d: "M2.75 4.5h6.5M12.25 4.5h1M2.75 11.5h1M6.75 11.5h6.5" },

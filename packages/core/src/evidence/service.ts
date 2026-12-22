@@ -16,7 +16,7 @@ import {
 import { settleVerdicts } from "../criteria/settle.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { Halted } from "../engine/support.ts";
-import { Tx } from "../engine/tx.ts";
+import { type Routes, Tx } from "../engine/tx.ts";
 import { type Evidence, readEvidence, theseThreads, threadsNamed } from "./read.ts";
 
 /** Files are followed this long after their last client left, so coming back finds them known. */
@@ -39,6 +39,8 @@ interface Followed {
 interface Result {
   id: string;
   freshness?: Freshness | undefined;
+  /** `base`: a run about the files the task started from (M4.4), which no change here can touch. */
+  target?: CheckRun["target"];
 }
 
 type Upsert = Extract<DeltaOpInput, { op: "upsert" }>;
@@ -104,15 +106,22 @@ export class EvidenceService {
 
   #heard(tx: Tx): void {
     const own = this.#own.has(tx);
-    for (const op of tx.changes) if (op.op === "upsert") this.#note(op, own);
+    tx.changes.forEach((op, i) => {
+      if (op.op === "upsert") this.#note(op, tx.routes[i] ?? [], own);
+    });
     this.#wake();
   }
 
-  #note(op: Upsert, own: boolean): void {
+  #note(op: Upsert, routes: Routes, own: boolean): void {
     switch (op.ref.type) {
       case "checkRun": {
         const r = op.value as CheckRun;
-        if (r.status === "passed" || r.status === "failed") this.#resultWritten(r.threadId, r);
+        if (r.status !== "passed" && r.status !== "failed") break;
+        // Every attempt hears of a run on the base, whichever of them made it (M4.4).
+        for (const to of routes) {
+          const [topic, id] = to.split(":");
+          if (topic === "thread" && id) this.#resultWritten(id, r);
+        }
         break;
       }
       case "receipt": {
@@ -286,9 +295,15 @@ export class EvidenceService {
     const toTell = verdicts.filter(
       (v) => counting.has(v.id) || v.freshness.state === "current" || f.told.has(v.id),
     );
+    const receipts = mine(e.receipts);
+    // Its Receipt may name a run on the base that another attempt made (M4.4).
+    const named = new Set<string>(receipts.flatMap((r) => r.reproRunIds ?? []));
+    const runs = e.checkRuns.filter(
+      (r) => r.freshness && (r.threadId === threadId || named.has(r.id)),
+    );
     const results: [Upsert["ref"]["type"], string, Result[]][] = [
-      ["receipt", `thread:${threadId}`, mine(e.receipts)],
-      ["checkRun", `thread:${threadId}`, mine(e.checkRuns).filter((r) => r.freshness)],
+      ["receipt", `thread:${threadId}`, receipts],
+      ["checkRun", `thread:${threadId}`, runs],
       ["criterionEvaluation", `task:${f.taskId}`, toTell],
     ];
     // Files that changed again are about to be read: what they were is no news.
@@ -297,8 +312,10 @@ export class EvidenceService {
     for (const [type, route, list] of results) {
       for (const r of list) {
         const fresh = JSON.stringify(r.freshness);
-        if (r.freshness?.state !== "stale") f.results = "open";
-        else if (f.results === "none") f.results = "stale";
+        if (r.target !== "base") {
+          if (r.freshness?.state !== "stale") f.results = "open";
+          else if (f.results === "none") f.results = "stale";
+        }
         if (fresh === (f.told.get(r.id) ?? UNKNOWN) || (behind && fresh === UNKNOWN)) continue;
         tx.change({ op: "upsert", ref: { type, id: r.id }, value: r } as Upsert, [route]);
       }

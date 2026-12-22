@@ -7,6 +7,7 @@ import type {
   Draft,
   Project,
   Task,
+  TaskPlanItem,
   Thread,
   ThreadId,
   ThreadTitleSource,
@@ -46,7 +47,8 @@ interface CreateArgs {
   message?: TurnInput;
 }
 
-async function pickCheckout(
+/** The checkout a new thread works in; a worktree is only its row here (`setupWorktree` makes it). */
+export async function pickCheckout(
   ctx: HandlerCtx,
   project: Project,
   choice: CheckoutChoice,
@@ -115,6 +117,8 @@ export interface RootThread {
   message?: TurnInput;
   /** Chosen before the lane (a chat's folder is named after it); a new id when absent. */
   threadId?: ThreadId;
+  /** The plan item it does (`plan.dispatch`). */
+  planItem?: TaskPlanItem;
 }
 
 /**
@@ -138,6 +142,7 @@ export function writeRootThread(core: EngineCore, tx: Tx, at: string, r: RootThr
     state: "open",
     baseSnapshotId: null,
     request: { itemId, text: r.message?.text ?? "" },
+    ...(r.planItem ? { planItem: r.planItem } : {}),
     createdAt: at,
   };
   const thread: Thread = {

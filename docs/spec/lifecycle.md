@@ -228,7 +228,7 @@ Windows) + volume serial/file id of the root. Two `Checkout` rows with the same 
 
 Holders:
 - **Writer (exclusive):** a **turn group** = the turns of one thread plus the turns of its children with
-  `isolation = shared`; a **check run**; a **Git op** (`keep`, `handoff`, `remove`, `land`, `undo`).
+  `isolation = shared`; a **check run**; a **Git op** (`keep`, `handoff`, `remove`, `land`, `undo`, `tick`).
 - **Shared (non-exclusive, never block turns or checks):** Run sessions and terminals. The `remove` Git
   op is refused (`LEASE_BUSY`) while any shared holder is live, and `undo` while a Run session is (a
   running app may be reading or writing the files undo puts back).
@@ -237,6 +237,10 @@ Holders:
   (refused while a turn or another writer works there: nothing moves). Land's own checks run inside
   its hold. Its cleanup removes the worktree only while it holds the lease, so no turn, sub-agent or
   check can start there meanwhile, and never while a Run session or terminal is open in it.
+- **`tick`** (protocol.md §6 "Plans") holds the checkout of the folder the branch is checked out in
+  while a plan item's tick is committed there. Land's own tick runs inside Land's hold.
+- A folder no thread uses has no checkout row and so no lease. Branch moves (Land's and a tick's) also
+  run one at a time per repository (GIT-008), which covers that folder too.
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
@@ -349,7 +353,36 @@ Invariants:
 | K8 | `queued`/`preparing`/`running` | `checks.cancel`, or a turn of the same thread dispatches (L5) | — | `cancelled` (`user`/`superseded`) | kill job; release lease |
 | K9 | `preparing`/`running` | spawn failure, missing tool | — | `errored` | — |
 | K10 | `*` | engine stop | — | `cancelled` (`engineStopped`) | — |
-| K11 [M4] | — | reproduction check on an attempt | base result for `(baseTree, checkVersion)` missing | also queue a `target = base` run | runs in a disposable tree of the base; cached by `(baseTree, checkVersion)` |
+| K11 [M4.4] | — | a Receipt is written, or `checks.run` names reproduction checks | trusted Git project; check `approved` and made for this task | `queued` | for each check one run on the task's base and one on the Receipt's tree, unless there's one to use again (below). If that can't be worked out, the Receipt is still written, without them |
+| K12 [M4.4] | `queued` | its turn: one at a time per project, after the turn's candidate checks | definition still `approved`, at the same version (else `cancelled`) | `preparing` | make a disposable tree of exactly `tree`, run the project's worktree setup command in it, then put the approved scripts in place |
+| K13 [M4.4] | `preparing` | the tree or its setup fails | — | `errored` | never `failed`: the check didn't run, so it says nothing about the files |
+| K14 [M4.4] | `preparing` | the tree is ready | — | `running`, then as K6, K7 or K9 without `verifying` | record the result, then delete the disposable tree |
+| K15 [M4.4] | `queued`/`preparing`/`running` | `checks.cancel`, or a newer Receipt of the same thread (its runs for the older one, never a run on the base) | — | `cancelled` (`user`/`superseded`) | kill job; delete the disposable tree |
+
+**Reproduction checks** (K11–K15) run a command that fails while the problem is there, on the files the
+task started from and on what the attempt left. Both go through the same steps, so a difference in the
+result comes from the attempt's changes.
+
+- **Used again.** A live run, or a `passed` or `failed` one, for the same check version and tree: the base's
+  by every attempt of the task, the attempt's by its own thread. A check named in `checks.run` runs again even
+  with a result, but never twice at once.
+- **The disposable tree** is a folder under `~/.mythra/code/trees`: a linked worktree of the repository, detached
+  at the snapshot's commit and without a branch. Its files are written from the snapshot's tree and hashed
+  again before anything runs. A record naming the repository is written before the folder and deleted after it,
+  so whatever a crash leaves can be found.
+- **No lease.** Both trees are pinned snapshots and nothing else works in the copies, so these runs hold no
+  checkout, wait for no turn and give way to none (K8's second event and I-K3 are about candidate checks). Keep,
+  Undo and Land don't wait for them either.
+- **The scripts.** Such a check belongs to one task. Saving it approves its command and the scripts that runs,
+  kept by digest (`pinnedFiles`): the files the command names, the `package.json` scripts it reaches and the
+  files those name, a `Makefile` or `justfile`, and any declared `inputs`. They're the base's version (or the
+  project folder's, or the attempt's, for one the base doesn't have) unless the user chose the attempt's.
+  Every run checks the digests and puts these versions in place, so an attempt's edits to them never run. That
+  leaves no input to watch: the check never becomes `needsReapproval`.
+- **Edited tests.** What a script imports isn't followed. So a run on an attempt carries `needsReview` when the
+  attempt changed an approved script, any other test or the test runner's configuration. A pass then proves
+  nothing until the user has looked.
+- **Freshness** (§9.3). A run on the base is compared with its own tree, never with the attempt's live files.
 
 ### 9.2 Definition
 
@@ -398,8 +431,8 @@ attempt, criterion version and tree. protocol.md §5.4 has the wire rules.
 | --- | --- | --- | --- |
 | V1 | `criteria.pin` | the project is a Git repository; for `command`, a check to link, or a trusted project and scope `host` to make one | version 1. A check that already has a result on an attempt gives its verdict now (V4) |
 | V2 | `criteria.edit` | not removed; the text or the check differs (else nothing happens) | version + 1; the old text is kept; older verdicts read `criterionChanged`; V4 for the new version |
-| V3 | `criteria.remove` | not removed | `removed`; the verdicts stay; a check made only for it is disabled |
-| V4 | the newest result of the linked check on an attempt has no verdict for the current version | the run `passed` or `failed` at the check's current version | `passed` / `failed`, for the run's tree, at the run's end |
+| V3 | `criteria.remove` | not removed | `removed`; the verdicts stay; a check made only for it is disabled (a reproduction check never is) |
+| V4 | the newest result of the linked check on an attempt has no verdict for the current version | the run `passed` or `failed` on the attempt, at the check's current version; a pass that `needsReview` [M4.4] doesn't count | `passed` / `failed`, for the run's tree, at the run's end |
 | V5 | `criteria.signOff` | `statement` or `manual`; the attempt is open; `tree` is the live tree | `signedOff` |
 | V6 | `criteria.override` | `command`; the attempt is open; `tree` is the live tree; the verdict that counts is `failed` and current | `overridden`, with the reason |
 | V7 | `criteria.revoke` | a sign-off or an override, not revoked yet | `revokedAt`; the verdict before it counts again |
@@ -423,6 +456,9 @@ Invariants (checks, freshness and verdicts):
   `claimed`, and an agent can't pin, edit, remove, sign off, override or revoke.
 - **I-K7** [M4] A verdict's version, tree, status and evidence never change once written, and it's never
   deleted: revoking adds `revokedAt`, and freshness is computed beside it.
+- **I-K8** [M4.4] A disposable tree holds one run and is deleted when that run ends, however it ends. What a
+  crash or a file still in use left behind is deleted before the next reproduction run, and when the engine
+  starts.
 
 ---
 
@@ -507,7 +543,8 @@ changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/RE
 | Lease `held` | writer not alive | `free`, with its stored members: the rows above end their turns |
 | Undo notice `running` (protocol.md §6 "Undo this turn") | — | `interrupted`: some files may have gone back; Redo puts them back from its backup snapshot |
 | `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | `interrupted`, its leases freed with the others; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Each move was a compare-and-set, so nothing is half-moved |
-| Snapshot/temp-index files, half-made worktrees | — | garbage-collected; worktree creation is restartable |
+| Snapshot/temp-index files, half-made worktrees | — | garbage-collected; worktree creation is restartable, a sibling attempt's from the task's base and never the branch's tip |
+| Disposable trees (I-K8) | — | deleted, with Git's registration of them |
 
 Clean drain marks the DB `cleanShutdown = true`; recovery only applies the `engineRestart` holds when that flag
 is absent.

@@ -29,6 +29,7 @@ and phone.
 | Child | A managed sub-agent: a linked task + thread started by a parent run. | `ChildTask` |
 | Host | One machine's engine. Every entity lives on exactly one host. | `hostId` |
 | Chat | A thread with no project of the user's, in a private folder of its own (§2.21). | `Thread` in the `builtin: "chats"` `Project` |
+| Plan | A Markdown file of the project with checkbox items, shown as a board (§2.23). | `PlanBoard`, `PlanItem` |
 
 An ordinary chat **is** a task with one attempt and no criteria. The user never has to think about tasks
 until they pin a criterion or try another approach.
@@ -76,6 +77,9 @@ their latest Receipt, and the task's overall state.
 The **base** is the snapshot the first attempt started from: commit + tree hash, shown as a short hash and
 branch name. Every sibling attempt starts from the same base.
 
+Attempts share the task's title, so each one after the first shows its letter wherever a thread is listed:
+B, C, or B2 once B was handed off. A letter is never used twice in a task, not even after its attempt is gone.
+
 ### 2.3 Done criteria [M4]
 
 **Sees:** a short list on the task, each with its status per attempt and the evidence behind it: under the
@@ -110,7 +114,9 @@ status, and an agent can't pin, sign off or override; there is no form before th
 
 A pinned command uses the project's check with that command when there is one. Otherwise Mythra makes a check
 for this task only, which needs a trusted project: it runs after the task's own turns and never in another
-thread. Pinning runs nothing by itself; a result the check already has counts at once.
+thread. Pinning runs nothing by itself; a result the check already has counts at once. A command can also be
+proven by one of the task's reproduction checks (§2.6): its run on the attempt decides, and a pass that needs
+a look first doesn't count.
 
 A sign-off covers the files the user looked at. If they changed in between, Mythra says so and records
 nothing. An override accepts a failure, so it's offered only while the failure is current.
@@ -232,14 +238,22 @@ per attempt, older ones kept as history.
 Risk flags (each links to the files that triggered it): `testsDeleted`, `testsModified`, `testsSkipped`
 (skip/only/ignore markers added), `dependencyChanged`, `lockfileChanged`, `ciChanged`,
 `secretFileTouched`, `checkInputChanged` (a file a check's definition depends on, e.g. `package.json`
-scripts), `largeDiff` (>1,000 changed lines or >50 files), `binaryChanged`, `outsideCheckoutWrite`
-(reported by the provider).
+scripts), `reproScriptEdited` (a script a reproduction check runs, M4.4), `largeDiff` (>1,000 changed lines or
+>50 files), `binaryChanged`, `outsideCheckoutWrite` (reported by the provider).
 
 Actions from a Receipt: **Keep**, **Request changes** [M4], **Try another approach** [M4], **Hand off**,
 **Discard**, **Mark reviewed**.
 
 Checks are labelled as **observations made on this host**. The Receipt says plainly that a full-access agent
 could have influenced them.
+
+**Reproduction** [M4.4] is a section of its own: a command that fails while the problem is there, with its run
+on the starting files beside its run on this attempt's, and what the two show together. It counts as fixed
+only when the starting files fail and the attempt passes. Passing on both says the check doesn't show the
+problem. When the attempt changed a test, the check's own script or how tests run, a pass is no longer one: the
+Receipt names the files and says to look first. Nor is one from before the files changed (§2.7). **Add a
+check** makes one: a command and a name, on the starting files' scripts. If the attempt wrote or fixed the
+script, one press approves its version instead.
 
 ### 2.7 Checks and staleness [A1 checks, M4 staleness]
 
@@ -253,8 +267,10 @@ Definition states: `approved`, `needsReapproval` (its command or an input file i
 `disabled`. Only `approved` checks run.
 
 Check kinds: `candidate` (runs in the attempt's own worktree after the agent stops, with snapshots
-before/after to detect mutation) and `reproduction` [M4] (also runs against the base in a disposable tree;
-scripts pinned by digest; an attempt that edits a pinned file gets a flag and the result needs review).
+before/after to detect mutation) and `reproduction` [M4.4] (made on a Receipt, for one task; runs on the base
+and on each of its attempts, every time in a disposable tree prepared like a new worktree; scripts pinned by
+digest, so the approved versions run whatever an attempt did to them; an attempt that edits one, or any other
+test, gets a flag and its result needs review).
 
 Check run results: `passed`, `failed`, `errored` (could not start, missing toolchain), `timedOut`,
 `cancelled` (e.g. superseded by a new run). Plus `mutated` when the tree changed during the check.
@@ -316,14 +332,24 @@ other still works.
 
 States: `checking` → `landing` → `landed` | `prOpen` (→ `landed` or `prClosed`) | `conflict` (nothing
 changed) | `checksFailed` | `failed` (reason shown) | `interrupted` (the engine stopped; nothing is
-retried). One click never pushes or opens a pull request twice. With Plans (M5), ticks the plan item
-on the base after landing.
+retried). One click never pushes or opens a pull request twice. An attempt that was sent from a plan can
+tick its item once it landed (§2.23).
 
 ### 2.11 Try another approach [M4.3]
 
 Starts a sibling attempt **at the original base**, with the same request and the current criteria, on any
-provider/model, in a new worktree — even after the first attempt finished. The sibling does not see the
-first attempt's transcript. Rate-limit headroom shown before a paid dispatch.
+provider/model, in a new worktree — even after the first attempt finished, or while it still works. The
+sibling does not see the first attempt's transcript. Rate-limit headroom shown before a paid dispatch.
+
+- **The original base** is what the first attempt started from, files that weren't committed then included. It is
+  never the branch's current tip, nor anything an attempt changed. If those files aren't kept any more, or there's
+  no Git, it says so and starts nothing.
+- **The same request** is the task's first message, with its images and skills. Messages sent after it stay with
+  their attempt.
+- It's on the Receipt, in the thread's menu and in About this thread. The dialog picks the model, effort,
+  access and account, and suggests another provider than the current attempt's when one is ready.
+- When a task has more than one attempt, each one's Receipt lists them all with where they stand, and About
+  this thread links to the others.
 
 ### 2.12 Hand off [A1]
 
@@ -547,6 +573,61 @@ Rules:
   Sub-agents go with the thread that started them. The Chats section itself always stays.
 - Removal is a soft delete that lasts: removed items stay removed after a restart (protocol.md §5.3b).
   Nothing in the UI brings them back.
+
+### 2.23 Plans [M5]
+
+A plan is a Markdown file of the project with checkbox items, like this repo's `PLAN.md`. Mythra shows it
+as a board and sends its items to agents. The file stays the user's: Mythra reads it, and writes one
+thing to it, an item's tick, once that item's work landed.
+
+**Sees:** a **Plan** page per project (the project's ⋯ menu, or Plan in Ctrl+K). Its head has the plan's
+title, its file (a menu when the project has several plans) and how many items are done. Under it are
+three columns:
+
+| Column | Holds |
+| --- | --- |
+| **To do** | Open items no agent has, under their headings, with their tags and what that part of the plan delivers. |
+| **With agents** | Items whose work landed and that aren't ticked yet, then those an agent has, each with what its thread is doing. |
+| **Done** | Ticked items, folded per heading in a long plan, with the thread that did it when it was sent from here. |
+
+A thread that was sent from a plan names its item in About this thread and, once it landed, on its Receipt.
+
+**Does:** pick up to ten items and send them, with a model, access and account and an optional note for
+every agent; open an item's thread; tick an item whose work landed, or leave it open; open the file in the
+editor.
+
+Rules:
+- **An item** is a list entry that starts with `[ ]` or `[x]`. Its ID (`M5.1`), `[P]` and tags in brackets
+  (`(PC)`, `(Mac)`) count only at its start. Whatever is indented under it, notes and sub-items, belongs
+  to it. Code blocks, comments and quotes are skipped.
+- **Each item sent is a task with its own thread in its own new worktree**, all from the project folder's
+  current commit. The agent gets the item as the plan has it, where it stands there and the note, and is
+  told to do only that item and to leave its checkbox alone. What the item says becomes the task's done
+  criteria (§2.3): its open sub-items if it has any, else the parts of its sentence.
+- **`[P]` is advice, not a lock.** Sending several items that aren't all marked `[P]` says they may depend
+  on each other, and sends them.
+- **No item is worked on twice.** An item an agent has can't be sent again, nor one that is part of it or
+  holds it, nor one whose work landed and is still to be ticked. Neither can a ticked item, or one that
+  says something else than when it was picked. What can't start is listed with why, and the rest starts.
+  Discarding or archiving its thread lets go of an item.
+- **An agent's item is found again by what it said and where it was**, so editing, reordering or
+  renumbering the plan doesn't lose it. When several items could be it, the board shows the likeliest
+  and a tick asks which one it is.
+- **Ticking needs the user's word, every time.** The item is looked up again on the branch the work
+  landed on, and one commit there changes its box and nothing else. Two ways:
+  - **With Land:** "Tick M5.1 in PLAN.md once it lands", on by default, for a merge and only when the item
+    is exactly what was sent. If that changed by the time it landed, nothing is ticked and the thread
+    says why.
+  - **Afterwards,** from the board or the Receipt: a dialog with the exact change. It also says what to
+    look at first: the item was reworded, renumbered or moved, or has other notes; open sub-items are
+    ticked with it; several items could be it, so pick one; or the work landed by pull request, so the
+    tick is a local commit GitHub doesn't have until it's pushed.
+- **It can't be ticked** while the plan has uncommitted changes in the folder that branch is checked out in,
+  while something runs in that folder, or when the branch no longer has the plan, the item or the work.
+  The dialog says which.
+- **Leave it open** is the other answer. It writes nothing, and the item can be sent again.
+- The board shows the file as the project folder has it, uncommitted edits included. Without Git it can
+  be read but nothing can be sent. A chat has no plans.
 
 ## 3. Alpha 1 scope
 

@@ -101,6 +101,13 @@ it("shows its check's run while it goes on, and says so when it couldn't tell", 
   });
   const late = run("crn_2", { status: "timedOut", endedAt: at(11, 5) });
   expect(stand([old], [run("crn_1"), late]).how).toBe(`timed out ${time(11, 5)}`);
+  // A reproduction check's pass, when the attempt changed its tests (M4.4).
+  const doubt = run("crn_3", { needsReview: [{ kind: "testsModified", paths: ["a.test.ts"] }] });
+  expect(stand([], [doubt])).toMatchObject({
+    glyph: "unverified",
+    met: false,
+    how: `passed ${time(10, 44)}, but this attempt changed what tests it`,
+  });
 });
 
 it("takes a command for a command, and a sentence about one for a statement", () => {

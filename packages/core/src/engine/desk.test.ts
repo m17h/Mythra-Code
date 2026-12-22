@@ -33,7 +33,7 @@ function input(lineage: Thread["lineage"], activeTurn: Turn | null = null): Desk
     activeTurn,
     requests: [],
     queue: [],
-    review: { receipt, checks: [], live: [] },
+    review: { receipt, checks: [], live: [], copies: [] },
   };
 }
 
@@ -77,6 +77,7 @@ describe("a check run again counts by its newest result", () => {
       READY,
     ],
     ["one pinned later counts", run("a", "passed"), run("b", "failed"), "1 of 2 checks failed"],
+    ["nor an older one that ends late", run("a", "queued"), run("a", "failed"), "checking"],
   ])("%s", (_, first, then, detail) => {
     expect(inbox(first, then)).toEqual([detail]);
   });

@@ -65,6 +65,13 @@ module.exports = {
       to: { path: "^packages/(voice|usage)/" },
     },
     {
+      name: "plans-is-a-leaf",
+      comment: "The plan parser is pure text in, items out; reading, linking and ticks are core's.",
+      severity: "error",
+      from: { path: "^packages/plans/" },
+      to: { path: "^(apps/|packages/(?!plans/))" },
+    },
+    {
       name: "packages-never-import-apps",
       comment:
         "Covers 'git, relay and plans don't import the engine', and the same for every package.",

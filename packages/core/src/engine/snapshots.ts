@@ -151,10 +151,14 @@ function visibleFind(f: RunFind | null): RunFind | null {
 
 /** A task with its done criteria and every attempt's evidence for them (§5.4). */
 async function taskSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSnapshotRead> {
+  const attempts = threadsOfTask(id);
   const { watermark, rows } = await readNamed(ctx.store, {
     task: { sql: "SELECT doc FROM tasks WHERE id = ?", params: [id] },
-    threads: { sql: "SELECT doc FROM threads WHERE task_id = ? ORDER BY created_at", params: [id] },
-    ...evidenceQueries(threadsOfTask(id)),
+    threads: {
+      sql: `SELECT doc FROM threads WHERE id IN (${attempts.ids}) ORDER BY created_at, id`,
+      params: { of: attempts.of },
+    },
+    ...evidenceQueries(attempts),
   });
   const task = parseDoc<Task>(rows.task[0]);
   if (!task) throw notFound("task", id);

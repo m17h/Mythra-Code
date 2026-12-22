@@ -31,8 +31,9 @@ export const theseThreads = (ids: readonly string[]): Threads => ({
   ids: "SELECT value FROM json_each(:of)",
   of: JSON.stringify(ids),
 });
+/** A task's attempts. One that bulk cleanup removed is gone. */
 export const threadsOfTask = (id: string): Threads => ({
-  ids: "SELECT id FROM threads WHERE task_id = :of",
+  ids: "SELECT id FROM threads WHERE task_id = :of AND json_extract(doc, '$.removedAt') IS NULL",
   of: id,
 });
 /** By their own ids or their tasks'. */
@@ -67,11 +68,24 @@ export const VERDICTS = `SELECT e.doc, c.version AS criterion_version,
   LEFT JOIN check_runs r ON r.id = e.evidence_id
   LEFT JOIN check_definitions d ON d.id = r.check_id`;
 
-/** The newest run of each check on each thread; with `where`, the newest that matches. */
+/**
+ * The newest run of each check on each thread, its runs on the base (M4.4) apart; with `where`, the
+ * newest that matches.
+ */
 const newestRuns = (t: Threads, where = "1") => `
-  SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY thread_id, check_id
-      ORDER BY coalesce(started_at, '') DESC, id DESC) AS n
+  SELECT id FROM (SELECT id, row_number() OVER
+      (PARTITION BY thread_id, check_id, json_extract(doc, '$.target')
+       ORDER BY coalesce(started_at, '') DESC, id DESC) AS n
     FROM check_runs WHERE thread_id IN (${t.ids}) AND ${where}) WHERE n = 1`;
+
+/** The runs their latest Receipts name. One on the base may be another attempt's (M4.4). */
+const namedRuns = (t: Threads) =>
+  ["checkRunIds", "reproRunIds"]
+    .map(
+      (list) => `SELECT j.value FROM receipts x, json_each(x.doc, '$.${list}') j
+            WHERE x.id IN (${latestReceipts(t)})`,
+    )
+    .join(" UNION ALL ");
 
 /** What the `thread` and `task` topics show of these threads' evidence, newest last. */
 export const evidenceQueries = (t: Threads) =>
@@ -81,12 +95,11 @@ export const evidenceQueries = (t: Threads) =>
       sql: `SELECT doc FROM receipts WHERE id IN (${latestReceipts(t)}) ORDER BY created_at, id`,
       params: { of: t.of },
     },
-    // Running ones, the newest of each check, its newest result, and those the Receipts list.
+    // Running ones, the newest of each check, its newest result, and those the Receipts name.
     checkRuns: {
-      sql: `${RUNS} WHERE r.thread_id IN (${t.ids}) AND (r.status IN ${LIVE}
-          OR r.id IN (${newestRuns(t)}) OR r.id IN (${newestRuns(t, `status IN ${RESULT}`)})
-          OR r.id IN (SELECT j.value FROM receipts x, json_each(x.doc, '$.checkRunIds') j
-            WHERE x.id IN (${latestReceipts(t)})))
+      sql: `${RUNS} WHERE r.id IN (${namedRuns(t)}) OR (r.thread_id IN (${t.ids}) AND
+          (r.status IN ${LIVE} OR r.id IN (${newestRuns(t)})
+            OR r.id IN (${newestRuns(t, `status IN ${RESULT}`)})))
         ORDER BY coalesce(r.started_at, ''), r.id`,
       params: { of: t.of },
     },

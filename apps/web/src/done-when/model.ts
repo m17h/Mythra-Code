@@ -43,7 +43,8 @@ export interface Evidence {
 }
 
 const LIVE: ReadonlySet<string> = new Set(["queued", "preparing", "running", "verifying"]);
-export const isLive = (run: CheckRun): boolean => LIVE.has(run.status);
+export const isLive = (run: Pick<CheckRun, "status"> | undefined): boolean =>
+  !!run && LIVE.has(run.status);
 
 /** The strongest reason first: the first one that applies is the one shown. */
 const BEFORE: readonly (readonly [string, string])[] = [
@@ -159,9 +160,12 @@ function cannotRun(c: Criterion, e: Evidence): string {
   return state === "needsReapproval" ? "its script changed, so it waits for your approval" : "";
 }
 
+/** Why its newest run is no verdict. */
 function couldNot(run: CheckRun, now: Date): string {
   const at = when(run.endedAt, now);
   if (run.status === "timedOut") return `timed out ${at}`;
+  // A reproduction check (M4.4): the pass is for you to look at first.
+  if (run.needsReview) return `passed ${at}, but this attempt changed what tests it`;
   return run.status === "errored" ? `couldn't run ${at}` : "";
 }
 

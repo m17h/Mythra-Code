@@ -1,6 +1,6 @@
 // The checks a Receipt shows. The bug this guards: after Re-run, the old result still standing
-// there, or a run that says nothing about the attempt now (stopped, of the base, from before the
-// Receipt) taking its place. The Inbox goes by the same rule (core's review.ts).
+// there, or a run that says nothing here (stopped, a reproduction, from before the Receipt) taking
+// its place. The Inbox goes by the same rule (core's review.ts).
 import type { EntityOf } from "@mythra/client";
 import { expect, it } from "vitest";
 import { runsNow } from "./evidence.ts";
@@ -24,7 +24,7 @@ it.each<[string, CheckRun, string[]]>([
   ["run again", run("again", "lint", 40), ["again"]],
   ["running again", run("again", "lint", null, { status: "running" }), ["again"]],
   ["stopped", run("again", "lint", 40, { status: "cancelled" }), ["own"]],
-  ["run on the base", run("again", "lint", 40, { target: "base" }), ["own"]],
+  ["a reproduction", run("repro", "fixed", 40, { kind: "reproduction" }), ["own"]],
   ["of a check pinned later", run("new", "test", 40), ["own", "new"]],
   ["from before the Receipt", run("old", "test", 20), ["own"]],
 ])("shows one result per check: %s", (_, other, shown) => {

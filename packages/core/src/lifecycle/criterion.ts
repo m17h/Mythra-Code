@@ -93,15 +93,19 @@ export function reduceCriterion(s: CriterionState, e: CriterionEvent): Criterion
   }
 }
 
-/** V4: what a run says about a command criterion, or null when it says nothing. */
+/**
+ * V4: what a run says about a command criterion, or null when it says nothing. An attempt that
+ * changed the tests of a reproduction check (M4.4) can still fail it; its pass proves nothing.
+ */
 export function verdictOfRun(
   c: Pick<CriterionState, "kind" | "checkId" | "removed">,
   check: { readonly version: number },
-  run: Pick<CheckRun, "checkId" | "checkVersion" | "target" | "status">,
+  run: Pick<CheckRun, "checkId" | "checkVersion" | "target" | "status" | "needsReview">,
 ): "passed" | "failed" | null {
   if (c.kind !== "command" || c.removed || run.checkId !== c.checkId) return null;
   if (run.target !== "attempt" || run.checkVersion !== check.version) return null;
-  return run.status === "passed" || run.status === "failed" ? run.status : null;
+  if (run.status === "failed") return "failed";
+  return run.status === "passed" && !run.needsReview ? "passed" : null;
 }
 
 const plain = (s: string): string =>

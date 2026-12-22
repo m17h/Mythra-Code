@@ -30,6 +30,13 @@ export function checkWord(status: CheckRun["status"]): string {
   }
 }
 
+/** "exit 1 · 0.4 s": the command's own exit code when it failed (not a stop's), and its time. */
+export function checkFacts(run: Pick<CheckRun, "status" | "exitCode" | "durationMs">): string {
+  const own = run.status === "failed" || run.status === "errored";
+  const exit = own && run.exitCode !== undefined ? `exit ${run.exitCode}` : "";
+  return [exit, duration(run.durationMs)].filter(Boolean).join(" · ");
+}
+
 export function checkGlyph(status: CheckRun["status"]): GlyphKind {
   switch (status) {
     case "passed":

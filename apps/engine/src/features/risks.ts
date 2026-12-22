@@ -32,8 +32,8 @@ const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1).toLowerCase(
 export function isTestPath(path: string): boolean {
   const p = path.toLowerCase();
   return (
-    /(^|\/)(__tests__|tests?|specs?|e2e)\//.test(p) ||
-    /\.(test|spec)\.[cm]?[jt]sx?$/.test(p) ||
+    /(^|\/)(__tests__|__snapshots__|tests?|specs?|e2e)\//.test(p) ||
+    /\.(test|spec)\.[cm]?[jt]sx?(\.snap)?$/.test(p) ||
     /(_test\.(go|py|rs|rb)|_spec\.rb)$/.test(p) ||
     /(^|\/)test_[^/]+\.py$/.test(p) ||
     /(tests?|spec)\.cs$/.test(p)
@@ -96,6 +96,12 @@ const CONFIG = [
   /^(turbo\.json|nx\.json|pnpm-workspace\.yaml|lerna\.json)$/,
 ];
 const isConfig = (p: string): boolean => CONFIG.some((r) => r.test(base(p)));
+
+/** Configuration that decides which tests run and how. */
+export const isTestConfig = (p: string): boolean =>
+  /^((vite|vitest|jest|playwright)\.config\..+|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py)$/.test(
+    base(p),
+  );
 
 const isSecretFile = (p: string): boolean => {
   const b = base(p);
@@ -169,12 +175,15 @@ export function packageDepsChanged(patch: string): boolean {
   }
 }
 
-/** An approved check's pinned input (package.json, a Makefile) that the diff edited. */
+/**
+ * An approved check's pinned input (package.json, a Makefile) that the diff edited. A reproduction
+ * check runs its approved scripts whatever the diff did, and has a flag of its own (M4.4).
+ */
 export function checkInputRisks(defs: readonly CheckDefinition[], paths: string[]): RiskFlag[] {
   const changed = new Set(paths.map((p) => p.replaceAll("\\", "/")));
   const hit = new Set<string>();
   for (const d of defs) {
-    if (d.state === "disabled") continue;
+    if (d.state === "disabled" || d.kind === "reproduction") continue;
     for (const input of d.inputs ?? []) {
       const rel = input.replaceAll("\\", "/").replace(/^\.\//, "");
       if (changed.has(rel)) hit.add(rel);

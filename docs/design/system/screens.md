@@ -204,7 +204,9 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
 - **Stale** (M4.2): under the head, "The files changed after this Receipt. Its risks and changes are from
   before that." A check's result from before is a ghost with its reason, and counts as "out of date".
   Re-run, on the Checks head, runs them on the files as they are now; the newer result takes the old
-  one's place. Keep still commits what the Receipt shows, once you press "Keep it anyway".
+  one's place. A reproduction (M4.4) ran on the Receipt's own files, so it stops counting too: "Not proven
+  now: it ran here before the files changed. The next Receipt runs it again." Keep still commits what the
+  Receipt shows, once you press "Keep it anyway".
 - **The matrix**, in one bordered well (`--r-lg`, hairline): sticky row labels (Reproduce, Typecheck,
   Unit suite, Statement, Risks, Changes); one column per attempt with its letter tile, provider and
   model; the chosen column tinted `--fill-selected`. Cells carry glyphs and short facts; a running cell
@@ -213,6 +215,11 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
 - Click an attempt's header to choose it; below: what it says and its diff.
 - **The action bar:** **Keep A** (key), Request changes, Try another approach, Discard, and ⋯ (Hand off to
   the main checkout, Create a pull request, Open in VS Code, Copy branch name).
+- **The plan item** (M5.4), for an attempt sent from a plan. Land's dialog has a checkbox, on by default:
+  "Tick M5.1 in PLAN.md once it lands". When a merge won't tick it, or it lands by pull request, a line
+  says so instead. Once it landed, a row says how that ended: "M5.1 isn't ticked in PLAN.md yet." with
+  **Tick it…** (the Plan page's dialog), "Ticked M5.1 in PLAN.md as eb3c7c1." or "You left M5.1 open in
+  PLAN.md."
 
 ## Inbox
 
@@ -230,6 +237,45 @@ sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (r
   rest close the gap.
 - Empty: "Nothing needs you" and how many threads are running.
 - The sidebar row is **Inbox** with its count in `--accent-text`, the only accent in the sidebar.
+
+## Plan
+
+[M5.2; designed from these rules, not in the prototype]
+
+A project's plan as a board, at `--board-max`: three columns of plain rows under plain heads, never cards.
+It opens from the project's ⋯ menu (Plan, first) and from the palette. The toolbar says project / Plan.
+
+- **Head:** the plan's own title, its file in mono (a menu with "72 of 105" each when the project has
+  several) and "72 of 105 done". On the right **Edit the plan** (ghost sm) opens the file in the editor.
+  When it can't be read again, the reason stands here and the plan stays as it was read last.
+- **To do**, the widest: items under their heading (`--fs-meta` semibold, sticky) and that heading's first
+  paragraph in `--text-3`. A row is a round mark · the ID in semibold, then the text (three lines, all of
+  it once picked) · facts in `--fs-meta` `--text-3`: tags, "parallel", "part of M5.2", why it can't be
+  sent. Sub-items are indented. **The mark is round** because a square one would look like the plan's own
+  tick, which picking never sets. A sub-item of a picked item has a dot in it ("Goes with M5.2"). Ten at
+  most at once; then the others ghost.
+- **With agents:** first "Landed, not ticked", each with **Tick it…** under it, then "Not landed yet". A
+  row is the thread's glyph · the item · provider logo, model, state word, age, and it opens the thread.
+- **Done:** a line per heading with "4 of 6". They stay folded once more than eight items are done. An item
+  sent from here has the provider's logo and opens the thread that did it.
+- **The send bar**, under the board, centred at `--measure`. At rest it's one `--text-3` line: "Pick items
+  to send them to agents. Each one gets a thread and a worktree of its own." With something picked it's
+  the composer's own box: the names and Clear · a note for every agent · model, access and account chips ·
+  **Send 3 items** (key, Ctrl+Enter). Under it, notes as in the composer: what isn't marked `[P]` and may
+  depend on the others, and what wasn't sent and why.
+- What's picked and the note outlive the page until the app closes, so looking at a thread loses nothing.
+  An item whose text changes is no longer picked.
+- **The tick dialog**, from here or the Receipt: "Tick M5.1?" · what to look at first, as a list · "Sent
+  as" and "Now M5.1" with the words that differ marked · the exact change as a diff, captioned "PLAN.md
+  on main". Actions: **Leave it open** at the left · Not now · **Tick M5.1** (key). When several items
+  could be it, "Which item is M5.1 now?" lists them as radio rows, which stay while the picked one's
+  change shows. When it can't be ticked: why, and Look again. The focus starts on Not now, and goes back
+  there when it looks again or a tick is refused.
+- **Narrower** (container query on the page): at 840 px With agents and Done share the second column; at
+  560 px it's one column that scrolls as one.
+- **Nothing to show:** no plan yet (what one is, and New thread), reading (bars where the columns will be),
+  couldn't read it (why, Try again, Find the plan). Without Git it's only read: no marks, and the bar says
+  why.
 
 ## Composer and its pickers
 
@@ -262,9 +308,11 @@ sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (r
 
 [`#/thread/queue?pop=details`; shot `g-details-1280`]
 
-A 400 px sheet under the title button. Three sections, 12 px semibold heads, glyph rows with actions on
-the right:
+A 400 px sheet under the title button. Sections with 12 px semibold heads, glyph rows with actions on the
+right:
 
+- **Plan item** (M5.2, only when it was sent from a plan): the item, the plan's file, whether it's ticked,
+  and Open the plan.
 - **Done when:** how much is met ("1 of 2 met"), and **Show**, which scrolls to the lines and lets them
   glow once ([Done when](#done-when) is where you act). With nothing pinned: what it's for, and Add a
   criterion.

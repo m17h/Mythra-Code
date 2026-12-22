@@ -29,6 +29,8 @@ const ACT: Record<Act, { icon: IconName; label: string; tip: string }> = {
   },
 };
 const WORKING = "The agent is still working here. Decide when its turn ends";
+/** A reproduction check (M4.4) never runs on the live files. */
+const RUN_COPY = "Run it again on a copy of the latest Receipt's files";
 
 export function LineActions({
   threadId,
@@ -62,12 +64,13 @@ export function LineActions({
           const { icon, label, tip } = ACT[act];
           const off = working && act !== "approve";
           const busy = acts.pending === act;
+          const does = act === "run" && def?.kind === "reproduction" ? RUN_COPY : tip;
           return (
             <button
               key={act}
               type="button"
               className={styles.act}
-              data-tip={off ? WORKING : tip}
+              data-tip={off ? WORKING : does}
               aria-disabled={off || acts.pending !== null || undefined}
               aria-busy={busy || undefined}
               onClick={() => !off && press[act]()}

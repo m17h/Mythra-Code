@@ -32,7 +32,10 @@ export interface Pin {
   task: Pick<Task, "id" | "projectId">;
   kind: CriterionKind;
   text: string;
-  /** `command` only: the check that proves it. Without it, one is found or made. */
+  /**
+   * `command` only: the check that proves it, which may be one of the task's reproduction checks
+   * (M4.4). Without it, a candidate check is found or made.
+   */
   checkId?: CheckId | undefined;
   /** The message or the Work log's command it comes from, in one of the task's threads. */
   sourceItemId?: ItemId | undefined;
@@ -114,11 +117,6 @@ export async function linkCheck(
       throw notFound("check", p.checkId);
     }
     if (d.state === "disabled") throw invalidState("disabled", `the check ${d.name} is turned off`);
-    // A reproduction check (M4.4) says something only beside its run on the base, so its pass alone
-    // must never read as done.
-    if (d.kind !== "candidate") {
-      throw invalidState(d.kind, `the check ${d.name} shows a problem; it can't prove a criterion`);
-    }
     return d.id;
   }
   const find = core.ports.features.checks.checkFor;

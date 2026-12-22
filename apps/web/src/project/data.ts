@@ -48,7 +48,8 @@ export function useEngineQuery<M extends QueryName>(
       },
       (err: unknown) => {
         if (!live) return;
-        setState((s) => ({ ...s, key, error: message(err) }));
+        // What was read before stays, but only what this same query read.
+        setState((s) => ({ ...(s.key === key ? s : {}), key, error: message(err) }));
         setLoading(false);
       },
     );
@@ -100,7 +101,11 @@ export function usePresets() {
   return useEngineQuery("presets.list", {});
 }
 
-/** The `project` topic: the project, its Run config, the latest Run find and its checks. */
+/**
+ * The `project` topic: the project, its Run config, the latest Run find and its checks. One task's
+ * own checks aren't the project's: its reproductions (M4.4) are managed on its Receipts, and those
+ * made for its Done when (M4.1) come and go with the criteria.
+ */
 export function useProjectTopic(projectId: ProjectId | undefined) {
   const client = useClient();
   useEffect(
@@ -124,7 +129,6 @@ export function useProjectTopic(projectId: ProjectId | undefined) {
   const checks = useMemo(
     () =>
       [...defs.values()]
-        // One made for a single task's Done when belongs to that task (M4.1), not to this list.
         .filter((c) => c.projectId === projectId && !c.taskId)
         .sort((a, b) => a.name.localeCompare(b.name)),
     [defs, projectId],

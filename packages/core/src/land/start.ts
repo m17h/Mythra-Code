@@ -21,6 +21,7 @@ interface StartArgs {
   mode: LandMode;
   target: string;
   previewId: string;
+  tickPlan?: boolean;
 }
 
 export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled> {
@@ -68,6 +69,7 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
         state: "checking",
         step: null,
         source: facts.head as string,
+        ...(a.mode === "merge" && a.tickPlan ? { tickPlan: true as const } : {}),
         startedAt: s.at,
         updatedAt: s.at,
       },

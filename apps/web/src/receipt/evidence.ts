@@ -1,6 +1,6 @@
 // What a Receipt's checks say now (M4.2). The Receipt itself never changes; a check run again since
 // then shows its newer result in the old one's place, and results from before the files changed are
-// drawn as ghosts with their reason.
+// drawn as ghosts with their reason. Reproduction checks have a section of their own (repro.ts).
 import type { EntityOf } from "@mythra/client";
 import { isLive } from "../done-when/model.ts";
 
@@ -24,8 +24,8 @@ export function runsNow(
     if (run) byCheck.set(run.checkId, run);
   }
   for (const r of runs) {
-    const since = isLive(r) || (r.endedAt ?? "") > receipt.createdAt;
-    if (listed.has(r.id) || r.target === "base" || r.status === "cancelled" || !since) continue;
+    if (listed.has(r.id) || r.kind === "reproduction" || r.status === "cancelled") continue;
+    if (!isLive(r) && (r.endedAt ?? "") <= receipt.createdAt) continue;
     const have = byCheck.get(r.checkId);
     if (!have || later(r, have)) byCheck.set(r.checkId, r);
   }

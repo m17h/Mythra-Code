@@ -20,8 +20,10 @@ import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { EngineError, invalidState, notFound } from "../engine/errors.ts";
 import { heldByOwnGroup, leaseState, loadLeaseRow } from "../engine/leases.ts";
+import { loadTask } from "../engine/rows.ts";
 import { loadView, type ThreadView } from "../engine/view.ts";
 import { approvedChecks } from "../evidence/checks.ts";
+import { tickFacts } from "../plans/tick-facts.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { BUSY_TEXT } from "../undo/plan.ts";
 import { landWords } from "./words.ts";
@@ -229,10 +231,11 @@ export async function previewLand(
   if (!loaded) throw notFound("thread", p.threadId);
   const x = landable(loaded.view);
   const facts = await landFacts(core, x);
-  const [pr, checks, blocked] = await Promise.all([
+  const [pr, checks, blocked, planTick] = await Promise.all([
     prFacts(core, x.repo, facts.target),
     landCheckNames(core, x.view),
     landBlocked(core, x, facts),
+    plannedTick(core, x, facts),
   ]);
   const merge = !facts.target
     ? { available: false, reason: landWords.detached }
@@ -260,5 +263,16 @@ export async function previewLand(
     },
     blocked: blocked?.text ?? null,
     dirty: facts.dirty.slice(0, 20),
+    ...(planTick ? { planTick } : {}),
   };
+}
+
+/** What `tickPlan` would do, read from the tree the target will have; null without a plan item. */
+async function plannedTick(core: EngineCore, x: Landable, f: LandFacts) {
+  const { id: threadId, taskId } = x.view.thread;
+  const task = await loadTask(core.store, taskId);
+  if (!task?.planItem || task.planItem.settled || !f.target || !f.plan?.tree) return null;
+  const during = { planned: f.plan.tree };
+  const landing = { threadId, branch: f.target, commit: null, during };
+  return (await tickFacts(core, { ...task, planItem: task.planItem }, landing)).preview;
 }

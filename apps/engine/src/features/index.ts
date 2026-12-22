@@ -120,6 +120,8 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     git: deps.git ?? createGit(),
     env: deps.env,
     scratchDir: path.join(deps.dataDir, "run-find"),
+    treesDir: path.join(deps.dataDir, "trees"),
+    setupTimeoutMs: deps.worktreeSetupTimeoutMs,
     budgetReached: (billing) => usage.reachedBudgetId({ billing, threadId: null }) !== null,
     usageRecorded: () => usage.usageRecorded(),
     findTimeoutMs: deps.findTimeoutMs,
