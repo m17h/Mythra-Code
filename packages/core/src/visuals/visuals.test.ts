@@ -212,6 +212,9 @@ describe("mythra_show", () => {
       `file:///${join(outside, "secret.png").replaceAll("\\", "/")}`,
       "keys.png",
       "nothing.png",
+      "\\\\share.example\\x\\a.png",
+      "%5C%5Cshare.example%5Cx%5Ca.png",
+      "file:////share.example/x/a.png",
     ];
     for (const src of refused) {
       const bad = await page(`<p>x</p><img src="${src}"><i style="background:url(${src})"></i>`);

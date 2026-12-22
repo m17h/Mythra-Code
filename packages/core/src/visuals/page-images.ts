@@ -33,10 +33,10 @@ const decoded = (s: string) =>
 const escaped = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-/** The paths a picture's address could mean, best first; null when it isn't a file's. */
+/** The paths a picture's address could mean, best first (none for a network share); null when it isn't a file's. */
 export function pathsOf(raw: string): string[] | null {
   let s = decoded(raw).trim();
-  if (!s || s.startsWith("#") || /^[\\/]{2}/.test(s) || /\$\{|\{\{|<%/.test(s)) return null;
+  if (!s || s.startsWith("#") || s.startsWith("//") || /\$\{|\{\{|<%/.test(s)) return null;
   const file = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(s);
   if (file) s = (file[1] ?? "").replace(/^\/(?=[A-Za-z]:)/, "");
   else if (/^[a-z][a-z\d+.-]+:/i.test(s)) return null; // a scheme; one letter is a drive
@@ -47,6 +47,7 @@ export function pathsOf(raw: string): string[] | null {
     // Not encoded: the name has a % of its own.
   }
   if (!s) return null;
+  if (/^[\\/]{2}/.test(s)) return []; // a network share, however it was written: never looked up
   // `/logo.png` means the site's root on the web, and that's the project here.
   return s.startsWith("/") ? [s.slice(1), s] : [s];
 }

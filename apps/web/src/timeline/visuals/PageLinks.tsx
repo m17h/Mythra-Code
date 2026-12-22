@@ -129,7 +129,7 @@ export function usePageLinks(threadId: string): { ask: AskLink; dialog: ReactNod
 }
 
 function Address({ url, host }: { url: string; host: string }) {
-  const at = url.indexOf(host);
+  const at = url.indexOf("//") + 2; // links.ts takes no name or password before the host
   return (
     <>
       {url.slice(0, at)}

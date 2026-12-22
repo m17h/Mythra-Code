@@ -207,7 +207,8 @@ function Preview({
     const size = contentSizes.get(entry.key);
     const more = size?.filled ? 0 : 2 * (ROOM - GUTTER);
     return {
-      w: (size?.width ?? (inline?.clientWidth || 720)) + more,
+      // The page says a width when it sticks out, and that can be from a moment it was laid out narrow.
+      w: Math.max(size?.width ?? 0, inline?.clientWidth || 720) + more,
       h: (size?.height || 400) + more,
     };
   });
