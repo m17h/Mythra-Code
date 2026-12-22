@@ -52,6 +52,11 @@ request has to be read first.
 | Plan: To do | Space or Enter | pick the item, or let it go |
 | Plan: With agents, Done | Enter | open the item's thread; fold or unfold a heading |
 | Plan | Ctrl+Enter | send the picked items |
+| Receipt: a diff's line numbers | ↓ / ↑, Home / End | move (one file's numbers are one Tab stop) |
+| Receipt: a diff's line numbers | Shift+↓ / ↑ | pick several lines; Esc lets them go |
+| Receipt: a diff's line numbers | Enter or Space | write a finding on the line, or on the picked ones |
+| Receipt: a finding being written | Ctrl+Enter | add it |
+| Receipt: a finding being written | Esc | leave the field and keep what's typed; with nothing typed, drop it |
 | Sidebar, any list | ↓ / ↑, Home / End, Enter | move, jump, open |
 | Sidebar in edit mode | ↓ / ↑, Home / End, Space or Enter, Esc | move, jump, pick or unpick the row, leave edit mode (Select all, Cancel and Remove N are their own Tab stops) |
 | Palette | ↓ / ↑, Enter | move, run the item |

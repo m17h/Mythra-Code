@@ -1,0 +1,26 @@
+/* Request changes: the message as it will be sent, what it was written from, and its two answers. */
+
+.body {
+  display: grid;
+  gap: var(--sp-12);
+  margin-top: var(--sp-16);
+}
+
+.text {
+  height: 340px;
+  max-height: 50vh;
+}
+
+.facts {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+  margin-top: var(--sp-8);
+}

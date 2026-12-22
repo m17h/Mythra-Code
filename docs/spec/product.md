@@ -233,7 +233,7 @@ per attempt, older ones kept as history.
 | Freshness (`current` / `stale` with reason) | | ✓ |
 | Criteria with per-attempt status | | ✓ |
 | Base vs attempt for reproduction checks ("Base failed · A passed · B passed, test removed") | | ✓ |
-| Side-by-side attempts, findings pinned to diff lines, inline comments | | ✓ |
+| Side-by-side attempts, findings pinned to diff lines, inline comments (below) | | ✓ |
 
 Risk flags (each links to the files that triggered it): `testsDeleted`, `testsModified`, `testsSkipped`
 (skip/only/ignore markers added), `dependencyChanged`, `lockfileChanged`, `ciChanged`,
@@ -254,6 +254,25 @@ problem. When the attempt changed a test, the check's own script or how tests ru
 Receipt names the files and says to look first. Nor is one from before the files changed (§2.7). **Add a
 check** makes one: a command and a name, on the starting files' scripts. If the attempt wrote or fixed the
 script, one press approves its version instead.
+
+**Side by side** [M4.5]. With two or more attempts at a task, the Receipt opens on one table: a column per
+attempt, and a row for each done criterion, each reproduction check (with its run on the starting files), every
+other check, the risks, the findings and the changes. A column's head says where the attempt stands, how long
+it ran and what it cost: money on an API key, the plan's name on a subscription. Pressing it chooses that
+attempt: its changes, evidence and actions are below, so the one you pick is one press from Keep, and then
+Land. **Compare with** puts another attempt's diffs beside its own, file by file. A cell follows the rules of
+the section it's from, so an edited test or an old result is marked here too, and Mythra never names a winner.
+
+**Findings** [M4.5] are notes pinned to lines of an attempt's diff: a **blocker**, something you **should fix**,
+or a **note**. You write one by pressing a line number in the changes, or dragging over several; a second opinion
+(M4.7) writes them too. A finding follows its lines while the attempt goes on. Once they're gone it's
+**outdated**: it says so, shows what they said, and stays listed. Only you resolve one, and you can reopen it.
+No finding blocks Keep or Land.
+
+**Request changes** [M4.5] sends an attempt's open findings, and the Done-when commands that fail on its files, to
+its agent as one message. You see the whole message first and can change it; one press sends exactly that, once,
+and the attempt goes on in its own thread. While its agent works, the message waits in the queue. Nothing is sent
+by itself, and the findings stay open until you resolve them.
 
 ### 2.7 Checks and staleness [A1 checks, M4 staleness]
 

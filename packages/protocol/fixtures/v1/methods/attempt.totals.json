@@ -1,0 +1,28 @@
+{
+  "params": {
+    "taskId": "tsk_01JFX0TASK00000000000000A1"
+  },
+  "result": {
+    "attempts": [
+      {
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "runs": 2,
+        "durationMs": 261000,
+        "usage": {
+          "inputTokens": 12000,
+          "outputTokens": 2400,
+          "cachedInputTokens": 8000,
+          "reasoningTokens": 600,
+          "estimatedCostUsd": 0.21,
+          "billing": "subscription"
+        }
+      },
+      {
+        "threadId": "thr_01JFX0THREAD0000000000002",
+        "runs": 0,
+        "durationMs": 0,
+        "usage": null
+      }
+    ]
+  }
+}

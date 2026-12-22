@@ -7,26 +7,29 @@ import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { useStandings } from "../done-when/data.ts";
 import { metLine } from "../done-when/model.ts";
+import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { isStale } from "./evidence.ts";
 import { canStart, keepDraft, keepState } from "./keep.ts";
 import { LandActions } from "./Land.tsx";
+import { landRunning } from "./land.ts";
 import styles from "./Receipt.module.css";
+import { RequestChanges } from "./RequestChanges.tsx";
 
 type Thread = EntityOf<"thread">;
 type Receipt = EntityOf<"receipt">;
 type CheckRun = EntityOf<"checkRun">;
 type Lease = EntityOf<"checkout">["lease"];
-type Act = "keep" | "discard" | "markReviewed" | "hand";
+export type Act = "keep" | "discard" | "markReviewed" | "hand" | "ask";
 
 /**
- * The action bar (screens.md › Receipt): Keep (key), Mark reviewed, Try another approach (its own
- * dialog, open while the agent works) and Discard; once kept, Land (Land.tsx). Each gesture sends
- * one command, once, at the thread revision on screen; the states shown are the engine's (the
- * thread's review state, its checkout's lease) plus the one command in flight. `done` runs after an
- * accepted command.
+ * The action bar (screens.md › Receipt): Keep (key), Request changes and Try another approach (each
+ * its own dialog, open while the agent works), Mark reviewed and Discard; once kept, Land (Land.tsx).
+ * Each gesture sends one command, once, at the thread revision on screen; the states shown are the
+ * engine's (the thread's review state, its checkout's lease) plus the one command in flight. `done`
+ * runs after an accepted command.
  */
 export function Actions({
   thread,
@@ -100,6 +103,13 @@ export function Actions({
   const label = thread.label || "this attempt";
   // Nothing changed, nothing to commit: Keep isn't offered, and Mark reviewed is the one action.
   const nothing = keep.phase === "nothing";
+  // Until it lands: a kept attempt can go on too, and what it does then is reviewed again.
+  const asks =
+    useCapability("findings") &&
+    thread.state === "open" &&
+    thread.land?.state !== "landed" &&
+    !landRunning(thread.land);
+  const changes = asks && <RequestChanges thread={thread} done={(text) => done("ask", text)} />;
   return (
     <div className={styles.actbar}>
       {keep.phase === "kept" ? (
@@ -110,6 +120,7 @@ export function Actions({
             {thread.land ? "" : " Nothing was pushed or merged."}
           </span>
           <span className={styles.end}>
+            {changes}
             <LandActions thread={thread} done={(text) => done("hand", text)} />
           </span>
         </>
@@ -132,6 +143,7 @@ export function Actions({
               {keep.phase === "committing" ? "Committing" : `Keep ${label}`}
             </Button>
           )}
+          {changes}
           {thread.review === "unreviewed" && (
             <Button
               variant={nothing ? "key" : "default"}

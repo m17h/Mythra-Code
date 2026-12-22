@@ -41,7 +41,7 @@ States: `queued → starting → running → stopping → {completed, failed, in
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
-| T1 | — | `turn.send` / queue dispatch (Q3) / handoff / retry | thread `open`, no active turn, no hold, empty queue (or this is Q4), paid gate open for `apiKey` billing | `queued` | `thread.activeTurnId = id`; `delivery = notSent`; enqueue resource acquisition |
+| T1 | — | `turn.send` / `attempt.requestChanges` / queue dispatch (Q3) / handoff / retry | thread `open`, no active turn, no hold, empty queue (or this is Q4), paid gate open for `apiKey` billing | `queued` | `thread.activeTurnId = id`; `delivery = notSent`; enqueue resource acquisition |
 | T2 | `queued` | resources ready | lease acquired (L1/L2), provider session ready, dispatch gate open (§4.3) | `starting` | **persist** start intent + new `startSnapshot`; open/resume provider session if needed; begin billing check |
 | T3 | `queued` | resources not ready | — | `queued` | set `waitingFor` (`lease`/`provider`/`dispatchGate`) |
 | T4 | `queued` | `turn.stop` / thread archived | — | `cancelled` | release lease; `delivery` stays `notSent` |
@@ -135,8 +135,8 @@ checkoutId, checkoutIdentity, isolated`, plus `requires = {afterTurnId, status: 
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
-| Q1 | — | `turn.send` | thread has active turn, hold, or non-empty queue | `pending` | capture binding; append at end |
-| Q1b | — | `turn.send` | otherwise idle, but billing = `apiKey` and a budget is `reached` | `held` (`spendingLimit`) | capture binding; Desk entry `spendingLimit` |
+| Q1 | — | `turn.send`, `attempt.requestChanges` | thread has active turn, hold, or non-empty queue | `pending` | capture binding; append at end |
+| Q1b | — | `turn.send`, `attempt.requestChanges` | otherwise idle, but billing = `apiKey` and a budget is `reached` | `held` (`spendingLimit`) | capture binding; Desk entry `spendingLimit` |
 | Q2 | `pending`/`held` | `queue.edit` / `queue.move` | expected rev | same | update input / position |
 | Q3 | `pending` | head of queue **and** thread has no active turn **and** no thread hold | — | `dispatching` | revalidate (Q4–Q7) in the same transaction |
 | Q4 | `dispatching` | revalidation passes | binding == current context, `afterTurnId` turn is `completed`, spend gate open or `allowOnce` | `dispatched` | create turn via T1 (`origin = queue`) |
@@ -459,6 +459,54 @@ Invariants (checks, freshness and verdicts):
 - **I-K8** [M4.4] A disposable tree holds one run and is deleted when that run ends, however it ends. What a
   crash or a file still in use left behind is deleted before the next reproduction run, and when the engine
   starts.
+
+### 9.5 Findings on an attempt's lines [M4.5]
+
+A finding keeps two places: where it was written (its **anchor**: tree, file, line numbers and what the lines
+said) and where those lines are now, which is what clients see. protocol.md §5.4a has the wire rules.
+
+| # | Event | Guard | Effects |
+| --- | --- | --- | --- |
+| N1 | `findings.add` | the lines are in the diff of the Receipt it names | open, placed on that Receipt |
+| N2 | `findings.resolve` | open (else nothing happens) | `resolvedAt`; it rests where it is |
+| N3 | `findings.reopen` | resolved (else nothing happens) | open |
+| N4 | an open finding is placed on another Receipt than its attempt's newest | Git could read both trees | placed on the newest one, or `outdated` there |
+
+N4 is a comparison, like V4: it runs after a Receipt, after N1 and N3 and at engine start. Git is asked outside
+every lane. The answer is written on the global lane, only if that Receipt is still the newest and the
+finding still open. When Git can't answer, the finding stays where it was and N4 tries again after the next of
+these.
+
+**Where the lines went** is a pure function of the anchor and one patch (`core/findings/lines.ts`). It always
+starts from the anchor and never from the last place found, so nothing drifts, and lines a later run puts
+back are found again.
+
+For `new`, lines of the attempt's files, the patch is from the anchor's tree to the Receipt's, for that file and
+through a rename Git recognises:
+
+1. A line the patch keeps moves by what was added and removed above it. The finding goes from the first of
+   its lines that's left to the last, and takes in what was put between them.
+2. A line without a letter or a digit (a bracket, a blank one) isn't proof of anything by itself, because Git
+   pairs it with any other like it. It counts beside a line that is left, and then the nearest one like it is
+   meant. A finding on nothing but such lines follows them.
+3. When none is left, the same block added elsewhere in the file is where they moved, whatever its
+   indentation: only if it's there once and has at least 16 letters and digits.
+4. Otherwise they're gone. So are those of a deleted file, of one that turned binary, and of one whose patch
+   is too big to read whole.
+
+For `old`, lines the attempt removed, it's the attempt's whole diff. Their numbers are the base's and never
+move. The finding goes from the first to the last that is still removed; once they were all put back, they're
+gone.
+
+A block moved into another file isn't followed: the finding is outdated there, with what its lines said.
+
+Invariants (findings):
+- **I-N1** An open finding is always listed. One whose lines are gone is `outdated`, with their last text, and is
+  never resolved, moved to a guess or left out because of it.
+- **I-N2** The engine never resolves or reopens a finding, and an agent can't add, resolve or reopen one.
+- **I-N3** A finding's anchor, text and severity never change once written.
+- **I-N4** Request changes sends the text the user confirmed, once per press. The engine never writes or sends
+  one by itself. From then on it's a message like any other: a delivery that isn't certain follows §3.
 
 ---
 

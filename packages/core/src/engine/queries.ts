@@ -4,6 +4,7 @@ import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
 import { criteriaHistory } from "../criteria/read.ts";
 import { readFiles } from "../evidence/read.ts";
 import { searchFiles } from "../files/search.ts";
+import { previewChanges } from "../findings/request.ts";
 import { previewHandoff } from "../handoff/preview.ts";
 import { previewLand } from "../land/facts.ts";
 import { readBoard } from "../plans/board.ts";
@@ -74,6 +75,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return { tree: (await readFiles(core, p.threadId)).tree };
     case "criteria.history":
       return criteriaHistory(core, p);
+    case "attempt.changesPreview":
+      return previewChanges(core, p);
     case "diff.summary":
       return diffSummary(store, ports.git, p.threadId, p.scope as DiffScope);
     case "diff.file":

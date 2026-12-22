@@ -48,8 +48,8 @@ export class EngineCore implements ActorHost {
   readonly global = new Mailbox();
   readonly log: (message: string, err?: unknown) => void;
   state: EngineState = "ready";
-  /** Hears every transaction right after its changes were published (the evidence service). */
-  committed: (tx: Tx) => void = () => {};
+  /** Each hears every transaction right after its changes were published (evidence, findings). */
+  readonly committed = new Set<(tx: Tx) => void>();
   readonly #actors = new Map<ThreadId, ThreadActor>();
   readonly #waiters = new Map<string, Set<ThreadId>>();
   #halted = false;
@@ -120,7 +120,7 @@ export class EngineCore implements ActorHost {
     });
     if (r.duplicate) return r;
     this.bus.publish(r.changes.map((c, i) => ({ ...c, routes: tx.routes[i] ?? [] })));
-    this.committed(tx);
+    for (const heard of this.committed) heard(tx);
     this.#runHooks(tx);
     return r;
   }

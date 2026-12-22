@@ -5,6 +5,12 @@ export { type AgentCaller, ToolError } from "../delegation/context.ts";
 export { GUIDANCE_INTRO, guidanceBlock } from "../delegation/guidance.ts";
 export { DEFAULT_LIMITS as DEFAULT_SUBAGENT_LIMITS } from "../delegation/profile.ts";
 export {
+  addFinding,
+  type LocatedFinding,
+  locateFinding,
+  type NewFinding,
+} from "../findings/add.ts";
+export {
   drainWork,
   type EngineActivity,
   isIdle,
