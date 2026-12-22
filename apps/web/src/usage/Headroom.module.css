@@ -48,3 +48,43 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
 }
+
+/* ── What has to be agreed to first (StartCheck.tsx) ── */
+
+.reasons {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-8);
+}
+
+.notice {
+  padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+}
+
+.why {
+  display: grid;
+  gap: var(--sp-4);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-1);
+}
+
+.why p {
+  margin: 0;
+}
+
+.link {
+  margin-left: var(--sp-6);
+  border-radius: var(--r-xs);
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 2px;
+}
+
+.link:hover {
+  color: var(--text-1);
+}

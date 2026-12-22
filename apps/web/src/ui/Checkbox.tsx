@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode } from "react";
+import type { InputHTMLAttributes, ReactNode, Ref } from "react";
 import styles from "./Checkbox.module.css";
 import { Icon } from "./Icon.tsx";
 
@@ -25,6 +25,7 @@ export function Checkbox({
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "checked" | "type"> & {
   checked: boolean;
   label: ReactNode;
+  ref?: Ref<HTMLInputElement>;
 }) {
   return (
     <label className={styles.field}>

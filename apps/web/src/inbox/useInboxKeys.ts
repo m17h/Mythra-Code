@@ -43,6 +43,8 @@ export function useInboxKeys(page: RefObject<HTMLElement | null>, target: InboxK
       if (e.defaultPrevented || e.isComposing || !root || root.closest("[inert]")) return;
       const on = e.target as HTMLElement | null;
       if (on?.closest(OVER) || document.querySelector(DIALOG)) return;
+      // A field beside the page (a thread's new name) keeps every key, Ctrl+Enter too.
+      if (typingTarget(on) && !root.contains(on)) return;
       const t = live.current;
       const run = (fn: () => void) => {
         e.preventDefault();
