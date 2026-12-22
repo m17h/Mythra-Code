@@ -53,14 +53,14 @@ Ctrl+K, each with its key.
 | J / K, ↓ / ↑ | next or previous item, the heads of folded sections too (the selected request opens in place) |
 | Home / End | first or last item |
 | → / ← | on a folded section's head: unfold it, then go into it / fold it. ← on a row in it goes back to its head |
-| Enter | open its Receipt when that's what waits, or else its thread. On a head: unfold or fold it |
+| Enter | open its Receipt when that's what waits, or else its thread. On a task with several attempts: all of them side by side. On a head: unfold or fold it |
 | T | open its thread |
 | R | open its Receipt |
 | Ctrl+Enter | allow once. On held results: deliver them. On a message a restart held back: send it |
 | Ctrl+Backspace | deny. On held results: dismiss them. On a message a restart held back: don't send it |
 | L | land a kept attempt (it asks how first) |
 | E | archive the thread, with Undo |
-| P | pin on top, or unpin |
+| P | pin on top, or unpin. An attempt takes its whole task along, and so does moving it |
 | Alt+↑ / Alt+↓ | move up or down in its section |
 | ? | show these shortcuts |
 

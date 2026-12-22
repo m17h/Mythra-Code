@@ -23,14 +23,19 @@ export const toggleMaximize = () => void invoke(SHELL_COMMANDS.windowToggleMaxim
 /** Like any other close: quit, or hide to the tray when the user chose that. */
 export const close = () => void invoke(SHELL_COMMANDS.windowClose);
 
-let state: ShellWindowState = { maximized: false, maximizeHover: false, maximizePressed: false };
+let state: ShellWindowState = {
+  maximized: false,
+  maximizeHover: false,
+  maximizePressed: false,
+  shown: true,
+};
 const listeners = new Set<() => void>();
 const set = (next: ShellWindowState) => {
   state = next;
   for (const l of listeners) l();
 };
 
-/** Follows the shell's window state: maximized, and the pointer on the maximize button. */
+/** Follows the shell's window state: maximized, the pointer on the maximize button, and shown. */
 export async function followWindow(): Promise<void> {
   let heard = false;
   await listen<unknown>(SHELL_EVENTS.window, (e) => {

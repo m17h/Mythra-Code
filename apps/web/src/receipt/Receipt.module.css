@@ -289,32 +289,6 @@
   color: var(--text-2);
 }
 
-/* ── Agent says ── */
-
-.says {
-  max-width: var(--measure);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  color: var(--text-prose);
-}
-
-.says p {
-  margin: 0;
-}
-
-.says ul {
-  margin: var(--sp-4) 0 0;
-  padding-left: var(--sp-20);
-}
-
-.listHead {
-  margin: var(--sp-12) 0 0;
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-  font-weight: var(--fw-semibold);
-  color: var(--text-2);
-}
-
 /* ── Lines added and removed ── */
 
 .pos {

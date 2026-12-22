@@ -9,16 +9,20 @@ import { useThreadsVersion } from "../frame/clock.ts";
 import { useAllThreads } from "../palette/threads.ts";
 import { landButton } from "../receipt/land.ts";
 import { useCapability } from "../thread-about/data.ts";
+import { groupAttempts } from "./groups.ts";
 import {
   afterMove,
   arrange,
+  type BaseSection,
   baseRows,
+  findRow,
   hold,
   type InboxRow,
   isMoved,
   moveRow,
   SECTIONS,
   type Sections,
+  threadsOf,
   togglePin,
 } from "./order.ts";
 import { useInboxPrefs } from "./prefs.ts";
@@ -90,16 +94,22 @@ export function useInboxRows() {
       }),
     [entries, listed.threads, projects, inWorktree],
   );
-  const next = useMemo(() => arrange(base, prefs), [base, prefs]);
+  const tasks = useMemo(() => groupAttempts(base), [base]);
+  const next = useMemo(() => arrange(tasks, prefs), [tasks, prefs]);
   const loading = status?.phase !== "live" && status?.phase !== "stale";
   const settled = !loading && order.ready && (listed.read || listed.error !== undefined);
   const { shown, show } = useShown(next, settled);
   const onPage = useMemo(
-    () => new Set(SECTIONS.flatMap((k) => shown[k].map((r) => r.id))),
+    () =>
+      new Map<string, BaseSection>(
+        SECTIONS.flatMap((k) => shown[k])
+          .flatMap((r) => [r, ...(r.attempts ?? [])])
+          .map((r) => [r.id, r.section]),
+      ),
     [shown],
   );
 
-  /** One place up or down in its section; false when it's at the end already. */
+  /** One place up or down in its section, an attempt with its task; false when it's at the end already. */
   const move = (row: InboxRow, by: 1 | -1): boolean => {
     const moved = moveRow(shown, row.id, by);
     if (!moved) return false;
@@ -111,26 +121,29 @@ export function useInboxRows() {
   };
   /** False when no more pins fit. */
   const pin = (row: InboxRow): boolean => {
-    const pins = row.threadId ? togglePin(prefs, row.threadId) : null;
+    const pins = togglePin(prefs, ...threadsOf(findRow(shown, row.id)?.row ?? row));
     if (pins) order.save(pins);
     return pins !== null;
   };
   const reset = () => {
     const plain = { ...prefs, order: [] };
-    show(arrange(base, plain));
+    show(arrange(tasks, plain));
     order.save(plain);
   };
 
   return {
+    /** Every row by itself, in its section. */
     base,
+    /** As the page draws them: a task's attempts under it. */
     shown,
+    /** Everything drawn, with what it is. */
     onPage,
     move,
     pin,
     /** Back to the default order, offered when a move changed what the page shows. */
-    reset: useMemo(() => isMoved(base, prefs), [base, prefs]) ? reset : undefined,
+    reset: useMemo(() => isMoved(tasks, prefs), [tasks, prefs]) ? reset : undefined,
     isPinned: (row: InboxRow) =>
-      row.threadId !== undefined && prefs.pinned.some((id) => id === row.threadId),
+      shown.pinned.some((r) => r.id === row.id || r.attempts?.some((a) => a.id === row.id)),
     canOrder: order.canSave,
     inWorktree,
     loading,

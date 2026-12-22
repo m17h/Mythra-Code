@@ -157,6 +157,13 @@
   color: var(--text-3);
 }
 
+/* What the others weren't told: said a step louder than what it took */
+.told {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-2);
+}
+
 .stale {
   display: flex;
   flex-wrap: wrap;

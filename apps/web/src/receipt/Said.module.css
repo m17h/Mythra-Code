@@ -1,0 +1,113 @@
+/* What was said in an attempt: by you after its first message, and by its agent (screens.md ›
+ * Receipt). Someone's own words stand beside a hairline, as a quote does. */
+
+.words {
+  max-width: var(--measure);
+  margin: 0;
+  padding-left: var(--sp-12);
+  box-shadow: inset 2px 0 0 var(--line-2);
+}
+
+/* ── What it was told on the way, under the outcome ── */
+
+.told {
+  margin-top: var(--sp-4);
+}
+
+.fold {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  min-height: var(--control-h-sm);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.fold:hover {
+  color: var(--text-1);
+}
+
+.fold > svg {
+  color: var(--text-3);
+  transition: transform var(--dur-3) var(--spring-snap);
+}
+
+.fold[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+.told .words {
+  display: grid;
+  gap: var(--sp-8);
+  margin: var(--sp-4) 0 0 calc(var(--sp-4) + 1px);
+  list-style: none;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  animation: arrive var(--dur-3) linear both;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+.told li {
+  display: flex;
+  gap: var(--sp-12);
+}
+
+.told time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-1);
+}
+
+/* ── Agent says ── */
+
+.says {
+  max-width: var(--measure);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text-prose);
+}
+
+.says p {
+  margin: 0;
+}
+
+.says ul {
+  margin: var(--sp-4) 0 0;
+  padding-left: var(--sp-20);
+}
+
+.listHead {
+  margin: var(--sp-12) 0 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: var(--fw-semibold);
+  color: var(--text-2);
+}
+
+blockquote.words {
+  margin-top: var(--sp-8);
+}
+
+/* A long one: its first lines, faded out rather than cut through */
+.words[data-clamped] {
+  max-height: calc(var(--lh-body) * 10);
+  overflow: hidden;
+  mask-image: linear-gradient(to top, transparent, black var(--sp-32));
+}
+
+.more {
+  margin-top: var(--sp-4);
+}

@@ -3,7 +3,7 @@
 // attempt: the sections and the action bar below are then its own, so the one you pick is one press
 // from Keep, and then Land.
 import type { EntityOf } from "@mythra/client";
-import type { ThreadId } from "@mythra/protocol";
+import type { AttemptTotals, ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
 import { type CSSProperties, useMemo } from "react";
 import { attemptState } from "../attempts/data.ts";
@@ -23,11 +23,20 @@ import styles from "./Matrix.module.css";
 import { type Cell, type Lines, matrixRows, receiptOf } from "./matrix.ts";
 import { receiptPath } from "./path.ts";
 import rc from "./Receipt.module.css";
-import { costWords, tookWords, useTotals } from "./useTotals.ts";
+import { extraWords } from "./Said.tsx";
+import { costWords, tookWords } from "./useTotals.ts";
 
 type Thread = EntityOf<"thread">;
 
-export function Matrix({ attempts, current }: { attempts: readonly Thread[]; current: string }) {
+export function Matrix({
+  attempts,
+  current,
+  totals,
+}: {
+  attempts: readonly Thread[];
+  current: string;
+  totals: ReadonlyMap<string, AttemptTotals>;
+}) {
   const receipts = useSelector((s) => s.entities.receipt);
   const criterion = useSelector((s) => s.entities.criterion);
   const verdicts = useSelector((s) => s.entities.criterionEvaluation);
@@ -60,7 +69,7 @@ export function Matrix({ attempts, current }: { attempts: readonly Thread[]; cur
             <col key={t.id} />
           ))}
         </colgroup>
-        <Heads attempts={attempts} current={current} started={started} />
+        <Heads attempts={attempts} current={current} started={started} totals={totals} />
         <tbody>
           {rows.map((r) => (
             <tr key={r.key}>
@@ -92,12 +101,13 @@ function Heads({
   attempts,
   current,
   started,
+  totals,
 }: {
   attempts: readonly Thread[];
   current: string;
   started: boolean;
+  totals: ReadonlyMap<string, AttemptTotals>;
 }) {
-  const totals = useTotals(attempts);
   const desk = useDeskByThread();
   const models = useModels([...new Set(attempts.map((t) => t.binding.provider))]);
   const providers = useSelector((s) => s.entities.provider);
@@ -123,6 +133,7 @@ function Heads({
               model={agentName(models.get(provider), model)}
               took={total ? tookWords(total) : ""}
               cost={cost ?? null}
+              told={total?.instructions?.length ?? 0}
             />
           );
         })}
@@ -138,6 +149,7 @@ function Head({
   model,
   took,
   cost,
+  told,
 }: {
   thread: Thread;
   /** Its Inbox entries, so its state here is the one the Inbox and the sidebar show. */
@@ -146,6 +158,8 @@ function Head({
   model: string;
   took: string;
   cost: { text: string; tip: string } | null;
+  /** How many messages it got after its first one: the others may have had less to go by. */
+  told: number;
 }) {
   const navigate = useNavigate();
   const again = useCommand("checks.run");
@@ -179,6 +193,7 @@ function Head({
             {cost && <span data-tip={cost.tip}>{cost.text}</span>}
           </span>
         )}
+        {told > 0 && <span className={styles.told}>{extraWords(told)}</span>}
       </button>
       {stale && (
         <span className={styles.stale}>

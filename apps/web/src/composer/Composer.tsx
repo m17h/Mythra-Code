@@ -57,7 +57,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
       : `Message ${c.agent}`;
 
   return (
-    <div className={styles.wrap} data-docked="">
+    <div className={styles.wrap} data-docked="" data-draft-kept="">
       {c.queue.map((q) => (
         <QueueRow
           key={q.id}

@@ -29,6 +29,7 @@ import {
 } from "@mythra/usage";
 import { type Attached, EngineError, notFound, type Tx } from "./base.ts";
 import { ProviderCreditsReader } from "./credits.ts";
+import { laterInstructions } from "./instructions.ts";
 import { PlanLimits } from "./plan-limits.ts";
 
 interface RecordRow {
@@ -178,6 +179,7 @@ export class UsageFeature {
         ORDER BY u.at`,
       [taskId],
     );
+    const told = await laterInstructions(store, taskId);
     const opts = { table: this.#pricing(), timeZone: this.#timeZone };
     return {
       attempts: attempts.map(({ id, runs, seconds }) => ({
@@ -185,6 +187,7 @@ export class UsageFeature {
         runs,
         durationMs: Math.max(0, Math.round((seconds ?? 0) * 1000)),
         usage: totalUsage(used.filter((u) => u.attempt === id).map(toRecord), opts),
+        instructions: told.get(id) ?? [],
       })),
     };
   }

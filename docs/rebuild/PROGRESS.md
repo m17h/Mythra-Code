@@ -3886,3 +3886,62 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - With two reproduction checks on one task, an edit to the script of one is still a changed test for the other.
     - A pass that an edited script held back before this change stays so until the check runs again.
   - **`pnpm check`:** passed in 46.5 s, merged with `main` at `63631ce4` (243 test files, 1834 tests).
+- **M4.9 follow-ups: the X, the Inbox and the Receipt (2026-12-22, branch `t3/demo-followups-inbox-receipt-close`;
+  decisions/0014):** points 1 to 4 of the demo's "Nice to have" list
+  ([research/acceptance-demo.md](../research/acceptance-demo.md), section 7), and its two conditions that were only
+  partly met. No plan item is ticked.
+  - **Closing with agents at work.** The X asks **Leave them running**, **Stop them and quit** or **Cancel**. Leaving
+    them only hides the window, as "Keep running in the tray" does, and the engine hears nothing of it. Draining and
+    quitting are as they were.
+  - **Where the app opens.** On the Inbox when a thread finished, failed or began to wait on the user since the window
+    was last open, also when it comes back from the tray. Otherwise where it was, which can be the Inbox too now. It
+    holds what the engine's Desk says waits now against what waited then (`inbox/news.ts`, `frame/opening.ts`). No
+    times are compared.
+  - **A task's attempts stand together in the Inbox** (`inbox/groups.ts`): the task's row, then a line for each attempt
+    with its letter, model and state. The task's row opens the Receipt with the attempts side by side. The block stands
+    where its most urgent attempt belongs, and M4.6's order, pins, keys and steady places go by the block.
+  - **The Receipt quotes the agent's last message** when it filed no report, and says that it's the agent's own words.
+    The engine keeps it with the Receipt (`Receipt.lastMessage`, at most 16 KiB), so older Receipts have none.
+  - **The Receipt says what an attempt was told later:** "1 extra instruction" on its column, and "Got 1 extra
+    instruction from you" under its outcome, which opens to the words. It's read from the threads
+    (`AttemptTotals.instructions`), so older attempts have it too.
+  - Both fields are additive in the protocol, and there's no migration.
+  - **Decided here:**
+    - The dialog has one choice more than decisions/0007 names. Its default stands: with nothing running, the X quits.
+      Enter picks "Leave them running", Escape picks Cancel, and only its own button stops anything.
+    - A minimized window counts as open. A page with text that only it has stays, news or not, and Back goes to where
+      the app was.
+    - A section counts what its title says: two attempts that both ask are two, as in the sidebar. Pin and move take
+      the whole task, also an attempt that's started later. Open thread, Land and Archive are for one attempt, so the
+      task's row says "Choose one of its attempts first".
+    - After an answer to one attempt the next request is selected, not the attempt beside it.
+    - An extra instruction is one that reached the agent: a follow-up, a message sent into a run, or Request changes.
+      A retry, a wake and a hand-off's briefing aren't.
+  - **Fixed on the way:** a double click on a request in the Inbox could allow a command nobody had read (since M4.6).
+    Its first half opens the request's card, which can put "Allow once" under the pointer for the second half. On
+    other rows the second half opened another task. Now it always goes to the row the first half was on, and only
+    opens it (`inbox/useDoubleClick.ts`).
+  - **Tests:** 24 new ones, and one of the shell's. `web`: `inbox/groups.test.ts` (11), `inbox/inbox.test.ts` (7),
+    `frame/opening.test.tsx` and `receipt/Said.test.tsx` (2 each), and `inbox/useDoubleClick.test.tsx` (1; on the old
+    code it sends the answer). `engine`: `receipts.test.ts` (1), and `findings.test.ts` checks one thing more. Shell:
+    `only_its_own_button_stops_the_agents`.
+  - **Tried in the real shell,** a debug build with an identity of its own, on the sample data and fake agents.
+    "Leave them running" kept all of them at work, and starting the app again brought the window back: on the Inbox
+    when something had finished meanwhile, else on the thread it showed. Escape changed nothing. After "Stop them and
+    quit" the engine and the shell were gone, and the runs were interrupted.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\demo-followups\`: `1-close`, `2-inbox-attempts`,
+    `3-receipt`. The guide's pictures of the Inbox and the Receipt are new too.
+  - **Left open:**
+    - An agent's messages into a thread it launched look like the user's to the engine. There the Receipt counts both
+      and leaves out "from you".
+    - These count as extra instructions too: "Continue where you left off" after a change of account, and a message
+      sent into a run that the provider refused.
+    - Chats and projects without Git have no Receipt, so what finishes there doesn't open the Inbox.
+    - After "Stop them and quit", the stopped runs are new on the Inbox, so the app opens there the next time. The
+      first time after this update it has nothing to compare with, and opens where it was.
+    - Notifications (M2.12), found here and not fixed. A click on one only brings the window forward, because the app
+      doesn't listen for `mythra:navigate`. It never says which thread it shows either, so one comes for the thread on
+      screen too. And one finish can bring up to three, because its changes reach the shell one by one. That matters
+      more now that agents can go on without the window.
+  - **`pnpm check`:** passed in 46.9 s, merged with `main` at `cbfe205a` (247 test files, 1858 tests). The shell's
+    tests: 33 passed.

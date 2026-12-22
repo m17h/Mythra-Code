@@ -88,6 +88,11 @@ export const Receipt = z.object({
   reproRunIds: z.array(CheckRunId).optional(),
   risks: z.array(RiskFlag),
   agentReport: AgentReport.nullable(),
+  /**
+   * The run's last message, when its agent filed no report: then it's the only word there is from the
+   * agent. Cut at 16 KiB. Absent when it said nothing, and on Receipts from before this existed.
+   */
+  lastMessage: z.object({ text: z.string(), truncated: z.boolean() }).optional(),
   usage: UsageAmount.optional(),
   durationMs: Count,
   provider: ProviderId,

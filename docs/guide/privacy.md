@@ -56,7 +56,7 @@ threads, settings and keys (1.x data is kept)**. That deletes:
 - Mythra's copies of your projects, with any changes in them that nobody kept;
 - the accounts you added;
 - the API keys you saved in Mythra;
-- the window's own files, which hold how Mythra looks and what you had open last.
+- the window's own files, which hold how Mythra looks, what you had open last, and what was in your Inbox then.
 
 You can't undo it. If you want to go on with an empty Mythra, install it again.
 

@@ -221,11 +221,17 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
   Receipt shows, once you press "Keep it anyway".
 - **The matrix**, in one bordered well (`--r-lg`, hairline): sticky row labels (each done criterion, the
   reproduction checks, the other checks, Risks, Findings once there are any, Changes); a column for the starting
-  files when something ran there; one column per attempt with its letter tile, provider and model, its state, and
-  what it took ("4m 21s in 3 runs · $0.14"); the chosen column tinted `--fill-selected`. Cells carry glyphs and
+  files when something ran there; one column per attempt with its letter tile, provider and model, its state,
+  what it took ("4m 21s in 3 runs · $0.14") and, if it was told more than the request they all got, "1 extra
+  instruction" (M4.9); the chosen column tinted `--fill-selected`. Cells carry glyphs and
   short facts; a running cell shows a spinner; a stale attempt is ghosted (`--ghost`) with its reason and Re-run;
   a flag beside a pass marks a risk. Three attempts fit at 1280; with more, the columns scroll under the names.
 - Click an attempt's header to choose it; below: what it says and its diff.
+- **Extra instructions** (M4.9), a fold right under the outcome line: "› Got 1 extra instruction from you". Open, it
+  has when you sent each and your words, as a quote. An attempt that got none has no such line.
+- **Agent says** is the report it filed. With none, a small line says so, "It didn't file a report, so this is its
+  last message, in its own words.", and the message follows as a quote (M4.9): its first ten lines, faded out at the
+  end, then **Show all**.
 - **Second opinion** (M4.7), between what the agent says and the findings. **Ask for one…** on its head (then
   **Ask again…**) opens "Get a second opinion", 640 px: Reviewer (model and account), Who pays (on a key, in
   bold: "An API key pays for this review"; on a plan, its meters, and no start at its limit), What it gets and
@@ -290,16 +296,25 @@ over its thread, with Back.
   (Open Receipt, Open thread, Land…, or Dismiss and Deliver for held results) with **⋯** beside it: all the row's
   keys can do, each with its key. What can't be done now is off there with the reason on hover. Asked for by its
   key, the reason stands on the row in place of the small line.
+- **A task with several attempts** (M4.9) is a block. Its own row has no glyph: the title, then "ledger · 3
+  attempts". Under it is one line of `--row-h` per attempt: glyph · letter tile · provider logo · **model** · where it
+  stands · age. That's always in words ("Ready to review · 2 files changed, +7 -3", "2 of 4 checks failed",
+  "Working"), because the block stands in the section of its most urgent attempt, whatever the others are. The
+  task's row has Open Receipt, which shows them side by side. When the block goes to another section it slides away
+  like an answered row; when only an attempt's state changes, its line stays and says the new one.
 - **The selected request opens in place** as the request card, so most requests are answered without leaving
   (Ctrl+Enter, Ctrl+Backspace). Its ⋯ is at the top right. A card that opened because the one before it was
   answered takes no answer for half a second, so a second quick press or click never allows what nobody has read.
+  A double click opens the row it began on. Its second half does nothing else, because the card that opened
+  moved the rows, and "Allow once" may be under the pointer by then.
 - **A held message opens in place too:** what it says (up to three lines), why it waits, and the held card's
   choices. Ctrl+Enter sends one that was never sent and Ctrl+Backspace drops it. One that may have arrived takes
   no key.
 - **The selection** starts on the first row that needs you, or else on the first one, and is where you left it
   when you come back. J/K or ↓/↑ move it at once, through the folded heads too. A row that was answered, archived
-  or landed slides away, the rest close the gap, and the selection moves to the next one with focus. A row you
-  pin or move keeps both.
+  or landed slides away, the rest close the gap, and the selection moves to the next one with focus. After an
+  answer to one of a task's attempts that's the next request, not the attempt beside it that moved along to another
+  section. A row you pin or move keeps both.
 - **Nothing jumps while you look:** a row keeps its place in its section while the page is open, and a new one
   goes in where the order says.
 - **At the end:** the [disk line](#disk-space), then the keys used most as keycaps, in `--text-3`.

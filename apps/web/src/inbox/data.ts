@@ -11,6 +11,7 @@ import { useClient, useSelector } from "../data/hooks.ts";
 import { bumpThreads } from "../frame/clock.ts";
 import { callFailure } from "../settings/data.ts";
 import { useToast } from "../ui/Toast.tsx";
+import type { InboxRow } from "./order.ts";
 import type { CardKeys } from "./RequestCard.tsx";
 
 /** Opens the thread topic of each id (shared with any other view that has it open). */
@@ -26,26 +27,27 @@ export function useThreadTopics(threadIds: readonly string[]) {
   }, [client, key]);
 }
 
-/** "Opus 5.5" for each open thread's model, by thread id; absent until the engine says. */
-export function useAgentNames(threadIds: readonly string[]): ReadonlyMap<string, string> {
+/** "Opus 5.5" for each row's model, by thread id; absent until the engine says. */
+export function useAgentNames(rows: readonly InboxRow[]): ReadonlyMap<string, string> {
   const threads = useSelector((s) => s.entities.thread);
-  const providers = useMemo(() => {
-    const ids = new Set<string>();
-    for (const id of threadIds) {
-      const p = threads.get(id)?.binding.provider;
-      if (p) ids.add(p);
-    }
-    return [...ids].sort() as ProviderId[];
-  }, [threads, threadIds]);
+  const bound = useMemo(
+    () =>
+      rows.flatMap((r) => {
+        const thread = threads.get(r.threadId ?? "") ?? r.thread;
+        return thread ? [thread] : [];
+      }),
+    [threads, rows],
+  );
+  const providers = useMemo(
+    () => [...new Set(bound.map((t) => t.binding.provider))].sort() as ProviderId[],
+    [bound],
+  );
   const models = useModels(providers);
-  return useMemo(() => {
-    const names = new Map<string, string>();
-    for (const id of threadIds) {
-      const b = threads.get(id)?.binding;
-      if (b) names.set(id, agentName(models.get(b.provider), b.model));
-    }
-    return names;
-  }, [threads, threadIds, models]);
+  return useMemo(
+    () =>
+      new Map(bound.map((t) => [t.id, agentName(models.get(t.binding.provider), t.binding.model)])),
+    [bound, models],
+  );
 }
 
 export interface HeldActions {
