@@ -543,9 +543,10 @@ changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/RE
 | Child request route (`child_requests`) not closed | — | `closed`, outcome `expired` ("the engine restarted"), before any wake is planned or held: its request expired with the child's session (row above), so it's never re-delivered (I-R6) |
 | Lease `held` | writer not alive | `free`, with its stored members: the rows above end their turns |
 | Undo notice `running` (protocol.md §6 "Undo this turn") | — | `interrupted`: some files may have gone back; Redo puts them back from its backup snapshot |
-| `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | A folder whose files had moved and its branch not yet is put back first (GIT-032). A merge whose target has the commit did land → `landed`, its cleanup not done and the inventory saying so. Any other → `interrupted`; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Its leases are freed with the others |
+| `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | A folder whose files had moved and its branch not yet is put back first (GIT-032). A merge whose target has the commit did land → `landed`, its cleanup not done and the inventory saying so, and a notice when the plan item it was to tick isn't ticked. Any other → `interrupted`; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Its leases are freed with the others |
+| A plan item's tick (`plan.tick`, protocol.md §6 "Plans") | — | The same: a plan's folder that had moved and its branch not yet is put back (GIT-032), and the item can be ticked again |
 | Snapshot/temp-index files | — | garbage-collected |
-| Checkout `setup = pending` | — | what was made of the worktree goes, and it's made again (GIT-028) from the base it was asked for: a sub-agent's from its parent's folder, a hand-off's from its pinned snapshot, a sibling attempt's from the task's base and never the branch's tip |
+| Checkout `setup = pending` | — | what was made of the worktree goes, and it's made again (GIT-028) from the base it was asked for: a sub-agent's from its parent's folder, a hand-off's from its pinned snapshot, a sibling attempt's from the task's base and never the branch's tip, a plan item's from the commit it was sent from |
 | Disposable trees (I-K8) | — | deleted, with Git's registration of them |
 
 Clean drain marks the DB `cleanShutdown = true`; recovery only applies the `engineRestart` holds when that flag

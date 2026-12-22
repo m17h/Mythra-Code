@@ -1809,9 +1809,9 @@ interface PlanTickPreview {                                // a pure read: pins 
     on `blocked`, on `choose`, and on a `decision` without `accept`. Then it takes that folder's Git-op
     lease `tick`, makes one commit on the branch that changes the boxes and not another byte of the file
     ("Tick M5.1 in PLAN.md"), and moves the branch the way Land's merge does: by compare-and-set, its
-    folder following. The task is settled with a notice in the thread. A crash after the commit leaves the
-    item ticked in Git: the next preview says `ticked`, and ticking then only records it
-    (`commit: null`). Nothing is pushed.
+    folder following. The task is settled with a notice in the thread. A crash once the branch has moved leaves
+    the item ticked in Git: the next preview says `ticked`, and ticking then only records it
+    (`commit: null`). One before that is undone at the next start (lifecycle.md §10.4). Nothing is pushed.
   - **`plan.leaveOpen`** settles the item as `left`, writes no file and frees it to be sent again. Before
     anything landed it's refused (`INVALID_STATE notLanded`), and so is settling twice (`settled`).
   - **With Land.** `LandPreview.planTick` is that preview for the tree the target would have. With

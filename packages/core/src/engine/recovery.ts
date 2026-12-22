@@ -6,10 +6,12 @@
 //    a paid launch goes on waiting for its approval; queue entries are held after an unclean stop
 //    (Q11); pending worktrees are made again.
 // 3. Undo: a notice still `running` was cut short; Redo can put its files back (undo/redo.ts).
-// 4. Land: one still running was cut short; Git says whether it had landed (land/recover.ts).
+// 4. Land: one still running was cut short; Git says whether it had landed (land/recover.ts). So was a
+//    plan item's tick that had moved the plan's folder and not its branch (plans/tick.ts).
 import type { Checkout, ThreadId } from "@mythra/protocol";
 import { recoverLands } from "../land/recover.ts";
 import { reduceQueueEntry } from "../lifecycle/queue.ts";
+import { recoverTicks } from "../plans/tick.ts";
 import { upsertRow } from "../store/sql.ts";
 import { recoverUndos } from "../undo/redo.ts";
 import type { EngineCore } from "./core.ts";
@@ -53,6 +55,7 @@ export async function recover(core: EngineCore): Promise<void> {
   }
   await recoverUndos(core);
   await recoverLands(core);
+  await recoverTicks(core);
 }
 
 /**
@@ -147,7 +150,9 @@ async function recoverThread(
       };
     }
     if (c?.kind === "worktree" && c.setup === "pending") {
-      const { base, note } = await pendingBase(core, s.thread);
+      const { base, note } = c.baseCommit
+        ? { base: c.baseCommit, note: null }
+        : await pendingBase(core, s.thread);
       s.tx.afterCommit(() => setupWorktree(core, threadId, c.id, base, { note }));
     }
     if (c?.kind === "worktree" && c.setup === "running") {

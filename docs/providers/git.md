@@ -462,24 +462,26 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 ### GIT-032 — A folder's files move before its branch, so a crash in between leaves them apart
 - Status: active
 - Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Git 2.53.0.windows.1
-- Symptom: Land moves a checked-out branch with two Git commands: the files and the index
-  (`read-tree -m -u`), then the branch (`update-ref`). With the engine killed between them, all that
-  Land was bringing in shows as staged changes. In the project folder those are changes the user never
-  made. In the attempt's own folder Land then refused ("uncommitted changes") and so did Keep
-  ("already kept"), so the attempt was stuck.
+- Symptom: Land, and a plan item's tick, move a checked-out branch with two Git commands: the files and
+  the index (`read-tree -m -u`), then the branch (`update-ref`). With the engine killed between them, all
+  that was coming in shows as staged changes. In the project folder those are changes the user never
+  made, and the item couldn't be ticked any more. In the attempt's own folder Land then refused
+  ("uncommitted changes") and so did Keep ("already kept"), so the attempt was stuck.
 - Handling: Before the files move, `refs/worktree/mythra/move` (private to that worktree) is set to the
   commit they move to; one `update-ref --stdin` transaction then moves the branch and deletes that ref.
-  At the next start Land's recovery looks in the attempt's folder and in the one that has the target:
-  where the ref is still there, `read-tree -m -u <that commit> HEAD` takes the files to what HEAD has
+  At the next start recovery looks in the attempt's folder and in the one that has the target, for a Land
+  that was cut short, and in the one an item landed in that isn't ticked yet (`recoverTicks`): where the
+  ref is still there, `read-tree -m -u <that commit> HEAD` takes the files to what HEAD has
   (`undoCutMove`). That changes only paths still as the move left them, refuses as a whole when one was
   edited since (Land's notice then says so), and is tried once. Not covered: Git itself ended while it
   writes files (the PC loses power), which leaves what a killed `git merge` leaves.
 - Proof: `packages/git/src/land.test.ts`, "a move cut short is undone once, after the Git still at it, and
-  never over later edits"; `apps/engine/src/kill-reopen-land.test.ts`, the attempt's folder and the
-  project folder.
+  never over later edits"; `apps/engine/src/kill-reopen-land.test.ts`, the attempt's folder, the project
+  folder and a plan's tick.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: none; no Git command moves both at once.
-- Source: `packages/git/src/land.ts`, `packages/core/src/land/recover.ts`
+- Source: `packages/git/src/land.ts`, `packages/core/src/land/recover.ts`,
+  `packages/core/src/plans/tick.ts`
 
 ### GIT-033 — On Windows, two Git processes storing the same new file at once: one fails
 - Status: active

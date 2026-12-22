@@ -3,12 +3,13 @@
 // between two steps, its files moved and its branch not, is put right first. Then a merge whose
 // target has the commit did land, and is recorded so; every other Land becomes `interrupted`, and a
 // push or pull request it had only started (`intent`) becomes `unknown`. Nothing is done again and
-// nothing is cleaned up: `land.refresh` looks the push and the pull request up when the user asks,
-// and an interrupted Land can be started again.
+// nothing is cleaned up or ticked: `land.refresh` looks the push and the pull request up when the user
+// asks, and an interrupted Land can be started again.
 import { existsSync } from "node:fs";
 import { isAncestor, undoCutMove } from "@mythra/git";
 import type { LandRecord, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
+import { tickAfterLand } from "../plans/tick.ts";
 import { folderOfBranch } from "./branch.ts";
 import { cutInventory } from "./cleanup.ts";
 import { ACTIVE_LAND, attemptOf, type Landable } from "./facts.ts";
@@ -36,11 +37,15 @@ async function recoverLand(core: EngineCore, threadId: ThreadId): Promise<void> 
     core.log(`looking at the Land of ${threadId} failed`, err);
     return null;
   });
+  const { patch, notice } = found ?? interrupted(land, landWords.interrupted);
   await actor.step((s) => {
-    const { patch, notice } = found ?? interrupted(land, landWords.interrupted);
     patchLand(s, land.id, { step: null, ...patch });
     landNotice(s, notice);
   });
+  if (land.tickPlan && patch.state === "landed") {
+    const landing = { threadId, branch: land.target, commit: patch.commit ?? null };
+    await tickAfterLand(core, { taskId: view.thread.taskId, ...landing }, null);
+  }
 }
 
 type Outcome = { patch: LandPatch; notice: string };
