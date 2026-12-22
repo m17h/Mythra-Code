@@ -13,6 +13,7 @@ import {
   DiskUsage,
   Draft,
   EngineStatus,
+  Finding,
   FollowUp,
   Item,
   OutputInfo,
@@ -144,8 +145,18 @@ export const TOPICS = {
       receipts: z.array(Receipt),
       /** Referenced by those receipts. */
       checkRuns: z.array(CheckRun),
+      /** Every finding on those threads, oldest first; absent from engines before M4.5. */
+      findings: z.array(Finding).optional(),
     }),
-    entityTypes: ["task", "criterion", "criterionEvaluation", "thread", "receipt", "checkRun"],
+    entityTypes: [
+      "task",
+      "criterion",
+      "criterionEvaluation",
+      "thread",
+      "receipt",
+      "checkRun",
+      "finding",
+    ],
     ops: ENTITY_OPS,
     tag: "A1",
   },

@@ -85,12 +85,14 @@ export interface GitPort {
   /** Which of these paths, relative to `path`, Git ignores. Without it, every change counts. */
   ignoredPaths?(path: string, files: readonly string[]): Promise<ReadonlySet<string>>;
   diff(path: string, fromTree: string, toTree: string): Promise<GitDiffSummary>;
+  /** One file's patch; `oldFile` is where a renamed one was, so the pair stays together. */
   filePatch(
     path: string,
     fromTree: string,
     toTree: string,
     file: string,
     contextLines: number,
+    oldFile?: string,
   ): Promise<{ patch: string; truncated: boolean; binary: boolean }>;
   /** A commit's id, tree and parents (`rev` may be `HEAD`). */
   commitInfo(path: string, rev: string): Promise<{ id: string; tree: string; parents: string[] }>;

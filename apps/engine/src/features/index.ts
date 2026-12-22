@@ -196,6 +196,8 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
           return voice.status();
         case "usage.query":
           return usage.query(params as UsageQuery);
+        case "attempt.totals":
+          return usage.attemptTotals(p.taskId as string);
         case "usage.history":
           if (!usageHistory) throw unsupported(method);
           return usageHistory.query(params as UsageHistoryQuery);

@@ -8,6 +8,7 @@ import { Delegation } from "../delegation/service.ts";
 import { DiskService } from "../disk/service.ts";
 import { LiveTrees, watchedGitPort } from "../evidence/live-trees.ts";
 import { EvidenceService } from "../evidence/service.ts";
+import { FindingFollower } from "../findings/follower.ts";
 import { drainLands } from "../land/run.ts";
 import { pinCriteria } from "../plans/criteria.ts";
 import { BlobStore } from "../store/blobs.ts";
@@ -182,6 +183,8 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   core.state = "ready";
   const evidence = new EvidenceService(core);
   evidence.start();
+  const findings = new FindingFollower(core);
+  findings.start();
   // Detection and sessions outside a turn bill what the user chose (decisions/0011), on the
   // accounts Settings lists (M3.38); a folder no account names any more goes.
   const startSettings = (await loadSettings(store, core.worktreeRoots)).settings;
@@ -218,6 +221,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     async settle() {
       await core.settle();
       await evidence.idle();
+      await findings.idle();
     },
     async close() {
       if (closed) return;
@@ -231,6 +235,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       await drainLands(core);
       await core.settle();
       await evidence.close();
+      await findings.close();
       await core.halt();
       await markRunning(core, false).catch(() => {});
       await store.close();
@@ -242,6 +247,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       void blobGc.stop();
       await core.halt();
       await evidence.close();
+      await findings.close();
       await closeFeatures();
       await store.close();
     },

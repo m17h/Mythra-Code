@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CheckRunId,
   CriterionId,
+  FindingId,
   ReceiptId,
   SnapshotId,
   TaskId,
@@ -222,7 +223,9 @@ export const LandPreview = z.object({
 });
 export type LandPreview = z.infer<typeof LandPreview>;
 
+/** What a Request changes message is about (M4.5). */
 export const ReviewRef = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("finding"), findingId: FindingId }),
   z.object({
     kind: z.literal("diffLine"),
     path: z.string(),

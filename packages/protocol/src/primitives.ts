@@ -78,6 +78,8 @@ export const EngineCapability = z.enum([
   "fileMentions",
   /** More than one sign-in per provider: `accounts.*` and `thread.continueOnAccount` (M3.38). */
   "accounts",
+  /** Findings on a diff's lines, Request changes and what each attempt took (M4.5). */
+  "findings",
   /** What Mythra's folders take, and safe cleanup: the `disk` topic and `disk.*` (M4.6). */
   "disk",
 ]);
@@ -100,6 +102,7 @@ export const EntityType = z.enum([
   "task",
   "criterion",
   "criterionEvaluation",
+  "finding",
   "thread",
   "turn",
   "queueEntry",
