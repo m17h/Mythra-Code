@@ -3,16 +3,16 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Dev builds and betas keep their own data root so they run alongside 1.x and each other
-/// (PLAN.md §4, D8). `MYTHRA_HOME` overrides it, for QA.
+/// `~/.mythra/code` for the release; dev, beta and staging builds keep a root of their own
+/// (`code-dev`, ...), so they run alongside it and each other (PLAN.md §4, D8). `MYTHRA_HOME`
+/// overrides it, for QA.
 pub fn data_root(identifier: &str, home_dir: &Path) -> PathBuf {
     if let Some(dir) = std::env::var_os("MYTHRA_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(dir);
     }
-    let name = match identifier {
-        "com.mythra.code.dev" => "code-dev",
-        "com.mythra.code.beta" => "code-beta",
-        _ => "code",
+    let name = match identifier.strip_prefix("com.mythra.code.") {
+        Some(build) => format!("code-{build}"),
+        None => "code".into(),
     };
     home_dir.join(".mythra").join(name)
 }
@@ -81,6 +81,10 @@ mod tests {
         assert_eq!(
             data_root("com.mythra.code.beta", home),
             home.join(".mythra").join("code-beta")
+        );
+        assert_eq!(
+            data_root("com.mythra.code.staging", home),
+            home.join(".mythra").join("code-staging")
         );
         assert_eq!(
             data_root("com.kiwi.harness", home),

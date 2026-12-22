@@ -3240,6 +3240,83 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **`pnpm check`:** passed in 75.0 s on the merged tree (195 test files, 1503 tests, 1 skipped). A run
     just before, with other sessions holding the CPU at 97%, stopped at the tests step's 90 s limit; the
     suite on its own then passed in 77.7 s.
+- **M7.2 Release tooling, the PC half (2026-12-21, branch `t3/release-tooling-staging-drill`):**
+  - **Commands** ([releasing.md](../operations/releasing.md) has the whole procedure). `pnpm release:build`
+    builds this machine's half from the current commit under the real identity, signs it with 1.x's updater
+    key and checks the signature against the public key in the repo. `pnpm release:publish` checks both
+    halves (every file's SHA-256, signature, signed version, same commit), writes `latest.json`, uploads a
+    draft, compares what GitHub received, and publishes a prerelease. `pnpm release:promote` reads the
+    published `latest.json` back and makes that release the latest. `pnpm release:status` says what is
+    built, signed and published. Publish and promote do nothing without `--dry-run` or
+    `--confirm <version>`. No script runs a test, and every step has a hard limit that prints its name and
+    log (`scripts/lib/steps.mjs`).
+  - **The release identity** is new: `tauri.release*.conf.json` hold the continuity values, and
+    `scripts/continuity.test.mjs` compares them with values written out in the test, and the two public
+    keys with the signatures of the published 1.37.3. The beta stays `tauri.conf.json`'s own identity.
+    The engine's keychain service is now the build's identifier, so the release no longer shares the
+    beta's keys (M7.3's open point); dev and beta keep theirs.
+  - **The key** is read by path by Tauri's signer; its DPAPI password exists only inside the PowerShell
+    process that starts the signer. Neither is printed, logged or copied.
+  - **Tried with the real key, without publishing:** `release:build` made a 28.8 MiB setup from
+    `0cd14a36`, with the real identity, feed address and public key in it (never installed, and deleted
+    after). `release:status` and both dry runs then said what's in the way: the Mac's half, the release
+    notes, a commit that isn't on GitHub, and that a test version can't be promoted. Without a flag, with
+    the wrong version or with both flags, publish and promote stop at once (exit code 64).
+  - **Signing for Windows (D6) is prepared and off.** The switch is `bundle.windows.signCommand` in
+    `tauri.release.windows.conf.json` ([steps](../operations/releasing.md#windows-code-signing-off)). A
+    staging build with a stand-in for the tool shows what Tauri does with it: it ran on 11 files, the setup
+    last, and the updater's signature made after that was right. On this PC Tauri doesn't find `signtool` by
+    itself (`TAURI_WINDOWS_SIGNTOOL_PATH`). `artifact-signing-cli` turned out to be one developer's project,
+    not Microsoft's; the D6 write-up says so now. The engine's `.node` modules would stay unsigned.
+  - **For the Mac half:** `HALVES.macos` in `scripts/release/build.mjs` is the one place to fill in
+    (M7.4). Checking, `latest.json`, publish, promote and status already handle both platforms.
+  - **Before a release:** `version` in `tauri.conf.json` has to be raised, `docs/releases/<version>.md`
+    written, and the commit has to be on GitHub (M7.9).
+- **M7.5 Staging kit and update drill, the PC half (2026-12-21, same branch; decisions/0015):**
+  - **The updater** is new (`apps/desktop/src-tauri/src/updater.rs`), and only builds with a feed have it.
+    It checks one second after the app opens (Morgan's rule for every app), every six hours, and from
+    "Check for updates" in Settings › General and the tray. Nothing is downloaded before a yes. Then:
+    download, check the signature and the version signed with it, ask wait / stop / cancel if agents are
+    working, drain the engine, wait for its verified exit, start setup, which opens the new version.
+  - **The kit** (`scripts/staging/`) builds "Mythra Code Staging" (`com.mythra.code.staging`, data in
+    `~/.mythra/code-staging`) with a throwaway key and a feed on 127.0.0.1. `pnpm staging:clean` removes
+    all of it.
+  - **The 1.x end is real.** 1.37.3's source is in this repo's own history (`a50aedc4`), so the kit rebuilds
+    it with the staging identity, key and feed (18 minutes, once). It runs in 1.x's release-QA mode, which
+    keeps it away from the real 1.x's data, keys and providers.
+  - **`pnpm staging:drill` passes** (10 of 11 times on this code, the last time merged with M4 and M5; the
+    one failure was a crash of 1.37.3 itself, below). 1.37.3 updates itself to 2.0.0, and 2.0.0 to 2.0.1
+    with a thread kept. 2.0.1 refuses a file with another file's signature, and an old signature under a
+    new version. With a Run going, Cancel changes nothing, and Stop updates to 2.0.2. Uninstalling keeps
+    the data. A fresh install opens from the Start menu, and the updated app had exactly its files. The
+    real app and the beta were unchanged each time.
+  - **Setup bugs the drill found, fixed here** (PLATFORM-025, PLATFORM-041). After the app exits, Defender
+    and Windows' app inventory service open its files again and again for a fraction of a second. About one
+    update in nine stopped halfway on "Error opening file for writing: mythra-node.exe", and once a silent
+    uninstall did nothing. Setup's helper has a new step, `--installer-clear`: it moves the old program
+    files into a folder beside them and deletes it, all or none, so setup writes new files where nothing
+    is. That also removes the last version's engine files, which an update used to leave. The drill holds
+    a file the same way during one update; under that hold, the earlier setup failed (tried once).
+  - **A crashed window now comes back** (PLATFORM-021, in a commit of its own). The drill met this too:
+    RivaTuner's overlay, which runs on this PC, takes WebView2 down in about 1 start in 25, two or three
+    seconds in. The window then stayed white, without even its close button, while the engine and the tray
+    went on. The registry already said that the shell brings it back, but nothing did. `revive.rs` does now:
+    a new window, or a reload when only the page's process died, and a question once that has happened
+    twice in two minutes. 1.37.3 crashes the same way and doesn't recover, so the drill opens it again.
+  - **UI:** Settings › General ends with an Updates group (decisions/0015). Shots of the real app, light and
+    dark, with the native questions: `%LOCALAPPDATA%\mythra-dev\shots\updates\`.
+  - **Left for the release** ([update-drill.md](../operations/update-drill.md#at-release-time)): the same on
+    the published files in a second Windows account, a 1.x with an agent at work (its QA mode blocks
+    agents), and 1.37.3 finding 2.0 in the real feed, which can only happen after promoting. If one of
+    those fails, the 1.38.0 bridge is described there; 2.0 would then need a feed address of its own.
+  - **Seen, not fixed:** a toast clicked in Windows' notification center does nothing, whatever it's about
+    (apps/desktop/README.md, "Gaps"). The protocol's `engine` topic is declared but the engine refuses it.
+  - **Tests:** `release.test.mjs` (16: the signature check, the flags, one feed from both halves, and every
+    case in which nothing may be uploaded or promoted, against a stand-in for `gh`), `continuity.test.mjs`
+    (7), `steps.test.mjs` (1: a step at its limit ends all it started and shows its log),
+    `Updates.test.tsx` (2), and in the shell `installer.rs` (3 more), `updater.rs` (1) and `revive.rs` (1).
+  - **`pnpm check`:** passed in 76.1 s, merged with `main` at `99459a3a` (199 test files, 1529 tests,
+    1 skipped).
 - **M4.5 Full Receipt (2026-12-21, branch `t3/full-receipt-findings-review`):**
   - **What you see.** A task with two or more attempts opens on one table: a column per attempt, a row for
     each done criterion, check, risk and so on. Each column's head says where the attempt stands, how long

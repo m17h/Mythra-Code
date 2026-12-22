@@ -113,7 +113,9 @@ describe("kill and reopen (M1.9, PC)", () => {
       "the approval",
     );
     expect(
-      [...S(c).entities.item.values()].some((i) => i.type === "tool" && i.status === "running"),
+      S(c)
+        .threadItems.get(a.threadId)
+        ?.some((i) => i.type === "tool" && i.status === "running"),
     ).toBe(true);
     const queued = (await c.call("turn.send", { threadId: a.threadId, input: { text: "next" } }))
       .result as { queueEntryId: string };
@@ -157,10 +159,10 @@ describe("kill and reopen (M1.9, PC)", () => {
       endReason: "engineLost",
       delivery: "accepted",
     });
-    const tools = [...S(c).entities.item.values()].filter(
-      (i) => i.threadId === a.threadId && i.type === "tool",
-    );
-    expect(tools.map((i) => (i.type === "tool" ? i.status : null))).toEqual(["cancelled"]);
+    const tools = S(c)
+      .threadItems.get(a.threadId)
+      ?.filter((i) => i.type === "tool");
+    expect(tools?.map((i) => (i.type === "tool" ? i.status : null))).toEqual(["cancelled"]);
     expect(S(c).entities.queueEntry.get(queued.queueEntryId)).toMatchObject({
       state: "held",
       hold: { reason: "engineRestart" },

@@ -358,4 +358,5 @@ constraints: agent HTML renders in a sandboxed frame with no access to the app o
 hint on the left and the control on the right (`.srow`), each group one bordered list under a 13 px
 semibold title, never a card in a card. Appearance's hooks are in [tokens.md](tokens.md#appearance-hooks-for-m320).
 New in 2.0: "When I close the window" (Quit, the default, or Keep running in the tray), generated
-titles and their model, and the sub-agent guidance text box.
+titles and their model, and the sub-agent guidance text box. General ends with **Updates** (decision
+0015): the version, "Check for updates", and "Update to 2.0.1…" as the row's key button once there is one.

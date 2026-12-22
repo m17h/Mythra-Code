@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
 import { locateRepo, readStatus } from "./repo.ts";
-import { createGit, gitChildEnv } from "./run.ts";
-import { makeRepo, removeTempDirs } from "./test-repo.ts";
+import { createGit, gitChildEnv, gitProgram } from "./run.ts";
+import { makeRepo, removeTempDirs, tempDir } from "./test-repo.ts";
 
 afterAll(removeTempDirs);
 
@@ -39,6 +39,27 @@ describe("git runner", () => {
       stdio: "ignore",
     });
     expect(existsSync(marker)).toBe(true);
+  });
+
+  // quirk: GIT-027
+  it("starts Git itself, not the launcher that Git for Windows puts on the PATH", () => {
+    const root = tempDir();
+    const install = (...dir: string[]) => {
+      const bin = path.join(root, ...dir);
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(path.join(bin, "git.exe"), "");
+      return bin;
+    };
+    const launcher = install("Git", "cmd");
+    const real = install("Git", "mingw64", "bin");
+    const other = install("other");
+    const program = (...dirs: string[]) => gitProgram({ Path: dirs.join(";") }, "win32");
+    expect(program(path.join(root, "none"), launcher, other)).toBe(path.join(real, "git.exe"));
+    expect(program("", `"${launcher}"`)).toBe(path.join(real, "git.exe"));
+    // Another Git before it on the PATH is the one that runs, as in a terminal.
+    expect(program(other, launcher)).toBe("git");
+    expect(program(real, launcher)).toBe("git");
+    expect(gitProgram({ PATH: launcher }, "darwin")).toBe("git");
   });
 
   // quirk: PLATFORM-006

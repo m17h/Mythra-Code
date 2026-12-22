@@ -2,7 +2,7 @@
 // process) behind the adapter port, and helpers to dispatch commands and wait for state.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -344,10 +344,12 @@ function initRepo(dir: string): void {
       stdio: "pipe",
       env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
     });
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "test@example.invalid");
-  git("config", "user.name", "Test");
-  git("config", "commit.gpgsign", "false");
+  git("init", "-q", "--template=", "-b", "main");
+  // Written directly: each `git config` would be one more process to start.
+  appendFileSync(
+    join(dir, ".git", "config"),
+    "[user]\n\temail = test@example.invalid\n\tname = Test\n[commit]\n\tgpgsign = false\n",
+  );
   writeFileSync(join(dir, "README.md"), "# test\n");
   git("add", ".");
   git("commit", "-q", "-m", "init");

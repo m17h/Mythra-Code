@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -17,6 +18,8 @@ pub struct Engine {
     sidecars: Sidecars,
     version: String,
     current: Mutex<Option<EngineJson>>,
+    /// An update is replacing the engine's files.
+    held: AtomicBool,
 }
 
 /// What the webview gets from `engine_connection`.
@@ -45,7 +48,15 @@ impl Engine {
             sidecars: Sidecars::locate(&resources)?,
             version: app.package_info().version.to_string(),
             current: Mutex::new(None),
+            held: AtomicBool::new(false),
         })
+    }
+
+    /// While held, `ensure` starts no engine: the updater has drained the old one and is about to
+    /// replace its files (lifecycle.md §10.3). Taking the lock lets a start already under way finish.
+    pub fn hold(&self, held: bool) {
+        let _starting = self.current.lock().unwrap_or_else(|p| p.into_inner());
+        self.held.store(held, Ordering::SeqCst);
     }
 
     /// The engine we're attached to, starting one if needed. Serialized: concurrent callers wait.
@@ -56,6 +67,9 @@ impl Engine {
                 return Ok(info.clone());
             }
             *current = None;
+        }
+        if self.held.load(Ordering::SeqCst) {
+            return Err("Mythra Code is updating.".into());
         }
         let result = attach_or_start(&self.home, &self.sidecars, &self.version);
         if let Err(e) = &result {

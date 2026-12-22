@@ -20,6 +20,13 @@ export interface RepoLocation {
   objectFormat: ObjectFormat;
 }
 
+export interface HeadLocation extends RepoLocation {
+  /** HEAD's commit, or null on an unborn branch. */
+  head: string | null;
+  /** That commit's tree. */
+  headTree: string | null;
+}
+
 export interface RepoInfo extends RepoLocation {
   /** HEAD's commit, or null on an unborn branch. */
   head: string | null;
@@ -32,24 +39,43 @@ export interface RepoInfo extends RepoLocation {
   realPath: string;
 }
 
+// quirk: GIT-019
+// `--absolute-git-dir` handles linked worktrees; a malformed `.git` is reported, never repaired.
+const LOCATE = [
+  "rev-parse",
+  "--path-format=absolute",
+  "--show-toplevel",
+  "--absolute-git-dir",
+  "--git-common-dir",
+  "--git-path",
+  "index",
+  "--show-object-format",
+];
+
 /** Find the repository around `at`. Throws `not-a-repo` for a folder outside any work tree. */
 export async function locateRepo(git: Git, at: string): Promise<RepoLocation> {
-  const cwd = normalizePath(at);
-  // quirk: GIT-019
-  // `--absolute-git-dir` handles linked worktrees; a malformed `.git` is reported, never repaired.
-  const out = await git.text(
-    [
-      "rev-parse",
-      "--path-format=absolute",
-      "--show-toplevel",
-      "--absolute-git-dir",
-      "--git-common-dir",
-      "--git-path",
-      "index",
-      "--show-object-format",
-    ],
-    { cwd },
-  );
+  return toLocation(await git.text(LOCATE, { cwd: normalizePath(at) }), at);
+}
+
+/**
+ * `locateRepo` and HEAD in one command, for snapshots: every turn waits for two of them. The command
+ * fails where there's no commit or no repository; the usual two then say which.
+ */
+export async function locateHead(git: Git, at: string): Promise<HeadLocation> {
+  const r = await git.run([...LOCATE, "HEAD^{commit}", "HEAD^{tree}"], {
+    cwd: normalizePath(at),
+    okCodes: [0, 128],
+  });
+  if (r.code !== 0) {
+    const loc = await locateRepo(git, at);
+    return { ...loc, head: await readHead(git, loc.root), headTree: null };
+  }
+  const out = r.stdout.toString("utf8").trim();
+  const [head = "", headTree = ""] = out.split("\n").slice(-2);
+  return { ...toLocation(out, at), head, headTree };
+}
+
+function toLocation(out: string, at: string): RepoLocation {
   const [root, gitDir, commonDir, indexFile, format] = out.split("\n");
   if (!root || !gitDir || !commonDir || !indexFile || !format) {
     throw new GitError("not-a-repo", `Not inside a Git work tree: ${at}`);

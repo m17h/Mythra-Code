@@ -1,5 +1,5 @@
 import { GitError } from "./errors.ts";
-import { locateRepo, readHead } from "./repo.ts";
+import { locateHead } from "./repo.ts";
 import type { Git } from "./run.ts";
 import { captureTrees, type Snapshot } from "./snapshots.ts";
 import { type CreatedWorktree, createWorktree, runSetup, type SetupHook } from "./worktrees.ts";
@@ -41,11 +41,10 @@ export async function restoreSnapshot(git: Git, o: RestoreOptions): Promise<Crea
   await git.run(["read-tree", snap.indexTree ?? snap.head], { cwd });
   await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes: [0, 1] });
 
-  const loc = await locateRepo(git, cwd);
+  const loc = await locateHead(git, cwd);
   const now = await captureTrees(git, loc);
-  const head = await readHead(git, cwd);
   const problems: string[] = [];
-  if (head !== snap.head) problems.push(`HEAD is ${head}, expected ${snap.head}`);
+  if (now.head !== snap.head) problems.push(`HEAD is ${now.head}, expected ${snap.head}`);
   if (now.tree !== snap.tree) {
     const names = await git.text(["diff-tree", "-r", "--name-only", snap.tree, now.tree], { cwd });
     problems.push(`files differ: ${names.split("\n").slice(0, 20).join(", ")}`);

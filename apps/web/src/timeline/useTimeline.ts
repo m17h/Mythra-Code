@@ -2,10 +2,11 @@
 // activity for the live line. Reads only what the engine reported.
 import { type ClientState, type EntityOf, selectChildren, selectThread } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import { useSelector, useTranscript } from "../data/hooks.ts";
 import { useLaunches } from "../thread-about/data.ts";
-import { buildRows, type Row, type Turn } from "./rows.ts";
+import { rowList } from "./rowList.ts";
+import type { Turn } from "./rows.ts";
 
 type TurnTable = ClientState["entities"]["turn"];
 
@@ -33,18 +34,17 @@ export function useTimeline(threadId: ThreadId) {
   const children = useSelector((s) => selectChildren(s, threadId));
   const thread = useSelector((s) => selectThread(s, threadId));
   const { launches } = useLaunches(threadId);
-  const previous = useRef<ReadonlyMap<string, Row>>(new Map());
+  const [build] = useState(rowList);
   const { items } = transcript;
 
   const turns = threadTurns(turnTable, threadId);
-  const rows = useMemo(() => {
-    const next = buildRows({ items, turns, children, launches }, previous.current);
-    previous.current = new Map(next.map((r) => [r.key, r]));
-    return next;
-  }, [items, turns, children, launches]);
+  const list = useMemo(
+    () => build({ items, turns, children, launches }),
+    [build, items, turns, children, launches],
+  );
 
   const activeTurn = thread?.activeTurnId ? turns.get(thread.activeTurnId) : undefined;
-  return { ...transcript, rows, thread, activeTurn, childCount: countAtWork(children) };
+  return { ...transcript, ...list, thread, activeTurn, childCount: countAtWork(children) };
 }
 
 const AT_WORK: ReadonlySet<string> = new Set([
