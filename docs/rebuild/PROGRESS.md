@@ -3439,12 +3439,12 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       one that had finished, one at work, one whose provider was opening, one whose worktree was being
       made, and a launched thread at the same point. Every process below the engine is gone, the leases
       are free, and the new engine sends nothing by itself.
-    - `kill-reopen-land.test.ts`, one kill with eleven threads each at another step. Keep with its commit
+    - `kill-reopen-land.test.ts`, one kill with twelve threads each at another step. Keep with its commit
       made. Land with the attempt's files moved, with Git still writing the project folder's files, with
       main moved, the worktree removed, the push landed, the pull request opened. A plan's tick with the
-      folder moved, and a plan item's worktree half made. A check, and Land's own check. The UI shows
-      what Git says, no folder stays half moved, nothing is committed, pushed or opened twice, and each
-      can go on.
+      folder moved, and a plan item's worktree half made. A check, Land's own check, and a second opinion
+      with its reviewer at work. The UI shows what Git says, no folder stays half moved, nothing is
+      committed, pushed, opened or asked twice, and each can go on.
     - `kill-migration.test.ts`: killed inside a migration on the start after an update. The next start
       finishes it, and each start's backup is whole. `store/crash.test.ts` covers a cut backup.
     - `mcp/restart.test.ts`: halted between two commits about a sub-agent, seven places.
@@ -3483,6 +3483,9 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       provider was opening stayed "working"; a paid launch waiting for approval could never be approved.
       All of it is settled in one place now (`packages/core/src/delegation/recover.ts`; lifecycle.md
       §10.4, subagents.md §4.6).
+    - *Second opinions.* What one had used was saved only once its copy was gone, so a crash during a paid
+      review left that out of the spending limits. It counts as soon as the provider reports it now, as a
+      turn's does (protocol.md §5.4b).
     - *Processes.* The Node fallback spawner cut `taskkill /T` short after 3 s and ended the root itself,
       which left the rest of the tree running with nothing pointing to it (PLATFORM-037). That is how a
       busy PC can end up with idle node processes like the 36 of 2026-12-19.
@@ -3534,5 +3537,5 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       offers it as it is (CODEX-006).
     - A turn that ends by itself can leave a command running, shown as cancelled. Only Stop ends those
       (CODEX-051).
-  - **`pnpm check`** (both items): passed in 55.7 s, merged with `main` at `c7dcf77f` (214 test files,
-    1639 tests, 1 skipped).
+  - **`pnpm check`** (both items): passed in 51.9 s, merged with `main` at `ee694d28` (222 test files,
+    1685 tests, 1 skipped).

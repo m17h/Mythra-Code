@@ -1126,8 +1126,9 @@ interface ReviewRun {
   parts are bounded and say what they leave out. The author's own report isn't among them.
 - **Billing.** `billing` is what the user was shown. If the sign-in bills something else by then, nothing
   starts (`BILLING_AMBIGUOUS`), and if the session itself reports something else, nothing is sent and the
-  review is `failed`. Its usage counts against the attempt's thread, also when it's cancelled or fails after
-  the message went out. `attempt.totals` leaves it out: that's what the attempt itself took.
+  review is `failed`. Its usage counts against the attempt's thread as soon as the provider reports it, also
+  when the review is cancelled, fails or is cut off by a crash. `attempt.totals` leaves it out: that's what
+  the attempt itself took.
 - **Its answer becomes findings** when the review ends `done` or `failed`: a JSON object with `summary` and
   `findings`, also inside a code fence, with prose around it, or cut off halfway. Each has `source: "review"`
   and the review's ID, and is an ordinary finding of the attempt from then on (§5.4a). `createdAt` keeps

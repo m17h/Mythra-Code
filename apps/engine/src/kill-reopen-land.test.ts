@@ -1,21 +1,28 @@
-// M1.9 (PC): the engine killed in the middle of Keep, Land, a plan item's tick and a check, and while
-// it makes a new thread's worktree. One real engine process works on eleven threads, each in its own
-// repository, and is stopped at a different step in each (testing/holds.ts); then it is killed, once, and a new
-// engine starts on the same home. Each test looks at one thread afterwards, all of them side by
-// side: the UI shows what Git says, no folder is left half moved, the lease is free, nothing was
-// committed, pushed or opened twice, and the user can go on.
+// M1.9 (PC): the engine killed in the middle of Keep, Land, a plan item's tick, a check and a second
+// opinion, and while it makes a new thread's worktree. One real engine process works on twelve threads,
+// each in its own repository, and is stopped at a different step in each (testing/holds.ts); then it is
+// killed, once, and a new engine starts on the same home. Each test looks at one thread afterwards, all
+// of them side by side: the UI shows what Git says, no folder is left half moved, the lease is free,
+// nothing was committed, pushed, opened or asked twice, and the user can go on.
 // Needs a current mythra-spawn build; skips cleanly without one.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EntityOf } from "@mythra/client";
+import type { FakeScript, FakeTurn } from "@mythra/provider-kit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type FakeGh, fakeGh } from "./dev/fake-gh.ts";
 import { findSpawnHelper, type ProcInfo } from "./testing/engine-process.ts";
 import { armHold, clearHolds, heldAt } from "./testing/holds.ts";
 import { git, KillFixture, type Scripts, type StartedThread } from "./testing/kill-fixture.ts";
 
-/** One turn that waits for an approval, so the test makes the agent's edit meanwhile. */
+/** The provider that gives second opinions. */
+const reviewer = (steps: FakeTurn["steps"]): FakeScript => ({
+  permissionModes: [{ id: "look", label: "Read only", level: "readOnly" }],
+  turns: [{ steps }],
+});
+
 const SCRIPTS: Scripts = {
+  /** One turn that waits for an approval, so the test makes the agent's edit meanwhile. */
   claude: {
     turns: [
       {
@@ -26,6 +33,16 @@ const SCRIPTS: Scripts = {
       },
     ],
   },
+  codex: reviewer([
+    { op: "text", text: "Half a thought" },
+    { op: "sleep", ms: 600_000 },
+  ]),
+};
+
+/** For the engine after the kill: a reviewer that answers. */
+const REOPENED: Scripts = {
+  ...SCRIPTS,
+  codex: reviewer([{ op: "text", text: '{"summary": "Looks right.", "findings": []}' }]),
 };
 
 /** For a thread that does a plan's item: committed on main as PLAN.md. */
@@ -62,6 +79,7 @@ let pr: Attempt;
 let check: Attempt;
 let landCheck: Attempt;
 let tick: Attempt;
+let reviewed: Attempt;
 let keeping: Promise<void>;
 /** The tick's commit. */
 let ticking: Promise<string>;
@@ -80,6 +98,14 @@ const creates = (a: Attempt) =>
   gh.calls().filter((c) => c.startsWith("pr create") && c.includes(` ${a.branch} `)).length;
 const pushes = (a: Attempt) =>
   git(`${a.repo}.git`, "reflog", "show", "--format=%H", a.branch).split("\n").length;
+const worktrees = (repo: string) =>
+  git(repo, "worktree", "list", "--porcelain").match(/^worktree /gm)?.length;
+/** What an engine sent to a provider. */
+const sends = (provider: string, pid = f.engine.pid) =>
+  f.calls(pid).filter((c) => c.startsWith(`send ${provider} `));
+/** The copies that second opinions read. */
+const copies = () => readdirSync(`${f.home}-reviews`);
+const opinions = () => [...f.state.entities.reviewRun.values()];
 
 interface SentItem extends StartedThread {
   taskId: string;
@@ -169,6 +195,19 @@ async function tickItem(a: Attempt): Promise<string> {
   return (r.result as { commit: string }).commit;
 }
 
+/** The user asks the other provider for a second opinion. */
+async function askOpinion(a: Attempt): Promise<void> {
+  const { taskId, latestReceiptId } = f.threadRow(a.threadId) as EntityOf<"thread">;
+  f.client.subscribe("task", { taskId });
+  await f.client.call("review.start", {
+    threadId: a.threadId,
+    receiptId: latestReceiptId ?? "",
+    provider: "codex",
+    model: "fake-model",
+    billing: "subscription",
+  });
+}
+
 /** A command that runs for as long as the attempt's gate file exists; what it's given comes out again. */
 function gated(a: Attempt): string {
   const script = join(f.root, `${a.name}-gated.js`);
@@ -201,24 +240,26 @@ function gateGit(a: Attempt): void {
   writeFileSync(join(a.repo, ".git", "info", "attributes"), "notes.txt filter=gate\n");
 }
 
-describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick and a check", () => {
+describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a check and more", () => {
   beforeAll(async () => {
     f = new KillFixture((helper as { bin: string }).bin);
     gh = fakeGh(join(f.root, "gh"));
     f.env.MYTHRA_FAKE_GH = gh.script;
     await f.start(SCRIPTS);
-    [keep, attempt, folder, landed, cleanup, push, pr, check, landCheck, tick] = await Promise.all([
-      edited("keep"),
-      edited("attempt"),
-      edited("folder"),
-      edited("landed", { plan: true }),
-      edited("cleanup"),
-      edited("push", { remote: true }),
-      edited("pr", { remote: true }),
-      edited("check"),
-      edited("land-check"),
-      edited("tick", { plan: true }),
-    ]);
+    [keep, attempt, folder, landed, cleanup, push, pr, check, landCheck, tick, reviewed] =
+      await Promise.all([
+        edited("keep"),
+        edited("attempt"),
+        edited("folder"),
+        edited("landed", { plan: true }),
+        edited("cleanup"),
+        edited("push", { remote: true }),
+        edited("pr", { remote: true }),
+        edited("check"),
+        edited("land-check"),
+        edited("tick", { plan: true }),
+        edited("reviewed"),
+      ]);
     // Main moves on, so this attempt's Land has to merge it into the attempt first.
     writeFileSync(join(attempt.repo, "main.txt"), "main moved on\n");
     git(attempt.repo, "add", "main.txt");
@@ -250,6 +291,7 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
       // This one lands now; its item is ticked next.
       land(tick, "merge"),
     ]);
+    await askOpinion(reviewed);
     const runs = await f.client.call("checks.run", { threadId: check.threadId });
     checkRunId = (runs.result as { checkRunIds: string[] }).checkRunIds[0] ?? "";
     // The plan in the project folder is ticked; main isn't yet.
@@ -262,15 +304,16 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
     makingBase = head(makingRepo);
     await f.until("every attempt to be at its step", () => {
       const running = [folder, check, landCheck].every((a) => existsSync(`${gate(a)}.running`));
-      return heldAt(f.home).length === 8 && running;
+      return heldAt(f.home).length === 8 && running && sends("codex").length === 1;
     });
+    expect(copies()).not.toEqual([]);
 
     // Git outlives the engine; it goes on with the files only then.
     tree = await f.crash(() => rmSync(gate(folder)));
     clearHolds(f.home);
     // The user goes on in the project before Mythra is open again.
     git(makingRepo, "commit", "-q", "--allow-empty", "-m", "something else");
-    await f.start(SCRIPTS);
+    await f.start(REOPENED);
   }, 120_000);
 
   afterAll(async () => {
@@ -350,22 +393,19 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
   });
 
   it.concurrent("a plan's item, with its worktree half made: makes it again from the same commit, and sends the message once, when released", async () => {
-    const sends = () => f.calls(f.engine.pid).filter((c) => c.startsWith("send claude "));
     await f.until("the worktree", () => f.checkoutOf(making.threadId)?.setup !== "pending");
     const checkout = f.checkoutOf(making.threadId);
     expect(checkout).toMatchObject({ setup: "done", baseCommit: makingBase });
     expect(head(checkout?.path ?? "")).toBe(makingBase);
     expect(f.turnRow(making.turnId)).toMatchObject({ status: "queued", delivery: "notSent" });
     expect(f.threadRow(making.threadId)?.hold).toMatchObject({ reason: "engineRestart" });
-    expect(sends()).toEqual([]);
+    expect(sends("claude")).toEqual([]);
 
     await f.client.call("thread.releaseHold", { threadId: making.threadId });
     await f.openRequest(making.threadId);
-    expect(sends()).toHaveLength(1);
+    expect(sends("claude")).toHaveLength(1);
     // One worktree besides the project folder: the half-made one isn't left behind.
-    expect(git(makingRepo, "worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(
-      2,
-    );
+    expect(worktrees(makingRepo)).toBe(2);
   });
 
   it.concurrent("Land, with the push landed: never pushes again, and opens the pull request when asked", async () => {
@@ -415,5 +455,18 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a tick a
       checks: { total: 1, failed: [] },
     });
     expect(head(landCheck.repo)).toBe(landCheck.kept);
+  });
+
+  it.concurrent("a second opinion, with the reviewer at work: failed, its copy gone, and asked again only by the user", async () => {
+    const error = "The engine stopped during the review.";
+    expect(opinions()).toMatchObject([{ status: "failed", error }]);
+    // One worktree besides the project folder: the attempt's.
+    await f.until("the copy to go", () => copies().length === 0);
+    expect(worktrees(reviewed.repo)).toBe(2);
+    expect(sends("codex")).toEqual([]);
+
+    await askOpinion(reviewed);
+    await f.until("the answer", () => opinions().some((r) => r.status === "done"));
+    expect(sends("codex")).toHaveLength(1);
   });
 });

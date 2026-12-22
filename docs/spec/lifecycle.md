@@ -524,7 +524,7 @@ States: `running → {done, failed, cancelled}`.
 | O2 | `running` | the reviewer's turn completed, it wrote something, and its copy is as it was | — | `done` | close the session; what it wrote becomes findings (N1) |
 | O3 | `running` | the copy, the session or the turn failed; it wrote nothing; a file in its copy changed; the session bills something else than O1 said (nothing is sent then); `T_review` | — | `failed`, with the reason | as O2, for what it had written by then |
 | O4 | `running` | `review.cancel` | — | `cancelled` | close the session; what it wrote is dropped |
-| O5 | `running` | the engine stops, or finds it `running` at its next start | — | `failed` ("The engine stopped during the review.") | as O3; after a crash there's nothing left to keep |
+| O5 | `running` | the engine stops, or finds it `running` at its next start | — | `failed` ("The engine stopped during the review.") | as O3; after a crash there's nothing left to keep, but what it used is counted already |
 
 The first event ends the run, and any later one changes nothing: a cancel and an answer that cross can't both
 win. The copy is deleted however the run ends. One that a crash or a file still in use left behind goes before

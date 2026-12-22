@@ -545,9 +545,9 @@ answered exactly once, and an engine crash after dispatch shows "delivery unknow
 - [x] M1.8 [P] Minimal web client: paged transcript, persistent draft in the engine, approval card.
 - [ ] M1.9 Kill-and-reopen tests on both OSes, (PC) then (Mac).
   - [x] (PC) The engine, the app and a provider killed mid-turn, mid-approval, mid-Keep and Land,
-    mid-check, mid-migration and with sub-agents at work: `apps/engine/src/kill-*.test.ts` and
-    `src/mcp/restart.test.ts`, real processes with fake providers. `scripts/leak-guard` fails any test
-    file that leaves a process running. The paid live version is `pnpm live:smoke --paid`.
+    mid-check, mid-review, mid-migration and with sub-agents at work: `apps/engine/src/kill-*.test.ts`
+    and `src/mcp/restart.test.ts`, real processes with fake providers. `scripts/leak-guard` fails any
+    test file that leaves a process running. The paid live version is `pnpm live:smoke --paid`.
   - [ ] (Mac) The same tests on macOS, once `mythra-spawn` builds there; after the green light
     (decisions/0014).
 
