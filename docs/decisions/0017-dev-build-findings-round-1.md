@@ -148,6 +148,10 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
       distance is short. Voice notices, reconnecting, send errors, queued notes, image problems, draft and provider
       notes, the disk note and attached images all glide; the conversation keeps its last line in view unless the
       user has scrolled up. Notices fade in after a short wait and fade out quickly.
+    - Request cards (approvals, permissions, questions, "Waiting for you") use the same glide: the conversation
+      moves up as a card arrives and back as it's answered, the card fades in after the move and fades where it
+      stood when it leaves, and nothing plays when a thread opens with a card already up. Buttons work from the
+      first frame; the keyboard keeps its 500 ms guard against answering a card not yet seen.
 
 16. **F16 · The right-click menu is Mythra's, not the browser's.** Added by Morgan later on 2026-12-22. Back,
     Refresh, Save as, Print, Inspect and Share are gone from it. What's useful stays: Cut, Copy, Paste, Select all,
