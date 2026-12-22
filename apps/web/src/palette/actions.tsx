@@ -166,12 +166,12 @@ export function useActionItems(): PaletteItem[] {
   const settings = useSettingsNav();
   const projects = useProjectNav();
   const { needs } = useInbox();
-  const atWork = useAgentsAtWork();
   const { projectId, threadId, agentId } = useParams({ strict: false }) as {
     projectId?: string;
     threadId?: string;
     agentId?: string;
   };
+  const atWork = useAgentsAtWork(threadId);
   const parent = useSelector((s) => (agentId && threadId ? selectThread(s, threadId) : undefined));
   const chat = useIsChat(projectId);
   const chatsOn = useCapability("chats");

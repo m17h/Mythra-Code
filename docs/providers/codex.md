@@ -203,16 +203,18 @@ Edit files has writable roots.
   delegation system then runs beside Mythra's. Dotted overrides like `agents.enabled` or
   `features.multi_agent.x` bypass a structured check. The effort `ultra`, which most real models list,
   turns it on as well.
-- Handling: On `thread/start|resume|fork`, always set `config.features.multi_agent` and
-  `multi_agent_v2` and `config.agents.enabled` explicitly, and refuse requests that use dotted
-  `agents.*` / `features.multi_agent*` keys. Re-check against PLAN's managed sub-agents design before
-  copying the exact values, since 2.0 may allow native Codex sub-agents. `ultra` is never offered or
-  sent. One more effort is offered as Codex lists it: `persistent`, which only `gpt-6.3-astra` has
+- Handling: On `thread/start|resume|fork`, always set `config.agents.enabled` and
+  `config.features.multi_agent_v2` to false, and refuse requests that use dotted `agents.*` /
+  `features.multi_agent*` keys. 2.0 keeps Codex's own sub-agents off: every sub-agent goes through
+  `mythra_delegate`, as with Claude Code (CLAUDE-081). `ultra` is never offered or sent. One more effort is offered as Codex lists it: `persistent`, which only `gpt-6.3-astra` has
   ("Keep working on long-running tasks"). Whether Mythra should offer it hasn't been decided.
-- Proof: unit test of the param builder: every start/resume/fork carries the pinned flags; a dotted
-  override is rejected. `recordings.test.ts` reads the real models in `login.jsonl` without `ultra`.
-- Last known versions: Codex 0.177.1 (the efforts), 0.172
-- Removal condition: 2.0 decides to support native Codex sub-agents, or Codex adds a single kill switch.
+- Proof: `ownagents.jsonl`: the installed Codex on `gpt-5.5` and `gpt-6.3-astra` in a project whose config
+  turns sub-agents on. With the pins the model is offered no tool for them, and a call to
+  `collaboration.spawn_agent` starts nothing (`parser.test.ts`). `nativeagent.jsonl` is the same without
+  the pins: seven more tools, and the call starts one. Unit test of the param builder: every
+  start/resume/fork carries the pinned flags; a dotted override is rejected. `recordings.test.ts` reads the real models in `login.jsonl` without `ultra`.
+- Last known versions: Codex 0.177.1
+- Removal condition: none while Mythra runs sub-agents itself, unless Codex adds a single kill switch.
 - Source: lib.rs:4829-4877 (`enforce_codex_delegation_config`), :4146
 
 ### CODEX-007 — MCP tool named like a native tool is routed to the native tool
@@ -1434,3 +1436,21 @@ Edit files has writable roots.
   format changes, or when Codex logs who paid.
 - Source: `packages/usage/src/history/codex-log.ts`, `billing.ts`,
   `apps/engine/src/features/usage-history-read.ts`
+
+### CODEX-073 — A sub-agent of Codex's own is reported as an item that is over at once
+- Status: active
+- Seen in: offline recording with 0.177.1, with Mythra's pins taken out (2026-12-22)
+- Symptom: When Codex starts a sub-agent, the parent's thread gets a `subAgentActivity` item with
+  `kind: "started"` that starts and completes in the same moment, while the agent works on in a thread of
+  its own (`agentThreadId`), whose events Mythra doesn't follow (CODEX-014). Its end is another item, with
+  `kind: "completed"` or `"interrupted"` and an id of its own. Shown as they come, one agent is two tool
+  calls that took no time. The older `collabAgentToolCall` is also used for waiting and messages.
+- Handling: Mythra's pins keep these from happening (CODEX-006). If one starts anyway, it has one
+  `subagent` row, named after the last part of its `agentPath`, from "started" to its end or the turn's.
+  Of the older calls only `spawnAgent` counts as an agent. The UI marks the row as run by the provider
+  itself, as for CLAUDE-082.
+- Proof: `nativeagent.jsonl` (`record-loopback.ts nativeagent`) in `parser.test.ts` ("an agent Codex starts
+  itself has one row for as long as it works").
+- Last known versions: Codex 0.177.1
+- Removal condition: none while Codex can run sub-agents of its own.
+- Source: `packages/provider-codex/src/native-agents.ts`

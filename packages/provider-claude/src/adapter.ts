@@ -71,7 +71,7 @@ export function claudeCapabilities(): AdapterCapabilities {
     images: true,
     permissionModes: CLAUDE_PERMISSION_MODES,
     efforts: CLAUDE_EFFORTS,
-    nativeSubagents: true,
+    nativeSubagents: false,
     mcp: { supported: true, injection: "sessionOption" },
     skills: "native",
     instructions: { injection: "systemPromptAppend" },

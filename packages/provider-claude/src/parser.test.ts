@@ -23,7 +23,9 @@ const ended = (events: NormalizedEvent[]) => events.find((e) => e.type === "turn
 const begin = [user(P), lifecycle(P, "queued"), lifecycle(P, "started")];
 
 describe("recorded fixtures", () => {
-  for (const file of readdirSync(FIXTURE_DIR).filter((f) => f.endsWith(".jsonl"))) {
+  // One turn each. The two of sub-agents hold two, and have a test of their own below.
+  const one = (f: string) => f.endsWith(".jsonl") && !f.startsWith("subagents-");
+  for (const file of readdirSync(FIXTURE_DIR).filter(one)) {
     it(`${file} replays to the pinned events`, () => {
       const events = replayFixture(readFixture(join(FIXTURE_DIR, file)), new ClaudeParser());
       expect(turnStreamProblems(events)).toEqual([]);
@@ -181,6 +183,33 @@ describe("turn boundaries", () => {
         alt: "Read C:\\work\\shot.png",
       },
       expect.objectContaining({ itemId: "toolu_shot:image:1", source: "screenshot" }),
+    ]);
+  });
+
+  // A skill that forks can't be turned off, and nothing said that one ran.
+  it("gives each agent the CLI starts itself one row, from its start to its end (CLAUDE-082)", () => {
+    const rows = (name: string) => {
+      const p = new ClaudeParser();
+      const fixture = readFixture(join(FIXTURE_DIR, `${name}.jsonl`));
+      const out: string[] = [];
+      const names = new Map<string, string>();
+      for (const e of fixture.frames.flatMap((f) => p.push(f))) {
+        if (e.type === "tool.started" && e.tool === "subagent") names.set(e.itemId, e.title);
+        const row = "itemId" in e ? names.get(e.itemId) : undefined;
+        if (row && e.type === "tool.started") out.push(`${row} started`);
+        if (row && e.type === "tool.completed") out.push(`${row} ${e.status}`);
+      }
+      return out;
+    };
+    // Called as a tool, then typed as a slash command. The refused `Agent` call has no agent.
+    expect(rows("subagents-off")).toEqual([
+      ...["/forked started", "/forked done"],
+      ...["/forked started", "/forked done"],
+    ]);
+    expect(rows("subagents-on")).toEqual([
+      ...["Count the files started", "Count files started", "/forked started"],
+      ...["Count the files done", "/forked done", "Count files done"],
+      ...["/forked started", "/forked done"],
     ]);
   });
 

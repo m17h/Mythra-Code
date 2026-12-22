@@ -661,7 +661,8 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Source: 1x `src-tauri/src/lib.rs:8022-8061`, `lib.rs:8086-8106`.
 
 ### CLAUDE-035 — Containment needs an allowlist, not a deny list
-- Status: active (second opinions, M4.7; threads and managed children get the whole tool set)
+- Status: active (second opinions, M4.7; threads and managed children get every tool but those that start
+  a sub-agent, CLAUDE-081)
 - Seen in: 1.x 1.37.3
 - Symptom: Deny lists rot. `Task` was renamed `Agent` in 2.1.63, and `Workflow`, cron, remote-trigger and
   peer-messaging tools were added later, so fan-out routes leaked through. A `context: fork` Skill and user
@@ -678,9 +679,8 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
   Cron*, ScheduleWakeup, RemoteTrigger`), only names the CLI still knows. Read-only also removes Bash,
   BashOutput, KillShell, PowerShell, Write, Edit, NotebookEdit, WebFetch, WebSearch. Pass
   `--disable-slash-commands`. MCP tools are not governed by `--tools`, so Mythra's own MCP tools still
-  reach Claude. When native delegation is off, also set `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1`,
-  `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1`, `CLAUDE_CODE_FORK_SUBAGENT=0`,
-  `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0`, and unset `CLAUDE_CODE_SUBAGENT_MODEL(_FORCE)`. These are
+  reach Claude. Turning Claude Code's own sub-agents off needs none of its environment switches: the
+  deny list of CLAUDE-081 held with agent teams and forked sub-agents switched on. These are
   harness boundaries, not a sandbox: a full-access shell can still launch another CLI.
 - Proof: `setup.test.ts` ("gives a session that may only read three tools and none of the folder's
   settings") checks the options the SDK gets. A real session opened that way (M4.9, 2026-12-21, Haiku on
@@ -1565,3 +1565,46 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Last known versions: CLI 2.1.346
 - Removal condition: Claude Code reads user MCP servers from somewhere both folders share.
 - Source: `packages/provider-claude/src/accounts.ts`
+
+### CLAUDE-081 — Claude Code's own sub-agents are off only when each tool that starts one is denied
+- Status: active
+- Seen in: 2.0 on the PC (Morgan asked Haiku for a sub-agent and none appeared), CLI 2.1.346
+- Symptom: Claude Code offers the model `Agent` (its older name `Task` still works in a call), `Workflow`
+  and, once it is looked up, `SendMessage`, which can wake an earlier agent. An agent started that way
+  runs inside Claude Code: no thread, no model of its own to see, nothing to open, steer or stop. Asked
+  for "a sub agent", a model that has both takes the built-in one. Denying `Task` alone also denies
+  `Agent`, but not `Workflow`.
+- Handling: Every session is started with `disallowedTools`: `Agent`, `Task`, `Workflow`, `SendMessage`
+  and `ListAgents` (`OWN_AGENT_TOOLS`), so none is offered, and a call to one is answered "No such tool
+  available", also inside a forked skill. Mythra's instructions and `mythra_delegate`'s description say
+  that it is the way to start a sub-agent. A deny list misses what Claude Code adds next (CLAUDE-035);
+  what slips through is shown (CLAUDE-082).
+- Proof: `subagents-off.jsonl` and `subagents-on.jsonl`, the installed CLI with the list and without it
+  (`live/record-subagents.ts`, free): the first line of each has the tools the model was offered.
+  `setup.test.ts` ("turns Claude Code's own sub-agents off in every session"). `mcp.test.ts` holds the
+  instructions to `mythra_delegate`. Live 2026-12-22: Haiku, asked to "spin up a sub agent", called
+  `mythra_delegate` (`pnpm live:smoke --paid askForSubagent`).
+- Last known versions: CLI 2.1.346
+- Removal condition: none while Mythra runs sub-agents itself. Record again when Claude Code changes its
+  tools.
+- Source: `packages/provider-claude/src/options.ts`
+
+### CLAUDE-082 — A skill or slash command that forks still starts a sub-agent of Claude Code's own
+- Status: active
+- Seen in: 2.0 recordings on the PC, CLI 2.1.346
+- Symptom: A skill marked `context: fork` runs as a sub-agent, and the deny list of CLAUDE-081 doesn't stop
+  it. Called by the model, its `task_started` names the `Skill` call as `tool_use_id`. Typed as a slash
+  command, it names none, and its messages come under a `parent_tool_use_id` no call ever had
+  (`forked-command-<name>`). Both are marked `ambient`. Nothing in the thread said that an agent ran.
+  An `Agent` call's own result, where that tool is on, says only that the agent was launched: it ends
+  with its `task_notification`.
+- Handling: Each `task_started` with a `task_type` of `local_agent`, `local_workflow` or `remote_agent`
+  gets one `subagent` row, from there to its `task_notification`, whose last words become its summary.
+  An `Agent` call is that row itself once its agent starts; a refused one is a failed tool call and never
+  an agent. The UI shows the row in the conversation and in the Agents panel as run by the provider
+  itself, with nothing to open. Which agents hold the turn is unchanged (CLAUDE-037).
+- Proof: `parser.test.ts` ("gives each agent the CLI starts itself one row, from its start to its end")
+  replays both recordings of CLAUDE-081.
+- Last known versions: CLI 2.1.346
+- Removal condition: Claude Code can turn forked skills off, or run them without an agent.
+- Source: `packages/provider-claude/src/native-agents.ts`

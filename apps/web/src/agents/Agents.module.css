@@ -8,67 +8,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The rows' offset parent, for frame/agentsGlide.ts, which moves them */
+.box {
+  position: relative;
+}
+
 .list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-}
-
-.list:focus-visible {
-  outline: none;
-}
-
-.group {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
-  animation: rise var(--dur-3) var(--ease-out) both;
 }
 
-.group + .group {
-  margin-top: var(--sp-12);
-  padding-top: var(--sp-12);
-  box-shadow: inset 0 1px 0 var(--line-1);
-}
-
-/* The group's head: its project tile and its thread's title; it opens the thread */
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-8);
-  width: 100%;
-  height: var(--control-h);
-  padding: 0 var(--sp-8);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-medium);
-  color: var(--text-3);
-  text-align: left;
-}
-
-.head:hover,
-.head[aria-current="page"],
-.head[data-inside] {
-  color: var(--text-1);
-}
-
-.head:hover {
-  background: var(--fill-hover);
-}
-
-.tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--glyph-col);
-  height: var(--glyph-col);
-  border-radius: var(--r-xs);
-  background: var(--fill-press);
-  color: var(--text-2);
-  font: var(--fw-semibold) 8px / 1 var(--font-ui);
-  letter-spacing: 0.02em;
+/* Rows on their way out, over the list */
+.ghosts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .ell {
@@ -79,7 +34,8 @@
 }
 
 /* A row: glyph · name · coarse age; then logo · model · what it's doing now */
-.row {
+.row,
+.native {
   position: relative;
   display: grid;
   gap: 2px;
@@ -90,7 +46,6 @@
   background: none;
   color: inherit;
   text-align: left;
-  animation: rise var(--dur-3) var(--ease-out) both;
 }
 
 .row:hover {
@@ -166,7 +121,6 @@
   position: relative;
   font-size: var(--fs-ui);
   color: var(--text-2);
-  animation: fade var(--dur-2) var(--ease-out) both;
 }
 
 .fin:hover,
@@ -235,19 +189,6 @@
     opacity: 1;
   }
   100% {
-    opacity: 0;
-  }
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(var(--rise));
-  }
-}
-
-@keyframes fade {
-  from {
     opacity: 0;
   }
 }

@@ -96,8 +96,17 @@ export function toolStarted(item: JsonObject): ToolStarted {
       };
     case "imageGeneration":
       return { type: "tool.started", itemId, tool: "other", title: "Generate image" };
+    // Codex's older way to run sub-agents: only the call that starts one is an agent's row.
+    // quirk: CODEX-073
     case "collabAgentToolCall":
-    case "subAgentActivity":
+      if (item.tool !== "spawnAgent") {
+        return {
+          type: "tool.started",
+          itemId,
+          tool: "other",
+          title: str(item.tool) ?? "Sub-agent",
+        };
+      }
       return {
         type: "tool.started",
         itemId,

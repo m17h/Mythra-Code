@@ -234,24 +234,28 @@ from elsewhere). Sub-agents are one level deep: an agent never shows its own age
 
 [`#/thread/queue?agents=1`; shots `a-`, `b-agents-hidden-`, `h-finished-`, `m-empty-`; clips `01`, `04`]
 
-One purpose, one label: **every sub-agent at work, grouped by the thread that started it.** For watching
-and jumping; never for approving, and never the accent.
+One purpose, one label: **the sub-agents of the thread you're in**, and nothing else. For watching and
+jumping; never for approving, and never the accent. In a sub-agent's thread it lists its parent thread's,
+so you can go from one to the next. Agents at work in other threads show as those threads' spinners in the
+sidebar, and Ctrl+K finds them by name.
 
 - **Header:** "Agents" (`--fs-row` semibold) and, only when something is at work, the totals in
   `--text-3` ("7 working · 1 waiting · 2 queued").
-- **A group per thread**, in sidebar order, hairlines between: a 28 px header in 12 px medium with the
-  project tile and the thread's title (`--text-3`; `--text-1` for the thread you're in). It opens the
-  thread.
 - **Agent rows** (two lines, see [primitives.md › List rows](primitives.md#list-rows-row-arow)). Coarse
   ages ("3m") so ten rows don't tick every second. Short state words that always fit ("Waiting for
-  Opus", "Queued"); only an activity is cut, and its tooltip shows it all.
-- **Finished agents** fold into one 28 px line per group, "› 5 done · 1 stopped", names aligned with the
-  active names; unfolded, one line each with the time it took. A group whose agents all finished stays,
-  folded, until its thread lands.
-- **Empty:** "No agents are working. When a thread starts sub-agents, each one shows up here while it
-  works. Click one to open its thread." in `--text-3`, top-aligned.
+  Opus", "Queued"); only an activity is cut, and its tooltip shows it all. The newest is on top: it comes in
+  from above and pushes the others down one place ([motion.md](motion.md#moments-inside-a-thread)).
+- **One the provider ran itself** (Mythra turns these off, but a few can't be) has a row too, "Run by Claude
+  Code itself" in place of the model. It has no thread, so it isn't a button. In the conversation it's one
+  line: "/list-routes, a sub-agent Claude Code ran itself, not through Mythra".
+- **Finished agents** fold into one 28 px line, "› 5 done · 1 stopped", names aligned with the
+  active names; unfolded, one line each with the time it took. When all have finished the line stays until
+  the thread lands.
+- **Empty:** "No agents are working. When this thread starts sub-agents, each one shows up here while it
+  works. Click one to open its thread." in `--text-3`, top-aligned. With no thread open: "No thread is open.
+  Open a thread to see its sub-agents at work."
 - **Show and hide:** the **Agents** button at the end of the toolbar on every page (pressed while open;
-  a neutral count pill of agents working, waiting or queued; its name says "Agents: 10 at work"),
+  a neutral count pill of this thread's agents working, waiting or queued; its name says "Agents: 10 at work"),
   Ctrl+Shift+A, or the palette's "Show agents". Remembered across threads and restarts; hidden on first
   run.
 - ↑/↓ (or J/K) move between rows once focus is in the panel; Enter opens; the panel is one Tab stop. A

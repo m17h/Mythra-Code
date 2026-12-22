@@ -8,7 +8,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 
 /** What the model answers to one request. */
 export type Answer =
-  | { say: string }
+  /** `after`: how many milliseconds it thinks first. */
+  | { say: string; after?: number }
   /** A tool call; the request that carries its output gets the next answer. MCP tools have a namespace. */
   | { call: string; namespace?: string; args: Record<string, unknown> }
   /** The plan's usage limit is reached, as ChatGPT's backend says it. */
@@ -25,6 +26,8 @@ export interface Loopback {
   answers: Answer[];
   /** Nothing at first. */
   account: Account;
+  /** The tools each model request offered, by name; a namespace's as `namespace.tool`. */
+  offered: string[][];
   /** Hosts Codex tried to reach and was refused. */
   refused: Set<string>;
   /** The sign-in server `codex login --experimental_issuer` is pointed at. */
@@ -143,10 +146,24 @@ const pluginEntry = ({ name, version }: Account["plugins"][number]) => ({
   },
 });
 
+interface OfferedTool {
+  type?: string;
+  name?: string;
+  tools?: OfferedTool[];
+}
+
+const toolNames = (tools: OfferedTool[] = []): string[] =>
+  tools.flatMap((t) =>
+    t.type === "namespace"
+      ? (t.tools ?? []).map((inner) => `${t.name}.${inner.name}`)
+      : [t.name ?? t.type ?? "?"],
+  );
+
 export async function startLoopback(): Promise<Loopback> {
   const answers: Answer[] = [];
   const account: Account = { apps: [], plugins: [] };
   const refused = new Set<string>();
+  const offered: string[][] = [];
   let responses = 0;
 
   const json = (res: ServerResponse, body: unknown, status = 200) => {
@@ -190,8 +207,9 @@ export async function startLoopback(): Promise<Loopback> {
       { type: "response.output_item.done", output_index: 0, item },
       { type: "response.completed", response: { id, usage } },
     ];
+    const text = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
     res.writeHead(200, { "content-type": "text/event-stream" });
-    res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
+    setTimeout(() => res.end(text), ("say" in answer && answer.after) || 0);
   };
 
   const mcp = (res: ServerResponse, tools: unknown[], body: string) => {
@@ -246,6 +264,7 @@ export async function startLoopback(): Promise<Loopback> {
           pagination: { limit: 200, next_page_token: null },
         });
       case "/v1/responses":
+        offered.push(toolNames(JSON.parse(body || "{}").tools));
         return model(res);
     }
     return json(res, { detail: "not here" }, 404);
@@ -269,6 +288,7 @@ export async function startLoopback(): Promise<Loopback> {
   return {
     answers,
     account,
+    offered,
     refused,
     mcp: (tools, label) => `${base}/mcp/${tools}${label ? `?${label}` : ""}`,
     issuer: base,

@@ -108,6 +108,14 @@ export function mcpServers(input: SessionOptionsInput): Record<string, McpServer
 /** What a session that may only read files gets of Claude Code's own tools. quirk: CLAUDE-035 */
 const READING_TOOLS = ["Read", "Glob", "Grep"];
 
+/**
+ * Claude Code's own ways to start or steer a sub-agent. Every sub-agent goes through Mythra
+ * (`mythra_delegate`), so each has a thread, a place in the Agents panel and a Stop. `Task` is
+ * `Agent`'s older name; `SendMessage` can wake an agent of a session started before this list.
+ * quirk: CLAUDE-081
+ */
+export const OWN_AGENT_TOOLS = ["Agent", "Task", "Workflow", "SendMessage", "ListAgents"];
+
 export function buildSessionOptions(input: SessionOptionsInput): Options {
   const o = input.open;
   const modeId = o.permissionMode;
@@ -170,6 +178,7 @@ export function buildSessionOptions(input: SessionOptionsInput): Options {
     // An allowlist: a deny list misses every tool Claude Code adds or renames.
     // quirk: CLAUDE-035
     ...(o.readsOnly ? { tools: READING_TOOLS } : {}),
+    disallowedTools: OWN_AGENT_TOOLS,
     // No `allowedTools`: Mythra's own tools are allowed by the permission callback (autoDecision),
     // which an allow-list entry would make the SDK skip.
   };

@@ -1,35 +1,38 @@
-// The Agents panel's data: the engine's `agents` topic (every sub-agent across all threads, M3.12),
-// the requests their parents answered (`child.requests`), and the few words on what each is doing.
+// The Agents panel's data: the engine's `agents` topic (every sub-agent across all threads, M3.12)
+// and the viewed thread's own items, the requests their parents answered (`child.requests`), and the few words on what each is doing.
 import {
   type ClientState,
   type EntityOf,
   type MythraClient,
   selectConnection,
+  selectThread,
   selectThreadItems,
   selectTopic,
 } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { agentName } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
-import { useClient, useProjects, useSelector } from "../data/hooks.ts";
+import { useClient, useSelector } from "../data/hooks.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 import {
   AGENT_GLYPH,
-  type AgentGroup,
-  agentGroups,
   agentNow,
   agentState,
-  atWork,
   type Child,
+  isActive,
+  isNative,
+  type Native,
+  type ThreadAgents,
+  threadAgents,
 } from "./model.ts";
 
 type Thread = EntityOf<"thread">;
 type Request = EntityOf<"request">;
 
 /**
- * Holds the `agents` topic open for the window's life (the frame mounts the panel, hidden or not),
- * so the toolbar's count covers threads this window never opened.
+ * Holds the `agents` topic open for the window's life (the frame mounts the panel, hidden or not):
+ * the sidebar's nested rows and the palette cover threads this window never opened.
  */
 export function useAgentsTopic() {
   const client = useClient();
@@ -39,10 +42,44 @@ export function useAgentsTopic() {
 
 const children = (s: ClientState) => s.entities.childTask;
 
-/** Sub-agents working, waiting or queued, everywhere (the toolbar's Agents count). */
-export function useAgentsAtWork(): number {
+const NO_NATIVES: readonly Native[] = [];
+
+/** The provider's own sub-agents in a thread this window holds; the same list until one changes. */
+function useNatives(threadId: string | undefined): readonly Native[] {
+  const last = useRef(NO_NATIVES);
+  return useSelector((s) => {
+    const next = threadId ? selectThreadItems(s, threadId).items.filter(isNative) : NO_NATIVES;
+    const was = last.current;
+    if (next.length !== was.length || next.some((n, i) => n !== was[i])) last.current = next;
+    return last.current;
+  });
+}
+
+/** A thread's own sub-agents, for the panel, its count and the palette. */
+export function useThreadAgents(threadId: string | undefined): ThreadAgents {
   const table = useSelector(children);
-  return useMemo(() => atWork(table.values()), [table]);
+  const natives = useNatives(threadId);
+  const busy = useSelector((s) => {
+    const thread = threadId ? selectThread(s, threadId) : undefined;
+    return thread !== undefined && thread.activity !== "idle";
+  });
+  return useMemo(
+    () => threadAgents(threadId, table.values(), natives, busy),
+    [table, natives, busy, threadId],
+  );
+}
+
+/** How many of the thread's sub-agents are working, waiting or queued (the toolbar's count). */
+export function useAgentsAtWork(threadId: string | undefined): number {
+  return useThreadAgents(threadId).active.length;
+}
+
+/** Whether what this window knows of a thread's sub-agents is all there is, not still loading. */
+export function useAgentsLoaded(threadId: string | undefined): boolean {
+  return useSelector((s) => {
+    const thread = threadId ? selectTopic(s, `thread:${threadId}`) : undefined;
+    return selectTopic(s, "agents")?.phase === "live" && (!thread || thread.phase === "live");
+  });
 }
 
 /** The state glyph of the sub-agent whose thread this is (the sidebar's nested row). */
@@ -58,23 +95,28 @@ export function useAgentGlyph(childThreadId: string | undefined): GlyphKind | nu
   });
 }
 
-export function useAllChildren(): readonly Child[] {
-  const table = useSelector(children);
-  return useMemo(() => [...table.values()], [table]);
-}
-
-/** The panel's groups, in sidebar order (projects as the sidebar lists them). */
-export function useAgentGroups(): AgentGroup[] {
+/** Every sub-agent at work, in any thread, the newest first (the palette finds them by typing). */
+export function useAllAtWork(): readonly { child: Child; parent: Thread | undefined }[] {
   const table = useSelector(children);
   const threads = useSelector((s) => s.entities.thread);
-  const { projects } = useProjects();
-  return useMemo(() => {
-    const order = [...projects.values()]
-      .filter((p) => p.state !== "removed")
-      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
-      .map((p) => String(p.id));
-    return agentGroups(table.values(), threads, order);
-  }, [table, threads, projects]);
+  return useMemo(
+    () =>
+      [...table.values()]
+        .filter((c) => isActive(agentState(c)))
+        .sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1))
+        .map((child) => ({ child, parent: threads.get(child.parentThreadId) })),
+    [table, threads],
+  );
+}
+
+/** Who runs a thread's own sub-agents that Mythra didn't start: its provider, by product name. */
+export function useRunBy(threadId: string) {
+  const id = useSelector((s) => selectThread(s, threadId)?.binding.provider);
+  const known = useSelector((s) => (id ? s.entities.provider.get(String(id)) : undefined));
+  return {
+    provider: known ?? (id ? { id } : undefined),
+    name: known?.displayName ?? "The provider",
+  };
 }
 
 /** A thread's agent by its model's label ("Opus 5.5"), as the composer names it. */

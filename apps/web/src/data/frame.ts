@@ -35,18 +35,3 @@ export function useDeskByThread(): ReadonlyMap<string, DeskEntry[]> {
     return by;
   }, [entries]);
 }
-
-const AT_WORK = new Set([
-  "awaitingLaunchApproval",
-  "queued",
-  "starting",
-  "running",
-  "waitingChildren",
-  "blocked",
-]);
-
-/** Sub-agents working, waiting or queued, as far as this client has them (the Agents count). */
-export function useAgentsAtWork(): number {
-  const tasks = useSelector((s) => s.entities.childTask);
-  return useMemo(() => [...tasks.values()].filter((t) => AT_WORK.has(t.status)).length, [tasks]);
-}

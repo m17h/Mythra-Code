@@ -11,7 +11,7 @@ import { REPLY } from "../feedback/passage.ts";
 import { MessageFootnotes } from "../thread-about/Footnotes.tsx";
 import { LaunchRecord } from "../thread-about/LaunchRecord.tsx";
 import { MessageLine } from "../undo/UndoAction.tsx";
-import { AgentsRecord } from "./AgentsRecord.tsx";
+import { AgentsRecord, NativeAgent } from "./AgentsRecord.tsx";
 import { useTimelineEnv } from "./context.ts";
 import { Icon } from "./icons.tsx";
 import { FileLinks } from "./markdown/FileLinks.tsx";
@@ -48,6 +48,8 @@ export const RowView = memo(function RowView({ row }: { row: Row }) {
       return <ReportRow item={row.item} />;
     case "agents":
       return <AgentsRecord rowKey={row.key} agents={row.children} />;
+    case "native":
+      return <NativeAgent item={row.item} />;
     case "launched":
       return <LaunchRecord launches={row.launches} />;
     case "ended":
