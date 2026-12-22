@@ -110,6 +110,10 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
     on its own. It links to [mythra.work](https://mythra.work) to download it.
 12. **F12 · The Inbox stops listing keyboard shortcuts.** The shortcuts button at the top right already shows them.
     The Inbox keeps at most one quiet hint.
+    - As built (F11, F12): without Agent Relay, Settings › Agent Relay is a short panel with a "What is Agent
+      Relay?" button; the dialog shows two pictures from mythra.work, says what it does with and without Mythra,
+      and links to mythra.work's Agent Relay downloads. With it installed, an "About Agent Relay" link opens the same
+      dialog. The Inbox has no shortcut list and no hint: the Shortcuts button is on the page.
 
 13. **F13 · The top favorite is the default model, and the picker shows only providers that are set up.** Added by
     Morgan later on 2026-12-22.

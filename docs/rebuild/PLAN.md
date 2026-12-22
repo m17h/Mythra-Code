@@ -675,8 +675,8 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] F8 Settings › Providers redesigned so it can be scanned: each provider's state at a glance, details a click away.
   - [x] F9 Automatic thread titles on by default: the newest GPT Luna, else the newest Haiku, else off.
   - [ ] F10 More fonts, all built in, for Interface, Code and a new Chat font, with the same list for all three.
-  - [ ] F11 "What is Agent Relay?" in Settings › Agent Relay when it isn't installed, with a link to mythra.work.
-  - [ ] F12 The Inbox drops its list of keyboard shortcuts; the shortcuts button shows them.
+  - [x] F11 "What is Agent Relay?" in Settings › Agent Relay when it isn't installed, with a link to mythra.work.
+  - [x] F12 The Inbox drops its list of keyboard shortcuts; the shortcuts button shows them.
   - [x] F13 The top favorite is the default model for new threads (drag to reorder, marked Default); the picker shows only providers that are set up, each with its real logo.
   - [x] F14 Choosing an effort keeps the model picker open; right-click sets the default effort (Medium to start).
   - [x] F15 The composer glides up or down when a notice under it appears or closes (the voice key notice first).
