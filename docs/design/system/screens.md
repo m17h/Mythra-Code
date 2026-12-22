@@ -410,6 +410,12 @@ It opens from the project's ⋯ menu (Plan, first) and from the palette. The too
   (sends into the running turn); Ctrl+Enter with an empty field allows the request in front of you;
   Esc in a sub-agent with a draft leaves the field.
 - Pickers: model and effort, access. Their contents are in [primitives.md › Pickers](primitives.md#pickers).
+- **Another provider's model in a thread that has a conversation** (product.md §2.12) changes nothing yet. A
+  [dialog](primitives.md#dialogs) asks "Continue on Codex?" and says who the conversation is with and what
+  each choice gives Codex: **Stay on Claude Code** (focused) · **Start fresh on Codex** · **Hand off…** (the
+  key; it closes this and opens Hand off on the model that was picked). In a sub-agent's thread there's no
+  Hand off, and Start fresh is the key. After a fresh start, a note under the box says so until the next
+  message goes out; then the thread shows it as a warning line where the new agent began.
 - **@ file mentions** (M3.29, decisions/0010): `@` at the start of a word opens a menu of files over the
   box, anchored to its top-left corner: the folder the thread works in, or for a new thread its project's
   tracked files (none in a new chat). Each row has a file icon, the name, and the folder in `--text-3`

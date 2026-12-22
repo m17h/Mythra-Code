@@ -22,6 +22,7 @@ const NOTICE_ICON: Record<string, IconName> = {
   undo: "undo",
   redo: "redo",
   accountSwitch: "agents",
+  freshStart: "alert",
 };
 
 /** An undo that may have left files half done (decisions/0010). */
@@ -40,6 +41,7 @@ function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
   const warn =
     item.notice === "deliveryUnknown" ||
     item.notice === "limitWarning" ||
+    item.notice === "freshStart" ||
     UNSETTLED.has(item.undo?.state ?? "");
   return (
     <div

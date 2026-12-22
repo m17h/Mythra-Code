@@ -456,6 +456,23 @@ snapshot** (source stays open); send.
 | `refused` | Source changed since the briefing (tree hash or a new run): "Source changed — regenerate". |
 | `started` | New attempt `A2` created with the briefing as its first run. |
 
+**Another provider's model, picked under the message box.** No agent can read another provider's
+conversation. So in a thread that has one, picking a model of another provider changes nothing yet; Mythra
+asks:
+
+- **Hand off…** (recommended): the flow above, on the model that was picked. A sub-agent's thread can't be
+  handed off, so it doesn't offer this.
+- **Start fresh on *provider***: this thread goes on with an agent that sees the files, but nothing that was
+  said before.
+- **Stay on *provider***: nothing changes.
+
+Another model or account of the same provider asks nothing and keeps the conversation (M3.38), and so does a
+thread where nothing has been said yet. Nothing is sent either way: until the next message goes out, a line
+under the box says it starts fresh, and going back to the first provider goes on with the conversation.
+
+**An agent that starts without the conversation so far is always said to in the thread**, where it started:
+after a change of provider, and when a provider can't reopen its own session.
+
 ### 2.13 Managed sub-agents [A1]
 
 A running agent can start **children** on any provider/model via Mythra's tools (details:

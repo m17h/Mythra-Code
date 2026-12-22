@@ -174,7 +174,7 @@ export class Runner implements PipelineHost {
     if (!t || t.id !== turnId || t.status !== "starting" || t.delivery !== "notSent") return false;
     const startSnapshotId = await snapshot(s, this.io, "turnStart");
     const sessionId = live.opened.session.init.sessionId;
-    sessionStarted(s, sessionId, live.generation, t.binding.account, live.opened.carried);
+    sessionStarted(s, this.io.ports.providers, t.binding, live.generation, live.opened);
     const base = {
       ...t,
       runtime: { generation: live.generation, sessionId },
@@ -316,8 +316,9 @@ export class Runner implements PipelineHost {
     this.drop();
     const generation = (v.thread.providerSession?.runtimeGeneration ?? 0) + 1;
     const holder: { live: LiveSession | null } = { live: null };
-    // A session resumes only on its own account, unless the user carried it over (M3.38).
-    const { resume, carry } = sessionPlan(v.thread, b.account);
+    // A session resumes only on its own provider and account, unless the user carried it over
+    // to another account (M3.38).
+    const { resume, carry } = sessionPlan(v.thread, b);
     const profile = await sessionProfile(this.io, v, generation);
     const tools = this.io.ports.agentTools?.sessionOpening(profile) ?? null;
     // Only a session that can delegate gets the guidance (M3.24); a child at the limit can't.
@@ -361,7 +362,7 @@ export class Runner implements PipelineHost {
     this.#record = recordSession({
       at: iso(this.io.ports.clock.now()),
       generation,
-      resumed: !!resume,
+      resumed: !!opened.resumed || opened.carried === "transcript",
       view: v,
       cwd,
       profile,

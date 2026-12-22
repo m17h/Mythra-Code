@@ -156,6 +156,8 @@ export const NoticeKind = z.enum([
   "land",
   /** The user moved the thread to another of the provider's sign-ins (M3.38). */
   "accountSwitch",
+  /** The agent started without the conversation so far: a new provider, or a session that was lost. */
+  "freshStart",
 ]);
 
 const itemBase = {

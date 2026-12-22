@@ -5,7 +5,9 @@ import {
   type Binding,
   type BindingInput,
   type Checkout,
+  conversationProvider,
   MAIN_ACCOUNT,
+  type ProviderId,
   type Thread,
 } from "@mythra/protocol";
 import { EngineError, invalidState } from "./errors.ts";
@@ -61,14 +63,30 @@ export function resolveBinding(
   };
 }
 
+/** The account the thread's conversation is on, or was moved to, when `provider` is who has it. */
+function conversationAccount(thread: Thread, provider: ProviderId): string | null {
+  if (conversationProvider(thread) !== provider) return null;
+  if (thread.binding.provider === provider) return thread.binding.account ?? MAIN_ACCOUNT;
+  return thread.carry?.to ?? thread.providerSession?.account ?? MAIN_ACCOUNT;
+}
+
 /**
- * A binding with the user's change applied. The thread keeps its account; a change of provider
- * without one takes the new provider's default, never the old provider's account id.
+ * The thread's binding with the user's change applied. The thread keeps its account; a change of
+ * provider without one takes the new provider's default, never the old provider's account id. Back
+ * on the provider that has the conversation, it's the account the conversation is on.
  */
-export function mergeBindingInput(b: Binding, change: Partial<BindingInput>): BindingInput {
+export function mergeBindingInput(
+  providers: Pick<ProviderPort, "info">,
+  thread: Thread,
+  change: Partial<BindingInput>,
+): BindingInput {
+  const b = thread.binding;
   const input = { ...bindingInput(b), ...change };
   if (change.provider && change.provider !== b.provider && change.account === undefined) {
-    delete input.account;
+    const had = conversationAccount(thread, change.provider);
+    const there = providers.info(change.provider)?.accounts?.some((a) => a.id === had);
+    if (had && there) input.account = had;
+    else delete input.account;
   }
   return input;
 }
@@ -78,10 +96,16 @@ export function mergeBindingInput(b: Binding, change: Partial<BindingInput>): Bi
  * `thread.continueOnAccount`, which carries the conversation along (M3.38).
  */
 export function refuseAccountMove(thread: Thread, input: BindingInput): void {
-  if (!thread.providerSession || input.provider !== thread.binding.provider) return;
-  const now = thread.binding.account ?? MAIN_ACCOUNT;
-  if ((input.account ?? now) === now) return;
+  const now = conversationAccount(thread, input.provider);
+  if (now === null || (input.account ?? now) === now) return;
   throw invalidState("hasSession", "Move this conversation with Continue on another account.");
+}
+
+/** The thread on another binding. A session from before its provider was recorded keeps whose it is. */
+export function rebind(thread: Thread, binding: Binding): Thread {
+  const s = thread.providerSession;
+  const providerSession = s && !s.provider ? { ...s, provider: thread.binding.provider } : s;
+  return { ...thread, binding, ...(providerSession ? { providerSession } : {}) };
 }
 
 /**

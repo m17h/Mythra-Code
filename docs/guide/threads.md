@@ -63,8 +63,14 @@ Open the thread's title and choose **Hand off…**. Mythra writes a briefing fro
 request, what changed, and how the checks went. Edit it if you like, then continue with any model, in the
 same files or in a new copy.
 
-You can also pick another provider's model under the message box, but then the new agent sees only your
-files, not the conversation so far.
+You can also pick another provider's model under the message box. An agent can't read what you said to
+another provider's, so Mythra asks first:
+
+- **Hand off…** opens the same briefing, for the model you picked.
+- **Start fresh on …** stays in this thread, but the new agent sees only your files, nothing you said before.
+  The thread shows where it started.
+
+Another model or account of the same provider just goes on with the conversation.
 
 ## Let agents work together
 
