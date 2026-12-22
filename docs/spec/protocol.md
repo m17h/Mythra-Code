@@ -1569,8 +1569,10 @@ layer's `roles.main`; an explicit personal value wins.
     (Mythra never deletes either), the thread's snapshots and the thread with its transcript.
   - **`gh`** runs only from PATH, with prompts and update checks off and a time limit on every call.
     Mythra never signs it in and never changes gh's or Git's config.
-  - **Restart.** A Land still `checking` or `landing` when the engine stopped becomes `interrupted` at
-    the next start (lifecycle.md §10.4), with its leases freed; a push or pull request it had only started
+  - **Restart.** A Land still `checking` or `landing` when the engine stopped is settled at the next
+    start (lifecycle.md §10.4), with its leases freed and by what Git says: files that had moved without
+    their branch go back, a merge the target already has is `landed` (its worktree kept, and the
+    inventory says why), and any other Land is `interrupted`. A push or pull request it had only started
     becomes `unknown`. Nothing is retried.
 - **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
   unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.

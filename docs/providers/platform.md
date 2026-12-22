@@ -24,9 +24,10 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   250 ms without queueing on the child lock). After the exit, read already-written output for at most
   2 s, then end the transport. Retire the stderr reader 1 s after the transport ends. Kill the whole tree
   through the Job Object, not just the child.
-- Proof: subprocess fake that spawns a grandchild holding stdout open, writes a final line and exits;
-  assert the final line is delivered and the run ends within ~2.5 s.
-- Last known versions: Windows 11, macOS 14, 1.x 1.37.3
+- Proof: packages/provider-kit/src/process/process.test.ts, "ends stdout soon after exit while a
+  grandchild still holds the pipe" (the grandchild is detached on Windows, where Node would end it
+  with the child).
+- Last known versions: Windows 11 (10.0.26300), macOS 14, 1.x 1.37.3
 - Removal condition: Never.
 - Source: lib.rs:10359-10483 (`direct_child_exit`, `ProviderOutput`), lib.rs:10397-10407;
   src-tauri/src/git_workspace.rs:2029-2034
@@ -38,8 +39,9 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   unrelated process. `taskkill /T /F` is itself a process that can stall.
 - Handling: In 2.0, close the Job Object handle (kill-on-close) and never kill by PID or image name. If a
   PID fallback is unavoidable, check that the PID is still the engine's direct child with the same start
-  time, and only while the child isn't reaped. Bound every fallback kill (1.x: each on its own thread, 3 s
-  total). The same reuse affects `ParentProcessId`: Windows keeps a dead parent's PID there, so a
+  time, and only while the child isn't reaped. Bound the wait for a fallback kill (1.x: each on its own
+  thread, 3 s total), but never cut the tree kill itself short (PLATFORM-037). The same reuse affects
+  `ParentProcessId`: Windows keeps a dead parent's PID there, so a
   tree walked by parent PID counts a child only if it was created after its parent; otherwise a
   process started on a recycled PID adopts unrelated older processes (this made the M1.9
   kill-and-reopen test report survivors that were never the engine's).
@@ -594,3 +596,56 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Node 24.24.0 refuses; Node 22.18.0 accepts.
 - Removal condition: none needed; the positive count works on every supported Node.
 - Source: new in 2.0 (found smoke-testing the installed build).
+
+### PLATFORM-037 — `taskkill /T` cut short orphans the rest of the tree
+- Status: active
+- Seen in: test runs on the PC (36 idle node processes found two days after a run on 2026-12-19);
+  reproduced on 2026-12-21, Windows 11 (10.0.26300), Node 22.18
+- Symptom: `taskkill /PID <pid> /T /F` finds a tree through the parent PIDs and ends the deepest
+  process first and the root last (0.4 s for three processes). The Node spawner gave it 3 s, then
+  ended taskkill and the root. On a busy PC taskkill hadn't got anywhere by then, so only the root
+  died, and everything below it lived on with nothing left that leads to it.
+- Handling: `killTree()` still waits at most 3 s, but taskkill goes on, and the root is ended only
+  once taskkill is over (30 s at most). When the root is gone its PID isn't ours any more
+  (PLATFORM-002), so a taskkill still running is ended. Only the Node fallback needs this:
+  `mythra-spawn` ends a Job Object.
+- Proof: packages/exec/src/spawner.test.ts, which never ends on the old code; and every test file, since
+  `scripts/leak-guard` fails one that leaves a process behind.
+- Last known versions: Windows 11 (10.0.26300)
+- Removal condition: the Node fallback spawner goes.
+- Source: packages/exec/src/spawner.ts
+
+### PLATFORM-038 — A Git command outlives the engine that started it
+- Status: active
+- Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Windows 11 (10.0.26300), Node 22.18, Git
+  2.53.0.windows.1
+- Symptom: The engine starts Git itself, not through `mythra-spawn`. When the engine is killed,
+  Windows ends its direct children with it (Node keeps them in a kill-on-close job) but not theirs,
+  and the `git.exe` on a normal PATH (`Git\cmd\git.exe`) only starts the real one. So the command
+  goes on and finishes, and may still be writing when the next engine starts.
+- Handling: Left as it is on purpose: a Git ended half way leaves `index.lock` and half-written files
+  (GIT-006), one that finishes leaves a whole step. What recovery puts right waits for it first:
+  `undoCutMove` for the folder's `index.lock` (up to 10 s), `clearCutWorktree` for the lock Git holds
+  on a worktree it's making (up to 60 s). Every ref moves by compare-and-set, and a push or pull
+  request is only ever looked up (GIT-015, GIT-026).
+- Proof: packages/git/src/land.test.ts, "a move cut short is undone once, after the Git still at it, and
+  never over later edits"; packages/git/src/worktrees.test.ts, "clears a worktree whose making was cut
+  short, so it can be made again, but never commits".
+- Last known versions: Windows 11 (10.0.26300), Git 2.53.0.windows.1
+- Removal condition: the engine starts Git contained, and still lets the command it's at finish.
+- Source: packages/git/src/run.ts, packages/git/src/land.ts, packages/git/src/worktrees.ts
+
+### PLATFORM-039 — `VACUUM INTO` cut short leaves a broken file under the name it was given
+- Status: active
+- Seen in: a spike for M1.9 on 2026-12-21, Windows 11 (10.0.26300), Node 22.18 (SQLite 3.50.2)
+- Symptom: Killed half way through copying a 246 MB database, it left a 56 MB file and a `-journal`
+  beside it, which can't be opened read-only. The store's backup before a migration went straight to
+  its final `.bak` name, so a cut copy looked like a backup and counted as one of the three kept: a few
+  crashes in a row would have pushed every good one out.
+- Handling: The copy is written as `<name>.bak.partial` and renamed once it's whole. A partial one is
+  never listed or counted, and the next backup removes it (packages/core/src/store/migrate.ts).
+- Proof: packages/core/src/store/crash.test.ts, "never passes the cut copy off as a backup; the next one
+  is whole and removes it".
+- Last known versions: Node 22.18.0 (SQLite 3.50.2)
+- Removal condition: Never (SQLite documents that an interrupted `VACUUM INTO` may leave a corrupt file).
+- Source: packages/core/src/store/migrate.ts

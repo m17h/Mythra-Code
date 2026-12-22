@@ -121,6 +121,7 @@ export class UsageFeature {
   }
 
   providerTurnEnded(provider: ProviderId, account?: string): void {
+    if (!this.#a.attached) return; // recovery: nothing was read yet, so nothing shown is old
     this.#credits.turnEnded(provider);
     this.#limits.turnEnded(provider, account);
   }

@@ -1,8 +1,9 @@
 import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { GitError } from "./errors.ts";
 import { restoreSnapshot } from "./restore.ts";
-import { createGit } from "./run.ts";
+import { createGit, type Git } from "./run.ts";
 import { gcSnapshots, listSnapshotRefs, selectForDeletion } from "./snapshot-gc.ts";
 import {
   captureSnapshot,
@@ -60,6 +61,29 @@ describe("snapshots", () => {
     const second = await captureSnapshot(git, repo.dir);
     expect(second.tree).not.toBe(first.tree);
     expect(repo.git(["show", `${second.tree}:f.txt`])).toBe("bbbb");
+  });
+
+  // quirk: GIT-033
+  it("goes on when another Git was storing the same new file, and fails at once on anything else", async () => {
+    const repo = makeRepo();
+    repo.write("new.txt", "new\n");
+    let tries = 0;
+    const failing = (times: number, stderr: string): Git => ({
+      ...git,
+      run: async (args, o) => {
+        if (args[0] !== "add" || ++tries > times) return git.run(args, o);
+        throw new GitError("git-failed", "git add", { args, exitCode: 128, stderr });
+      },
+    });
+    const busy = "error: unable to write file .git/objects/96/8f73f3b3: Permission denied\n";
+    const snap = await captureSnapshot(failing(2, busy), repo.dir);
+    expect(repo.git(["show", `${snap.tree}:new.txt`])).toBe("new");
+    expect(tries).toBe(3);
+
+    tries = 0;
+    const locked = 'error: open("new.txt"): Permission denied\nfatal: adding files failed\n';
+    await expect(captureSnapshot(failing(9, locked), repo.dir)).rejects.toThrow("git add");
+    expect(tries).toBe(1);
   });
 
   // quirk: GIT-011

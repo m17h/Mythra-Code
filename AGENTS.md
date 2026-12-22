@@ -72,6 +72,8 @@ These rules apply to every agent and every session, whatever the provider. `CLAU
 - **Waits poll state with no clock of their own** (the `until` helpers): the per-test limit is the one
   hang detector. Don't add a time budget per wait. Assert a duration only against something that
   would take far longer (a sleep the stop should cut short), never as a bare budget.
+- **A test ends every process it starts.** `scripts/leak-guard` fails a test file that leaves one
+  running, says which test started it, and ends it.
 - Paid live tests against real providers are opt-in only and never part of `pnpm check`.
 - CI is advisory and never blocks a release.
 

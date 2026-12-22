@@ -9,7 +9,8 @@
 // 3. The commit, a compare-and-set of the branch from that HEAD.
 // 4. A step commits the result with the command's receipt and frees the lease.
 // A retry after a crash between 3 and 4 finds HEAD already holding that commit's tree on the
-// expected parent and records it without committing again (writes are never retried blindly).
+// expected parent and records it without committing again (writes are never retried blindly); it
+// only sets the index entries that commit changed, which the crash may have cut off.
 // Keep never makes an empty commit: an attempt that changed no files has nothing to keep, and when
 // HEAD already holds the Receipt's changes (the agent committed them), HEAD is recorded as kept.
 import type { Receipt, ReceiptId, Snapshot, Task, ThreadId } from "@mythra/protocol";
@@ -94,7 +95,7 @@ function keptTree(core: EngineCore, x: Target, onto: string): Promise<string> {
 /** What step 2 found: a commit to make, or one to record as it is. */
 type GitState =
   /** An earlier Keep already made this commit, and the engine stopped before recording it. */
-  | { kind: "retry"; commit: string }
+  | { kind: "retry"; commit: string; stale: boolean }
   /** HEAD already holds the Receipt's changes, so there is nothing to commit. */
   | { kind: "held"; commit: string; stale: boolean }
   | { kind: "commit"; tree: string; stale: boolean };
@@ -110,7 +111,8 @@ async function gitChecks(core: EngineCore, x: Target, acceptStale: boolean): Pro
     if (head.parents[0] === x.head.head) {
       const parent = await git.commitInfo(x.path, x.head.head);
       if (head.tree === (await keptTree(core, x, parent.tree))) {
-        return { kind: "retry", commit: head.id };
+        const stale = (await git.liveTree(x.path)) !== x.receipt.tree;
+        return { kind: "retry", commit: head.id, stale };
       }
     }
     throw invalidState("headMoved", "HEAD moved since this Receipt (a commit or a checkout)");
@@ -144,22 +146,17 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
   let indexReset = true;
   let held = false;
   try {
+    const git = core.ports.git;
+    const parent = x.head.head;
     const g = await gitChecks(core, x, a.acceptStale === true);
+    stale = g.stale;
     if (g.kind === "commit") {
-      stale = g.stale;
-      const kept = await core.ports.git.keep({
-        path: x.path,
-        tree: g.tree,
-        expectedHead: x.head.head,
-        message: a.message,
-      });
-      ({ commit, branch, indexReset } = kept);
+      const o = { path: x.path, tree: g.tree, expectedHead: parent, message: a.message };
+      ({ commit, branch, indexReset } = await git.keep(o));
     } else {
       commit = g.commit;
-      if (g.kind === "held") {
-        stale = g.stale;
-        held = true;
-      }
+      held = g.kind === "held";
+      if (!held) indexReset = await git.syncIndex({ path: x.path, parent, commit });
     }
   } catch (err) {
     await actor.step(async (s) => {

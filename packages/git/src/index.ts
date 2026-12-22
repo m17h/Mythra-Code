@@ -37,6 +37,7 @@ export {
   type KeptTree,
   keepTree,
   readCommit,
+  syncIndexToKept,
 } from "./keep.ts";
 export {
   commitTree,
@@ -48,6 +49,7 @@ export {
   moveRef,
   planLand,
   treeOf,
+  undoCutMove,
 } from "./land.ts";
 export { type MergedHow, mergedInto } from "./merged.ts";
 export { parseStatusZ, type StatusEntry, splitNul } from "./parse.ts";
@@ -126,6 +128,7 @@ export {
   BRANCH_PREFIX,
   type CreatedWorktree,
   type CreateWorktreeOptions,
+  clearCutWorktree,
   createWorktree,
   listWorktrees,
   type RemoveResult,

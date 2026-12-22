@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { GitError, isGitError } from "./errors.ts";
 import { toGitEnvPath } from "./paths.ts";
 import { locateRepo, type ObjectFormat, type RepoLocation, readHead } from "./repo.ts";
@@ -56,6 +57,25 @@ export function snapshotRef(id: string, scope?: string): string {
   return `${SNAPSHOT_REF_PREFIX}${scope === undefined ? "" : `${scope}/`}${id}`;
 }
 
+/** What Git for Windows says when another process is just storing the same object. */
+const OBJECT_BUSY = /unable to write file \S*objects[\\/]\S+: Permission denied/;
+
+/**
+ * Runs a Git command that only adds objects, and runs it again when it met another one storing the
+ * same new file at that moment. What the other has stored is skipped then, so each try gets further.
+ * quirk: GIT-033
+ */
+async function storing<T>(run: () => Promise<T>): Promise<T> {
+  for (let again = 5; ; again--) {
+    try {
+      return await run();
+    } catch (e) {
+      if (again === 0 || !isGitError(e) || !OBJECT_BUSY.test(e.stderr)) throw e;
+      await sleep(20 + Math.random() * 60);
+    }
+  }
+}
+
 /**
  * Hash HEAD, the index and the working tree without touching any of them.
  *
@@ -78,12 +98,11 @@ export async function captureTrees(git: Git, loc: RepoLocation): Promise<Capture
       await copyFile(loc.indexFile, indexCopy).catch((e: NodeJS.ErrnoException) => {
         if (e.code !== "ENOENT") throw e; // no index file means an empty index
       });
-      return git
-        .text(["write-tree"], { cwd, env: { GIT_INDEX_FILE: toGitEnvPath(indexCopy) } })
-        .catch((e: unknown) => {
-          if (isGitError(e, "git-failed")) return null; // unmerged entries
-          throw e;
-        });
+      const env = { GIT_INDEX_FILE: toGitEnvPath(indexCopy) };
+      return storing(() => git.text(["write-tree"], { cwd, env })).catch((e: unknown) => {
+        if (isGitError(e, "git-failed")) return null; // unmerged entries
+        throw e;
+      });
     };
     const [head, indexTree] = await Promise.all([readHead(git, cwd), stagedTree()]);
 
@@ -91,8 +110,8 @@ export async function captureTrees(git: Git, loc: RepoLocation): Promise<Capture
     const seed = indexTree ?? head;
     // read-tree from a tree object records no stat data, so `add` re-hashes every file.
     await git.run(["read-tree", ...(seed ? [seed] : ["--empty"])], { cwd, env: work });
-    await git.run(["add", "-A", "--", "."], { cwd, env: work });
-    const tree = await git.text(["write-tree"], { cwd, env: work });
+    await storing(() => git.run(["add", "-A", "--", "."], { cwd, env: work }));
+    const tree = await storing(() => git.text(["write-tree"], { cwd, env: work }));
     return { objectFormat: loc.objectFormat, head, indexTree, tree };
   } finally {
     // The temp indexes and any `.lock` beside them.

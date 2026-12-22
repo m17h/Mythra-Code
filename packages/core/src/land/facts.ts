@@ -2,9 +2,11 @@
 // the branch checked out in the project folder), and what Git and gh say about it right now. Reads
 // only: nothing here writes a file, a ref or a row.
 import {
+  type Git,
   type GitHubRepo,
   ghStatus,
   type LandPlan,
+  listWorktrees,
   parseGitHubUrl,
   planLand,
   readBranch,
@@ -80,6 +82,12 @@ const NO_STATS: DiffStats = { files: 0, insertions: 0, deletions: 0, binary: 0 }
 
 export function shortBranch(ref: string | null): string | null {
   return ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
+}
+
+/** The folder where the local branch `name` is checked out, or null when none has it. */
+export async function folderOn(git: Git, repo: string, name: string): Promise<string | null> {
+  const all = await listWorktrees(git, repo);
+  return all.find((e) => shortBranch(e.branch) === name && !e.prunable)?.path ?? null;
 }
 
 export async function landFacts(core: EngineCore, x: Landable): Promise<LandFacts> {

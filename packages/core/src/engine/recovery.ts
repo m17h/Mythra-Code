@@ -2,10 +2,11 @@
 // 1. Leases: a held lease whose recorded provider process is verified alive is quarantined (L7);
 //    otherwise it's freed, and shared holds are cleared. Never by name or a bare pid (I-E6).
 // 2. Threads: running turns end `interrupted` (engineLost); a send in flight becomes `unresolved`
-//    (delivery unknown, never resent); open requests expire, claimed ones become undelivered;
-//    queue entries are held after an unclean stop (Q11); pending worktrees are set up again.
+//    (delivery unknown, never resent); open requests expire, claimed ones become undelivered, and
+//    a paid launch goes on waiting for its approval; queue entries are held after an unclean stop
+//    (Q11); pending worktrees are made again.
 // 3. Undo: a notice still `running` was cut short; Redo can put its files back (undo/redo.ts).
-// 4. Land: one still running was cut short; it becomes `interrupted` (land/recover.ts).
+// 4. Land: one still running was cut short; Git says whether it had landed (land/recover.ts).
 import type { Checkout, ThreadId } from "@mythra/protocol";
 import { recoverLands } from "../land/recover.ts";
 import { reduceQueueEntry } from "../lifecycle/queue.ts";
@@ -41,7 +42,9 @@ export async function recover(core: EngineCore): Promise<void> {
      UNION SELECT thread_id FROM requests WHERE state IN ('open', 'claimed')
      UNION SELECT thread_id FROM queue_entries WHERE state IN ('pending', 'dispatching')
      UNION SELECT id FROM threads WHERE checkout_id IN
-       (SELECT id FROM checkouts WHERE setup IN ('pending', 'running'))`,
+       (SELECT id FROM checkouts WHERE setup IN ('pending', 'running'))
+       -- A sub-agent without a turn waits for its launch to be approved; its worktree is made then.
+       AND NOT (lineage_kind = 'child' AND id NOT IN (SELECT thread_id FROM turns))`,
   );
   for (const { id } of threads) {
     await recoverThread(core, id, cleanShutdown, quarantined).catch((err) =>
@@ -54,8 +57,9 @@ export async function recover(core: EngineCore): Promise<void> {
 
 /**
  * Held leases, and shared holds (Run sessions and terminals died with the engine, S11). A check
- * run's or Git op's lease is freed: its process was in the engine's job. Only a turn group's
- * provider can outlive the engine (L7).
+ * run's lease is freed: its process was in the engine's job. So is a Git op's, though the one Git
+ * command it was at may still be finishing (PLATFORM-038): what puts a cut-short Git op right waits
+ * for it. Only a turn group's provider can outlive the engine for long (L7).
  */
 async function recoverLeases(core: EngineCore): Promise<Set<string>> {
   const { store, ports } = core;
@@ -108,6 +112,7 @@ async function recoverThread(
   cleanShutdown: boolean,
   quarantined: Set<string>,
 ): Promise<void> {
+  const { store } = core;
   const actor = core.actor(threadId);
   await actor.step(async (s) => {
     const v = s.view;
@@ -118,7 +123,15 @@ async function recoverThread(
       const providerAlive = !!c && quarantined.has(c.identity);
       await turnEvent(s, actor, t, { type: "engineRecovered", providerAlive });
     }
-    for (const r of [...v.requests]) requestEvent(s, r, { type: "engineRecovered" });
+    const waiting = await store.all<{ id: string }>(
+      `SELECT launch_request_id AS id FROM delegated_tasks
+        WHERE parent_thread_id = ? AND status = 'awaiting_launch_approval'`,
+      [threadId],
+    );
+    for (const r of [...v.requests]) {
+      const launchWaits = waiting.some((w) => w.id === r.id);
+      requestEvent(s, r, { type: "engineRecovered", launchWaits });
+    }
     for (const q of [...v.queue]) {
       const r = reduceQueueEntry(queueState(q), {
         type: "engineRecovered",
@@ -134,8 +147,8 @@ async function recoverThread(
       };
     }
     if (c?.kind === "worktree" && c.setup === "pending") {
-      const base = await pendingBase(core, s.thread);
-      s.tx.afterCommit(() => setupWorktree(core, threadId, c.id, base));
+      const { base, note } = await pendingBase(core, s.thread);
+      s.tx.afterCommit(() => setupWorktree(core, threadId, c.id, base, { note }));
     }
     if (c?.kind === "worktree" && c.setup === "running") {
       s.tx.afterCommit(() =>

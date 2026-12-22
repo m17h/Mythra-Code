@@ -1,6 +1,7 @@
 // The Land job (protocol.md §6 "Land"), after `land.start` claimed the attempt: its Git-op lease
 // held and `Thread.land` in `checking`. Every move is a compare-and-set that re-reads what it moved,
-// and each state is committed before the next side effect starts.
+// and each state is committed before the next side effect starts, so recover.ts can tell from Git
+// how far a Land got that the engine died in.
 //
 // merge: the plan, in memory (a conflict stops here with nothing changed) → the commit that lands
 //   (the kept commit, or a merge of the target into it, which the attempt's branch fast-forwards
@@ -17,7 +18,6 @@ import {
   GhError,
   isGitError,
   type LandPlan,
-  listWorktrees,
   moveRef,
   planLand,
   pushBranch,
@@ -31,7 +31,7 @@ import { EngineError } from "../engine/errors.ts";
 import { acquireGitOp } from "../engine/git-ops.ts";
 import { parseDocs } from "../engine/rows.ts";
 import { type Cleanup, type CleanupTarget, cleanUp } from "./cleanup.ts";
-import { ACTIVE_LAND, type Landable, landable, prFacts } from "./facts.ts";
+import { ACTIVE_LAND, folderOn, type Landable, landable, prFacts } from "./facts.ts";
 import {
   type LandPatch,
   LandStop,
@@ -308,18 +308,16 @@ export class LandJob {
    * changed), or as a ref when no folder has it.
    */
   async moveBranch(target: string, from: string, to: string): Promise<void> {
-    const ref = `refs/heads/${target}`;
     const message = `mythra: land ${this.x.branch}`;
-    const where = (await listWorktrees(this.git, this.x.repo)).find(
-      (e) => e.branch === ref && !e.prunable,
-    );
+    const cwd = await folderOn(this.git, this.x.repo, target);
     try {
-      if (!where) {
+      if (!cwd) {
+        const ref = `refs/heads/${target}`;
         await moveRef(this.git, this.x.repo, { ref, from, to, message });
         return;
       }
-      await this.takeFolder(where.path, target);
-      await fastForwardCheckout(this.git, { cwd: where.path, from, to, message });
+      await this.takeFolder(cwd, target);
+      await fastForwardCheckout(this.git, { cwd, from, to, message });
     } catch (err) {
       if (isGitError(err, "dirty")) {
         const path = /'([^']+)'/.exec(err.stderr)?.[1] ?? "local changes";

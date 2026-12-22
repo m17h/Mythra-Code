@@ -55,6 +55,11 @@ export type FakeStep =
   | { op: "sleep"; ms: number }
   /** Blocks until a steer arrives (or the turn is interrupted). */
   | { op: "waitSteer" }
+  /**
+   * Starts a real process of its own, as a tool's command is, with a hold on stdout. Nothing in the
+   * script ends it: only the job the provider runs in does, so never without mythra-spawn.
+   */
+  | { op: "process" }
   /** A stdout line that isn't JSON. */
   | { op: "garbage"; line: string }
   /** Stops responding. Ignores interrupts; with `ignoreEof` also ignores stdin closing. */
@@ -141,6 +146,9 @@ export class TurnBuilder implements FakeTurn {
   }
   toolEnd(id: string, status: "done" | "failed" | "cancelled" = "done"): this {
     return this.step({ op: "toolEnd", id, status });
+  }
+  process(): this {
+    return this.step({ op: "process" });
   }
   approval(id: string, title: string, command?: string): this {
     return this.step(

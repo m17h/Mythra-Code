@@ -90,9 +90,10 @@ async function changedEntries(git: Git, cwd: string, from: string, to: string): 
  * commit changed (from its parent), so they no longer show as staged reversals. Every other entry,
  * including what the user staged before or during the task, is left as it was. A refresh then
  * restores stat data, so `git status` needn't re-hash the kept files. False when Git refused
- * (another Git command holds `index.lock`, say).
+ * (another Git command holds `index.lock`, say). Doing it again changes nothing, so a Keep that was
+ * cut short after its commit finishes with it.
  */
-async function syncIndexToKept(
+export async function syncIndexToKept(
   git: Git,
   cwd: string,
   parent: string,

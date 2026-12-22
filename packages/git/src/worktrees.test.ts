@@ -2,9 +2,9 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
-import { createGit } from "./run.ts";
+import { createGit, type Git } from "./run.ts";
 import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
-import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.ts";
+import { clearCutWorktree, createWorktree, listWorktrees, removeWorktree } from "./worktrees.ts";
 
 const git = createGit();
 let repo: TestRepo;
@@ -44,6 +44,27 @@ describe("managed worktrees", () => {
     expect(list.find((e) => e.path === wt.path)?.managed?.id).toBe(wt.id);
     // The marker lives outside the working tree, so it never shows as an untracked file.
     expect(repo.git(["status", "--porcelain"], wt.path)).toBe("");
+  });
+
+  // quirk: GIT-008
+  it("works on the worktrees of one repository one at a time, whichever checkout asks", async () => {
+    let running = 0;
+    let most = 0;
+    const run: Git["run"] = async (args, o) => {
+      if (args[0] !== "worktree") return git.run(args, o);
+      most = Math.max(most, ++running);
+      return git.run(args, o).finally(() => running--);
+    };
+    const watched: Git = { run, text: git.text };
+    const make = (slug: string, from = repo.dir) =>
+      createWorktree(watched, { repo: from, root, slug, base: "main" });
+    const [stays, goes] = await Promise.all([make("stays"), make("goes")]);
+    await Promise.all([
+      make("third", stays.path),
+      removeWorktree(watched, { repo: repo.dir, path: goes.path }),
+      listWorktrees(watched, stays.path),
+    ]);
+    expect(most).toBe(1);
   });
 
   it("runs the setup hook under its deadline and reports failures", async () => {
@@ -142,5 +163,25 @@ describe("managed worktrees", () => {
     expect(list.some((e) => e.path === wt.path)).toBe(false);
     const again = await createWorktree(git, { repo: repo.dir, root, slug: "gone", base: "main" });
     expect(existsSync(path.join(again.path, "a.txt"))).toBe(true);
+  });
+
+  // quirk: GIT-028
+  it("clears a worktree whose making was cut short, so it can be made again, but never commits", async () => {
+    const o = { repo: repo.dir, slug: "cut" };
+    await clearCutWorktree(git, o); // Nothing was made yet.
+    // Git made it and the engine died before it knew: no marker, half its files, locked by Git.
+    const half = path.join(root, "half");
+    repo.git(["worktree", "add", "-q", "-b", "mythra/cut", half, "main"]);
+    rmSync(path.join(half, "a.txt"));
+    repo.git(["worktree", "lock", half]);
+    setTimeout(() => repo.git(["worktree", "unlock", half]), 100);
+    await clearCutWorktree(git, o);
+    expect(existsSync(half)).toBe(false);
+
+    const wt = await createWorktree(git, { ...o, root, base: "main" });
+    writeFileSync(path.join(wt.path, "a.txt"), "changed\n");
+    repo.git(["commit", "-q", "-am", "work"], wt.path);
+    expect(isGitError(await rejection(clearCutWorktree(git, o)), "unmerged")).toBe(true);
+    expect(readFileSync(path.join(wt.path, "a.txt"), "utf8")).toBe("changed\n");
   });
 });
