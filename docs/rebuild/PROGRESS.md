@@ -3478,5 +3478,5 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       offers it as it is (CODEX-006).
     - A turn that ends by itself can leave a command running, shown as cancelled. Only Stop ends those
       (CODEX-051).
-  - **`pnpm check`** (both items): passed in 56.0 s, merged with `main` at `c7dcf77f` (214 test files,
-    1638 tests, 1 skipped).
+  - **`pnpm check`** (both items): passed in 55.7 s, merged with `main` at `c7dcf77f` (214 test files,
+    1639 tests, 1 skipped).
