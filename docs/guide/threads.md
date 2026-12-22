@@ -98,8 +98,9 @@ gets. More in [Skills and Agent Relay](skills.md).
 
 Mythra asks what you want:
 
-- **Leave them running**: only the window closes. To open it again, press Mythra's icon beside the Windows
-  clock, or start Mythra as usual.
+- **Leave them running**: only the window closes. You still
+  [get told](inbox.md#get-told-when-something-needs-you) when one needs you or is done. To open the window again,
+  press Mythra's icon beside the Windows clock, or start Mythra as usual.
 - **Stop them and quit**: next time, their threads say **Interrupted**.
 - **Cancel**: nothing changes.
 

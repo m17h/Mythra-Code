@@ -1,6 +1,15 @@
 // Seen in the Alpha 1 QA pass: finished sub-agents ("Audit open issues for 2.1") were listed on
 // the Inbox as ready to review. A sub-agent's result goes to its parent agent (feedback rule 17).
-import type { CheckRun, HostId, Project, Receipt, ReceiptId, Thread, Turn } from "@mythra/protocol";
+import type {
+  CheckRun,
+  HostId,
+  Project,
+  Receipt,
+  ReceiptId,
+  Thread,
+  Turn,
+  TurnId,
+} from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
 import { type DeskInput, deskEntriesFor } from "./desk.ts";
 import { EMPTY_REVIEW, withCheckRun, withReceipt } from "./review.ts";
@@ -8,6 +17,7 @@ import { EMPTY_REVIEW, withCheckRun, withReceipt } from "./review.ts";
 const HOST = "host_1" as HostId;
 const receipt = {
   id: "rcp_1" as ReceiptId,
+  turnId: "trn_1" as TurnId,
   createdAt: "2026-12-20T00:00:00.000Z",
   files: 2,
   insertions: 10,

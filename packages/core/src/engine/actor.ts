@@ -19,12 +19,13 @@ import { GuardFailed } from "../store/errors.ts";
 import type { Store, TransactionResult } from "../store/store.ts";
 import { isResolved } from "./binding.ts";
 import { notFound } from "./errors.ts";
+import { announceFinished, type WorkEnded } from "./finished-work.ts";
 import type { ActorIo } from "./io.ts";
 import { applyLease } from "./leases.ts";
 import type { EnginePorts } from "./ports.ts";
 import { steerQueuedOutcome } from "./queue.ts";
 import { Runner } from "./runner.ts";
-import { iso, Mailbox } from "./support.ts";
+import { Halted, iso, Mailbox } from "./support.ts";
 import { turnEvent } from "./turns.ts";
 import type { Tx } from "./tx.ts";
 import { loadView, ThreadStep } from "./view.ts";
@@ -116,8 +117,9 @@ export class ThreadActor implements ActorIo {
             const commit = await this.#host.commit(tx, cmd);
             if (commit.duplicate) {
               if (stream && taken) stream.restore(taken);
-            } else if (stream) {
-              stream.committed(s);
+            } else {
+              stream?.committed(s);
+              if (s.endedChecks.length > 0) this.workEnded({ checks: s.endedChecks });
             }
             return { value, tx, commit };
           } catch (err) {
@@ -196,6 +198,10 @@ export class ThreadActor implements ActorIo {
     this.#host.wakeLeaseWaiters(identity);
   }
 
+  workEnded(ended: WorkEnded): void {
+    this.#post((s) => announceFinished(this.store, s, ended));
+  }
+
   /** Sends a steer once; a refusal shows as a notice (the input is not queued silently). */
   steer(input: TurnInput): void {
     this.runner.steerOutcome(input).then(
@@ -236,7 +242,10 @@ export class ThreadActor implements ActorIo {
   }
 
   #post(fn: (s: ThreadStep) => unknown): void {
-    this.step(fn).catch((err) => this.#host.log(`thread ${this.threadId} step failed`, err));
+    this.step(fn).catch((err) => {
+      if (err instanceof Halted) return; // the engine stopped: nothing more is written
+      this.#host.log(`thread ${this.threadId} step failed`, err);
+    });
   }
 
   /** T2/T3: report which resources are ready; the lease is taken here (L1/L2) or waited for (L6). */

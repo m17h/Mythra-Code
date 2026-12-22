@@ -3,7 +3,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { engine } from "@mythra/core";
-import { type ChildTask, type Item, SUBAGENT_GUIDANCE_MAX } from "@mythra/protocol";
+import {
+  type ChildTask,
+  type Item,
+  type SnapshotOf,
+  SUBAGENT_GUIDANCE_MAX,
+} from "@mythra/protocol";
 import { checkToolDescription } from "@mythra/provider-claude";
 import type { FakeScript } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
@@ -44,6 +49,13 @@ afterEach(async () => {
 
 const childrenOf = async (fx: McpFixture, threadId: string): Promise<ChildTask[]> =>
   (await fx.thread(threadId)).children;
+
+/** The runs whose end the user hears of, and how they ended. */
+const finished = async (fx: McpFixture): Promise<string[][]> => {
+  await fx.engine.settle();
+  const { snapshot } = await fx.engine.snapshot("desk", {});
+  return ((snapshot as SnapshotOf<"desk">).finished ?? []).map((w) => [w.id, w.outcome]);
+};
 
 describe("/mcp managed sub-agents", () => {
   it("delegates, runs the child, and wakes the running parent with the result", async () => {
@@ -135,8 +147,9 @@ describe("/mcp managed sub-agents", () => {
         (t) => t.origin === "childWake" && t.status === "completed",
       ),
     );
-    expect(wakeTurn).toBeTruthy();
     expect((await childrenOf(f, parent.threadId))[0]?.delivery).toBe("delivered");
+    // It paused while its sub-agent worked: that wasn't its end, and the sub-agent's isn't news.
+    expect(await finished(f)).toEqual([[wakeTurn.id, "completed"]]);
   });
 
   it("asks Morgan before a paid launch when the project opts in, and starts the child once approved", async () => {
@@ -367,6 +380,8 @@ describe("/mcp managed sub-agents", () => {
     expect(turns.some((t) => t.origin === "childWake")).toBe(false);
     expect(f.childServers).toHaveLength(1);
     expect(f.endpoint.tokens.size).toBe(0);
+    // The user hears that the run was cut off once the engine is back.
+    expect(await finished(f)).toEqual([[parent.turnId, "interrupted"]]);
   });
 
   it("enforces depth and fan-out limits, idempotency, and per-session tokens", async () => {

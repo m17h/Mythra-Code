@@ -2,7 +2,8 @@
 // Where the app opens. It opened on the last conversation, also when agents had finished meanwhile: the
 // wrong page for "what happened while I was away" (acceptance demo, point 9). The other way round, it
 // must not take a page away: not for what the user saw before closing it, nor from under a message
-// that's being written.
+// that's being written. A click on a notification only brought the window forward, and the shell never
+// heard which thread was on screen, so it notified about that one too.
 import type { EntityOf, MythraClient } from "@mythra/client";
 import { connectToFake, FakeEngine, makeDeskEntry, waitFor } from "@mythra/client/test-support";
 import {
@@ -13,6 +14,7 @@ import {
   Outlet,
   RouterProvider,
   redirect,
+  useParams,
 } from "@tanstack/react-router";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -20,16 +22,32 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
 import { rememberLocation } from "../routes/last.ts";
 import { followWindow } from "./chrome.ts";
+import { followClicks, OnScreen } from "./notifications.ts";
 import { Opening, openingPlace, useStarting } from "./opening.ts";
 
 type DeskEntry = EntityOf<"deskEntry">;
 
-const shell = vi.hoisted(() => ({ say: (_state: object) => {} }));
+/** The desktop shell: what it says, the click it keeps until it's asked, and what it was told. */
+const shell = vi.hoisted(() => ({
+  hear: {} as Record<string, (e: { payload: unknown }) => void>,
+  clicked: null as object | null,
+  onScreen: null as unknown,
+}));
 const WINDOW = { shown: true, maximized: false, maximizeHover: false, maximizePressed: false };
-vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true, invoke: async () => WINDOW }));
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: () => true,
+  invoke: async (command: string, args: unknown) => {
+    if (command === "shell_window_state") return WINDOW;
+    if (command === "shell_set_active_thread") shell.onScreen = args;
+    if (command !== "shell_take_navigation") return null;
+    const { clicked } = shell;
+    shell.clicked = null;
+    return clicked;
+  },
+}));
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: async (_name: string, hear: (e: { payload: unknown }) => void) => {
-    shell.say = (payload) => hear({ payload });
+  listen: async (name: string, hear: (e: { payload: unknown }) => void) => {
+    shell.hear[name] = hear;
   },
 }));
 
@@ -68,8 +86,13 @@ async function close() {
   client.close();
 }
 
+/** The threads whose conversation was on screen, even for a moment. */
+let drawn: string[] = [];
 function Conversation() {
-  return useStarting() ? null : <p>The conversation</p>;
+  const { threadId } = useParams({ strict: false }) as { threadId: string };
+  if (useStarting()) return null;
+  drawn.push(threadId);
+  return <p>The conversation</p>;
 }
 
 /** A new window, as the app opens one. Resolves once it has heard from the engine. */
@@ -81,6 +104,7 @@ async function open() {
       <>
         <Outlet />
         <Opening />
+        <OnScreen />
       </>
     ),
   });
@@ -98,7 +122,9 @@ async function open() {
       start,
       at("/inbox", () => null),
       at("/new", () => <textarea />),
-      at("/projects/$p/threads/$t", Conversation),
+      at("/projects/$projectId/threads/$threadId", Conversation),
+      at("/projects/$projectId/threads/$threadId/agents/$agentId", Conversation),
+      at("/projects/$projectId/threads/$threadId/receipt", () => null),
     ]),
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
@@ -113,7 +139,23 @@ async function open() {
   await act(() => waitFor(client, (s) => s.topics.get("desk")?.phase === "live"));
   return router;
 }
-const show = (shown: boolean) => act(async () => shell.say({ ...WINDOW, shown }));
+const say = (event: string, payload: object | null) => shell.hear[event]?.({ payload });
+const show = (shown: boolean) => act(async () => say("mythra:window", { ...WINDOW, shown }));
+
+const news = (threadId: string, receiptId?: string) => ({
+  projectId: "prj_1",
+  threadId,
+  reason: receiptId ? "finished" : "needsYou",
+  deskEntryId: "trn_1",
+  receiptId,
+});
+/** The user clicks a notification. The shell says so and opens the window, and waits for nothing. */
+const click = (target: object) =>
+  act(async () => {
+    shell.clicked = target;
+    say("mythra:navigate", null);
+    say("mythra:window", WINDOW);
+  });
 
 it("opens where it was, and on the Inbox when a thread finished meanwhile", async () => {
   rememberLocation(THREAD);
@@ -130,8 +172,10 @@ it("opens where it was, and on the Inbox when a thread finished meanwhile", asyn
   await close();
 
   engine.put("deskEntry", finished(1, "10:00"));
+  drawn = [];
   router = await open();
   expect(router.state.location.pathname).toBe("/inbox");
+  expect(drawn).toEqual([]);
   // Back goes to where it was.
   await act(async () => router.history.back());
   expect(router.state.location.pathname).toBe(THREAD);
@@ -160,4 +204,56 @@ it("does the same when the window comes back from the tray, but not from under w
   expect(router.state.location.pathname).toBe("/new");
   await show(true);
   expect(router.state.location.pathname).toBe("/inbox");
+});
+
+it("goes to what a clicked notification is about, wherever the window was", async () => {
+  await followWindow();
+  await followClicks();
+  const router = await open();
+  const at = () => router.state.location.pathname;
+  // Behind another window, or minimized.
+  await click(news("thr_2"));
+  expect(at()).toBe("/projects/prj_1/threads/thr_2");
+  // In the tray. What's new since doesn't take it to the Inbox, not even from where it was already.
+  for (const n of [3, 4]) {
+    await show(false);
+    await act(async () => engine.put("deskEntry", finished(n, "09:00")));
+    await click(news("thr_3", "rcp_3"));
+    expect(at()).toBe("/projects/prj_1/threads/thr_3/receipt");
+  }
+  // Only the click did that.
+  await show(false);
+  await act(async () => engine.put("deskEntry", finished(5, "09:00")));
+  await show(true);
+  expect(at()).toBe("/inbox");
+});
+
+it("opens a new window on what was clicked before there was one", async () => {
+  rememberLocation(THREAD);
+  await open();
+  await close();
+  engine.put("deskEntry", finished(2, "09:00"));
+  drawn = [];
+  shell.clicked = news("thr_2");
+  // As main.tsx does, before anything is drawn.
+  void followClicks();
+  const router = await open();
+  expect(router.state.location.pathname).toBe("/projects/prj_1/threads/thr_2");
+  expect(new Set(drawn)).toEqual(new Set(["thr_2"]));
+});
+
+it("tells the shell which thread is on screen", async () => {
+  const router = await open();
+  const told = async (href: string) => {
+    await act(async () => router.history.push(href));
+    return shell.onScreen;
+  };
+  expect(await told(THREAD)).toEqual({ threadId: "thr_1", receipt: false });
+  expect(await told(`${THREAD}/agents/thr_9`)).toEqual({ threadId: "thr_9", receipt: false });
+  expect(await told(`${THREAD}/receipt`)).toEqual({ threadId: "thr_1", receipt: true });
+  // Under a layer it isn't.
+  expect(await told(`${THREAD}?settings=general`)).toMatchObject({ threadId: null });
+  expect(await told(THREAD)).toMatchObject({ threadId: "thr_1" });
+  expect(await told(`${THREAD}?projectSettings=prj_1`)).toMatchObject({ threadId: null });
+  expect(await told("/inbox")).toMatchObject({ threadId: null });
 });

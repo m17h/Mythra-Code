@@ -8,6 +8,7 @@ import type { Store, TransactionResult } from "../store/store.ts";
 import { type ActorHost, type CommandMeta, ThreadActor } from "./actor.ts";
 import { checkRev } from "./errors.ts";
 import { featureLease } from "./feature-leases.ts";
+import { RecentlyFinished } from "./finished-work.ts";
 import type { EnginePorts, FeatureHost, FeaturePort } from "./ports.ts";
 import { PublishBus } from "./publish.ts";
 import { loadSettings, type WorktreeRoots } from "./rows.ts";
@@ -50,6 +51,7 @@ export class EngineCore implements ActorHost {
   state: EngineState = "ready";
   /** Each hears every transaction right after its changes were published (evidence, findings). */
   readonly committed = new Set<(tx: Tx) => void>();
+  readonly #finished = new RecentlyFinished();
   readonly #actors = new Map<ThreadId, ThreadActor>();
   readonly #waiters = new Map<string, Set<ThreadId>>();
   #halted = false;
@@ -69,7 +71,9 @@ export class EngineCore implements ActorHost {
       worktreeRoots: o.worktreeRoots,
       providers: o.ports.providers,
       features: o.ports.features,
+      finished: this.#finished,
     };
+    this.committed.add((tx) => this.#finished.committed(tx));
     this.bus = new PublishBus((ref) => readTopic(ctx, ref), {
       ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
     });

@@ -3,11 +3,14 @@
 // bumps PROTOCOL_VERSION. The Rust side is apps/desktop/src-tauri; its tests check the payloads
 // against fixtures/v1/shell/.
 import { z } from "zod";
-import { ProjectId, ThreadId } from "./ids.ts";
+import { ProjectId, ReceiptId, ThreadId } from "./ids.ts";
 
 /** Events the shell emits to the main web view (`listen` from `@tauri-apps/api/event`). */
 export const SHELL_EVENTS = {
-  /** Payload `ShellNavigate`. The user clicked a notification; the window is already focused. */
+  /**
+   * No payload. The user clicked a notification: call `takeNavigation` for what it's about. The window
+   * opens right after this.
+   */
   navigate: "mythra:navigate",
   /** Payload `ShellWindowState`, each time it changes. */
   window: "mythra:window",
@@ -33,12 +36,15 @@ export const SHELL_FRAME_ORIGIN_GLOBAL = "__MYTHRA_FRAME_ORIGIN__";
 export const ShellNavigateReason = z.enum(["needsYou", "checksFailed", "finished", "followUp"]);
 export type ShellNavigateReason = z.infer<typeof ShellNavigateReason>;
 
+/** What a clicked notification is about: the thread, or its Receipt when there's a `receiptId`. */
 export const ShellNavigate = z.object({
   projectId: ProjectId,
   threadId: ThreadId,
   reason: ShellNavigateReason,
-  /** The Desk entry the notification came from. */
+  /** The Desk entry, or the finished work, the notification came from. */
   deskEntryId: z.string(),
+  /** The Receipt with the finished run's changes and checks. */
+  receiptId: ReceiptId.optional(),
 });
 export type ShellNavigate = z.infer<typeof ShellNavigate>;
 
@@ -51,6 +57,11 @@ export const SHELL_COMMANDS = {
    * shell doesn't notify about the thread the focused window shows.
    */
   setActiveThread: "shell_set_active_thread",
+  /**
+   * No args; returns `ShellNavigate` for the notification clicked last, once, else null. Call when the
+   * page starts and on each `navigate` event: a click can come before there's a page to hear it.
+   */
+  takeNavigation: "shell_take_navigation",
   /** Args `ShellOpenInEditor`. The editor is `settings.editor.command`, else one found on PATH. */
   openInEditor: "shell_open_in_editor",
   /** Args `ShellOpenPath` (a folder). The shell is `settings.terminal.shell`, else the default. */
@@ -128,7 +139,11 @@ export type ShellCaptionRect = z.infer<typeof ShellCaptionRect>;
 export const ShellCaptionLayout = z.object({ maximize: ShellCaptionRect.nullable() });
 export type ShellCaptionLayout = z.infer<typeof ShellCaptionLayout>;
 
-export const ShellActiveThread = z.object({ threadId: ThreadId.nullable() });
+export const ShellActiveThread = z.object({
+  threadId: ThreadId.nullable(),
+  /** Its Receipt covers the conversation, so a request can't be seen or answered here. */
+  receipt: z.boolean().optional(),
+});
 export type ShellActiveThread = z.infer<typeof ShellActiveThread>;
 
 /** `path` is absolute and must exist. A `path:line[:column]` suffix is accepted too. */

@@ -122,6 +122,7 @@ export const EntityType = z.enum([
   "runSession",
   "terminal",
   "deskEntry",
+  "finishedWork",
   "usageSummary",
   "budget",
   "providerLimit",

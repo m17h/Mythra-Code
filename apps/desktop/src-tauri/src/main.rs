@@ -52,6 +52,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             engine::engine_connection,
             watch::shell_set_active_thread,
+            notify::shell_take_navigation,
             open::shell_open_in_editor,
             open::shell_open_terminal,
             open::shell_reveal_path,

@@ -13,6 +13,7 @@ import { AgentsPanel } from "./AgentsPanel.tsx";
 import { EngineBanner } from "./EngineBanner.tsx";
 import styles from "./Frame.module.css";
 import { useFrameKeys } from "./keys.ts";
+import { OnScreen } from "./notifications.ts";
 import { Opening } from "./opening.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { FrameProvider, useFrame } from "./state.tsx";
@@ -85,6 +86,7 @@ function FrameView() {
       <DiskHost />
       <Palette />
       <Opening />
+      <OnScreen />
     </div>
   );
 }

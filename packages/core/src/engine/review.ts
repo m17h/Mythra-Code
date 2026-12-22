@@ -1,11 +1,13 @@
 // What a thread's step knows about its review: the latest Receipt (a summary, not the file list)
 // and the state of its check runs. The Desk's failed-checks, ready-to-review and checking entries
 // and the thread's `checking` activity are derived from it, in every step, like the rest.
-import type { CheckRun, Receipt, ReceiptId } from "@mythra/protocol";
+import type { CheckRun, Receipt, ReceiptId, TurnId } from "@mythra/protocol";
 import type { Row } from "../store/messages.ts";
 
 export interface ReceiptSummary {
   id: ReceiptId;
+  /** The run it's of. */
+  turnId: TurnId;
   createdAt: string;
   files: number;
   insertions: number;
@@ -36,14 +38,31 @@ export function isChecking(r: ReviewView | null | undefined): boolean {
 
 const LIVE: readonly CheckRun["status"][] = ["queued", "preparing", "running", "verifying"];
 const LIVE_SQL = `(${LIVE.map((s) => `'${s}'`).join(", ")})`;
-export const FAILED_CHECK: ReadonlySet<CheckRun["status"]> = new Set([
-  "failed",
-  "errored",
-  "timedOut",
-]);
+const FAILED_CHECK: ReadonlySet<CheckRun["status"]> = new Set(["failed", "errored", "timedOut"]);
+
+export function isLiveCheck(status: CheckRun["status"]): boolean {
+  return LIVE.includes(status);
+}
+
+export function failedChecks(checks: ReviewView["checks"]): number {
+  return checks.filter((c) => FAILED_CHECK.has(c.status)).length;
+}
+
+/** A review in a few words: its failed checks, else what the Receipt says changed. */
+export function reviewDetail(r: ReceiptSummary, checks: ReviewView["checks"]): string {
+  const { files, insertions, deletions, risks } = r;
+  const failed = failedChecks(checks);
+  const of = checks.length;
+  if (failed > 0) return of === 1 ? "The check failed" : `${failed} of ${of} checks failed`;
+  const changes =
+    files === 0
+      ? "No file changes"
+      : `${files} ${files === 1 ? "file" : "files"} changed, +${insertions} -${deletions}`;
+  return changes + (risks === 0 ? "" : ` · ${risks} ${risks === 1 ? "risk flag" : "risk flags"}`);
+}
 
 /** The latest receipt's summary columns, from the thread's `latestReceiptId`. */
-const RECEIPT_COLUMNS = `id, thread_id, created_at,
+const RECEIPT_COLUMNS = `id, thread_id, turn_id, created_at,
   json_extract(doc, '$.stats.files') AS files,
   json_extract(doc, '$.stats.insertions') AS insertions,
   json_extract(doc, '$.stats.deletions') AS deletions,
@@ -100,6 +119,7 @@ export function parseReview(threadId: string, receipts: Row[], runs: Row[]): Rev
     receipt: r
       ? {
           id: String(r.id) as ReceiptId,
+          turnId: String(r.turn_id) as TurnId,
           createdAt: String(r.created_at),
           files: Number(r.files ?? 0),
           insertions: Number(r.insertions ?? 0),
@@ -137,6 +157,7 @@ export function withReceipt(r: Receipt, runs: readonly CheckRun[], prev: ReviewV
   return {
     receipt: {
       id: r.id,
+      turnId: r.turnId,
       createdAt: r.createdAt,
       files: r.stats.files,
       insertions: r.stats.insertions,

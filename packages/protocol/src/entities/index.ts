@@ -2,7 +2,7 @@
 import type { z } from "zod";
 import type { EntityType } from "../primitives.ts";
 import { ChildTask } from "./children.ts";
-import { DeskEntry, RelayStatus } from "./desk.ts";
+import { DeskEntry, FinishedWork, RelayStatus } from "./desk.ts";
 import { DiskUsage } from "./disk.ts";
 import { EngineStatus, ProviderInfo, Settings } from "./engine.ts";
 import { Finding } from "./findings.ts";
@@ -75,6 +75,7 @@ export const ENTITY_SCHEMAS = {
   runSession: RunSession,
   terminal: TerminalSession,
   deskEntry: DeskEntry,
+  finishedWork: FinishedWork,
   usageSummary: UsageSummary,
   budget: Budget,
   providerLimit: ProviderLimit,

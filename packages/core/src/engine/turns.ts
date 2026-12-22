@@ -340,9 +340,12 @@ function announceEnd(
     endSnapshotId: turn.endSnapshotId,
   });
   const f = io.ports.features;
-  step.tx.afterCommit(() => {
+  step.tx.afterCommit(async () => {
     if (ended.child) f.delegation.childTurnEnded?.(e);
-    if (ended.receipt) f.receipts.turnEnded?.(e);
-    if (ended.checks) f.checks.turnEnded?.(e);
+    await Promise.allSettled([
+      ended.receipt && f.receipts.turnEnded?.(e),
+      ended.checks && f.checks.turnEnded?.(e),
+    ]);
+    io.workEnded({ turn });
   });
 }

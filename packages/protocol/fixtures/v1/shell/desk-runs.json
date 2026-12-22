@@ -1,0 +1,373 @@
+{
+  "checksPass": [
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "running:thr_01JFX0THREAD00000000000001",
+          "bucket": 4,
+          "kind": "running",
+          "title": "Fix the login redirect",
+          "detail": "queued",
+          "since": "2026-12-19T10:00:00.000Z",
+          "refs": {
+            "turnId": "trn_01JFX0TVRN0000000000000001"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "running:thr_01JFX0THREAD00000000000001",
+          "bucket": 4,
+          "kind": "running",
+          "title": "Fix the login redirect",
+          "detail": "starting",
+          "since": "2026-12-19T10:01:00.000Z",
+          "refs": {
+            "turnId": "trn_01JFX0TVRN0000000000000001"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "running:thr_01JFX0THREAD00000000000001",
+          "bucket": 4,
+          "kind": "running",
+          "title": "Fix the login redirect",
+          "detail": "running",
+          "since": "2026-12-19T10:01:00.000Z",
+          "refs": {
+            "turnId": "trn_01JFX0TVRN0000000000000001"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "op": "remove",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "running:thr_01JFX0THREAD00000000000001",
+          "bucket": 4,
+          "kind": "running",
+          "title": "Fix the login redirect",
+          "detail": "checking",
+          "since": "2026-12-19T10:02:00.000Z",
+          "refs": {
+            "receiptId": "rcp_01JFX0RECE1PT0000000000001"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "review:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "review:thr_01JFX0THREAD00000000000001",
+          "bucket": 3,
+          "kind": "readyToReview",
+          "title": "Fix the login redirect",
+          "detail": "No file changes",
+          "since": "2026-12-19T10:02:00.000Z",
+          "refs": {
+            "receiptId": "rcp_01JFX0RECE1PT0000000000001"
+          }
+        }
+      },
+      {
+        "op": "remove",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "finishedWork",
+          "id": "trn_01JFX0TVRN0000000000000001"
+        },
+        "value": {
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "title": "Fix the login redirect",
+          "at": "2026-12-19T10:03:00.000Z",
+          "id": "trn_01JFX0TVRN0000000000000001",
+          "outcome": "completed",
+          "detail": "No file changes",
+          "receiptId": "rcp_01JFX0RECE1PT0000000000001"
+        }
+      }
+    ]
+  ],
+  "checkFails": [
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "running:thr_01JFX0THREAD00000000000001",
+          "bucket": 4,
+          "kind": "running",
+          "title": "Fix the login redirect",
+          "detail": "queued",
+          "since": "2026-12-19T10:04:00.000Z",
+          "refs": {
+            "turnId": "trn_01JFX0TVRN0000000000000002"
+          }
+        }
+      },
+      {
+        "op": "remove",
+        "ref": {
+          "type": "deskEntry",
+          "id": "review:thr_01JFX0THREAD00000000000001"
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "running:thr_01JFX0THREAD00000000000001",
+          "bucket": 4,
+          "kind": "running",
+          "title": "Fix the login redirect",
+          "detail": "starting",
+          "since": "2026-12-19T10:05:00.000Z",
+          "refs": {
+            "turnId": "trn_01JFX0TVRN0000000000000002"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "running:thr_01JFX0THREAD00000000000001",
+          "bucket": 4,
+          "kind": "running",
+          "title": "Fix the login redirect",
+          "detail": "running",
+          "since": "2026-12-19T10:05:00.000Z",
+          "refs": {
+            "turnId": "trn_01JFX0TVRN0000000000000002"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "review:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "review:thr_01JFX0THREAD00000000000001",
+          "bucket": 3,
+          "kind": "readyToReview",
+          "title": "Fix the login redirect",
+          "detail": "No file changes",
+          "since": "2026-12-19T10:02:00.000Z",
+          "refs": {
+            "receiptId": "rcp_01JFX0RECE1PT0000000000001"
+          }
+        }
+      },
+      {
+        "op": "remove",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "running:thr_01JFX0THREAD00000000000001",
+          "bucket": 4,
+          "kind": "running",
+          "title": "Fix the login redirect",
+          "detail": "checking",
+          "since": "2026-12-19T10:06:00.000Z",
+          "refs": {
+            "receiptId": "rcp_01JFX0RECE1PT0000000000002"
+          }
+        }
+      },
+      {
+        "op": "remove",
+        "ref": {
+          "type": "deskEntry",
+          "id": "review:thr_01JFX0THREAD00000000000001"
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "deskEntry",
+          "id": "review:thr_01JFX0THREAD00000000000001"
+        },
+        "value": {
+          "hostId": "hst_01JFX0H0ST000000000000000A",
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "taskId": "tsk_01JFX0TASK0000000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "id": "review:thr_01JFX0THREAD00000000000001",
+          "bucket": 2,
+          "kind": "checksFailed",
+          "title": "Fix the login redirect",
+          "detail": "1 of 2 checks failed",
+          "since": "2026-12-19T10:06:00.000Z",
+          "refs": {
+            "receiptId": "rcp_01JFX0RECE1PT0000000000002"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "finishedWork",
+          "id": "trn_01JFX0TVRN0000000000000002"
+        },
+        "value": {
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "title": "Fix the login redirect",
+          "at": "2026-12-19T10:07:00.000Z",
+          "id": "trn_01JFX0TVRN0000000000000002",
+          "outcome": "checksFailed",
+          "detail": "1 of 2 checks failed",
+          "receiptId": "rcp_01JFX0RECE1PT0000000000002"
+        }
+      }
+    ],
+    [
+      {
+        "op": "remove",
+        "ref": {
+          "type": "deskEntry",
+          "id": "running:thr_01JFX0THREAD00000000000001"
+        }
+      }
+    ],
+    [
+      {
+        "op": "upsert",
+        "ref": {
+          "type": "finishedWork",
+          "id": "trn_01JFX0TVRN0000000000000002"
+        },
+        "value": {
+          "projectId": "prj_01JFX0PR0JECT0000000000001",
+          "threadId": "thr_01JFX0THREAD00000000000001",
+          "title": "Fix the login redirect",
+          "at": "2026-12-19T10:08:00.000Z",
+          "id": "trn_01JFX0TVRN0000000000000002",
+          "outcome": "checksFailed",
+          "detail": "1 of 2 checks failed",
+          "receiptId": "rcp_01JFX0RECE1PT0000000000002"
+        }
+      }
+    ]
+  ]
+}

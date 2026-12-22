@@ -52,10 +52,10 @@ Webviews never see `bootstrapSecret`. The shell exchanges it for a ticket (`POST
 ticket to the webview via a Tauri command. A reconnecting webview asks the shell for a fresh ticket.
 
 The shell's own contract with its webview (Tauri commands such as `engine_connection` and
-`shell_open_in_editor`, and the `mythra:navigate` event a clicked notification sends) is in
-`packages/protocol/src/shell.ts`. It is not part of this protocol and never bumps its version. The shell
-itself is a client too: it holds one `desktop` connection subscribed to `desk` and `settings` for the
-tray count and notifications.
+`shell_take_navigation`, which hands out what a clicked notification is about, and events such as
+`mythra:navigate`, which says there is one) is in `packages/protocol/src/shell.ts`. It is not part of this
+protocol and never bumps its version. The shell itself is a client too: it holds one `desktop` connection
+subscribed to `desk` and `settings` for the tray count and notifications.
 
 ### 1.2 Framing
 
@@ -187,7 +187,7 @@ interface EntityRef { type: EntityType; id: string }
 type EntityType =
   | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation" | "finding"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
-  | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "usageSummary" | "budget" | "providerLimit"
+  | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "finishedWork" | "usageSummary" | "budget" | "providerLimit"
   | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus" | "diskUsage";
 ```
 
@@ -230,7 +230,7 @@ type TopicRef =
 | `providers` | `{providers: ProviderInfo[]}` | `provider` |
 | `projects` | `{projects: Project[]}` | `project` |
 | `project` | `{project, checks: CheckDefinition[], checkouts: Checkout[], runConfig: RunConfig, runFind: RunFind \| null}` | `project`, `checkDefinition`, `checkout`, `runConfig`, `runFind` |
-| `desk` | `{entries: DeskEntry[]}` (all four buckets, ordered) | `deskEntry` |
+| `desk` | `{entries: DeskEntry[] /* all four buckets, ordered */, finished?: FinishedWork[] /* the last 50 that ended since the engine started, oldest first; absent from engines before the release candidate */}` | `deskEntry`, `finishedWork` |
 | `task` | `{task, criteria: Criterion[] /* not removed, in the order pinned */, evaluations: CriterionEvaluation[] /* theirs: the newest 50 per attempt and criterion */, threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* each thread's: running, the newest and the newest result of each check, and those the receipts list */, findings?: Finding[] /* every one on those threads, resolved ones too; absent before M4.5 */, reviewRuns?: ReviewRun[] /* the newest 10 per attempt, oldest first; absent before M4.7 */}` (§5.4, §5.4a, §5.4b) | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun`, `finding`, `reviewRun` |
 | `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
@@ -851,7 +851,8 @@ interface CheckDefinition extends CheckDraft {
   pinnedFiles?: { path: string; digest: string }[];        // [M4] reproduction scripts
 }
 interface CheckRun {
-  id: CheckRunId; checkId: CheckId; checkVersion: number; threadId: ThreadId; turnId?: TurnId;
+  id: CheckRunId; checkId: CheckId; checkVersion: number; threadId: ThreadId;
+  turnId?: TurnId;                                         // the turn whose end started it; absent: by hand, or by Land
   kind?: "candidate" | "reproduction";                     // absent: candidate. A reproduction ran on a disposable tree, so `cwd` is relative to it [M4.4]
   target: "attempt" | "base";                              // base: a reproduction on the files the task started from [M4.4]
   needsReview?: { kind: "reproScriptUnapproved" | "testsDeleted" | "testsSkipped" | "testsModified" | "configChanged" | "reproScriptEdited" /* only on runs from before `replacedScripts` */; paths: string[] }[];
@@ -1714,6 +1715,20 @@ interface DeskEntry {
 }
 // A request with `routedTo` (a sub-agent's, answered by its parent agent) never makes a Desk entry, so it
 // never reaches the shell's tray count or notifications either (decisions/0006).
+
+// What just ended, for notifications (product.md §2.8). A run's end comes in several steps (its turn, its
+// Receipt, each check), and its Desk entries come and go with them, so only the engine knows the last one.
+// It's announced, never stored. The engine may send the same id again: whoever tells it, tells an id once.
+interface FinishedWork {
+  id: string;                                              // the run's turn id; for checks started by hand, the id of the last run that ended
+  projectId: ProjectId; threadId: ThreadId; title: string; at: Iso;
+  outcome: "completed"                                     // its checks passed too, and no sub-agent whose result comes back is at work
+         | "failed" | "interrupted"                        // at once, unless the user stopped it
+         | "checksFailed"                                  // at the first check that fails
+         | "checksPassed";                                 // checks started by hand; they can end in checksFailed too
+  detail: string;                                          // "3 files changed", "1 of 2 checks failed", or what went wrong; may be empty
+  receiptId?: ReceiptId;                                   // the Receipt that shows it; absent: the conversation does
+}
 interface RelayStatus {
   configured: boolean; helperPresent: boolean; deployedSkills: number; lastSync: { at: Iso; source: "state.json" | "syncNow" } | null;
   libraryPath?: string; defaultInvocation?: string; manualMode?: string;

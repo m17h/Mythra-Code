@@ -34,6 +34,7 @@ import type { Store } from "../store/store.ts";
 import { deskEntriesFor, sortDesk } from "./desk.ts";
 import { followUpDeskReadsFor, parseFollowUpDesk } from "./desk-follow-ups.ts";
 import { notFound, unsupported } from "./errors.ts";
+import type { RecentlyFinished } from "./finished-work.ts";
 import type { FeaturePorts, ProviderPort } from "./ports.ts";
 import type { TopicSnapshotRead } from "./publish.ts";
 import { parseReview, reviewReadsFor } from "./review.ts";
@@ -54,6 +55,7 @@ export interface SnapshotContext {
   worktreeRoots: WorktreeRoots;
   providers: ProviderPort;
   features: FeaturePorts;
+  finished: RecentlyFinished;
 }
 
 const LIVE_RUN = "('awaitingApproval', 'preparing', 'running', 'stopping')";
@@ -351,5 +353,6 @@ async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
       ),
     );
   }
-  return done({ entries: sortDesk(entries) }, watermark, ["desk"]);
+  const snapshot = { entries: sortDesk(entries), finished: [...ctx.finished.list] };
+  return done(snapshot, watermark, ["desk"]);
 }

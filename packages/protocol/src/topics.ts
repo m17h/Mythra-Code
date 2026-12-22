@@ -14,6 +14,7 @@ import {
   Draft,
   EngineStatus,
   Finding,
+  FinishedWork,
   FollowUp,
   Item,
   OutputInfo,
@@ -129,9 +130,16 @@ export const TOPICS = {
   },
   desk: {
     ref: ref("desk"),
-    /** All four buckets, ordered. */
-    snapshot: z.object({ entries: z.array(DeskEntry) }),
-    entityTypes: ["deskEntry"],
+    snapshot: z.object({
+      /** All four buckets, ordered. */
+      entries: z.array(DeskEntry),
+      /**
+       * What ended lately, oldest first, so a client that reconnects misses none of it. Absent from
+       * engines before the release candidate.
+       */
+      finished: z.array(FinishedWork).optional(),
+    }),
+    entityTypes: ["deskEntry", "finishedWork"],
     ops: ENTITY_OPS,
     tag: "A1",
   },

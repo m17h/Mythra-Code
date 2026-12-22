@@ -1,6 +1,7 @@
 {
   "projectId": "prj_01JFX0PR0JECT0000000000001",
   "threadId": "thr_01JFX0THREAD0000000000001",
-  "reason": "needsYou",
-  "deskEntryId": "request:req_01JFX0REQVEST00000000001"
+  "reason": "checksFailed",
+  "deskEntryId": "trn_01JFX0TVRN00000000000001",
+  "receiptId": "rcp_01JFX0RECE1PT00000000001"
 }

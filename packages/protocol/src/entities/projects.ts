@@ -176,6 +176,7 @@ export const CheckRun = z.object({
   /** Absent: `candidate`. A `reproduction` runs on a throwaway copy, never in the checkout (M4.4). */
   kind: z.enum(["candidate", "reproduction"]).optional(),
   threadId: ThreadId,
+  /** The turn whose end started it. Absent: started by hand, or by Land. */
   turnId: TurnId.optional(),
   /** `base`: a reproduction check on the files the task started from (M4.4); never a verdict. */
   target: z.enum(["attempt", "base"]),

@@ -40,9 +40,10 @@ interface PreparedRun {
 }
 
 interface Ended {
-  e: engine.TurnEndedEvent;
   receipt: boolean;
   checks: boolean;
+  /** The Receipt and the checks are written, or it's logged why not. */
+  done: Promise<void>;
 }
 
 export class ChecksFeature {
@@ -136,12 +137,12 @@ export class ChecksFeature {
     }
   }
 
-  receiptTurnEnded(e: engine.TurnEndedEvent): void {
-    this.#mark(e, "receipt");
+  receiptTurnEnded(e: engine.TurnEndedEvent): Promise<void> {
+    return this.#mark(e, "receipt");
   }
 
-  checksTurnEnded(e: engine.TurnEndedEvent): void {
-    this.#mark(e, "checks");
+  checksTurnEnded(e: engine.TurnEndedEvent): Promise<void> {
+    return this.#mark(e, "checks");
   }
 
   supersede(e: { checkRunId: CheckRunId }): void {
@@ -214,26 +215,25 @@ export class ChecksFeature {
   }
 
   /** Core calls the receipt hook, then the checks hook, in one go: both are handled together. */
-  #mark(e: engine.TurnEndedEvent, what: "receipt" | "checks"): void {
+  #mark(e: engine.TurnEndedEvent, what: "receipt" | "checks"): Promise<void> {
     let m = this.#ended.get(e.turnId);
     if (!m) {
-      m = { e, receipt: false, checks: false };
+      const done = Promise.resolve()
+        .then(() => this.#turnEnded(e))
+        .catch((err) => this.#a.log(`turn ${e.turnId}: receipt or checks failed`, err))
+        .finally(() => this.#pending.delete(done));
+      this.#pending.add(done);
+      m = { receipt: false, checks: false, done };
       this.#ended.set(e.turnId, m);
-      const ended = m;
-      queueMicrotask(() => {
-        this.#ended.delete(e.turnId);
-        const p = this.#turnEnded(ended)
-          .catch((err) => this.#a.log(`turn ${e.turnId}: receipt or checks failed`, err))
-          .finally(() => this.#pending.delete(p));
-        this.#pending.add(p);
-      });
     }
     m[what] = true;
+    return m.done;
   }
 
-  async #turnEnded(m: Ended): Promise<void> {
-    if (this.#a.closed) return;
-    const { e } = m;
+  async #turnEnded(e: engine.TurnEndedEvent): Promise<void> {
+    const m = this.#ended.get(e.turnId);
+    this.#ended.delete(e.turnId);
+    if (!m || this.#a.closed) return;
     const receipt = m.receipt ? await this.receipts.build(e) : null;
     const tree = m.checks ? await this.#tree(e) : null;
     const planned = m.checks
