@@ -26,6 +26,7 @@
         "models": [],
         "suggested": null
       }
-    ]
+    ],
+    "automatic": { "provider": "claude", "model": "claude-haiku-5-5" }
   }
 }

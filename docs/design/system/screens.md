@@ -528,7 +528,9 @@ hint on the left and the control on the right (`.srow`), each group one bordered
 semibold title, never a card in a card. Appearance's hooks are in [tokens.md](tokens.md#appearance-hooks-for-m320); none of
 its settings has a "System" choice (decisions/0017).
 New in 2.0: "When I close the window" (Quit, the default, or Keep running in the tray), generated
-titles and their model, and the sub-agent guidance text box. General has **Help** near its end, with one
+titles and their model ("Automatic · GPT-6 Luna" with that provider's logo until the user picks one;
+"Automatic · Off", with the reason in the hint, when nothing can write them), and the sub-agent guidance
+text box. General has **Help** near its end, with one
 row: "User guide", **Open user guide**. It opens in the browser, also while the engine is away, and "User
 guide" is in Ctrl+K too (typing "help" finds it). General ends with **Updates** (decision 0015): the
 version, "Check for updates", and "Update to 2.0.1…" as the row's key button once there is one.

@@ -659,8 +659,13 @@ The title names the request as a complete phrase ("Fix the flaky login test"), n
 do. A longer answer is cut at a word boundary, never mid-word and never ending on "and", "to" or "the".
 
 - **Settings:** on by default. The user can turn it off, or choose the provider and model that writes
-  titles. Unset, it's the thread's own provider and that provider's cheapest model, picked from the
-  models the provider reports and the pricing table (no model names are built in).
+  titles. Until they choose, it's **Automatic** (decisions/0017, 9): the newest GPT Luna when Codex is
+  ready, else the newest Claude Haiku when Claude Code is, else no titles. "Newest" is by version, from
+  the models the provider reports; only the two family names are built in. It's worked out for each title
+  and never stored, so it follows what's ready. Settings says which model it is right now ("Automatic ·
+  GPT-6 Luna"), or "Automatic · Off" and why, and when it bills an API key.
+- **The user's choice stays.** A chosen model that can't be used writes no titles; nothing takes its
+  place. **Automatic (recommended)**, first in the picker, goes back. Titles turned off stay off.
 - **The call** goes through the user's own setup like any other call: read-only, no tools, an empty
   working folder, a hard time limit (30 s). It never blocks or delays the turn. Its usage is counted like
   any other call's. It's skipped while a spending limit pauses paid turns.

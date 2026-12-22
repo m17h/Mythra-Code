@@ -6,7 +6,7 @@
 // starts after commit, on its own session), has a hard time limit, skips while paid turns are paused,
 // and is tried once: any failure keeps the first-message title and is only logged. The title is
 // written only while the thread's title is still the first-message one; a user rename (`titleSource:
-// "user"`) wins, whenever it lands.
+// "user"`) wins, whenever it lands. Who writes it: the model the user chose, else title-default.ts's.
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -16,6 +16,7 @@ import {
   DEFAULT_TITLE_SETTINGS,
   type ModelInfo,
   ProviderId,
+  type ResultOf,
   type Settings,
   type Thread,
   type ThreadId,
@@ -25,6 +26,7 @@ import {
 import type { NormalizedEvent, TokenUsage } from "@mythra/provider-kit";
 import { findPrice, PRICING_TABLE, type PricingTable } from "@mythra/usage";
 import type { Attached } from "./base.ts";
+import { automaticTitleModel, type TitleModel } from "./title-default.ts";
 
 export interface TitleOptions {
   /** Where the call's empty working folders go (under the engine's data dir). */
@@ -38,11 +40,10 @@ export interface TitleOptions {
   pricing?: () => PricingTable;
 }
 
-/** What a title call ran on, for its usage record. */
-interface Target {
-  provider: ProviderId;
-  model: string;
+/** What a title call runs on; `billing` is for its spending limit and usage record. */
+interface Target extends TitleModel {
   billing: Billing;
+  mode: string;
 }
 
 const MAX_WORDS = 7;
@@ -148,18 +149,37 @@ export class TitleWriter {
     this.#pending.add(p);
   }
 
-  /** `titles.models`: ready providers with a read-only mode, their models, and the default pick. */
-  async models(): Promise<unknown> {
-    const providers = this.#a.host.ports.providers;
-    const out: { provider: ProviderId; models: ModelInfo[]; suggested: string | null }[] = [];
+  /** `titles.models`: who can write titles, with which models, and what "automatic" is right now. */
+  async models(): Promise<ResultOf<"titles.models">> {
+    const out: ResultOf<"titles.models">["providers"] = [];
     for (const id of ProviderId.options) {
-      const info = providers.info(id);
-      if (info?.status !== "ready" || !readOnlyMode(info.capabilities.permissionModes)) continue;
-      const models = (await providers.models?.(id)) ?? [];
+      const models = await this.#modelsOf(id);
+      if (!models) continue;
       const suggested = suggestedModel(id, models, this.#now(), this.#table());
       out.push({ provider: id, models, suggested });
     }
-    return { providers: out };
+    const automatic = await automaticTitleModel(
+      async (id) => out.find((p) => p.provider === id)?.models ?? null,
+    );
+    return { providers: out, automatic };
+  }
+
+  /** A ready provider that takes a read-only, tool-less call; null when it can't write titles. */
+  #writer(provider: ProviderId): { mode: string; billing: Billing } | null {
+    const info = this.#a.host.ports.providers.info(provider);
+    const mode = info && readOnlyMode(info.capabilities.permissionModes);
+    return info?.status === "ready" && mode ? { mode, billing: info.auth.billing } : null;
+  }
+
+  /** Its models, or null when it can't write titles. A list that fails counts as empty. */
+  async #modelsOf(provider: ProviderId): Promise<ModelInfo[] | null> {
+    if (!this.#writer(provider)) return null;
+    try {
+      return (await this.#a.host.ports.providers.models?.(provider)) ?? [];
+    } catch (err) {
+      this.#a.log(`titles: ${provider}'s models didn't load`, err);
+      return [];
+    }
   }
 
   async close(): Promise<void> {
@@ -204,16 +224,6 @@ export class TitleWriter {
     message: string,
     log: (why: string, err?: unknown) => void,
   ): Promise<string | null> {
-    const providers = this.#a.host.ports.providers;
-    const provider = settings.provider ?? thread.binding.provider;
-    const info = providers.info(provider);
-    const mode = info && readOnlyMode(info.capabilities.permissionModes);
-    // A provider that can't take a read-only, tool-less call doesn't write titles: not a failure.
-    if (info?.status !== "ready" || !mode) return null;
-    if (this.#o.budgetReached(info.auth.billing)) {
-      log("skipped: paid turns are paused by a spending limit");
-      return null;
-    }
     let session: engine.OpenedSession["session"] | null = null;
     let timedOut = false;
     let stopped = false;
@@ -232,20 +242,23 @@ export class TitleWriter {
     let usage: TokenUsage | null = null;
     let violated = false;
     try {
-      const model = await this.#model(provider, thread, settings);
-      if (!model) {
-        log(`${provider} lists no model`);
+      const by = await this.#chosen(settings);
+      const writer = by && this.#writer(by.provider);
+      // Nobody can write titles right now: they're off, which isn't a failure.
+      if (!by || !writer) return null;
+      if (this.#o.budgetReached(writer.billing)) {
+        log("skipped: paid turns are paused by a spending limit");
         return null;
       }
-      target = { provider, model, billing: info.auth.billing };
+      target = { ...by, ...writer };
       await mkdir(cwd, { recursive: true });
       if (stopped) throw new Error("stopped before the session opened");
       session = (
-        await providers.open({
-          provider,
-          model,
+        await this.#a.host.ports.providers.open({
+          provider: target.provider,
+          model: target.model,
           effort: null,
-          permissionMode: mode,
+          permissionMode: target.mode,
           cwd,
           // A throwaway session with no thread: no runtime generation and no `/mcp` tools, and
           // ephemeral, so it never lands in the user's own provider history.
@@ -286,11 +299,12 @@ export class TitleWriter {
     return title;
   }
 
-  async #model(provider: ProviderId, thread: Thread, s: TitleSettings): Promise<string | null> {
-    if (s.model) return s.model;
-    const models = (await this.#a.host.ports.providers.models?.(provider)) ?? [];
-    const own = provider === thread.binding.provider ? thread.binding.model : null;
-    return suggestedModel(provider, models, this.#now(), this.#table()) ?? own;
+  /** The user's model (a provider alone: its cheapest one), else the automatic one. */
+  async #chosen({ provider, model }: TitleSettings): Promise<TitleModel | null> {
+    if (!provider) return automaticTitleModel((id) => this.#modelsOf(id));
+    const models = model ? [] : ((await this.#modelsOf(provider)) ?? []);
+    const id = model ?? suggestedModel(provider, models, this.#now(), this.#table());
+    return id ? { provider, model: id } : null;
   }
 
   #table(): PricingTable {

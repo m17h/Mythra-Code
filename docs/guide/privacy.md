@@ -7,7 +7,7 @@ Mythra keeps your work on your own computer. There's no Mythra account, and the 
 | What | Where it goes | When |
 | --- | --- | --- |
 | Your messages, and what the agent reads in your files | The provider you chose | While an agent works |
-| Your first message in a thread | The provider that writes the thread's title | Once per thread. To turn it off, use **Name new threads for me** in **Settings › General** |
+| Your first message in a thread | The provider that writes the thread's title: Codex when it's ready, otherwise Claude Code, unless you choose another | Once per thread. To turn it off, use **Name new threads for me** in **Settings › General** |
 | Your voice | OpenAI or OpenRouter, whichever key you saved | Only when you dictate |
 | Your API key | The provider it belongs to | When you save it, and when it's used |
 | Your changes | GitHub | Only when you choose **Push and open a pull request** |

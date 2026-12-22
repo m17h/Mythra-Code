@@ -9,7 +9,7 @@ import {
   type WindowCloseBehavior,
 } from "@mythra/protocol";
 import { useState } from "react";
-import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
+import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { useProviders } from "../data/hooks.ts";
 import { errorText } from "../drawer/data.ts";
 import { openGuide } from "../frame/guide.ts";
@@ -19,6 +19,7 @@ import { Segmented } from "../ui/Field.tsx";
 import { useUsageShow } from "../usage/data.ts";
 import {
   type Settings,
+  type TitleModels,
   type TitleProvider,
   useEngineSettings,
   useSettingsWrite,
@@ -75,7 +76,6 @@ function WindowGroup({ settings }: { settings: Settings | null }) {
 
 type TitleModel = Pick<TitleSettings, "provider" | "model">;
 const AUTO: TitleModel = { provider: null, model: null };
-const AUTO_LABEL = "Same provider as the thread";
 const same = (a: TitleModel, b: TitleModel) => a.provider === b.provider && a.model === b.model;
 
 function titleSettings(settings: Settings | null): TitleSettings {
@@ -93,26 +93,18 @@ const modelLabel = (list: readonly TitleProvider[] | undefined, v: TitleModel) =
   v.model ??
   "";
 
-/** A provider's product name as its adapter reports it ("Claude Code"), never its id. */
-function useProviderNames(): (id: ProviderId) => string {
-  const { providers } = useProviders();
-  return (id) => providerName(providers.get(id) ?? { id });
+/** "Automatic · GPT-6 Luna", "Automatic · Off"; no more than "Automatic" until the engine says. */
+function autoLabel(list: TitleModels | undefined): string {
+  if (!list) return "Automatic";
+  return `Automatic · ${list.automatic ? modelLabel(list.providers, list.automatic) : "Off"}`;
 }
 
-/** "Haiku 5.5 for Claude Code threads, gpt-6.3-mini for Codex threads." */
-function autoSummary(
-  list: readonly TitleProvider[] | undefined,
-  nameOf: (id: ProviderId) => string,
-): string {
-  const parts = (list ?? [])
-    .filter((p) => p.suggested)
-    .map((p) => {
-      const label = p.models.find((m) => m.id === p.suggested)?.label ?? p.suggested;
-      return `${label} for ${nameOf(p.provider)} threads`;
-    });
-  return parts.length
-    ? `${parts.join(", ")}.`
-    : "The thread's own provider, with its smallest model.";
+/** Why it's that model, or why there's none. */
+function autoWhy(list: TitleModels | undefined): string {
+  if (list && !list.automatic) {
+    return "Off for now: titles need GPT Luna in Codex, or Haiku in Claude Code. They start once one is ready.";
+  }
+  return "The newest GPT Luna when Codex is ready, otherwise the newest Haiku from Claude Code.";
 }
 
 function TitleModelPicker({
@@ -123,25 +115,20 @@ function TitleModelPicker({
   onChange,
 }: {
   value: TitleModel;
-  list: readonly TitleProvider[] | undefined;
+  list: TitleModels | undefined;
   error: string | undefined;
   disabled: boolean;
   onChange: (v: TitleModel) => void;
 }) {
   const { providers } = useProviders();
-  const nameOf = useProviderNames();
   const auto = value.provider === null;
-  const name = auto ? AUTO_LABEL : modelLabel(list, value);
+  const name = auto ? autoLabel(list) : modelLabel(list?.providers, value);
+  const writers = list?.providers ?? [];
   // Only the providers that can write titles, with the models the engine offers for it.
-  const offered = (list ?? []).flatMap((p) => providers.get(p.provider) ?? []);
-  const models = new Map((list ?? []).map((p) => [String(p.provider), p.models]));
-  const logos = (
-    <span className={styles.logoPair}>
-      {(list ?? []).map((p) => (
-        <ProviderLogo key={p.provider} provider={{ id: p.provider }} />
-      ))}
-    </span>
-  );
+  const offered = writers.flatMap((p) => providers.get(p.provider) ?? []);
+  const models = new Map(writers.map((p) => [String(p.provider), p.models]));
+  const logo = (id: ProviderId | null | undefined) =>
+    id ? <ProviderLogo provider={providers.get(id) ?? { id }} /> : undefined;
   return (
     <ModelPopover
       label="Who writes thread titles"
@@ -154,28 +141,28 @@ function TitleModelPicker({
       }
       onPick={(p) => onChange({ provider: p.provider as ProviderId, model: p.model })}
       inherit={{
-        label: AUTO_LABEL,
-        icon: logos,
-        sub: "Default",
-        note: autoSummary(list, nameOf),
+        label: autoLabel(list),
+        icon: logo(list?.automatic?.provider),
+        sub: "Recommended",
+        note: autoWhy(list),
         checked: auto,
         onPick: () => onChange(AUTO),
       }}
       note={(ref) =>
-        list?.find((p) => p.provider === ref.provider)?.suggested === ref.model
+        writers.find((p) => p.provider === ref.provider)?.suggested === ref.model
           ? "cheapest"
           : undefined
       }
       foot={
         error
           ? `Couldn't list the models: ${error}`
-          : list && !list.length
+          : list && !writers.length
             ? "No provider can write titles right now. Sign in to Claude Code or Codex."
             : "Titles go through your own plan or key, like any other call."
       }
       opener={(props) => (
         <SelectOpener props={props} label={`Titles written by: ${name}`}>
-          {auto ? logos : <ProviderLogo provider={{ id: value.provider as ProviderId }} />}
+          {logo(auto ? list?.automatic?.provider : value.provider)}
           {name}
         </SelectOpener>
       )}
@@ -187,22 +174,30 @@ function TitlesGroup({ settings }: { settings: Settings | null }) {
   const engine = titleSettings(settings);
   const on = useSettingsWrite<boolean>(settings);
   const who = useSettingsWrite<TitleModel>(settings);
-  const models = useTitleModels();
-  const nameOf = useProviderNames();
+  const { list, error } = useTitleModels();
+  const { providers } = useProviders();
   const enabled = on.shown(engine.enabled);
-  const value = who.shown({ provider: engine.provider, model: engine.model });
-  const fixedMissing =
-    value.provider !== null &&
-    models.providers !== undefined &&
-    !models.providers.some(
+  const saved = who.shown({ provider: engine.provider, model: engine.model });
+  // A provider saved without a model uses its cheapest one.
+  const cheapest = list?.providers.find((p) => p.provider === saved.provider)?.suggested ?? null;
+  const value = { ...saved, model: saved.model ?? cheapest };
+  const auto = value.provider === null;
+  const by = auto ? (list?.automatic ?? null) : value;
+  const missing =
+    !auto &&
+    list !== undefined &&
+    !list.providers.some(
       (p) => p.provider === value.provider && p.models.some((m) => m.id === value.model),
     );
-  const desc =
-    value.provider === null
-      ? autoSummary(models.providers, nameOf)
-      : fixedMissing
-        ? `${modelLabel(models.providers, value)} can't write titles right now, so new threads keep their first message as the title.`
-        : "For every thread, through your own plan or key.";
+  // Automatic crosses providers, so a thread on a plan may get its title from a key: say so.
+  const onKey = by?.provider && providers.get(by.provider)?.auth.billing === "apiKey";
+  const desc = missing
+    ? `${modelLabel(list.providers, value)} can't write titles right now, so new threads keep their first message as the title.`
+    : [
+        auto ? autoWhy(list) : "For every thread, through your own plan or key.",
+        ...(onKey ? ["Billed to your API key."] : []),
+      ].join(" ");
+  const writes = enabled && !missing && !(auto && list && !list.automatic);
   return (
     <Group title="Thread titles">
       <Row
@@ -228,13 +223,13 @@ function TitlesGroup({ settings }: { settings: Settings | null }) {
       >
         <TitleModelPicker
           value={value}
-          list={models.providers}
-          error={models.error}
+          list={list}
+          error={error}
           disabled={!enabled || who.disabled}
           onChange={(v) => !same(v, value) && void who.write(v, { titles: v })}
         />
       </Row>
-      <div className={g.example} aria-disabled={!enabled || undefined}>
+      <div className={g.example} aria-disabled={!writes || undefined}>
         <span className={g.exLabel}>For example</span>
         <span className={g.exAsk}>
           “Held queue entries are lost when the engine restarts. Persist them and replay them on
@@ -251,7 +246,7 @@ function TitlesGroup({ settings }: { settings: Settings | null }) {
           />
         </svg>
         <span className={g.exOut}>
-          {enabled
+          {writes
             ? "Queue entries survive an engine restart"
             : "Held queue entries are lost when the en…"}
         </span>
