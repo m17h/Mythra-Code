@@ -8,6 +8,7 @@ import {
   OutputId,
   ProjectId,
   SnapshotId,
+  TaskId,
   ThreadId,
   TurnId,
 } from "../ids.ts";
@@ -40,7 +41,7 @@ export const LeaseWriter = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("checkRun"), checkRunId: CheckRunId }),
   z.object({
     kind: z.literal("gitOp"),
-    op: z.enum(["keep", "handoff", "remove", "land", "undo"]),
+    op: z.enum(["keep", "handoff", "remove", "land", "undo", "tick"]),
   }),
 ]);
 export type LeaseWriter = z.infer<typeof LeaseWriter>;
@@ -88,7 +89,10 @@ export const CheckDraft = z.object({
   command: z.string().min(1),
   /** Relative to the checkout. */
   cwd: z.string().optional(),
-  /** `reproduction` is [M4]. */
+  /**
+   * `candidate`: in the attempt's own checkout, after the agent stops. `reproduction` (M4.4): shows a
+   * problem, so it runs on the task's base too, each in a throwaway copy with the approved scripts.
+   */
   kind: z.enum(["candidate", "reproduction"]),
   /** Default 600. */
   timeoutSec: z.int().positive().optional(),
@@ -106,7 +110,12 @@ export const CheckDefinition = CheckDraft.extend({
   inputHashes: z.record(z.string(), z.string()),
   approvedAt: Iso,
   approvedBy: z.string(),
-  /** [M4] reproduction scripts. */
+  /** Made for one task's done criterion (M4.1): it runs only for that task's attempts. */
+  taskId: TaskId.optional(),
+  /**
+   * Reproduction checks (M4.4): the scripts the command runs, as they were approved. Every run gets
+   * these, whatever its tree holds. For a `package.json`, the scripts the command reaches.
+   */
   pinnedFiles: z.array(z.object({ path: z.string(), digest: Sha256Hex })).optional(),
 });
 export type CheckDefinition = z.infer<typeof CheckDefinition>;
@@ -117,8 +126,12 @@ export const StaleReason = z.enum([
   "criterionChanged",
   "baseChanged",
 ]);
+export type StaleReason = z.infer<typeof StaleReason>;
 
-/** [M4] */
+/**
+ * Whether a result still describes the files as they are (M4.2). Computed when served, never
+ * stored. `unknown`: the files are being read, or can't be.
+ */
 export const Freshness = z.discriminatedUnion("state", [
   z.object({ state: z.literal("current") }),
   z.object({ state: z.literal("stale"), reasons: z.array(StaleReason).min(1) }),
@@ -139,13 +152,30 @@ export const CheckRunStatus = z.enum([
 ]);
 export type CheckRunStatus = z.infer<typeof CheckRunStatus>;
 
+/** One way an attempt changed what judges it (M4.4), with the files. */
+export const ReviewReason = z.object({
+  kind: z.enum([
+    /** A script the check runs. The approved version ran instead. */
+    "reproScriptEdited",
+    "testsDeleted",
+    "testsSkipped",
+    "testsModified",
+    /** The test runner's own configuration. */
+    "configChanged",
+  ]),
+  paths: z.array(z.string()),
+});
+export type ReviewReason = z.infer<typeof ReviewReason>;
+
 export const CheckRun = z.object({
   id: CheckRunId,
   checkId: CheckId,
   checkVersion: z.int().positive(),
+  /** Absent: `candidate`. A `reproduction` runs on a throwaway copy, never in the checkout (M4.4). */
+  kind: z.enum(["candidate", "reproduction"]).optional(),
   threadId: ThreadId,
   turnId: TurnId.optional(),
-  /** `base` = reproduction baseline [M4]. */
+  /** `base`: a reproduction check on the files the task started from (M4.4); never a verdict. */
   target: z.enum(["attempt", "base"]),
   tree: GitOid,
   treeAfter: GitOid.optional(),
@@ -156,10 +186,17 @@ export const CheckRun = z.object({
   mutated: z.boolean().optional(),
   mutatedFiles: z.array(z.string()).optional(),
   command: z.string(),
+  /** A reproduction's is relative to its copy, which is gone. */
   cwd: z.string(),
   toolchain: z.record(z.string(), z.string()),
   outputId: OutputId,
   outputTruncated: z.boolean(),
+  /**
+   * An attempt's reproduction check (M4.4): the attempt changed its tests, so a pass proves nothing
+   * until the user has looked. Absent when there's nothing to look at.
+   */
+  needsReview: z.array(ReviewReason).min(1).optional(),
+  /** On `passed` and `failed` runs (M4.2). */
   freshness: Freshness.optional(),
   startedAt: Iso.optional(),
   endedAt: Iso.optional(),

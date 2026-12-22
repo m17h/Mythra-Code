@@ -8,7 +8,7 @@ export type LeaseHolder =
   | { readonly kind: "checkRun"; readonly checkRunId: CheckRunId; readonly threadId: ThreadId }
   | {
       readonly kind: "gitOp";
-      readonly op: "keep" | "handoff" | "remove" | "land" | "undo";
+      readonly op: "keep" | "handoff" | "remove" | "land" | "undo" | "tick";
       readonly opId: string;
     };
 

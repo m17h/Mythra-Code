@@ -160,6 +160,19 @@ function Crumb({
         {!missing && <TitleButton threadId={params.threadId} />}
       </>
     );
+  } else if (params.projectId) {
+    const project = projects.get(params.projectId as never);
+    inner = (
+      <>
+        {project && (
+          <>
+            <span className={styles.up}>{project.name}</span>
+            <span className={styles.slash}>/</span>
+          </>
+        )}
+        <span className={styles.here}>Plan</span>
+      </>
+    );
   } else {
     const noProjects = status?.phase === "live" && userProjects(projects).length === 0;
     const title =

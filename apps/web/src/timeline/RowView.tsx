@@ -1,7 +1,10 @@
 // One timeline row, by kind. Rows are memoized on their row object, which `buildRows` keeps
 // identical while nothing in it changed, so a streaming reply re-renders only itself.
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { AgentBrief, WakeLine } from "../agents/AgentLines.tsx";
+import dw from "../done-when/doneWhen.module.css";
+import { DoneWhenUnder } from "../done-when/Lines.tsx";
+import { PinAction, usePinBeside } from "../done-when/PinAction.tsx";
 import { MessageFootnotes } from "../thread-about/Footnotes.tsx";
 import { LaunchRecord } from "../thread-about/LaunchRecord.tsx";
 import { MessageLine } from "../undo/UndoAction.tsx";
@@ -58,10 +61,19 @@ export const RowView = memo(function RowView({ row }: { row: Row }) {
 function UserMessage({ item }: { item: ItemOf<"user"> }) {
   const env = useTimelineEnv();
   const files = item.attachments.length;
+  const bubble = useRef<HTMLDivElement>(null);
+  const pin = { threadId: env.threadId, itemId: item.id, text: () => item.text, from: bubble };
   return (
     <div className={styles.user}>
-      <MessageLine threadId={env.threadId} turnId={item.turnId} text={item.text}>
-        <div className={styles.bubble}>{item.text}</div>
+      <MessageLine
+        threadId={env.threadId}
+        turnId={item.turnId}
+        text={item.text}
+        action={<PinAction {...pin} />}
+      >
+        <div ref={bubble} className={styles.bubble}>
+          {item.text}
+        </div>
       </MessageLine>
       {files > 0 && (
         <div className={styles.attached}>
@@ -79,9 +91,22 @@ function UserMessage({ item }: { item: ItemOf<"user"> }) {
 
 function AssistantText({ item }: { item: ItemOf<"assistant"> }) {
   const env = useTimelineEnv();
+  const { box, onPointerOver, beside } = usePinBeside();
   return (
     <div className={styles.reply}>
-      <Markdown text={item.text} itemKey={item.id} openUrl={env.openUrl} />
+      <div ref={box} className={dw.source} onPointerOver={onPointerOver}>
+        <Markdown text={item.text} itemKey={item.id} openUrl={env.openUrl} />
+        {!item.streaming && (
+          <PinAction
+            threadId={env.threadId}
+            itemId={item.id}
+            text={() => beside() ?? item.text}
+            from={box}
+            className={dw.gutter}
+          />
+        )}
+      </div>
+      <DoneWhenUnder threadId={env.threadId} itemIds={item.id} />
     </div>
   );
 }

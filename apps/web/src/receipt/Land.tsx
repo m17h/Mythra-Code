@@ -6,6 +6,7 @@ import type { EntityOf } from "@mythra/client";
 import { type ReactNode, useState } from "react";
 import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
+import { Checkbox } from "../ui/Checkbox.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import styles from "./Land.module.css";
 import {
@@ -14,6 +15,7 @@ import {
   type LandPreview,
   landButton,
   needsLook,
+  planTickLine,
   startBlocked,
   startLabel,
 } from "./land.ts";
@@ -121,11 +123,13 @@ export function LandDialog({
 
 function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }) {
   const [chosen, setChosen] = useState<LandMode | null>(null);
+  const [tick, setTick] = useState(true);
   const p = h.preview;
   const mode = chosen ?? (p ? firstChoice(p) : null);
   const blocked = p ? startBlocked(p, mode) : (h.loadError ?? "Looking at the attempt…");
+  const plan = p?.planTick ? planTickLine(p.planTick, mode) : null;
   const go = async () => {
-    if (mode && (await h.start(mode))) close();
+    if (mode && (await h.start(mode, plan?.offered === true && tick))) close();
   };
 
   return (
@@ -175,6 +179,16 @@ function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }
               ? `Runs first: ${p.checks.join(", ")}.`
               : "This project has no approved checks, so nothing runs first."}
           </p>
+          {plan &&
+            (plan.offered ? (
+              <Checkbox
+                checked={tick}
+                onChange={(e) => setTick(e.target.checked)}
+                label={plan.text}
+              />
+            ) : (
+              <p className={styles.checks}>{plan.text}</p>
+            ))}
           {p.conflicts.length > 0 && (
             <Notice
               title={`${p.target} and this attempt both change ${p.conflicts.length === 1 ? "a file" : `${p.conflicts.length} files`}`}

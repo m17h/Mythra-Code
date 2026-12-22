@@ -163,6 +163,20 @@ export const Thread = z.object({
 });
 export type Thread = z.infer<typeof Thread>;
 
+/**
+ * Attempts at one task share its title, so a list tells each one after the first by its letter:
+ * `B`, or `B2` once it was handed off. Undefined for `A` and what continues it.
+ */
+export function attemptLetter(thread: { label: string }): string | undefined {
+  return /^A\d*$/.test(thread.label) ? undefined : thread.label;
+}
+
+/** A thread's title where a letter can't stand beside it: "Fix the upload test · B". */
+export function attemptTitle(thread: { label: string; title: string }): string {
+  const letter = attemptLetter(thread);
+  return letter ? `${thread.title} · ${letter}` : thread.title;
+}
+
 export const TurnInput = z.object({
   text: z.string(),
   attachments: z.array(BlobRef).optional(),

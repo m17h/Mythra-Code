@@ -163,3 +163,27 @@ export async function suggestChecks(projectDir: string): Promise<CheckSuggestion
     return true;
   });
 }
+
+/** The file that says what a tool's command does: what a suggestion for that tool pins too. */
+const DEFINED_IN: Record<string, string> = {
+  pnpm: "package.json",
+  npm: "package.json",
+  yarn: "package.json",
+  bun: "package.json",
+  cargo: "Cargo.toml",
+  pytest: "pyproject.toml",
+  ruff: "pyproject.toml",
+  mypy: "pyproject.toml",
+  make: "Makefile",
+  just: "justfile",
+};
+
+/** The files that pin a command the user gave, as its suggestion would; only those that exist. */
+export async function inputsFor(projectDir: string, command: string): Promise<string[]> {
+  const files = new Set<string>();
+  for (const word of command.split(/[\s;|&()]+/)) {
+    const file = Object.hasOwn(DEFINED_IN, word) ? DEFINED_IN[word] : undefined;
+    if (file && (await exists(projectDir, file))) files.add(file);
+  }
+  return [...files];
+}

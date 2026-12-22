@@ -115,6 +115,7 @@
   --measure: 720px; /* the conversation column */
   --page-max: 960px; /* Inbox, Usage */
   --receipt-max: 1080px;
+  --board-max: 1240px; /* a plan's three columns */
   --form-max: 720px;
   --nav-w: 200px; /* section list in Settings, Project and Setup */
   --palette-w: 640px;

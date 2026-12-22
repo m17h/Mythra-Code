@@ -20,6 +20,7 @@ import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts"
  *   /projects/$p/threads/$t                 a thread
  *   /projects/$p/threads/$t/agents/$agent   a sub-agent's thread, pushed over its thread (M3.12)
  *   /projects/$p/threads/$t/receipt?from=   the attempt's Receipt (M2.11)
+ *   /projects/$p/plan?file=                 the project's plan as a board (M5.2)
  *   /inbox                                  what waits on you (M2.11)
  *   /usage                                  usage (its own item)
  *   ?settings=<section>                     Settings, a layer over whatever is on screen
@@ -33,6 +34,7 @@ const ThreadPage = lazy(() => import("./ThreadPage.tsx").then((m) => ({ default:
 const ReceiptPage = lazy(() =>
   import("../receipt/ReceiptPage.tsx").then((m) => ({ default: m.ReceiptPage })),
 );
+const PlanPage = lazy(() => import("../plan/PlanPage.tsx").then((m) => ({ default: m.PlanPage })));
 
 export interface RootSearch extends ProjectSearch {
   settings?: SettingsSection;
@@ -90,6 +92,14 @@ export const receiptRoute = createRoute({
   component: ReceiptPage,
 });
 
+export const planRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/projects/$projectId/plan",
+  validateSearch: (search: Record<string, unknown>): { file?: string } =>
+    typeof search.file === "string" && search.file ? { file: search.file } : {},
+  component: PlanPage,
+});
+
 const inbox = createRoute({ getParentRoute: () => root, path: "/inbox", component: InboxPage });
 const usage = createRoute({ getParentRoute: () => root, path: "/usage", component: UsagePage });
 
@@ -98,6 +108,7 @@ const routeTree = root.addChildren([
   newThreadRoute,
   threadRoute.addChildren([agentRoute]),
   receiptRoute,
+  planRoute,
   inbox,
   usage,
 ]);

@@ -150,26 +150,30 @@ describe("check definitions (lifecycle.md §9.2)", () => {
 });
 
 describe("freshness (lifecycle.md §9.3)", () => {
-  const base: FreshnessInput = {
-    liveTree: "t1",
-    resultTree: "t1",
-    checkVersion: 2,
-    resultCheckVersion: 2,
-    definitionState: "approved",
-  };
+  const check = { ranVersion: 2, version: 2, state: "approved" as const };
+  const base: FreshnessInput = { liveTree: "t1", resultTree: "t1", check };
   it.each<[string, Partial<FreshnessInput>, unknown]>([
     ["current", {}, { state: "current" }],
-    ["recomputing", { liveTree: null }, { state: "unknown" }],
+    ["the files are being read", { liveTree: null }, { state: "unknown" }],
+    [
+      "being read, but stale whatever they hold",
+      { liveTree: null, check: { ...check, version: 3 } },
+      { state: "stale", reasons: ["definitionChanged"] },
+    ],
     ["tree changed", { liveTree: "t2" }, { state: "stale", reasons: ["treeChanged"] }],
-    ["new check version", { checkVersion: 3 }, { state: "stale", reasons: ["definitionChanged"] }],
+    [
+      "new check version",
+      { check: { ...check, version: 3 } },
+      { state: "stale", reasons: ["definitionChanged"] },
+    ],
     [
       "definition not approved",
-      { definitionState: "needsReapproval" },
+      { check: { ...check, state: "needsReapproval" } },
       { state: "stale", reasons: ["definitionChanged"] },
     ],
     [
       "criterion changed",
-      { criterion: { version: 2, evaluatedVersion: 1 } },
+      { criterion: { judgedVersion: 1, version: 2 } },
       { state: "stale", reasons: ["criterionChanged"] },
     ],
     [
@@ -179,7 +183,7 @@ describe("freshness (lifecycle.md §9.3)", () => {
     ],
     [
       "tree and definition",
-      { liveTree: "t9", checkVersion: 3 },
+      { liveTree: "t9", check: { ...check, version: 3 } },
       { state: "stale", reasons: ["treeChanged", "definitionChanged"] },
     ],
   ])("%s", (_, o, want) => {

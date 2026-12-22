@@ -23,4 +23,5 @@ export * from "./rpc.ts";
 export * from "./shell.ts";
 export * from "./subscriptions.ts";
 export * from "./topics.ts";
+export * from "./verdicts.ts";
 export * from "./version.ts";

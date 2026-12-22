@@ -5,6 +5,7 @@
 // Morgan returns to the thread or asks (`land.refresh`), never polled.
 import type { CallResult, EntityOf } from "@mythra/client";
 import type { LandMode } from "@mythra/protocol";
+import { nameOf } from "../plan/names.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 
 type Thread = EntityOf<"thread">;
@@ -74,6 +75,33 @@ export function startBlocked(p: LandPreview, mode: LandMode | null): string | nu
 
 export const startLabel = (mode: LandMode | null, p: LandPreview | null): string =>
   mode === "pr" ? "Push and open pull request" : p?.target ? `Merge into ${p.target}` : "Merge";
+
+/**
+ * What landing does for the plan item the attempt was sent from. Only a merge can tick it, and only
+ * when nothing about the item needs a look first; otherwise it says what to do once it landed.
+ */
+export function planTickLine(
+  t: NonNullable<LandPreview["planTick"]>,
+  mode: LandMode | null,
+): { offered: boolean; text: string } {
+  const name = t.item ? nameOf(t.item) : "its plan item";
+  if (t.state === "ticked") {
+    const which = t.item ? name : "The plan item";
+    return { offered: false, text: `${which} is ticked already in ${t.path}.` };
+  }
+  if (mode === "pr") {
+    return {
+      offered: false,
+      text: `Once the pull request is merged here, you can tick ${name} in ${t.path}.`,
+    };
+  }
+  if (t.state === "ready")
+    return { offered: true, text: `Tick ${name} in ${t.path} once it lands` };
+  return {
+    offered: false,
+    text: `Landing won't tick ${name} in ${t.path}: ${t.reasons.join(" ")}`,
+  };
+}
 
 const short = (oid: string | undefined) => (oid ? oid.slice(0, 7) : "");
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;

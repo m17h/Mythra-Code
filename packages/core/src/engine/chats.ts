@@ -56,6 +56,7 @@ export const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "attempt.tryAnother",
   "land.start",
   "land.refresh",
+  "plan.dispatch",
 ]);
 
 /** The project a command is about, from the first of its ids that names one. */

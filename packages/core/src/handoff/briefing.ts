@@ -2,6 +2,7 @@
 // order, sorted by code unit, with no clock and no locale, so the same facts give byte-identical
 // text. Every part has a bound, and whatever is cut says how much.
 import type { HandoffSectionId, Item, Request } from "@mythra/protocol";
+import type { Standing } from "../criteria/read.ts";
 import type { CheckFact, RunFact, SourceFacts } from "./facts.ts";
 
 /** The whole briefing, in UTF-16 code units (about 6k tokens). */
@@ -78,10 +79,21 @@ function goal(f: SourceFacts): string[] {
 function criteria(f: SourceFacts): string[] | null {
   if (f.criteria.length === 0) return null;
   return list(
-    f.criteria.map((c) => `- (${c.kind}) ${clip(oneLine(c.text), MAX_LINE)}`),
+    f.criteria.map((s) => {
+      const { kind, text } = s.criterion;
+      return `- (${kind}, ${standing(s)}) ${clip(oneLine(text), MAX_LINE)}`;
+    }),
     MAX_CRITERIA,
     "criteria",
   );
+}
+
+/** Only what's met is done; a failure the user accepted still says that it fails. */
+function standing({ verdict, met }: Standing): string {
+  if (met) return verdict?.status === "signedOff" ? "signed off by the user" : "passed";
+  if (verdict?.freshness.state !== "current") return "not proven yet";
+  if (verdict.status === "overridden") return "fails, which the user accepted";
+  return verdict.status === "failed" ? "fails" : "not proven yet";
 }
 
 function progress(f: SourceFacts): string[] {

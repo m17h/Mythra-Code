@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
@@ -139,6 +139,24 @@ describe("managed worktrees", () => {
     expect(r.branchDeleted).toBe(false);
     expect(existsSync(wt.path)).toBe(false);
     expect(repo.git(["branch", "--list", "mythra/clean"])).toContain("mythra/clean");
+  });
+
+  // quirk: GIT-031
+  it("removes a junction in a worktree as a link, never the files it leads to", async () => {
+    // What sharing an install looks like: the worktree's ignored node_modules is the project's own.
+    repo.write(".git/info/exclude", "node_modules\n");
+    const installed = repo.write("node_modules/dep/index.js", "1\n");
+    const wt = await createWorktree(git, { repo: repo.dir, root, slug: "linked", base: "main" });
+    symlinkSync(
+      path.join(repo.dir, "node_modules"),
+      path.join(wt.path, "node_modules"),
+      "junction",
+    );
+    await removeWorktree(git, { repo: repo.dir, path: wt.path });
+    expect(existsSync(wt.path)).toBe(false);
+    expect(existsSync(installed)).toBe(true);
+    const list = await listWorktrees(git, repo.dir);
+    expect(list.some((e) => e.path === wt.path)).toBe(false);
   });
 
   it("never removes a worktree Mythra didn't create, even when forced", async () => {

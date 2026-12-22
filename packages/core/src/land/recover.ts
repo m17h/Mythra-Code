@@ -9,8 +9,9 @@ import { existsSync } from "node:fs";
 import { isAncestor, undoCutMove } from "@mythra/git";
 import type { LandRecord, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
+import { folderOfBranch } from "./branch.ts";
 import { cutInventory } from "./cleanup.ts";
-import { ACTIVE_LAND, attemptOf, folderOn, type Landable } from "./facts.ts";
+import { ACTIVE_LAND, attemptOf, type Landable } from "./facts.ts";
 import { type LandPatch, landNotice, patchLand } from "./record.ts";
 import { landWords } from "./words.ts";
 
@@ -55,7 +56,7 @@ async function lookAtGit(core: EngineCore, x: Landable, land: LandRecord): Promi
   const { git } = core.ports.land;
   const { target } = land;
   const stuck: string[] = [];
-  for (const folder of [x.checkout.path, await folderOn(git, x.repo, target)]) {
+  for (const folder of [x.checkout.path, await folderOfBranch(git, x.repo, target)]) {
     if (!folder || !existsSync(folder)) continue;
     await undoCutMove(git, folder).catch((err) => {
       core.log(`putting back the files of a Land in ${folder} failed`, err);

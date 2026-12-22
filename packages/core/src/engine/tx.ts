@@ -2,6 +2,7 @@
 // topics it's published on), the revisions it bumps, and hooks that run only after commit.
 import type {
   Checkout,
+  Criterion,
   DeltaOpInput,
   Draft,
   Item,
@@ -41,6 +42,16 @@ export class Tx {
   afterCommit(fn: () => void | Promise<void>): void {
     this.hooks.push(fn);
   }
+}
+
+/** Adds a finished step's transaction (another thread's, made by this command) to this one. */
+export function mergeTx(into: Tx, from: Tx): void {
+  into.write(...from.writes);
+  from.changes.forEach((c, i) => {
+    into.change(c, from.routes[i] ?? []);
+  });
+  Object.assign(into.revs, from.revs);
+  for (const h of from.hooks) into.afterCommit(h);
 }
 
 interface AggregateSpec<T> {
@@ -91,6 +102,13 @@ const taskSpec: AggregateSpec<Task> = {
   }),
   update: (t) => ({ state: t.state }),
   routes: (t) => [`task:${t.id}`],
+};
+
+const criterionSpec: AggregateSpec<Criterion> = {
+  table: "criteria",
+  insert: (c) => ({ task_id: c.taskId, kind: c.kind, version: c.version, removed: c.removed }),
+  update: (c) => ({ version: c.version, removed: c.removed }),
+  routes: (c) => [`task:${c.taskId}`],
 };
 
 const threadSpec: AggregateSpec<Thread> = {
@@ -182,6 +200,7 @@ export const AGGREGATES = {
   project: projectSpec,
   checkout: checkoutSpec,
   task: taskSpec,
+  criterion: criterionSpec,
   thread: threadSpec,
   turn: turnSpec,
   queueEntry: queueSpec,
@@ -192,6 +211,7 @@ export interface AggregateMap {
   project: Project;
   checkout: Checkout;
   task: Task;
+  criterion: Criterion;
   thread: Thread;
   turn: Turn;
   queueEntry: QueueEntry;

@@ -130,11 +130,15 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   one that was half gone. That thread then had no worktree, and its first message wasn't sent.
 - Handling: Making, listing, clearing and removing worktrees runs one at a time per repository
   (`inRepoLane`), keyed by the canonical `git rev-parse --git-common-dir`, after normalizing verbatim
-  prefixes (PLATFORM-009). Keep and Land need no lane: each moves its own branch, and Git locks a ref
-  while it writes it. The lease rule in PLAN (one writer per physical checkout) is separate and still
-  needed. Not covered: a `git worktree` command that an agent or the user runs at that very moment.
+  prefixes (PLATFORM-009). Moving a user's branch (Land, a plan item's tick) goes through
+  `packages/core/src/land/branch.ts`, one move at a time per common dir too: a project folder no thread
+  uses has no lease, and of two moves there at once, the one that loses would put the winner's files
+  back. Keep needs no lane: it moves its own branch, and Git locks a ref while it writes it. The lease
+  rule in PLAN (one writer per physical checkout) is separate and still needed. Not covered: a
+  `git worktree` command that an agent or the user runs at that very moment.
 - Proof: `packages/git/src/worktrees.test.ts`, "works on the worktrees of one repository one at a time,
-  whichever checkout asks".
+  whichever checkout asks". A tick clicked twice makes one commit, with the folder at it
+  (`apps/engine/src/features/plans.test.ts`).
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
 - Source: git_workspace.rs:164-185 (`repository_lock`); project_git.rs:952; `packages/git/src/repo-lane.ts`
@@ -387,6 +391,74 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: gh 2.97.0
 - Removal condition: gh makes `pr create` idempotent for an existing head and base.
 
+### GIT-028 — A worktree whose making was cut short blocks making it again
+- Status: active
+- Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Git 2.53.0.windows.1
+- Symptom: `git worktree add -b mythra/<slug>` makes the branch first, then the folder. When the engine
+  died after that and before it had recorded the worktree, the next start tried again and Git refused
+  (`a branch named 'mythra/<slug>' already exists`): the new thread's first message couldn't run, and a
+  worktree without Mythra's marker stayed on disk, which cleanup never removes.
+- Handling: Recovery first removes what is left on that thread's own branch (`clearCutWorktree`): the
+  folder (GIT-031), its registration with `--force --force`, since a Git that was killed leaves it
+  locked, then the branch, bound to the tip it saw (GIT-021). It does so only for a checkout that is still `pending`, where nothing has
+  run yet, and never when the branch holds commits no other branch has.
+- Proof: `packages/git/src/worktrees.test.ts`, "clears a worktree whose making was cut short, so it can be
+  made again, but never commits"; `apps/engine/src/kill-reopen-land.test.ts`, "a new thread, with its
+  worktree half made"; `apps/engine/src/kill-reopen.test.ts`, the same for a sub-agent and for a thread
+  an agent launched, made again from the parent's files.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/worktrees.ts`, `packages/core/src/engine/worktree.ts`
+
+### GIT-029 — `check-ignore` refuses the literal pathspecs every other command runs with
+- Status: active (verified on Windows 11, 2026-12-21)
+- Seen in: building staleness (M4.2), Git 2.53.0.windows.1
+- Symptom: `git --literal-pathspecs check-ignore -z --stdin` exits 128 with
+  `fatal: … pathspec magic not supported by this command: 'literal'`, so nothing ever counts as
+  ignored: every file a build or a dev server writes looks like an edit.
+- Handling: `ignoredPaths` turns the option off for this one command. It takes paths, not patterns, so a
+  name like `out [1].bin` is still matched as it stands. If the command fails anyway, every path counts.
+- Proof: "tells an ignored path from one that counts, tracked files included" in
+  `packages/git/src/snapshots.test.ts`.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: `check-ignore` accepts literal pathspecs.
+- Source: `packages/git/src/files.ts`.
+
+### GIT-030 — Hashing the work tree writes objects into the repository
+- Status: active (verified on Windows 11, 2026-12-21)
+- Seen in: building staleness (M4.2), Git 2.53.0.windows.1
+- Symptom: `add -A` and `write-tree` into a temporary index still write every changed file and every new
+  tree as a loose object in `.git/objects`. Nothing refers to them, so a checkout whose tree is read
+  after every edit grows until the user's own `git gc` runs.
+- Handling: When only the tree's id is wanted (`hashTree`, `currentTreeIdentity`), Git writes to a
+  temporary folder (`GIT_OBJECT_DIRECTORY`) and reads the repository's objects through
+  `GIT_ALTERNATE_OBJECT_DIRECTORIES`. The folder goes away with the temporary index. A snapshot still
+  writes to the repository, because its ref needs the objects.
+- Proof: "hashes the files again and again without growing the repository" in
+  `packages/git/src/snapshots.test.ts`: the same id a snapshot gives, and no new object.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git can hash a work tree without writing objects.
+- Source: `packages/git/src/snapshots.ts`.
+
+### GIT-031 — `git worktree remove` deletes the files a junction leads to
+- Status: active (verified on Windows 11, 2026-12-21)
+- Seen in: building the disposable trees (M4.4), Git 2.53.0.windows.1
+- Symptom: Git for Windows walks into a junction as if it were a folder, also when it deletes. With an
+  ignored `node_modules` in a worktree that is a junction to the project's own (a common way to share
+  one install), `git worktree remove` empties the project's real `node_modules` and exits 0. It needs
+  no `--force`: the junction is ignored, so the worktree counts as clean.
+- Handling: Git never deletes a folder for Mythra. `deleteFolder` removes it with Node's `rm`, which
+  takes a junction or link away as a link and leaves what it leads to, and only then does
+  `git worktree remove --force` drop the registration of the folder that's gone. What Git's unforced
+  command refuses is checked first: changes, a locked worktree, and submodules checked out in it.
+  When a file can't be deleted, the registration stays, so Git never gets to walk what's left.
+- Proof: "removes a junction in a worktree as a link, never the files it leads to" in
+  `packages/git/src/worktrees.test.ts`.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git for Windows removes a junction without entering it, checked by that test
+  with `git worktree remove` doing the deleting.
+- Source: `packages/git/src/disk.ts`, `packages/git/src/worktrees.ts`.
+
 ### GIT-032 — A folder's files move before its branch, so a crash in between leaves them apart
 - Status: active
 - Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Git 2.53.0.windows.1
@@ -408,25 +480,6 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: none; no Git command moves both at once.
 - Source: `packages/git/src/land.ts`, `packages/core/src/land/recover.ts`
-
-### GIT-028 — A worktree whose making was cut short blocks making it again
-- Status: active
-- Seen in: 2.0 (M1.9's kill tests, 2026-12-21), Git 2.53.0.windows.1
-- Symptom: `git worktree add -b mythra/<slug>` makes the branch first, then the folder. When the engine
-  died after that and before it had recorded the worktree, the next start tried again and Git refused
-  (`a branch named 'mythra/<slug>' already exists`): the new thread's first message couldn't run, and a
-  worktree without Mythra's marker stayed on disk, which cleanup never removes.
-- Handling: Recovery first removes what is left on that thread's own branch (`clearCutWorktree`): the
-  worktree with `--force --force`, since a Git that was killed leaves it locked, then the branch, bound
-  to the tip it saw (GIT-021). It does so only for a checkout that is still `pending`, where nothing has
-  run yet, and never when the branch holds commits no other branch has.
-- Proof: `packages/git/src/worktrees.test.ts`, "clears a worktree whose making was cut short, so it can be
-  made again, but never commits"; `apps/engine/src/kill-reopen-land.test.ts`, "a new thread, with its
-  worktree half made"; `apps/engine/src/kill-reopen.test.ts`, the same for a sub-agent and for a thread
-  an agent launched, made again from the parent's files.
-- Last known versions: Git 2.53.0.windows.1
-- Removal condition: Never.
-- Source: `packages/git/src/worktrees.ts`, `packages/core/src/engine/worktree.ts`
 
 ### GIT-033 — On Windows, two Git processes storing the same new file at once: one fails
 - Status: active

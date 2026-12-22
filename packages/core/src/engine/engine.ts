@@ -5,7 +5,10 @@ import { createGh, createGit } from "@mythra/git";
 import type { HostId, Principal, TopicName, TopicRef } from "@mythra/protocol";
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
+import { LiveTrees, watchedGitPort } from "../evidence/live-trees.ts";
+import { EvidenceService } from "../evidence/service.ts";
 import { drainLands } from "../land/run.ts";
+import { pinCriteria } from "../plans/criteria.ts";
 import { BlobStore } from "../store/blobs.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
@@ -46,6 +49,8 @@ export interface EngineOptions {
   agentTools?: EnginePorts["agentTools"];
   /** Per-project sub-agent limits (`.mythra/config.json`, M3.18). */
   agentConfig?: EnginePorts["agentConfig"];
+  /** Gets the done criteria of items sent from a plan (default: `criteria.pin`, M5.2). */
+  criteria?: EnginePorts["criteria"];
   /** Prefix of every watermark; new per engine process. */
   instanceId?: string;
   /**
@@ -142,6 +147,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     blobs: new BlobStore(join(o.dataDir, "blobs")),
     ...(o.agentTools ? { agentTools: o.agentTools } : {}),
     ...(o.agentConfig ? { agentConfig: o.agentConfig } : {}),
+    ...(o.criteria ? { criteria: o.criteria } : {}),
   };
   const store = await openStore({
     dataDir: o.dataDir,
@@ -149,17 +155,21 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     ...(o.storeWorkerUrl === undefined ? {} : { workerUrl: o.storeWorkerUrl }),
   });
   const hostId = await loadHostId(store, ports);
-  ports.git = ownedGitPort(ports.git, hostId);
+  const log = o.onError ?? (() => {});
+  const trees = new LiveTrees({ git: ports.git, clock, log });
+  ports.git = watchedGitPort(ownedGitPort(ports.git, hostId), trees);
   const legacyRoot = join(o.dataDir, "worktrees");
   const core = new EngineCore({
     store,
     ports,
     hostId,
+    trees,
     worktreeRoots: { root: o.worktreeRoot ?? legacyRoot, legacy: legacyRoot },
     chatsRoot: o.chatsRoot ?? `${resolve(o.dataDir)}-chats`,
     ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
-    log: o.onError ?? (() => {}),
+    log,
   });
+  ports.criteria ??= pinCriteria(store, (who, what) => dispatch(core, who, what), core.log);
   const delegation = new Delegation(core);
   if (!o.features?.delegation) ports.features.delegation = delegation;
   core.state = "draining";
@@ -168,6 +178,8 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   for (const port of core.featurePorts()) await port.attach?.(host);
   await delegation.recover();
   core.state = "ready";
+  const evidence = new EvidenceService(core);
+  evidence.start();
   // Detection and sessions outside a turn bill what the user chose (decisions/0011), on the
   // accounts Settings lists (M3.38); a folder no account names any more goes.
   const startSettings = (await loadSettings(store, core.worktreeRoots)).settings;
@@ -201,7 +213,10 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     activity: () => readActivity(store),
     providersChanged: () => publishProviders(core),
     collectSnapshotGarbage: (gcOptions) => collectSnapshotGarbage(core, gcOptions),
-    settle: () => core.settle(),
+    async settle() {
+      await core.settle();
+      await evidence.idle();
+    },
     async close() {
       if (closed) return;
       closed = true;
@@ -213,6 +228,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       // A Land waiting on its checks sees them stopped; any other stops at its next step.
       await drainLands(core);
       await core.settle();
+      await evidence.close();
       await core.halt();
       await markRunning(core, false).catch(() => {});
       await store.close();
@@ -223,6 +239,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       void gc.stop();
       void blobGc.stop();
       await core.halt();
+      await evidence.close();
       await closeFeatures();
       await store.close();
     },

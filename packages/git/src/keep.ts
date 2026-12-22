@@ -45,11 +45,20 @@ export async function applyTreeChanges(
   o: { onto: string; from: string; to: string },
 ): Promise<string> {
   if (o.onto === o.from || o.from === o.to) return o.onto === o.from ? o.to : o.onto;
-  const entries = await changedEntries(git, cwd, o.from, o.to);
+  return treeWithEntries(git, cwd, o.onto, await changedEntries(git, cwd, o.from, o.to));
+}
+
+/** `onto`'s tree with these `update-index --index-info` lines set, built in a throwaway index. */
+export async function treeWithEntries(
+  git: Git,
+  cwd: string,
+  onto: string,
+  entries: readonly string[],
+): Promise<string> {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "mythra-keep-"));
   try {
     const env = { GIT_INDEX_FILE: toGitEnvPath(path.join(tmp, "keep.index")) };
-    await git.run(["read-tree", o.onto], { cwd, env });
+    await git.run(["read-tree", onto], { cwd, env });
     if (entries.length) {
       await git.run(["update-index", "-z", "--index-info"], {
         cwd,

@@ -2,11 +2,9 @@
 // the branch checked out in the project folder), and what Git and gh say about it right now. Reads
 // only: nothing here writes a file, a ref or a row.
 import {
-  type Git,
   type GitHubRepo,
   ghStatus,
   type LandPlan,
-  listWorktrees,
   parseGitHubUrl,
   planLand,
   readBranch,
@@ -17,19 +15,15 @@ import {
   splitNul,
   upstreamOf,
 } from "@mythra/git";
-import type {
-  CheckDefinition,
-  Checkout,
-  LandPreview,
-  LandRecord,
-  ThreadId,
-} from "@mythra/protocol";
+import type { Checkout, LandPreview, LandRecord, ThreadId } from "@mythra/protocol";
 import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { EngineError, invalidState, notFound } from "../engine/errors.ts";
 import { heldByOwnGroup, leaseState, loadLeaseRow } from "../engine/leases.ts";
-import { parseDocs } from "../engine/rows.ts";
+import { loadTask } from "../engine/rows.ts";
 import { loadView, type ThreadView } from "../engine/view.ts";
+import { approvedChecks } from "../evidence/checks.ts";
+import { tickFacts } from "../plans/tick-facts.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { BUSY_TEXT } from "../undo/plan.ts";
 import { landWords } from "./words.ts";
@@ -82,12 +76,6 @@ const NO_STATS: DiffStats = { files: 0, insertions: 0, deletions: 0, binary: 0 }
 
 export function shortBranch(ref: string | null): string | null {
   return ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
-}
-
-/** The folder where the local branch `name` is checked out, or null when none has it. */
-export async function folderOn(git: Git, repo: string, name: string): Promise<string | null> {
-  const all = await listWorktrees(git, repo);
-  return all.find((e) => shortBranch(e.branch) === name && !e.prunable)?.path ?? null;
 }
 
 export async function landFacts(core: EngineCore, x: Landable): Promise<LandFacts> {
@@ -216,12 +204,8 @@ export function attemptOf(v: ThreadView, branch: string): Landable | null {
 /** The approved checks Land runs first (none in an untrusted project), by name. */
 export async function landCheckNames(core: EngineCore, v: ThreadView): Promise<string[]> {
   if (!v.project.trusted) return [];
-  const defs = parseDocs<CheckDefinition>(
-    await core.store.all("SELECT doc FROM check_definitions WHERE project_id = ? ORDER BY id", [
-      v.project.id,
-    ]),
-  );
-  return defs.filter((d) => d.state === "approved" && d.kind === "candidate").map((d) => d.name);
+  const checks = await approvedChecks(core.store, v.project.id, v.thread.taskId);
+  return checks.map((d) => d.name);
 }
 
 /** What a preview was built from; `land.start` refuses (STALE_SOURCE) once any of it changed. */
@@ -247,10 +231,11 @@ export async function previewLand(
   if (!loaded) throw notFound("thread", p.threadId);
   const x = landable(loaded.view);
   const facts = await landFacts(core, x);
-  const [pr, checks, blocked] = await Promise.all([
+  const [pr, checks, blocked, planTick] = await Promise.all([
     prFacts(core, x.repo, facts.target),
     landCheckNames(core, x.view),
     landBlocked(core, x, facts),
+    plannedTick(core, x, facts),
   ]);
   const merge = !facts.target
     ? { available: false, reason: landWords.detached }
@@ -278,5 +263,16 @@ export async function previewLand(
     },
     blocked: blocked?.text ?? null,
     dirty: facts.dirty.slice(0, 20),
+    ...(planTick ? { planTick } : {}),
   };
+}
+
+/** What `tickPlan` would do, read from the tree the target will have; null without a plan item. */
+async function plannedTick(core: EngineCore, x: Landable, f: LandFacts) {
+  const { id: threadId, taskId } = x.view.thread;
+  const task = await loadTask(core.store, taskId);
+  if (!task?.planItem || task.planItem.settled || !f.target || !f.plan?.tree) return null;
+  const during = { planned: f.plan.tree };
+  const landing = { threadId, branch: f.target, commit: null, during };
+  return (await tickFacts(core, { ...task, planItem: task.planItem }, landing)).preview;
 }

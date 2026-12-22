@@ -5,7 +5,7 @@
 // checkout and pins the task's base. Until then the thread's turn waits (T3). A failed setup stops
 // that first turn before anything is sent; recovery makes a pending worktree again, from the start,
 // and fails a setup the engine died in. A hand-off's worktree restores the source's pinned snapshot
-// exactly.
+// exactly, and a sibling attempt's the task's original base.
 import type { CheckoutId, Item, Project, Task, Thread, ThreadId } from "@mythra/protocol";
 import type { ThreadActor } from "./actor.ts";
 import type { EngineCore } from "./core.ts";
@@ -21,7 +21,7 @@ export function slugFor(threadId: string): string {
 
 /**
  * A commit-ish; `snapshotOf`, a folder whose current snapshot the worktree starts from; or a pinned
- * snapshot's `head` and `tree` (a hand-off), restored exactly.
+ * snapshot's `head` and `tree` (a hand-off, a sibling attempt), restored exactly.
  */
 export type WorktreeBase = string | { snapshotOf: string } | { head: string; tree: string };
 
@@ -38,7 +38,7 @@ export async function setupWorktree(
   core: EngineCore,
   threadId: ThreadId,
   checkoutId: CheckoutId,
-  base: WorktreeBase,
+  base: WorktreeBase | null,
   again?: { note: string | null },
 ): Promise<void> {
   const actor = core.actor(threadId);
@@ -50,6 +50,7 @@ export async function setupWorktree(
       ),
     );
     if (!project) return;
+    if (!base) throw new Error("the files it starts from aren't kept any more");
     const { settings } = await loadSettings(core.store, core.worktreeRoots);
     const { git } = core.ports;
     const where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
@@ -189,21 +190,28 @@ export async function setupInterrupted(
 
 /**
  * What a pending worktree starts from when recovery makes it again, as when it was asked for: a
- * hand-off's pinned snapshot; the folder of the thread that started a sub-agent or launched a
- * thread; else HEAD. A launch doesn't record which of its launcher's files were meant, so `note`
- * says which it got.
+ * hand-off's pinned snapshot; a sibling attempt's original base (never the branch's tip, which may
+ * have moved on); the folder of the thread that started a sub-agent or launched a thread; else HEAD.
+ * Null when that snapshot is gone: the setup then fails rather than start from other files. A launch
+ * doesn't record which of its launcher's files were meant, so `note` says which it got.
  */
 export async function pendingBase(
-  core: EngineCore,
-  thread: Thread,
-): Promise<{ base: WorktreeBase; note: string | null }> {
+  core: { store: EngineCore["store"]; ports: Pick<EngineCore["ports"], "git"> },
+  thread: Pick<Thread, "id" | "lineage" | "taskId">,
+): Promise<{ base: WorktreeBase | null; note: string | null }> {
   const l = thread.lineage;
-  if (l.kind === "handoff" && l.snapshotId) {
+  const pinned =
+    l.kind === "handoff"
+      ? l.snapshotId
+      : l.kind === "sibling"
+        ? (await loadTask(core.store, thread.taskId))?.baseSnapshotId
+        : null;
+  if (pinned) {
     const snap = await core.store.get<{ head: string; tree: string }>(
       "SELECT head, tree FROM snapshots WHERE id = ?",
-      [l.snapshotId],
+      [pinned],
     );
-    if (snap) return { base: { head: snap.head, tree: snap.tree }, note: null };
+    return { base: snap ? { head: snap.head, tree: snap.tree } : null, note: null };
   }
   const from = await core.store.get<{ path: string; base: string; launched: number }>(
     `SELECT json_extract(c.doc, '$.path') AS path, x.base, x.launched

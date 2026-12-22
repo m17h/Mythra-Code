@@ -1,25 +1,9 @@
 // Which thread's Hand off is open. The thread menu and About this thread both open it; one dialog
-// (mounted with the thread's toolbar controls) shows it, so the two openers never disagree.
-import { useSyncExternalStore } from "react";
+// (mounted with the thread's toolbar controls) shows it.
+import { threadOpener } from "../ui/opener.ts";
 
-let current: string | null = null;
-const listeners = new Set<() => void>();
+const handoff = threadOpener();
 
-function set(next: string | null) {
-  current = next;
-  for (const l of listeners) l();
-}
-
-export const openHandoff = (threadId: string) => set(threadId);
-export const closeHandoff = () => set(null);
-
-/** The thread whose Hand off is open, or null. */
-export function useHandoffOpen(): string | null {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => current,
-  );
-}
+export const openHandoff = handoff.open;
+export const closeHandoff = handoff.close;
+export const useHandoffOpen = handoff.useOpen;

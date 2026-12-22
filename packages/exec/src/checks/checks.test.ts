@@ -6,7 +6,6 @@ import { createGit, currentTreeIdentity } from "@mythra/git";
 import { afterAll, describe, expect, it } from "vitest";
 import { createNodeSpawner } from "../spawner.ts";
 import { computeInputHashes, verifyInputHashes } from "./definition.ts";
-import { checkFreshness } from "./freshness.ts";
 import { runCheck } from "./runner.ts";
 import { suggestChecks } from "./suggest.ts";
 import { toolsFor } from "./toolchain.ts";
@@ -143,7 +142,7 @@ describe("runCheck", () => {
     return { ...def, inputHashes: await computeInputHashes(dir, def) };
   }
 
-  it("records a pass bound to the tree; stale after an edit, current again after a revert", async () => {
+  it("records a pass bound to the tree, which an edit changes and a revert brings back", async () => {
     const dir = repo({
       "package.json": pkg({ test: "node t.js" }),
       "t.js": "console.log('ok 1')\n",
@@ -166,23 +165,11 @@ describe("runCheck", () => {
     expect(r.output).toContain("ok 1");
     expect(r.treeIdentity).toMatch(/^sha(1|256):[0-9a-f]+$/);
 
-    const definition = { version: 1, state: "approved" as const };
-    const fresh = async () =>
-      checkFreshness(
-        { treeIdentity: r.treeIdentity, checkVersion: 1 },
-        { treeIdentity: await currentTreeIdentity(git, dir), definition },
-      );
-    expect(await fresh()).toEqual({ state: "current" });
+    // What a result's freshness compares: the files by their content, whatever wrote them.
     write(dir, "a.txt", "two\n");
-    expect(await fresh()).toEqual({ state: "stale", reasons: ["treeChanged"] });
+    expect(await currentTreeIdentity(git, dir)).not.toBe(r.treeIdentity);
     write(dir, "a.txt", "one\n");
-    expect(await fresh()).toEqual({ state: "current" });
-    expect(
-      checkFreshness(
-        { treeIdentity: r.treeIdentity, checkVersion: 1 },
-        { treeIdentity: r.treeIdentity, definition: { version: 2, state: "approved" } },
-      ),
-    ).toEqual({ state: "stale", reasons: ["definitionChanged"] });
+    expect(await currentTreeIdentity(git, dir)).toBe(r.treeIdentity);
   });
 
   it("detects a check that mutates the tree, and reports its failure", async () => {

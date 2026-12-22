@@ -5,29 +5,20 @@
 // `same` hands the checkout's writer lease to the new thread's turn (L1 then L10) and makes the
 // source read-only (`handedOff`); `newWorktree` restores the snapshot into a new worktree after
 // the commit, and the source stays open. Nothing is sent to a provider before the commit.
-import type {
-  BindingInput,
-  Checkout,
-  SnapshotId,
-  Thread,
-  ThreadId,
-  Turn,
-  TurnInput,
-} from "@mythra/protocol";
+import type { BindingInput, SnapshotId, Thread, ThreadId } from "@mythra/protocol";
+import { buildAttempt, firstStart } from "../attempts/new-attempt.ts";
 import { activeChildCount } from "../delegation/tasks.ts";
 import type { ThreadActor } from "../engine/actor.ts";
-import { isResolved, resolveBinding } from "../engine/binding.ts";
+import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { checkRev, EngineError, invalidState } from "../engine/errors.ts";
 import { type HandlerCtx, type HandlerTable, onThread } from "../engine/handlers/context.ts";
-import { applyLease, leaseState, leaseView, loadLeaseRow } from "../engine/leases.ts";
-import { enqueueInStep, queueCommand, reachedBudget } from "../engine/queue.ts";
+import { applyLease, leaseState, loadLeaseRow } from "../engine/leases.ts";
+import { queueCommand } from "../engine/queue.ts";
 import { loadTask, parseDocs } from "../engine/rows.ts";
-import { createTurnInStep } from "../engine/turn-create.ts";
-import type { Tx } from "../engine/tx.ts";
-import { ThreadStep, type ThreadView } from "../engine/view.ts";
+import { mergeTx } from "../engine/tx.ts";
+import type { ThreadStep, ThreadView } from "../engine/view.ts";
 import { setupWorktree } from "../engine/worktree.ts";
-import { FREE_LEASE } from "../lifecycle/lease.ts";
 import { sha256Hex } from "../store/hash.ts";
 import { insertRow } from "../store/sql.ts";
 import { gitCheckoutOf, revisionOf } from "./facts.ts";
@@ -102,8 +93,30 @@ async function start(
     );
   }
   await anchorTask(core, s, snapshotId);
-  const label = await nextLabel(core, v.thread);
-  const target = buildTarget(core, v, { ...a, snapshotId, label, at: s.at });
+  const from = v.thread;
+  const label = await nextLabel(core, from);
+  const target = buildAttempt(core, {
+    source: v,
+    label,
+    binding: a.target,
+    checkout: a.checkout,
+    lineage: {
+      kind: "handoff",
+      from: from.id,
+      snapshotId,
+      briefingDigest: sha256Hex(a.briefing),
+    },
+    notice: {
+      type: "notice",
+      turnId: null,
+      notice: "handoffIn",
+      text: `Continued from ${from.label}, which ran on ${from.binding.provider} · ${from.binding.model}. The briefing below is this thread's first message.`,
+      refs: [{ type: "thread", id: from.id }],
+    },
+    input: { text: a.briefing },
+    origin: "handoff",
+    at: s.at,
+  });
   const t = target.thread;
   const c = v.checkout;
   if (a.checkout === "same" && target.turn && c && c.kind !== "conversationOnly") {
@@ -176,12 +189,7 @@ async function requireFreeLease(core: EngineCore, v: ThreadView): Promise<void> 
 async function anchorTask(core: EngineCore, s: ThreadStep, pinned: SnapshotId | null) {
   const task = await loadTask(core.store, s.thread.taskId);
   if (!task || task.baseSnapshotId) return;
-  const first = await core.store.get<{ id: string | null }>(
-    `SELECT json_extract(doc, '$.startSnapshotId') AS id FROM turns WHERE thread_id = ?
-       AND json_extract(doc, '$.startSnapshotId') IS NOT NULL ORDER BY seq LIMIT 1`,
-    [s.thread.id],
-  );
-  const base = (first?.id as SnapshotId | null | undefined) ?? pinned;
+  const base = (await firstStart(core.store, s.thread.id)) ?? pinned;
   if (!base) return;
   s.track("task", task);
   s.put("task", { ...task, baseSnapshotId: base });
@@ -197,101 +205,4 @@ async function nextLabel(core: EngineCore, source: Thread): Promise<string> {
     if (m?.[1] === letter) max = Math.max(max, m[2] ? Number(m[2]) : 1);
   }
   return `${letter}${max + 1}`;
-}
-
-interface Target {
-  step: ThreadStep;
-  thread: Thread;
-  checkout: Checkout | null;
-  isNew: boolean;
-  /** Null when a reached spending limit holds the briefing as a queued message (Q1b). */
-  turn: Turn | null;
-}
-
-/** The new attempt, its checkout (a pending worktree for `newWorktree`) and first turn, unfinished. */
-function buildTarget(
-  core: EngineCore,
-  src: ThreadView,
-  o: StartArgs & { snapshotId: SnapshotId | null; label: string; at: string },
-): Target {
-  const ids = core.ports.ids;
-  let checkout = src.checkout;
-  let isNew = false;
-  if (o.checkout === "newWorktree") {
-    const id = ids.next("CheckoutId");
-    checkout = {
-      id,
-      rev: 0,
-      projectId: src.project.id,
-      kind: "worktree",
-      path: "",
-      identity: `pending:${id}`,
-      setup: "pending",
-      lease: leaseView(FREE_LEASE),
-      createdAt: o.at,
-    };
-    isNew = true;
-  }
-  const binding = resolveBinding(core.ports.providers, o.target, checkout);
-  const from = src.thread;
-  const thread: Thread = {
-    id: ids.next("ThreadId"),
-    rev: 0,
-    projectId: src.project.id,
-    taskId: from.taskId,
-    label: o.label,
-    title: from.title,
-    binding,
-    checkoutId: checkout?.id ?? null,
-    lineage: {
-      kind: "handoff",
-      from: from.id,
-      snapshotId: o.snapshotId,
-      briefingDigest: sha256Hex(o.briefing),
-    },
-    state: "open",
-    review: "unreviewed",
-    activity: "idle",
-    hold: null,
-    activeTurnId: null,
-    latestReceiptId: null,
-    createdAt: o.at,
-    updatedAt: o.at,
-  };
-  const view = {
-    thread,
-    project: src.project,
-    checkout,
-    activeTurn: null,
-    requests: [],
-    queue: [],
-    latestTurn: null,
-  };
-  const env = { hostId: core.hostId, next: ids.next.bind(ids) };
-  const step = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, o.at, true);
-  if (isNew && checkout) step.create("checkout", checkout);
-  step.addItem({
-    type: "notice",
-    turnId: null,
-    notice: "handoffIn",
-    text: `Continued from ${from.label}, which ran on ${from.binding.provider} · ${from.binding.model}. The briefing below is this thread's first message.`,
-    refs: [{ type: "thread", id: from.id }],
-  });
-  const input: TurnInput = { text: o.briefing };
-  const reached = reachedBudget(core.ports, binding, thread.id);
-  if (reached !== null) {
-    enqueueInStep(step, input, binding, reached);
-    return { step, thread: step.thread, checkout, isNew, turn: null };
-  }
-  const turn = createTurnInStep(step, core.actor(thread.id), { input, origin: "handoff", binding });
-  return { step, thread: step.thread, checkout, isNew, turn };
-}
-
-function mergeTx(into: Tx, from: Tx): void {
-  into.write(...from.writes);
-  from.changes.forEach((c, i) => {
-    into.change(c, from.routes[i] ?? []);
-  });
-  Object.assign(into.revs, from.revs);
-  for (const h of from.hooks) into.afterCommit(h);
 }

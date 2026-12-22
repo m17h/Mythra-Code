@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { deleteFolder } from "./disk.ts";
 import { GitError } from "./errors.ts";
 import { mergedInto } from "./merged.ts";
 import { parseWorktreeList, type WorktreeRecord } from "./parse.ts";
@@ -173,9 +174,14 @@ export async function clearCutWorktree(git: Git, o: { repo: string; slug: string
     throw new GitError("unmerged", `${own} commit(s) on ${branch} aren't on any other branch`);
   }
   const at = left?.path;
-  // Twice: one left locked, by a Git that was killed, goes too.
-  const remove = ["worktree", "remove", "--force", "--force"];
-  if (at) await inRepoLane(git, repo, () => git.run([...remove, at], { cwd: repo }));
+  if (at) {
+    await inRepoLane(git, repo, async () => {
+      // quirk: GIT-031
+      await deleteFolder(at);
+      // Twice: one left locked, by a Git that was killed, goes too.
+      await git.run(["worktree", "remove", "--force", "--force", at], { cwd: repo });
+    });
+  }
   if (tip) await git.run(["update-ref", "-d", branch, tip], { cwd: repo });
 }
 
@@ -325,14 +331,21 @@ async function removeInLane(
     if (!entry.prunable && (await readStatus(git, entry.path)).length > 0) {
       throw new GitError("dirty", `Worktree has uncommitted changes: ${entry.path}`);
     }
+    if (!entry.prunable && (await holdsSubmodules(git, entry.path))) {
+      throw new GitError("dirty", `Worktree has submodules of its own: ${entry.path}`);
+    }
     if (count > 0 && !keepUnmerged) throw new GitError("unmerged", unmerged);
   }
 
   if (entry.prunable) {
     await git.run(["worktree", "prune"], { cwd: repo });
   } else {
-    const args = ["worktree", "remove", ...(o.force ? ["--force"] : []), entry.path];
-    await git.run(args, { cwd: repo });
+    if (entry.locked) throw new GitError("invalid", `This worktree is locked: ${entry.path}`);
+    // quirk: GIT-031
+    // Git would delete the files a junction leads to, so the folder goes without Git (checked above
+    // like Git would) and Git only drops its registration.
+    await deleteFolder(entry.path);
+    await git.run(["worktree", "remove", "--force", entry.path], { cwd: repo });
   }
 
   if (!o.deleteBranch) return { branch, branchDeleted: false };
@@ -347,6 +360,12 @@ async function removeInLane(
   return r.code === 0
     ? { branch, branchDeleted: true }
     : { branch, branchDeleted: false, branchKept: "branch moved after it was checked" };
+}
+
+/** Submodules checked out in the worktree: their repositories, commits included, go with it. */
+async function holdsSubmodules(git: Git, wtPath: string): Promise<boolean> {
+  const admin = await git.text(["rev-parse", "--absolute-git-dir"], { cwd: wtPath });
+  return (await readdir(path.join(admin, "modules")).catch(() => [])).length > 0;
 }
 
 /** For a worktree whose folder is gone: find its admin dir by its recorded `gitdir`. */

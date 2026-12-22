@@ -1,6 +1,7 @@
 /* What you set with your message hangs under its bubble like a footnote (screens.md item 2):
  * right-aligned, labels in --text-3, one line per criterion or follow-up with its glyph. It sits
- * inside the message's row (8 px under the bubble), so it reads as part of the message. */
+ * inside the message's row (8 px under the bubble), so it reads as part of the message. Under a
+ * reply or a run it starts at the left (`data-side="start"`). */
 .notes {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -9,9 +10,15 @@
   max-width: min(86%, var(--measure));
   margin-top: var(--sp-4);
   padding: 0 var(--sp-4);
+  border-radius: var(--r-sm);
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
   color: var(--text-2);
+}
+
+.notes[data-side="start"] {
+  max-width: 100%;
+  margin: var(--sp-4) 0 var(--sp-8) calc(var(--sp-4) * -1);
 }
 
 .note {
@@ -53,7 +60,6 @@
   color: var(--text-1);
 }
 
-/* Two classes deep, so the thread column's interim bare-button shim (ThreadPage.module.css) can't box it */
 .notes .link,
 .rec .link {
   height: auto;

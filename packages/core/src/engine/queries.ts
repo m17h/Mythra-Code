@@ -1,9 +1,14 @@
 // Queries: side-effect free reads. Those this item owns are answered here; the rest go to the
 // feature port that owns them, or fail with CAPABILITY_UNSUPPORTED.
 import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
+import { criteriaHistory } from "../criteria/read.ts";
+import { readFiles } from "../evidence/read.ts";
 import { searchFiles } from "../files/search.ts";
 import { previewHandoff } from "../handoff/preview.ts";
 import { previewLand } from "../land/facts.ts";
+import { readBoard } from "../plans/board.ts";
+import { listPlans } from "../plans/files.ts";
+import { previewTick } from "../plans/tick-facts.ts";
 import { previewUndo } from "../undo/plan.ts";
 import { readBlob } from "../visuals/blob-read.ts";
 import { agentContext } from "./agent-context.ts";
@@ -65,6 +70,10 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
           ]),
         ),
       };
+    case "checkout.liveTree":
+      return { tree: (await readFiles(core, p.threadId)).tree };
+    case "criteria.history":
+      return criteriaHistory(core, p);
     case "diff.summary":
       return diffSummary(store, ports.git, p.threadId, p.scope as DiffScope);
     case "diff.file":
@@ -77,6 +86,12 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return previewUndo(core, p);
     case "land.preview":
       return previewLand(core, p);
+    case "plan.list":
+      return listPlans(core, p);
+    case "plan.read":
+      return readBoard(core, p);
+    case "plan.tickPreview":
+      return previewTick(core, p);
     case "files.search":
       return searchFiles(core, p);
     case "blob.read":

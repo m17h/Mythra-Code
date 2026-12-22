@@ -10,6 +10,7 @@ import type {
 } from "@mythra/protocol";
 import { followUpWhenFromMcp } from "@mythra/protocol/mcp";
 import { type AgentCaller, ToolError } from "../delegation/context.ts";
+import { approvedChecks } from "../evidence/checks.ts";
 import { defaultCondition } from "../lifecycle/follow-up.ts";
 import type { Store } from "../store/store.ts";
 import { CHECKS_CONDITION_SUPPORTED } from "./host.ts";
@@ -65,17 +66,17 @@ export function planFollowUp(
 }
 
 /**
- * Whether the project can run checks at all: trusted, a Git repository, and at least one approved
- * candidate check (check-plan.ts K1's guards that don't depend on the moment).
+ * Whether the project can run checks at all for a task (null: a new one): trusted, a Git
+ * repository, and at least one approved check (check-plan.ts K1's guards that don't depend on the
+ * moment).
  */
-export async function projectRunsChecks(store: Store, project: Project): Promise<boolean> {
+export async function projectRunsChecks(
+  store: Store,
+  project: Project,
+  taskId: string | null,
+): Promise<boolean> {
   if (!project.trusted || project.kind !== "git") return false;
-  const r = await store.get(
-    `SELECT 1 AS x FROM check_definitions WHERE project_id = ? AND state = 'approved'
-       AND json_extract(doc, '$.kind') = 'candidate' LIMIT 1`,
-    [project.id],
-  );
-  return r !== undefined;
+  return (await approvedChecks(store, project.id, taskId)).length > 0;
 }
 
 /** Builds the follow-up row for a watched thread (uncommitted). */

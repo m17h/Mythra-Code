@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@mythra/git": "workspace:*",
+    "@mythra/plans": "workspace:*",
     "@mythra/protocol": "workspace:*",
     "@mythra/provider-kit": "workspace:*"
   }

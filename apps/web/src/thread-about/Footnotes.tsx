@@ -1,20 +1,18 @@
 // What you set with a message hangs under it like a footnote (screens.md › Running thread, item 2;
-// rule 18): "Done when" with one line per criterion and its glyph, and "Follow-up" with the thread
+// rule 18): "Done when" with one line per criterion (../done-when), and "Follow-up" with the thread
 // it watches (a link) and when it reports back. Exactly what the engine reports: criteria pinned
 // from this message (`sourceItemId`) and follow-ups set during its run (`ownerTurnId`).
 import type { ProjectId } from "@mythra/protocol";
+import { useOffer, useStandingsAt } from "../done-when/data.ts";
+import dw from "../done-when/doneWhen.module.css";
+import { DoneWhenNote, idsOf } from "../done-when/Lines.tsx";
+import { useShown } from "../done-when/reveal.ts";
 import { useTimelineEnv } from "../timeline/context.ts";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
-import { useCapability, useCriteria, useFollowUps, useTask, useThreadEntity } from "./data.ts";
+import { useFollowUps, useThreadEntity } from "./data.ts";
 import styles from "./footnotes.module.css";
 import { useProjectThreads } from "./threads.ts";
-import {
-  type Criterion,
-  criterionState,
-  type FollowUp,
-  followUpState,
-  latestEvaluation,
-} from "./words.ts";
+import { type FollowUp, followUpState } from "./words.ts";
 
 export function MessageFootnotes({
   threadId,
@@ -26,29 +24,16 @@ export function MessageFootnotes({
   turnId: string | undefined;
 }) {
   const thread = useThreadEntity(threadId);
-  const criteriaOn = useCapability("criteria");
-  useTask(criteriaOn ? thread?.taskId : undefined);
-  const { criteria, evaluations } = useCriteria(thread?.taskId, threadId);
+  const { shown } = useOffer(threadId);
+  const here = useStandingsAt(threadId, itemId);
+  const box = useShown(idsOf(here));
   const followUps = useFollowUps(threadId);
-  const mine = criteria.filter((c) => c.sourceItemId === itemId);
   const set = turnId ? followUps.filter((f) => f.ownerTurnId === turnId) : [];
-  if (!thread || (!mine.length && !set.length)) return null;
+  const criteria = shown && here.length > 0;
+  if (!thread || (!criteria && !set.length)) return null;
   return (
-    <div className={styles.notes}>
-      {mine.length > 0 && (
-        <div className={styles.note}>
-          <span className={styles.label}>Done when</span>
-          <span className={styles.values}>
-            {mine.map((c) => (
-              <CriterionLine
-                key={c.id}
-                criterion={c}
-                state={criterionState(c, latestEvaluation(c, evaluations, threadId))}
-              />
-            ))}
-          </span>
-        </div>
-      )}
+    <div ref={box} tabIndex={-1} className={`${styles.notes} ${dw.shown}`}>
+      {criteria && <DoneWhenNote threadId={threadId} standings={here} itemId={itemId} />}
       {set.length > 0 && (
         <div className={styles.note}>
           <span className={styles.label}>{set.length > 1 ? "Follow-ups" : "Follow-up"}</span>
@@ -58,33 +43,6 @@ export function MessageFootnotes({
         </div>
       )}
     </div>
-  );
-}
-
-export function CriterionText({ criterion }: { criterion: Criterion }) {
-  return criterion.kind === "command" ? (
-    <>
-      <code>{criterion.text}</code> passes
-    </>
-  ) : (
-    criterion.text
-  );
-}
-
-function CriterionLine({
-  criterion,
-  state,
-}: {
-  criterion: Criterion;
-  state: ReturnType<typeof criterionState>;
-}) {
-  return (
-    <span className={styles.line} title={state.detail}>
-      <StateGlyph kind={state.glyph} label={state.label} />
-      <span className={styles.text}>
-        <CriterionText criterion={criterion} />
-      </span>
-    </span>
   );
 }
 

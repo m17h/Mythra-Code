@@ -3,32 +3,18 @@
 // fake-gh.ts. Kept attempts: one landed (worktree and branch cleaned up), one stopped on a
 // conflict with main, one with its pull request open, and one ready to land; and one in
 // billing-api, which has no remote, ready to merge only.
-import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { engine } from "@mythra/core";
-import { type Principal, Scope, type ThreadSnapshot } from "@mythra/protocol";
-import type { RoutedSlot } from "./routed-adapter.ts";
+import { askFirst, editTurn, finish, land, ok, run, type Scene, type Slots } from "./seed-kit.ts";
 
-/** The fake provider's slots, as seed.ts holds them. */
-type Slots = Record<"codex" | "claude", { slot: RoutedSlot; model: string }>;
-
-const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
-const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
 const GITHUB = "https://github.com/acme/web.git";
 
-interface Scene {
-  e: engine.Engine;
-  slots: Slots;
-  projectId: string;
-  dir: string;
-  log: (line: string) => void;
+interface LandScene extends Scene {
   /** billing-api: no remote, so its pull request choice is unavailable, with the reason. */
   api: { projectId: string; dir: string };
 }
 
-export async function seedLand(s: Scene): Promise<void> {
+export async function seedLand(s: LandScene): Promise<void> {
   const git = (...args: string[]) => run(s.dir, args);
   const bare = join(dirname(dirname(s.dir)), "remotes", "acme-web.git");
   mkdirSync(dirname(bare), { recursive: true });
@@ -74,105 +60,23 @@ export async function seedLand(s: Scene): Promise<void> {
   });
 }
 
-/** A worktree attempt whose agent edits `files` (written while it waits to be allowed), kept. */
+/** A worktree attempt whose agent edits `files`, kept. */
 async function kept(
   s: Scene,
   provider: keyof Slots,
   title: string,
   files: Record<string, string>,
 ): Promise<string> {
-  const { slot, model } = s.slots[provider];
-  const modes = slot.adapter.capabilities(model, NO_AUTH).permissionModes;
-  const permissionMode = modes.find((m) => m.level === "ask")?.id ?? "ask";
-  const opened = slot.next({
-    turns: [
-      {
-        steps: [
-          { op: "approval", id: "a1", title: `Edit ${Object.keys(files).join(", ")}` },
-          { op: "text", text: `Done: ${title.toLowerCase()}.` },
-        ],
-      },
-    ],
-  });
+  const { slot } = s.slots[provider];
+  const opened = slot.next({ turns: [editTurn(title, files)] });
   const { threadId } = await ok<{ threadId: string }>(s.e, "thread.create", {
     projectId: s.projectId,
     title,
-    binding: { provider, model, permissionMode },
+    binding: askFirst(s, provider),
     checkout: { kind: "newWorktree" },
     message: { text: `${title}. Keep the change small.` },
   });
   await opened;
-  const open = await poll(s.e, threadId, (t) => t.requests.find((r) => r.state === "open"));
-  const dir = (await snap(s.e, threadId)).checkout?.path ?? "";
-  for (const [rel, body] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, rel)), { recursive: true });
-    writeFileSync(join(dir, rel), body);
-  }
-  const allow = open.options.find((o) => o.kind === "allow")?.id ?? "allow";
-  await ok(
-    s.e,
-    "request.answer",
-    { requestId: open.id, answer: { kind: "approval", optionId: allow } },
-    open.rev,
-  );
-  const receipt = await poll(s.e, threadId, (t) =>
-    t.turns.some((x) => x.status === "completed") ? t.latestReceipt : null,
-  );
-  const rev = (await snap(s.e, threadId)).thread.rev;
-  await ok(s.e, "attempt.keep", { threadId, receiptId: receipt.id, message: title }, rev);
-  s.log(`seeded: ${title} (kept) /projects/${s.projectId}/threads/${threadId}/receipt`);
+  await finish(s, threadId, title, files);
   return threadId;
-}
-
-async function land(s: Scene, threadId: string, mode: "merge" | "pr"): Promise<void> {
-  const r = await s.e.dispatch(PRINCIPAL, { method: "land.preview", params: { threadId } });
-  if (!r.ok) throw new Error(`seed: land.preview: ${r.error.message}`);
-  const p = r.result as { target: string; previewId: string };
-  const rev = (await snap(s.e, threadId)).thread.rev;
-  const args = { threadId, mode, target: p.target, previewId: p.previewId };
-  await ok(s.e, "land.start", args, rev);
-  const settled = await poll(s.e, threadId, (t) => {
-    const l = t.thread.land;
-    return l && l.state !== "checking" && l.state !== "landing" ? l : null;
-  });
-  s.log(`seeded: Land ${mode} → ${settled.state}`);
-}
-
-function run(cwd: string, args: string[]): string {
-  return execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: "pipe",
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-  });
-}
-
-async function snap(e: engine.Engine, threadId: string): Promise<ThreadSnapshot> {
-  return (await e.snapshot("thread", { threadId })).snapshot as ThreadSnapshot;
-}
-
-async function poll<T>(
-  e: engine.Engine,
-  threadId: string,
-  pick: (s: ThreadSnapshot) => T | null | undefined,
-): Promise<T> {
-  const end = Date.now() + 30_000;
-  for (;;) {
-    const v = pick(await snap(e, threadId));
-    if (v) return v;
-    if (Date.now() > end) throw new Error(`seed: ${threadId} never got there`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
-
-async function ok<T = unknown>(
-  e: engine.Engine,
-  method: string,
-  args: unknown,
-  expectRev?: number,
-): Promise<T> {
-  const cmd = { id: randomUUID(), ...(expectRev === undefined ? {} : { expectRev }) };
-  const r = await e.dispatch(PRINCIPAL, { method, params: { cmd, args } });
-  if (!r.ok) throw new Error(`seed: ${method}: ${r.error.message}`);
-  return (r.result as { result: T }).result;
 }

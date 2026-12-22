@@ -4,6 +4,11 @@
 export const packageName = "@mythra/git";
 
 export {
+  type CommittedFile,
+  commitFile,
+  readCommittedFile,
+} from "./committed-file.ts";
+export {
   type DiffLimits,
   type DiffSummary,
   diffAgainstBase,
@@ -15,9 +20,15 @@ export {
   filePatch,
   type PatchOptions,
 } from "./diffs.ts";
-export { type FolderBytes, folderBytes } from "./disk.ts";
+export { deleteFolder, type FolderBytes, folderBytes } from "./disk.ts";
+export { type DisposableOptions, DisposableTrees, type PinnedTree } from "./disposable.ts";
 export { GitError, type GitErrorCode, isGitError } from "./errors.ts";
-export { type ListedFiles, type ListFilesOptions, listFiles } from "./files.ts";
+export {
+  ignoredPaths,
+  type ListedFiles,
+  type ListFilesOptions,
+  listFiles,
+} from "./files.ts";
 export {
   createGh,
   createPullRequest,
@@ -117,13 +128,15 @@ export {
   captureSnapshot,
   captureTrees,
   currentTreeIdentity,
-  isStale,
+  type HashOptions,
+  hashTree,
   loadSnapshot,
   SNAPSHOT_REF_PREFIX,
   type Snapshot,
   snapshotRef,
   treeIdentity,
 } from "./snapshots.ts";
+export { readTreeFiles } from "./tree-files.ts";
 export {
   BRANCH_PREFIX,
   type CreatedWorktree,

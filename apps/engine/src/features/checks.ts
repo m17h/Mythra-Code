@@ -1,24 +1,17 @@
 // Check runs (lifecycle.md §9.1, PLAN.md M2.10): approved candidate checks run in the thread's
 // checkout, one at a time, each holding the checkout's writer lease for its whole run (K2-K10). A
 // turn that wants the checkout supersedes the run: it's cancelled, its tree killed, the lease
-// released, and only then does the turn start (L5). Freshness is recomputed from the live tree on
-// every read, so a result goes stale after an edit and is current again after a revert.
+// released, and only then does the turn start (L5). A run is stored without its freshness: core
+// computes that whenever it serves one (§9.3).
 import path from "node:path";
 import type { engine } from "@mythra/core";
-import { checkFreshness, type Env, runCheck, type Spawner } from "@mythra/exec";
+import { type Env, runCheck, type Spawner } from "@mythra/exec";
 import type { Git } from "@mythra/git";
-import type {
-  CheckDefinition,
-  CheckId,
-  CheckRun,
-  CheckRunId,
-  Freshness,
-  ThreadId,
-  TurnId,
-} from "@mythra/protocol";
+import type { CheckId, CheckRun, CheckRunId, ThreadId, TurnId } from "@mythra/protocol";
 import { type Attached, invalidState, loadThread, notFound, parseAll, type Tx } from "./base.ts";
 import type { CheckDefinitions } from "./check-defs.ts";
 import { LIVE_CHECK, liveTreeFor, type PlannedRuns, planRuns } from "./check-plan.ts";
+import { endRun, insertRuns, loadRuns, putRun } from "./check-rows.ts";
 import type { Outputs } from "./outputs.ts";
 
 const LIVE_STATUSES: readonly CheckRun["status"][] = [
@@ -27,7 +20,6 @@ const LIVE_STATUSES: readonly CheckRun["status"][] = [
   "running",
   "verifying",
 ];
-const RESULT: readonly CheckRun["status"][] = ["passed", "failed"];
 type CancelReason = NonNullable<CheckRun["cancelReason"]>;
 
 export interface CheckRunOptions {
@@ -83,7 +75,7 @@ export class CheckRuns {
       await this.#inThread(threadId, (s) => {
         for (const r of rows.filter((x) => x.threadId === threadId)) {
           const run: CheckRun = { ...r, status: "cancelled", cancelReason: "engineStopped" };
-          this.#put(s.tx, { ...run, endedAt: s.at });
+          putRun(s.tx, { ...run, endedAt: s.at });
           s.checkRunChanged(run);
         }
       }).catch((err) => this.#a.log(`check runs on ${threadId} weren't ended`, err));
@@ -96,16 +88,18 @@ export class CheckRuns {
   }
 
   /** `checks.run`: the thread's approved checks (or the ones named), now. */
-  async run(call: engine.CommandCall, tx: Tx): Promise<unknown> {
-    const a = call.args as { threadId: ThreadId; checkIds?: CheckId[] };
-    const tree = typeof call.prepared === "string" ? call.prepared : null;
-    const planned = await this.plan(a.threadId, { checkIds: a.checkIds, tree, strict: true });
+  async run(
+    a: { threadId: ThreadId; checkIds: CheckId[] | undefined; tree: string | null },
+    at: string,
+    tx: Tx,
+  ): Promise<CheckRunId[]> {
+    const planned = await this.plan(a.threadId, { ...a, strict: true });
     if (!planned || planned.runs.length === 0) {
       throw invalidState("noChecks", "this project has no approved checks to run");
     }
-    this.insert(tx, planned, call.at);
+    this.insert(tx, planned, at);
     tx.afterCommit(() => this.launch(planned));
-    return { checkRunIds: planned.runs.map((r) => r.id) };
+    return planned.runs.map((r) => r.id);
   }
 
   /** The live tree for `checks.run`, read before the command enters the global lane. */
@@ -129,31 +123,7 @@ export class CheckRuns {
 
   /** Writes the queued runs and their outputs. */
   insert(tx: Tx, p: PlannedRuns, at: string): void {
-    for (const r of p.runs) {
-      this.#outputs.create(tx, {
-        id: r.outputId,
-        kind: "checkRun",
-        sourceId: r.id,
-        at,
-        spill: true,
-      });
-      tx.write({
-        sql: `INSERT INTO check_runs (id, check_id, check_version, thread_id, turn_id, status,
-                output_id, started_at, ended_at, doc) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
-        params: [
-          r.id,
-          r.checkId,
-          r.checkVersion,
-          r.threadId,
-          r.turnId ?? null,
-          r.status,
-          r.outputId,
-          JSON.stringify(r),
-        ],
-        expectChanges: 1,
-      });
-      this.#publish(tx, r);
-    }
+    insertRuns(tx, this.#outputs, p.runs, at);
   }
 
   /** Starts the batch once its rows are committed; resolves when it ended. */
@@ -198,12 +168,9 @@ export class CheckRuns {
       for (const r of planned.runs) s.checkRunChanged(r);
     });
     await this.launch(planned, true);
-    const ids = JSON.stringify(planned.runs.map((r) => r.id));
-    return parseAll<CheckRun>(
-      await this.#a.store.all(
-        "SELECT doc FROM check_runs WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
-        [ids],
-      ),
+    return loadRuns(
+      this.#a.store,
+      planned.runs.map((r) => r.id),
     );
   }
 
@@ -239,14 +206,8 @@ export class CheckRuns {
 
   async get(checkRunId: string): Promise<{ checkRun: CheckRun }> {
     const run = await this.#load(checkRunId);
-    return { checkRun: await this.withFreshness(run) };
-  }
-
-  /** A result's freshness against the thread's live tree (§9.3); only results have one. */
-  async withFreshness(run: CheckRun): Promise<CheckRun> {
-    if (!RESULT.includes(run.status)) return run;
-    const freshness = await this.#freshness(run);
-    return freshness ? { ...run, freshness } : run;
+    const { checkRuns } = await this.#a.host.withFreshness(run.threadId, { checkRuns: [run] });
+    return { checkRun: checkRuns[0] ?? run };
   }
 
   /** Engine stop: running checks are cancelled (`engineStopped`, K10) and their trees killed. */
@@ -256,25 +217,6 @@ export class CheckRuns {
       b.current?.abort.abort();
     }
     await Promise.all([...this.#batches.values()].map((b) => b.done));
-  }
-
-  async #freshness(run: CheckRun): Promise<Freshness | null> {
-    const store = this.#a.store;
-    const [def] = parseAll<CheckDefinition>(
-      await store.all("SELECT doc FROM check_definitions WHERE id = ?", [run.checkId]),
-    );
-    let live: string | null = null;
-    try {
-      const ctx = await loadThread(store, run.threadId);
-      if (ctx.checkout?.path) live = await this.#a.host.ports.git.liveTree(ctx.checkout.path);
-    } catch {
-      live = null;
-    }
-    const definition = def ?? { version: 0, state: "disabled" as const };
-    return checkFreshness(
-      { treeIdentity: run.tree, checkVersion: run.checkVersion },
-      { treeIdentity: live, definition },
-    );
   }
 
   async #runBatch(b: Batch): Promise<void> {
@@ -304,7 +246,7 @@ export class CheckRuns {
     let run: CheckRun = { ...queued, status: "running" };
     const start = (tx: Tx, at: string, s: engine.FeatureStep) => {
       run = { ...queued, status: "running", startedAt: at };
-      this.#put(tx, run);
+      putRun(tx, run);
       s.checkRunChanged(run);
     };
     // K2: the writer lease, with the run's start in the same transaction (Land holds it already).
@@ -393,9 +335,7 @@ export class CheckRuns {
   }
 
   async #load(id: string): Promise<CheckRun> {
-    const [run] = parseAll<CheckRun>(
-      await this.#a.store.all("SELECT doc FROM check_runs WHERE id = ?", [id]),
-    );
+    const [run] = await loadRuns(this.#a.store, [id]);
     if (!run) throw notFound("check run", id);
     return run;
   }
@@ -409,30 +349,7 @@ export class CheckRuns {
   /** Ends the run in the thread's step, at the step's time. */
   #endIn(s: engine.FeatureStep, run: CheckRun): void {
     const ended = { ...run, endedAt: s.at };
-    this.#end(s.tx, ended);
+    endRun(s.tx, this.#outputs, ended);
     s.checkRunChanged(ended);
-  }
-
-  /** The run's final row; its output ends with it. */
-  #end(tx: Tx, run: CheckRun): void {
-    this.#outputs.end(tx, run.outputId);
-    this.#put(tx, run, this.#outputs.routes(run.outputId));
-    tx.afterCommit(() => this.#outputs.forget(run.outputId));
-  }
-
-  #put(tx: Tx, run: CheckRun, extra: string[] = []): void {
-    tx.write({
-      sql: `UPDATE check_runs SET status = ?, started_at = ?, ended_at = ?, doc = ? WHERE id = ?`,
-      params: [run.status, run.startedAt ?? null, run.endedAt ?? null, JSON.stringify(run), run.id],
-      expectChanges: 1,
-    });
-    this.#publish(tx, run, extra);
-  }
-
-  #publish(tx: Tx, run: CheckRun, extra: string[] = []): void {
-    tx.change({ op: "upsert", ref: { type: "checkRun", id: run.id }, value: run }, [
-      `thread:${run.threadId}`,
-      ...extra,
-    ]);
   }
 }

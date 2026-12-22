@@ -162,7 +162,8 @@ async function createFollowUp(
       { maxPending: policy.maxPending },
     );
   }
-  const { plan, notes } = planFollowUp(a, policy, await projectRunsChecks(store, project));
+  const checks = await projectRunsChecks(store, project, target.taskId);
+  const { plan, notes } = planFollowUp(a, policy, checks);
   if (!plan) throw new ToolError("invalid_state", "A follow-up needs a condition.");
   const seq = await store.get<{ live: number | null; max: number }>(
     `SELECT (SELECT seq FROM turns WHERE thread_id = ? AND status IN ${LIVE_TURN_STATUSES}) AS live,

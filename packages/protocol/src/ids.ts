@@ -18,6 +18,7 @@ export const ID_PREFIXES = {
   CheckoutId: "cko",
   SnapshotId: "snp",
   CriterionId: "crt",
+  EvaluationId: "evl",
   ChildTaskId: "dlg",
   RunSessionId: "rns",
   RunFindId: "rnf",
@@ -55,6 +56,8 @@ export const CheckRunId = idSchema("CheckRunId");
 export const CheckoutId = idSchema("CheckoutId");
 export const SnapshotId = idSchema("SnapshotId");
 export const CriterionId = idSchema("CriterionId");
+/** One verdict on a criterion (`CriterionEvaluation`). */
+export const EvaluationId = idSchema("EvaluationId");
 /** A delegated sub-agent task (`delegated_tasks` row). Agent tools call it `taskId`. */
 export const ChildTaskId = idSchema("ChildTaskId");
 export const RunSessionId = idSchema("RunSessionId");
@@ -80,6 +83,7 @@ export type CheckRunId = z.infer<typeof CheckRunId>;
 export type CheckoutId = z.infer<typeof CheckoutId>;
 export type SnapshotId = z.infer<typeof SnapshotId>;
 export type CriterionId = z.infer<typeof CriterionId>;
+export type EvaluationId = z.infer<typeof EvaluationId>;
 export type ChildTaskId = z.infer<typeof ChildTaskId>;
 export type RunSessionId = z.infer<typeof RunSessionId>;
 export type RunFindId = z.infer<typeof RunFindId>;
@@ -104,6 +108,7 @@ export const ID_SCHEMAS = {
   CheckoutId,
   SnapshotId,
   CriterionId,
+  EvaluationId,
   ChildTaskId,
   RunSessionId,
   RunFindId,

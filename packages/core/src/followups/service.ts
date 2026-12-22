@@ -7,7 +7,7 @@ import type { FollowUpStatus } from "@mythra/protocol";
 import { commit, ToolError } from "../delegation/context.ts";
 import { TERMINAL_SQL } from "../delegation/tasks.ts";
 import { EngineError, notFound } from "../engine/errors.ts";
-import { LIVE_TURN_STATUSES, loadProject } from "../engine/rows.ts";
+import { LIVE_TURN_STATUSES, loadProject, loadThread } from "../engine/rows.ts";
 import { Tx } from "../engine/tx.ts";
 import {
   type ChecksVerdict,
@@ -132,16 +132,19 @@ export class FollowUpService {
         continue;
       }
       if (verdict === undefined) {
-        verdict = (await this.#runsChecks(f.projectId)) ? null : "noChecks";
+        verdict = (await this.#runsChecks(threadId)) ? null : "noChecks";
       }
       const endedSince = facts.lastEndedAt !== null && facts.lastEndedAt >= f.createdAt;
       if (checksPassedMet(endedSince, facts, verdict)) await this.#fire(f, late);
     }
   }
 
-  async #runsChecks(projectId: string): Promise<boolean> {
-    const project = await loadProject(this.#h.core.store, projectId);
-    return project !== null && (await projectRunsChecks(this.#h.core.store, project));
+  async #runsChecks(threadId: string): Promise<boolean> {
+    const { store } = this.#h.core;
+    const thread = await loadThread(store, threadId);
+    const project = thread && (await loadProject(store, thread.projectId));
+    if (!thread || !project) return false;
+    return projectRunsChecks(store, project, thread.taskId);
   }
 
   /** FU2: once, compare-and-set on `rev`; the outcome is the watched thread right now. */
