@@ -133,6 +133,14 @@ describe("done criteria, on one task", () => {
     expect((await edit(CHECK)).version).toBe(1);
     expect((await edit(`${CHECK} --strict`)).version).toBe(2);
     await until(() => client.says(c, first) === "passed definitionChanged+criterionChanged");
+    // Its check, saved again under a name, is still only this task's (the next test asks for it).
+    const check = (await checksOf(projectId)).find((d) => d.state === "approved");
+    const draft = { name: "Notes", command: `${CHECK} --strict`, kind: "candidate" };
+    await h.ok(
+      "checks.save",
+      { projectId, checkId: check?.id, draft },
+      { expectRev: check?.rev ?? 0 },
+    );
     await run(first);
     await until(() => client.says(c, first) === "passed current met");
 
@@ -188,7 +196,8 @@ describe("done criteria, on one task", () => {
     expect(check).toMatchObject({ taskId, command: `${CHECK} --strict` });
     const elsewhere = await h.thread(projectId);
     expect(await code("checks.run", { threadId: elsewhere.threadId })).toContain("noChecks");
-    expect(await code("checks.remove", { checkId: check?.id })).toContain('"criterion"');
+    const pulled = await code("checks.remove", { checkId: check?.id }, check?.rev);
+    expect(pulled).toContain('"criterion"');
   });
 
   it("an override never reads as met, dies with the files it accepted, and stays on record", async () => {
