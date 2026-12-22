@@ -2,17 +2,22 @@
 // the engine's ports), so they share one file.
 import type {
   Billing,
+  CheckId,
   CheckoutId,
+  CheckRun,
   CheckRunId,
   HostId,
   ItemId,
   OutputId,
+  Principal,
   ProjectId,
   ProviderId,
   QueryName,
+  Receipt,
   RequestAnswer,
   RequestId,
   StreamName,
+  TaskId,
   ThreadId,
   TopicRef,
   TurnId,
@@ -61,6 +66,14 @@ export interface FeatureHost {
    * run again on a lost revision race, so it must only build the step.
    */
   thread<T>(threadId: ThreadId, fn: (s: FeatureStep) => T | Promise<T>): Promise<T>;
+  /**
+   * These results of one thread with their freshness (lifecycle.md §9.3), from one read of its
+   * files now. Every Receipt and check run a feature answers with goes through here.
+   */
+  withFreshness(
+    threadId: ThreadId,
+    r: { receipts?: readonly Receipt[]; checkRuns?: readonly CheckRun[] },
+  ): Promise<{ receipts: Receipt[]; checkRuns: CheckRun[] }>;
   /** The thread's checks settled (followups.md §4.3); call after the results committed. */
   checksSettled(threadId: ThreadId, passed: boolean): void;
   log(message: string, err?: unknown): void;
@@ -143,6 +156,25 @@ export interface ChecksPort extends FeaturePort, TurnEndHooks {
    * all have ended; an engine stop cancels them.
    */
   landChecks?(e: { threadId: ThreadId; tree: string }): Promise<{ name: string; status: string }[]>;
+  /**
+   * The check that proves a done criterion's command (M4.1): the project's with that command, else
+   * the task's own, made (or turned on again) in `tx`. Making one approves the command to run here,
+   * so it needs `mayRun` (FORBIDDEN) and a trusted project (PROJECT_UNTRUSTED). `from`: the checkout
+   * whose files pin the new check's inputs; null for the project folder.
+   */
+  checkFor?(
+    e: {
+      projectId: ProjectId;
+      taskId: TaskId;
+      command: string;
+      from: string | null;
+      by: { id: string; mayRun: boolean };
+      at: string;
+    },
+    tx: Tx,
+  ): Promise<CheckId>;
+  /** No criterion uses this check any more: one that was made for a task is turned off. */
+  releaseCheck?(checkId: CheckId, tx: Tx): Promise<void>;
 }
 
 /** Managed sub-agents (subagents.md); core's `delegation/` implements it. */
@@ -211,6 +243,18 @@ export interface FeaturePorts {
   titles: TitlesPort;
 }
 
+/**
+ * Where a plan item's done criteria go (M5.2). Plans only say what they are; keeping them, and what
+ * proves them, belongs to the done criteria (M4.1).
+ */
+export interface CriteriaSeeder {
+  /**
+   * Gives a task just made from a plan item its first criteria, in order. Runs after the task
+   * committed, never throws, and does nothing in an engine without done criteria.
+   */
+  seed(e: { principal: Principal; taskId: TaskId; statements: readonly string[] }): Promise<void>;
+}
+
 export interface EnginePorts {
   providers: ProviderPort;
   git: GitPort;
@@ -225,4 +269,6 @@ export interface EnginePorts {
   /** Mythra's `/mcp` tools for each provider session; absent in tests that don't need them. */
   agentTools?: AgentToolsPort;
   agentConfig?: AgentConfigPort;
+  /** Default: `criteria.pin`, one command per statement (plans/criteria.ts). */
+  criteria?: CriteriaSeeder;
 }

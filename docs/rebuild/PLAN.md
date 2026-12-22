@@ -305,7 +305,7 @@ and the UI says so honestly.
   input hashes. If the definition changes, it has to be approved again.
   - **Candidate checks** run in the attempt's own worktree after the agent stops, with snapshots before and
     after to catch mutations.
-  - **Reproduction checks** also run against the base, in a disposable tree.
+  - **Reproduction checks** run on the base and on the attempt, each in a disposable tree.
   - Each result records the tree, command, toolchain, exit code and bounded output.
 - **Worktree cost** is handled explicitly. There's a setup-command contract, shared caches (pnpm store,
   `sccache`), short paths on Windows, a disk budget on the Desk, and garbage collection for snapshot refs.
@@ -614,10 +614,10 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 ### M4 · The evidence layer (what makes Mythra better than T3)
 Deliverable: the acceptance demo passes on one machine.
 
-- [ ] M4.1 Done criteria: pin from any message, versioned, inherited by attempts, with explicit manual sign-off.
-- [ ] M4.2 Staleness: invalidate verdicts when the tree or a criterion changes; keep history; overrides never display as passes.
-- [ ] M4.3 [P] Try another approach: a sibling attempt at the original base, with the same request and criteria.
-- [ ] M4.4 [P] Reproduction checks: base vs. attempt in a disposable tree, scripts pinned by digest, and flags on edited tests.
+- [x] M4.1 Done criteria: pin from any message, versioned, inherited by attempts, with explicit manual sign-off.
+- [x] M4.2 Staleness: invalidate verdicts when the tree or a criterion changes; keep history; overrides never display as passes.
+- [x] M4.3 [P] Try another approach: a sibling attempt at the original base, with the same request and criteria.
+- [x] M4.4 [P] Reproduction checks: base vs. attempt, each in a disposable tree, scripts pinned by digest, and flags on edited tests.
 - [ ] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
 - [ ] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
 - [ ] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
@@ -627,10 +627,10 @@ Deliverable: the acceptance demo passes on one machine.
 ### M5 · Plans
 Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents from it.
 
-- [ ] M5.1 `packages/plans`: parser (headings, checkboxes, `[P]`, tags), item identity, source revision.
-- [ ] M5.2 [P] Board view; links between items and tasks; done criteria seeded from item text.
-- [ ] M5.3 [P] Single and batch dispatch, each item in its own worktree.
-- [ ] M5.4 Tick after landing, on the base branch, revalidating the item first. Show the patch and require a decision if anything is ambiguous.
+- [x] M5.1 `packages/plans`: parser (headings, checkboxes, `[P]`, tags), item identity, source revision.
+- [x] M5.2 [P] Board view; links between items and tasks; done criteria seeded from item text.
+- [x] M5.3 [P] Single and batch dispatch, each item in its own worktree.
+- [x] M5.4 Tick after landing, on the base branch, revalidating the item first. Show the patch and require a decision if anything is ambiguous.
 
 ### M7 · Release 2.0
 Order (decisions/0014): every PC item and M4, M5 first; then Morgan's test (M7.8); then the Mac items (M0.9, M1.9 on the Mac, M3.8, M7.4); then M7.9 and M7.10 on Morgan's word.
@@ -714,8 +714,8 @@ Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals
 
 ### Open
 
-- **D6. Windows code signing.** The coordinator owes Morgan a short write-up on Azure Trusted Signing and
-  the alternatives before 2.0.
+- **D6. Windows code signing.** Write-up done: [research/windows-signing.md](../research/windows-signing.md).
+  Waiting on Morgan: buy Azure Artifact Signing, or ship 2.0 unsigned like 1.x.
 - **D7. Remote access over Tailscale for the phone, and SSH or Tailscale between desktops.** Assumed yes.
 - **D8. Data location `~/.mythra/code`** (next to Relay's `~/.mythra/library`). Assumed yes.
 - **D9. Git history.** Keep 1.x history reachable under the new `main`, with no force push. Assumed yes.

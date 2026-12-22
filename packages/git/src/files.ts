@@ -60,3 +60,26 @@ export async function listFiles(git: Git, cwd: string, o: ListFilesOptions): Pro
   }
   return { files, truncated: partial || r.truncated };
 }
+
+/**
+ * Which of these paths (relative to `cwd`, `/`-separated) Git ignores. A change to one of them can't
+ * change a snapshot. A tracked file is never ignored, whatever the rules say.
+ *
+ * quirk: GIT-029
+ * `check-ignore` refuses the literal pathspecs every command here runs with; it reads plain paths
+ * anyway.
+ */
+export async function ignoredPaths(
+  git: Git,
+  cwd: string,
+  paths: readonly string[],
+): Promise<Set<string>> {
+  if (paths.length === 0) return new Set();
+  const r = await git.run(["--no-literal-pathspecs", "check-ignore", "-z", "--stdin"], {
+    cwd,
+    input: paths.map((p) => `${p}\0`).join(""),
+    okCodes: [0, 1],
+    timeoutMs: TIMEOUT_MS,
+  });
+  return new Set(splitNul(r.stdout).map((p) => p.toString("utf8")));
+}

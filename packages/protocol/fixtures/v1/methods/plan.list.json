@@ -1,0 +1,21 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT0000000000001"
+  },
+  "result": {
+    "plans": [
+      {
+        "path": "docs/PLAN.md",
+        "title": "The plan",
+        "items": 3,
+        "checked": 1
+      },
+      {
+        "path": "TODO.md",
+        "title": null,
+        "items": 4,
+        "checked": 0
+      }
+    ]
+  }
+}

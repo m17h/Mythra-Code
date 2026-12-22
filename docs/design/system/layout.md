@@ -22,10 +22,11 @@
   Ctrl+K), New thread, Inbox, Add project, then **project › thread** (no machine grouping), then
   **Chats** (M3.27: its label with a **+** for New chat, then the chats as thread rows; empty, one
   `--text-3` line, "For questions that don't need a project"), Usage and Settings at the foot. A
-  sub-agent you are viewing nests under its thread (the only nested row). **Edit** (M3.30, quiet
-  `--fs-meta` text at the end of the Projects label) swaps the nav for **Select all** · **Cancel** and the
-  foot for a count over a full-width **Remove N** key button until it's done or Esc; every row becomes a
-  checkbox in front of its glyph, and the Chats label selects all chats.
+  sub-agent you are viewing nests under its thread (the only nested row). While a project's plan is on
+  screen, a **Plan** row stands above its threads (M5.2), so the sidebar says where you are. **Edit**
+  (M3.30, quiet `--fs-meta` text at the end of the Projects label) swaps the nav for **Select all** ·
+  **Cancel** and the foot for a count over a full-width **Remove N** key button until it's done or Esc;
+  every row becomes a checkbox in front of its glyph, and the Chats label selects all chats.
 - **Toolbar** (`--toolbar-h` 44): spans the conversation *and* the Agents panel, so showing the panel
   moves no button. In order: sidebar toggle · crumb (project / **title ⌄**) · checkout chip · Run
   control · terminal · ⋯ · hairline · **Agents** with its count. Its right end leaves `--caption-zone`
@@ -42,7 +43,8 @@
 - **Layers** (Settings, a project, Add project) cover the main area, the panel included, never the
   sidebar. Header: ← Back (Esc), title, actions; a 200 px section list (`--nav-w`); content at most
   `--form-max` (720).
-- **Pages** (Inbox, Usage) are centred at `--page-max` (960); a Receipt at `--receipt-max` (1080).
+- **Pages** (Inbox, Usage) are centred at `--page-max` (960); a Receipt at `--receipt-max` (1080); a
+  project's Plan at `--board-max` (1240).
 
 ## Sizes at the reference windows
 
@@ -77,10 +79,12 @@ fixed breakpoints (`w800`, `w1024`, `w1280`, `w1920`) are for things inside a su
 | --- | --- | --- |
 | toolbar | 1100 px, sidebar open | the crumb's project name and slash give way (the sidebar shows the project); the checkout label shortens to 140 px. The branch keeps its words |
 | request card content | 560 px | the command's folder moves under the command |
+| Plan page | 840 px | With agents and Done share the second column |
+| Plan page | 560 px | one column, scrolled as one |
 | window height | 760 px | the new-thread mark is 88 px |
 | window | 1700 × 1000 and up | the new-thread mark is 152 px |
 
-Use container queries (`@container`) for the first two: they depend on the surface, not the window.
+Use container queries (`@container`) for the first four: they depend on the surface, not the window.
 
 ## Resizing
 

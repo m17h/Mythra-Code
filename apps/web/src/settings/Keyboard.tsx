@@ -37,6 +37,8 @@ const LISTS: Entry[] = [
   ["Inbox: move the selection", "J", "K", "↓", "↑"],
   ["Inbox: open the selected item's thread", "Enter"],
   ["Agents panel: move between agents", "↓", "↑", "J", "K"],
+  ["Plan: pick the item, or let it go", "Space", "Enter"],
+  ["Plan: send the picked items", "Ctrl+Enter"],
   ["Any list: move, jump, open", "↓", "↑", "Home", "End", "Enter"],
   ["Palette: the item's second action", "Ctrl+Enter"],
   ["Close a terminal tab", "Delete"],

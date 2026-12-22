@@ -105,7 +105,9 @@ void exited.then((code) => {
 });
 
 const ready = new Promise<void>((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error("seeding took too long")), SEED_LIMIT_MS);
+  // From the last line: the scenes keep growing, and this is for a seed that's stuck, not a long one.
+  const stuck = `seeding got stuck: nothing new for ${SEED_LIMIT_MS / 1000}s`;
+  const timer = setTimeout(() => reject(new Error(stuck)), SEED_LIMIT_MS);
   createInterface({ input: engine.stdout as NodeJS.ReadableStream }).on("line", (line) => {
     if (line.startsWith("MYTHRA_DEV_UI_READY")) {
       clearTimeout(timer);
@@ -113,7 +115,10 @@ const ready = new Promise<void>((resolve, reject) => {
     } else if (line.startsWith("MYTHRA_DEV_UI_FAILED")) {
       clearTimeout(timer);
       reject(new Error(line.slice("MYTHRA_DEV_UI_FAILED ".length)));
-    } else console.log(`engine: ${line}`);
+    } else {
+      timer.refresh();
+      console.log(`engine: ${line}`);
+    }
   });
 });
 

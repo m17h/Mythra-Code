@@ -41,21 +41,27 @@ function quote(text: string): string {
   return `“${(space > 20 ? cut.slice(0, space) : cut).trimEnd().replace(/[.,;:]$/, "")}…”`;
 }
 
-/** Your message's line: the bubble (`children`), with the undo action beside it. */
+/** Your message's line: the bubble (`children`), with its quiet actions beside it. */
 export function MessageLine({
   threadId,
   turnId,
   text,
+  action,
   children,
 }: {
   threadId: string;
   turnId: string | null;
   text: string;
+  /** What else you can do with it, before undo. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className={styles.line}>
-      {turnId && <UndoAction threadId={threadId} turnId={turnId} label={quote(text)} />}
+      <span className={styles.actions}>
+        {action}
+        {turnId && <UndoAction threadId={threadId} turnId={turnId} label={quote(text)} />}
+      </span>
       {children}
     </div>
   );
@@ -87,7 +93,6 @@ function UndoAction({
         tip="Undo this turn's file changes"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={styles.action}
         onClick={() => setOpen(true)}
       />
       <UndoDialog

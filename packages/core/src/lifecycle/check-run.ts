@@ -1,5 +1,5 @@
 // Check runs, check definitions and freshness (lifecycle.md §9). Rows K1…K11.
-import type { CheckDefinition, CheckRun, Freshness } from "@mythra/protocol";
+import type { CheckDefinition, CheckRun, Freshness, StaleReason } from "@mythra/protocol";
 import { armTimer, type CommonEffect, ok, reject, type Step } from "./types.ts";
 
 export type CheckRunStatus = CheckRun["status"];
@@ -161,34 +161,44 @@ export function reduceDefinition(
   }
 }
 
-// ── §9.3 Freshness [M4]: a pure function of the trees and versions ─────────────────────────────
+/** A check made for one task's done criterion runs only for that task's attempts (§9.4). */
+export function checkRunsFor(d: Pick<CheckDefinition, "taskId">, taskId: string | null): boolean {
+  return d.taskId === undefined || d.taskId === taskId;
+}
 
+// ── §9.3 Freshness [M4.2]: a pure function of the trees and versions ───────────────────────────
+
+/** What a result was made for, and how that is now. A Receipt has only its tree. */
 export interface FreshnessInput {
-  readonly liveTree: string | null; // null while being recomputed
+  /** The attempt's files now; null while they're being read, or when they can't be. */
+  readonly liveTree: string | null;
   readonly resultTree: string;
-  readonly checkVersion: number;
-  readonly resultCheckVersion: number;
-  readonly definitionState: DefinitionState;
-  readonly criterion?: { readonly version: number; readonly evaluatedVersion: number };
+  /** A check run, or a verdict that came from one. */
+  readonly check?: {
+    readonly ranVersion: number;
+    readonly version: number;
+    readonly state: DefinitionState;
+  };
+  /** A verdict. */
+  readonly criterion?: { readonly judgedVersion: number; readonly version: number };
   readonly reproduction?: { readonly baseResultTree: string; readonly taskBaseTree: string };
 }
 
 export function freshness(i: FreshnessInput): Freshness {
-  if (i.liveTree === null) return { state: "unknown" };
-  // The spec lists these as first-match; every applicable reason is kept so the UI can say why.
-  const reasons: ("treeChanged" | "definitionChanged" | "criterionChanged" | "baseChanged")[] = [];
-  if (i.liveTree !== i.resultTree) reasons.push("treeChanged");
-  if (i.checkVersion !== i.resultCheckVersion || i.definitionState !== "approved") {
+  // Every reason that applies is kept, so the UI can say why.
+  const reasons: StaleReason[] = [];
+  if (i.liveTree !== null && i.liveTree !== i.resultTree) reasons.push("treeChanged");
+  if (i.check && (i.check.version !== i.check.ranVersion || i.check.state !== "approved")) {
     reasons.push("definitionChanged");
   }
-  if (i.criterion && i.criterion.version !== i.criterion.evaluatedVersion) {
+  if (i.criterion && i.criterion.version !== i.criterion.judgedVersion) {
     reasons.push("criterionChanged");
   }
   if (i.reproduction && i.reproduction.baseResultTree !== i.reproduction.taskBaseTree) {
     reasons.push("baseChanged");
   }
-  const [first, ...rest] = reasons;
-  return first === undefined ? { state: "current" } : { state: "stale", reasons: [first, ...rest] };
+  if (reasons.length > 0) return { state: "stale", reasons };
+  return { state: i.liveTree === null ? "unknown" : "current" };
 }
 
 /** K11 [M4]: a reproduction check also needs a base run unless one is cached for this key. */

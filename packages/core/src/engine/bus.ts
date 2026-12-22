@@ -14,6 +14,8 @@ import {
   requiredScope,
   type StreamName,
 } from "@mythra/protocol";
+import { siblingHandlers } from "../attempts/try-another.ts";
+import { criteriaHandlers } from "../criteria/commands.ts";
 import { handoffHandlers } from "../handoff/start.ts";
 import { commandPayloadHash } from "../store/hash.ts";
 import type { TransactionResult } from "../store/store.ts";
@@ -30,6 +32,7 @@ import { chatHandlers } from "./handlers/chats.ts";
 import { checkoutHandlers } from "./handlers/checkouts.ts";
 import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts";
 import { landHandlers } from "./handlers/land.ts";
+import { planHandlers } from "./handlers/plans.ts";
 import { projectHandlers } from "./handlers/projects.ts";
 import { threadHandlers } from "./handlers/threads.ts";
 import { turnHandlers } from "./handlers/turns.ts";
@@ -53,10 +56,13 @@ const HANDLERS: HandlerTable = {
   ...turnHandlers,
   ...handoffHandlers,
   ...attemptHandlers,
+  ...criteriaHandlers,
+  ...siblingHandlers,
   ...checkoutHandlers,
   ...blobHandlers,
   ...undoHandlers,
   ...landHandlers,
+  ...planHandlers,
   ...accountHandlers,
   "cleanup.remove": cleanupRemove,
 };
@@ -89,6 +95,7 @@ const CAPTURES_BINDING: ReadonlySet<string> = new Set([
   "handoff.start",
   "attempt.tryAnother",
   "attempt.requestChanges",
+  "plan.dispatch",
 ]);
 
 /** How long such a command waits for the first detection before it answers as before. */

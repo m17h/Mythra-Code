@@ -333,6 +333,9 @@ importers:
       '@mythra/git':
         specifier: workspace:*
         version: link:../git
+      '@mythra/plans':
+        specifier: workspace:*
+        version: link:../plans
       '@mythra/protocol':
         specifier: workspace:*
         version: link:../protocol

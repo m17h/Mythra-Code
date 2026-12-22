@@ -1,0 +1,22 @@
+{
+  "params": {
+    "taskId": "tsk_01JFX0TASK00000000000000A1"
+  },
+  "result": {
+    "previewId": "pt1_3f9a1c2e7b4d5a60c1d2e3f4a5b6c7d8",
+    "taskId": "tsk_01JFX0TASK00000000000000A1",
+    "path": "docs/PLAN.md",
+    "branch": "main",
+    "state": "decision",
+    "reasons": ["Its text changed since it was sent."],
+    "item": {
+      "key": "M5.1",
+      "id": "M5.1",
+      "text": "`packages/plans`: parser (headings, checkboxes, tags).",
+      "line": 9
+    },
+    "was": "`packages/plans`: parser.",
+    "patch": "--- a/docs/PLAN.md\n+++ b/docs/PLAN.md\n@@ -8,3 +8,3 @@\n \n-- [ ] M5.1 `packages/plans`: parser (headings, checkboxes, tags).\n+- [x] M5.1 `packages/plans`: parser (headings, checkboxes, tags).\n - [x] M5.2 [P] (PC) Board view.\n",
+    "choices": []
+  }
+}

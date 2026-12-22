@@ -7,6 +7,9 @@ import {
   Checkout,
   CheckRun,
   ContextPreview,
+  Criterion,
+  CriterionEvaluation,
+  CriterionVersion,
   DiffScope,
   DiffSummary,
   FILE_SEARCH_LIMITS,
@@ -29,8 +32,17 @@ import {
   UsageRow,
   VoiceProviderId,
 } from "../entities/index.ts";
-import { CheckRunId, ItemId, OutputId, ProjectId, ReceiptId, ThreadId, TurnId } from "../ids.ts";
-import { Count, Empty, ProviderId, Sha256Hex } from "../primitives.ts";
+import {
+  CheckRunId,
+  CriterionId,
+  ItemId,
+  OutputId,
+  ProjectId,
+  ReceiptId,
+  ThreadId,
+  TurnId,
+} from "../ids.ts";
+import { Count, Empty, GitOid, ProviderId, Sha256Hex } from "../primitives.ts";
 import { SubCloseParams, SubOpenParams, SubOpenResult } from "../subscriptions.ts";
 import { MiB, query } from "./define.ts";
 
@@ -133,6 +145,34 @@ export const queries = {
   "checkout.list": query(
     z.object({ projectId: ProjectId }),
     z.object({ checkouts: z.array(Checkout) }),
+  ),
+  /**
+   * The tree of the attempt's files as they are now, which is what a sign-off or an override is
+   * bound to (M4.1). Null without a Git checkout, or when it can't be read.
+   */
+  "checkout.liveTree": query(
+    z.object({ threadId: ThreadId }),
+    z.object({ tree: GitOid.nullable() }),
+    "M4",
+  ),
+  /**
+   * Everything a done criterion has said and every verdict on it, newest first: revoked and stale
+   * ones too, and a removed criterion's.
+   */
+  "criteria.history": query(
+    z.object({
+      criterionId: CriterionId,
+      /** Verdicts on this attempt only. */
+      threadId: ThreadId.optional(),
+      /** Default 50. */
+      limit: z.int().min(1).max(200).optional(),
+    }),
+    z.object({
+      criterion: Criterion,
+      versions: z.array(CriterionVersion),
+      evaluations: z.array(CriterionEvaluation),
+    }),
+    "M4",
   ),
   "handoff.preview": query(
     z.object({

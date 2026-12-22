@@ -124,7 +124,8 @@ One meaning each, everywhere. Status never relies on colour alone: a shape, a wo
 | ◌ turning arc | working, or waiting on its agents | `--text-2`; all spinners in one phase |
 | ● 6 px dot | ready to review | `--text-1` (ink) |
 | ⊗ | a check or a run failed | `--negative` |
-| ✓ in a circle | a check passed | `--positive` |
+| ⊗ grey | a check failed and you accepted it (M4.1): a failure still, never a pass | `--text-3` |
+| ✓ in a circle | a check passed; you signed a statement off | `--positive` |
 | ◷ clock | queued; a follow-up waiting; a sub-agent waiting for its thread's agent | `--text-3` |
 | ○ ring | a statement nobody has proven yet | `--text-3` |
 | ✓ | a sub-agent is done | `--text-3` (not green: an agent finishing isn't a check passing) |

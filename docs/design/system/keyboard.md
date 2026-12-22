@@ -48,6 +48,10 @@ request has to be read first.
 | Inbox | Enter | open the selected item's thread |
 | Agents panel | ↓ / ↑, J / K | move between agents (the panel is one Tab stop) |
 | Agents panel | Enter | open that agent's thread |
+| Plan | ↓ / ↑, Home / End | move in the column (each column is one Tab stop) |
+| Plan: To do | Space or Enter | pick the item, or let it go |
+| Plan: With agents, Done | Enter | open the item's thread; fold or unfold a heading |
+| Plan | Ctrl+Enter | send the picked items |
 | Sidebar, any list | ↓ / ↑, Home / End, Enter | move, jump, open |
 | Sidebar in edit mode | ↓ / ↑, Home / End, Space or Enter, Esc | move, jump, pick or unpick the row, leave edit mode (Select all, Cancel and Remove N are their own Tab stops) |
 | Palette | ↓ / ↑, Enter | move, run the item |

@@ -35,7 +35,12 @@
         }
       ],
       "checkRunIds": ["ckr_01JFX0CHECKRVN000000001"],
+      "reproRunIds": ["ckr_01JFX0CHECKRVN000000002", "ckr_01JFX0CHECKRVN000000003"],
       "risks": [
+        {
+          "kind": "reproScriptEdited",
+          "paths": ["scripts/redirect.mjs"]
+        },
         {
           "kind": "testsModified",
           "paths": ["src/auth/callback.test.ts"]
@@ -91,6 +96,49 @@
         "outputTruncated": false,
         "startedAt": "2026-12-19T10:03:00.000Z",
         "endedAt": "2026-12-19T10:04:00.000Z"
+      },
+      {
+        "id": "ckr_01JFX0CHECKRVN000000002",
+        "checkId": "chk_01JFX0CHECK0000000000002",
+        "checkVersion": 1,
+        "kind": "reproduction",
+        "threadId": "thr_01JFX0THREAD0000000000002",
+        "target": "base",
+        "tree": "5d41402abc4b2a76b9719d911017c592ae1f3c07",
+        "status": "failed",
+        "exitCode": 1,
+        "durationMs": 2100,
+        "command": "node scripts/redirect.mjs",
+        "cwd": ".",
+        "toolchain": { "node": "22.18.0" },
+        "outputId": "out_01JFX0OVTPVT000000000003",
+        "outputTruncated": false,
+        "startedAt": "2026-12-19T09:40:00.000Z",
+        "endedAt": "2026-12-19T09:40:20.000Z"
+      },
+      {
+        "id": "ckr_01JFX0CHECKRVN000000003",
+        "checkId": "chk_01JFX0CHECK0000000000002",
+        "checkVersion": 1,
+        "kind": "reproduction",
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "turnId": "trn_01JFX0TVRN00000000000001",
+        "target": "attempt",
+        "tree": "23503d7adb268576bc8892fd4a05bec88840903a",
+        "status": "passed",
+        "exitCode": 0,
+        "durationMs": 1900,
+        "command": "node scripts/redirect.mjs",
+        "cwd": ".",
+        "toolchain": { "node": "22.18.0" },
+        "outputId": "out_01JFX0OVTPVT000000000004",
+        "outputTruncated": false,
+        "needsReview": [
+          { "kind": "reproScriptEdited", "paths": ["scripts/redirect.mjs"] },
+          { "kind": "testsModified", "paths": ["src/auth/callback.test.ts"] }
+        ],
+        "startedAt": "2026-12-19T10:04:00.000Z",
+        "endedAt": "2026-12-19T10:04:20.000Z"
       }
     ]
   }

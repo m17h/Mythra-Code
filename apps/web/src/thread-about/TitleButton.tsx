@@ -4,6 +4,7 @@
 // the engine can't show has no title at all.
 import { selectThread } from "@mythra/client";
 import { useRef, useState } from "react";
+import { Letter } from "../attempts/Letter.tsx";
 import { useSelector, useThreadUnavailable } from "../data/hooks.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { AboutThread } from "./AboutThread.tsx";
@@ -40,6 +41,7 @@ export function TitleButton({ threadId }: { threadId: string }) {
         aria-expanded={open}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
+        <Letter thread={thread} />
         <span className={styles.titleText} data-tip-overflow="">
           {thread.title}
         </span>

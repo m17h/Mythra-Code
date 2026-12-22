@@ -111,7 +111,9 @@ type Scope = "view" | "answer" | "stop" | "send" | "host";  // local principal h
 type EngineCapability =
   | "subagents" | "runSessions" | "runFind" | "terminal" | "voice" | "usage" | "spendingLimits" | "relay"
   | "usageHistory"                            // usage.history and usageHistoryStatus (§5.9, decisions/0012)
-  | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "plans" | "pairing"
+  | "handoff" | "checks" | "tryAnother" | "reproChecks" | "plans" | "pairing"
+  | "criteria"                                // criteria.*, and the task topic's criteria and verdicts (§5.4)
+  | "staleness"                               // freshness on verdicts, check runs and Receipts, pushed as files change (§5.4)
   | "land"                                    // land.preview, land.start and land.refresh (§6 "Land")
   | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
@@ -120,6 +122,8 @@ type EngineCapability =
   | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
   | "accounts";                               // accounts.* and thread.continueOnAccount (§5.2, M3.38)
 ```
+
+`plans` covers `plan.*`, `Task.planItem` and Land's `tickPlan` (§5.12, §6 "Plans").
 
 No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
 An older client shows "Update this device"; it never guesses.
@@ -223,7 +227,7 @@ type TopicRef =
 | `projects` | `{projects: Project[]}` | `project` |
 | `project` | `{project, checks: CheckDefinition[], checkouts: Checkout[], runConfig: RunConfig, runFind: RunFind \| null}` | `project`, `checkDefinition`, `checkout`, `runConfig`, `runFind` |
 | `desk` | `{entries: DeskEntry[]}` (all four buckets, ordered) | `deskEntry` |
-| `task` | `{task, criteria: Criterion[], evaluations: CriterionEvaluation[], threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* referenced by those receipts */}` | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
+| `task` | `{task, criteria: Criterion[] /* not removed, in the order pinned */, evaluations: CriterionEvaluation[] /* theirs: the newest 50 per attempt and criterion */, threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* each thread's: running, the newest and the newest result of each check, and those the receipts list */}` (§5.4) | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
 | `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
 | `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[], credits?: ProviderCredits[] /* M3.34 */, history?: UsageHistoryStatus /* M3.35 */}` | `usageSummary`, `budget`, `providerLimit`, `providerCredits`, `usageHistoryStatus` |
@@ -242,7 +246,7 @@ interface ThreadSnapshot {
   draft: Draft | null;
   checkout: Checkout | null;
   latestReceipt: Receipt | null;
-  checkRuns: CheckRun[];               // for latestReceipt + running
+  checkRuns: CheckRun[];               // for latestReceipt + running. A base run it names may be another attempt's
   children: ChildTask[];               // children launched from this thread (linkage below)
   parent: ChildTask | null;            // set when this thread is a child
   followUps: FollowUp[];               // owned or watched by this thread: open + last 20 ended (§5.7a)
@@ -358,7 +362,7 @@ interface RpcError { code: number; message: string; data: { code: ErrorCode; ret
 | 3003 | `THREAD_BUSY` | e.g. Keep while a turn or check is running |
 | 3004 | `LEASE_BUSY` | Checkout held by another writer group (`details: {holder}`) |
 | 3005 | `CHECKOUT_QUARANTINED` | Owner unknown after engine death |
-| 3006 | `STALE_EVIDENCE` | Keep on a stale receipt without `acceptStale` [M4] |
+| 3006 | `STALE_EVIDENCE` | Keep on a stale receipt without `acceptStale`; a sign-off or override for files that have changed since [M4] |
 | 3007 | `STALE_SOURCE` | Handoff or undo source changed since preview (`details: {reason: "ran" \| "files"}`) |
 | 3008 | `PROJECT_UNTRUSTED` | Checks/Run/setup in an untrusted project |
 | 3009 | `NOT_GIT` | Git-only action in a non-Git project |
@@ -399,12 +403,13 @@ interface Commands {
   "runConfig.dismissSuggestion": { args: { runFindId: RunFindId }; result: {} };                      // —      —    host
 
   // ── Checks [A1] ──
-  "checks.save":        { args: { projectId: ProjectId; checkId?: CheckId; draft: CheckDraft };       // project/check req* host
+  "checks.save":        { args: { projectId: ProjectId; checkId?: CheckId; draft: CheckDraft;         // project/check req* host
+                            threadId?: ThreadId; scripts?: "base" | "attempt" /* reproduction only, which needs threadId (§6) */ };
                           result: { checkId: CheckId; version: number } };   // saving = the user's approval; *req when checkId given
   "checks.reapprove":   { args: { checkId: CheckId }; result: { version: number } };                  // check   req  host
   "checks.setEnabled":  { args: { checkId: CheckId; enabled: boolean }; result: {} };                 // check   req  host
   "checks.remove":      { args: { checkId: CheckId }; result: {} };                                   // check   req  host
-  "checks.run":         { args: { threadId: ThreadId; checkIds?: CheckId[] /* default: all approved */ };
+  "checks.run":         { args: { threadId: ThreadId; checkIds?: CheckId[] /* default: all approved candidate checks; name a reproduction */ };
                           result: { checkRunIds: CheckRunId[] } };                                     // thread  —    host
   "checks.cancel":      { args: { checkRunId: CheckRunId }; result: {} };                             // —       —    stop
 
@@ -473,25 +478,42 @@ interface Commands {
   "attempt.requestChanges": { args: { threadId: ThreadId; text: string; refs: ReviewRef[] };          // thread  req  send  [M4]
                           result: { turnId: TurnId } | { queueEntryId: QueueEntryId } };
   "attempt.tryAnother": { args: { sourceThreadId: ThreadId; binding: BindingInput };                  // task    req  send  [M4]
-                          result: { threadId: ThreadId; turnId: TurnId } };
+                          result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
   "handoff.start":      { args: { sourceThreadId: ThreadId; previewId: string; sourceTree: string | null; // thread  req  send
                             briefing: string /* edited text, ≤ 256 KiB */; target: BindingInput; checkout: "same" | "newWorktree" };
                           result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
-  "land.start":         { args: { threadId: ThreadId; mode: LandMode; target: string /* LandPreview.target */; previewId: string };
+  "land.start":         { args: { threadId: ThreadId; mode: LandMode; target: string /* LandPreview.target */; previewId: string;
+                            tickPlan?: boolean /* [M5] merge only: tick its plan item once it's in (§6 "Plans") */ };
                           result: { landId: string } };                                                // thread  req  host  [M4.8]
   "land.refresh":       { args: { threadId: ThreadId }; result: { state: LandState } };              // thread  opt  host  [M4.8]
                           // looks again at a Land's pull request; never pushes or opens one (§6 "Land")
 
-  // ── Criteria [M4] ──
-  "criteria.pin":       { args: { taskId: TaskId; kind: CriterionKind; text: string; sourceItemId?: ItemId; checkId?: CheckId };
+  // ── Criteria [M4.1] (§5.4) ── Refused for an `agent` principal, whatever its scopes (FORBIDDEN).
+  "criteria.pin":       { args: { taskId: TaskId; kind: CriterionKind; text: string /* ≤ 4000 */; sourceItemId?: ItemId; checkId?: CheckId };
                           result: { criterionId: CriterionId } };                                      // task    req  send
+                          // a `command` links a check or makes one; making one needs scope host and a trusted project
   "criteria.edit":      { args: { criterionId: CriterionId; text: string; checkId?: CheckId | null }; result: { version: number } }; // criterion req send
+                          // a new version, unless nothing changed; `checkId: null` finds or makes the check for `text`
   "criteria.remove":    { args: { criterionId: CriterionId }; result: {} };                           // criterion req send
   "criteria.signOff":   { args: { criterionId: CriterionId; threadId: ThreadId; tree: string; note?: string };
-                          result: { evaluationId: string } };                                          // criterion req host
+                          result: { evaluationId: EvaluationId } };                                    // criterion req host
+                          // statement and manual only; `tree` is the one the user looked at (checkout.liveTree)
   "criteria.override":  { args: { criterionId: CriterionId; threadId: ThreadId; tree: string; reason: string };
-                          result: { evaluationId: string } };                                          // criterion req host
-  "criteria.revoke":    { args: { evaluationId: string }; result: {} };                               // criterion req host
+                          result: { evaluationId: EvaluationId } };                                    // criterion req host
+                          // a command whose verdict is `failed` and current; never counts as met
+  "criteria.revoke":    { args: { evaluationId: EvaluationId }; result: {} };                         // criterion req host
+                          // takes back a sign-off or an override; pass the criterion's revision as expectRev
+
+  // ── Plans [M5] (§5.12, §6 "Plans") ──
+  "plan.dispatch":      { args: { projectId: ProjectId; path: string; binding: BindingInput;          // —      none send
+                            items: { key: string; digest: string }[] /* 1–10, as the board showed them */;
+                            note?: string /* ≤ 8000 characters, added to every item's message */ };
+                          result: { started: { key: string; taskId: TaskId; threadId: ThreadId; turnId: TurnId | null }[];
+                            refused: PlanRefusal[] } };       // turnId null: a spending limit holds it queued
+  "plan.tick":          { args: { taskId: TaskId; previewId: string; accept?: boolean;                // —      none host
+                            item?: string /* the user's pick from PlanTickPreview.choices */ };
+                          result: { commit: string | null /* null: it was ticked already */ } };
+  "plan.leaveOpen":     { args: { taskId: TaskId }; result: {} };                                     // —      none host
 
   // ── Checkouts [A1] ──
   "checkout.remove":    { args: { checkoutId: CheckoutId; discardUncommitted: boolean };              // checkout req host
@@ -599,13 +621,19 @@ interface Queries {
   "diff.summary":       { params: { threadId: ThreadId; scope: DiffScope }; result: DiffSummary };
   "diff.file":          { params: { threadId: ThreadId; scope: DiffScope; path: string; contextLines?: number /* default 3 */ };
                           result: FileDiff };                 // ≤ 2 MiB; else truncated: true
-  "receipt.get":        { params: { receiptId: ReceiptId }; result: { receipt: Receipt; checkRuns: CheckRun[] } };
+  "receipt.get":        { params: { receiptId: ReceiptId }; result: { receipt: Receipt; checkRuns: CheckRun[] /* checkRunIds, then reproRunIds */ } };
   "receipt.list":       { params: { threadId: ThreadId; limit?: number }; result: { receipts: Receipt[] } };
   // Requests routed to a parent agent (decisions/0006), any state, oldest first: those a thread's
   // sub-agents sent it, or those a sub-agent sent. For the agents record's tally (M3.12).
   "child.requests":     { params: { threadId: ThreadId; limit?: number /* ≤ 500, default 200 */ }; result: { requests: Request[] } };
   "checks.suggest":     { params: { projectId: ProjectId }; result: { suggestions: CheckDraft[] } };
   "checkRun.get":       { params: { checkRunId: CheckRunId }; result: { checkRun: CheckRun } };
+  "criteria.history":   { params: { criterionId: CriterionId; threadId?: ThreadId; limit?: number /* ≤ 200, default 50 */ };
+                          result: { criterion: Criterion; versions: CriterionVersion[]; evaluations: CriterionEvaluation[] } };  // [M4.1] §5.4
+                          // newest first; revoked and stale verdicts included, and a removed criterion's too
+  "checkout.liveTree":  { params: { threadId: ThreadId }; result: { tree: string | null } };        // [M4.1] the files as they are now;
+                          // null without a Git checkout, or when it can't be read. What a sign-off is bound to (§5.4).
+                          // A removed worktree's is its newest Receipt's
   "output.read":        { params: { outputId: OutputId; offset: number; length: number /* ≤ 1 MiB */ }; result: { data: string; offset: number; eof: boolean } };
   "blob.read":          { params: { digest: string; offset?: number; length?: number /* ≤ 4 MiB */ }; result: { dataBase64: string; size: number; mime: string } };
                           // only blobs a row still references (else NOT_FOUND); `mime` is what the owner stored it as.
@@ -616,6 +644,9 @@ interface Queries {
   "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
+  "plan.list":          { params: { projectId: ProjectId }; result: { plans: PlanFile[] /* ≤ 50, the likeliest first */ } }; // [M5] §5.12
+  "plan.read":          { params: { projectId: ProjectId; path: string }; result: PlanBoard };
+  "plan.tickPreview":   { params: { taskId: TaskId; item?: string /* a key from `choices` */ }; result: PlanTickPreview };
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
   "thread.agentContext": { params: { threadId: ThreadId }; result: AgentContext };       // §5.10, M3.6
   "providers.models":   { params: { provider: ProviderId }; result: { models: ModelInfo[] } };
@@ -648,7 +679,8 @@ type HostId = `hst_${string}`;  type ProjectId = `prj_${string}`;  type TaskId =
 type ThreadId = `thr_${string}`; type TurnId = `trn_${string}`;   type QueueEntryId = `que_${string}`;
 type RequestId = `req_${string}`; type ItemId = `itm_${string}`;  type ReceiptId = `rcp_${string}`;
 type CheckId = `chk_${string}`;  type CheckRunId = `ckr_${string}`; type CheckoutId = `cko_${string}`;
-type SnapshotId = `snp_${string}`; type CriterionId = `crt_${string}`; type ChildTaskId = `dlg_${string}`; /* delegated tasks; see subagents.md §3.2 */
+type SnapshotId = `snp_${string}`; type CriterionId = `crt_${string}`; type EvaluationId = `evl_${string}`;
+type ChildTaskId = `dlg_${string}`; /* delegated tasks; see subagents.md §3.2 */
 type RunSessionId = `rns_${string}`; type RunFindId = `rnf_${string}`; type TerminalId = `trm_${string}`;
 type OutputId = `out_${string}`;
 type Uuid = string; type Iso = string;
@@ -763,7 +795,7 @@ interface Checkout {
 }
 interface CheckoutLease {
   state: "free" | "held" | "quarantined";
-  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" | "undo" };
+  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" | "undo" | "tick" };
   shared: { runSessions: number; terminals: number };
   quarantine?: { pid: number; exePath: string; since: Iso };
 }
@@ -774,21 +806,25 @@ interface CheckDefinition extends CheckDraft {
   id: CheckId; rev: number; projectId: ProjectId; version: number;
   state: "approved" | "needsReapproval" | "disabled";
   inputHashes: Record<string, string>; approvedAt: Iso; approvedBy: string;
+  taskId?: TaskId;                                         // [M4.1] made for a done criterion: runs for this task's attempts only (§5.4)
   pinnedFiles?: { path: string; digest: string }[];        // [M4] reproduction scripts
 }
 interface CheckRun {
   id: CheckRunId; checkId: CheckId; checkVersion: number; threadId: ThreadId; turnId?: TurnId;
-  target: "attempt" | "base";                              // base = reproduction baseline [M4]
+  kind?: "candidate" | "reproduction";                     // absent: candidate. A reproduction ran on a disposable tree, so `cwd` is relative to it [M4.4]
+  target: "attempt" | "base";                              // base: a reproduction on the files the task started from [M4.4]
+  needsReview?: { kind: "reproScriptEdited" | "testsDeleted" | "testsSkipped" | "testsModified" | "configChanged"; paths: string[] }[];
+                                                           // how the attempt changed what judges it: a pass proves nothing until the user looks [M4.4]
   tree: string; treeAfter?: string;                        // before/after snapshots
   status: "queued" | "preparing" | "running" | "verifying" | "passed" | "failed" | "errored" | "timedOut" | "cancelled";
   cancelReason?: "user" | "superseded" | "engineStopped";
   exitCode?: number; durationMs?: number; mutated?: boolean; mutatedFiles?: string[];
   command: string; cwd: string; toolchain: Record<string, string> /* e.g. node, pnpm versions */;
   outputId: OutputId; outputTruncated: boolean;            // bounded: 4 MiB kept
-  freshness?: Freshness;                                   // [M4]
+  freshness?: Freshness;                                   // [M4.2] on `passed` and `failed` runs; computed when served, never stored (§5.4)
   startedAt?: Iso; endedAt?: Iso;
 }
-type Freshness = { state: "current" } | { state: "stale"; reasons: ("treeChanged" | "definitionChanged" | "criterionChanged" | "baseChanged")[] } | { state: "unknown" /* tree hash being computed */ };
+type Freshness = { state: "current" } | { state: "stale"; reasons: ("treeChanged" | "definitionChanged" | "criterionChanged" | "baseChanged")[] } | { state: "unknown" /* the tree is being read, or can't be */ };
 ```
 
 ### 5.3a Chats [A1] (decisions/0010)
@@ -805,7 +841,7 @@ no snapshots. The engine makes the folder again before a session opens if someon
   `attempt.keep|tryAnother` and `land.start` on the chats project or one of its threads fail with
   `INVALID_STATE` and one calm reason. Everything else works as in a project: streaming,
   requests, queue, hand-off to the same checkout, sub-agents (sharing the chat's folder; a worktree is
-  refused), visuals, archive.
+  refused), visuals, archive. `criteria.pin` is refused too, as in any folder that isn't Git (`NOT_GIT`, §5.4).
 - **`/mcp`.** An agent in a chat is told so, isn't offered `mythra_thread_launch`, `mythra_followup_*`,
   `mythra_run_*` or `mythra_checks_*`, and gets `refused` if it calls one anyway.
 - **Adopting.** `project.add` and `project.create` refuse the chats folder and anything inside it.
@@ -882,17 +918,93 @@ interface Task {
   baseSnapshotId: SnapshotId | null;                       // null for non-Git
   request: { itemId: ItemId; text: string };               // the original first message
   parentChildTaskId?: ChildTaskId;                         // set when this task is a managed child
+  planItem?: TaskPlanItem;                                 // [M5] set when it was sent from a plan (§5.12)
   createdAt: Iso;
 }
-type CriterionKind = "statement" | "command" | "manual";   // [M4]
-interface Criterion { id: CriterionId; rev: number; taskId: TaskId; kind: CriterionKind; text: string; version: number; checkId?: CheckId; sourceItemId?: ItemId; removed: boolean }
-interface CriterionEvaluation {                            // [M4]
-  id: string; criterionId: CriterionId; criterionVersion: number; threadId: ThreadId; tree: string;
+type CriterionKind = "statement" | "command" | "manual";   // [M4.1]
+interface Criterion {
+  id: CriterionId; rev: number; taskId: TaskId; kind: CriterionKind; text: string;
+  version: number;                                         // 1, then one more for each edit that changes it
+  checkId?: CheckId;                                       // command: the check that proves it
+  sourceItemId?: ItemId;                                   // the message, or the command in the Work log, it was pinned from
+  removed: boolean;
+}
+interface CriterionVersion { version: number; text: string; checkId?: CheckId; at: Iso }  // criteria.history
+interface CriterionEvaluation {                            // [M4.1] one verdict: a criterion, on an attempt, for a tree
+  id: EvaluationId; criterionId: CriterionId; criterionVersion: number; threadId: ThreadId; tree: string;
   status: "unverified" | "passed" | "failed" | "signedOff" | "overridden" | "claimed";
   evidence: { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "signOff"; by: string; note?: string } | { kind: "override"; by: string; reason: string } | { kind: "agentReport"; itemId: ItemId } | { kind: "none" };
-  freshness: Freshness; at: Iso;
+  freshness: Freshness; at: Iso;                           // at: when the evidence was made (a check run's end)
+  revokedAt?: Iso;                                         // criteria.revoke: only history from then on
 }
 ```
+
+**Done criteria** (M4.1, capability `criteria`; rules in product.md §2.3, the table in lifecycle.md §9.4).
+
+- **Criteria belong to the task, verdicts to one attempt of it.** Every attempt with that `taskId`, however it
+  was made (hand-off, another approach), reads the same criteria at their current version. Nothing is
+  copied, and a new attempt starts with no verdicts. A managed sub-agent has a task of its own.
+- **Versions.** `criteria.edit` makes the next version when the text or the check differs, and answers with the
+  current one when nothing does. A verdict keeps the version it judged and turns stale (`criterionChanged`);
+  `criteria.history` has every version's text. A removed criterion arrives on the topic once more, with
+  `removed: true`, and is gone from later snapshots.
+- **A `command` is proven by a check**: the `checkId` given, else the project's candidate check with the same
+  command at the project's root, else one the engine makes for this task (`CheckDefinition.taskId`). Such a check
+  runs after this task's turns, in Land and in `checks.run` like any approved check, and never for another task.
+  Making one, or giving it a new command, approves a command to run on this machine: it needs scope `host`
+  (`FORBIDDEN`) and a trusted project (`PROJECT_UNTRUSTED`). When its last criterion goes, it's disabled, and its
+  runs stay. `checks.remove` refuses a check a criterion still uses (`INVALID_STATE {state:"criterion"}`), and
+  a check that's turned off can't be linked (`INVALID_STATE {state:"disabled"}`).
+- **A reproduction check proves one too** (M4.4), when `checkId` names it; the engine never picks or makes one
+  by itself. Its run on the attempt is the evidence, never the one on the base, and a pass that `needsReview`
+  gives no verdict. It stays approved when its last criterion goes. `checks.run` runs it on the latest
+  Receipt's files, so once those changed only the next Receipt can make its verdict current.
+- **Editing a command.** With `checkId` left out, the criterion keeps its check, unless the old text was that
+  check's command and the new one isn't: then the engine finds or makes the one for the new text. `null` does
+  that in any case. A command is one line (`INVALID_PARAMS`).
+- **Pinning runs nothing.** When the check already has a result on an attempt, that's the verdict at once.
+- Pinning what's already pinned (same kind and text) answers with that criterion.
+- **Git projects only.** A verdict is bound to a tree, so a chat or a folder project refuses `criteria.pin`
+  (`NOT_GIT`).
+
+**Who writes a verdict**
+
+| `status` | Written by | When |
+| --- | --- | --- |
+| `passed`, `failed` | the engine | A run of the linked check ends `passed` or `failed`, for the run's tree. A run that errored, timed out or was cancelled gives no verdict, nor does a pass that needs review (M4.4). |
+| `signedOff` | `criteria.signOff` | `statement` and `manual` only (`INVALID_STATE {state:"command"}` otherwise). |
+| `overridden` | `criteria.override` | Only over a `command` verdict that is `failed` and current (`INVALID_STATE {state:"notFailed"}`). |
+| `claimed` | the engine | With the Receipt, when the agent's report names the criterion's text under `verified`. |
+| `unverified` | nobody | How a criterion without a verdict reads. The engine never sends one. |
+
+A sign-off or an override names the `tree` the user looked at: `checkout.liveTree`, or the Receipt's while the
+Receipt is current. If the checkout holds another tree by then, nothing is written (`STALE_EVIDENCE`). The
+attempt must be open. `criteria.revoke` takes either back: the verdict stays in the history with `revokedAt`,
+and the one before it counts again.
+
+**The verdict that counts** is one pure function, `verdictOf(criterion, evaluations, threadId)` in
+`@mythra/protocol`, which the engine and every client use: revoked verdicts are out, a claim counts only
+when there's nothing else, a current verdict beats a stale one, and then the latest wins. **`isMet(criterion,
+verdict)`** is the only test of "done": `passed` or `signedOff`, and current. An override, a claim and a stale
+pass are never met. Don't test `status` for a pass anywhere else.
+
+**Freshness** (M4.2, capability `staleness`; the rule is lifecycle.md §9.3) is never stored. The engine
+computes it whenever it serves a `criterionEvaluation`, a `receipt` or a `passed` or `failed` `checkRun`.
+
+- While a client is subscribed to a thread or its task, the engine watches that checkout. After an edit it
+  reads the tree again and sends an `upsert` for each entity whose freshness changed, on both topics,
+  within a second for a repository of ordinary size. A changed criterion or check definition does the same at once.
+- The first snapshot after opening a thread may say `unknown`; the answer follows as `upsert`s.
+- An old verdict that can't count any more may stay `unknown` on the topic instead of getting a change of its
+  own. `verdictOf` picks right all the same, and `criteria.history` always has the exact freshness.
+- Trees are compared by content: putting the files back exactly makes the old verdict current again.
+- Nothing is deleted when a verdict goes stale. The topic keeps the newest 50 per attempt and
+  criterion, and `criteria.history` reads the rest.
+
+**Building on this.** Another attempt needs only the task's id. A plan item pins its criteria with
+`criteria.pin` after `thread.create`, or inside one transaction with core's `engine.pinCriterion`. A new kind of
+check decides its verdict in one place, `verdictOfRun` (core, `lifecycle/criterion.ts`). The Receipt reads
+the task topic and calls `verdictOf` and `isMet` per attempt.
 
 ### 5.5 Threads, turns, queue, requests, items
 
@@ -1109,9 +1221,11 @@ interface Receipt {
   snapshotId: SnapshotId; tree: string; baseSnapshotId: SnapshotId;
   stats: { files: number; insertions: number; deletions: number; binary: number };
   files: { path: string; status: "added" | "modified" | "deleted" | "renamed"; from?: string; insertions: number; deletions: number; binary: boolean }[];
-  checkRunIds: CheckRunId[]; risks: RiskFlag[]; agentReport: AgentReport | null;
+  checkRunIds: CheckRunId[];                               // the checks' runs for this tree: queued after the turn, or a result it already had
+  risks: RiskFlag[]; agentReport: AgentReport | null;
+  reproRunIds?: CheckRunId[];                              // [M4.4] each reproduction check's run on the task's base, then on `tree`
   usage?: UsageAmount; durationMs: number; provider: ProviderId; model: string;
-  freshness?: Freshness;                                   // [M4]
+  freshness?: Freshness;                                   // [M4.2] computed when served, never stored (§5.4)
   keepMessage?: string;                                    // Keep's draft: task title, blank line, report summary
   createdAt: Iso;
 }
@@ -1149,6 +1263,8 @@ interface LandPreview {                                    // a pure read: pins 
   pr: LandChoice & { repo: string | null /* owner/name */; remote: string | null; base: string | null /* the target's upstream */ };
   blocked: string | null;                                  // why land.start is refused right now, in words
   dirty: string[];                                         // uncommitted paths in the attempt's folder, ≤ 20
+  planTick?: PlanTickPreview;                              // [M5] what `tickPlan` would do now; absent when no plan item waits
+                                                           // for its tick, and on a conflict
 }
 interface LandChoice { available: boolean; reason: string | null /* shown as is; null when available */ }
 interface LandRecord {                                     // Thread.land
@@ -1162,6 +1278,7 @@ interface LandRecord {                                     // Thread.land
   pr?: { state: "intent" | "open" | "merged" | "closed" | "unknown"; repo: string; base: string; url?: string; number?: number };
   baseUpdate?: { state: "updated" | "upToDate" | "skipped"; detail: string };  // after the pull request merged
   inventory?: { removed: LandInventoryEntry[]; kept: LandInventoryEntry[] };   // the retention inventory
+  tickPlan?: true;                                         // [M5] the user asked for the plan item's tick
   error?: string;                                          // why it stopped, shown as is
   startedAt: Iso; updatedAt: Iso;
 }
@@ -1408,7 +1525,7 @@ interface DeskEntry {
       | "spendingLimit" | "providerSignedOut" | "childResultsHeld" | "checksFailed" | "readyToReview" | "running"
       | "followUpWaiting";                                  // bucket 4: an otherwise idle thread's waiting follow-ups
   projectId: ProjectId; taskId?: TaskId; threadId?: ThreadId; parentThreadId?: ThreadId;
-  title: string; detail: string; since: Iso;               // ordering: bucket, then since ascending
+  title: string; detail: string; since: Iso;               // ordering: bucket, then since ascending. Title: "Fix the upload test · B" for an attempt after A
   refs: { requestId?: RequestId; receiptId?: ReceiptId; turnId?: TurnId; queueEntryId?: QueueEntryId; checkoutId?: CheckoutId; budgetId?: string };
   waitingOn?: { followUpId: FollowUpId; threadId: ThreadId; title: string; when: FollowUp["when"]; dueAt?: Iso }[];
                                                            // the thread's waiting follow-ups, on its first entry (followups.md §7)
@@ -1459,6 +1576,58 @@ live in the project file, the user's own override per project and their presets 
 database (decisions/0004). `Project.defaultProvider` / `defaultModel` are the base of the personal
 layer's `roles.main`; an explicit personal value wins.
 
+### 5.12 Plans [M5]
+
+A plan is a Markdown file of the project with checkbox items (product.md §2.23). `packages/plans` parses
+it and finds items again; the engine adds the files, Git and the links. Nothing about a plan is stored but
+`Task.planItem`: which item that is now, and how far its work got, is worked out on every read.
+
+```ts
+interface PlanFile { path: string /* from the project folder, "/"-separated */; title: string | null; items: number; checked: number }
+interface PlanSection { title: string; level: number /* 1–6 */; path: string[] /* its headings, outermost first, without the document's title */;
+  intro: string /* the first paragraph under it, on one line */ }
+interface PlanItem {
+  key: string;                                             // names the item in this revision: its ID when no other item has it
+  id: string | null; parallel: boolean /* [P] */; tags: string[];
+  checked: boolean; text: string;                          // Markdown on one line, without the ID, [P] and tags
+  digest: string;                                          // of all it says, sub-items and notes too; not of which boxes are
+                                                           // ticked or how it's wrapped
+  section: number | null; parent: number | null;           // index in sections; index in items of the one it's nested in
+  line: number;
+}
+interface PlanBoard {
+  path: string; title: string | null; revision: string /* of the whole file */;
+  sections: PlanSection[]; items: PlanItem[];
+  links: PlanLink[];                                       // the latest first, at most one per item
+  blocked: string | null;                                  // why nothing here can be sent (not a Git project), in words
+}
+interface PlanLink {                                       // an item and the task that does it
+  taskId: TaskId; thread: Thread;                          // the attempt that landed, else the one that moved last
+  state: "active" /* an agent has it */ | "landed" /* on the user's branch, not ticked */ | "done" /* ticked since */;
+  item: string | null;                                     // its key now; null when the plan no longer has it
+  id: string | null; text: string;                         // as it was sent
+}
+interface TaskPlanItem {                                   // Task.planItem
+  path: string; revision: string; item: PlanAnchor;        // as it was sent
+  settled?: { as: "ticked" | "left"; commit?: string /* absent when it was ticked already */; at: Iso };
+}
+interface PlanAnchor {                                     // what finds the item again after edits
+  id?: string; text: string; digest: string; place: string /* its headings and parents, in words */;
+  before?: string; after?: string; twins?: number;         // its neighbours' hashes; how many others said the same
+}
+interface PlanRefusal { key: string; reason: string /* shown as is */ }
+interface PlanTickPreview {                                // a pure read: pins nothing
+  previewId: string;                                       // covers everything below; plan.tick refuses (STALE_SOURCE) once it differs
+  taskId: TaskId; path: string; branch: string | null;     // the branch the work landed on
+  state: "ready" | "decision" | "choose" | "ticked" | "blocked";
+  reasons: string[];                                       // shown as they are
+  item: { key: string; id: string | null; text: string; line: number } | null;  // as the branch has it now
+  was: string | null;                                      // what it said when it was sent, when that differs
+  patch: string | null;                                    // the exact change, a unified diff; only on ready and decision
+  choices: { key: string; id: string | null; text: string; line: number; checked: boolean }[];  // on choose
+}
+```
+
 ---
 
 ## 6. Behaviour notes that affect the wire
@@ -1489,6 +1658,9 @@ layer's `roles.main`; an explicit personal value wins.
   changes (`INVALID_STATE dirty`). Its branch is deleted only when every commit on it is on another branch;
   otherwise `branch.keptReason` says why it stayed. The checkout row stays with `removedAt`.
 - **`cleanup.remove`** never deletes a user's folder and never stops work: see §5.3b.
+- **`handoff.preview`** lists the task's done criteria with where the source stands on each (M4.1): passed,
+  signed off, fails, fails but accepted, or not proven yet. The new attempt inherits the criteria, never the
+  verdicts.
 - **`handoff.start`** refuses while the source or its children run (`THREAD_BUSY`). It pins a `handoff`
   snapshot of the source checkout; if its tree differs from `sourceTree`, or the source has run or its queue
   changed since `previewId`, → `STALE_SOURCE`. The new thread joins the source's task (next label, `A2`),
@@ -1497,6 +1669,35 @@ layer's `roles.main`; an explicit personal value wins.
   `handedOff` and moves the source's queued messages out (the briefing lists them). `checkout:"newWorktree"`
   restores the pinned snapshot, uncommitted edits included, into a new managed worktree and leaves the source
   open. Child threads can't be handed off (`INVALID_STATE`).
+- **`attempt.tryAnother`** (capability `tryAnother`, M4.3) starts a sibling attempt at the source thread's task.
+  Its `expectRev` is the **task's** revision, which the command always moves, so of two clicks one starts an
+  attempt and the other gets `REVISION_CONFLICT`. The new thread has the next letter no attempt of the task ever
+  had, lineage `sibling`, the task's title and its first message as it was sent, images and skills included.
+  After the commit its worktree is restored to the task's base snapshot exactly, files that weren't
+  committed then included; a restart in between makes it from the same snapshot, never from HEAD. The base is
+  pinned, so nothing is read from the source's checkout, no lease is taken on it, and the source may still
+  run. Criteria are the task's, so nothing is copied. A task everybody gave up on (`abandoned`) is open again.
+  Refused: a project without Git (`NOT_GIT`), and `INVALID_STATE` for a sub-agent's thread (`child`), a task whose
+  first attempt hasn't started (`noBase`) or has no message (`noRequest`), and a base whose files aren't kept
+  any more (`baseGone`).
+- **Reproduction checks** (capability `reproChecks`, M4.4; the runs are lifecycle.md §9.1 K11–K15).
+  - **Saving one** needs `threadId` (`INVALID_PARAMS`): the check is for that thread's task, which
+    `CheckDefinition.taskId` names, and runs for its attempts only. It approves the draft's command and the scripts
+    that runs, listed with their digests in `pinnedFiles`; for a `package.json` that's only the scripts the
+    command reaches. `scripts: "base"` (the default) takes each script as the task started with it, else as the
+    project folder has it, else from this attempt. `"attempt"` takes this attempt's first, as its latest Receipt
+    has it. `inputHashes` is empty. Refused: `PROJECT_UNTRUSTED`, `NOT_GIT`, and `INVALID_STATE` when there's no
+    Receipt to take the attempt's scripts from (`noReceipt`), a script is over 1 MB (`scriptTooBig`), the check
+    was saved as the other kind (its kind) or was made for another task (`otherTask`).
+  - **Running.** Each Receipt starts what its task's approved reproduction checks still need and names those runs in
+    `reproRunIds`. `checks.run` with a reproduction check's id runs it on the thread's latest Receipt, while a turn
+    runs too, and names the new runs there in place of that check's earlier ones. Refused: `PROJECT_UNTRUSTED`,
+    and `INVALID_STATE` when there's no Receipt yet (`noReceipt`), its files aren't kept (`noTree`) or another
+    Receipt came in meanwhile (`newReceipt`). A run and its changes go to every attempt of the task, since they
+    share the base's.
+  - **Reading one.** The attempt fixed the problem when its run `passed`, the base's `failed` or `timedOut`, and
+    `needsReview` is absent. A base run is never a verdict on an attempt: it isn't counted in Desk entries, in a
+    hand-off's briefing or in "checks passed".
 - **Undo this turn** (`turn.undo`, decisions/0010) puts the thread's checkout files back as they were when a
   finished turn started, using the engine's own snapshots: it never resets, commits or moves HEAD or the
   branch, and leaves Git's index as it is. Undoing an earlier turn undoes every later turn's changes too.
@@ -1572,6 +1773,50 @@ layer's `roles.main`; an explicit personal value wins.
   - **Restart.** A Land still `checking` or `landing` when the engine stopped becomes `interrupted` at
     the next start (lifecycle.md §10.4), with its leases freed; a push or pull request it had only started
     becomes `unknown`. Nothing is retried.
+- **Plans** (`plan.*`, capability `plans`, M5, product.md §2.23). The file is the user's: everything here
+  reads it, except `plan.tick` and Land's `tickPlan`.
+  - **Reading.** `plan.list` looks at the project's `.md` and `.markdown` files (Git's own list, or a walk
+    without Git) and returns those with checkbox items, `PLAN.md` first. `plan.read` gives the file as the
+    project folder has it, uncommitted edits included. A path must resolve, links and junctions followed,
+    to a Markdown file inside the project folder: `NOT_FOUND`, `TOO_LARGE` (over 1 MiB) or
+    `INVALID_PARAMS` (outside, not Markdown, not UTF-8) otherwise. The chats project has none
+    (`INVALID_STATE chat`). No topic carries a plan: a client reads again after its own commands, when
+    threads change and when its window comes back to the front.
+  - **Which item is which.** The same ID with the same words is the same item, wherever it is now. Repeats
+    are told apart by where they are, what's under them and what they're next to. Otherwise it's the item
+    with its words under another ID, or with its ID and other words; one without an ID that was edited in
+    place is itself while it still has a neighbour it had and about half its words. When several fit, a
+    link shows the likeliest and a tick asks (`choose`).
+  - **`plan.dispatch`** starts its items in one transaction of the global lane: for each, a task, a thread
+    and a new managed worktree, all from the project folder's HEAD. So a resend, a second click or a
+    crash never starts an item twice, or half of a batch. There, each item is checked against the plan and
+    the links as they are now. One that is gone, says something else than its `digest`, is ticked, is with
+    an agent, has landed work to settle, is part of such an item or of one being sent, or holds one an
+    agent has, is `refused` with why; the others start. When none can, the command fails
+    (`INVALID_STATE refused`), as it does without Git (`notGit`) or without a commit (`unborn`). What an
+    item asks for is pinned with `criteria.pin` after the commit, as the principal that sent it.
+  - **`plan.tickPreview`** reads the plan from the branch the work landed on (`Thread.land.target`), never
+    from a folder, and finds the item in it. `ready`: exactly what was sent, still open. `decision`: it can
+    be ticked, and `reasons` says what to look at first: another ID, other words, other notes, another
+    place, open sub-items that are ticked with it, that the user picked it, or that it landed by pull
+    request (the tick is then a local commit the remote doesn't have). `choose`: ask again with `item`.
+    `blocked`: nothing landed, left open, the branch gone or without the work, the plan or the item not on
+    it, the plan changed but not committed in the folder that branch is checked out in, or another writer
+    there.
+  - **`plan.tick`** works the preview out again: `STALE_SOURCE` when it isn't `previewId`'s, `INVALID_STATE`
+    on `blocked`, on `choose`, and on a `decision` without `accept`. Then it takes that folder's Git-op
+    lease `tick`, makes one commit on the branch that changes the boxes and not another byte of the file
+    ("Tick M5.1 in PLAN.md"), and moves the branch the way Land's merge does: by compare-and-set, its
+    folder following. The task is settled with a notice in the thread. A crash after the commit leaves the
+    item ticked in Git: the next preview says `ticked`, and ticking then only records it
+    (`commit: null`). Nothing is pushed.
+  - **`plan.leaveOpen`** settles the item as `left`, writes no file and frees it to be sent again. Before
+    anything landed it's refused (`INVALID_STATE notLanded`), and so is settling twice (`settled`).
+  - **With Land.** `LandPreview.planTick` is that preview for the tree the target would have. With
+    `tickPlan`, a merge ticks the item right after the target moved, while Land still holds that folder
+    (or takes it, if the target had the work already), and only when the preview is `ready` then.
+    Otherwise nothing is written and a notice says why; the Land ends `landed` either way. `mode: "pr"`
+    ignores `tickPlan`.
 - **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
   unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.
 - **Credentials, Keep, Land, settings, voice key, projects and checks** require scope `host`, which only the

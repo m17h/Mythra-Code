@@ -61,11 +61,20 @@ export function useLand(thread: Thread) {
     }
   }
 
-  /** One `land.start` for this preview. True once the engine claimed it. */
-  const start = (mode: LandMode) => {
+  /**
+   * One `land.start` for this preview, ticking its plan item too when the user left that on. True
+   * once the engine claimed it.
+   */
+  const start = (mode: LandMode, tickPlan: boolean) => {
     const p = preview;
     if (!p?.target || !canStart) return Promise.resolve(false);
-    const args = { threadId, mode, target: p.target, previewId: p.previewId };
+    const args = {
+      threadId,
+      mode,
+      target: p.target,
+      previewId: p.previewId,
+      ...(tickPlan ? { tickPlan: true as const } : {}),
+    };
     return once("start", () => client.call("land.start", args, { expectRev: thread.rev }));
   };
 

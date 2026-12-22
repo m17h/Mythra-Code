@@ -3,6 +3,7 @@
 import { resolve } from "node:path";
 import {
   type Checkout,
+  type Criterion,
   DEFAULT_TITLE_SETTINGS,
   DEFAULT_USAGE_SHOW,
   DEFAULT_WINDOW_CLOSE,
@@ -15,7 +16,7 @@ import {
   type Thread,
   type Turn,
 } from "@mythra/protocol";
-import type { Row } from "../store/messages.ts";
+import type { Row, SqlParams } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
 
 export const LIVE_TURN_STATUSES = "('queued', 'starting', 'running', 'stopping', 'unresolved')";
@@ -24,6 +25,8 @@ export type DocTable =
   | "projects"
   | "checkouts"
   | "tasks"
+  | "criteria"
+  | "check_definitions"
   | "threads"
   | "turns"
   | "items"
@@ -47,10 +50,24 @@ export async function loadDoc<T>(store: Store, table: DocTable, id: string): Pro
 export const loadProject = (s: Store, id: string) => loadDoc<Project>(s, "projects", id);
 export const loadCheckout = (s: Store, id: string) => loadDoc<Checkout>(s, "checkouts", id);
 export const loadTask = (s: Store, id: string) => loadDoc<Task>(s, "tasks", id);
+export const loadCriterion = (s: Store, id: string) => loadDoc<Criterion>(s, "criteria", id);
 export const loadThread = (s: Store, id: string) => loadDoc<Thread>(s, "threads", id);
 export const loadTurn = (s: Store, id: string) => loadDoc<Turn>(s, "turns", id);
 export const loadRequest = (s: Store, id: string) => loadDoc<Request>(s, "requests", id);
 export const loadQueueEntry = (s: Store, id: string) => loadDoc<QueueEntry>(s, "queue_entries", id);
+
+export type Queries<K extends string> = Record<K, { sql: string; params?: SqlParams }>;
+
+/** Reads named queries from one consistent store state; each result is found by its name. */
+export async function readNamed<K extends string>(
+  store: Store,
+  queries: Queries<K>,
+): Promise<{ watermark: string; rows: Record<K, Row[]> }> {
+  const names = Object.keys(queries) as K[];
+  const { watermark, results } = await store.read(names.map((n) => queries[n]));
+  const rows = Object.fromEntries(names.map((n, i) => [n, results[i] ?? []])) as Record<K, Row[]>;
+  return { watermark, rows };
+}
 
 export async function loadDraft(s: Store, threadId: string): Promise<Draft | null> {
   return parseDoc<Draft>(await s.get("SELECT doc FROM drafts WHERE thread_id = ?", [threadId]));

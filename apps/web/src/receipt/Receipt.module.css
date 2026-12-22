@@ -114,6 +114,26 @@
   color: var(--text-3);
 }
 
+/* The files changed since. Checks and Done when say so for themselves */
+.stale {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  margin: var(--sp-12) 0 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.staleIcon {
+  flex: none;
+  color: var(--text-3);
+}
+
+.headEnd {
+  margin-left: auto;
+}
+
 .note {
   margin: var(--sp-8) 0 0;
   font-size: var(--fs-meta);
@@ -172,6 +192,10 @@
   color: var(--text-3);
 }
 
+.checkCmd[data-name] {
+  color: var(--text-1);
+}
+
 .checkResult {
   flex: none;
   color: var(--text-1);
@@ -179,6 +203,18 @@
 
 .checkResult[data-status="failed"] {
   color: var(--negative);
+}
+
+/* A result from before the files changed: drawn as a ghost, its reason in full */
+.checkLine[data-ghost] > :first-child,
+.checkLine[data-ghost] > .checkResult {
+  opacity: var(--ghost);
+}
+
+.checkWhy {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
 }
 
 .checkFacts {
