@@ -281,9 +281,18 @@ function Preview({
   );
 }
 
+/** A picture inside the page, as one word: nobody reads a megabyte of base64. Copy still takes it all. */
+const shortFiles = (text: string) =>
+  text.replace(
+    /(data:[\w/+.-]+;base64,)([A-Za-z0-9+/=]{200,})/g,
+    (_, head: string, data: string) => {
+      return `${head}… (${Math.max(1, Math.round((data.length * 3) / 4096))} KB)`;
+    },
+  );
+
 /** The source with line numbers; plain until Shiki is wired. */
 function Source({ text }: { text: string }) {
-  const lines = useMemo(() => text.split("\n"), [text]);
+  const lines = useMemo(() => shortFiles(text).split("\n"), [text]);
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take keyboard focus
     <pre className={styles.source} tabIndex={0}>

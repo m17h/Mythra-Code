@@ -23,9 +23,10 @@ import { seedAccounts } from "./seed-accounts.ts";
 import { seedAttempts, seedPair } from "./seed-attempts.ts";
 import { seedCriteria } from "./seed-criteria.ts";
 import { seedLand } from "./seed-land.ts";
+import { writePictures } from "./seed-pictures.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
 import { seedSecondOpinions } from "./seed-second-opinion.ts";
-import { SHOWN, SHOWN_TURNS, VISUALS_TURNS } from "./seed-visuals.ts";
+import { LAST, SHOWN, SHOWN_TURNS, VISUALS_TURNS } from "./seed-visuals.ts";
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
 const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
@@ -166,10 +167,20 @@ export class Seeder {
       await this.#send(pages.threadId, "And the next one?");
       await this.#until(pages.threadId, "completed", n);
     }
+    const { checkout } = (await this.#e.snapshot("thread", { threadId: pages.threadId }))
+      .snapshot as ThreadSnapshot;
+    if (checkout) writePictures(checkout.path);
+    let last = "";
     for (const [i, { show }] of SHOWN.entries()) {
       await this.#send(pages.threadId, "Show me that one too.");
       await this.#until(pages.threadId, "request");
-      for (const args of show) await this.#tool(pages.server, "mythra_show", args);
+      for (const args of show) {
+        const shown = await this.#tool(pages.server, "mythra_show", {
+          ...args,
+          ...(args.replaces === LAST ? { replaces: last } : {}),
+        });
+        last = (JSON.parse(shown) as { itemId: string }).itemId;
+      }
       await this.#allow(pages.threadId);
       await this.#until(pages.threadId, "completed", VISUALS_TURNS.length + i + 1);
     }
@@ -320,7 +331,7 @@ export class Seeder {
     }
   }
 
-  async #tool(server: McpServerConfig | null, name: string, args: unknown): Promise<void> {
+  async #tool(server: McpServerConfig | null, name: string, args: unknown): Promise<string> {
     if (!server) throw new Error(`seed: no /mcp server for ${name}`);
     const c = new Client({ name: "mythra-dev-ui", version: "1.0.0" });
     await c.connect(
@@ -334,6 +345,7 @@ export class Seeder {
       content: { text?: string }[];
     };
     if (r.isError) throw new Error(`seed: ${name} failed: ${r.content[0]?.text ?? ""}`);
+    return r.content[0]?.text ?? "";
   }
 
   async #ok<T = unknown>(method: string, args: unknown, expectRev?: number): Promise<T> {

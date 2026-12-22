@@ -1,7 +1,7 @@
 // How a page looks before the agent styles anything: Mythra's own tokens as CSS variables, and a small
 // stylesheet that makes plain HTML look like the reply it's in: the same type, rhythm, tables, lists and
-// code as timeline/markdown/markdown.module.css and ui/CodeBlock, value for value. Change them together. The stylesheet is one cascade layer, so any rule
-// the agent writes wins, whatever its selector. `mythra_show`'s description (apps/engine/src/mcp/
+// code as timeline/markdown/markdown.module.css and ui/CodeBlock, value for value: change them together.
+// The stylesheet is one cascade layer, so any rule the agent writes wins, whatever its selector. `mythra_show`'s description (apps/engine/src/mcp/
 // descriptions.ts) tells agents these names: change them together.
 
 /** The tokens (styles/tokens.css) a page can use. Colours are light-dark(), so they follow the mode. */
@@ -62,8 +62,9 @@ button{padding:0 12px;font-weight:500;cursor:pointer}button:hover{background-ima
 input[type=range]{vertical-align:middle}summary{cursor:pointer;font-weight:500}details[open]>summary{margin-bottom:8px}
 .m-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;margin:0 0 16px}
 .m-card{padding:14px 16px;border:1px solid var(--line-1);border-radius:var(--r-lg);background:var(--fill-quiet)}
+img,video{max-width:100%;height:auto}
+.mythra-missing{display:inline-flex;align-items:center;min-height:32px;box-sizing:border-box;padding:0 12px;border:1px dashed var(--line-2);border-radius:var(--r-md);font-size:12px;line-height:18px;color:var(--text-3)}
 .m-card table{box-shadow:none}.m-card>:first-child{margin-top:0}.m-card>:last-child{margin-bottom:0}
-body>:nth-child(1 of :not(title,style,script,meta,link)):is(h1,h2,h3,h4,h5,h6){margin-top:8px}
 .m-stat>*{display:block;line-height:18px}.m-stat>span{font-size:12px;color:var(--text-2)}
 .m-stat>b{font-size:24px;line-height:1.3;font-weight:600;letter-spacing:-.011em;font-variant-numeric:tabular-nums}
 .m-badge{display:inline-block;padding:0 8px;line-height:18px;border-radius:999px;font-size:12px;font-weight:500;color:var(--text-2);background:var(--fill-hover)}

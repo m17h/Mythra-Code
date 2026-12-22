@@ -12,15 +12,15 @@ export const ShowInput = z
       .string()
       .min(1)
       .max(VISUAL_LIMITS.titleChars)
-      .describe("A short title shown above it."),
+      .describe("A short title, shown when the user points at it."),
     html: z
       .string()
       .min(1)
       .max(VISUAL_LIMITS.htmlBytes)
       .optional()
       .describe(
-        "An HTML fragment or page: inline CSS and JS only, no network. Plain HTML is already styled; " +
-          "use var(--…) colours so it fits light and dark.",
+        "An HTML fragment or page: inline CSS and JS, no network; project images by path. Plain HTML " +
+          "is already styled; use var(--…) colours so it fits light and dark.",
       ),
     svg: z.string().min(1).max(VISUAL_LIMITS.svgBytes).optional().describe("SVG markup."),
     mermaid: z

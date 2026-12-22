@@ -14,6 +14,7 @@ import {
   ToolError,
 } from "../delegation/context.ts";
 import { type ThreadStep, workDir } from "../engine/view.ts";
+import { locateFiles } from "../files/locate.ts";
 import {
   addMediaItem,
   type NewImage,
@@ -26,6 +27,7 @@ import {
   turnUsage,
 } from "./media.ts";
 import { outsideLoads } from "./outside.ts";
+import { embedImages } from "./page-images.ts";
 import { checkReadablePath } from "./paths.ts";
 
 const MAX_BYTES: Record<VisualKind, number> = {
@@ -94,7 +96,8 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
   let visual: NewVisual | null = null;
   const notes: string[] = [];
   if (a.imagePath === undefined) {
-    const { kind, text } = visualText(a);
+    const { kind, text: written } = visualText(a);
+    let text = written;
     const bytes = Buffer.byteLength(text, "utf8");
     if (bytes > MAX_BYTES[kind]) {
       throw new ToolError(
@@ -116,9 +119,15 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
       }
       if (misses.length) {
         notes.push(
-          `These won't load (visuals have no network): ${misses.join(", ")}. Use data: URLs or inline SVG.`,
+          `These won't load (visuals have no network): ${misses.join(", ")}. Save them in your working folder and use their path, or inline SVG.`,
         );
       }
+      const { store, ports } = ctx.core;
+      const page = await embedImages(text, (paths) =>
+        locateFiles(store, ports.git, c.threadId, paths),
+      );
+      text = page.html;
+      notes.push(...page.notes);
     }
     const stored = await storeVisualContent(ctx.core.ports.blobs, kind, text);
     visual = { title: a.title, kind, stored, height: a.height };

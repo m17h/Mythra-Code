@@ -21,6 +21,10 @@ export const VISUAL_LIMITS = {
   chartBytes: 256 * KiB,
   chartPoints: 20_000,
   imageBytes: 10 * MiB,
+  /** Project pictures inside a page: each, together and how many. They come on top of the page's own size. */
+  pageImageBytes: 2 * MiB,
+  pageImagesBytes: 5 * MiB,
+  pageImages: 20,
   /** Visuals and images together, per turn. */
   perTurnItems: 24,
   perTurnBytes: 40 * MiB,

@@ -174,6 +174,53 @@ describe("mythra_show", () => {
     expect(seen).toMatchObject({ pngBase64: PNG_B64, result: { shown: true, check: facts } });
   });
 
+  it("puts the project's pictures in a page, and never one from outside the checkout", async () => {
+    h = await Harness.start({ turns: [blocked()] });
+    const { threadId, caller } = await runningThread(h);
+    const png = Buffer.from(PNG_B64, "base64");
+    mkdirSync(join(h.projectDir, "img"), { recursive: true });
+    writeFileSync(join(h.projectDir, "img", "a b.png"), png);
+    writeFileSync(join(h.projectDir, "logo.svg"), "<svg onload='alert(1)'></svg>");
+    writeFileSync(join(h.projectDir, "keys.png"), "TOKEN=abc");
+    const outside = join(h.dataDir, "..", "outside");
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, "secret.png"), png);
+    symlinkSync(outside, join(h.projectDir, "linked"), "junction");
+    const data = `data:image/png;base64,${PNG_B64}`;
+    const page = async (html: string) => {
+      const { notes } = await show(caller, { title: "Page", html });
+      const item = (await items(threadId)).findLast((i) => i.type === "visual");
+      return { html: item?.type === "visual" ? item.content : undefined, notes: notes ?? [] };
+    };
+
+    const good = await page(
+      `<img src="img/a%20b.png" srcset="img/a%20b.png 2x" alt="A"><div style="background:url('./img/a b.png')"></div>` +
+        `<svg><image href="/logo.svg"/></svg><!-- <img src="old.png"> --><script>x='<img src="img/a b.png">';y='<img src="\${z}.png">'</script>`,
+    );
+    const svg = `data:image/svg+xml;base64,${Buffer.from("<svg onload='alert(1)'></svg>").toString("base64")}`;
+    expect(good).toEqual({
+      html:
+        `<img src="${data}" alt="A"><div style="background:url(${data})"></div>` +
+        `<svg><image href="${svg}"/></svg><!-- <img src="old.png"> --><script>x='<img src="${data}">';y='<img src="\${z}.png">'</script>`,
+      notes: [],
+    });
+
+    const refused = [
+      join(outside, "secret.png"),
+      "../outside/secret.png",
+      "linked/secret.png",
+      `file:///${join(outside, "secret.png").replaceAll("\\", "/")}`,
+      "keys.png",
+      "nothing.png",
+    ];
+    for (const src of refused) {
+      const bad = await page(`<p>x</p><img src="${src}"><i style="background:url(${src})"></i>`);
+      expect(bad.html, src).not.toContain("data:");
+      expect(bad.html, src).toContain("mythra-missing");
+      expect(bad.notes.join(), src).toContain(src);
+    }
+  });
+
   it("shows an image inside the checkout and refuses one outside it, also through a junction", async () => {
     h = await Harness.start({ turns: [blocked()] });
     const { threadId, caller } = await runningThread(h);

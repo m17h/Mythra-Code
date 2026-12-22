@@ -166,6 +166,41 @@ export const VISUALS_TURNS: FakeTurn[] = [
   ],
 }));
 
+/** Links that ask before they open: a site, a local server and a file of the project. */
+const LINKS = `<h3>Where to look next</h3>
+<ul>
+  <li><a href="https://www.chartjs.org/docs/latest/">Chart.js documentation</a>, for the tooltip options</li>
+  <li><a href="http://localhost:3000/limits">Your dev server's limits page</a></li>
+  <li><a href="logo.svg">logo.svg</a>, in this folder</li>
+</ul>`;
+
+/** Pictures of the project, one of them missing. The seeder writes the others. */
+const PICTURES = `<h3>The header, before and after</h3>
+<div class="m-grid">
+  <figure style="margin:0"><img src="shots/before.png" alt="The old header"><figcaption>Before: the plan was hidden</figcaption></figure>
+  <figure style="margin:0"><img src="shots/after.png" alt="The new header"><figcaption>After: the plan is beside the name</figcaption></figure>
+</div>
+<p><img src="logo.svg" alt="Acme" width="20" height="20" style="vertical-align:middle"> The logo is the same file in both.</p>
+<p><img src="shots/phone.png" alt="The header on a phone"></p>`;
+
+const ROLLOUT = (stage: number) => `<h3>Rollout</h3>
+<table>
+  <tr><th>Stage</th><th>Clients</th><th>State</th></tr>
+  ${[
+    ["Our own apps", "3"],
+    ["Partners", "41"],
+    ["Everyone", "2,180"],
+  ]
+    .map(
+      ([name, n], i) =>
+        `<tr><td>${name}</td><td>${n}</td><td><span class="m-badge${i < stage ? " good" : ""}">${i < stage ? "Done" : i === stage ? "Next" : "Waiting"}</span></td></tr>`,
+    )
+    .join("\n  ")}
+</table>`;
+
+/** `replaces` in a sample: the visual shown last. */
+export const LAST = "last";
+
 /** What the agent says, shows with `mythra_show` in the middle of saying it, and says after. */
 export interface Shown {
   before: string;
@@ -208,6 +243,29 @@ export const SHOWN: Shown[] = [
     show: [{ title: "How a token bucket works", html: FLOW_PAGE }],
     after:
       "Partners get their higher limit from `limits.json`, so you can change it without a release. Want me to add a header that says how many tokens are left?",
+  },
+  {
+    before: "Here's the rollout. I'll keep this table up to date as it goes.",
+    show: [
+      { title: "Rollout", html: ROLLOUT(0) },
+      { title: "Rollout", html: ROLLOUT(1), replaces: LAST },
+    ],
+    after: "Our own apps have it now, and nothing broke. Partners are next.",
+  },
+  {
+    before: "Partners have it too:",
+    show: [{ title: "Rollout", html: ROLLOUT(2), replaces: LAST }],
+    after: "One partner was close to the limit, so I told them.",
+  },
+  {
+    before: "The new header is in. These are from this folder:",
+    show: [{ title: "The header", html: PICTURES }],
+    after: "The phone screenshot isn't taken yet.",
+  },
+  {
+    before: "Three places to go from here:",
+    show: [{ title: "Links", html: LINKS }],
+    after: "Each one asks you before it opens.",
   },
 ];
 
