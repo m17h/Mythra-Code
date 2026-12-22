@@ -305,12 +305,14 @@ export const ONBOARDING_STEPS = ["welcome", "agents", "github", "project", "look
 export const OnboardingStep = z.enum(ONBOARDING_STEPS);
 export type OnboardingStep = z.infer<typeof OnboardingStep>;
 /**
- * Where a new user is in the first-run setup. `active`: it opens with the app, on `step`. `later`:
+ * Where the user is in the first-run setup. `active`: it opens with the app, on `step`. `later`:
  * they left it and may go on from `step`. `finished` is for good: no patch opens it again.
  */
 export const OnboardingState = z.object({
   state: z.enum(["active", "later", "finished"]),
   step: OnboardingStep,
+  /** They used Mythra before it had this setup (1.x, or an older 2.0). The engine's to say. */
+  returning: z.boolean().optional(),
 });
 export type OnboardingState = z.infer<typeof OnboardingState>;
 
@@ -352,8 +354,8 @@ const settingsShape = {
   /** The effort new threads start with (M7.8 F14, `startingEffort`). Absent = `DEFAULT_EFFORT`. */
   defaultEffort: EffortLevel.optional(),
   /**
-   * The first-run setup. The engine starts it when it makes a new data folder; absent (a data folder
-   * from before it) = never shown, and a patch doesn't start it.
+   * The first-run setup, which everyone gets once. The engine starts it for a new data folder and
+   * for one from before it; absent = an engine that doesn't have it.
    */
   onboarding: OnboardingState.optional(),
 };
@@ -383,7 +385,7 @@ export const SettingsPatch = z
     /** Replaces the stored list. */
     favoriteModels: z.array(FavoriteModel).max(FAVORITE_MODELS_MAX),
     defaultEffort: EffortLevel,
-    onboarding: OnboardingState.partial(),
+    onboarding: OnboardingState.omit({ returning: true }).partial(),
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;

@@ -63,7 +63,7 @@ const STOPS: readonly [Stop, ...Stop[]] = [
 ];
 
 export function Tour({ current }: { current: boolean }) {
-  const { kind, done } = useFlow();
+  const { kind, returning, done } = useFlow();
   const { projects } = useProjects();
   const [at, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);
@@ -97,7 +97,8 @@ export function Tour({ current }: { current: boolean }) {
     e.currentTarget.querySelectorAll("button")[at + by]?.focus();
   };
 
-  const finish = kind === "tour" ? "Done" : "Start your first thread";
+  const finish =
+    kind === "tour" ? "Done" : returning ? "Start working" : "Start your first thread";
   const hasProject = userProjects(projects).length > 0;
   return (
     <div className={styles.tour}>

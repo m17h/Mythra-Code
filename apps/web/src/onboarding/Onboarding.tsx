@@ -15,7 +15,7 @@ import {
 } from "react";
 import { MythraMark } from "../brand/MythraMark.tsx";
 import { userProjects } from "../data/chats.ts";
-import { useProjects } from "../data/hooks.ts";
+import { useProjects, useProviders } from "../data/hooks.ts";
 import { useGitHub } from "../github/GitHubSignIn.tsx";
 import { useSettingsNav } from "../routes/nav.ts";
 import { motionReduced, readNumber, readToken } from "../theme/tokens.ts";
@@ -83,6 +83,7 @@ export function Onboarding({
 }) {
   const navigate = useNavigate();
   const { projects } = useProjects();
+  const { providers } = useProviders();
   const box = useRef<HTMLElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
@@ -96,6 +97,12 @@ export function Onboarding({
     [noGitHub],
   );
   const index = steps.indexOf(step);
+  // What's there already is ticked before its step comes up, and that step only asks to go on.
+  const already: Partial<Record<OnboardingStep, boolean>> = {
+    agents: [...providers.values()].some((p) => p.status === "ready"),
+    github: !!github.status?.account,
+    project: userProjects(projects).length > 0,
+  };
   const back = () => at.go(steps[index - 1] ?? "welcome");
 
   const done = () => {
@@ -111,7 +118,8 @@ export function Onboarding({
     else done();
   };
   const welcomed = useRef(false);
-  const value: Flow = { kind, foot, next, welcomed, leave: at.leave, done };
+  const returning = kind === "first" && at.at?.returning === true;
+  const value: Flow = { kind, returning, foot, next, welcomed, leave: at.leave, done };
 
   // The model picker's "+" opens Settings › Providers: here, that's the step for it.
   const { settings } = useSearch({ strict: false }) as { settings?: string };
@@ -204,7 +212,7 @@ export function Onboarding({
                     disabled={i > index}
                     onClick={() => s !== step && at.go(s)}
                   >
-                    {i < index ? (
+                    {i < index || (already[s] && i !== index) ? (
                       <Icon name="check" size={12} />
                     ) : (
                       <span className={styles.dot} aria-hidden="true" />

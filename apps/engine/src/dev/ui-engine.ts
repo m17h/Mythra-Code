@@ -250,6 +250,7 @@ const result = await startComposedEngine({
   shutdown,
   log,
   spawnHelper: process.env.MYTHRA_SPAWN || null,
+  usedBefore: process.env.MYTHRA_DEV_RETURNING === "1",
   adapters: {
     ...adapters,
     claude: { ...adapters.claude, updates: programs.claude },

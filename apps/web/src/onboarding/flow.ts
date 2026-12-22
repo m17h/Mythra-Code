@@ -5,6 +5,8 @@ import { createContext, type RefObject, useContext } from "react";
 export interface Flow {
   /** `first`: the first run. Otherwise it was opened again, and nothing is saved. */
   kind: "first" | "setup" | "tour";
+  /** On the first run, someone who used Mythra before it had this setup. */
+  returning: boolean;
   /** Where a step's buttons go: the bar at the foot, which stays put while steps change. */
   foot: HTMLElement | null;
   next: () => void;

@@ -23,6 +23,9 @@ if (process.argv.includes("--stale-limits")) process.env.MYTHRA_DEV_LIMITS = "st
 if (process.argv.includes("--all-providers")) process.env.MYTHRA_DEV_ALL_PROVIDERS = "1";
 // `--first-run`: no sample projects or threads, so the app opens on the first-run setup.
 if (process.argv.includes("--first-run")) process.env.MYTHRA_DEV_FIRST_RUN = "1";
+// `--returning`: the first-run setup as someone who used Mythra before gets it: over the sample
+// projects (an older 2.0), or with `--first-run` over nothing (1.x).
+if (process.argv.includes("--returning")) process.env.MYTHRA_DEV_RETURNING = "1";
 // `--no-agents`: with `--first-run`, no agent is ready until `<run>/agents-ready` exists.
 if (process.argv.includes("--no-agents")) process.env.MYTHRA_DEV_NO_AGENTS = "1";
 // `--old-claude`: Claude Code is a version too old for the newest models, so the picker says so.

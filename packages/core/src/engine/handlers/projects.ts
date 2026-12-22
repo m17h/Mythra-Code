@@ -65,7 +65,7 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
   };
 }
 
-/** Finished is for good, and only a new data folder ever starts it (`loadSettings`). */
+/** Finished is for good, and only the engine starts it (`loadSettings`). */
 function mergeOnboarding(
   s: Settings["onboarding"],
   p: SettingsPatch["onboarding"],

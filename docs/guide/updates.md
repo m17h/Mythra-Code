@@ -36,7 +36,8 @@ can't open them. So before you update:
 - let running agents finish;
 - copy anything you still need out of your old threads.
 
-After the update:
+After the update, Mythra Code opens on a short setup that takes you through the next steps. You can leave it with
+**Finish later** and do them yourself:
 
 1. Open **Settings › Providers**. If Claude Code and Codex say **Ready**, you're ready. If not, sign in
    with the commands in [Connect a provider](providers.md#connect-a-provider).

@@ -16,20 +16,33 @@ import { Actions, Head } from "./parts.tsx";
 const kindOf = (p: EntityOf<"project">) => (p.kind === "git" ? "Git repository" : "Plain folder");
 
 export function ProjectStep({ current }: { current: boolean }) {
-  const { next } = useFlow();
+  const { next, returning } = useFlow();
   const { projects } = useProjects();
   const list = userProjects(projects);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
+  /** Added in this step. */
+  const [added, setAdded] = useState(false);
   const [outcome, setOutcome] = useState<GitHubResult>();
   const handle = useRef<StepHandle | null>(null);
 
+  const had = returning && !added;
   if (list.length && !more) {
     return (
       <div className={styles.inner}>
         <Head
-          title={list.length === 1 ? `${list[0]?.name} is ready` : "Your projects are ready"}
-          lead="Its instructions, access and checks are in the project's settings, for when you want them."
+          title={
+            had
+              ? `You already have ${list.length === 1 ? "a project" : `${list.length} projects`}`
+              : list.length === 1
+                ? `${list[0]?.name} is ready`
+                : "Your projects are ready"
+          }
+          lead={
+            had
+              ? "Nothing to do here. Add another now, or whenever you like."
+              : "Instructions, access and checks are in a project's settings, for when you want them."
+          }
         />
         {outcome?.problem && <GitHubOutcome outcome={outcome} />}
         <ul className={styles.projects}>
@@ -63,8 +76,14 @@ export function ProjectStep({ current }: { current: boolean }) {
   return (
     <div className={styles.inner}>
       <Head
-        title={more ? "Add another project" : "Add your first project"}
-        lead="A project is a folder you work in. In a Git repository each thread gets its own copy to work on. A plain folder works too."
+        title={
+          more ? "Add another project" : returning ? "Add a project" : "Add your first project"
+        }
+        lead={
+          returning && !more
+            ? "Coming from 1.x? Your projects don't come along, but their folders haven't changed. Add one again here, or do it later."
+            : "A project is a folder you work in. In a Git repository each thread gets its own copy to work on. A plain folder works too."
+        }
       />
       <FolderStep
         bare
@@ -73,6 +92,7 @@ export function ProjectStep({ current }: { current: boolean }) {
         handle={handle}
         setBusy={setBusy}
         onAdded={(_id, github) => {
+          setAdded(true);
           setOutcome(github);
           setMore(false);
         }}

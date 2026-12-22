@@ -1,6 +1,6 @@
 // Where the user is in the first-run setup (screens.md › First run). The engine keeps it
-// (`settings.onboarding`) and starts it only for a new data folder, so an upgrade never shows it. A
-// move shows at once and is saved behind it. Going through it again from Settings or Ctrl+K is this
+// (`settings.onboarding`) and starts it once for everyone, new here or upgrading. A move shows at
+// once and is saved behind it. Going through it again from Settings or Ctrl+K is this
 // window's own business: it starts at the beginning and saves nothing.
 import {
   CallError,
@@ -10,17 +10,18 @@ import {
   selectSettings,
 } from "@mythra/client";
 import { ONBOARDING_STEPS, type OnboardingState, type OnboardingStep } from "@mythra/protocol";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useClient, useSelector } from "../data/hooks.ts";
-import { lastLocation } from "../routes/last.ts";
 import { useEngineSettings } from "../settings/data.ts";
 
 /** `setup`: every step, as on the first run. `tour`: only how the app works. */
 export type Rerun = { kind: "setup" | "tour"; step: OnboardingStep };
 
+type Move = Pick<OnboardingState, "state" | "step">;
+
 interface Local {
   /** The user's last move in this window, ahead of the engine until it's saved. */
-  moved: OnboardingState | null;
+  moved: Move | null;
   rerun: Rerun | null;
 }
 
@@ -47,17 +48,17 @@ function known(saved: Saved): OnboardingState | null {
   const { state, step } = saved;
   if (state !== "active" && state !== "later" && state !== "finished") return null;
   const at = ONBOARDING_STEPS.find((s) => s === step);
-  return { state, step: at ?? "welcome" };
+  return { state, step: at ?? "welcome", returning: saved.returning === true };
 }
 
 /** Finished anywhere is finished here. Before that, this window's own last move is the newest. */
-export function current(saved: Saved, moved: OnboardingState | null): OnboardingState | null {
+export function current(saved: Saved, moved: Move | null): OnboardingState | null {
   const engine = known(saved);
-  return !engine || engine.state === "finished" ? engine : (moved ?? engine);
+  return !engine || engine.state === "finished" ? engine : { ...engine, ...moved };
 }
 
 /** One save at a time; moves made meanwhile go out together as the next one. */
-const queue: { next: OnboardingState | null; busy: boolean } = { next: null, busy: false };
+const queue: { next: Move | null; busy: boolean } = { next: null, busy: false };
 
 async function save(client: MythraClient) {
   if (queue.busy) return;
@@ -88,13 +89,13 @@ export function useOnboarding() {
   const { settings } = useEngineSettings();
   const { moved, rerun } = useLocal();
   const at = current(settings?.onboarding, moved);
-  const move = (next: OnboardingState) => {
+  const move = (next: Move) => {
     set({ moved: next });
     queue.next = next;
     void save(client);
   };
   return {
-    /** The first run as it stands: null when this user never had one. */
+    /** The first run as it stands: null until the engine says, or when it doesn't have one. */
     at,
     rerun,
     /** The step on screen, or null while nothing of this is open. */
@@ -115,14 +116,39 @@ export function useOnboardingOpen(): boolean {
   return rerun !== null || current(saved, moved)?.state === "active";
 }
 
+/** Set once this window has seen the setup left or finished. */
+const SEEN_KEY = "mythra.setup-seen.v1";
+
+function wasSeen(): boolean {
+  try {
+    return localStorage.getItem(SEEN_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function keepSeen(seen: boolean) {
+  try {
+    if (seen) localStorage.setItem(SEEN_KEY, "1");
+    else localStorage.removeItem(SEEN_KEY);
+  } catch {
+    // Storage blocked: the app waits for the engine's answer at each start.
+  }
+}
+
 /**
- * This window has never been on a thread and the engine hasn't said yet whether it's a first run:
- * the app holds its page back, so New thread doesn't flash before the welcome. A first connection
- * that fails ends the wait, for the engine banner to say so.
+ * The setup may be about to open and the engine hasn't said yet: the app holds its page back, so it
+ * doesn't flash before the welcome. Only until the setup has been left or finished here. A first
+ * connection that fails ends the wait, for the engine banner to say so.
  */
 export function useHoldingBack(): boolean {
-  const fresh = useMemo(() => lastLocation() === null, []);
+  const fresh = useMemo(() => !wasSeen(), []);
   const settings = useSelector(selectSettings);
+  const { moved } = useLocal();
+  const open = settings ? current(settings.onboarding, moved)?.state === "active" : undefined;
+  useEffect(() => {
+    if (open !== undefined) keepSeen(!open);
+  }, [open]);
   const { phase, attempt } = useSelector(selectConnection);
   const failed = phase !== "ready" && (phase !== "connecting" || attempt > 0);
   return fresh && !settings && !failed;

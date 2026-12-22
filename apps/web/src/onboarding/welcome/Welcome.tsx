@@ -6,10 +6,22 @@ import { Button } from "../../ui/Button.tsx";
 import { useFlow } from "../flow.ts";
 import styles from "./Welcome.module.css";
 
-const WORDS = ["Welcome", "to", "Mythra", "Code"];
+/** Someone new, and someone who used Mythra before this setup existed. */
+const TEXT = {
+  first: {
+    title: "Welcome to Mythra Code",
+    lead: "Your coding agents, working side by side on your projects. You hand out the work, and you decide what lands.",
+  },
+  returning: {
+    title: "Welcome to the new Mythra Code",
+    lead: "Rebuilt from the ground up. Your coding agents work side by side on your projects, and you decide what lands.",
+  },
+};
 
 export function Welcome({ current }: { current: boolean }) {
-  const { next, leave, kind, welcomed } = useFlow();
+  const { next, leave, kind, welcomed, returning } = useFlow();
+  const { title, lead } = TEXT[returning ? "returning" : "first"];
+  const words = title.split(" ");
   const [shown, setShown] = useState(welcomed.current);
   const settled = () => {
     welcomed.current = true;
@@ -28,17 +40,14 @@ export function Welcome({ current }: { current: boolean }) {
       <div className={styles.mark} data-big-mark="" aria-hidden="true" />
       <div className={styles.words} data-shown={shown ? "" : undefined}>
         <h1 className={styles.title} tabIndex={-1} data-step-title="">
-          {WORDS.map((w, i) => (
+          {words.map((w, i) => (
             <span key={w} style={{ "--n": i } as CSSProperties}>
               {w}
-              {i < WORDS.length - 1 && " "}
+              {i < words.length - 1 && " "}
             </span>
           ))}
         </h1>
-        <p className={styles.lead}>
-          Your coding agents, working side by side on your projects. You hand out the work, and you
-          decide what lands.
-        </p>
+        <p className={styles.lead}>{lead}</p>
         <div className={styles.actions} inert={!shown}>
           <Button
             variant="key"
