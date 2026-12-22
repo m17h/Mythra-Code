@@ -71,6 +71,7 @@ export function FindingForm({
         className={styles.area}
         aria-label={`Finding on ${where}`}
         placeholder="What should change here?"
+        spellCheck
         rows={3}
         maxLength={FINDING_BODY_MAX}
         value={note.body}

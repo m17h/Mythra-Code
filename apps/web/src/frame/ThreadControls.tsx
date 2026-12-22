@@ -216,6 +216,7 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
           <TextField
             data-autofocus=""
             label="Title"
+            spellCheck
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onFocus={(e) => e.currentTarget.select()}

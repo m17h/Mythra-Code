@@ -84,6 +84,7 @@ export function AcceptDialog({
           data-autofocus=""
           label="Why is it fine?"
           placeholder="It fails on main too, see #212"
+          spellCheck
           maxLength={500}
           value={reason}
           onChange={(e) => setReason(e.target.value)}

@@ -122,6 +122,7 @@ export function Box({
           value={value}
           placeholder={placeholder}
           aria-label={label}
+          spellCheck
           aria-autocomplete={mentions ? "list" : undefined}
           aria-controls={m.open && m.files.length ? m.listId : undefined}
           aria-activedescendant={

@@ -11,7 +11,8 @@ mythra-spawn/         --detach trampoline, run-in-Job-Object, --secure-dir
 src-tauri/            the shell: window, tray and counts, notifications, open-in-editor/terminal,
                       single instance, engine bootstrap, engine_connection, setup's drain helper,
                       updates (updater.rs), the app-drawn window frame on Windows (chrome.rs,
-                      snap.rs), the agent visuals' frame origin (frame_host.rs)
+                      snap.rs), the agent visuals' frame origin (frame_host.rs), the right-click menu,
+                      spelling and the browser's keys (browser.rs)
 src-tauri/nsis/       hooks.nsh: drain-then-install, drain-then-uninstall (M7.3) and deleting the user's
                       data when they ask; English.nsh: setup's texts
 scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; perf; build (NSIS)
@@ -367,6 +368,37 @@ bar's `--caption-zone` (layout.md › Platform). The window is built in code
   and the Mac PID check is liveness only. The window keeps its native title bar there; layout.md's
   traffic lights in the brand row wait for M3.8. The visual frames' `mythra-frame://localhost`
   origin hasn't been tried in WKWebView either.
+
+## The right-click menu, spelling and the browser's keys
+
+`browser.rs` (decisions/0017, decision 16; PLATFORM-045). The menu is WebView2's own, filtered by item name
+against a short list of what stays, so it keeps its look and its spelling suggestions.
+
+| Right-click on | The menu |
+| --- | --- |
+| A misspelled word in a text field | The suggestions, Add to dictionary, Cut, Copy, Paste |
+| A text field | Cut, Copy, Paste, Select all |
+| Selected text | Copy |
+| A link that leads out of the app | Copy link |
+| An image | Copy image |
+| Anything else | None |
+
+- **Keys.** Reload, print, save the page, view source, caret browsing and the inspector do nothing by
+  themselves, in every build. The page still gets the keys, so F5 is Run and Ctrl+S saves in the instructions
+  editor. Find on the page (Ctrl+F, F3) stays. A debug build (`desktop:dev`) opens the inspector with F12
+  or Ctrl+Shift+I.
+- **Spelling** is checked in US English on every computer (`--lang=en-US`, `BROWSER_ARGS`), in the fields that
+  say `spellCheck`. Each text field says it or says it doesn't (`scripts/spelling.test.mjs`).
+- **Add to dictionary** adds the word to Windows' own dictionary for the user, because that's the checker
+  WebView2 uses. Other programs that use it know the word too.
+
+**For the Mac pass (M3.8).** None of this is in place there yet, and none of it has been tried:
+- WKWebView's menu has its own items (Reload, Look Up, Share, Services). wry has no option to filter it. The way
+  is a subclass of the web view with `willOpenMenu:withEvent:`, matching each item's `identifier`.
+- Its browser keys come from the app's menu bar, so there's nothing to block as long as that has no such item.
+- Spelling uses the Mac's checker with its own Learn Spelling, and follows the languages chosen in System
+  Settings. `--lang` does nothing there. Whether `NSSpellChecker`'s `setLanguage` can fix it to US English for
+  WKWebView is still to be found out.
 
 ## Verified on the PC (2026-12-19, Windows 11 Home 10.0.26300, installed NSIS build)
 

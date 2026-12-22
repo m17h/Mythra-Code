@@ -121,6 +121,7 @@ function Box({
             : "Add a note for every agent, or send them as they are"
         }
         aria-label="Note for the agents"
+        spellCheck
         onChange={(e) => s.setNote(e.target.value)}
       />
       {s.choice.provider && s.choice.binding && (

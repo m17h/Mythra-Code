@@ -29,6 +29,9 @@ tauri-winrt-notification = "0.8"
 # Tauri's own WebView2 types, for the event of a crashed web view (revive.rs). Keep it at the version
 # Tauri uses.
 webview2-com = "0.39"
+# Windows' spelling checker, and the types webview2-com's own calls take (browser.rs). Keep it at the
+# version webview2-com uses.
+windows = { version = "0.62", features = ["Win32_Globalization", "Win32_System_Com"] }
 windows-sys = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",

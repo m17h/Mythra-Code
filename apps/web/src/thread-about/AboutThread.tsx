@@ -102,6 +102,7 @@ function Title({ thread }: { thread: Thread }) {
           autoFocus
           className={styles.input}
           aria-label="Thread title"
+          spellCheck
           value={title}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => setTitle(e.target.value)}

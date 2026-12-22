@@ -5,6 +5,8 @@
 
 mod attention;
 mod bootstrap;
+#[cfg(windows)]
+mod browser;
 mod chrome;
 mod engine;
 mod engine_http;

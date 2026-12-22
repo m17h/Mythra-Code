@@ -71,6 +71,7 @@ function QuestionFields({
               aria-label={q.text}
               rows={2}
               placeholder="Or answer in your own words"
+              spellCheck
             />
           )}
         </fieldset>

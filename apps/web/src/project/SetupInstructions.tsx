@@ -230,7 +230,7 @@ function NewInstructions({
                 className={styles.text}
                 aria-label="AGENTS.md"
                 value={draft}
-                spellCheck={false}
+                spellCheck
                 wrap="off"
                 rows={lines}
                 onChange={(e) => setText(e.target.value)}

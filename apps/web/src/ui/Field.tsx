@@ -3,12 +3,14 @@ import styles from "./Field.module.css";
 
 /**
  * Inputs (primitives.md › Inputs): a labelled text field whose error says what's wrong and how to
- * fix it, and the segmented control whose thumb glides to the chosen option.
+ * fix it, and the segmented control whose thumb glides to the chosen option. Spelling is checked only
+ * where the field asks for it: most hold a command, a path or a key.
  */
 export function TextField({
   label,
   hint,
   error,
+  spellCheck = false,
   ref,
   ...rest
 }: InputHTMLAttributes<HTMLInputElement> & {
@@ -28,6 +30,7 @@ export function TextField({
         ref={ref}
         id={id}
         className={styles.input}
+        spellCheck={spellCheck}
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? note : undefined}
         {...rest}

@@ -170,7 +170,7 @@ export function Editor({
             value={base ? draft : ""}
             placeholder={base ? undefined : "Loading…"}
             readOnly={!editable || !base}
-            spellCheck={false}
+            spellCheck
             wrap="off"
             rows={lines}
             onChange={(e) => {

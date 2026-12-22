@@ -17,7 +17,10 @@ use crate::mode::Mode;
 use crate::tray;
 use crate::watch::Watch;
 #[cfg(windows)]
-use crate::{mode::BROWSER_ARGS, paths::window_files};
+use crate::{
+    mode::BROWSER_ARGS,
+    paths::{log_line, window_files},
+};
 
 pub const MAIN: &str = "main";
 /// `SHELL_EVENTS.window`.
@@ -98,6 +101,8 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let builder = builder
         .decorations(false)
         .additional_browser_args(BROWSER_ARGS)
+        // A browser's keys do nothing by themselves; browser.rs lets a few through.
+        .browser_accelerator_keys(false)
         .initialization_script(APP_CHROME);
     // Not `dataDirectory` in tauri.conf.json: Tauri reads that as a path below `%LOCALAPPDATA%\main`.
     #[cfg(windows)]
@@ -107,7 +112,11 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     };
     let window = builder.build()?;
     #[cfg(windows)]
-    crate::revive::watch(&window);
+    {
+        crate::revive::watch(&window);
+        let home = app.state::<Engine>().home.clone();
+        crate::browser::tame(&window, move |what| log_line(&home, what));
+    }
     start_emitter(app.clone());
     Ok(window)
 }
