@@ -110,6 +110,7 @@ const CHILD_EVENTS: ChildTaskEvent[] = [
   { type: "wakeAccepted" },
   { type: "dispose" },
   { type: "engineRecovered", turnEnded: true },
+  { type: "engineRecovered", turnEnded: false },
 ];
 const launchBase = {
   parentTurnStatus: "running",

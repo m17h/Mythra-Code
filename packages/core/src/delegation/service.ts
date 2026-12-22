@@ -25,18 +25,16 @@ import { Tx } from "../engine/tx.ts";
 import { toFollowUp } from "../followups/records.ts";
 import { FollowUpService } from "../followups/service.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
-import { updateRows } from "../store/sql.ts";
 import {
   childRunEnded,
   deadlinePassed,
   markSeen,
   parentRunEnded,
-  recoverRoutes,
   routeOpened,
 } from "./child-requests.ts";
 import { commit, type DelegationCtx, ToolError } from "./context.ts";
-import { touchDesk } from "./desk-refresh.ts";
 import { heldWake } from "./held.ts";
+import { owedParents, recoverTasks } from "./recover.ts";
 import { routedRequests } from "./routed-list.ts";
 import {
   acknowledge,
@@ -144,11 +142,7 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
   }
 
   async #dispatch(r: Route): Promise<void> {
-    if (r.kind === "newRun") {
-      const turnId = await startWakeRun(this, r.wake, r.text);
-      if (turnId) await settleWake(this, r.wake.id, "dispatched", turnId);
-      return;
-    }
+    if (r.kind === "newRun") await startWakeRun(this, r.wake, r.text);
     if (r.kind === "steer") void this.#steer(r);
   }
 
@@ -189,18 +183,21 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
 
   turnChanged(e: TurnChangedEvent): void {
     this.post("turn changed", async () => {
-      if (e.isChild) await onChildTurn(this, this, e);
+      const over = TERMINAL.has(e.status);
+      // The restart ended this turn: `recover` settles its task, requests and wakes.
+      const lost = over && this.#recovering;
+      if (e.isChild && !lost) await onChildTurn(this, this, e);
       const w = await onParentTurn(this, e);
       if (w.accept && (await settleWake(this, w.accept, "accepted"))) {
         this.planWake(e.threadId, false);
       }
       if (w.unknown) await settleWake(this, w.unknown, "deliveryUnknown");
       if (w.held) await settleWake(this, w.held, "held");
-      if (TERMINAL.has(e.status)) {
+      if (over && !lost) {
         if (e.isChild) await childRunEnded(this, e.threadId);
         await parentRunEnded(this, e.threadId, e.turnId, e.status);
       }
-      if (w.deliver) this.deliver(w.deliver);
+      if (w.deliver && !lost) this.deliver(w.deliver);
       await this.followUps.onTurnChanged(e.threadId, e.status);
     });
   }
@@ -291,38 +288,15 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
 
   // ── engine restart (subagents.md §4.6, I-C5) ────────────────────────────────────────────────
 
-  /** Children whose turn died with the engine end `interrupted`; open wakes are held. */
+  /** Tasks follow what became of their turns, and every result waits for the user (recover.ts). */
   async recover(): Promise<void> {
     await this.lane(async () => {
-      // Routed requests died with the child's session; none is re-delivered (§4.6).
-      await recoverRoutes(this);
-      const live = await loadTasks(
-        this.core.store,
-        "status IN ('starting', 'running', 'blocked') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = child_thread_id AND t.status IN ('queued', 'starting', 'running', 'stopping'))",
-        [],
-      );
-      for (const t of live) {
-        await applyTaskEvents(this, this, t, [{ type: "engineRecovered", turnEnded: true }]);
-      }
-      const at = new Date(this.core.ports.clock.now()).toISOString();
-      const tx = new Tx();
-      const planned = await this.core.store.all<{ p: string }>(
-        "SELECT DISTINCT parent_thread_id AS p FROM parent_wakes WHERE state = 'planned'",
-      );
-      for (const r of planned) touchDesk(tx, r.p);
-      tx.write(updateRows("parent_wakes", { state: "held", updated_at: at }, { state: "planned" }));
-      tx.write(
-        updateRows(
-          "parent_wakes",
-          { state: "delivery_unknown", updated_at: at },
-          { state: "dispatched" },
-        ),
-      );
-      await commit(this, tx);
+      await recoverTasks(this, this);
       // Follow-ups that came due while the engine was down fire now; their wakes are held.
       await this.followUps.recoverFired();
+      for (const p of await owedParents(this)) this.planWake(p, true);
     });
-    // Wakes planned by recovery's own follow-ups are already queued behind the pass above.
+    // The wakes planned above are already queued behind that pass.
     await this.core.global.idle();
     this.#recovering = false;
     await this.lane(() => this.followUps.armAll());

@@ -1,4 +1,4 @@
-// Replay of the recorded Codex fixtures (pinned by snapshot) and the parser cases from
+// Replay of the recorded Codex sessions (pinned by snapshot) and the parser cases from
 // docs/providers/codex.md. The parser is the code the live session runs.
 import { join } from "node:path";
 import {
@@ -6,7 +6,6 @@ import {
   type NormalizedEvent,
   type RawFrame,
   readFixture,
-  replayFixture,
   replayFrames,
   turnStreamProblems,
 } from "@mythra/provider-kit";
@@ -15,7 +14,7 @@ import { requestKey } from "./approvals.ts";
 import { typedCommand } from "./command.ts";
 import { modeSettings, PERMISSION_MODES } from "./config.ts";
 import { CodexParser } from "./parser.ts";
-import { FIXTURES_DIR } from "./testing/fake-script.ts";
+import { FIXTURES_DIR, processesOf } from "./testing/fake-script.ts";
 
 const T = "thr-1";
 const inn = (data: unknown): RawFrame => ({ t: 0, dir: "in", data });
@@ -28,20 +27,44 @@ const reply = (id = 7, turnId = "u1") =>
 const completed = (turnId = "u1", status = "completed", error: unknown = null) =>
   n("turn/completed", { turn: { id: turnId, status, error } });
 const types = (events: NormalizedEvent[]) => events.map((e) => e.type);
+const recording = (name: string) => readFixture(join(FIXTURES_DIR, `${name}.jsonl`));
+/**
+ * The events of a recording's turns, process by process: each app-server has a parser of its own.
+ * Events outside a turn, such as the end of a command Mythra terminated after a Stop, aren't theirs.
+ */
+const replayed = (name: string) =>
+  processesOf(recording(name)).map((frames) => {
+    const p = new CodexParser();
+    return [...frames.flatMap((f) => p.parse(f).turn), ...p.end()];
+  });
 const run = (frames: RawFrame[]) => replayFrames(frames, new CodexParser({ threadId: T }));
 
 describe("recorded fixtures (codex-cli 0.177.1)", () => {
   // sandboxcwd: the command's cwd is its worktree, yet it prints `C:\`. quirk: CODEX-056
-  for (const name of ["plain", "approval", "interrupt", "sandboxcwd", "askfirst"]) {
+  const names = ["plain", "approval", "interrupt", "steer", "question", "usagelimit", "resume"];
+  for (const name of [...names, "sandboxcwd", "askfirst"]) {
     it(`${name} replays to the pinned events`, () => {
-      const events = replayFixture(
-        readFixture(join(FIXTURES_DIR, `${name}.jsonl`)),
-        new CodexParser(),
-      );
-      expect(turnStreamProblems(events)).toEqual([]);
-      expect(events).toMatchSnapshot();
+      const processes = replayed(name);
+      expect(processes.flatMap(turnStreamProblems)).toEqual([]);
+      expect(processes.flat()).toMatchSnapshot();
     });
   }
+
+  // Codex was killed under a running command, then its thread resumed in a new process.
+  // quirk: CODEX-001, CODEX-039, CODEX-068
+  it("crash: the turn fails with Codex's last words, and the resumed thread replays nothing", () => {
+    const [died = [], resumed = []] = replayed("crash");
+    expect(types(died)).toEqual(["turn.started", "tool.started", "tool.completed", "turn.ended"]);
+    expect(died[2]).toMatchObject({ status: "cancelled" });
+    const end = died.at(-1) as EventOf<"turn.ended">;
+    expect(end).toMatchObject({ status: "failed", cause: "processExited" });
+    // The recorded log line is full of colour codes; the user reads this message.
+    expect(end.error?.message).toMatch(
+      /^Codex exited during the turn: \S+ ERROR rmcp::transport::worker: worker quit/,
+    );
+    expect(types(resumed)).toEqual(["turn.started", "text.completed", "usage", "turn.ended"]);
+    expect(resumed[1]).toMatchObject({ text: "Back." });
+  });
 
   // With a sandbox, Ask first's allowed command still ran in it and couldn't write outside the
   // checkout. The recording is what the adapter sends for Ask first today: Codex asked before the
@@ -49,9 +72,8 @@ describe("recorded fixtures (codex-cli 0.177.1)", () => {
   // project (decisions/0009).
   // quirk: CODEX-060
   it("askfirst: Ask first asks before each change, and what's allowed works outside the project", () => {
-    const fx = readFixture(join(FIXTURES_DIR, "askfirst.jsonl"));
     const sent = (method: string) => {
-      const frame = fx.frames.find(
+      const frame = recording("askfirst").frames.find(
         (f) => f.dir === "in" && (f.data as { method?: unknown }).method === method,
       );
       return (frame?.data as { params?: unknown } | undefined)?.params;
@@ -67,7 +89,7 @@ describe("recorded fixtures (codex-cli 0.177.1)", () => {
       sandboxPolicy: { type: "dangerFullAccess" },
     });
 
-    const events = replayFixture(fx, new CodexParser());
+    const events = replayed("askfirst").flat();
     const asked = events.flatMap((e) =>
       e.type === "request.opened" && e.prompt.kind === "approval" ? [e.prompt.action] : [],
     );
@@ -75,10 +97,10 @@ describe("recorded fixtures (codex-cli 0.177.1)", () => {
     const command = events.find(
       (e): e is EventOf<"tool.started"> => e.type === "tool.started" && e.tool === "command",
     );
-    expect(command?.command?.cwd).toMatch(/mythra-codex-fixture-[^\\]+$/);
-    expect(command?.command?.cmd).toMatch(
-      /^New-Item .*mythra-codex-outside-[^\\]+\\from-codex\.txt'$/,
-    );
+    expect(command?.command).toMatchObject({
+      cwd: "C:\\work\\project",
+      cmd: "New-Item -ItemType File -Path 'C:\\work\\outside\\from-codex.txt'",
+    });
     expect(
       events.find((e) => e.type === "tool.completed" && e.itemId === command?.itemId),
     ).toMatchObject({ status: "done", exitCode: 0 });
@@ -166,8 +188,9 @@ describe("codex.md parser cases", () => {
     ]);
   });
 
-  // quirk: CODEX-015
-  it("ignores unknown status types; systemError ends the turn as failed", () => {
+  // The recorded order (`usagelimit`) is `systemError`, `error`, `turn/completed`: its snapshot
+  // keeps the reason. This one never completes. quirk: CODEX-015
+  it("ignores unknown status types; a systemError with no completion still fails the turn", () => {
     const events = run([
       turnStart(),
       reply(),
@@ -313,12 +336,6 @@ describe("codex.md parser cases", () => {
     const r = p.parse(out({ id: 1, result: { thread: { id: T, preview: big } } }));
     expect([...r.turn, ...r.outside]).toEqual([]);
     expect(p.threadId).toBe(T);
-  });
-
-  it("classifies a usage-limit failure", () => {
-    const err = { message: "limit", codexErrorInfo: "usageLimitExceeded" };
-    const events = run([turnStart(), reply(), completed("u1", "failed", err)]);
-    expect(events.at(-1)).toMatchObject({ status: "failed", error: { kind: "usageLimit" } });
   });
 
   // The recorded Windows wrapper is pinned by the approval and interrupt fixtures above; these are

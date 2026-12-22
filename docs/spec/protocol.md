@@ -1126,8 +1126,9 @@ interface ReviewRun {
   parts are bounded and say what they leave out. The author's own report isn't among them.
 - **Billing.** `billing` is what the user was shown. If the sign-in bills something else by then, nothing
   starts (`BILLING_AMBIGUOUS`), and if the session itself reports something else, nothing is sent and the
-  review is `failed`. Its usage counts against the attempt's thread, also when it's cancelled or fails after
-  the message went out. `attempt.totals` leaves it out: that's what the attempt itself took.
+  review is `failed`. Its usage counts against the attempt's thread as soon as the provider reports it, also
+  when the review is cancelled, fails or is cut off by a crash. `attempt.totals` leaves it out: that's what
+  the attempt itself took.
 - **Its answer becomes findings** when the review ends `done` or `failed`: a JSON object with `summary` and
   `findings`, also inside a code fence, with prose around it, or cut off halfway. Each has `source: "review"`
   and the review's ID, and is an ordinary finding of the attempt from then on (§5.4a). `createdAt` keeps
@@ -1919,8 +1920,10 @@ interface PlanTickPreview {                                // a pure read: pins 
     (Mythra never deletes either), the thread's snapshots and the thread with its transcript.
   - **`gh`** runs only from PATH, with prompts and update checks off and a time limit on every call.
     Mythra never signs it in and never changes gh's or Git's config.
-  - **Restart.** A Land still `checking` or `landing` when the engine stopped becomes `interrupted` at
-    the next start (lifecycle.md §10.4), with its leases freed; a push or pull request it had only started
+  - **Restart.** A Land still `checking` or `landing` when the engine stopped is settled at the next
+    start (lifecycle.md §10.4), with its leases freed and by what Git says: files that had moved without
+    their branch go back, a merge the target already has is `landed` (its worktree kept, and the
+    inventory says why), and any other Land is `interrupted`. A push or pull request it had only started
     becomes `unknown`. Nothing is retried.
 - **Plans** (`plan.*`, capability `plans`, M5, product.md §2.23). The file is the user's: everything here
   reads it, except `plan.tick` and Land's `tickPlan`.
@@ -1956,9 +1959,9 @@ interface PlanTickPreview {                                // a pure read: pins 
     on `blocked`, on `choose`, and on a `decision` without `accept`. Then it takes that folder's Git-op
     lease `tick`, makes one commit on the branch that changes the boxes and not another byte of the file
     ("Tick M5.1 in PLAN.md"), and moves the branch the way Land's merge does: by compare-and-set, its
-    folder following. The task is settled with a notice in the thread. A crash after the commit leaves the
-    item ticked in Git: the next preview says `ticked`, and ticking then only records it
-    (`commit: null`). Nothing is pushed.
+    folder following. The task is settled with a notice in the thread. A crash once the branch has moved leaves
+    the item ticked in Git: the next preview says `ticked`, and ticking then only records it
+    (`commit: null`). One before that is undone at the next start (lifecycle.md §10.4). Nothing is pushed.
   - **`plan.leaveOpen`** settles the item as `left`, writes no file and frees it to be sent again. Before
     anything landed it's refused (`INVALID_STATE notLanded`), and so is settling twice (`settled`).
   - **With Land.** `LandPreview.planTick` is that preview for the tree the target would have. With

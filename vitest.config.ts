@@ -3,6 +3,9 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    // Fails a test file that leaves a process running, and ends the process.
+    globalSetup: ["scripts/leak-guard/global-setup.mjs"],
+    setupFiles: ["scripts/leak-guard/setup.mjs"],
     // The whole suite has to stay under 90 s (PLAN.md section 6), and `pnpm check` enforces that.
     // The per-test limit is the one hang detector: test waits poll engine state with no clock of
     // their own (the `until` helpers), because Git and processes run several times slower when the

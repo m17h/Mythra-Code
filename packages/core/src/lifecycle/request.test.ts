@@ -103,6 +103,13 @@ const rows: Row[] = [
     effects: ["removeDeskEntry"],
   },
   {
+    row: "§10.4 open, for a paid launch that still waits",
+    from: req({ kind: "childLaunch" }),
+    event: { type: "engineRecovered", launchWaits: true },
+    to: { state: "open" },
+    effects: [],
+  },
+  {
     row: "§10.4 claimed",
     from: req({ state: "claimed", claim }),
     event: { type: "engineRecovered" },

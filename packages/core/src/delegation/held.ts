@@ -9,7 +9,7 @@ import { updateRows } from "../store/sql.ts";
 import { commit, type DelegationCtx } from "./context.ts";
 import { touchDesk } from "./desk-refresh.ts";
 import { loadTasks, updateTask } from "./tasks.ts";
-import { type Route, route, settleWake, startWakeRun, type WakeRow } from "./wakes.ts";
+import { heldWakeOf, type Route, route, startWakeRun } from "./wakes.ts";
 
 export async function heldWake(
   ctx: DelegationCtx,
@@ -18,10 +18,7 @@ export async function heldWake(
   dispatch: (r: Route) => Promise<void>,
 ): Promise<{ turnId?: TurnId }> {
   const { store } = ctx.core;
-  const w = await store.get<WakeRow>(
-    "SELECT * FROM parent_wakes WHERE parent_thread_id = ? AND state = 'held' ORDER BY generation DESC LIMIT 1",
-    [parentThreadId],
-  );
+  const w = await heldWakeOf(store, parentThreadId);
   if (!w) throw new EngineError("INVALID_STATE", "there are no held child results");
   const at = new Date(ctx.core.ports.clock.now()).toISOString();
   const tx = new Tx();
@@ -53,10 +50,7 @@ export async function heldWake(
   const r = await route(ctx, w.id);
   if (r.kind === "newRun") {
     const turnId = await startWakeRun(ctx, r.wake, r.text);
-    if (turnId) {
-      await settleWake(ctx, r.wake.id, "dispatched", turnId);
-      return { turnId };
-    }
+    if (turnId) return { turnId };
   } else await dispatch(r);
   return {};
 }

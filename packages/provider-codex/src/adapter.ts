@@ -29,7 +29,7 @@ import { RpcReplyError } from "./connection.ts";
 import { findCodex, versionLess } from "./discovery.ts";
 import { codexChildEnv, effectiveHome, prepareIsolatedHome } from "./home.ts";
 import { describeStartFailure } from "./items.ts";
-import { type CodexRoute, checkRoutedProvider } from "./route.ts";
+import { type CodexRoute, checkRoutedProvider, nativeProvider } from "./route.ts";
 import type { CodexRuntime, RuntimeProfile } from "./runtime.ts";
 import { defaultServerFolder, prepareServerFolder } from "./sandbox.ts";
 import { CodexSession } from "./session.ts";
@@ -65,6 +65,8 @@ export interface CodexAdapterOptions {
    * a thread the user ran on their API key, continued on their ChatGPT sign-in. quirk: CODEX-064
    */
   adopt?: readonly string[];
+  /** How long a turn Codex says failed may take to complete before it's ended. Default 5 s. */
+  failGraceMs?: number;
 }
 
 export interface CodexAdapter extends ProviderAdapter {
@@ -205,6 +207,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         billing,
         accountFingerprint: account.fingerprint,
         homeDir,
+        failGraceMs: options.failGraceMs ?? 5_000,
         ...(route ? { route } : {}),
       });
       const params: JsonObject = { ...threadParams(o, route?.thread(o)) };
@@ -215,7 +218,8 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         if (provider && options.adopt?.includes(provider)) params.modelProvider = "openai";
       }
       // A one-off session (a title, the Find run command's turn) isn't written to
-      // `~/.codex/sessions`, so it never shows in the user's own Codex history.
+      // `~/.codex/sessions`: it never shows in the user's own Codex history, and it starts no
+      // memory job that stopping Codex would cut off. quirk: CODEX-067
       else if (o.ephemeral) params.ephemeral = true;
       let result: JsonObject;
       try {
@@ -373,27 +377,4 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
 
     dispose: () => supervisor.dispose(),
   };
-}
-
-/**
- * Before resuming, the thread's own record says which provider bills it, and whether another
- * process (the user's terminal or Desktop, in the shared home) is running it right now.
- * quirk: CODEX-024, CODEX-039
- */
-async function nativeProvider(rt: CodexRuntime, threadId: string): Promise<string | undefined> {
-  let r: JsonObject;
-  try {
-    r = await rt.request<JsonObject>("thread/read", { threadId, includeTurns: false });
-  } catch (err) {
-    throw new ProviderError("resumeFailed", err instanceof Error ? err.message : String(err));
-  }
-  const thread = isObject(r.thread) ? r.thread : {};
-  const status = isObject(thread.status) ? str(thread.status.type) : undefined;
-  if (status === "active" && rt.loadedBinding(threadId) === undefined) {
-    throw new ProviderError(
-      "resumeFailed",
-      "Another Codex process is running this thread right now.",
-    );
-  }
-  return str(thread.modelProvider);
 }

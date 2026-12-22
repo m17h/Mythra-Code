@@ -211,6 +211,16 @@ async function runStep(s: FakeStep, t: Running): Promise<void> {
       const seen = t.steers.length;
       return until(t, () => t.steers.length > seen);
     }
+    case "process": {
+      const { spawn } = await import("node:child_process");
+      // Detached, or Node would end it with this process, which no real provider does.
+      spawn(process.execPath, ["-e", "setInterval(() => {}, 60_000)"], {
+        detached: true,
+        stdio: ["ignore", "inherit", "ignore"],
+        windowsHide: true,
+      }).unref();
+      return;
+    }
     case "garbage":
       return writeRaw(s.line);
     case "hang":

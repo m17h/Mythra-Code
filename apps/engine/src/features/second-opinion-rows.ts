@@ -1,6 +1,6 @@
 // The rows of second opinions: the run, what it found and what it used (protocol.md §5.4a, §5.4b).
 // Every write is published on the task's topic, which is where a Receipt reads them.
-import { engine, insertRow, type Store } from "@mythra/core";
+import { engine, insertRow, type Store, upsertRow } from "@mythra/core";
 import type { ReviewRun, UsageAmount } from "@mythra/protocol";
 import type { TokenUsage } from "@mythra/provider-kit";
 import { estimateRecord, type PricingTable } from "@mythra/usage";
@@ -82,32 +82,32 @@ function placeWords({ path, startLine, endLine, side }: ReadFinding): string {
 
 /**
  * Counted against the attempt, like its own turns: spending limits and the Usage page see it. The
- * record has the review's ID, which is how `attempt.totals` leaves it out of what the attempt took.
+ * record has the review's ID, which is how `attempt.totals` leaves it out of what the attempt took,
+ * and how each report replaces the one before.
  */
-export function insertUsage(
+export function putUsage(
   tx: Tx,
   run: ReviewRun,
   projectId: string,
   t: TokenUsage,
   at: string,
 ): void {
-  tx.write(
-    insertRow("usage_records", {
-      id: run.id,
-      at,
-      day: at.slice(0, 10),
-      provider: run.provider,
-      model: run.model,
-      billing: run.billing,
-      project_id: projectId,
-      thread_id: run.attemptThreadId,
-      input_tokens: t.inputTokens,
-      output_tokens: t.outputTokens,
-      cached_input_tokens: t.cachedInputTokens,
-      reasoning_tokens: t.reasoningTokens ?? null,
-      estimated_cost_usd: t.costUsdHint,
-    }),
-  );
+  const row = {
+    id: run.id,
+    at,
+    day: at.slice(0, 10),
+    provider: run.provider,
+    model: run.model,
+    billing: run.billing,
+    project_id: projectId,
+    thread_id: run.attemptThreadId,
+    input_tokens: t.inputTokens,
+    output_tokens: t.outputTokens,
+    cached_input_tokens: t.cachedInputTokens,
+    reasoning_tokens: t.reasoningTokens ?? null,
+    estimated_cost_usd: t.costUsdHint,
+  };
+  tx.write(upsertRow("usage_records", row, ["id"]));
 }
 
 /** The same as the run shows it, priced from the list. */

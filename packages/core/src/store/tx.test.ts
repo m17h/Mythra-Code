@@ -1,9 +1,13 @@
+import { once } from "node:events";
+import { join } from "node:path";
+import { Worker } from "node:worker_threads";
 import { afterEach, describe, expect, it } from "vitest";
 import { CommandIdReused, GuardFailed, StorageUnavailable } from "./errors.ts";
 import { parseWatermark } from "./hash.ts";
 import { updateRows } from "./sql.ts";
 import { openStore, type Store, type StoreOptions } from "./store.ts";
 import { itemWrite, seedThreadWrites, tempDir } from "./testing/seed.ts";
+import { openWriter } from "./tx.ts";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -149,6 +153,28 @@ describe("watermarks", () => {
     expect(await reopened.watermark()).toBe("inst-b.40");
     const next = await reopened.transact({ changes: [upsertItem(1)] });
     expect(next.watermark).toBe("inst-b.41");
+  });
+});
+
+describe("the writer connection", () => {
+  it("waits for another program that has the database for a moment, so the engine can start", async () => {
+    const t = tempDir();
+    cleanups.push(t.cleanup);
+    const path = join(t.dir, "a.db");
+    openWriter(path).close();
+    const other = new Worker(
+      `const { parentPort, workerData } = require("node:worker_threads");
+       const { DatabaseSync } = require("node:sqlite");
+       const db = new DatabaseSync(workerData);
+       db.exec("PRAGMA locking_mode = EXCLUSIVE; BEGIN IMMEDIATE");
+       parentPort.postMessage("has it");
+       setTimeout(() => db.close(), 100);`,
+      { eval: true, workerData: path },
+    );
+    const gone = once(other, "exit");
+    await once(other, "message");
+    openWriter(path).close();
+    await gone;
   });
 });
 

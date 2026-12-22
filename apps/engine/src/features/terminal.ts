@@ -51,6 +51,7 @@ export class Terminals {
       ...(o.loadPty ? { loadPty: o.loadPty } : {}),
       ...(o.env ? { env: o.env } : {}),
       ...(o.homeDir ? { homeDir: o.homeDir } : {}),
+      log: (message, err) => a.log(message, err),
     });
     this.#manager.on((e) => this.#onEvent(e));
   }

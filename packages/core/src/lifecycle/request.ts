@@ -51,8 +51,11 @@ export type RequestEvent =
   | { readonly type: "respondSucceeded" }
   /** R7: the respond RPC failed or the session is gone. Never retried. */
   | { readonly type: "respondFailed" }
-  /** §10.4. */
-  | { readonly type: "engineRecovered" };
+  /**
+   * §10.4. `launchWaits`: a paid launch still waits for this approval, which the engine asked for
+   * and answers itself, so it outlives the provider sessions.
+   */
+  | { readonly type: "engineRecovered"; readonly launchWaits?: boolean };
 
 export type RequestEffect =
   | CommonEffect
@@ -156,7 +159,7 @@ export function reduceRequest(s: RequestState, e: RequestEvent): RequestStep {
         : bad(); // R7
 
     case "engineRecovered":
-      if (s.state === "open") return expire(s, "runtimeChanged");
+      if (s.state === "open") return e.launchWaits ? ok(s) : expire(s, "runtimeChanged");
       if (s.state === "claimed") return ok({ ...s, state: "undelivered" });
       return ok(s);
   }
