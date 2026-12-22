@@ -54,9 +54,9 @@ export function useStartGate({
       })
     : NOTHING;
   const reasons = disk ? [...check.reasons, { id: "disk", text: disk }] : check.reasons;
-  // What was agreed to: these reasons, for this many runs on this sign-in. Anything new asks again;
-  // a figure that moved a little doesn't.
-  const asked = [provider?.id, id, runs, ...reasons.map((r) => r.id)].join("\n");
+  // What was agreed to: these reasons, for this many runs of this model on this sign-in. Anything new
+  // asks again; a figure that moved a little doesn't.
+  const asked = [provider?.id, id, model, runs, ...reasons.map((r) => r.id)].join("\n");
   return {
     reasons,
     note: check.note,
@@ -88,7 +88,7 @@ export function StartNotice({
       <div id={id} className={s.why}>
         {gate.reasons.map((r) => (
           <p key={r.id}>
-            {r.text}
+            {r.text}{" "}
             {r.id === "disk" && (
               <button type="button" className={s.link} onClick={openDiskSpace}>
                 Free up space…

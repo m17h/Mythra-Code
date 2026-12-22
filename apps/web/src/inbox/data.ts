@@ -11,6 +11,7 @@ import { useClient, useSelector } from "../data/hooks.ts";
 import { bumpThreads } from "../frame/clock.ts";
 import { callFailure } from "../settings/data.ts";
 import { useToast } from "../ui/Toast.tsx";
+import type { CardKeys } from "./RequestCard.tsx";
 
 /** Opens the thread topic of each id (shared with any other view that has it open). */
 export function useThreadTopics(threadIds: readonly string[]) {
@@ -52,6 +53,8 @@ export interface HeldActions {
   ready: (threadId: string) => boolean;
   deliver: (threadId: string) => void;
   dismiss: (threadId: string) => void;
+  /** The same two from the keyboard, with the keys that answer a request. Null while not ready. */
+  keys: (threadId: string) => CardKeys | null;
   error: string | undefined;
 }
 
@@ -68,10 +71,21 @@ export function useHeldActions(): HeldActions {
     if (rev === undefined) return;
     void cmd.run({ parentThreadId: threadId as ThreadId }, { expectRev: rev });
   };
+  const ready = (id: string) =>
+    threads.get(id) !== undefined && !deliver.disabled && !dismiss.disabled;
   return {
-    ready: (id) => threads.get(id) !== undefined && !deliver.disabled && !dismiss.disabled,
+    ready,
     deliver: (id) => act(deliver, id),
     dismiss: (id) => act(dismiss, id),
+    keys: (id) =>
+      ready(id)
+        ? {
+            id: `held:${id}`,
+            about: "its sub-agents' results",
+            allow: { label: "Deliver", run: () => act(deliver, id) },
+            deny: { label: "Dismiss", run: () => act(dismiss, id) },
+          }
+        : null,
     error: deliver.error ?? dismiss.error,
   };
 }

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { nextSelection } from "./model.ts";
 import type { SectionKind } from "./order.ts";
-import { PAGE_ROWS, type Stop } from "./stops.ts";
+import { PAGE_ROWS, type Stop, startAt } from "./stops.ts";
 
 const memory = {
   ids: [] as readonly string[],
@@ -34,30 +34,40 @@ export function useOpenFolds() {
   return useMemo(() => ({ open, limit, set, more }), [open, limit, set, more]);
 }
 
+interface Selection {
+  ids: readonly string[];
+  id: string | null;
+  /** The page chose it while rows were still coming in, so it chooses again with the next ones. */
+  early: boolean;
+}
+
 /**
  * The selected item, kept across changes to the list: when it leaves, the selection moves to the one
  * that followed it (nextSelection). Derived during render, so the moved selection and the shorter
- * list draw in the same frame. The page opens on a row, never on a folded section's head.
+ * list draw in the same frame. Where the page opens (startAt) doesn't depend on what loads first:
+ * it's settled only once everything was read, or the user moved.
  */
-export function useSelection(stops: readonly Stop[]) {
+export function useSelection(stops: readonly Stop[], settled: boolean) {
   const ids = stops.map((s) => s.id);
-  const key = ids.join("\n");
-  const pick = (before: readonly string[], was: string | null) => {
-    const id = nextSelection(before, was, ids);
-    if (was !== null || stops.find((s) => s.id === id)?.type === "row") return id;
-    return null;
-  };
-  const [state, setState] = useState(() => ({ key, ids, id: pick(memory.ids, memory.selected) }));
+  const key = `${settled}\n${ids.join("\n")}`;
+  const pick = (was: Selection) =>
+    was.id === null || was.early
+      ? { key, ids, id: startAt(stops), early: !settled }
+      : { key, ids, id: nextSelection(was.ids, was.id, ids), early: false };
+  const [state, setState] = useState(() =>
+    pick({ ids: memory.ids, id: memory.selected, early: false }),
+  );
   let current = state;
   if (state.key !== key) {
-    current = { key, ids, id: pick(state.ids, state.id) };
+    current = pick(state);
     setState(current);
   }
   memory.ids = current.ids;
   memory.selected = current.id;
 
   const set = useCallback(
-    (id: string | null) => setState((s) => (s.id === id ? s : { ...s, id })),
+    (id: string | null) =>
+      setState((s) => (s.id === id && !s.early ? s : { ...s, id, early: false })),
     [],
   );
   const byKey = useRef(false);

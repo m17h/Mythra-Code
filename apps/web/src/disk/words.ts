@@ -90,9 +90,11 @@ export function freesText(folders: readonly Pick<Folder, "bytes">[]): string | n
 export function cleanedText(r: Cleaned): { text: string; stayed: string[] } {
   const gone = r.inventory.removed.filter((e) => e.kind === "worktree").length;
   const freed = r.freedBytes > 0 ? ` and freed about ${bytesText(r.freedBytes)}` : "";
+  const name = (e: Cleaned["inventory"]["kept"][number]) =>
+    e.kind === "branch" ? e.label.replace(/^Branch/, "branch") : `“${e.label}”`;
   return {
     text: gone > 0 ? `Removed ${count(gone, "worktree")}${freed}.` : "Nothing was removed.",
-    stayed: r.inventory.kept.map((e) => (e.detail ? `${e.label}: ${e.detail}` : e.label)),
+    stayed: r.inventory.kept.map((e) => `Kept ${name(e)}${e.detail ? `: ${e.detail}` : "."}`),
   };
 }
 

@@ -118,6 +118,10 @@ export function DiskFolders({
           <h3 className={styles.staysHead}>
             These stay <span className={styles.count}>{stays.length}</span>
           </h3>
+          <p className={styles.note}>
+            Uncommitted changes are only there. To let them go, remove the thread, with Edit in the
+            sidebar.
+          </p>
           {stays.map((f) => (
             <div key={f.checkoutId} className={styles.stay}>
               <Facts folder={f} words={words(f)} />

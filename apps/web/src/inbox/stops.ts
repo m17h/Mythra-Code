@@ -15,6 +15,12 @@ export const moreId = (kind: SectionKind) => `more:${kind}`;
 /** A long section shows this many rows, and as many again each time it's asked for more. */
 export const PAGE_ROWS = 50;
 
+/** Where the page opens: the first row that needs the user, else the first; never in a fold. */
+export function startAt(stops: readonly Stop[]): string | null {
+  const rows = stops.filter((s) => s.type === "row" && !FOLDED.has(s.section));
+  return (rows.find((s) => s.row?.section === "needs") ?? rows[0])?.id ?? null;
+}
+
 export function stopsOf(
   shown: Sections,
   open: ReadonlySet<SectionKind>,

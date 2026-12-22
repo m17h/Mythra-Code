@@ -215,7 +215,13 @@ function MainAction({ row, ctx }: { row: InboxRow; ctx: RowContext }) {
     const off = !ctx.held.ready(threadId);
     return (
       <>
-        <Button size="sm" tabIndex={-1} disabled={off} onClick={() => ctx.held.dismiss(threadId)}>
+        <Button
+          size="sm"
+          tabIndex={-1}
+          disabled={off}
+          kbd="Ctrl+Backspace"
+          onClick={() => ctx.held.dismiss(threadId)}
+        >
           Dismiss
         </Button>
         <Button
@@ -223,6 +229,7 @@ function MainAction({ row, ctx }: { row: InboxRow; ctx: RowContext }) {
           variant="key"
           tabIndex={-1}
           disabled={off}
+          kbd="Ctrl+Enter"
           onClick={() => ctx.held.deliver(threadId)}
         >
           Deliver

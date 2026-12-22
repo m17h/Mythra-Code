@@ -34,8 +34,8 @@ export const INBOX_KEYS: readonly { title: string; keys: readonly Entry[] }[] = 
       ["Open its Receipt, or else its thread", ROW_KEYS.open],
       ["Open its thread", ROW_KEYS.thread],
       ["Open its Receipt", ROW_KEYS.receipt],
-      ["Allow once", "Ctrl+Enter"],
-      ["Deny", "Ctrl+Backspace"],
+      ["Allow once, or deliver held results", "Ctrl+Enter"],
+      ["Deny, or dismiss held results", "Ctrl+Backspace"],
     ],
   },
   {

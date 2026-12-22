@@ -53,13 +53,13 @@ export function useInboxKeys(page: RefObject<HTMLElement | null>, target: InboxK
       // A held key never answers two requests: the next one has to be read first.
       if (matches(e, "Ctrl+Enter")) {
         const allow = t.card()?.allow;
-        if (!e.repeat && allow) run(allow);
+        if (!e.repeat && allow) run(allow.run);
         return;
       }
       if (typingTarget(on)) return;
       if (matches(e, "Ctrl+Backspace")) {
         const deny = t.card()?.deny;
-        if (!e.repeat && deny) run(deny);
+        if (!e.repeat && deny) run(deny.run);
         return;
       }
       const here = on === document.body || root.contains(on);

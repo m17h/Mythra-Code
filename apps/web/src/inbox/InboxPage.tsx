@@ -51,7 +51,7 @@ export function InboxPage() {
   const page = useRef<HTMLDivElement>(null);
   const folds = useOpenFolds();
   const stops = useMemo(() => stopsOf(shown, folds.open, folds.limit), [shown, folds]);
-  const selected = useSelection(stops);
+  const selected = useSelection(stops, rows.settled);
   const row = stops.find((s) => s.id === selected.id)?.row;
   const { act, off, note, reset, landing, closeLanding } = useRowActions(page, rows, selected.id);
   const [help, setHelp] = useState(false);
@@ -66,6 +66,8 @@ export function InboxPage() {
   const bindKeys = useCallback((k: CardKeys | null) => {
     cardKeys.current = k;
   }, []);
+  const heldId = row?.entry?.kind === "childResultsHeld" ? row.threadId : undefined;
+  const card = () => cardKeys.current ?? (heldId ? held.keys(heldId) : null);
 
   const ctx: RowContext = {
     selected: selected.id,
@@ -95,12 +97,13 @@ export function InboxPage() {
     isOpen: (kind) => folds.open.has(kind),
     more: folds.more,
     act: (action) => row && act(row, action),
-    card: () => cardKeys.current,
+    card,
     help: () => setHelp(true),
   });
   useOffered({
     row,
     pinned: row !== undefined && rows.isPinned(row),
+    card,
     off,
     act,
     showKeys: () => setHelp(true),
@@ -201,7 +204,7 @@ function Head({ reset, showKeys }: { reset: (() => void) | undefined; showKeys: 
         <h1 className={styles.title}>Inbox</h1>
         <p className={styles.sub}>
           From every project: what needs you, then failed checks, then work to review and to land,
-          the oldest first. Pin what you want on top.
+          the oldest first. Pin what you want on top.{" "}
           {reset && (
             <button type="button" className={flow.reset} onClick={reset}>
               Back to the default order

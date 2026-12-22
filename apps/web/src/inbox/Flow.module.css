@@ -13,7 +13,6 @@
 }
 
 .reset {
-  margin-left: var(--sp-6);
   border-radius: var(--r-xs);
   color: var(--text-2);
   text-decoration: underline;

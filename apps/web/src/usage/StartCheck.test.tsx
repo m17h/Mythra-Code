@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // Nothing that costs more than it did a moment ago may start by itself (product.md §2.11): an extra
 // attempt on an API key waits for the user's tick and then goes once, to the account it showed. A
-// tick is for what was on screen: more runs or a new reason ask again, and a sign-in with room asks
-// nothing.
+// tick is for what was on screen: more runs, another model or a new reason ask again, and a sign-in
+// with room asks nothing.
 import type { MythraClient } from "@mythra/client";
 import {
   connectToFake,
@@ -106,10 +106,10 @@ it("starts an attempt on an API key only once that's agreed to", async () => {
   expect(sent().map((r) => r.params.args)).toEqual([{ sourceThreadId: source.id, binding }]);
 });
 
-function Probe({ runs, on }: { runs: number; on?: string }) {
+function Probe({ runs, on, model = "m1" }: { runs: number; on?: string; model?: string }) {
   const claude = useProviders().providers.get("claude" as never);
   const gate = useStartGate({
-    ...{ provider: claude, account: on, model: "m1", models: new Map(), projectId: "prj_P1", runs },
+    ...{ provider: claude, account: on, model, models: new Map(), projectId: "prj_P1", runs },
   });
   return (
     <>
@@ -120,7 +120,7 @@ function Probe({ runs, on }: { runs: number; on?: string }) {
 }
 const verdict = () => host.querySelector("output")?.textContent;
 
-it("asks again for more runs and for a new reason, and not on a sign-in with room", async () => {
+it("asks again for more runs, another model and a new reason, not on a sign-in with room", async () => {
   engine.put(
     "provider",
     provider("claude", "subscription", {
@@ -135,11 +135,14 @@ it("asks again for more runs and for a new reason, and not on a sign-in with roo
   await act(async () => box()?.click());
   expect(verdict()).toBe("may start");
 
-  // A figure that moved a little is still what was agreed to; two runs, or a full window, aren't.
+  // A figure that moved a little is still what was agreed to. Two runs, another model or a full
+  // window aren't.
   await act(async () => engine.put("providerLimit", limit(86)));
   await until(() => said().includes("14% of the 5-hour limit is left"));
   expect(verdict()).toBe("may start");
   await show(<Probe runs={2} />);
+  expect(verdict()).toBe("waits");
+  await show(<Probe runs={1} model="m2" />);
   expect(verdict()).toBe("waits");
   await show(<Probe runs={1} />);
   await act(async () => engine.put("providerLimit", limit(100)));

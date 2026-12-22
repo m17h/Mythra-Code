@@ -244,20 +244,65 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
 
 ## Inbox
 
-[`#/desk`; shot `j-desk-1280`]
+[`#/desk`; shot `j-desk-1280`. The order, the folded sections, the keys and the disk line are M4.6, designed
+from these rules]
 
-Everything waiting on you, across projects, at `--page-max`. **Only a thread's own agent can be here**:
+Every task across projects, what waits on you first, at `--page-max`. **Only a thread's own agent can be here**:
 sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (rule 17).
 
-- Title "Inbox" (`--fs-heading`), then sections that appear only when they have something: **Needs
-  you**, **Failed checks**, **Ready to review**. Section heads `--fs-ui` semibold with a `--text-3` count.
-- Rows: glyph · "**Opus** wants to run a command" · where (project › thread, `--fs-meta` `--text-3`) ·
-  age. The selected request expands in place into the request card, so most requests are answered
-  without leaving (Ctrl+Enter, Ctrl+Backspace). Failed and review rows float their actions over the age.
-- J/K or ↑/↓ move the selection at once; Enter opens the thread. An answered row slides away and the
-  rest close the gap.
-- Empty: "Nothing needs you" and how many threads are running.
+- **Head:** the title "Inbox" (`--fs-heading`), and under it how the list is ordered, in one sentence: "From
+  every project: what needs you, then failed checks, then work to review and to land, the oldest first. Pin what
+  you want on top." Once something was moved, **Back to the default order** ends that line as a link. On the
+  right **Shortcuts** (ghost, keyboard icon, `?`).
+- **Sections** appear only when they have something: **Pinned**, **Needs you**, **Failed checks**, **Ready to
+  review**, **Ready to land**, with heads in `--fs-ui` semibold and a `--text-3` count. Under them the three that
+  wait on nobody, folded behind a chevron: **Running**, **Follow-ups waiting**, **Idle**. An open one shows 50 rows,
+  then "Show more (12 left)".
+- **Rows:** glyph · "**Opus** wants to run a command", or the task and what became of it · where (project ›
+  thread, `--fs-meta` `--text-3`) · age. On hover and on the selected row its likely action floats over the age
+  (Open Receipt, Open thread, Land…, or Dismiss and Deliver for held results) with **⋯** beside it: all the row's
+  keys can do, each with its key. What can't be done now is off there with the reason on hover. Asked for by its
+  key, the reason stands on the row in place of the small line.
+- **The selected request opens in place** as the request card, so most requests are answered without leaving
+  (Ctrl+Enter, Ctrl+Backspace). Its ⋯ is at the top right.
+- **The selection** starts on the first row that needs you, or else on the first one, and is where you left it
+  when you come back. J/K or ↓/↑ move it at once, through the folded heads too. A row that was answered, archived
+  or landed slides away, the rest close the gap, and the selection moves to the next one with focus. A row you
+  pin or move keeps both.
+- **Nothing jumps while you look:** a row keeps its place in its section while the page is open, and a new one
+  goes in where the order says.
+- **At the end:** the [disk line](#disk-space), then the keys used most as keycaps, in `--text-3`.
+- **Calm:** with nothing waiting, "Nothing is waiting on you", how many threads are working, and New thread,
+  centred. Pinned and the folded sections stay around it.
 - The sidebar row is **Inbox** with its count in `--accent-text`, the only accent in the sidebar.
+- All its keys: [keyboard.md › Inbox](keyboard.md#inbox).
+
+## Disk space
+
+[M4.6; designed from these rules, not in the prototype]
+
+What Mythra's own folders take, and what can go. A dialog (640 px), opened from the Inbox's line, from Ctrl+K
+and from every warning about the disk budget. It's the budget's one home: Settings doesn't repeat it.
+
+- **The Inbox's line:** disk icon · "Mythra's worktrees and snapshots take 14.9 GB on disk." · **Disk space…**
+  (ghost sm). With a budget it reads "take 11.8 GB of your 14 GB disk budget." and has a 96 px meter, which gets
+  the accent near its end like every usage meter. Over it: "take 14.9 GB, over your 14 GB disk budget." and the
+  button is **Free up space…** (default). "at least" stands before a size that isn't measured to its end. No line
+  while there's nothing on disk and no budget.
+- **What they take:** the total, large, with the budget and its meter; then plain lines for the worktrees and how
+  many, Snapshots, Copies for reproduction checks (only when there are some) and Free on this drive. Under them
+  "Measured 3 min ago" and **Measure again**; while it measures, a spinner and how many are to go. The sizes from
+  before stay until the new ones are in.
+- **Disk budget:** one row, edited in place. "Off. Set one, and Mythra asks before it starts work that would go
+  over it." · **Set budget**; then the amount, Turn off and Change. The field takes "20", "1.5 GB" or "2 TB".
+- **The worktrees**, largest first, as rows that are checkboxes: title · project and what became of the work ·
+  size. **Done with** is picked already. **Not finished** is only picked by you, under a line that says what it
+  costs: "Without its worktree a thread can still be read, but not continued or landed. Its commits stay on its
+  branch." **These stay** has no boxes: each says why, like "It has uncommitted changes (src/total.js).", and
+  the line under the heading says how to let such changes go: remove the thread, with Edit in the sidebar.
+- **The actions:** "Frees about 6.4 GB" · Close · **Remove 8 worktrees** (key). Focus starts on Close. The list was
+  the question, so removing doesn't ask again: nothing uncommitted and no commit that's only there can go.
+- **After it:** "Removed 8 worktrees and freed about 6.4 GB.", then what stayed and why, a line each.
 
 ## Plan
 
@@ -282,8 +327,9 @@ It opens from the project's ⋯ menu (Plan, first) and from the palette. The too
 - **The send bar**, under the board, centred at `--measure`. At rest it's one `--text-3` line: "Pick items
   to send them to agents. Each one gets a thread and a worktree of its own." With something picked it's
   the composer's own box: the names and Clear · a note for every agent · model, access and account chips ·
-  **Send 3 items** (key, Ctrl+Enter). Under it, notes as in the composer: what isn't marked `[P]` and may
-  depend on the others, and what wasn't sent and why.
+  **Send 3 items** (key, Ctrl+Enter). Above the chips stands what's left to run them on, and what has to be
+  agreed to first ([Before an extra run](#before-an-extra-run)). Under the box, notes as in the composer: what
+  isn't marked `[P]` and may depend on the others, and what wasn't sent and why.
 - What's picked and the note outlive the page until the app closes, so looking at a thread loses nothing.
   An item whose text changes is no longer picked.
 - **The tick dialog**, from here or the Receipt: "Tick M5.1?" · what to look at first, as a list · "Sent
@@ -297,6 +343,24 @@ It opens from the project's ⋯ menu (Plan, first) and from the palette. The too
 - **Nothing to show:** no plan yet (what one is, and New thread), reading (bars where the columns will be),
   couldn't read it (why, Try again, Find the plan). Without Git it's only read: no marks, and the bar says
   why.
+
+## Before an extra run
+
+[M4.6; designed from these rules. In **Try another approach** and the Plan's send bar; product.md §2.11]
+
+- **What's left** is always there: a line per plan window, or the key's credits and the spending limit closest to
+  its end, each with its name, a meter, the figure and when it resets. The accent only near a limit.
+- **Reasons to think twice** stand under it, a sentence each: "This run is billed to your API key: you pay for what
+  it uses.", "8% of the 5-hour limit is left (resets in 2 hr), and these 4 runs may well use it up.", or the disk
+  budget's, with **Free up space…** as a link. In the dialog they share a hairline box; in the send bar, which is
+  a box already, they don't.
+- **One checkbox** ends them and says what it does: "Start it anyway", "Send them anyway". Until it's ticked the
+  key button is off, and Ctrl+Enter on the Plan page moves focus to the box instead of sending. Another model or
+  account, more items or a new reason clears it.
+- **Nothing to agree to:** no box. Old figures get one quiet line: "The figures are as of 3 hr ago, so less may be
+  left now."
+- **A new thread is never held up.** When its worktree would go over the disk budget, a note under the composer
+  says so, with **Disk space…**.
 
 ## Composer and its pickers
 

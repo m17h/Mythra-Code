@@ -134,6 +134,8 @@ export function useInboxRows() {
     canOrder: order.canSave,
     inWorktree,
     loading,
+    /** Everything was read: nothing more comes in but what changes. */
+    settled,
     /** What couldn't be read or saved, in words. */
     problems: [
       status?.reason,

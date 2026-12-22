@@ -8,10 +8,22 @@ import styles from "./Inbox.module.css";
 
 type Request = EntityOf<"request">;
 
-/** The selected request's keys: Ctrl+Enter allows once, Ctrl+Backspace denies (keyboard.md). */
+interface KeyAnswer {
+  label: string;
+  run: () => void;
+}
+
+/**
+ * How the selected row is answered from the keyboard and from Ctrl+K (keyboard.md › Inbox):
+ * Ctrl+Enter allows once, Ctrl+Backspace denies.
+ */
 export interface CardKeys {
-  allow?: (() => void) | undefined;
-  deny?: (() => void) | undefined;
+  /** The request, or the thread whose results are held. */
+  id: string;
+  /** What is answered, in the card's own words. */
+  about: string;
+  allow?: KeyAnswer | undefined;
+  deny?: KeyAnswer | undefined;
 }
 
 /**
@@ -35,12 +47,19 @@ export function RequestBody({
   const once = allowOnceAnswer(request);
   const deny = choices.find((c) => c.label === "Deny" || kindOf(c.id) === "deny");
 
+  const about = aboutOf(prompt);
+
   useEffect(() => {
     if (disabled) return bindKeys(null);
     const allow = once && choices.find((c) => sameAnswer(c.id, once));
-    bindKeys({ allow: allow?.choose, deny: deny?.choose });
+    bindKeys({
+      id: request.id,
+      about,
+      allow: allow && { label: "Allow once", run: allow.choose },
+      deny: deny && { label: "Deny", run: deny.choose },
+    });
     return () => bindKeys(null);
-  }, [bindKeys, choices, deny, disabled, once]);
+  }, [bindKeys, request.id, about, choices, deny, disabled, once]);
 
   const label = (id: string, fallback: string) => {
     const kind = kindOf(id);
@@ -123,6 +142,15 @@ export function RequestBody({
       )}
     </div>
   );
+}
+
+/** What's asked: the command, else why or for which files. */
+function aboutOf(prompt: ReturnType<typeof useRequest>["prompt"]): string {
+  if (prompt?.kind === "approval") {
+    return prompt.command ?? prompt.detail ?? prompt.paths?.join(", ") ?? "";
+  }
+  if (prompt?.kind === "runControl") return prompt.command ?? "";
+  return prompt?.kind === "childLaunch" ? prompt.taskPreview : "";
 }
 
 /** A choice's id is its option id for approvals and its label otherwise (data/requests.ts). */

@@ -33,6 +33,8 @@
   display: grid;
   gap: var(--sp-16);
   margin-top: var(--sp-20);
+  /* Whatever scrolls ends in this: its last line fades instead of being cut. */
+  --fade: linear-gradient(to bottom, black calc(100% - var(--sp-24)), transparent);
 }
 
 .sizes {
@@ -145,12 +147,22 @@
 
 /* ── The worktrees ── */
 
+/* Scrolled to the end, the last row clears the fade, which reaches into the gap under the list. */
+.folders,
+.result ul {
+  margin-bottom: calc(var(--sp-16) * -1);
+  padding-bottom: var(--sp-24);
+  overflow-y: auto;
+  mask-image: var(--fade);
+}
+
 .folders {
   display: grid;
   gap: var(--sp-16);
-  max-height: min(40vh, 320px);
-  margin: 0 calc(var(--sp-8) * -1);
-  overflow-y: auto;
+  max-height: min(40vh, 336px);
+  margin-inline: calc(var(--sp-8) * -1);
+  /* A row reached with the keyboard clears the heading over it and the fade under it. */
+  scroll-padding: calc(var(--row-h) + var(--sp-4)) 0 var(--sp-24);
 }
 
 .groupHead,
@@ -166,10 +178,15 @@
   text-align: left;
 }
 
+/* A group's heading stays while its rows scroll under it, and fades them out. */
 .groupHead,
 .staysHead {
+  position: sticky;
+  z-index: var(--z-sticky);
+  top: 0;
   height: var(--row-h);
   margin: 0;
+  background: linear-gradient(var(--bg-overlay) 80%, transparent);
   font-size: var(--fs-ui);
   font-weight: var(--fw-semibold);
   color: var(--text-1);
@@ -186,9 +203,18 @@
   min-height: calc(var(--row-h) + var(--sp-12));
 }
 
-.groupHead:hover:not(:disabled),
+/* The list scrolls, so it would cut a ring drawn around a row. */
+.groupHead:focus-visible,
+.folder:focus-visible {
+  outline-offset: -2px;
+}
+
 .folder:hover:not(:disabled) {
   background: var(--fill-hover);
+}
+
+.groupHead:hover:not(:disabled) {
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--bg-overlay);
 }
 
 .count {
@@ -267,10 +293,9 @@
 .result ul {
   display: grid;
   gap: var(--sp-2);
-  max-height: 120px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
+  max-height: 136px;
+  margin-top: 0;
+  padding-inline: 0;
   list-style: none;
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);

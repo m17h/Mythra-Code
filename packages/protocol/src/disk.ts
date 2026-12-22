@@ -61,7 +61,8 @@ export function overDiskBudget(
 
 /** The same said in a sentence, for an agent's refusal and a client's warning. */
 export function overBudgetText(o: OverBudget): string {
-  const used = `Mythra's worktrees already take about ${bytesText(o.used)} of the ${bytesText(o.budget)} disk budget.`;
-  if (o.kind === "over" || o.adds === null) return used;
-  return `This would take about ${bytesText(o.adds)} more: Mythra's worktrees take about ${bytesText(o.used)} of the ${bytesText(o.budget)} disk budget.`;
+  const [used, budget] = [bytesText(o.used), bytesText(o.budget)];
+  return o.kind === "over" || o.adds === null
+    ? `Mythra's worktrees already take about ${used}, and the disk budget is ${budget}.`
+    : `This would take about ${bytesText(o.adds)} more: Mythra's worktrees take about ${used} of the ${budget} disk budget.`;
 }

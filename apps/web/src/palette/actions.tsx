@@ -21,7 +21,7 @@ import { useSettingsNav } from "../routes/nav.ts";
 import { getAppearance, setAppearance } from "../theme/persist.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { Icon, type IconName } from "../ui/Icon.tsx";
-import { inboxItems } from "./inbox.tsx";
+import { useInboxItems } from "./inbox.tsx";
 import type { PaletteCommand, PaletteItem } from "./types.ts";
 
 const AWAY = "Waiting for the engine";
@@ -184,10 +184,11 @@ export function useActionItems(): PaletteItem[] {
   const runItems = useRunItems(projectId, agentId ? undefined : threadId, chat);
   const stopItems = useStopItem(agentId ?? threadId, agentId !== undefined);
   const planItems = usePlanItems(projectId);
+  const inboxItems = useInboxItems();
   const n = needs.length;
 
   const items: PaletteItem[] = [
-    ...inboxItems(),
+    ...inboxItems,
     action("new", "New thread", icon("compose"), () => void navigate({ to: "/new" }), {
       keys: "Ctrl+N",
       keywords: ["start", "task", "chat", "conversation"],

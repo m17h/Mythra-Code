@@ -46,8 +46,9 @@ touched.
 
 - **`EntityRef.id` for entities without their own `id`:** `engine` → hostId, `runConfig` → projectId,
   `draft` → threadId, `providerLimit` → `<provider>:<window>`, `providerCredits` → provider, and the
-  singletons `settings`, `usageSummary` and `relayStatus` → hostId. `usageHistoryStatus` (M3.35) is
-  published as `usageHistory`; the client keeps every singleton under one key whatever its id.
+  singletons `settings`, `usageSummary`, `relayStatus` and `diskUsage` (M4.6) → hostId.
+  `usageHistoryStatus` (M3.35) is published as `usageHistory`; the client keeps every singleton under
+  one key whatever its id.
 - **`usage.history`** answers with the client's tolerant parse like any query, so a newer engine's
   `groupBy` or `record` value reads as `"unknown"`; the web treats an unknown grouping like `day`.
 - **`TopicSnapshot`** has no tag, so it's an untagged union. When the topic is known, use

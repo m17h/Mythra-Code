@@ -121,7 +121,8 @@ type EngineCapability =
   | "chats"                                   // chat.create and the chats project (§5.3a)
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
   | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
-  | "accounts";                               // accounts.* and thread.continueOnAccount (§5.2, M3.38)
+  | "accounts"                                // accounts.* and thread.continueOnAccount (§5.2, M3.38)
+  | "disk";                                   // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
 ```
 
 `plans` covers `plan.*`, `Task.planItem` and Land's `tickPlan` (§5.12, §6 "Plans").
@@ -186,7 +187,7 @@ type EntityType =
   | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation" | "finding"
   | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
   | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "usageSummary" | "budget" | "providerLimit"
-  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus";
+  | "providerCredits" | "settings" | "relayStatus" | "usageHistoryStatus" | "diskUsage";
 ```
 
 The client applies ops in order. `upsert` replaces the whole entity (entities are small; large content lives in
@@ -218,7 +219,8 @@ type TopicRef =
   | { topic: "usage" }                               // [A1]
   | { topic: "agents" }                              // [A1] M3.12
   | { topic: "settings" }                            // [A1]
-  | { topic: "relay" };                              // [A1]
+  | { topic: "relay" }                               // [A1]
+  | { topic: "disk" };                               // [M4.6]
 ```
 
 | Topic | Snapshot | Entity types in deltas |
@@ -235,6 +237,7 @@ type TopicRef =
 | `agents` | `{children: ChildTask[], threads: Thread[]}`: every non-terminal child task across all threads, plus the finished ones from a busy parent's latest launching turn, and their parent and child threads (the Agents panel, M3.12). A task whose threads it doesn't hear yet resnapshots it (`scopeChanged`) | `childTask`, `thread` |
 | `settings` | `{settings: Settings}` | `settings` |
 | `relay` | `{status: RelayStatus}` | `relayStatus` |
+| `disk` | `{usage: DiskUsage}`: the last sizes at once; opening it measures what changed since, and the answers follow as deltas (§5.10b) | `diskUsage` |
 
 ```ts
 interface ThreadSnapshot {
@@ -537,6 +540,12 @@ interface Commands {
                           result: CleanupResult };
                           // every target is removed or listed in notRemoved with why; nothing is stopped
 
+  // ── Disk use [M4.6] (§5.10b) ──
+  "disk.measure":       { args: {}; result: {} };                                                    // —      none host  (every folder again, in the background)
+  "disk.clean":         { args: { worktrees: { checkoutId: CheckoutId; rev: number }[] /* 1–500 */ }; // —     none host
+                          result: { inventory: LandInventory; freedBytes: number } };
+                          // Land's cleanup rules: nothing forced, nothing stopped; each stays or goes on its own
+
   // ── Children (linkage; tools in subagents.md) [A1] ──
   "child.cancel":       { args: { childTaskId: ChildTaskId }; result: {} };                           // child   opt  stop  (cancels the subtree; subagents.md §5.3)
   "followUp.cancel":    { args: { followUpId: FollowUpId }; result: {} };                             // followUp opt stop  (followups.md §4, FU6)
@@ -628,6 +637,7 @@ interface Queries {
                           // never lists a removed thread (§5.3b), archived or not
   "cleanup.preview":    { params: { projects: ProjectId[]; threads: ThreadId[] } /* ≤1000 each */;
                           result: { projects: CleanupProject[]; threads: CleanupThread[] } };        // §5.3b
+  "disk.preview":       { params: {}; result: { folders: DiskFolder[] /* largest first */ } };       // [M4.6] §5.10b
   "diff.summary":       { params: { threadId: ThreadId; scope: DiffScope }; result: DiffSummary };
   "diff.file":          { params: { threadId: ThreadId; scope: DiffScope; path: string; from?: string /* a renamed file's old path */;
                             contextLines?: number /* default 3 */ };
@@ -774,6 +784,7 @@ interface Settings {
   voice: { provider?: "openai" | "openrouter"; model?: string; pushToTalkKey?: string };
   relay: { hintDismissed: boolean };
   worktrees: { root: string /* short path on Windows, e.g. C:\mw */; diskBudgetBytes?: number };
+                                                           // M4.6; absent = no budget. A patch with null takes it away
   remote: { hosts: string[]; origins: string[] };          // [M6]
   notifications?: { enabled: boolean };                    // desktop shell toasts; absent = on
   titles?: { enabled: boolean; provider: ProviderId | null; model: string | null };
@@ -784,6 +795,10 @@ interface Settings {
                                                            // instructions of sessions that can delegate, from their next run
   usage?: { show: "remaining" | "used" };                 // M3.37; absent = "remaining". How every limit and budget
                                                            // reads; warnings come at the same point either way
+  inbox?: { pinned: ThreadId[] /* ≤ 50 */; order: ThreadId[] /* ≤ 200 */ };
+                                                           // M4.6 (product.md §2.8); absent = the default order. `pinned` stay on
+                                                           // top in this order, `order` come first in their sections in this
+                                                           // order. A patch replaces a whole list
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```
@@ -1638,6 +1653,48 @@ interface AgentContext {
 }
 ```
 
+### 5.10b Disk use [M4.6]
+
+What Mythra's own folders take, whether more fits the user's budget (`settings.worktrees.diskBudgetBytes`),
+and safe cleanup. Capability `disk`.
+
+```ts
+interface DiskUsage {                                      // the `disk` topic
+  worktrees: { count: number; bytes: number };
+  copies: { bytes: number };                               // reproduction checks' copies; each goes when its check ends
+  snapshots: { bytes: number };                            // files only Mythra's snapshots keep in the projects' Git data
+  unmeasured: number;                                      // worktrees nobody measured yet: the sizes are a lower bound
+  atLeast: boolean;                                        // a folder was too big to count to its end: a lower bound too
+  typical: { projectId: ProjectId; bytes: number }[];      // a worktree's usual size there: the median of those measured
+  typicalBytes: number | null;                             // the same over every project
+  freeBytes: number | null;                                // on the drive new worktrees go to
+  measuring: boolean; measuredAt: Iso | null;
+}
+type DiskWork = "landed" | "handedOff" | "discarded" | "archived" | "kept" | "open";
+interface DiskFolder {                                     // one worktree Mythra made
+  checkoutId: CheckoutId; rev: number; threadId: ThreadId; projectId: ProjectId;
+  title: string; subagent: boolean; path: string; branch: string | null; bytes: number | null;
+  work: DiskWork;                                          // a sub-agent's: its thread's. Several threads: the least finished
+  stays: string | null;                                    // why it can't go, as a sentence shown as it is
+}
+```
+
+- **Nothing waits for a measurement.** The engine counts one folder at a time off its event loop, publishes after
+  each, and keeps the sizes in its database, so a restart shows the last ones at once. While a client has the
+  topic open it looks once a minute for what's due: a worktree again after 10 minutes if something happened in it
+  and after a day anyway, a project's snapshots after an hour. `disk.measure` counts everything now.
+- **A file shared with another place on the drive isn't counted** (a hard link, as pnpm makes from its store):
+  removing the folder wouldn't free it. Links to folders are never followed.
+- **The budget check** (`overDiskBudget` in `@mythra/protocol`, one for the engine and the clients) adds what
+  the new worktrees should take, by their project's usual size, to what's used. Clients ask before
+  `attempt.tryAnother` and `plan.dispatch`; the engine doesn't refuse those. It does refuse a sub-agent's new
+  worktree (`disk_budget`, subagents.md §6), because nobody is there to ask.
+- **`disk.clean`** removes worktrees by the rules of Land's cleanup (§6 "Land"): one with uncommitted changes, or
+  that something works in, stays; a branch with commits no other branch has is kept when its folder goes; Git
+  removes only a folder with Mythra's marker. Each goes under its own Git-op lease with a check of its revision,
+  so a resend after a crash finds what's gone and goes on. A thread whose folder went says so, and nothing can
+  be sent in it any more.
+
 ### 5.11 Project instructions and agent config [A1]
 
 `InstructionsOverview`, `InstructionsSyncStatus`, `AgentSettingsLayer`, `AgentPreset` and
@@ -1730,6 +1787,7 @@ interface PlanTickPreview {                                // a pure read: pins 
   changes (`INVALID_STATE dirty`). Its branch is deleted only when every commit on it is on another branch;
   otherwise `branch.keptReason` says why it stayed. The checkout row stays with `removedAt`.
 - **`cleanup.remove`** never deletes a user's folder and never stops work: see §5.3b.
+- **`disk.clean`** never deletes uncommitted work, nor a folder Mythra didn't make: see §5.10b.
 - **`handoff.preview`** lists the task's done criteria with where the source stands on each (M4.1): passed,
   signed off, fails, fails but accepted, or not proven yet. The new attempt inherits the criteria, never the
   verdicts.

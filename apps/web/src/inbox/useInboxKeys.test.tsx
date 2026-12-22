@@ -49,7 +49,11 @@ function Page({ did, dialog }: { did: (what: string) => void; dialog: boolean })
     isOpen: () => false,
     more: () => did("more"),
     act: (action) => did(action),
-    card: () => ({ allow: () => did("allow"), deny: () => did("deny") }),
+    card: () => ({
+      ...{ id: "req_1", about: "" },
+      allow: { label: "Allow once", run: () => did("allow") },
+      deny: { label: "Deny", run: () => did("deny") },
+    }),
     help: () => did("help"),
   });
   return (

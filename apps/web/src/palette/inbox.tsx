@@ -1,6 +1,7 @@
-// What Ctrl+K offers over the Inbox (M4.6): the selected item's actions, each with its key, and the
-// page's shortcuts. Elsewhere it offers none of them.
-import { currentInbox } from "../inbox/current.ts";
+// What Ctrl+K offers over the Inbox (M4.6): the selected item's answers and actions, each with its
+// key, and the page's shortcuts. Elsewhere it offers none of them.
+import { useRef } from "react";
+import { type CurrentInbox, currentInbox } from "../inbox/current.ts";
 import { HELP_KEY, ROW_KEYS, type RowAction } from "../inbox/keys.ts";
 import { ACTION_ICON, actionLabel } from "../inbox/RowMenu.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -17,8 +18,36 @@ const OFFERED: readonly [action: RowAction, verb: string, ...words: string[]][] 
   ["archive", "archive", "put away", "inbox"],
 ];
 
-export function inboxItems(): PaletteItem[] {
+/**
+ * Only the request that was selected when the palette opened can be answered from it: if somebody
+ * else answers that one meanwhile, the next one's Allow never takes its place under the cursor.
+ */
+function useAnswers(inbox: CurrentInbox | null): PaletteItem[] {
+  const card = inbox?.card() ?? null;
+  const asked = useRef(card?.id);
+  if (!card || card.id !== asked.current) return [];
+  return ([card.allow, card.deny] as const).flatMap((answer, i): PaletteItem[] =>
+    answer
+      ? [
+          {
+            id: `action:inbox-answer:${card.id}:${i}`,
+            group: "Actions",
+            label: answer.label,
+            sub: card.about || inbox?.row?.title,
+            icon: <Icon name={i === 0 ? "check" : "x"} size={16} />,
+            keys: i === 0 ? "Ctrl+Enter" : "Ctrl+Backspace",
+            keywords: ["answer", "request", "inbox", ...(i === 0 ? ["approve"] : ["reject"])],
+            suggested: true,
+            primary: { label: answer.label.toLowerCase(), run: answer.run },
+          },
+        ]
+      : [],
+  );
+}
+
+export function useInboxItems(): PaletteItem[] {
   const inbox = currentInbox();
+  const answers = useAnswers(inbox);
   if (!inbox) return [];
   const { row, pinned } = inbox;
   const items = row
@@ -41,6 +70,8 @@ export function inboxItems(): PaletteItem[] {
         };
       })
     : [];
+  // After the two that open it, so Ctrl+K and Enter never allow anything by reflex.
+  items.splice(2, 0, ...answers);
   items.push({
     id: "action:inbox-keys",
     group: "Actions",
