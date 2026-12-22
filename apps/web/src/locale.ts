@@ -56,3 +56,8 @@ export const byText = (a: string, b: string): number => collator.compare(a, b);
 
 /** The computer's time zone ("Europe/Paris"). */
 export const localTimeZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const lister = new Intl.ListFormat(LOCALE);
+
+/** "Opus 5.6 and Sonnet 5.6" */
+export const listText = (names: readonly string[]): string => lister.format(names);

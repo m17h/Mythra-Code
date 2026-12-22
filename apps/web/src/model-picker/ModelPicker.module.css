@@ -135,6 +135,18 @@
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+/* One quiet line under the levels, its arrow pointing up at them. */
+.hint {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  margin: 0;
+  padding: var(--sp-4) var(--sp-8);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  white-space: nowrap;
+}
 .badge {
   flex: none;
   padding: 0 var(--sp-6);

@@ -77,7 +77,7 @@ describe("queryUsage and summarize", () => {
       { range: "today", groupBy: ["provider", "model"] },
       LA,
     );
-    expect(pricingTableDate).toBe("2026-12-19");
+    expect(pricingTableDate).toBe("2026-12-22");
     expect(
       rows.map((r) => [r.keys.model, r.amount.billing, cost(r.amount.estimatedCostUsd)]),
     ).toEqual([

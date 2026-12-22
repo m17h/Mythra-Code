@@ -17,12 +17,14 @@ it("writes dates and numbers the same whatever the computer's region", async () 
     DateTimeFormat: german(real.DateTimeFormat),
     NumberFormat: german(real.NumberFormat),
     Collator: german(real.Collator),
+    ListFormat: german(real.ListFormat),
   });
-  const { clock, count, dayAndYear, shortDay } = await import("./locale.ts");
+  const { clock, count, dayAndYear, listText, shortDay } = await import("./locale.ts");
   const at = new Date(2026, 11, 14, 14, 40);
   expect(clock(at).replace(/\s/u, " ")).toBe("2:40 PM");
   expect(shortDay(at)).toBe("Dec 14");
   expect(dayAndYear(at)).toBe("Dec 14, 2026");
   expect(count(1250)).toBe("1,250");
+  expect(listText(["Opus", "Sonnet"])).toBe("Opus and Sonnet");
   expect(clock(new Date("not a date"))).toBe("");
 });

@@ -775,6 +775,9 @@ interface ProviderInfo {
   // "needsSetup": nothing is broken; the user has to give it something first (OpenRouter, or Claude
   // and Codex on API-key billing: a key).
   version?: string; minVersion: string; binaryPath?: string;
+  // Released models the installed program is too old for ("Opus 5.6"), the first version that has them,
+  // and the command that updates it. Absent: none that Mythra knows of.
+  newerModels?: { models: string[]; version: string; update?: string };
   auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
   apiKey?: ProviderKeyInfo; // a key Mythra keeps in the OS keychain; set with providers.setKey/clearKey
   billingOptions?: BillingOptions; // the user chooses who pays: their sign-in or the key above
