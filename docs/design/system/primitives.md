@@ -105,6 +105,7 @@ and tabular.
 | Agents panel | two lines: glyph · name (`--text-1`) · coarse age ("3m"); then provider logo · model · what it's doing now (`--text-3`, one line, cut with tooltip) |
 | Agents record | 30 px: glyph · name · model · time or state · › |
 | Inbox | `--list-pad-y`, glyph · "**who** what" · where · age; its likely action and ⋯ float over the age on hover and on the selected row |
+| Attempt in the Inbox | `--row-h`, under its task's row: glyph · letter tile · provider logo · **model** · state in words · age |
 
 States: default · hover (`--fill-hover`) · current or selected (`--fill-selected`, `--text-1`,
 `aria-current` or `aria-selected`) · focus · needs you (the accent dot in the glyph column, the only

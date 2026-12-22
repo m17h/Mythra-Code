@@ -11,13 +11,13 @@ export interface Shown<T> {
 /**
  * An answered row slides 16 px left and fades (`--dur-exit`), and the rest close the gap after
  * `--delay-room` (motion.md › Inbox). Rows that left stay in place, marked `leaving`, until their
- * exit has played; then they go and what follows moves up with FLIP. New rows simply appear, and a
- * row that is still `onPage` only went to another section, so it doesn't play an exit.
+ * exit has played; then they go and what follows moves up with FLIP. New rows simply appear.
+ * `stays`: the user only put the row somewhere else on the page, so it doesn't play an exit.
  */
 export function useDeparting<T extends { readonly id: string }>(
   rows: readonly T[],
   root: () => HTMLElement | null,
-  onPage: ReadonlySet<string>,
+  stays: (row: T) => boolean,
 ): Shown<T>[] {
   const [leaving, setLeaving] = useState<ReadonlyMap<string, { row: T; after: string | null }>>(
     new Map(),
@@ -29,7 +29,7 @@ export function useDeparting<T extends { readonly id: string }>(
     const now = new Set(rows.map((r) => r.id));
     const gone = last.current
       .map((row, i) => ({ row, after: last.current[i - 1]?.id ?? null }))
-      .filter((g) => !now.has(g.row.id) && !onPage.has(g.row.id));
+      .filter((g) => !now.has(g.row.id) && !stays(g.row));
     last.current = rows;
     if (gone.length === 0) return;
     setLeaving((m) => {
@@ -58,7 +58,7 @@ export function useDeparting<T extends { readonly id: string }>(
         }, wait),
       );
     }
-  }, [rows, root, onPage]);
+  }, [rows, root, stays]);
 
   useLayoutEffect(() => {
     const t = timers.current;
@@ -70,7 +70,7 @@ export function useDeparting<T extends { readonly id: string }>(
   const out: Shown<T>[] = rows.map((row) => ({ row, leaving: false }));
   // Put each departing row back where it was: after the row that preceded it.
   for (const { row, after } of leaving.values()) {
-    if (onPage.has(row.id) || out.some((s) => s.row.id === row.id)) continue;
+    if (stays(row) || out.some((s) => s.row.id === row.id)) continue;
     const at = after === null ? 0 : out.findIndex((s) => s.row.id === after) + 1;
     out.splice(at > 0 || after === null ? at : out.length, 0, { row, leaving: true });
   }

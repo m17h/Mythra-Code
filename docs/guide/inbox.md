@@ -19,6 +19,12 @@ the sidebar is how many things need you.
 
 The last three are folded, because nothing in them waits for you. Press one to open it.
 
+If you tried more than one approach, the attempts (A, B and so on) stand together under their task. Press
+**Open Receipt** on the task to see them side by side.
+
+Did something finish, fail or stop to ask you while Mythra was closed? Then it opens on the Inbox, and not where
+you left off.
+
 After a restart or a crash, two things can be held for you:
 
 - **A message** the agent didn't get, or may not have got. Choose there whether it goes out.

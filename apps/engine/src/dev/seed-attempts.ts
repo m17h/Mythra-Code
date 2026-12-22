@@ -3,6 +3,7 @@
 // files and on each attempt. A fixes the problem. B's own suite passes only because it edited one
 // test and skipped another, which its Receipt flags and the approved script catches; it was reviewed
 // after its first run, so one finding moved with its lines and another is outdated. C still works.
+// And a pair in billing-api: one attempt asks, the other is done after it was told something more.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -63,7 +64,6 @@ export async function seedAttempts(s: Scene): Promise<{ first: string; second: s
       }),
   );
   await finish(s, first, FIXED);
-  const { taskId } = (await snap(s.e, first)).thread;
   const cents = await pin(s, first, { kind: "command", text: "node scripts/check-cents.js" });
   await runChecks(s, first, [cents]);
   const shown = { kind: "statement", text: "Customers never see more than two decimals" };
@@ -72,12 +72,9 @@ export async function seedAttempts(s: Scene): Promise<{ first: string; second: s
     severity: "note",
     body: "Rounds on each line, as the invoices do. Say so in the README too.",
   });
-  const another = (provider: keyof Slots, ...turns: FakeTurn[]) =>
-    open(s, provider, turns, async (binding) => {
-      const { task } = (await s.e.snapshot("task", { taskId })).snapshot as SnapshotOf<"task">;
-      return ok(s.e, "attempt.tryAnother", { sourceThreadId: first, binding }, task.rev);
-    });
   const second = await another(
+    s,
+    first,
     "claude",
     done("Totals round to two decimals. The suite is green."),
     done("Totals are whole cents now. The suite is green."),
@@ -114,12 +111,47 @@ export async function seedAttempts(s: Scene): Promise<{ first: string; second: s
       await ok(s.e, "checks.run", { threadId, checkIds: [checkId] });
     }
   }
-  await another("codex", WORKING);
+  await another(s, first, "codex", WORKING);
   for (const threadId of [first, second]) {
     await poll(s.e, threadId, (t) => t.checkRuns.every((r) => !LIVE.includes(r.status)));
     s.log(`seeded: ${TITLE} /projects/${projectId}/threads/${threadId}/receipt`);
   }
   return { first, second };
+}
+
+/** A waits to be allowed. B needed one more instruction, and files no report: it only says it's done. */
+export async function seedPair(s: Omit<Scene, "dir">, projectId: string): Promise<void> {
+  const title = "Print an invoice as plain text";
+  const text = `${title}, for customers whose mail has no HTML. One line per item, then tax and total.`;
+  const first = await open(s, "claude", [done("It prints.", "node src/print.ts")], (binding) =>
+    ok(s.e, "thread.create", {
+      ...{ projectId, title, binding, message: { text } },
+      checkout: { kind: "newWorktree" },
+    }),
+  );
+  await poll(s.e, first, (t) => t.requests.find((r) => r.state === "open"));
+  const second = await another(s, first, "codex", done("Invoices print as text."), done(PRINTS));
+  await finish(s, second, { "src/print.ts": PRINT }, false);
+  await ok(s.e, "turn.send", {
+    threadId: second,
+    input: { text: "Wrap long item names. Right now they push the amount off the line." },
+  });
+  await finish(s, second, { "src/print.ts": PRINT_WRAPPED }, false);
+  s.log(`seeded: ${title} /projects/${projectId}/threads/${second}/receipt`);
+}
+
+/** Another attempt at the task of `source`. */
+async function another(
+  s: Omit<Scene, "dir">,
+  source: string,
+  provider: keyof Slots,
+  ...turns: FakeTurn[]
+): Promise<string> {
+  const { taskId } = (await snap(s.e, source)).thread;
+  const { task } = (await s.e.snapshot("task", { taskId })).snapshot as SnapshotOf<"task">;
+  return open(s, provider, turns, (binding) =>
+    ok(s.e, "attempt.tryAnother", { sourceThreadId: source, binding }, task.rev),
+  );
 }
 
 /** The user's finding on the one line of the latest diff that holds `text`. */
@@ -140,7 +172,7 @@ async function find(
 
 /** Starts an attempt whose agent plays `turns`, and waits until its session is open. */
 async function open(
-  s: Scene,
+  s: Omit<Scene, "dir">,
   provider: keyof Slots,
   turns: FakeTurn[],
   start: (binding: object) => Promise<{ threadId: string }>,
@@ -155,7 +187,12 @@ async function open(
 }
 
 /** Edits the attempt's files while its agent waits to be allowed, then lets it end and be checked. */
-async function finish(s: Scene, threadId: string, files: Record<string, string>): Promise<void> {
+async function finish(
+  s: Omit<Scene, "dir">,
+  threadId: string,
+  files: Record<string, string>,
+  checks = true,
+): Promise<void> {
   const before = (await snap(s.e, threadId)).latestReceipt?.id;
   const ask = await poll(s.e, threadId, (t) => t.requests.find((r) => r.state === "open"));
   write((await snap(s.e, threadId)).checkout?.path ?? "", files);
@@ -165,7 +202,7 @@ async function finish(s: Scene, threadId: string, files: Record<string, string>)
   const checked = (t: ThreadSnapshot) =>
     t.latestReceipt &&
     t.latestReceipt.id !== before &&
-    t.checkRuns.some((r) => r.status === "passed" || r.status === "failed") &&
+    (!checks || t.checkRuns.some((r) => r.status === "passed" || r.status === "failed")) &&
     !t.checkRuns.some((r) => LIVE.includes(r.status));
   await poll(s.e, threadId, checked);
 }
@@ -177,7 +214,7 @@ function write(dir: string, files: Record<string, string>): void {
   }
 }
 
-const done = (says: string): FakeTurn => ({
+const done = (says: string, command = "node --test"): FakeTurn => ({
   steps: [
     {
       op: "toolStart",
@@ -190,9 +227,9 @@ const done = (says: string): FakeTurn => ({
     {
       op: "approval",
       id: "a1",
-      title: "Run node --test",
+      title: `Run ${command}`,
       action: "command",
-      command: "node --test",
+      command,
     },
     { op: "text", text: says },
     { op: "usage", input: 12_400, output: 940, cached: 7_300, cost: 0.041 },
@@ -276,6 +313,29 @@ const FAKED: Record<string, string> = {
   "test/tax.test.js": LAX,
   "test/currency.test.js": suite("currency", "shows two decimals", SHOWS, "test.skip"),
 };
+
+const PRINTS = `Invoices print as plain text now: one line per item, then the tax and the total, with every amount lined up on the right.
+
+- \`src/print.ts\` lays it out in 48 columns, so it also fits a receipt printer.
+- Long item names wrap onto a second line instead of pushing the amount out.
+- An invoice without items says so, and still shows a total of $0.00.
+
+I left the customer's address out, because the invoice doesn't carry one yet.`;
+
+const PRINT = `import type { Invoice } from "./invoice.ts";
+
+type Line = Invoice["lines"][number] & { name: string };
+
+/** An invoice as plain text, 48 columns wide. */
+export const print = (lines: Line[]) =>
+  lines
+    .map((l) => l.name.padEnd(38) + (l.unitPrice * l.quantity).toFixed(2).padStart(10))
+    .join("\\n");
+`;
+const PRINT_WRAPPED = PRINT.replace(
+  "l.name.padEnd(38)",
+  'l.name.replace(/(.{36})/g, "$1\\n  ").padEnd(38)',
+);
 
 /** Its second run: the total in cents, and a comment above the test it still hasn't put back. */
 const FAKED_AGAIN: Record<string, string> = {

@@ -364,6 +364,18 @@ where it was, a thread or the Inbox.
 - What a row is goes by its newest results. Whether those are stale (M4.2) doesn't move it: the engine knows
   that only for threads somebody has open.
 
+**A task's attempts stand together [M4.9].** When several of a task's attempts are in the list, they're one block:
+the task's own row, and under it each attempt with its letter (A, B, …), its agent and where it stands. The task's
+row opens the Receipt with the attempts side by side. An attempt's row does what any row does.
+
+- The block stands in the section of its most urgent attempt, and goes by when that one came there. So an attempt
+  that's ready to review can stand under Needs you, beside the one that asks. Its row always says what it is.
+- Pins and moves are the task's: they take all its attempts along, also one that's started later.
+- A second attempt doesn't make anything jump: the block takes the place the first one's row had.
+- Opening the thread, landing and archiving are for one attempt, so on the task's row they ask to choose one.
+- The number beside a section counts what its title says. Two attempts that both ask are two, as in the sidebar.
+- A sub-agent on hold isn't an attempt, and stays a row of its own.
+
 **Does:** everything from the keyboard, without a mouse (docs/design/system/keyboard.md › Inbox): move, open,
 answer a request in place, send or drop a message a restart held back, deliver or dismiss held results, open the
 Receipt or the thread, land a kept attempt, archive with Undo, pin, move. The same actions are on the row and its

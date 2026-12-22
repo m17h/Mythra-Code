@@ -33,7 +33,7 @@ export const SECTIONS: readonly SectionKind[] = [
 export const FOLDED: ReadonlySet<SectionKind> = new Set(["running", "followUps", "idle"]);
 
 export interface InboxRow {
-  /** The Desk entry's id, or `land:<thread>` / `idle:<thread>`. */
+  /** The Desk entry's id, `land:<thread>` / `idle:<thread>`, or `task:<task>`. */
   readonly id: string;
   /** What it is. A pinned row keeps it, for its glyph and words. */
   readonly section: BaseSection;
@@ -44,7 +44,14 @@ export interface InboxRow {
   readonly since: string;
   readonly entry: DeskEntry | undefined;
   readonly thread: Thread | undefined;
+  /** A task with several attempts holds their rows, and has none of these itself (groups.ts). */
+  readonly attempts?: readonly InboxRow[];
 }
+
+/** The threads a row is about, in its own order: several for a task's attempts. */
+export const threadsOf = (r: InboxRow): string[] => [
+  ...new Set((r.attempts ?? [r]).flatMap((x) => (x.threadId ? [x.threadId] : []))),
+];
 
 export type Sections = Readonly<Record<SectionKind, readonly InboxRow[]>>;
 
@@ -59,7 +66,7 @@ export const NO_ROWS: Sections = {
   idle: [],
 };
 
-const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Oldest first; idle threads latest first. */
 const DEFAULT: Record<BaseSection, (a: InboxRow, b: InboxRow) => number> = {
   needs: (a, b) => byText(a.since, b.since) || byText(a.id, b.id),
@@ -135,12 +142,17 @@ export function baseRows(
   return out;
 }
 
-/** The sections as the page draws them: pins on top, then each section with moved threads first. */
+/**
+ * The sections as the page draws them: pins on top, then each section with moved threads first. A
+ * task goes by the first of its attempts that's pinned or moved.
+ */
 export function arrange(rows: Record<BaseSection, InboxRow[]>, prefs: InboxSettings): Sections {
   const pinned = new Map(prefs.pinned.map((id, i) => [id as string, i]));
   const moved = new Map(prefs.order.map((id, i) => [id as string, i]));
-  const at = (m: ReadonlyMap<string, number>, r: InboxRow) =>
-    (r.threadId === undefined ? undefined : m.get(r.threadId)) ?? Number.POSITIVE_INFINITY;
+  const at = (m: ReadonlyMap<string, number>, r: InboxRow): number =>
+    r.attempts
+      ? Math.min(...r.attempts.map((a) => at(m, a)))
+      : ((r.threadId === undefined ? undefined : m.get(r.threadId)) ?? Number.POSITIVE_INFINITY);
   const out = { ...NO_ROWS } as Record<SectionKind, InboxRow[]>;
   const onTop: InboxRow[] = [];
   for (const kind of Object.keys(DEFAULT) as BaseSection[]) {
@@ -156,6 +168,17 @@ export function arrange(rows: Record<BaseSection, InboxRow[]>, prefs: InboxSetti
 }
 
 /**
+ * What stands where a row was: a second attempt turns the first one's row into its task's, and the
+ * last attempt left is a row of its own again.
+ */
+const heir = (was: InboxRow, next: readonly InboxRow[]) => {
+  const threads = threadsOf(was);
+  return next.find(
+    (r) => (r.attempts || was.attempts) && threadsOf(r).some((id) => threads.includes(id)),
+  );
+};
+
+/**
  * What the page shows after the rows changed: what's already there keeps its place, so nothing
  * jumps while the user looks, and a new row goes in right after the row the order puts before it.
  */
@@ -163,8 +186,14 @@ export function hold(shown: Sections, next: Sections): Sections {
   const out = { ...NO_ROWS } as Record<SectionKind, InboxRow[]>;
   for (const kind of SECTIONS) {
     const rows = new Map(next[kind].map((r) => [r.id, r]));
-    const ids = shown[kind].map((r) => r.id).filter((id) => rows.has(id));
-    const there = new Set(ids);
+    const there = new Set(shown[kind].map((r) => r.id).filter((id) => rows.has(id)));
+    const ids = shown[kind].flatMap((r) => {
+      if (there.has(r.id)) return [r.id];
+      const id = heir(r, next[kind])?.id;
+      if (!id || there.has(id)) return [];
+      there.add(id);
+      return [id];
+    });
     next[kind].forEach((r, i) => {
       if (there.has(r.id)) return;
       let place = 0;
@@ -183,10 +212,15 @@ export function hold(shown: Sections, next: Sections): Sections {
   return out;
 }
 
-function findRow(s: Sections, id: string): { kind: SectionKind; at: number } | null {
+/** Where a row stands on the page. An attempt's place is its task's: they're pinned and moved as one. */
+export function findRow(
+  s: Sections,
+  id: string,
+): { kind: SectionKind; at: number; row: InboxRow } | null {
   for (const kind of SECTIONS) {
-    const at = s[kind].findIndex((r) => r.id === id);
-    if (at >= 0) return { kind, at };
+    const at = s[kind].findIndex((r) => r.id === id || r.attempts?.some((a) => a.id === id));
+    const row = s[kind][at];
+    if (row) return { kind, at, row };
   }
   return null;
 }
@@ -197,10 +231,9 @@ export function moveRow(s: Sections, id: string, by: 1 | -1): Sections | null {
   if (!found) return null;
   const list = [...s[found.kind]];
   const to = found.at + by;
-  const row = list[found.at];
   const other = list[to];
-  if (!row || !other) return null;
-  list[to] = row;
+  if (!other) return null;
+  list[to] = found.row;
   list[found.at] = other;
   return { ...s, [found.kind]: list };
 }
@@ -218,9 +251,7 @@ export function afterMove(
 ): InboxSettings {
   const found = findRow(s, id);
   if (!found) return prefs;
-  const threads = (rows: readonly InboxRow[]) => [
-    ...new Set(rows.flatMap((r) => (r.threadId ? [r.threadId] : []))),
-  ];
+  const threads = (rows: readonly InboxRow[]) => [...new Set(rows.flatMap(threadsOf))];
   if (found.kind === "pinned") {
     const shown = threads(s.pinned);
     const rest = prefs.pinned.filter((t) => !shown.includes(t));
@@ -232,14 +263,17 @@ export function afterMove(
   return { ...prefs, order: order as InboxSettings["order"] };
 }
 
-/** Pins a thread at the end of the pins, or unpins it. Null when no more pins fit. */
-export function togglePin(prefs: InboxSettings, threadId: string): InboxSettings | null {
-  const id = threadId as InboxSettings["pinned"][number];
-  if (prefs.pinned.includes(id)) {
-    return { ...prefs, pinned: prefs.pinned.filter((t) => t !== id) };
+/**
+ * Pins a row's threads at the end of the pins, or unpins them when one of them is pinned. Null when
+ * no more pins fit.
+ */
+export function togglePin(prefs: InboxSettings, ...threadIds: string[]): InboxSettings | null {
+  const ids = threadIds as InboxSettings["pinned"];
+  if (ids.some((id) => prefs.pinned.includes(id))) {
+    return { ...prefs, pinned: prefs.pinned.filter((id) => !ids.includes(id)) };
   }
-  if (prefs.pinned.length >= INBOX_PINS_MAX) return null;
-  return { ...prefs, pinned: [...prefs.pinned, id] };
+  if (prefs.pinned.length + ids.length > INBOX_PINS_MAX) return null;
+  return { ...prefs, pinned: [...prefs.pinned, ...ids] };
 }
 
 /** Whether a move of the user's changes what the page shows, so "Back to the default order" is offered. */

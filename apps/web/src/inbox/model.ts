@@ -36,7 +36,7 @@ export const isHold = (e: DeskEntry): boolean =>
   e.kind === "deliveryUnknown" || (e.kind === "queueHeld" && e.refs.queueEntryId === undefined);
 
 export type Surface =
-  | { kind: "receipt"; projectId: string; threadId: string; receiptId: string }
+  | { kind: "receipt"; projectId: string; threadId: string; receiptId?: string }
   | { kind: "thread"; projectId: string; threadId: string }
   | { kind: "none" };
 

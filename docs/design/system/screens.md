@@ -290,6 +290,12 @@ over its thread, with Back.
   (Open Receipt, Open thread, Land…, or Dismiss and Deliver for held results) with **⋯** beside it: all the row's
   keys can do, each with its key. What can't be done now is off there with the reason on hover. Asked for by its
   key, the reason stands on the row in place of the small line.
+- **A task with several attempts** (M4.9) is a block. Its own row has no glyph: the title, then "ledger · 3
+  attempts". Under it is one line of `--row-h` per attempt: glyph · letter tile · provider logo · **model** · where it
+  stands · age. That's always in words ("Ready to review · 2 files changed, +7 -3", "2 of 4 checks failed",
+  "Working"), because the block stands in the section of its most urgent attempt, whatever the others are. The
+  task's row has Open Receipt, which shows them side by side. When the block goes to another section it slides away
+  like an answered row; when only an attempt's state changes, its line stays and says the new one.
 - **The selected request opens in place** as the request card, so most requests are answered without leaving
   (Ctrl+Enter, Ctrl+Backspace). Its ⋯ is at the top right. A card that opened because the one before it was
   answered takes no answer for half a second, so a second quick press or click never allows what nobody has read.
@@ -298,8 +304,9 @@ over its thread, with Back.
   no key.
 - **The selection** starts on the first row that needs you, or else on the first one, and is where you left it
   when you come back. J/K or ↓/↑ move it at once, through the folded heads too. A row that was answered, archived
-  or landed slides away, the rest close the gap, and the selection moves to the next one with focus. A row you
-  pin or move keeps both.
+  or landed slides away, the rest close the gap, and the selection moves to the next one with focus. After an
+  answer to one of a task's attempts that's the next request, not the attempt beside it that moved along to another
+  section. A row you pin or move keeps both.
 - **Nothing jumps while you look:** a row keeps its place in its section while the page is open, and a new one
   goes in where the order says.
 - **At the end:** the [disk line](#disk-space), then the keys used most as keycaps, in `--text-3`.

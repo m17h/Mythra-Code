@@ -2,12 +2,11 @@
 // remembered across visits, so coming back from a Receipt you just kept lands on the item after it
 // (answering or acting advances), and the folds stay as you left them.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { nextSelection } from "./model.ts";
 import type { SectionKind } from "./order.ts";
-import { PAGE_ROWS, type Stop, startAt } from "./stops.ts";
+import { nextStop, PAGE_ROWS, type Stop, startAt } from "./stops.ts";
 
 const memory = {
-  ids: [] as readonly string[],
+  stops: [] as readonly Stop[],
   selected: null as string | null,
   open: new Set<SectionKind>() as ReadonlySet<SectionKind>,
 };
@@ -41,7 +40,7 @@ export function useOpenFolds() {
 const SEEN_MS = 500;
 
 interface Selection {
-  ids: readonly string[];
+  stops: readonly Stop[];
   id: string | null;
   /** The page chose it while rows were still coming in, so it chooses again with the next ones. */
   early: boolean;
@@ -49,19 +48,18 @@ interface Selection {
 
 /**
  * The selected item, kept across changes to the list: when it leaves, the selection moves to the one
- * that followed it (nextSelection). Derived during render, so the moved selection and the shorter
+ * that followed it (nextStop). Derived during render, so the moved selection and the shorter
  * list draw in the same frame. Where the page opens (startAt) doesn't depend on what loads first:
  * it's settled only once everything was read, or the user moved.
  */
 export function useSelection(stops: readonly Stop[], settled: boolean) {
-  const ids = stops.map((s) => s.id);
-  const key = `${settled}\n${ids.join("\n")}`;
+  const key = [settled, ...stops.map((s) => `${s.section} ${s.id}`)].join("\n");
   const pick = (was: Selection) =>
     was.id === null || was.early
-      ? { key, ids, id: startAt(stops), early: !settled }
-      : { key, ids, id: nextSelection(was.ids, was.id, ids), early: false };
+      ? { key, stops, id: startAt(stops), early: !settled }
+      : { key, stops, id: nextStop(was.stops, was.id, stops), early: false };
   const [state, setState] = useState(() =>
-    pick({ ids: memory.ids, id: memory.selected, early: false }),
+    pick({ stops: memory.stops, id: memory.selected, early: false }),
   );
   const arrived = useRef(performance.now());
   let current = state;
@@ -70,7 +68,7 @@ export function useSelection(stops: readonly Stop[], settled: boolean) {
     if (current.id !== state.id) arrived.current = performance.now();
     setState(current);
   }
-  memory.ids = current.ids;
+  memory.stops = current.stops;
   memory.selected = current.id;
 
   const set = useCallback((id: string | null) => {
@@ -88,11 +86,14 @@ export function useSelection(stops: readonly Stop[], settled: boolean) {
     [set],
   );
 
-  // Keep the selection on screen as it moves. Focus goes with it when a key moved it, and when focus
-  // was in the list or nowhere (the row that had it left): the selected row is the list's one Tab
-  // stop. It also comes along from the sidebar row that opened the page.
+  // Keep the selection on screen as it moves, and as it goes along with its task to another section.
+  // Focus goes with it when a key moved it, and when focus was in the list or nowhere (the row that
+  // had it left): the selected row is the list's one Tab stop. It also comes along from the sidebar
+  // row that opened the page.
   const id = current.id;
+  const section = stops.find((s) => s.id === id)?.section;
   const opening = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: in another section it's a new element
   useEffect(() => {
     const from = opening.current ? '[role="listbox"], nav' : '[role="listbox"]';
     opening.current = false;
@@ -104,6 +105,6 @@ export function useSelection(stops: readonly Stop[], settled: boolean) {
       row?.focus({ preventScroll: true });
     }
     byKey.current = false;
-  }, [id]);
+  }, [id, section]);
   return { id, set, move, seen };
 }
