@@ -1,16 +1,16 @@
-# 0017 · Seventeen changes from Morgan's first look at the dev build
+# 0017 · Eighteen changes from Morgan's first look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings F1–F17 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+- **Changes:** M7.8 findings F1–F18 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
   model picker, the sidebar footer);
   Settings › Appearance (design/system)
 
 ## Context
 
 Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
-Morgan added F6 and F7 later the same day, and F8 to F17 after looking at the dev build again.
+Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the dev build again.
 
 ## Decisions
 
@@ -128,6 +128,12 @@ Morgan added F6 and F7 later the same day, and F8 to F17 after looking at the de
 17. **F17 · Share a thread as a web page.** Added by Morgan later on 2026-12-22. A Share button saves the thread as
     one self-contained HTML file that looks like the thread in the app (fonts, colours, code, images), so it can be
     sent to anyone and opened in any browser, with nothing to install and nothing uploaded.
+
+18. **F18 · Feedback on a passage of an agent's answer, and copy and paste that always work.** Added by Morgan
+    later on 2026-12-22; Feedback is a 1.x feature brought back with a new design. Selecting text in an agent's
+    output shows a small Feedback button. It attaches that passage to the next message as a chip in the composer,
+    and the agent receives it as quoted context. Several passages can be attached, removed or looked at before
+    sending. Text anywhere in the conversation can be selected and copied, and pasting into the composer works.
 
 ## What it rules out
 
