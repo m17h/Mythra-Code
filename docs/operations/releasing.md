@@ -61,7 +61,50 @@ On the PC, the key is `%USERPROFILE%\.tauri\openkiwi-windows-updater.key`, and i
 process that starts the signer, so it never reaches a log, a command line or our own process. The
 version goes into the signature, and 2.0 refuses a file signed as another version.
 
-This is not Windows code signing: SmartScreen still says "Unknown publisher" (decision D6).
+This only protects updates. Someone who downloads the setup still gets SmartScreen's "Unknown publisher",
+as with 1.x.
+
+### Windows code signing (off)
+
+Signing the programs for Windows too (Authenticode) would make that warning fade. Morgan hasn't decided on
+it yet (D6, [options and cost](../research/windows-signing.md)). The hook is there and off:
+`bundle.windows.signCommand` is `null` in `apps/desktop/src-tauri/tauri.release.windows.conf.json`. Betas and
+staging builds don't read that file, so they stay unsigned.
+
+To turn it on, once there's an account and its tool is installed on the PC:
+
+1. Put the tool's command there. `%1` stands for the file. For Azure Artifact Signing:
+
+   ```json
+   "signCommand": {
+     "cmd": "artifact-signing-cli",
+     "args": ["-e", "<endpoint>", "-a", "<account>", "-c", "<profile>", "-d", "Mythra Code", "%1"]
+   }
+   ```
+
+   Tauri's docs use this tool. It's one developer's project, not Microsoft's, and it gets the credentials.
+   Microsoft's own is `dotnet sign`.
+
+2. Before `pnpm release:build`, set the tool's credentials as environment variables (for this one
+   `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` and `AZURE_TENANT_ID`). They never go into the config, which is
+   committed. The scripts hand their environment on and print none of it.
+3. Set `TAURI_WINDOWS_SIGNTOOL_PATH` to
+   `C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe` as well. Tauri asks `signtool`
+   which files are signed already, and on this PC it looks for it in a folder that doesn't exist ("SignTool
+   not found").
+
+Tauri then runs the command while it packages, and a command that fails stops the build. That's 11 files:
+the app, `mythra-spawn`, two of node-pty's, NSIS's five plugins, the uninstaller, and last the setup. Node and
+the other programs their own makers have signed are left alone. The engine's `.node` modules stay unsigned,
+because Tauri only signs `.exe` and `.dll` files.
+
+`release:build` makes the updater's signature after that, from the finished setup. It has to be in this
+order, because signing for Windows changes the file; the other way round, `release:build` stops at "check the
+signature".
+
+No real certificate has been used yet. On 2026-12-21 a staging build ran with a stand-in that marks files
+instead of signing them: those 11 files were marked, the updater's signature was right for the marked setup,
+and the app installed and ran.
 
 ## When something fails
 

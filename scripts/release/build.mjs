@@ -14,7 +14,11 @@ const MIN = 60_000;
 
 /** What each machine makes. Returns the half's files and which of them the updater downloads. */
 const HALVES = {
-  /** The NSIS installer; the updater runs the same file. */
+  /**
+   * The NSIS installer; the updater runs the same file. With a `bundle.windows.signCommand` Tauri also
+   * signs it for Windows while building it (docs/operations/releasing.md). That changes the file, so the
+   * updater's signature comes last.
+   */
   async windows({ steps, app, dir }) {
     const built = await buildInstaller(steps, { flavor: "release" });
     const updater = assetName(app, "x64-setup.exe");

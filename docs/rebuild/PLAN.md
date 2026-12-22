@@ -639,7 +639,8 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
 - ~~M7.1 Import 1.x automatically on first run~~ Dropped by decisions/0011; M3.33 removes the importer.
 - [ ] M7.2 [P] Release tooling (PC now, Mac halves after the green light): `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
   - [x] (PC) All four commands, with the Windows half built and signed, and both platforms checked and put in
-    one feed ([releasing.md](../operations/releasing.md)). Tried as dry runs only.
+    one feed ([releasing.md](../operations/releasing.md)). Tried as dry runs only. The hook for signing for
+    Windows too is there and off, until D6 is decided.
   - [ ] (Mac) The Mac's half: `HALVES.macos` in `scripts/release/build.mjs`, with M7.4.
 - [x] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
 - [ ] M7.4 [P] (Mac, after the green light) Signing, notarizing and stapling the app with its sidecars, and the DMG.
