@@ -380,8 +380,8 @@ and the UI says so honestly.
   - A **continuity test** checks these values byte for byte.
 - **Dev builds and betas run alongside 1.x.**
   - Dev builds use their own identity and data root and have no update feed.
-  - Betas use `com.mythra.code.beta` with their own data root and a staging feed, so Morgan can dogfood 2.0
-    while 1.x keeps working.
+  - Betas use `com.mythra.code.beta` with their own data root, so Morgan can dogfood 2.0 while 1.x keeps
+    working. They have no update feed either: a newer beta's installer is run over the old one.
 - **Release tooling** has each machine sign its own half, so there's no Windows build over SSH.
   - `release:build` runs on the Mac (sign, notarize, staple) and on the PC (NSIS plus updater signature).
   - `release:publish` merges `latest.json`, verifies both signatures against the public keys in the repo, and
@@ -389,10 +389,13 @@ and the UI says so honestly.
   - `release:promote` makes it the latest release.
 - **Updating the 2.x engine** first stops new dispatch, then drains work and waits for the engine PID it
   has verified, and only then installs. It never kills a process by its name.
-- **The update drill runs at release time, not first.** A staging 1.37.3 build points at a
-  `Mythra-Code-Staging` repo and is installed in a separate user account or a disposable VM. The drill checks
-  six things: the update installs, the app relaunches, the engine starts, a second update
-  works, and a fresh install works.
+- **The update drill** checks that installs move to the next version by themselves: the update installs, the
+  app relaunches, the engine starts, a second update works, and a fresh install works. It has two parts.
+  - **The staging drill** (M7.5) runs whenever something it covers has changed, and before every release. Its
+    builds have an identity and a data root of their own, 1.37.3 is rebuilt from this repo's history, and the
+    feed is on the same machine, so it needs no staging repo, second account or VM.
+  - **The release-time drill** (M7.10) runs on the published files, between publish and promote. They have the
+    real identity, so it needs a separate user account.
   - **Fallback if it fails:** a final 1.38.0 banner saying "Download Mythra Code 2", released from the Mac,
     while `latest.json` keeps serving the 1.x bridge.
 - **1.x data isn't imported** (decisions/0011). 2.0 starts empty, and 1.x's data stays on disk, untouched.
