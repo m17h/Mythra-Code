@@ -4151,3 +4151,11 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - Both were tried with fake agents.
   - **`pnpm check`:** passed in 41.2 s, merged with `main` at `c9aa5f1d` (250 test files, 1884 tests). The shell's
     tests: 39 passed.
+
+- **M7.8 release candidate, PC (2026-12-22, coordinator):** every PC item and M4, M5 are merged (decisions/0014).
+  The beta-identity installer was built from `main` at `94f6dd9c` (`Mythra Code Beta_2.0.0-alpha.1_x64-setup.exe`,
+  28.9 MiB) and installed silently into `%LOCALAPPDATA%\Mythra Code Beta`; the engine came up in 149 ms and the
+  window opened on Welcome in light and dark. Found on the way and fixed first: reopening on a thread that's gone
+  showed a card on every start (`94f6dd9c`), the mouse wheel beside the conversation did nothing (`c9aa5f1d`),
+  and agents were offered check tools that always refused (`0b13a222`). Waiting on Morgan's test (M2.14); the box
+  stays open until the green light.
