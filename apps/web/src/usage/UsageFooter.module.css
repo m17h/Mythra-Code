@@ -9,6 +9,13 @@
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  animation: show var(--dur-2) linear both;
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+  }
 }
 
 /* In a narrow sidebar the account's name gives way, never the figure. */

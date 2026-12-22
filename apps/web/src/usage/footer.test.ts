@@ -7,6 +7,7 @@ import {
   type FooterProvider,
   footerFigure,
   planGroups,
+  threadFigure,
 } from "./footer.ts";
 import type { PoolLimit } from "./pooled.ts";
 
@@ -81,5 +82,41 @@ describe("the sidebar's Usage figure", () => {
     expect(says(both, { providers, pinned: "claude@acc_1:5h" })).toBe(
       "claude Work 5-hour 80% left",
     );
+  });
+});
+
+describe("the figure in a thread", () => {
+  const inThread = (
+    provider: string,
+    o: {
+      limits?: PoolLimit[];
+      usd?: number;
+      billing?: string;
+      pinned?: string;
+      picked?: string;
+    } = {},
+  ) => {
+    const groups = planGroups(o.limits ?? plans, [{ id: "claude" }, { id: "codex" }], "used", NOW);
+    const thread = { provider, billing: o.billing ?? "subscription" };
+    const f = threadFigure(groups, o.usd ?? null, thread, o.pinned ?? null, o.picked ?? null);
+    if (f.kind === "plan") return f.line.id;
+    return f.kind === "api" ? `api ${f.usd}` : `none ${f.provider}`;
+  };
+
+  it("is its own provider's, unless the user picked another there", () => {
+    expect(inThread("codex")).toBe("codex:5h");
+    expect(inThread("claude")).toBe("claude:5h");
+    expect(inThread("codex", { pinned: "claude:weekly" })).toBe("codex:5h");
+    expect(inThread("claude", { pinned: "claude:weekly" })).toBe("claude:weekly");
+    expect(inThread("codex", { limits: [claude5h, codexWeek] })).toBe("codex:weekly");
+    expect(inThread("codex", { picked: "claude:weekly" })).toBe("claude:weekly");
+  });
+
+  it("says there's no plan usage, never another provider's or $0", () => {
+    const limits = [claude5h, claudeWeek];
+    expect(inThread("codex", { limits })).toBe("none codex");
+    expect(inThread("codex", { limits, usd: 1.2 })).toBe("none codex");
+    expect(inThread("codex", { limits, billing: "apiKey" })).toBe("none codex");
+    expect(inThread("codex", { limits, billing: "apiKey", usd: 1.2 })).toBe("api 1.2");
   });
 });

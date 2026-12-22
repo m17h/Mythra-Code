@@ -215,22 +215,16 @@ function useOffered(inbox: CurrentInbox) {
   }, []);
 }
 
-/** The title, how the list is ordered, and the way back when the user changed that. */
+/** The title, and the way back to the default order once the user changed it. */
 function Head({ reset, showKeys }: { reset: (() => void) | undefined; showKeys: () => void }) {
   return (
     <header className={flow.head}>
-      <div>
-        <h1 className={styles.title}>Inbox</h1>
-        <p className={styles.sub}>
-          From every project: what needs you, then failed checks, then work to review and to land,
-          the oldest first. Pin what you want on top.{" "}
-          {reset && (
-            <button type="button" className={flow.reset} onClick={reset}>
-              Back to the default order
-            </button>
-          )}
-        </p>
-      </div>
+      <h1 className={styles.title}>Inbox</h1>
+      {reset && (
+        <button type="button" className={flow.reset} onClick={reset}>
+          Back to the default order
+        </button>
+      )}
       <Button
         variant="ghost"
         icon="keyboard"

@@ -1,13 +1,12 @@
 // The card over the sidebar's Usage row (UsageFooter.tsx): one group per signed-in plan, a line per
 // limit it reports (5-hour, Weekly) with what's left and when it resets, then today's API spend. Each
-// line is a button that pins it to the row.
+// line is a button that pins it to the row, or in a thread shows it there while the user stays.
 import type { EntityOf } from "@mythra/client";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { usePresence } from "../ui/presence.ts";
-import type { useUsagePin } from "./data.ts";
 import { API_SPEND_PIN, type PlanGroup } from "./footer.ts";
 import { Meter } from "./Meter.tsx";
 import { formatUsd } from "./math.ts";
@@ -16,6 +15,15 @@ import s from "./UsageFooter.module.css";
 
 const GAP = 4;
 const EDGE = 8;
+
+export interface CardPin {
+  pinned: string | null;
+  pin: (id: string | null) => void;
+  disabled: boolean;
+  error: string | undefined;
+  /** In a thread: a press picks for it, and the saved pin stays. */
+  here: boolean;
+}
 
 export function UsageCard({
   open,
@@ -35,7 +43,7 @@ export function UsageCard({
   usd: number | null;
   providers: ReadonlyMap<string, EntityOf<"provider">>;
   now: number;
-  pin: ReturnType<typeof useUsagePin>;
+  pin: CardPin;
   onClose: () => void;
 }) {
   const { mounted, state } = usePresence(open);
@@ -122,7 +130,10 @@ export function UsageCard({
         </div>
       )}
       <p className={s.note} role={pin.error ? "alert" : undefined}>
-        {pin.error ?? "Pick one to keep it in the sidebar."}
+        {pin.error ??
+          (pin.here
+            ? "Pick one to show it while you're in this thread."
+            : "Pick one to keep it in the sidebar.")}
       </p>
     </div>,
     document.body,
