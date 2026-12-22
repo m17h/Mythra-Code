@@ -17,6 +17,7 @@ import { cpus, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EngineProcess } from "./child.ts";
+import { crashesIn } from "./crash.ts";
 import { BUDGETS, percentile, Run, type Values } from "./scenarios.ts";
 import { Webview } from "./webview.ts";
 
@@ -67,6 +68,7 @@ function devRoot(): string {
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 const folder = join(devRoot(), `run-${stamp}`);
 const home = join(folder, "home");
+const profile = join(folder, "webview");
 mkdirSync(join(folder, "user-home"), { recursive: true });
 
 let engine: EngineProcess | null = null;
@@ -134,7 +136,7 @@ try {
     copyFileSync(seeded, db);
     engine = new EngineProcess(home, folder, conf.version);
     await engine.ready;
-    view = await Webview.open(exe, home, join(folder, "webview"));
+    view = await Webview.open(exe, home, profile);
     const run = new Run(view, engine.ask, threads, SLOW);
     await run.all();
     return run;
@@ -145,6 +147,8 @@ try {
   /** The run before went to its end, so this one opens warm and on the thread it left. */
   let warm = false;
   while (done.length < RUNS) {
+    const started = Date.now();
+    let failed: Error | null = null;
     try {
       const run = await measure();
       if (warm) done.push(run);
@@ -153,10 +157,14 @@ try {
     } catch (err) {
       // An overlay hooked into WebView2 (RivaTuner's, for one) can crash the window mid-run.
       if (stopping || ++lost > LOST_RUNS) throw err;
-      console.log(`perf: lost a run: ${(err as Error).message.split("\n")[0]}`);
+      failed = err as Error;
       warm = false;
     }
     await closeBoth();
+    if (failed) {
+      const why = failed.message.split("\n")[0];
+      console.log(`perf: lost a run: ${why} (${crashesIn(profile, started)})`);
+    }
   }
   const runs = done.map((r) => r.values);
   const long = done.map((r) => r.long);
