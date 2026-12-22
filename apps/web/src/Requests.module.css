@@ -11,6 +11,11 @@
   padding: 0 var(--sp-24);
 }
 
+/* A question keeps its options and its buttons in view together where there's room. */
+.requests:has(form) {
+  max-height: 56vh;
+}
+
 /* Not at its full height: a card may move past the edges. */
 .requests[data-fits] {
   overflow: visible;
@@ -188,37 +193,6 @@
   color: var(--text-1);
 }
 
-.form {
-  display: grid;
-  gap: var(--sp-8);
-}
-
-.question {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.option {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-8);
-  padding: var(--sp-4) 0;
-  font-size: var(--fs-row);
-  color: var(--text-1);
-  cursor: pointer;
-}
-
-.option input {
-  accent-color: var(--key);
-}
-
-.optionNote {
-  color: var(--text-3);
-  font-size: var(--fs-ui);
-}
-
 .text {
   display: block;
   width: 100%;
@@ -231,7 +205,9 @@
   font: inherit;
   font-size: var(--fs-ui);
   color: var(--text-1);
-  resize: vertical;
+  resize: none;
+  field-sizing: content; /* grows with what's typed */
+  max-height: 30vh;
 }
 
 .text:focus {

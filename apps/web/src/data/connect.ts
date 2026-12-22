@@ -1,6 +1,7 @@
 import { type BootstrapOptions, connect } from "@mythra/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { version } from "../../package.json";
+import { openingInFront } from "./foreground.ts";
 
 async function browserTicket(): Promise<unknown> {
   if (!import.meta.env.DEV) throw new Error("Open this build in the desktop app.");
@@ -40,7 +41,7 @@ export function connectWeb(
   ticket = () => (isTauri() ? invoke("engine_connection") : browserTicket()),
   options: Pick<BootstrapOptions, "createSocket" | "backoff" | "logger" | "schedule"> = {},
 ) {
-  return connect({
+  const client = connect({
     schedule: beforeNextFrame,
     ...options,
     client: { kind: isTauri() ? "desktop" : "web", version },
@@ -61,4 +62,5 @@ export function connectWeb(
       return { url: result.wsUrl, auth: { kind: "ticket", ticket: result.ticket } };
     },
   });
+  return isTauri() ? openingInFront(client, invoke) : client;
 }

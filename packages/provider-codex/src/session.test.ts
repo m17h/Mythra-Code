@@ -192,7 +192,13 @@ describe("codex sessions", () => {
     expect(log.params("config/read")).toMatchObject({ cwd: process.cwd() });
     expect(log.params("thread/start").config).toEqual({
       agents: { enabled: false },
-      features: { multi_agent_v2: false, apps: false, plugins: false, image_generation: false },
+      features: {
+        multi_agent_v2: false,
+        apps: false,
+        plugins: false,
+        image_generation: false,
+        default_mode_request_user_input: false,
+      },
       web_search: "disabled",
       mcp_servers: { notes: { enabled: false }, "my server": { enabled: false } },
     });

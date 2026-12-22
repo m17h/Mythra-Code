@@ -61,6 +61,7 @@ fn main() {
             open::shell_open_terminal,
             open::shell_reveal_path,
             open::shell_open_url,
+            open::shell_allow_foreground,
             pick::shell_pick_folder,
             save::shell_save_page,
             save::shell_open_page,

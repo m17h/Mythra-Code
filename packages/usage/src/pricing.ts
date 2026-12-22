@@ -12,7 +12,7 @@ export const PriceEntry = z.object({
   model: z.string().min(1),
   label: z.string(),
   aliases: z.array(z.string()).optional(),
-  /** Null = since the model launched. */
+  /** Null = since the model launched. A date also says when the row's aliases moved to it. */
   effectiveFrom: DateOnly.nullable(),
   verifiedOn: DateOnly,
   /** True when the price couldn't be checked against the source. */

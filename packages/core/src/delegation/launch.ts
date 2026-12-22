@@ -66,7 +66,7 @@ export async function delegate(
   const parent = await loadThread(core.store, c.threadId);
   const project = parent && (await loadProject(core.store, parent.projectId));
   if (!parent || !project) throw new ToolError("not_found", "The calling thread is gone.");
-  const limits = await limitsFor(core.ports.agentConfig, project.path);
+  const limits = await limitsFor(core.ports.agentConfig, project.id);
   const target = await resolveTarget(core, parent, args.target ?? {}, limits);
   refuseOverBudget(
     core,

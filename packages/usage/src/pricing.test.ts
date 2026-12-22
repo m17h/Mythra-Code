@@ -27,6 +27,14 @@ describe("findPrice", () => {
     expect(findPrice(PRICING_TABLE, provider, reported, at)?.model).toBe(id);
   });
 
+  it("gives an alias to the model it stood for on the usage date", () => {
+    const later = new Date("2026-12-22T12:00:00.000Z");
+    expect(findPrice(PRICING_TABLE, "claude", "opus", later)?.model).toBe("claude-opus-5-6");
+    expect(findPrice(PRICING_TABLE, "claude", "claude-opus-5-5", later)?.model).toBe(
+      "claude-opus-5-5",
+    );
+  });
+
   it("knows nothing about an unlisted model or the wrong provider", () => {
     expect(findPrice(PRICING_TABLE, "codex", "gpt-9-unreleased", at)).toBeNull();
     expect(findPrice(PRICING_TABLE, "codex", "claude-opus-5-5", at)).toBeNull();

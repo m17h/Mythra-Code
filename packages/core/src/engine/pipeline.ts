@@ -30,6 +30,8 @@ export class TurnStream {
   /** Mythra request id → the provider's own id, for `respond`. */
   readonly nativeRequests = new Map<RequestId, string>();
   readonly byNative = new Map<string, RequestId>();
+  /** The agent's open `mythra_ask` questions, and who waits for each one's end. */
+  readonly asks = new Map<RequestId, Set<() => void>>();
   /** Agent command output, one `tool` output per tool that printed something. */
   readonly outputs = new ToolOutputs();
   /** Provider image ids already handled, and whether this turn said it skipped one. */
@@ -92,8 +94,15 @@ export class TurnStream {
     }
   }
 
+  /** A `mythra_ask` question is over: every call waiting for it goes on. */
+  asked(id: RequestId): void {
+    for (const done of [...(this.asks.get(id) ?? [])]) done();
+    this.asks.delete(id);
+  }
+
   close(): void {
     this.ended = true;
+    for (const id of [...this.asks.keys()]) this.asked(id);
     this.outputs.endAll();
     this.#cancelFlush?.();
     this.#cancelFlush = null;

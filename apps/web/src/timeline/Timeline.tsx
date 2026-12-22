@@ -13,6 +13,7 @@ import { useScrollToPassage } from "../feedback/reveal.ts";
 import { Disclosure, TimelineContext, type TimelineEnv, Viewer as ViewerState } from "./context.ts";
 import { Icon } from "./icons.tsx";
 import { LiveLine, liveLine } from "./LiveLine.tsx";
+import { useOpenUrl } from "./markdown/WebLink.tsx";
 import { RowView } from "./RowView.tsx";
 import type { Row } from "./rows.ts";
 import { initialStick, type StickEvent, stick } from "./stick.ts";
@@ -64,13 +65,12 @@ export function Timeline({
   const [olderError, setOlderError] = useState<string>();
 
   // Commands change identity every render; rows read them through a ref so the context stays put.
-  const openUrlCmd = useCommand("host.openUrl");
+  const openUrl = useOpenUrl();
   const openEditorCmd = useCommand("host.openInEditor");
   const sendCmd = useCommand("turn.send");
   const links = usePageLinks(threadId);
   const latest = useRef({
     askLink: links.ask,
-    openUrlCmd,
     openEditorCmd,
     sendCmd,
     checkoutId: thread?.checkoutId ?? null,
@@ -78,7 +78,6 @@ export function Timeline({
   });
   latest.current = {
     askLink: links.ask,
-    openUrlCmd,
     openEditorCmd,
     sendCmd,
     checkoutId: thread?.checkoutId ?? null,
@@ -87,9 +86,6 @@ export function Timeline({
   const [disclosure] = useState(() => new Disclosure());
   const [viewer] = useState(() => new ViewerState());
   const env = useMemo<TimelineEnv>(() => {
-    const openUrl = (url: string) => {
-      if (/^https?:\/\//i.test(url)) void latest.current.openUrlCmd.run({ url });
-    };
     return {
       threadId,
       get checkoutId() {
@@ -112,7 +108,7 @@ export function Timeline({
       disclosure,
       viewer,
     };
-  }, [threadId, disclosure, viewer]);
+  }, [threadId, openUrl, disclosure, viewer]);
 
   const list = useVirtualizer({
     count,

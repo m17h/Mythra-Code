@@ -270,7 +270,8 @@ export interface FeaturePorts {
   handoff: FeaturePort;
   relay: RelayPort;
   /** Project instructions, per-project agent config and presets (M3.17, M3.18). */
-  agentConfig: FeaturePort;
+  /** `agents`: the limits it resolves, which delegation and follow-ups apply. */
+  agentConfig: FeaturePort & { readonly agents?: AgentConfigPort };
   host: HostPort;
   engineControl: FeaturePort;
   delegation: DelegationPort;

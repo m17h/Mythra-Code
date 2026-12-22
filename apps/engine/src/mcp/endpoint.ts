@@ -62,7 +62,13 @@ export function createMcpEndpoint(o: McpEndpointOptions): McpEndpoint {
         },
       ],
       instructions: [
-        agentInstructions({ depth: p.depth, maxDepth: p.maxDepth, canDelegate, chat }),
+        agentInstructions({
+          depth: p.depth,
+          maxDepth: p.maxDepth,
+          canDelegate,
+          chat,
+          asks: p.asks === true,
+        }),
       ],
     };
   };

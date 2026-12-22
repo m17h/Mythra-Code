@@ -85,7 +85,11 @@ export interface FeatureDeps {
   accounts?: Pick<SignInOptions, "changed"> | undefined;
 }
 
-type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort & engine.TitlesPort;
+type Port = engine.ChecksPort &
+  engine.UsagePort &
+  engine.RelayPort &
+  engine.TitlesPort &
+  engine.FeaturePorts["agentConfig"];
 
 export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePorts> {
   const a = new Attached();
@@ -172,6 +176,8 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
   });
 
   const port: Port = {
+    agents: agentConfig.agents,
+
     async prepare(call) {
       if (call.method === "voice.transcribe") return voice.prepare(call);
       if (call.method === "relay.syncNow") return relay.prepare();

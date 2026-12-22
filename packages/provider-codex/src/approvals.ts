@@ -252,7 +252,8 @@ export function mapServerRequest(
         const text = str(q.question) ?? "";
         return {
           id: qid,
-          text: header && header !== text ? `${header}: ${text}` : text,
+          ...opt(header && header !== text && { header }),
+          text,
           ...(opts.length > 0 && {
             options: opts.map((o, i) => ({
               id: `o${i}`,
@@ -279,6 +280,9 @@ export function mapServerRequest(
   }
 }
 
+const SKIPPED =
+  "The user skipped this question. Go on with your best judgement and say what you assumed.";
+
 /** The JSON result Codex expects for an answer. Throws `protocol` for an answer it can't take. */
 export function responseFor(pending: PendingRequest, answer: ProviderAnswer): unknown {
   if (answer.kind === "approval") {
@@ -290,6 +294,9 @@ export function responseFor(pending: PendingRequest, answer: ProviderAnswer): un
   }
   if (answer.kind === "question") {
     const answers: Record<string, { answers: string[] }> = {};
+    if (answer.answers.length === 0) {
+      for (const id of pending.questions.keys()) answers[id] = { answers: [SKIPPED] };
+    }
     for (const a of answer.answers) {
       const labels = pending.questions.get(a.questionId);
       const picked = a.optionIds.flatMap((id) => {

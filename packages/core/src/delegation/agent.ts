@@ -4,6 +4,8 @@
 // stored outcome instead of acting again (F7).
 import type { AgentReport, ThreadId, TurnId } from "@mythra/protocol";
 import {
+  type AskArgs,
+  type AskOutcome,
   accessToMcp,
   type DelegateArgs,
   type DelegateTargets,
@@ -32,6 +34,7 @@ import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { type Shown, show } from "../visuals/show.ts";
 import { accessRank } from "./access.ts";
 import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
+import { ask } from "./ask.ts";
 import { closeRoute } from "./child-requests.ts";
 import { type AgentCaller, activeTurn, commit, requireRun, ToolError } from "./context.ts";
 import { delegate, taskIdFor } from "./launch.ts";
@@ -59,6 +62,8 @@ export interface AgentApi extends FollowUpApi {
   report(c: AgentCaller, a: ReportArgs): Promise<{ recorded: true; report: AgentReport }>;
   /** mythra_show: a visual or image on the caller's running turn (decisions/0007). */
   show(c: AgentCaller, a: ShowArgs): Promise<Shown>;
+  /** mythra_ask: asks, or keeps waiting for an answer; waits at most 45 s. */
+  ask(c: AgentCaller, a: AskArgs, signal?: AbortSignal): Promise<AskOutcome>;
   /** The caller's running turn, or `parent_not_active` (for tools that dispatch commands). */
   activeRun(c: AgentCaller): Promise<{ turnId: TurnId }>;
   /** mythra_request_answer, checked before `/mcp` dispatches `request.answer` (decisions/0006). */
@@ -109,7 +114,7 @@ export function createAgentApi(d: Delegation): AgentApi {
     async targets(c, a) {
       const thread = await loadThread(d.core.store, c.threadId);
       const project = thread && (await loadProject(d.core.store, thread.projectId));
-      const limits = await limitsFor(d.core.ports.agentConfig, project?.path ?? "");
+      const limits = await limitsFor(d.core.ports.agentConfig, project?.id ?? "");
       const turn = await activeTurn(d, c.threadId);
       const launched = turn ? await loadTasks(d.core.store, "parent_run_id = ?", [turn.id]) : [];
       return {
@@ -196,6 +201,10 @@ export function createAgentApi(d: Delegation): AgentApi {
 
     show(c, a) {
       return show(d, c, a);
+    },
+
+    ask(c, a, signal) {
+      return ask(d, c, a, signal);
     },
 
     async activeRun(c) {
@@ -285,7 +294,7 @@ async function send(
     };
   }
   const project = await loadProject(d.core.store, target.projectId);
-  const limits = await limitsFor(d.core.ports.agentConfig, project?.path ?? "");
+  const limits = await limitsFor(d.core.ports.agentConfig, project?.id ?? "");
   if ((await activeChildCount(d.core.store, c.threadId)) >= limits.maxActiveChildren) {
     throw new ToolError(
       "fanout_limit",

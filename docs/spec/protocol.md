@@ -641,6 +641,8 @@ interface Commands {
   // Files carry their own revision (sha256 of the bytes), passed in args, not cmd.expectRev; a
   // mismatch is REVISION_CONFLICT with no details. A patch that leaves a section invalid is
   // INVALID_PARAMS; a project file written by a newer Mythra is INVALID_STATE {state:"newerVersion"}.
+  // instructions.write takes only the instruction file names, inside the project. A file that is a link
+  // to one outside it is read-only: write and link refuse it with INVALID_PARAMS.
   "instructions.write": { args: { projectId: ProjectId; relPath: string; text: string /* ≤ 1 MiB */; expectedRevision: string | null };
                           result: { path: string; revision: string } };                               // —      —    host
   "instructions.link":  { args: { projectId: ProjectId; dir: string; expected: { agents: string | null; claude: string | null };
@@ -781,6 +783,9 @@ interface ProviderInfo {
   // "needsSetup": nothing is broken; the user has to give it something first (OpenRouter, or Claude
   // and Codex on API-key billing: a key).
   version?: string; minVersion: string; binaryPath?: string;
+  // Released models the installed program is too old for ("Opus 5.6"), the first version that has them,
+  // and the command that updates it. Absent: none that Mythra knows of.
+  newerModels?: { models: string[]; version: string; update?: string };
   auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
   apiKey?: ProviderKeyInfo; // a key Mythra keeps in the OS keychain; set with providers.setKey/clearKey
   billingOptions?: BillingOptions; // the user chooses who pays: their sign-in or the key above
@@ -805,6 +810,7 @@ interface Capabilities {
   steer: boolean; interrupt: boolean; resume: boolean; approvals: boolean; questions: boolean; images: boolean;
   permissionModes: PermissionMode[]; efforts: string[] | null; mythraTools: boolean; nativeSubagents: boolean;
   skills: "native" | "injected" | "none";
+  mythraAsk?: boolean; // its own question tool can't be relied on, so its agents also get `mythra_ask`
   credits?: boolean; // M3.34: it reports the prepaid credits left on its key (ProviderCredits)
 }
 interface PermissionMode {
@@ -1316,7 +1322,7 @@ interface Request {
   state: "open" | "claimed" | "answered" | "undelivered" | "expired";
   prompt:
     | { kind: "approval"; action: "command" | "fileChange" | "network" | "mcpTool" | "outsideCheckout" | "other"; title: string; detail?: string; command?: string; cwd?: string; paths?: string[] }
-    | { kind: "question"; questions: { id: string; text: string; options?: { id: string; label: string; description?: string }[]; multiSelect: boolean; allowText: boolean }[] }
+    | { kind: "question"; questions: { id: string; header?: string /* "Database" */; text: string; options?: { id: string; label: string; description?: string }[]; multiSelect: boolean; allowText: boolean }[] }
     | { kind: "childLaunch"; childTaskId: ChildTaskId; provider: ProviderId; model: string; effort?: string; billing: AuthSource["billing"]; billingLabel: string; priceHint?: string; budgetHeadroom?: { budgetId: string; remainingUsd: number }[]; isolation: "shared" | "worktree"; checkoutPath: string; access: AccessLevel; depth: number; taskPreview: string /* first 300 chars */ }
     | { kind: "runControl"; action: "start" | "stop" | "restart"; command?: string };
   options: { id: string; label: string; kind: "allow" | "allowSession" | "deny" | "other" }[];   // approval only
@@ -1329,7 +1335,7 @@ interface Request {
 }
 type RequestAnswer =
   | { kind: "approval"; optionId: string; feedback?: string }
-  | { kind: "question"; answers: { questionId: string; optionIds: string[]; text?: string }[] }
+  | { kind: "question"; answers: { questionId: string; optionIds: string[]; text?: string }[] }   // no answers: the user skipped it
   | { kind: "childLaunch"; approve: boolean }
   | { kind: "runControl"; approve: boolean; remember?: "thread" };
 
@@ -2017,6 +2023,10 @@ asks for is in `resolved.refusedAccess` and doesn't count; `projectConfig.setPer
 accepts it. A `projectConfig.update` that chooses an access level, or a preset that brings one, is the user's
 choice: a loose level is also written to their personal layer, and a strict one removes a loose one from it.
 
+The limits in `effective.subagents` and `effective.followUps` (all but `defaultWhen` and `delayMinutes`) follow
+the same rule, one by one, against the user's own preset or Mythra's defaults. What the file asks for beyond
+that is in `resolved.refusedLimits`. The engine applies exactly these resolved limits.
+
 ### 5.12 Plans [M5]
 
 A plan is a Markdown file of the project with checkbox items (product.md §2.23). `packages/plans` parses
@@ -2275,6 +2285,13 @@ interface PlanTickPreview {                                // a pure read: pins 
 - **`mythra_show`** needs the caller's running turn (`parent_not_active` otherwise) and attaches a visual
   or image item to it (§5.5a). Errors: `visual_limit` (an item or the turn's budget), `path_outside`,
   `not_found` (no such file, or no such visual to replace), `refused` (not a raster image). It is always loaded, at every depth.
+- **`mythra_ask`** asks whoever answers this thread's requests: the user, or a sub-agent's parent
+  agent. Only sessions whose provider says `mythraAsk` are offered it. It takes 1 to 4 questions, each with
+  up to 8 options and always room for a typed answer, and opens an ordinary `question` request on the
+  caller's running turn, at every access level. The engine takes the answer itself; no provider sees it. A
+  call waits up to 45 seconds and then says `waiting` with the `requestId` to call again with (CURSOR-027);
+  other results are `answered`, `skipped` and `closed` (the turn ended). Errors: `parent_not_active`,
+  `not_found` (not a question of this thread's).
 - **The one `answer` an agent principal gets** is `mythra_request_answer` (decisions/0006): scope `answer`
   only, for `request.answer` on a request whose `routedTo.parentThreadId` is the principal's own thread.
   Any other request is `NOT_FOUND` to it. The engine also requires `agent.turnId` to be that thread's

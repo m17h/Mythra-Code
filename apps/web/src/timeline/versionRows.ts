@@ -1,7 +1,7 @@
 // The rows of visuals the agent updated (`mythra_show`'s `replaces`). An update in the same turn takes the
 // place the visual had. One in a later turn is shown in that turn, where you're reading, and leaves a
 // line where the older one was.
-import type { Item, ItemOf, Row } from "./rows.ts";
+import type { Item, ItemOf, Row } from "./rowTypes.ts";
 
 type Visual = ItemOf<"visual">;
 type VisualRow = Extract<Row, { kind: "visual" }>;

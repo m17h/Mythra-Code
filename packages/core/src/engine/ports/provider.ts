@@ -202,6 +202,8 @@ export interface AgentSessionProfile {
   ceiling: AccessLevel;
   /** The thread is a chat (`Project.builtin`): no project tools (Run, checks, launched threads). */
   chat?: boolean;
+  /** The provider's agents ask through `mythra_ask` (capability `mythraAsk`). */
+  asks?: boolean;
 }
 
 /** What a session gets from the `/mcp` server; `release` revokes its credential. */
@@ -227,9 +229,12 @@ export interface AgentToolsPreview {
   instructions: string[];
 }
 
-/** Effective per-project agent settings (packages/project-config): sub-agent limits and follow-ups. */
+/**
+ * Effective per-project agent settings (packages/project-config, decisions/0018): sub-agent limits and
+ * follow-ups, from the user's own choices and the project's file.
+ */
 export interface AgentConfigPort {
-  subagents(projectPath: string): Promise<SubagentLimits>;
+  subagents(projectId: string): Promise<SubagentLimits>;
   /** The follow-up policy (M3.19); absent: the built-in defaults. */
-  followUps?(projectPath: string): Promise<FollowUpPolicy>;
+  followUps?(projectId: string): Promise<FollowUpPolicy>;
 }

@@ -50,6 +50,14 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Record your final report for this run: a short summary, what you verified and how, what " +
     "you couldn't verify, risks and follow-ups. Call it once when your work is done, before " +
     "your final message.",
+  mythra_ask:
+    "Ask the user one to four questions and wait for the answers. Use it instead of any other " +
+    "question tool, and instead of ending your turn with a question, when a choice is the user's " +
+    "to make: which way to go, what they want, something only they know. Don't ask what you can " +
+    "find out yourself. Give each question 2 to 4 options when you can, the one you recommend " +
+    "first; the user can always type something else, so don't add an Other option. Leave options out for " +
+    "a free-text answer. A call waits up to 45 s; if the status is waiting, call again with " +
+    "only the requestId. Works at every access level.",
   // The names here are the frame's (apps/web/src/visuals/base.ts): change them together.
   mythra_show:
     "Show the user something visual inside the conversation, when a picture says it better than text: " +
@@ -100,6 +108,7 @@ export const ALWAYS_LOAD: readonly AgentToolName[] = [
   "mythra_delegate",
   "mythra_task_status",
   "mythra_task_cancel",
+  "mythra_ask",
   // A blocked child waits on it: no deferred lookup before the answer (decisions/0006).
   "mythra_request_answer",
 ];
@@ -120,6 +129,9 @@ export const PROJECT_ONLY: readonly AgentToolName[] = [
   "mythra_run_read",
 ];
 
+/** What an agent hears that asks through its provider's own tool, and wasn't offered `mythra_ask`. */
+export const ASK_REFUSAL = "Ask the user with your own question tool.";
+
 /** What a chat's agent hears when it asks for one of them anyway. */
 export const CHAT_REFUSAL =
   "This is a chat with no project: Run, checks and new project threads aren't available here.";
@@ -130,15 +142,20 @@ export interface InstructionProfile {
   canDelegate: boolean;
   /** A chat: no project tools, and no worktrees for children. */
   chat?: boolean;
+  /** Its agents ask the user through `mythra_ask` (capability `mythraAsk`). */
+  asks?: boolean;
 }
 
 /** The tools a session with this profile is offered. */
 export function offeredTools<T extends AgentToolName>(
   all: readonly T[],
-  p: Pick<InstructionProfile, "canDelegate" | "chat">,
+  p: Pick<InstructionProfile, "canDelegate" | "chat" | "asks">,
 ): T[] {
   return all.filter(
-    (n) => (p.canDelegate || !DELEGATE_ONLY.includes(n)) && !(p.chat && PROJECT_ONLY.includes(n)),
+    (n) =>
+      (p.canDelegate || !DELEGATE_ONLY.includes(n)) &&
+      !(p.chat && PROJECT_ONLY.includes(n)) &&
+      (p.asks || n !== "mythra_ask"),
   );
 }
 
@@ -177,6 +194,13 @@ export function agentInstructions(p: InstructionProfile): string {
       "- mythra_thread_launch starts a separate top-level thread the user can see and work in. Its",
       "  follow-up wakes you with the outcome (when it finishes, when its checks pass, or after a",
       "  delay); don't poll.",
+    );
+  }
+  if (p.asks) {
+    lines.push(
+      "- To ask the user something, call mythra_ask: it shows them a card with your options and",
+      "  returns their answer. Use it at any access level, instead of any other question tool and",
+      "  instead of ending your turn with a question.",
     );
   }
   lines.push(

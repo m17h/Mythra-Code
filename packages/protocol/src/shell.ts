@@ -81,6 +81,11 @@ export const SHELL_COMMANDS = {
    * `ShellError` when it can't be written.
    */
   savePage: "shell_save_page",
+  /**
+   * No args. Lets the next window another program opens come in front of this one. Call just before
+   * asking the engine to open something: Windows takes no such request from the engine itself.
+   */
+  allowForeground: "shell_allow_foreground",
   /** Args `ShellOpenPath`: a page `savePage` wrote since the app started. Opens it in the browser. */
   openPage: "shell_open_page",
   /** No args; returns `ShellUpdates`, or null in a build without an update feed (dev, beta). */

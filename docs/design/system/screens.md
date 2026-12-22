@@ -4,6 +4,20 @@ What each screen holds, in order, and what to get right. The prototype shows eac
 `../round3.1/index.html` and use the route in brackets (README there lists the flags). Shots are in
 [`../round3.1/shots/`](../round3.1/shots/) and, for screens 3.1 didn't change, `../round3/shots/`.
 
+## Welcome scene
+
+[`#/dev/welcome-scene` in `pnpm dev:ui`, development builds only; `?bare` hides its controls]
+
+`<WelcomeScene onSettled={…} />` from `apps/web/src/brand/welcome-scene` fills its container: onboarding's first
+step gives it the whole window. It holds no text and no controls; the host puts its own over it.
+
+- **Where to put words:** it ends with the mark 54% of the height, a little above the middle, so the bottom quarter is
+  clear. Show them from `onSettled`, which is called once: at the end, on a skip, or at once when the scene can't
+  play. A click on a host's button outside the scene's element doesn't skip it.
+- **Its edges are the window's own canvas** (`--bg-content`, whatever the theme), with a pool of warm light in the
+  middle, so it has no frame. Light and dark can change while it plays.
+- What happens when: [motion.md](motion.md#the-welcome-scene).
+
 ## New thread
 
 [`#/new`; shot `k-new-thread-1920`; no projects: `m-empty-1280`]
@@ -95,6 +109,11 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
 3. **The condensed run** (below), then the reply in `--fs-body` / `--lh-body`, `--text-prose`.
    Files it names are links in `--link`, code keeping its fill: hover or focus shows the full path, a
    click shows the file in File Explorer or Finder (protocol.md §5.5d).
+   **Web addresses** are links too, in a reply, in your own message and in the Receipt: written as a
+   link, or bare (`https://…`, `localhost:3000`, `127.0.0.1:5173`; also as code on its own, but never
+   inside a code block). Only `http` and `https`. A click opens your browser without asking; the app
+   never goes there itself. Where the words differ from the address, hover or focus shows the
+   address, and where they name another site, a small dialog shows the address and asks first.
 4. **The agents record**, where the agent started sub-agents (below).
 5. **The request card**, only ever for the thread's own agent (decision 0006): `--accent-soft`, hairline
    `--accent-line`, `--r-lg`, 16 px padding. Head: the dot, "**Opus** wants to run a command", "just
@@ -103,6 +122,12 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
    stop" when that's what it does), under the same names in the Inbox, in Ctrl+K and in the record, and
    Details ⌄ on the right (who asked, where it runs, what "for this thread" covers, the link that adds
    it to the project's allowed commands). It draws above the timeline so content slides under it.
+   **A question** shows one at a time, with its short header and "1 of 3" above it. The options are rows
+   (`--bg-raised`, hairline, `--r-sm`), each with the number that picks it, its label and a line about
+   it; a picked one has the key colour's edge and a check. Under them "Something else…" takes any other
+   answer, and typing there lets go of a single pick. Then **Next** or **Send answers** (key, lg), Back
+   and **Skip** (ghost), which tells the agent to go on with its best guess. What's picked and typed
+   stays while you look at another thread. The record keeps each question with what you said.
 6. **The held card**, when a message waits for your word after a restart. It looks and stands like the
    request card, because the thread can't go on without an answer: the title says what happened, one line
    under it what that means, then the choices (lg). Nothing is sent before a press.

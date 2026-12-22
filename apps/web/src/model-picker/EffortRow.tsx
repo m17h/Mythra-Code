@@ -3,6 +3,7 @@
 // default for new threads, which is marked.
 import { useState } from "react";
 import { effortLabel } from "../composer/binding.ts";
+import { Icon } from "../ui/Icon.tsx";
 import { PickerSegmented } from "../ui/Picker/index.ts";
 import { useDefaultEffort } from "./defaults.ts";
 import styles from "./ModelPicker.module.css";
@@ -53,6 +54,12 @@ export function EffortRow({
         onChange={onChange}
         onMenu={makeDefault}
       />
+      {standard.canSave && (
+        <p className={styles.hint}>
+          <Icon name="corner-up" size={14} />
+          Right-click a level to make it the default everywhere
+        </p>
+      )}
       <p className={styles.srOnly} role="status">
         {said}
       </p>

@@ -1,9 +1,9 @@
-# 0019 · Thirteen changes from Morgan's second look at the dev build
+# 0019 · Sixteen changes from Morgan's second look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings G1–G13 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
+- **Changes:** M7.8 findings G1–G16 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
   panel, the sidebar project menu, Inbox, the sidebar footer, adding a project); Settings › Updates
 
 ## Context
@@ -16,6 +16,7 @@ recorded under each.
 
 1. **G1 · The model picker's effort explanation goes.** In its place, one quiet line with a small up-pointing
    right-angle arrow says that right-clicking a level makes it the default across the app (F14).
+   - As built: "Right-click a level to make it the default everywhere", with a drawn arrow, only where levels show.
 2. **G2 · Every sub-agent goes through Mythra.** Morgan asked Haiku to start a sub-agent and nothing appeared: the
    provider's own sub-agent tool ran it inside the CLI, outside Mythra's orchestration. Any sub-agent an agent in
    Mythra starts is a Mythra sub-agent, shown in the app; a native one that slips through is still shown, never
@@ -60,6 +61,13 @@ recorded under each.
      to name files by their path from the working folder.
 5. **G5 · New Claude models show up.** Opus 5.6 and Sonnet 5.6 were missing from the picker; new models should
    appear without a code change where the provider allows it.
+   - Cause: Mythra lists the models Claude Code reports, and each version lists only those it knows. Morgan's
+     PC has 2.1.346; the 5.6 models arrived in 2.1.354 (CLAUDE-085). Nothing in Mythra filtered them.
+   - As built: the engine notices within 30 s when a provider's program file is replaced and reads its models
+     again, with no restart. The picker and Settings › Providers say which models need a newer version and point
+     to Settings › Updates (from a small table of releases, so a future model still appears after an update but
+     is named in the note only once the table has it). API-key users see "Opus 5.6", not "Opus". Prices for both
+     5.6 models are added. Codex was not missing any.
 6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
    for the installed Claude Code and Codex, run the right way for how each was installed.
    - As built: rows for Mythra Code (check for updates moved here from General; the tray keeps its shortcut),
@@ -77,8 +85,26 @@ recorded under each.
      only once something has been moved.
 8. **G8 · Project instructions can be edited in the app.** "Open in editor" did nothing. It becomes Edit and Save
    right on the page, and a switch moves between `AGENTS.md` and `CLAUDE.md` when both exist.
+   - Cause, most likely: it did open Cursor, but slowly and behind Mythra (the engine launches it), with no
+     "opening" note and any error hidden.
+   - As built: Edit, Save (Ctrl+S) and Cancel on the page, with saved, unsaved and failed states; unsaved edits
+     are never dropped without asking; a file changed on disk is never overwritten silently. A tab per file says
+     which agent reads it, and notes when `CLAUDE.md` only points to `AGENTS.md`. The same editor is in the
+     project's settings. Fixed on the way: a folder with only `CLAUDE.md` counted as having no instructions,
+     saving could write through a link outside the project, and a linked `CLAUDE.md` could be replaced by its
+     import line. Project settings may still edit instruction files in subfolders (M3.17's folder rules).
 9. **G9 · A project's access level can be changed later.** It sets the starting level for the project's new
    threads (decision 0018), and can be changed in the project's settings with the same rules.
+   - It already could, under the project's ⋯ › Agents; General now shows the current preset with a Change button.
+     It sets new threads' starting access and effort (and model, if the preset has one); existing threads keep
+     theirs. Its sub-agent and follow-up limits apply to every thread in the project from the next launch.
+   - Follow-up fix: limits saved as "Only me" were stored but never applied; the engine read only the project's
+     file. Delegation, depth and follow-ups now use the same resolved settings the page shows
+     (`project-config/src/limits.ts`): the user's own limit wins, a repository file can only tighten otherwise,
+     and a looser one shows with Allow. Unreadable settings start no sub-agents. A project file already above
+     the defaults drops back to them until the user allows it.
+   - Also: windows Mythra opens for the user (editor, File Explorer, links, sign-ins) may take the foreground
+     (PLATFORM-047), so they no longer open behind Mythra. Not yet confirmed with a slow editor in a desktop build.
 10. **G10 · The project's ⋯ menu gets "Show in File Explorer" and "Remove from Mythra".** Removing takes the project
     out of the app only; its folder and files stay on the computer.
     - As built: removal can't start while any of the project's threads or sub-agents is working, waiting on the
@@ -96,8 +122,11 @@ recorded under each.
 
 12. **G12 · A welcoming first run.** Added by Morgan later on 2026-12-22. A new user is welcomed warmly and guided
     through what matters most: connecting a provider, optionally GitHub, a first project, then a short look at
-    how to work in Mythra. Every step after providers can be skipped, the flow resumes after a restart, can be run
-    again later, and isn't forced on people upgrading.
+    how to work in Mythra. Every step after providers can be skipped, the flow resumes after a restart, and can be
+    run again later.
+    - Changed by Morgan later the same day: everyone sees it once, the first time they open the new version,
+      new users and people upgrading alike. Someone who used Mythra before is welcomed to "the new Mythra Code",
+      and steps they've already done (providers, GitHub, projects) show as done and stay quick.
 
 13. **G13 · The animated logo.** Added by Morgan later on 2026-12-22. The `>` blinks in light mode as it does in
     dark. Every so often the logo's pieces drift gently apart and settle back together, as the original logo
@@ -108,6 +137,38 @@ recorded under each.
       drifting a few logo units. The app already had it, but at 120 px it moved about 2 px and was off under
       Reduced motion. It now drifts 2.5 times as far (`--mythra-logo-breath`), ignores the motion setting, eases
       back to rest when hover starts and resumes 1.3 s after the pointer leaves, and stops while hidden.
+
+14. **G14 · An animated welcome scene.** Added by Morgan later on 2026-12-22. Onboarding opens on a crafted,
+    original animation: a bunch of flowers, the camera tilting up to look down on them, the flowers forming the
+    Mythra Code logo, which turns to leaves, grass, circuit boards and drafting tools, then settles. Skippable at
+    any moment.
+    - As built: 12 s in WebGL2 with no dependency (20 KB gzipped, loaded on demand): a mound of flowers opens in
+      the wind, lifts as the camera rises to look straight down, and lands as the logo with daisies for the `>`;
+      leaves unfurl through it, grass grows from the `>`, a circuit board draws its traces, a blueprint brings a
+      compass and maths glyphs, then the logo's orange spreads from the `>` and it settles, breathing. All shapes
+      are procedural and original. It lowers its detail when frames run slow, and shows the animated logo when
+      WebGL2 is missing or frames stay too slow. A click or key skips to the end. Measured only on a desktop GPU
+      in Chrome so far. Onboarding (G12) hosts it.
+15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
+    inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
+    updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a
+    reply as the user (questions, G16, are the way to ask).
+    - First, Morgan's later ask: a page appears as part of the reply, not as a separate box. No border, header or
+      background at rest; the reply's column, type and rhythm; controls and a faint outline only on hover or focus,
+      so it is still clear what the agent drew.
+16. **G16 · Links and questions in the chat.** Added by Morgan later on 2026-12-22. Web and `localhost` links an
+    agent writes open in the user's browser. Agents on every provider can ask the user questions (choices,
+    several at once, free text) and get the answers, at every access level.
+    - Links as built: Markdown links, bare `http(s)://` and `localhost`/`127.0.0.1:port` (also alone in inline code,
+      not in code blocks), in replies, the user's messages and the Receipt; only `http` and `https`. A click,
+      Enter or middle-click opens the default browser with no prompt; hover shows the real address, and a link
+      whose text names another site asks first.
+    - Questions before: Codex could never ask outside its plan mode (CODEX-076), Claude dropped typed text when an
+      option was also picked, and Cursor's own tool takes options only. Now Codex asks at every level, Claude gets
+      both, and Cursor also gets `mythra_ask` (CURSOR-027: it returns after 45 s and the agent asks again, since
+      Cursor gives up on a tool call at 60 s). The card shows one question at a time ("1 of 3"), numbered
+      options, "Something else…", Back, Next or Send, and Skip (go on with your best judgement); 1–9, Enter and
+      Ctrl+Backspace work; unsent answers survive switching threads; the thread keeps each question and answer.
 
 ## What it rules out
 

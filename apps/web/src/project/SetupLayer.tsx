@@ -203,9 +203,9 @@ function AgentsStep({ projectId }: { projectId: ProjectId }) {
     <>
       <SectionHead
         title="Agents"
-        sub="Pick how much agents may do on their own, and which model starts each thread. You can tune every role later."
+        sub="Pick how much agents may do on their own, and which model starts each thread. You can change it later: press ⋯ beside the project's name and choose Agents."
       />
-      <PresetGroup m={m} title="How agents work here" />
+      <PresetGroup m={m} />
       <RolesGroup m={m} only={["main", "general"]} />
     </>
   );

@@ -16,8 +16,8 @@
   durable store for user state (PLAN.md section 2), and a personal file inside the repo would be one
   `git add .` away from being shared. The engine passes the override to `resolveAgentConfig`.
 - **Merge order:** built-in defaults → preset → project file → personal override, field by field, with
-  the origin of every effective value reported. Access is the exception: the project file alone never
-  loosens it ([0018](0018-project-default-access.md)). The personal layer may also pick a different preset.
+  the origin of every effective value reported. Access and the limits on sub-agents and follow-ups
+  are the exception: the project file alone never loosens them ([0018](0018-project-default-access.md)). The personal layer may also pick a different preset.
   Sub-agent roles inherit unset fields from `main`, except that a role on another provider never takes
   `main`'s model or effort.
 - **Permission is stored as Mythra's `AccessLevel`,** not a provider-native mode id, so one setting works

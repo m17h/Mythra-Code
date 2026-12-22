@@ -115,6 +115,8 @@ export const ResolvedAgentConfig = z.object({
    * chooses it in Mythra (decisions/0018).
    */
   refusedAccess: AccessLevel.optional(),
+  /** The same for limits looser than the user's own, or than Mythra's defaults. */
+  refusedLimits: AgentSettingsLayer.pick({ subagents: true, followUps: true }).optional(),
 });
 export type ResolvedAgentConfig = z.infer<typeof ResolvedAgentConfig>;
 

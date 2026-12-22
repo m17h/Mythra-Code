@@ -1,0 +1,122 @@
+/* An agent's questions in the request card (screens.md, running thread 5): options are rows, each with
+ * the number that picks it. */
+.form {
+  display: grid;
+}
+
+.question {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  display: grid;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-4) 0 0;
+}
+
+.over {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-2);
+}
+
+.count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.text {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+}
+
+.options {
+  display: grid;
+  gap: var(--sp-4);
+  margin-top: var(--sp-8);
+}
+
+.options + textarea,
+.legend + textarea {
+  margin-top: var(--sp-8);
+}
+
+.option {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-8);
+  padding: var(--sp-6) var(--sp-8);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  box-shadow: inset 0 0 0 1px var(--line-1);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--bg-raised) linear-gradient(var(--fill-hover), var(--fill-hover));
+}
+
+.option[data-on] {
+  box-shadow: inset 0 0 0 1.5px var(--key);
+}
+
+.option:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* The native input stays for the keyboard and screen readers; the row draws it. */
+.input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.number {
+  flex: none;
+  height: var(--lh-row);
+  align-items: center;
+}
+
+.words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: var(--lh-row);
+}

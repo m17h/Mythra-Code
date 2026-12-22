@@ -2,8 +2,9 @@ import type { ProjectId } from "@mythra/protocol";
 import { useCommand } from "../data/commands.ts";
 import { Button } from "../ui/Button.tsx";
 import { EditableCommand } from "./Commands.tsx";
-import { useProjectTopic } from "./data.ts";
+import { useAgentConfig, useProjectTopic } from "./data.ts";
 import { useProjectNav } from "./nav.ts";
+import { accessTitle } from "./Policies.tsx";
 import { Group, Problem, parts, Row, Rows, SectionHead } from "./parts.tsx";
 import { TrustRow } from "./Trust.tsx";
 
@@ -11,6 +12,7 @@ export function GeneralSection({ projectId }: { projectId: ProjectId }) {
   const { project } = useProjectTopic(projectId);
   const update = useCommand("project.update");
   const nav = useProjectNav();
+  const agents = useAgentConfig(projectId).data?.resolved;
   return (
     <>
       <SectionHead title="General" />
@@ -39,6 +41,28 @@ export function GeneralSection({ projectId }: { projectId: ProjectId }) {
           )}
         </Rows>
         {update.error && <Problem text={update.error} />}
+      </Group>
+      <Group title="Agents">
+        <Rows>
+          <Row
+            title="How agents work here"
+            desc="What new threads in this project start with. Threads you already have keep their access."
+          >
+            {agents && (
+              <span className={parts.tag}>
+                {[agents.preset?.label, accessTitle(agents.effective.access)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            )}
+            <Button
+              size="sm"
+              onClick={() => nav.replace({ projectSettings: projectId, section: "agents" })}
+            >
+              Change
+            </Button>
+          </Row>
+        </Rows>
       </Group>
       <Group title="Setup">
         <Rows>

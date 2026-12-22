@@ -100,8 +100,8 @@ export async function launchThread(
       "Delegate with mythra_delegate instead; the child works in this chat's folder.",
     );
   }
-  const policy = await followUpPolicyFor(core.ports.agentConfig, project.path);
-  const limits = await limitsFor(core.ports.agentConfig, project.path);
+  const policy = await followUpPolicyFor(core.ports.agentConfig, project.id);
+  const limits = await limitsFor(core.ports.agentConfig, project.id);
   const { plan, notes } = planFollowUp(
     args.followUp,
     policy,
