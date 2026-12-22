@@ -21,6 +21,8 @@ export interface InboxKeyTarget {
   /** On the selected row. */
   act: (action: RowAction) => void;
   card: () => CardKeys | null;
+  /** The user picked the selected item, or has had a moment to see it (view.ts). */
+  seen: () => boolean;
   help: () => void;
 }
 
@@ -50,18 +52,15 @@ export function useInboxKeys(page: RefObject<HTMLElement | null>, target: InboxK
         e.preventDefault();
         fn();
       };
-      // A held key never answers two requests: the next one has to be read first.
-      if (matches(e, "Ctrl+Enter")) {
-        const allow = t.card()?.allow;
-        if (!e.repeat && allow) run(allow.run);
-        return;
-      }
+      // Neither a held key nor a second quick press answers two requests: the next one has to be
+      // read first.
+      const answer = (how: "allow" | "deny") => {
+        const given = t.card()?.[how];
+        if (given && !e.repeat && t.seen()) run(given.run);
+      };
+      if (matches(e, "Ctrl+Enter")) return answer("allow");
       if (typingTarget(on)) return;
-      if (matches(e, "Ctrl+Backspace")) {
-        const deny = t.card()?.deny;
-        if (!e.repeat && deny) run(deny.run);
-        return;
-      }
+      if (matches(e, "Ctrl+Backspace")) return answer("deny");
       const here = on === document.body || root.contains(on);
       if (matches(e, ROW_KEYS.up)) return here ? run(() => t.act("up")) : undefined;
       if (matches(e, ROW_KEYS.down)) return here ? run(() => t.act("down")) : undefined;

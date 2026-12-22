@@ -3548,7 +3548,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Without a mouse.** J/K, Enter, T, R, Ctrl+Enter, Ctrl+Backspace, L, E, P, Alt+↑/↓. `?` shows them all, and so
     do Settings › Keyboard, the row's new ⋯ menu and Ctrl+K. What can't be done says why on the row. After an
     answer, a Land or an archive, focus is on the next row. No key is taken from a text field, a terminal, or a
-    menu or dialog that's open, and a held key never answers two requests.
+    menu or dialog that's open. Neither a held key nor a second quick press answers two requests.
   - **Disk space.** The Inbox ends with a line on what Mythra's worktrees and snapshots take. The dialog behind it (also
     in Ctrl+K) has the parts, a **budget** (off until you set one) and a cleanup by Land's rules: work that's done
     with is picked already, a thread that could still go on only when you pick it, and what stays says why.
@@ -3582,6 +3582,9 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Found on the way, and fixed:**
     - A dialog stopped hearing Esc and Tab when the button that had focus was turned off.
     - Deliver and Dismiss on held sub-agent results could only be clicked. They have the keys of Allow and Deny now.
+    - Two quick presses of Ctrl+Enter, or a slow double click on Allow once, allowed two commands, the second one
+      unread: its card opens where the answered one was. An item the page selects by itself takes no answer for half
+      a second now.
     - Git's reason for a kept branch read "1 commit(s) on … aren't on any other branch". It says "It has 1 commit no
       other branch has."
     - Removing a worktree could lose work a clean `git status` hides: commits on a detached HEAD, which its branch
@@ -3589,19 +3592,21 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       `.claude/worktrees`). Such a worktree stays now and says why, for Land's cleanup and for removing a thread too
       (`packages/git/src/hidden-work.ts`, GIT-034). One with submodules says that as well: Land merged, and then
       called itself failed because of them.
-  - **Tests:** 94 in 11 new files, about 4 s together. `inbox/order.test.ts` (13: the default order, pins, moves, and
-    rows that stay put), `useInboxKeys.test.tsx` (15: each key, nothing taken from fields and dialogs, moves saved
-    in turn), `view.test.tsx` and `palette/inbox.test.tsx` (1 each), `usage/start-check.test.ts` (22: windows, old
-    figures, resets, keys, cloud), `StartCheck.test.tsx` (3: the real dialog on an API key starts nothing until it's
-    ticked), `disk/words.test.ts` (17), `protocol/disk.test.ts` (10: the budget), `core/disk/sizes.test.ts` (7),
-    `core/disk/disk.test.ts` (1, with a real engine and Git: cleanup keeps what has changes, is in use or changed
-    since you looked, and the sizes survive a restart) and `git/disk.test.ts` (4). One more in
-    `git/worktrees.test.ts`: the work a clean status hides.
+  - **Tests:** 95 in 11 new files, about 4 s together. `inbox/order.test.ts` (13: the default order, pins, moves, and
+    rows that stay put), `useInboxKeys.test.tsx` (16: each key, nothing taken from fields and dialogs, a second quick
+    press answers nothing, moves saved in turn), `view.test.tsx` and `palette/inbox.test.tsx` (1 each),
+    `usage/start-check.test.ts` (22: windows, old figures, resets, keys, cloud), `StartCheck.test.tsx` (3: the real
+    dialog on an API key starts nothing until it's ticked), `disk/words.test.ts` (17), `protocol/disk.test.ts` (10:
+    the budget), `core/disk/sizes.test.ts` (7), `core/disk/disk.test.ts` (1, with a real engine and Git: cleanup keeps
+    what has changes, is in use or changed since you looked, and the sizes survive a restart) and `git/disk.test.ts`
+    (4). One more in `git/worktrees.test.ts`: the work a clean status hides.
   - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\desk\`: `inbox`, `keys`, `palette`, `disk`,
     `headroom-attempt`, `headroom-plan`.
   - **Left open:** the first measurement of many big worktrees can take minutes (nothing waits for it, and the numbers
     fill in). A file some program holds open can leave a worktree half deleted, as with Land's cleanup (M4.8).
     Discarding an attempt doesn't commit its changes, so its worktree stays until its thread is removed (Edit in the
     sidebar, which asks first); Disk space says so. That removal, once you agree to lose the uncommitted changes it
-    counts, still takes what the status hides: it doesn't count it.
-  - **`pnpm check`:** passed in 55.6 s, merged with `main` at `942141eb` (233 test files, 1784 tests, 1 skipped).
+    counts, still takes what the status hides: it doesn't count it. **On a thread page** two quick presses of
+    Ctrl+Enter still answer two open requests: `requestKeys.ts` and the empty composer's Ctrl+Enter skip only a held
+    key. That isn't this item's code, so it's unchanged.
+  - **`pnpm check`:** passed in 66.6 s, merged with `main` at `942141eb` (233 test files, 1785 tests, 1 skipped).

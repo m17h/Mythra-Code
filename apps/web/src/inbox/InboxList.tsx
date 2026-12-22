@@ -32,6 +32,8 @@ export interface RowContext {
   /** Why the last thing asked of a row wasn't done, until the selection moves on. */
   note: { id: string; text: string } | null;
   bindKeys: (keys: CardKeys | null) => void;
+  /** The user picked the selected row, or has had a moment to see it (view.ts). */
+  seen: () => boolean;
   /** Deliver or dismiss a `childResultsHeld` entry's results. */
   held: HeldActions;
   /** Every row the page has, in whichever section. */
@@ -194,6 +196,7 @@ function Row({ shown, kind, ctx }: { shown: Shown<InboxRow>; kind: SectionKind; 
             request={request}
             live={ctx.live(entry)}
             bindKeys={ctx.bindKeys}
+            seen={ctx.seen}
             openThread={() => ctx.act(row, "open")}
           />
         )}

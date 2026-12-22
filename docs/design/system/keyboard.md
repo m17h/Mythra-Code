@@ -62,6 +62,10 @@ Ctrl+K, each with its key.
 | Alt+↑ / Alt+↓ | move up or down in its section |
 | ? | show these shortcuts |
 
+When a request is answered, the next one opens in its place. An item the page selected by itself takes no answer
+for half a second, by key or by click, so a second quick press isn't for it. One the user goes to takes an answer
+at once.
+
 In Ctrl+K, Allow and Deny are for the request that was selected when it opened, and never the first row, so
 Enter by reflex allows nothing.
 

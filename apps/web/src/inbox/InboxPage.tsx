@@ -85,6 +85,7 @@ export function InboxPage() {
     isPinned: rows.isPinned,
     note,
     bindKeys,
+    seen: selected.seen,
     held,
     onPage: rows.onPage,
   };
@@ -98,6 +99,7 @@ export function InboxPage() {
     more: folds.more,
     act: (action) => row && act(row, action),
     card,
+    seen: selected.seen,
     help: () => setHelp(true),
   });
   useOffered({

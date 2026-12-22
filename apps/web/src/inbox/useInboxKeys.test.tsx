@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // The Inbox hears its keys on the whole page, so the risk is taking one that isn't its own: a letter
-// typed in a field, a key meant for the dialog on top, an answer to a request from a field beside it
-// or from a key held down. And the order is saved behind the user's moves: the last one wins, and a
-// save the engine refuses is said and never sent again.
+// typed in a field, a key meant for the dialog on top, an answer to a request from a field beside it,
+// from a key held down or from a second quick press (that one allowed a command nobody had read). And
+// the order is saved behind the user's moves: the last one wins, and a save the engine refuses is
+// said and never sent again.
 import { type MythraClient, selectSettings } from "@mythra/client";
 import {
   connectToFake,
@@ -12,13 +13,14 @@ import {
   waitFor,
 } from "@mythra/client/test-support";
 import type { InboxSettings } from "@mythra/protocol";
-import { act, useRef } from "react";
+import { act, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
 import { useInboxPrefs } from "./prefs.ts";
 import type { Stop } from "./stops.ts";
 import { useInboxKeys } from "./useInboxKeys.ts";
+import { useSelection } from "./view.ts";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -31,6 +33,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -54,6 +57,7 @@ function Page({ did, dialog }: { did: (what: string) => void; dialog: boolean })
       allow: { label: "Allow once", run: () => did("allow") },
       deny: { label: "Deny", run: () => did("deny") },
     }),
+    seen: () => true,
     help: () => did("help"),
   });
   return (
@@ -113,6 +117,47 @@ it.each<[string, string, KeyboardEventInit, string[]]>([
     document.querySelector(on)?.dispatchEvent(e);
   }
   expect(did).toEqual([]);
+});
+
+const ASKS = ["a", "b", "c", "d"].map((id): Stop => ({ id, type: "row", section: "needs" }));
+const nothing = () => {};
+
+/** Answering a request takes its row away, and the page selects the next. */
+function Asks({ did }: { did: (what: string) => void }) {
+  const page = useRef<HTMLDivElement>(null);
+  const [stops, setStops] = useState(ASKS);
+  const { id, move, seen } = useSelection(stops, true);
+  const allow = () => {
+    did(`allow ${id}`);
+    setStops((s) => s.filter((x) => x.id !== id));
+  };
+  useInboxKeys(page, {
+    ...{ stops, selected: id, move, seen, isOpen: () => false },
+    ...{ fold: nothing, more: nothing, act: nothing, help: nothing },
+    card: () => ({ id: `req_${id}`, about: "", allow: { label: "Allow once", run: allow } }),
+  });
+  return <div ref={page} />;
+}
+
+it("a second quick press isn't for the request that took the answered one's place", async () => {
+  let now = 1_000;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const did: string[] = [];
+  await act(async () => root.render(<Asks did={(w) => did.push(w)} />));
+  const press = async (later: number, init: KeyboardEventInit) => {
+    now += later;
+    const e = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+    await act(async () => void document.body.dispatchEvent(e));
+  };
+  await press(1_000, ctrl("Enter"));
+  await press(150, ctrl("Enter"));
+  expect(did).toEqual(["allow a"]);
+  await press(500, ctrl("Enter"));
+  expect(did).toEqual(["allow a", "allow b"]);
+  // One the user goes to is answered at once.
+  await press(50, { key: "j" });
+  await press(50, ctrl("Enter"));
+  expect(did).toEqual(["allow a", "allow b", "allow d"]);
 });
 
 let inbox: ReturnType<typeof useInboxPrefs>;

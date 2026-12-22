@@ -34,6 +34,12 @@ export function useOpenFolds() {
   return useMemo(() => ({ open, limit, set, more }), [open, limit, set, more]);
 }
 
+/**
+ * How long an item the page selected by itself takes no answer. A second quick press, or one already
+ * on its way down when the list changed, was meant for the item before it.
+ */
+const SEEN_MS = 500;
+
 interface Selection {
   ids: readonly string[];
   id: string | null;
@@ -57,19 +63,22 @@ export function useSelection(stops: readonly Stop[], settled: boolean) {
   const [state, setState] = useState(() =>
     pick({ ids: memory.ids, id: memory.selected, early: false }),
   );
+  const arrived = useRef(performance.now());
   let current = state;
   if (state.key !== key) {
     current = pick(state);
+    if (current.id !== state.id) arrived.current = performance.now();
     setState(current);
   }
   memory.ids = current.ids;
   memory.selected = current.id;
 
-  const set = useCallback(
-    (id: string | null) =>
-      setState((s) => (s.id === id && !s.early ? s : { ...s, id, early: false })),
-    [],
-  );
+  const set = useCallback((id: string | null) => {
+    arrived.current = Number.NEGATIVE_INFINITY;
+    setState((s) => (s.id === id && !s.early ? s : { ...s, id, early: false }));
+  }, []);
+  /** The user picked the selected item, or has had a moment to see it. */
+  const seen = useCallback(() => performance.now() - arrived.current >= SEEN_MS, []);
   const byKey = useRef(false);
   const move = useCallback(
     (id: string | null) => {
@@ -96,5 +105,5 @@ export function useSelection(stops: readonly Stop[], settled: boolean) {
     }
     byKey.current = false;
   }, [id]);
-  return { id, set, move };
+  return { id, set, move, seen };
 }

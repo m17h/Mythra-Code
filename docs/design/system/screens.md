@@ -280,7 +280,8 @@ sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (r
   keys can do, each with its key. What can't be done now is off there with the reason on hover. Asked for by its
   key, the reason stands on the row in place of the small line.
 - **The selected request opens in place** as the request card, so most requests are answered without leaving
-  (Ctrl+Enter, Ctrl+Backspace). Its ⋯ is at the top right.
+  (Ctrl+Enter, Ctrl+Backspace). Its ⋯ is at the top right. A card that opened because the one before it was
+  answered takes no answer for half a second, so a second quick press or click never allows what nobody has read.
 - **The selection** starts on the first row that needs you, or else on the first one, and is where you left it
   when you come back. J/K or ↓/↑ move it at once, through the folded heads too. A row that was answered, archived
   or landed slides away, the rest close the gap, and the selection moves to the next one with focus. A row you
