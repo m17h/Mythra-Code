@@ -37,6 +37,8 @@ Good to know:
 | The window's own files, such as your theme | `C:\Users\<you>\.mythra\code-window` |
 
 Settings you share with everyone on a project are in the project itself, in `.mythra\project.json`.
+That file can't give agents **Edit files** or **Full access** by itself: you choose that in Mythra, and your
+choice stays on this computer.
 
 ## API keys
 

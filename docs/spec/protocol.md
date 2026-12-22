@@ -1870,6 +1870,12 @@ live in the project file, the user's own override per project and their presets 
 database (decisions/0004). `Project.defaultProvider` / `defaultModel` are the base of the personal
 layer's `roles.main`; an explicit personal value wins.
 
+**Access** (decisions/0018). The project file comes with the repository, so alone, or through the preset it
+names, it only narrows `effective.access` below what the user's own preset gives, or `ask`. A looser level it
+asks for is in `resolved.refusedAccess` and doesn't count; `projectConfig.setPersonal` with that `access`
+accepts it. A `projectConfig.update` that chooses an access level, or a preset that brings one, is the user's
+choice: a loose level is also written to their personal layer, and a strict one removes a loose one from it.
+
 ### 5.12 Plans [M5]
 
 A plan is a Markdown file of the project with checkbox items (product.md §2.23). `packages/plans` parses

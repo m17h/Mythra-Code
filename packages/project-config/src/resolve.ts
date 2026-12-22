@@ -1,6 +1,7 @@
 // Effective agent settings for a project: built-in defaults → preset → project file → personal
 // override, each later layer winning field by field. Every effective value records where it came
-// from so the UI can say "Fast preset" or "your override" next to it.
+// from so the UI can say "Fast preset" or "your override" next to it. Access is the exception: the
+// project file alone never loosens it (access.ts).
 import {
   type AgentConfigSource,
   type AgentPreset,
@@ -10,6 +11,7 @@ import {
   type ResolvedAgentConfig,
   type ValueOrigin,
 } from "@mythra/protocol";
+import { projectAccess } from "./access.ts";
 import { settingsFromRaw } from "./config-file.ts";
 
 /**
@@ -142,6 +144,9 @@ export function resolveAgentConfig(input: ResolveInput = {}): ResolvedAgentConfi
   const { preset: _p2, ...personalSettings } = personal;
   overlay(effective, projectSettings as Tree, { source: "project" }, origins);
   overlay(effective, personalSettings as Tree, { source: "personal" }, origins);
+  const access = projectAccess(project, personal, presets);
+  effective.access = access.access;
+  origins.access = accessOrigin(access.from, { project, personal }, preset?.id);
 
   // A sub-agent role inherits each unset field from `main`, except that a role on another provider
   // never takes main's model or effort (a Claude model id means nothing to Codex).
@@ -164,5 +169,15 @@ export function resolveAgentConfig(input: ResolveInput = {}): ResolvedAgentConfi
     preset: preset ? { id: preset.id, label: preset.label } : null,
     origins,
     problems,
+    ...(access.refused ? { refusedAccess: access.refused } : {}),
   };
+}
+
+function accessOrigin(
+  from: "personal" | "project" | null,
+  layers: { project: AgentSettingsLayer; personal: AgentSettingsLayer },
+  presetId: string | undefined,
+): ValueOrigin {
+  if (!from) return { source: "builtin" };
+  return layers[from].access || !presetId ? { source: from } : { source: "preset", presetId };
 }

@@ -21,7 +21,14 @@ threads start with the one at the top, unless the project has its own default. N
 | **Full access** | Anything your own account can do on this computer, without asking. |
 
 New threads start on **Ask first**, unless your project says otherwise. Cursor doesn't offer it: it can't
-ask before an edit.
+ask before an edit, so it starts on **Read only**.
+
+To give a project its own default, open its settings, then **Agents**, and choose a level under
+**Permissions**. The New thread screen shows the level that counts, and you can still pick another there.
+
+A project's settings can come with its code. So if a repository's own settings ask for **Edit files** or
+**Full access**, Mythra leaves new threads on **Ask first** and tells you under **Permissions**. Press
+**Allow** there if you want it. A repository can always ask for less, such as **Read only**.
 
 **Tools of your own** are the ones you connected to Claude Code or Codex yourself: MCP servers, plugins and,
 for Codex, the apps in your ChatGPT account. The agent can use them in Mythra too. On **Ask first** it asks

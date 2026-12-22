@@ -4,12 +4,17 @@ import type { EntityOf } from "@mythra/client";
 import type { BindingInput, ProjectId } from "@mythra/protocol";
 import { useState } from "react";
 import { useProviders } from "../data/hooks.ts";
-import { effortOn, type ProjectDefault, startingModel } from "../model-picker/defaults.ts";
+import {
+  effortOn,
+  type ProjectDefault,
+  startingAccess,
+  startingModel,
+} from "../model-picker/defaults.ts";
 import type { ModelRef } from "../model-picker/favorites.ts";
 import { useAgentConfig } from "../project/data.ts";
 import { useEngineSettings } from "../settings/data.ts";
 import { AccountPicker } from "./AccountPicker.tsx";
-import { accessChoices, agentName } from "./binding.ts";
+import { agentName } from "./binding.ts";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
 import { useModels } from "./useModels.ts";
 
@@ -20,7 +25,7 @@ const NO_FAVORITES: readonly ModelRef[] = [];
 /**
  * What was chosen here, else the default for new threads (decisions/0017, model-picker/defaults.ts): the
  * project's own model, else the top favorite, else the first ready provider's; the project's effort,
- * else the user's default one, or the nearest the model has. Access is the provider's "Ask first" mode.
+ * else the user's default one, or the nearest the model has; the project's access, else "Ask first".
  */
 export function useNewBinding(project: EntityOf<"project"> | null) {
   const { settings, phase } = useEngineSettings();
@@ -50,7 +55,6 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
     | BindingInput["provider"]
     | undefined;
   const provider = providerId ? providers.get(providerId) : undefined;
-  const defaults = providerId ? settings?.providers[providerId] : undefined;
   const options = models.get(String(providerId)) ?? [];
   const model = chosen.model ?? (loading ? undefined : start.model);
   const effort = effortOn(
@@ -59,12 +63,9 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
     chosen.effort ?? own?.effort,
     settings,
   );
-  const modes = accessChoices(provider?.capabilities.permissionModes);
   const permissionMode =
     chosen.permissionMode ??
-    defaults?.defaultPermissionMode ??
-    modes.find((c) => c.level === "ask")?.mode.id ??
-    modes[0]?.mode.id;
+    (loading ? undefined : startingAccess(config.data?.resolved, provider, settings));
 
   const binding: BindingInput | null =
     provider && model && permissionMode

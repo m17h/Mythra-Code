@@ -2,7 +2,7 @@
 // on another model than the one marked "Default", or on one whose provider can't run.
 import { expect, it } from "vitest";
 import type { Model, Provider } from "../composer/binding.ts";
-import { effortOn, startingModel, topFavorite } from "./defaults.ts";
+import { effortOn, startingAccess, startingModel, topFavorite } from "./defaults.ts";
 import { arranged, type ModelRef } from "./favorites.ts";
 
 const provider = (id: string, status = "ready") =>
@@ -62,4 +62,26 @@ it("starts on Medium until the user sets a default effort, as near as the model 
   // A model without a list takes its provider's; one with none has no effort.
   expect(effortOn(model("codex", "m"), codex, undefined, null)).toBe("low");
   expect(effortOn(model("codex", "m", { efforts: [] }), codex, undefined, null)).toBeNull();
+});
+
+it("starts on the project's access, else the user's default, else Ask first", () => {
+  const modes = (...levels: string[]) =>
+    ({
+      id: "claude",
+      capabilities: { permissionModes: levels.map((level) => ({ id: `m-${level}`, level })) },
+    }) as unknown as Provider;
+  const all = modes("readOnly", "ask", "autoEdit", "full");
+  const config = (access: string, source: string) =>
+    ({ effective: { access }, origins: { access: { source } } }) as never;
+  const set = { providers: { claude: { defaultPermissionMode: "m-readOnly" } } } as never;
+
+  expect(startingAccess(config("full", "project"), all, null)).toBe("m-full");
+  expect(startingAccess(config("readOnly", "preset"), all, null)).toBe("m-readOnly");
+  expect(startingAccess(config("full", "personal"), all, set)).toBe("m-full");
+  expect(startingAccess(config("ask", "builtin"), all, set)).toBe("m-readOnly");
+  expect(startingAccess(config("ask", "builtin"), all, null)).toBe("m-ask");
+  expect(startingAccess(undefined, all, null)).toBe("m-ask");
+  // A provider without the level never gets a wider one instead.
+  expect(startingAccess(config("full", "project"), modes("readOnly", "ask"), null)).toBe("m-ask");
+  expect(startingAccess(undefined, modes("readOnly", "autoEdit"), null)).toBe("m-readOnly");
 });
