@@ -9,6 +9,7 @@ import type {
   HostId,
   ItemId,
   OutputId,
+  OverBudget,
   Principal,
   ProjectId,
   ProviderId,
@@ -175,6 +176,20 @@ export interface ChecksPort extends FeaturePort, TurnEndHooks {
   ): Promise<CheckId>;
   /** No criterion uses this check any more: one that was made for a task is turned off. */
   releaseCheck?(checkId: CheckId, tx: Tx): Promise<void>;
+  /**
+   * Where the throwaway copies are that reproduction checks (M4.4) and second opinions (M4.7) work
+   * in, for the disk budget (M4.6).
+   */
+  copiesDirs?: readonly string[];
+}
+
+/** What Mythra's folders take, and safe cleanup (M4.6); core's `disk/` implements it. */
+export interface DiskPort extends FeaturePort {
+  /**
+   * Why more worktrees in a project don't fit the user's disk budget, from the sizes last measured
+   * (it measures nothing), or null when they fit or there's no budget.
+   */
+  overBudget?(more: { projectId: ProjectId; count: number }): Promise<OverBudget | null>;
 }
 
 /** Managed sub-agents (subagents.md); core's `delegation/` implements it. */
@@ -243,6 +258,7 @@ export interface FeaturePorts {
   engineControl: FeaturePort;
   delegation: DelegationPort;
   titles: TitlesPort;
+  disk: DiskPort;
 }
 
 /**

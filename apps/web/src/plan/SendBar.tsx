@@ -1,11 +1,14 @@
-// The plan's composer: what's picked, a note for the agents, model, access and account, and one
-// button that says what it sends. At rest it's one line that says how it works.
+// The plan's composer: what's picked, a note for the agents, what's left to run them on, model, access
+// and account, and one button that says what it sends. What they may cost is agreed to first (M4.6).
+// At rest it's one line that says how it works.
 import { PLAN_LIMITS } from "@mythra/protocol";
 import type { Ref } from "react";
 import composer from "../composer/Composer.module.css";
 import { BindingChips } from "../composer/NewBinding.tsx";
 import { Note } from "../composer/parts.tsx";
 import { Button, Kbd } from "../ui/Button.tsx";
+import { Headroom } from "../usage/Headroom.tsx";
+import { StartNotice } from "../usage/StartCheck.tsx";
 import { type Board, type Item, notParallel } from "./model.ts";
 import { nameOf } from "./names.ts";
 import styles from "./SendBar.module.css";
@@ -120,13 +123,19 @@ function Box({
         aria-label="Note for the agents"
         onChange={(e) => s.setNote(e.target.value)}
       />
+      {s.choice.provider && s.choice.binding && (
+        <div className={styles.room}>
+          <Headroom provider={s.choice.provider} account={s.choice.binding.account} />
+          <StartNotice gate={s.start} yes={one ? "Send it anyway" : "Send them anyway"} plain />
+        </div>
+      )}
       <div className={composer.row}>
         <BindingChips choice={s.choice} disabled={s.away ? "Waiting for the engine" : undefined} />
         <span className={composer.spacer} />
         <Button
           variant="key"
           busy={s.sending}
-          disabled={s.sending || s.why !== undefined}
+          disabled={s.sending || s.why !== undefined || s.start.waits}
           tip={
             one
               ? "Starts a thread in a new worktree"

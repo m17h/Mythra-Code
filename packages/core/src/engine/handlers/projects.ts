@@ -1,6 +1,7 @@
 // Global-lane commands: projects, trust, tasks and settings.
 import { basename } from "node:path";
 import {
+  DEFAULT_INBOX_SETTINGS,
   DEFAULT_TITLE_SETTINGS,
   DEFAULT_USAGE_SHOW,
   DEFAULT_WINDOW_CLOSE,
@@ -47,14 +48,23 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
     terminal: patch(s.terminal, p.terminal),
     voice: patch(s.voice, p.voice),
     relay: patch(s.relay, p.relay),
-    worktrees: patch(s.worktrees, p.worktrees),
+    worktrees: mergeWorktrees(s.worktrees, p.worktrees),
     remote: patch(s.remote, p.remote),
     notifications: patch(s.notifications ?? { enabled: true }, p.notifications),
     titles: patch(s.titles ?? DEFAULT_TITLE_SETTINGS, p.titles),
     window: patch(s.window ?? { onClose: DEFAULT_WINDOW_CLOSE }, p.window),
     subagentGuidance: p.subagentGuidance ?? s.subagentGuidance ?? "",
     usage: patch(s.usage ?? { show: DEFAULT_USAGE_SHOW }, p.usage),
+    inbox: patch(s.inbox ?? DEFAULT_INBOX_SETTINGS, p.inbox),
   };
+}
+
+/** `diskBudgetBytes: null` takes the budget away; anything else merges like the rest. */
+function mergeWorktrees(s: Settings["worktrees"], p: SettingsPatch["worktrees"]) {
+  const { diskBudgetBytes: budget, ...rest } = p ?? {};
+  const { diskBudgetBytes: _, ...kept } = patch(s, rest);
+  const next = budget === undefined ? s.diskBudgetBytes : budget;
+  return next === null || next === undefined ? kept : { ...kept, diskBudgetBytes: next };
 }
 
 /** Chats' folders belong to the engine's chats project, never to a project of the user's. */

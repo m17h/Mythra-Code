@@ -3539,3 +3539,121 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       (CODEX-051).
   - **`pnpm check`** (both items): passed in 51.9 s, merged with `main` at `ee694d28` (222 test files,
     1685 tests, 1 skipped).
+- **M4.6 Full Desk (2026-12-21, branch `t3/desk-ordering-keyboard-budget-headroom`; product.md §2.8 and §2.11):**
+  - **What you see.** The Inbox lists every task now, not only what waits on you: Needs you, Failed checks, Ready to
+    review, **Ready to land** (kept, not landed yet), then Running, Follow-ups waiting and Idle, folded because nothing
+    in them waits on you. A sentence under the title says how it's ordered. You can **pin** a thread on top and
+    **move** one up or down; both last, and "Back to the default order" takes the moves back. While the page is
+    open a row keeps its place, and a new one goes in where the order says.
+  - **Without a mouse.** J/K, Enter, T, R, Ctrl+Enter, Ctrl+Backspace, L, E, P, Alt+↑/↓. `?` shows them all, and so
+    do Settings › Keyboard, the row's new ⋯ menu and Ctrl+K. What can't be done says why on the row. After an
+    answer, a Land or an archive, focus is on the next row. No key is taken from a text field, a terminal, or a
+    menu or dialog that's open. Neither a held key nor a second quick press answers two requests.
+  - **Disk space.** The Inbox ends with a line on what Mythra's worktrees and snapshots take. The dialog behind it (also
+    in Ctrl+K) has the parts, a **budget** (off until you set one) and a cleanup by Land's rules: work that's done
+    with is picked already, a thread that could still go on only when you pick it, and what stays says why.
+  - **Before an extra run.** Try another approach and sending plan items show what's left on the sign-in they'd use.
+    Nothing starts until you tick "Start it anyway" when it's billed to a key or a cloud account, when a plan
+    window is used up or may not have the room, or when it would go over the disk budget. More runs, another model
+    or account, or a new reason asks again. Nothing picks another account by itself (decisions/0013).
+  - **Engine** (`packages/core/src/disk/`): it measures one folder at a time, in the background, while a client shows
+    the sizes or asks, and keeps the last ones across a restart. A file pnpm links from its store isn't counted,
+    because removing the worktree wouldn't free it. A sub-agent's worktree over the budget is refused with
+    `disk_budget` (subagents.md), before anything is created.
+  - **Protocol, all additive** (protocol.md §5.10b, capability `disk`): the `disk` topic, `disk.measure`, `disk.preview`,
+    `disk.clean`, `settings.inbox` (pins and moves), and `worktrees.diskBudgetBytes: null` in a patch to turn the
+    budget off. **No migration:** the sizes are one row in `meta`.
+  - **Second opinion (M4.7) keeps a check of its own.** It landed while this was being finished. Its dialog says who
+    pays, shows what's left and doesn't start at a plan's limit, but it asks for no tick on an API key or near a
+    limit. The Receipt isn't this item's, so that's unchanged. `useStartGate` and `StartNotice`
+    (`apps/web/src/usage/StartCheck.tsx`) would make it ask the same way: give them the provider, account, model,
+    project and number of runs, and keep the button off while `gate.waits`. They count a worktree per run for the
+    disk budget, and a review makes none, so that part needs a switch. Its copies do count in the disk sizes.
+  - **Decided here:**
+    - The agreement is asked in the app, not by the engine. No provider says what a run will take, so the room is a rule
+      of thumb: 20% of a window of hours, 10% of a daily one, 5% of a weekly one and 3% of a monthly one, more for
+      many runs at once. Figures older than 15 minutes are dated.
+    - The budget never blocks a new thread (a quiet note says it) and never deletes anything.
+    - It has one home, the Disk space dialog. Settings doesn't repeat it.
+    - Stale results don't move a row (M4.2 left that open): the engine knows whether results are stale only for threads
+      somebody has open, so the order would depend on what you looked at.
+    - A reproduction run never calls a model (M4.4), so it needs no check.
+    - In Ctrl+K, Allow and Deny are for the request that was selected when it opened, and never the first row.
+  - **Found on the way, and fixed:**
+    - A dialog stopped hearing Esc and Tab when the button that had focus was turned off.
+    - Deliver and Dismiss on held sub-agent results could only be clicked. They have the keys of Allow and Deny now.
+    - Two quick presses of Ctrl+Enter, or a slow double click on Allow once, allowed two commands, the second one
+      unread: its card opens where the answered one was. An item the page selects by itself takes no answer for half
+      a second now.
+    - Git's reason for a kept branch read "1 commit(s) on … aren't on any other branch". It says "It has 1 commit no
+      other branch has."
+    - Removing a worktree could lose work a clean `git status` hides: commits on a detached HEAD, which its branch
+      doesn't have, and somebody else's worktree in an ignored folder inside it (Claude Code makes them in
+      `.claude/worktrees`). Such a worktree stays now and says why, for Land's cleanup and for removing a thread too
+      (`packages/git/src/hidden-work.ts`, GIT-034). One with submodules says that as well: Land merged, and then
+      called itself failed because of them.
+  - **Tests:** 95 in 11 new files, about 4 s together. `inbox/order.test.ts` (13: the default order, pins, moves, and
+    rows that stay put), `useInboxKeys.test.tsx` (16: each key, nothing taken from fields and dialogs, a second quick
+    press answers nothing, moves saved in turn), `view.test.tsx` and `palette/inbox.test.tsx` (1 each),
+    `usage/start-check.test.ts` (22: windows, old figures, resets, keys, cloud), `StartCheck.test.tsx` (3: the real
+    dialog on an API key starts nothing until it's ticked), `disk/words.test.ts` (17), `protocol/disk.test.ts` (10:
+    the budget), `core/disk/sizes.test.ts` (7), `core/disk/disk.test.ts` (1, with a real engine and Git: cleanup keeps
+    what has changes, is in use or changed since you looked, and the sizes survive a restart) and `git/disk.test.ts`
+    (4). One more in `git/worktrees.test.ts`: the work a clean status hides.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\desk\`: `inbox`, `keys`, `palette`, `disk`,
+    `headroom-attempt`, `headroom-plan`.
+  - **Left open:** the first measurement of many big worktrees can take minutes (nothing waits for it, and the numbers
+    fill in). A file some program holds open can leave a worktree half deleted, as with Land's cleanup (M4.8).
+    Discarding an attempt doesn't commit its changes, so its worktree stays until its thread is removed (Edit in the
+    sidebar, which asks first); Disk space says so. That removal, once you agree to lose the uncommitted changes it
+    counts, still takes what the status hides: it doesn't count it. **On a thread page** two quick presses of
+    Ctrl+Enter still answer two open requests: `requestKeys.ts` and the empty composer's Ctrl+Enter skip only a held
+    key. That isn't this item's code, so it's unchanged.
+  - **`pnpm check`:** passed in 66.6 s, merged with `main` at `942141eb` (233 test files, 1785 tests, 1 skipped).
+- **M7.7 README, user docs and release notes (2026-12-21, branch `t3/readme-user-docs-release-notes`):**
+  - **What's there.** `README.md` is a front page for people who use the app; setup, commands and layout moved to
+    `docs/development.md` and were brought up to date. `docs/guide/` has twelve short pages and an index, with six
+    screenshots of the sample data (676 KB). `docs/releases/2.0.0.md` has the notes: what 1.x users must know
+    first, what's new, what was dropped and why, and the known limits.
+  - **How it was checked.** Every name in bold was looked up as visible text in `apps/web/src` or the shell, and
+    what the pages say the app does was checked against the code, the specs and this log. Links, anchors and
+    images resolve. Nobody outside the project has read the pages yet.
+  - **Decided here:**
+    - The guide calls the Desk **Inbox**, because the app does (decisions/0008).
+    - One page more than the item asked for, "Working in a thread": access levels, queue and steer, Undo and Hand
+      off had no other home.
+    - The release notes list as dropped only what the plan and the decisions record. From PLAN.md's "Not
+      planned", three things aren't there because 1.x never had them: a race between models at the start, hidden
+      provider names, and telemetry.
+  - **Before 2.0.0 is published** (the list is in `docs/releases/README.md`): the version is still
+    `2.0.0-alpha.1`, so `release:publish` looks for `2.0.0-alpha.1.md` until it's raised to `2.0.0`. "Windows only
+    for now" is wrong once the Mac half is in the release. The unsigned-installer lines follow D6.
+  - **Found on the way, not changed:**
+    - **A thread can be stuck for good after a restart, because the app has no button for it.** A message that was
+      still waiting to start when the engine stopped (behind another thread in the same folder, say) comes back with
+      the hold `engineRestart`, and one that was being sent with `deliveryUnknown`. Only `thread.releaseHold` and
+      `turn.resolve` clear those, and nothing in `apps/web` calls either. A new message just joins the queue, and
+      Send now is refused. With `deliveryUnknown`, so are Stop, Archive, Keep, Land and Hand off. It doesn't take a
+      crash: a normal quit or an update stops only turns that started (`readLiveWork` in `activity.ts`), and a
+      provider that dies before it confirms a send does it with the engine still up. Seen with the fake providers.
+      The notes and the guide say to start a new thread.
+    - **Another provider's model, picked in a started thread, gets none of the conversation, and nothing says so.**
+      The new provider is asked to resume the old one's session, and starts a new one when it can't (`sessionPlan`
+      in `account-session.ts` and `openOn` in `providers.ts` don't look at the provider). Seen with the fake
+      providers. The guide points to Hand off for this.
+    - **Every user's agent is told that the user is called Morgan.** 25 lines of text that ship say so ("work
+      Morgan should be able to open and steer"): the tool descriptions and instructions in
+      `apps/engine/src/mcp/descriptions.ts`, and answers to agents in `mcp/tools.ts`, `core/src/delegation`,
+      `core/src/followups` and `protocol/src/mcp/followups.ts`. "The user" would do.
+    - The uninstaller's "Delete the application data" also deletes 1.x's threads, because the release keeps 1.x's
+      identifier. The notes and the guide warn about it.
+    - The same two buttons have different names in a thread (Allow, Allow for this session) and in the Inbox
+      (Allow once, Allow for this thread). The guide gives both.
+  - **Left open:**
+    - 1.x's own README lists things 2.0 doesn't have and no decision mentions: the local site preview, project
+      knowledge, editing the global instruction files in the app, project profiles, several linked pull requests
+      per thread, cloning and publishing a repository, and staging files by hand. The notes don't name them; they
+      ask people to say what they miss.
+    - Not tried with a real account, so described from the code: OpenRouter, Cursor, a second opinion, and moving a
+      conversation between two accounts.
+  - **`pnpm check`:** passed in 69.3 s, merged with `main` at `e93f2fc7` (233 test files, 1786 tests, 1 skipped).

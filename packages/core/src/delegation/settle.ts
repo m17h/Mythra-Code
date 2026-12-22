@@ -50,7 +50,10 @@ export async function applyTaskEvents(
     const r = reduceChildTask(state, e);
     if (!r.ok) {
       if (r.rejection.code === "outside_ceiling") {
-        throw new ToolError("outside_ceiling", "Morgan gave this child more access than you have.");
+        throw new ToolError(
+          "outside_ceiling",
+          "The user gave this child more access than you have.",
+        );
       }
       continue; // a stale event (the task moved on); nothing to do
     }
@@ -221,7 +224,7 @@ export async function cancelByAgent(
     if (t && accessRank(t.binding.accessLevel) > accessRank(ceiling)) {
       throw new ToolError(
         "outside_ceiling",
-        `Morgan raised ${node.id} above your access; only Morgan can stop it now.`,
+        `The user raised ${node.id} above your access; only the user can stop it now.`,
       );
     }
   }

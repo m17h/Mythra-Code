@@ -64,3 +64,10 @@
   max-height: 30vh;
   padding-top: var(--sp-6);
 }
+
+/* What's left to run them on, and what has to be agreed to first. */
+.room {
+  display: grid;
+  gap: var(--sp-12);
+  padding: var(--sp-4) var(--sp-16) var(--sp-12);
+}

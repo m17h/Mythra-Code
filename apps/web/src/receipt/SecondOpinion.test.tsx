@@ -142,10 +142,17 @@ async function open() {
   await until(() => text().includes("Who pays"));
 }
 
-it("says that an API key pays, and starts one review however often you press", async () => {
+it("says that an API key pays, asks for a tick, and starts one review however often you press", async () => {
   engine.put("provider", provider("codex", "apiKey"));
   await open();
   expect(text()).toContain("An API key pays for this review");
+  // Billed by use, like any extra run: nothing starts until that's agreed to.
+  expect(button("Start review")?.disabled).toBe(true);
+  const tick = [...document.body.querySelectorAll("label")].find((l) =>
+    l.textContent?.includes("Start the review anyway"),
+  );
+  await act(async () => tick?.click());
+  await until(() => button("Start review")?.disabled === false);
   await act(async () => {
     button("Start review")?.click();
     button("Start review")?.click();

@@ -622,7 +622,7 @@ Deliverable: the acceptance demo passes on one machine.
 - [x] M4.3 [P] Try another approach: a sibling attempt at the original base, with the same request and criteria.
 - [x] M4.4 [P] Reproduction checks: base vs. attempt, each in a disposable tree, scripts pinned by digest, and flags on edited tests.
 - [x] M4.5 [P] Full Receipt: side-by-side attempts, findings pinned to diff lines, inline comments, Request changes.
-- [ ] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
+- [x] M4.6 [P] Full Desk: ordering, keyboard flow, a disk budget, rate-limit headroom before any extra paid run.
 - [x] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
 - [x] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).
 - [ ] M4.9 Run the acceptance demo in Mythra and in T3 Code; record the time taken, mistakes and missing evidence.
@@ -653,7 +653,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
     drill on the published files (M7.10) has the last word.
   - [ ] (Mac) The same drill with a staging `.app`.
 - [ ] M7.6 [P] Performance: 8 parallel streams and a 10,000-message thread on both webviews; input p95 under 100 ms.
-- [ ] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
+- [x] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
 - [ ] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.

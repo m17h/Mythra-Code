@@ -8,7 +8,7 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "List the providers and models you can delegate to, your limits (depth, active children, " +
     "launches this run) and your access ceiling. Call once before your first mythra_delegate.",
   mythra_delegate:
-    "Start a managed sub-agent: a child thread Morgan can open and steer, on any provider or " +
+    "Start a managed sub-agent: a child thread the user can open and steer, on any provider or " +
     "model from mythra_delegate_targets, optionally in its own worktree. The child sees only " +
     "`task`, so include the goal, files, constraints, what done means and how to report. " +
     "Default mode is async: keep working and end your turn when nothing is left; the result " +
@@ -23,7 +23,7 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Send a message to one of your children (or their descendants) or a thread you launched. " +
     "auto: start a run if it's idle, steer if it's running and steerable, otherwise queue.",
   mythra_request_answer:
-    "Answer your sub-agent's approval or question; Morgan is never asked. Approvals: decision " +
+    "Answer your sub-agent's approval or question; the user is never asked. Approvals: decision " +
     "allow, allow_for_task (same kind of action for the rest of its session) or deny. Questions: " +
     "answers per question id, or deny. You can't allow beyond your own access. Answer promptly: " +
     "the child is blocked, and unanswered requests are denied when your turn ends.",
@@ -31,8 +31,8 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Read a child's or launched thread's messages, newest last, paged by item sequence. Reading " +
     "the final message of a finished child acknowledges its task.",
   mythra_thread_launch:
-    "Start a new top-level thread in this project: it shows in Morgan's sidebar, runs on its " +
-    "own and Morgan can work in it. The thread sees only `brief`, so include the goal, files, " +
+    "Start a new top-level thread in this project: it shows in the user's sidebar, runs on its " +
+    "own and the user can work in it. The thread sees only `brief`, so include the goal, files, " +
     "constraints and what done means. A follow-up (default: the project's, usually when it " +
     "finishes) wakes you with its outcome; set followUp.when:'checks_passed' to wait for its " +
     "checks, 'after_delay' to check in later, or 'none'. Don't poll. Set clientRequestId and reuse it to retry the same call.",
@@ -48,13 +48,13 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "you couldn't verify, risks and follow-ups. Call it once when your work is done, before " +
     "your final message.",
   mythra_show:
-    "Show Morgan something visual inside the conversation: a chart, a Mermaid diagram, SVG, a " +
+    "Show the user something visual inside the conversation: a chart, a Mermaid diagram, SVG, a " +
     "self-contained HTML page (inline CSS/JS, no network), or an image file such as a screenshot " +
     "you took. Use it to explain or show your work when a picture says it better than text. " +
     "Give a title and exactly one of html, svg, mermaid, chart or imagePath. It renders sandboxed.",
   mythra_run_start:
     "Start this thread's Run command (the project's dev server or app). Without full access, " +
-    "Morgan approves it in Mythra first and the status says so.",
+    "The user approves it in Mythra first and the status says so.",
   mythra_run_stop: "Stop this thread's Run.",
   mythra_run_read:
     "Read the Run's output (newest bytes by default), its status, exit code and detected links.",
@@ -129,14 +129,14 @@ export function agentInstructions(p: InstructionProfile): string {
   if (p.canDelegate && p.chat) {
     lines.push(
       "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
-      "  Use mythra_delegate for another provider or model, or work Morgan should be able to open",
+      "  Use mythra_delegate for another provider or model, or work the user should be able to open",
       "  and steer. Children work in this chat's folder.",
     );
   } else if (p.canDelegate) {
     lines.push(
       "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
       '  Use mythra_delegate for another provider or model, a separate checkout (isolation:"worktree"),',
-      "  or work Morgan should be able to open and steer.",
+      "  or work the user should be able to open and steer.",
     );
   }
   if (p.canDelegate) {
@@ -149,7 +149,7 @@ export function agentInstructions(p: InstructionProfile): string {
         ? '- Reviewers: access:"read-only".'
         : '- Reviewers: access:"read-only". Writers in parallel: isolation:"worktree".',
       "- Stop children you no longer need with mythra_task_cancel.",
-      "- Your children's approvals and questions come to you, never to Morgan. Answer each with",
+      "- Your children's approvals and questions come to you, never to the user. Answer each with",
       "  mythra_request_answer before you end your turn; unanswered ones are denied.",
     );
   } else if (p.depth > 0) {
@@ -157,7 +157,7 @@ export function agentInstructions(p: InstructionProfile): string {
   }
   if (p.depth === 0 && !p.chat) {
     lines.push(
-      "- mythra_thread_launch starts a separate top-level thread Morgan can see and work in. Its",
+      "- mythra_thread_launch starts a separate top-level thread the user can see and work in. Its",
       "  follow-up wakes you with the outcome (when it finishes, when its checks pass, or after a",
       "  delay); don't poll.",
     );

@@ -20,7 +20,7 @@
       "branch": {
         "name": "mythra/fix-login",
         "deleted": false,
-        "keptReason": "1 commit(s) on refs/heads/mythra/fix-login aren't on any other branch"
+        "keptReason": "It has 1 commit no other branch has."
       }
     }
   }

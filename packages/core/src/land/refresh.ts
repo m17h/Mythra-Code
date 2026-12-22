@@ -149,13 +149,15 @@ async function merged(
   const base = claim.land.pr?.base ?? claim.land.target;
   try {
     const up = await updateBase(job, remote, base);
-    const into = up.into ?? `refs/heads/${claim.land.target}`;
-    const intoName = up.into ? `${remote}/${base}` : claim.land.target;
+    const { target } = claim.land;
+    const into = up.into
+      ? { ref: up.into, name: `${remote}/${base}` }
+      : { ref: `refs/heads/${target}`, name: target };
     const prKeep = { remote, branch: claim.x.branch, number: pr.number, url: pr.url };
     let inventory: LandRecord["inventory"];
     let cleaned = false;
     if (claim.held) {
-      const done = await job.cleanup({ into, intoName, pr: prKeep });
+      const done = await job.cleanup({ into, pr: prKeep });
       ({ inventory, cleaned } = done);
     } else {
       const why = claim.busy ?? "Another task is using it.";

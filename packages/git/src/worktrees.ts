@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deleteFolder } from "./disk.ts";
 import { GitError } from "./errors.ts";
+import { hiddenWork } from "./hidden-work.ts";
 import { mergedInto } from "./merged.ts";
 import { parseWorktreeList, type WorktreeRecord } from "./parse.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
@@ -265,7 +266,8 @@ export async function branchTip(git: Git, cwd: string, ref: string): Promise<str
 
 /**
  * Remove a worktree Mythra created. Refuses one without Mythra's marker (even when forced), and,
- * unless forced, one with uncommitted changes or commits no other branch holds.
+ * unless forced, one with uncommitted changes, commits no other branch holds, or work its status
+ * doesn't show (hidden-work.ts).
  */
 export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promise<RemoveResult> {
   const repo = normalizePath(o.repo);
@@ -298,15 +300,25 @@ async function removeInLane(
     const how = await Promise.all(tips.map((tip) => mergedInto(git, repo, { tip, target: into })));
     if (how.every((h) => h !== null)) count = 0;
   }
-  const unmerged = `${count} commit(s) on ${branch} aren't on any other branch`;
+  const commits = count === 1 ? "1 commit" : `${count} commits`;
   if (!o.force) {
     if (!entry.prunable && (await readStatus(git, entry.path)).length > 0) {
       throw new GitError("dirty", `Worktree has uncommitted changes: ${entry.path}`);
     }
-    if (!entry.prunable && (await holdsSubmodules(git, entry.path))) {
+    const hidden = entry.prunable ? null : await hiddenWork(git, entry.path);
+    if (hidden?.kind === "submodules") {
       throw new GitError("dirty", `Worktree has submodules of its own: ${entry.path}`);
     }
-    if (count > 0 && !keepUnmerged) throw new GitError("unmerged", unmerged);
+    if (hidden?.kind === "worktree") {
+      throw new GitError("invalid", `Another worktree is inside it: ${hidden.path}`);
+    }
+    if (count > 0 && !keepUnmerged) {
+      throw new GitError("unmerged", `No other branch has ${commits} on ${branch}`);
+    }
+    // A detached HEAD's commits aren't on the branch that would be kept.
+    if (count > 0 && hidden?.kind === "commits") {
+      throw new GitError("unmerged", `It has commits that aren't on any branch: ${entry.path}`);
+    }
   }
 
   if (entry.prunable) {
@@ -321,7 +333,9 @@ async function removeInLane(
   }
 
   if (!o.deleteBranch) return { branch, branchDeleted: false };
-  if (count > 0 && keepUnmerged) return { branch, branchDeleted: false, branchKept: unmerged };
+  if (count > 0 && keepUnmerged) {
+    return { branch, branchDeleted: false, branchKept: `It has ${commits} no other branch has.` };
+  }
   if (tip === null) return { branch, branchDeleted: false, branchKept: "branch no longer exists" };
   const elsewhere = entries.some((e) => e !== entry && e.branch === branch);
   if (elsewhere)
@@ -332,12 +346,6 @@ async function removeInLane(
   return r.code === 0
     ? { branch, branchDeleted: true }
     : { branch, branchDeleted: false, branchKept: "branch moved after it was checked" };
-}
-
-/** Submodules checked out in the worktree: their repositories, commits included, go with it. */
-async function holdsSubmodules(git: Git, wtPath: string): Promise<boolean> {
-  const admin = await git.text(["rev-parse", "--absolute-git-dir"], { cwd: wtPath });
-  return (await readdir(path.join(admin, "modules")).catch(() => [])).length > 0;
 }
 
 /** For a worktree whose folder is gone: find its admin dir by its recorded `gitdir`. */

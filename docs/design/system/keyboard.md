@@ -25,7 +25,9 @@ same table. Keycaps in tooltips and menus come from this table; nothing else inv
 | Ctrl+Space | dictate into the composer on screen: hold to talk and let go to transcribe, or tap to start and tap again to finish. Settings can change the key (`voice.pushToTalkKey`) |
 
 A held key never answers two requests: Ctrl+Enter and Ctrl+Backspace ignore key repeat, so the next
-request has to be read first.
+request has to be read first. Nor do two quick presses: a request answers a key only after it has been
+in front for half a second, so the one that moves up when the first is answered waits, as in the Inbox.
+This holds for the thread's cards and for Ctrl+Enter in an empty composer.
 
 ## Composer
 
@@ -40,12 +42,39 @@ request has to be read first.
 | Enter, Tab (file picker) | put the active file in the message as a mention, instead of sending; with no file to pick, as usual |
 | Esc (file picker) | close the picker and keep the text; it stays closed for that word |
 
+## Inbox
+
+The whole page works from the keyboard. These act on the selected item, and never from a text field or a
+terminal, nor while a menu or a dialog is open over the page. The same actions are on the item's ⋯ and in
+Ctrl+K, each with its key.
+
+| Keys | Does |
+| --- | --- |
+| J / K, ↓ / ↑ | next or previous item, the heads of folded sections too (the selected request opens in place) |
+| Home / End | first or last item |
+| → / ← | on a folded section's head: unfold it, then go into it / fold it. ← on a row in it goes back to its head |
+| Enter | open its Receipt when that's what waits, or else its thread. On a head: unfold or fold it |
+| T | open its thread |
+| R | open its Receipt |
+| Ctrl+Enter | allow once. On held results: deliver them |
+| Ctrl+Backspace | deny. On held results: dismiss them |
+| L | land a kept attempt (it asks how first) |
+| E | archive the thread, with Undo |
+| P | pin on top, or unpin |
+| Alt+↑ / Alt+↓ | move up or down in its section |
+| ? | show these shortcuts |
+
+When a request is answered, the next one opens in its place. An item the page selected by itself takes no answer
+for half a second, by key or by click, so a second quick press isn't for it. One the user goes to takes an answer
+at once.
+
+In Ctrl+K, Allow and Deny are for the request that was selected when it opened, and never the first row, so
+Enter by reflex allows nothing.
+
 ## Lists and panels
 
 | Where | Keys | Does |
 | --- | --- | --- |
-| Inbox | J / K, ↓ / ↑ | move the selection (the selected request opens in place) |
-| Inbox | Enter | open the selected item's thread |
 | Agents panel | ↓ / ↑, J / K | move between agents (the panel is one Tab stop) |
 | Agents panel | Enter | open that agent's thread |
 | Plan | ↓ / ↑, Home / End | move in the column (each column is one Tab stop) |
@@ -81,5 +110,5 @@ request has to be read first.
 
 - A shortcut is added to this table first, then to Settings › Keyboard and the palette.
 - Don't take a key the OS, WebView2 or a text field owns (Ctrl+C/V/X/Z/A, Ctrl+←/→, Alt+F4).
-- Single-letter keys (J/K) only where no text field has focus.
+- Single-letter keys (J/K, and the Inbox's) only where no text field has focus.
 - Every shortcut also has a visible control or palette entry; keys are never the only way.

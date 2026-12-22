@@ -8,6 +8,7 @@ import { useCanCall } from "../data/commands.ts";
 import { useDraft } from "../data/draft.ts";
 import { useClient, useProviders, useSelector, useThread } from "../data/hooks.ts";
 import { allowOnceAnswer } from "../data/requests.ts";
+import { SEEN_MS } from "../requestKeys.ts";
 import { agentName, isLevel, modeAtMost } from "./binding.ts";
 import { describe, Gate, isEmpty, type Sent, sameDraft, sendMessage, toInput } from "./submit.ts";
 import { useModels } from "./useModels.ts";
@@ -34,6 +35,11 @@ export function useThreadComposer(threadId: ThreadId) {
   );
   const entries = useSelector((s) => s.entities.queueEntry);
   const requests = useSelector((s) => selectRequests(s, threadId));
+  // When the request Ctrl+Enter would allow came in front: it waits a moment (requestKeys.ts), so
+  // a quick second press never allows the next request unread.
+  const frontId = requests.find((r) => allowOnceAnswer(r))?.id ?? null;
+  const front = useRef({ id: frontId, since: performance.now() });
+  if (front.current.id !== frontId) front.current = { id: frontId, since: performance.now() };
   const queue = useMemo(
     () =>
       [...entries.values()]
@@ -142,6 +148,7 @@ export function useThreadComposer(threadId: ThreadId) {
     const request = requests.find((r) => allowOnceAnswer(r));
     const answer = request && allowOnceAnswer(request);
     if (!request || !answer || !canAnswer || !live) return false;
+    if (performance.now() - front.current.since < SEEN_MS) return true;
     await gate.run(async () => {
       try {
         await client.call(

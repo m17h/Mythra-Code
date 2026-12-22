@@ -21,7 +21,14 @@ export {
   filePatch,
   type PatchOptions,
 } from "./diffs.ts";
-export { deleteFolder, type FolderBytes, folderBytes } from "./disk.ts";
+export {
+  deleteFolder,
+  type FolderBytes,
+  type FolderBytesOptions,
+  folderBytes,
+  freeBytes,
+  snapshotBytes,
+} from "./disk.ts";
 export { type DisposableOptions, DisposableTrees, type PinnedTree } from "./disposable.ts";
 export { GitError, type GitErrorCode, isGitError } from "./errors.ts";
 export {
@@ -42,6 +49,7 @@ export {
   type PullRequest,
   viewPullRequest,
 } from "./gh.ts";
+export { type HiddenWork, hiddenWork } from "./hidden-work.ts";
 export {
   applyTreeChanges,
   type CommitInfo,

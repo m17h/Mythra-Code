@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The composer's real risks: a draft leaking between threads or lost while the engine is away,
-// a fast double Enter sending twice, Ctrl+Enter's two meanings (steer with text, allow when empty),
+// a fast double Enter sending twice, Ctrl+Enter's two meanings (steer with text, allow when empty;
+// a quick second press never allows the next request unread),
 // and Enter while the @ file picker is open sending a half-typed message instead of picking.
 import type { MythraClient } from "@mythra/client";
 import {
@@ -16,6 +17,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectWeb } from "../data/connect.ts";
 import { EngineContext } from "../data/hooks.ts";
+import { SEEN_MS } from "../requestKeys.ts";
 import { Composer } from "./Composer.tsx";
 
 const provider = {
@@ -99,6 +101,7 @@ afterEach(async () => {
   client = undefined;
   host.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 async function mount(threadId = A.id) {
@@ -188,6 +191,9 @@ it("Ctrl+Enter steers with text, and allows the request in front of you when emp
   engine.put("turn", turn);
   engine.put("thread", { ...A, activeTurnId: turn.id, activity: "running", rev: 2 });
   engine.put("request", makeRequest({ id: "req_A", threadId: A.id, turnId: turn.id, rev: 3 }));
+  const now = performance.now.bind(performance);
+  let skipped = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now() + skipped);
   const c = await mount();
 
   await act(async () => type("use the other branch"));
@@ -199,6 +205,7 @@ it("Ctrl+Enter steers with text, and allows the request in front of you when emp
   });
 
   // Empty field: allow once, for the exact revision shown; a held key answers nothing more.
+  skipped += SEEN_MS;
   await act(async () => {
     key({ key: "Enter", ctrlKey: true });
     key({ key: "Enter", ctrlKey: true, repeat: true });
@@ -210,6 +217,17 @@ it("Ctrl+Enter steers with text, and allows the request in front of you when emp
     args: { requestId: "req_A", answer: { kind: "approval", optionId: "allow" } },
   });
   expect(calls("turn.steer")).toHaveLength(1);
+
+  // The next request comes in front: a quick press leaves it alone, one after a moment allows it.
+  engine.put("request", makeRequest({ id: "req_B", threadId: A.id, turnId: turn.id, rev: 4 }));
+  await act(() => waitFor(c, (s) => s.entities.request.has("req_B")));
+  await act(async () => key({ key: "Enter", ctrlKey: true }));
+  await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(calls("request.answer")).toHaveLength(1);
+  skipped += SEEN_MS;
+  await act(async () => key({ key: "Enter", ctrlKey: true }));
+  await act(() => waitFor(c, (s) => s.entities.request.get("req_B")?.state === "claimed"));
+  expect(calls("request.answer")).toHaveLength(2);
 });
 
 it("@ opens the file picker: Esc closes it, Enter picks the active file, and only then sends", async () => {

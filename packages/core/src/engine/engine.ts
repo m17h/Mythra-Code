@@ -5,6 +5,7 @@ import { createGh, createGit } from "@mythra/git";
 import type { HostId, Principal, TopicName, TopicRef } from "@mythra/protocol";
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
+import { DiskService } from "../disk/service.ts";
 import { LiveTrees, watchedGitPort } from "../evidence/live-trees.ts";
 import { EvidenceService } from "../evidence/service.ts";
 import { FindingFollower } from "../findings/follower.ts";
@@ -173,6 +174,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   ports.criteria ??= pinCriteria(store, (who, what) => dispatch(core, who, what), core.log);
   const delegation = new Delegation(core);
   if (!o.features?.delegation) ports.features.delegation = delegation;
+  if (!o.features?.disk) ports.features.disk = new DiskService(core);
   core.state = "draining";
   await recover(core);
   const host = core.featureHost();

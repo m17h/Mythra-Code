@@ -1,55 +1,71 @@
 <img src="legacy/brand/mythra-code-logo.svg" width="72" height="72" alt="">
 
-# Mythra Code 2.0
+# Mythra Code
 
-A desktop app for running coding agents (Claude Code and Codex) where the unit of work is a task with
-a definition of done, judged on evidence Mythra collects itself. This is a ground-up rebuild; the
-plan is [docs/rebuild/PLAN.md](docs/rebuild/PLAN.md). Agents: read [AGENTS.md](AGENTS.md) first.
+A desktop app for getting work done with AI coding agents. You say what you want, and agents such as Claude
+Code and Codex do it, several at once if you like. Mythra checks the results itself and shows you which work
+is really finished.
 
-## Setup
+It's for anyone who hands work to coding agents and keeps asking: which one needs me, is it really done, and
+can I trust it?
 
-You need **Node 22.18+ or 24** and **pnpm 12**. Don't upgrade the system Node for this repo;
-packaging bundles its own pinned Node 24 later.
+**[Download for Windows](https://github.com/m17h/Mythra-Code/releases/latest)** ·
+[User guide](docs/guide/README.md) · [What's new in 2.0](docs/releases/2.0.0.md) ·
+[Report a problem](https://github.com/m17h/Mythra-Code/issues)
 
-```sh
-npm install -g pnpm@12.30.1   # installs into your user profile; no admin needed
-pnpm install
-pnpm check
-```
+![Three attempts at one task side by side: what passed, what failed and what looks risky](docs/guide/images/receipt.png)
 
-## Commands
+## What it does for you
 
-| Command | What it does |
-| --- | --- |
-| `pnpm check` | Everything to run before handing back: Biome, type check, boundaries, file sizes, quirk citations, tests. Under 90 s. |
-| `pnpm format` | Biome lint fixes and formatting, written to disk. |
-| `pnpm test` / `pnpm test:watch` | Vitest. |
-| `pnpm typecheck` | `tsc` (TypeScript 7) over every project, in parallel. |
-| `pnpm boundaries` | dependency-cruiser package boundaries. |
-| `pnpm dev:web` | The placeholder UI in Vite. |
-| `pnpm --filter @mythra/engine start` | The placeholder engine, run directly from source. |
-| `pnpm clean` | Removes `dist/`, caches, `*.tsbuildinfo`, staged sidecars and Tauri bundles. Add `--dry-run` to preview. |
-| `pnpm clean:deep` | Also prunes the pnpm store and deletes the shared Cargo target. |
-| `node scripts/cargo-env.mjs` | Prints the shared `CARGO_TARGET_DIR` that cargo and Tauri scripts use. |
+- **Shows proof, not promises.** When an agent finishes, Mythra runs your project's checks and gives you a
+  [Receipt](docs/guide/receipts.md): what passed, what changed, and what looks risky.
+- **Leaves your files alone until you're ready.** Each thread works in its own copy of your project. Press
+  **Land** when you're happy with the work.
+- **Tells you who needs you.** The [Inbox](docs/guide/inbox.md) gathers every question, failed check and
+  finished piece of work from all your projects.
+- **Compares.** Let two models try the same task and see the results side by side, or ask another provider for
+  a second opinion.
+- **Works through your plan.** Send items from a [checklist](docs/guide/plans.md) to agents, and tick them
+  when the work has landed.
+- **Lets agents help each other.** Say "have Codex review this when you're done" and Claude arranges it.
+- **Keeps an eye on cost.** See [what's left on your plans](docs/guide/usage.md) and what your AI tools used,
+  and set a spending limit for API keys.
+- **Runs your app** with [one button](docs/guide/run.md), and [listens](docs/guide/voice.md) when you'd rather
+  talk than type.
 
-## Layout
+## What you need
 
-```
-apps/desktop          Tauri shell + mythra-spawn (placeholder until wave 2)
-apps/engine           mythra-engine: wires packages, HTTP/WS server, lifecycle
-apps/web              React UI (desktop webview + phone)
-packages/protocol     Zod schemas, PROTOCOL_VERSION, wire fixtures
-packages/core         store, migrations, actors, lifecycle reducer, tasks/attempts/receipts
-packages/provider-kit adapter interface, normalized events, recorder, replay + contract suites
-packages/provider-claude, provider-codex
-packages/git          worktrees, snapshots, diffs, keep/land, checks runner
-packages/relay        Agent Relay + skills/instructions resolution
-packages/plans        plan parser, item identity, tick-after-land
-packages/client       connection, subscriptions, client store
-scripts/              repo tooling (check runner, size and quirk checks, clean, cargo env)
-docs/                 plan, specs, provider quirks, decisions, design (see docs/README.md)
-legacy/               read-only: 1.x brand assets and design history
-```
+- **Windows**, 64-bit. We test on Windows 11. A Mac version is coming.
+- **At least one of these**, with your own account:
 
-Workspace packages are consumed from source (`exports` points at `src/index.ts`). The engine runs
-on Node's built-in type stripping in development and is bundled with esbuild for release.
+  | | Works with |
+  | --- | --- |
+  | Claude Code | A Claude subscription or an Anthropic API key |
+  | Codex | A ChatGPT plan or an OpenAI API key |
+  | OpenRouter | An OpenRouter API key, with Codex installed |
+  | Cursor | Your Cursor account |
+
+- **[Git](https://git-scm.com/downloads)**, so each thread can have its own copy of your project.
+
+## Install
+
+1. Download the file that ends in `setup.exe` from the
+   [latest release](https://github.com/m17h/Mythra-Code/releases/latest).
+2. Open it. Windows may warn you, because the installer isn't signed with a Windows certificate. Choose
+   **More info**, then **Run anyway**. Only do this with a file from that page.
+3. Follow [Getting started](docs/guide/getting-started.md).
+
+**Coming from 1.x?** 2.0 installs itself like any other update, but you start fresh: your old threads, settings
+and keys don't come along. Read [Coming from 1.x](docs/guide/updates.md#coming-from-1x) first.
+
+## Your data
+
+Your threads and settings stay on your computer, in `C:\Users\<you>\.mythra\code`. API keys are kept in Windows
+Credential Manager. There's no Mythra account and no tracking. What you give an agent goes to the provider you
+chose. [Privacy and your data](docs/guide/privacy.md) has the details.
+
+## For developers
+
+- [docs/development.md](docs/development.md): setup, commands and layout.
+- [AGENTS.md](AGENTS.md): the rules for every agent that works on this repo. Agents, read it first.
+- [docs/README.md](docs/README.md): the [plan](docs/rebuild/PLAN.md), specs and decisions.

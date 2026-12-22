@@ -24,6 +24,7 @@ const SINGLETONS: ReadonlySet<string> = new Set([
   "settings",
   "usageSummary",
   "relayStatus",
+  "diskUsage",
 ]);
 const OUTPUT_TAIL = 256 * 1024;
 
@@ -89,6 +90,10 @@ export class World {
         return { settings: this.get("settings", "_") ?? makeSettings() };
       case "relay":
         return { status: this.get("relayStatus", "_") ?? makeRelayStatus() };
+      case "disk": {
+        const usage = this.get("diskUsage", "_");
+        return usage ? { usage } : null;
+      }
       case "thread":
         return this.threadSnapshot(String(p.threadId));
       case "agents":

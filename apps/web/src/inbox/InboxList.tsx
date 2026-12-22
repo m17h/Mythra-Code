@@ -2,24 +2,19 @@ import type { EntityOf } from "@mythra/client";
 import { useCallback, useRef } from "react";
 import { age } from "../frame/threads.ts";
 import { Button } from "../ui/Button.tsx";
-import { type GlyphKind, StateGlyph } from "../ui/StateGlyph.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { StateGlyph } from "../ui/StateGlyph.tsx";
 import type { HeldActions } from "./data.ts";
 import { type Shown, useDeparting } from "./departing.ts";
+import flow from "./Flow.module.css";
 import styles from "./Inbox.module.css";
+import type { RowAction } from "./keys.ts";
 import type { DeskEntry } from "./model.ts";
-import { runningWord } from "./model.ts";
-import { entryPhrase } from "./phrase.ts";
+import type { InboxRow, SectionKind } from "./order.ts";
 import { type CardKeys, RequestBody } from "./RequestCard.tsx";
-
-export type SectionKind = "needs" | "failed" | "review" | "running" | "followUps";
-
-const GLYPH: Record<SectionKind, GlyphKind> = {
-  needs: "needs",
-  failed: "failed",
-  review: "review",
-  running: "working",
-  followUps: "queued",
-};
+import { actionLabel, RowMenu } from "./RowMenu.tsx";
+import { rowWords } from "./rows.ts";
+import { foldId, moreId } from "./stops.ts";
 
 export interface RowContext {
   selected: string | null;
@@ -29,148 +24,207 @@ export interface RowContext {
   request: (entry: DeskEntry) => EntityOf<"request"> | undefined;
   live: (entry: DeskEntry) => boolean;
   select: (id: string) => void;
-  open: (entry: DeskEntry) => void;
+  /** Does it, or says on the row why it can't be done. */
+  act: (row: InboxRow, action: RowAction) => void;
+  /** Why an action can't be used on a row now, or null. */
+  off: (row: InboxRow, action: RowAction) => string | null;
+  isPinned: (row: InboxRow) => boolean;
+  /** Why the last thing asked of a row wasn't done, until the selection moves on. */
+  note: { id: string; text: string } | null;
   bindKeys: (keys: CardKeys | null) => void;
+  /** The user picked the selected row, or has had a moment to see it (view.ts). */
+  seen: () => boolean;
   /** Deliver or dismiss a `childResultsHeld` entry's results. */
   held: HeldActions;
-}
-
-/**
- * The follow-ups a thread waits on, for the row of its first entry (followups.md §7). A
- * `followUpWaiting` entry says it itself, in its detail.
- */
-export function waitingLine(entry: DeskEntry): string {
-  const w = entry.waitingOn ?? [];
-  if (w.length === 0 || entry.kind === "followUpWaiting") return "";
-  return w.length === 1 ? `Waiting on “${w[0]?.title}”` : `Waiting on ${w.length} follow-ups`;
+  /** Every row the page has, in whichever section. */
+  onPage: ReadonlySet<string>;
 }
 
 /** A section: its head with a count, then its rows. Appears only when it has something. */
 export function Section({
   kind,
   title,
-  entries,
+  rows,
   ctx,
-  head = true,
 }: {
   kind: SectionKind;
   title: string;
-  entries: readonly DeskEntry[];
+  rows: readonly InboxRow[];
   ctx: RowContext;
-  /** False under a fold's toggle, which already names it. */
-  head?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const root = useCallback(() => list.current, []);
-  const shown = useDeparting(entries, root);
+  const shown = useDeparting(rows, root, ctx.onPage);
   if (shown.length === 0) return null;
   return (
-    <section
-      className={head ? styles.section : styles.folded}
-      aria-labelledby={head ? `inbox-${kind}` : undefined}
-      aria-label={head ? undefined : title}
-    >
-      {head && (
-        <h2 className={styles.sectionHead} id={`inbox-${kind}`}>
-          {title}
-          <span className={styles.count}>{entries.length}</span>
-        </h2>
-      )}
+    <section className={styles.section} aria-labelledby={`inbox-${kind}`}>
+      <h2 className={styles.sectionHead} id={`inbox-${kind}`} data-flip={`head-${kind}`}>
+        {title}
+        <span className={styles.count}>{rows.length}</span>
+      </h2>
       <div ref={list} className={styles.list} role="listbox" aria-label={title}>
         {shown.map((s) => (
-          <Row key={s.entry.id} shown={s} kind={kind} ctx={ctx} />
+          <Row key={s.row.id} shown={s} kind={kind} ctx={ctx} />
         ))}
       </div>
     </section>
   );
 }
 
-function Row({ shown, kind, ctx }: { shown: Shown; kind: SectionKind; ctx: RowContext }) {
-  const { entry, leaving } = shown;
-  const on = !leaving && ctx.selected === entry.id;
-  const request = ctx.request(entry);
-  const phrase = entryPhrase(entry, request);
-  const project = ctx.projectName(entry.projectId);
-  let bold: string = entry.title;
-  let what: string = entry.detail;
-  let where = project;
-  if (phrase !== undefined) {
-    bold = ctx.agentName(entry.threadId) ?? "The agent";
-    what = phrase;
-    where = `${project} › ${entry.title}`;
-  } else if (kind === "running") {
-    what = runningWord(entry.detail);
-  } else if (kind === "followUps") {
-    // "Waiting on “Fix the upload test” — when its checks pass" (the engine's words).
-    what = entry.detail;
-  } else if (kind === "needs") {
-    where = `${project} › ${entry.title}`;
-    bold = entry.detail;
-    what = "";
-  }
-  const waiting = waitingLine(entry);
-  if (waiting) where = `${where} · ${waiting}`;
-  if (entry.kind === "childResultsHeld" && on && ctx.held.error) where = ctx.held.error;
-  const card = on && request && phrase !== undefined;
+/**
+ * Running, waiting and idle: nothing here waits on the user, so it's folded until it's opened. Its
+ * head is a stop for J and K like any row.
+ */
+export function Fold({
+  kind,
+  title,
+  rows,
+  max,
+  open,
+  toggle,
+  more,
+  ctx,
+}: {
+  kind: SectionKind;
+  title: string;
+  rows: readonly InboxRow[];
+  /** How many rows show before "Show more". */
+  max: number;
+  open: boolean;
+  toggle: () => void;
+  more: () => void;
+  ctx: RowContext;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const root = useCallback(() => list.current, []);
+  const shown = useDeparting(open ? rows.slice(0, max) : NONE, root, ctx.onPage);
+  const left = rows.length - max;
+  if (rows.length === 0) return null;
+  return (
+    <section className={flow.fold} aria-label={title}>
+      <button
+        type="button"
+        id={`inbox-row-${foldId(kind)}`}
+        className={flow.foldHead}
+        data-selected={ctx.selected === foldId(kind) || undefined}
+        data-flip={`head-${kind}`}
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <Icon name="chevron-right" size={12} />
+        {title}
+        <span className={styles.count}>{rows.length}</span>
+      </button>
+      {open && (
+        <div ref={list} className={styles.list} role="listbox" aria-label={title}>
+          {shown.map((s) => (
+            <Row key={s.row.id} shown={s} kind={kind} ctx={ctx} />
+          ))}
+        </div>
+      )}
+      {open && left > 0 && (
+        <Button
+          size="sm"
+          variant="ghost"
+          id={`inbox-row-${moreId(kind)}`}
+          className={flow.more}
+          data-selected={ctx.selected === moreId(kind) || undefined}
+          onClick={more}
+        >
+          Show more ({left} left)
+        </Button>
+      )}
+    </section>
+  );
+}
+
+const NONE: readonly InboxRow[] = [];
+
+function Row({ shown, kind, ctx }: { shown: Shown<InboxRow>; kind: SectionKind; ctx: RowContext }) {
+  const { row, leaving } = shown;
+  const { entry } = row;
+  const on = !leaving && ctx.selected === row.id;
+  const request = entry && ctx.request(entry);
+  const words = rowWords(row, {
+    project: ctx.projectName(row.projectId),
+    agent: ctx.agentName(row.threadId),
+    request,
+  });
+  const card = on && words.request && entry && request;
+  const heldError = on && entry?.kind === "childResultsHeld" ? ctx.held.error : undefined;
+  const note = ctx.note?.id === row.id ? ctx.note.text : heldError;
+  const menu = <RowMenu row={row} pinned={ctx.isPinned(row)} off={ctx.off} act={ctx.act} />;
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox's keys (J/K, Enter) drive the selection
     <div
-      id={`inbox-row-${entry.id}`}
+      id={`inbox-row-${row.id}`}
       role="option"
       aria-selected={on}
       tabIndex={on ? 0 : -1}
       className={`${styles.row} ${card ? styles.req : ""}`}
       data-leaving={leaving ? "" : undefined}
-      data-flip={`inbox-${entry.id}`}
+      data-flip={`inbox-${row.id}`}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("button")) return;
-        ctx.select(entry.id);
+        ctx.select(row.id);
       }}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest("button")) return;
-        ctx.open(entry);
+        ctx.act(row, "open");
       }}
     >
-      <StateGlyph kind={GLYPH[kind]} label="" />
+      {/* Under its own section's title the glyph says nothing new; pinned rows are of every kind. */}
+      <StateGlyph kind={words.glyph} {...(kind === "pinned" ? {} : { label: "" })} />
       <div className={styles.main}>
         <div className={styles.line}>
           <span className={styles.ell}>
-            <b>{bold}</b>
-            {what && <span className={styles.what}> {what}</span>}
+            <b>{words.bold}</b>
+            {words.what && <span className={styles.what}> {words.what}</span>}
           </span>
-          <span className={styles.age}>{age(entry.since, ctx.now)}</span>
+          <span className={styles.age}>{age(row.since, ctx.now)}</span>
+          {card && <span className={flow.cardMenu}>{menu}</span>}
         </div>
-        <div className={styles.where}>{where}</div>
+        {note ? (
+          <div className={`${styles.where} ${flow.note}`} role="status">
+            {note}
+          </div>
+        ) : (
+          <div className={styles.where}>{words.where}</div>
+        )}
         {card && (
           <RequestBody
             request={request}
             live={ctx.live(entry)}
             bindKeys={ctx.bindKeys}
-            openThread={() => ctx.open(entry)}
+            seen={ctx.seen}
+            openThread={() => ctx.act(row, "open")}
           />
         )}
       </div>
-      {!card && !leaving && <RowActions kind={kind} entry={entry} ctx={ctx} />}
+      {!card && !leaving && (
+        <div className={styles.acts}>
+          <MainAction row={row} ctx={ctx} />
+          {menu}
+        </div>
+      )}
     </div>
   );
 }
 
-/** Failed and review rows float their actions over the age (screens.md › Inbox). */
-function RowActions({
-  kind,
-  entry,
-  ctx,
-}: {
-  kind: SectionKind;
-  entry: DeskEntry;
-  ctx: RowContext;
-}) {
-  const threadId = entry.threadId;
-  if (entry.kind === "childResultsHeld" && threadId) {
+/** The row's one likely action, over the age (screens.md › Inbox); the rest are in ⋯. */
+function MainAction({ row, ctx }: { row: InboxRow; ctx: RowContext }) {
+  const { entry, section, threadId } = row;
+  if (entry?.kind === "childResultsHeld" && threadId) {
     const off = !ctx.held.ready(threadId);
     return (
-      <div className={styles.acts}>
-        <Button size="sm" tabIndex={-1} disabled={off} onClick={() => ctx.held.dismiss(threadId)}>
+      <>
+        <Button
+          size="sm"
+          tabIndex={-1}
+          disabled={off}
+          kbd="Ctrl+Backspace"
+          onClick={() => ctx.held.dismiss(threadId)}
+        >
           Dismiss
         </Button>
         <Button
@@ -178,27 +232,26 @@ function RowActions({
           variant="key"
           tabIndex={-1}
           disabled={off}
+          kbd="Ctrl+Enter"
           onClick={() => ctx.held.deliver(threadId)}
         >
           Deliver
         </Button>
-      </div>
+      </>
     );
   }
-  const label =
-    kind === "failed" || kind === "review"
-      ? entry.refs.receiptId
-        ? "Open receipt"
-        : "Open thread"
-      : kind === "needs"
-        ? null
-        : "Open thread";
-  if (!label) return null;
+  if (section === "needs") return null;
+  const action = section === "land" ? "land" : "open";
+  const why = ctx.off(row, action);
   return (
-    <div className={styles.acts}>
-      <Button size="sm" tabIndex={-1} onClick={() => ctx.open(entry)}>
-        {label}
-      </Button>
-    </div>
+    <Button
+      size="sm"
+      tabIndex={-1}
+      disabled={why !== null}
+      {...(why === null ? {} : { tip: why })}
+      onClick={() => ctx.act(row, action)}
+    >
+      {actionLabel(row, action, false)}
+    </Button>
   );
 }

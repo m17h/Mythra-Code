@@ -321,21 +321,56 @@ within a second. History is kept. Reverting the tree to the exact checked hash m
 
 ### 2.8 Desk [A1 basic, M4 full]
 
-Home screen: one list of what needs the user, across hosts (M6), in four buckets, oldest first within
-each:
+Home screen, called **Inbox** in the app: every task across projects (and hosts, M6) in one list, what needs
+the user first. A section shows only when it has something in it.
 
-| Bucket | Entry kinds |
-| --- | --- |
-| 1 · Needs you | `question`, `approval`, `childLaunch`, `runControl`, `deliveryUnknown`, `queueHeld`, `checkoutQuarantined`, `spendingLimit`, `providerSignedOut`, `childResultsHeld` |
-| 2 · Failed checks | Attempts whose current receipt has a failed/errored check. A check run again since counts by its newest result |
-| 3 · Ready to review | Attempts with an `unreviewed` receipt |
-| 4 · Running | Attempts with an active run, children nested under their parent |
+| Section | Holds | Order |
+| --- | --- | --- |
+| Needs you (bucket 1) | `question`, `approval`, `childLaunch`, `runControl`, `deliveryUnknown`, `queueHeld`, `checkoutQuarantined`, `spendingLimit`, `providerSignedOut`, `childResultsHeld` | oldest first |
+| Failed checks (bucket 2) | Attempts whose current receipt has a failed/errored check. A check run again since counts by its newest result | oldest first |
+| Ready to review (bucket 3) | Attempts with an `unreviewed` receipt | oldest first |
+| Ready to land [M4] | Kept attempts in a worktree of their own that haven't landed and have no open pull request | oldest first |
+| Running (bucket 4) | Attempts with an active run | oldest first |
+| Follow-ups waiting (bucket 4) | Threads with nothing else here that a follow-up will wake | oldest first |
+| Idle [M4] | Every other open thread. Chats are left out | latest first |
 
-**Does:** `j`/`k` move, `Enter` opens the entry's primary surface (request card, receipt, thread). Answering
-or acting advances to the next entry. Opening never accepts anything.
+The last three are folded until opened, because nothing in them waits on the user.
 
-A1: buckets and keyboard flow with Keep/Discard/Hand off from the Receipt. M4: full ordering rules, disk
-budget line, rate-limit headroom shown before any extra paid run.
+**Order [M4.6].** The page says how it's ordered, in one sentence under its title. The user can change it:
+
+- **Pin** puts a thread in a section of its own on top, in the order pinned (up to 50). A pinned row keeps its
+  glyph and words, so it still says what it needs.
+- **Move up or down** changes a thread's place in its section. Moved threads come first there; everything the
+  user didn't move keeps the default order. "Back to the default order" takes every move back and keeps the pins.
+- Pins and moves are kept by thread in the settings (`settings.inbox`), so they last and every window agrees.
+- **Nothing jumps while the user looks.** As long as the page is open, a row keeps its place in its section, and a
+  new one goes in where the order says. Opening the page again follows the order again.
+- What a row is goes by its newest results. Whether those are stale (M4.2) doesn't move it: the engine knows
+  that only for threads somebody has open.
+
+**Does:** everything from the keyboard, without a mouse (docs/design/system/keyboard.md › Inbox): move, open,
+answer a request in place, deliver or dismiss held results, open the Receipt or the thread, land a kept attempt,
+archive with Undo, pin, move. The same actions are on the row and its ⋯ menu, and in Ctrl+K. What can't be done
+says why on the row. Answering or acting advances to the next entry, which takes no answer for half a second: a
+second quick press isn't for it. Opening never accepts anything, and landing always asks how first.
+
+**Disk space [M4.6].** Worktrees Mythra made, the snapshots it keeps in each project's Git data and the
+throwaway copies that reproduction checks and second opinions work in take disk space. One line on the Inbox
+says how much; the **Disk space** dialog behind it (also in Ctrl+K and beside every warning) shows the parts,
+what's free on that drive, the budget and what can go.
+
+- The engine measures in the background and keeps the last sizes. Nobody waits for it, and the dialog says when
+  it last looked. A file a worktree shares with the package manager's store isn't counted, because removing the
+  worktree wouldn't free it.
+- **The budget is off until the user sets one.** What a new worktree will take is a guess: the usual size of that
+  project's worktrees, else of any project's. Going over it asks first for another attempt and for plan items
+  (§2.11, §2.23), is a note for a new thread, and refuses a sub-agent's new worktree with the reason. It
+  never deletes anything.
+- **Cleanup** lists every worktree Mythra made. "Done with" (landed, handed off, discarded, archived) is picked
+  already, "Not finished" only when the user picks it, and "These stay" says why. It removes by Land's rules
+  (§2.10): never one with uncommitted changes, commits that are on no branch or somebody else's worktree inside
+  it, never one something works in, never a branch with commits no other branch has, and nothing without
+  Mythra's own marker. It ends by saying what went and what stayed.
 
 ### 2.9 Keep [A1]
 
@@ -364,9 +399,9 @@ other still works.
   were. The Receipt names the files both sides change and offers to hand the conflict to the agent.
 - **Once the pull request merges**, the local branch fast-forwards to it (never a reset) when you come
   back to the thread or choose Check pull request. Nothing polls.
-- **Then cleanup.** The worktree and its branch are removed only when nothing in it is uncommitted, the
-  branch is really merged (squash and rebase merges count) and nothing works in the folder. The
-  **retention inventory** lists what was removed (and the space freed) and what was kept, and why.
+- **Then cleanup.** The worktree and its branch are removed only when nothing in it is uncommitted or
+  saved only there, the branch is really merged (squash and rebase merges count) and nothing works in the
+  folder. The **retention inventory** lists what was removed (and the space freed) and what was kept, and why.
 
 States: `checking` → `landing` → `landed` | `prOpen` (→ `landed` or `prClosed`) | `conflict` (nothing
 changed) | `checksFailed` | `failed` (reason shown) | `interrupted` (the engine stopped; nothing is
@@ -377,7 +412,7 @@ tick its item once it landed (§2.23).
 
 Starts a sibling attempt **at the original base**, with the same request and the current criteria, on any
 provider/model, in a new worktree — even after the first attempt finished, or while it still works. The
-sibling does not see the first attempt's transcript. Rate-limit headroom shown before a paid dispatch.
+sibling does not see the first attempt's transcript.
 
 - **The original base** is what the first attempt started from, files that weren't committed then included. It is
   never the branch's current tip, nor anything an attempt changed. If those files aren't kept any more, or there's
@@ -386,6 +421,20 @@ sibling does not see the first attempt's transcript. Rate-limit headroom shown b
   their attempt.
 - It's on the Receipt, in the thread's menu and in About this thread. The dialog picks the model, effort,
   access and account, and suggests another provider than the current attempt's when one is ready.
+- **What it runs on is shown first, and agreed to when it may cost something [M4.6].** The dialog shows what's
+  left on the sign-in it would use: the plan's windows, or the key's credits and spending limit. Nothing starts
+  until the user ticks "Start it anyway" when:
+  - it's billed to an API key or a cloud account, or Mythra can't tell what pays for it;
+  - a window of the plan is used up, or has no more left than the run may take. No provider says what that is,
+    so it's a rule of thumb: 20% of a window of hours, 10% of a daily one, 5% of a weekly one, 3% of a monthly
+    one, and more for many runs at once (5%, 3%, 1% and 0.5% each);
+  - it would go over the disk budget (§2.8).
+
+  Figures the engine got more than 15 minutes ago are dated, and a window whose reset has passed counts as
+  unused. A tick is for what was on screen: another model or account, more runs, or a new reason asks
+  again. Mythra never picks another account by itself (decisions/0013). Sending plan items asks the same way
+  (§2.23), and so does a second opinion (§2.6), which also says who pays and what's left and doesn't
+  start at a plan's limit. A reproduction check only runs commands, never a model, so it has nothing to ask.
 - When a task has more than one attempt, each one's Receipt lists them all with where they stand, and About
   this thread links to the others.
 
@@ -644,6 +693,8 @@ Rules:
   criteria (§2.3): its open sub-items if it has any, else the parts of its sentence.
 - **`[P]` is advice, not a lock.** Sending several items that aren't all marked `[P]` says they may depend
   on each other, and sends them.
+- **What they may cost is agreed to first** (§2.11): ten items are ten runs on one sign-in and ten
+  worktrees, so the send bar shows what's left for them and asks when that may not be enough.
 - **No item is worked on twice.** An item an agent has can't be sent again, nor one that is part of it or
   holds it, nor one whose work landed and is still to be ticked. Neither can a ticked item, or one that
   says something else than when it was picked. What can't start is listed with why, and the rest starts.

@@ -6,6 +6,7 @@ import type { BlobRef, ThreadId } from "@mythra/protocol";
 import { type ReactNode, useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
+import { DiskNote } from "../disk/DiskNote.tsx";
 import { useCapability } from "../thread-about/data.ts";
 import { Box } from "./Box.tsx";
 import { unavailable } from "./binding.ts";
@@ -135,6 +136,7 @@ export function NewThreadComposer({
       <div className={styles.notes}>
         <VoiceNote voice={voice} />
         {!live && <Note>Reconnecting to the engine. Nothing you type is lost.</Note>}
+        {project?.kind === "git" && <DiskNote projectId={project.id} />}
         {error && (
           <Note tone="error" dismiss={() => setError(undefined)}>
             {error}

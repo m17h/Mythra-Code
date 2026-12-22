@@ -30,7 +30,8 @@
         "hintDismissed": false
       },
       "worktrees": {
-        "root": "C:\\mw"
+        "root": "C:\\mw",
+        "diskBudgetBytes": 21474836480
       },
       "remote": {
         "hosts": [],
@@ -50,6 +51,10 @@
       "subagentGuidance": "Use GPT for code review. Use Haiku for quick searches.",
       "usage": {
         "show": "remaining"
+      },
+      "inbox": {
+        "pinned": ["thr_01JFX0THREAD0000000000001"],
+        "order": ["thr_01JFX0THREAD0000000000002"]
       }
     }
   },

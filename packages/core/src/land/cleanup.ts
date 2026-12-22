@@ -1,11 +1,14 @@
 // After Land: the attempt's worktree and branch go, but only when that's safe, and the retention
-// inventory records what was removed and what was kept. Safe means: nothing uncommitted, the branch
-// really merged (an ancestor, or its work there by squash or rebase), no turn, sub-agent or queued
-// send in the folder, no Run session or terminal open in it. The lease is checked by resolved path
-// (the checkout's identity); Land holds its Git-op lease, so no turn or sub-agent works there
-// meanwhile (lifecycle.md I-L6). Anything else keeps both, and says why.
+// inventory records what was removed and what was kept. Safe means: nothing uncommitted and no work
+// its status hides, the branch really merged (an ancestor, or its work there by squash or rebase), no
+// turn, sub-agent or queued send in the folder, no Run session or terminal open in it. The lease is
+// checked by resolved path (the checkout's identity); Land holds its Git-op lease, so no turn or
+// sub-agent works there meanwhile (lifecycle.md I-L6). Anything else keeps both, and says why. The
+// disk budget's cleanup (disk/clean.ts, M4.6) removes worktrees by the same rules, for work that
+// didn't land here.
 import { existsSync } from "node:fs";
-import { isGitError, mergedInto, readStatus, resolveCommit } from "@mythra/git";
+import { dirname } from "node:path";
+import { hiddenWork, isGitError, mergedInto, readStatus, resolveCommit } from "@mythra/git";
 import type { Checkout, LandInventory, LandInventoryEntry, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
 import { leaseState, loadLeaseRow } from "../engine/leases.ts";
@@ -20,10 +23,12 @@ export interface Cleanup {
 }
 
 export interface CleanupTarget {
-  /** Where the work should be: a ref or a commit (the remote base, after a pull request). */
-  into: string;
-  /** How to name it: `main`, `origin/main`. */
-  intoName: string;
+  /**
+   * Where the work landed: a ref or a commit (the remote base, after a pull request), and how to
+   * name it (`main`, `origin/main`). Its branch has to be there, or both stay. Null when it didn't
+   * land (M4.6): the folder goes, and a branch with commits no other branch has stays.
+   */
+  into: { ref: string; name: string } | null;
   /** A pull request's remote branch and the pull request, which stay. */
   pr?: { remote: string; branch: string; number?: number; url?: string };
 }
@@ -34,12 +39,27 @@ export async function keepReason(
   x: Landable,
   t: CleanupTarget,
 ): Promise<string | null> {
-  const c = x.checkout;
+  const why = await folderReason(core, x.checkout, t.into?.ref);
+  if (why || !t.into) return why;
+  const git = core.ports.land.git;
+  const tip = await resolveCommit(git, x.repo, `refs/heads/${x.branch}`).catch(() => null);
+  if (tip && !(await mergedInto(git, x.repo, { tip, target: t.into.ref }))) {
+    return `Its branch has commits that aren't on ${t.into.name}.`;
+  }
+  return null;
+}
+
+/** Why a worktree's folder has to stay, whatever became of its branch. `into`: where it landed. */
+export async function folderReason(
+  core: EngineCore,
+  c: Checkout,
+  into?: string,
+): Promise<string | null> {
   const lease = leaseState(await loadLeaseRow(core.store, c.identity));
   if (lease.shared.runSessions + lease.shared.terminals > 0) {
     return "A Run session or terminal is open in it.";
   }
-  // Land holds the checkout's lease, so no turn or sub-agent works here now; one may be waiting.
+  // The caller holds the checkout's lease, so no turn or sub-agent works here now; one may wait.
   const queued = await core.store.get(
     `SELECT 1 FROM threads t JOIN checkouts c ON c.id = t.checkout_id
       WHERE c.identity = ? AND EXISTS (SELECT 1 FROM queue_entries q WHERE q.thread_id = t.id
@@ -47,17 +67,27 @@ export async function keepReason(
     [c.identity],
   );
   if (queued) return "A message is waiting to run in it.";
+  if (!existsSync(c.path)) {
+    // Deleted by hand: there's nothing left to lose, and cleaning up records that it's gone. With
+    // the folder around it gone too, it may be on a drive that isn't connected now.
+    const around = dirname(c.path);
+    return existsSync(around) ? null : `Mythra can't look in it: ${around} isn't there.`;
+  }
   const git = core.ports.land.git;
   const dirty = await readStatus(git, c.path);
   if (dirty.length > 0) {
     const names = dirty.slice(0, 3).map((e) => e.path);
     return `It has uncommitted changes (${names.join(", ")}${dirty.length > 3 ? ", …" : ""}).`;
   }
-  const tip = await resolveCommit(git, x.repo, `refs/heads/${x.branch}`).catch(() => null);
-  if (tip && !(await mergedInto(git, x.repo, { tip, target: t.into }))) {
-    return `Its branch has commits that aren't on ${t.intoName}.`;
+  const hidden = await hiddenWork(git, c.path);
+  if (hidden?.kind === "submodules")
+    return "It has submodules, and their commits would go with it.";
+  if (hidden?.kind === "worktree") return `Another worktree is inside it (${hidden.path}).`;
+  if (!hidden || (into && (await mergedInto(git, c.path, { tip: "HEAD", target: into })))) {
+    return null;
   }
-  return null;
+  const { count } = hidden;
+  return `It has ${plural(count, "commit")} that ${count === 1 ? "isn't" : "aren't"} on any branch.`;
 }
 
 /**
@@ -81,7 +111,12 @@ export async function cleanUp(core: EngineCore, x: Landable, t: CleanupTarget): 
     );
     await Promise.all(threads.map((th) => core.actor(th.id).runner.closeIdle()));
     const r = await core.ports.git
-      .removeWorktree({ repo: x.repo, path: c.path, discardUncommitted: false, mergedInto: t.into })
+      .removeWorktree({
+        repo: x.repo,
+        path: c.path,
+        discardUncommitted: false,
+        ...(t.into ? { mergedInto: t.into.ref } : {}),
+      })
       .catch((err: unknown) => {
         // Already gone (removed by hand): nothing to free.
         if (isGitError(err, "not-found")) {
@@ -99,7 +134,9 @@ export async function cleanUp(core: EngineCore, x: Landable, t: CleanupTarget): 
       removed.push({
         kind: "branch",
         label: `Branch ${x.branch}`,
-        detail: `Its work is on ${t.intoName}.`,
+        detail: t.into
+          ? `Its work is on ${t.into.name}.`
+          : "It had no commits that aren't on another branch.",
       });
     } else if (r.branch.keptReason) {
       kept.push({ kind: "branch", label: `Branch ${x.branch}`, detail: r.branch.keptReason });
