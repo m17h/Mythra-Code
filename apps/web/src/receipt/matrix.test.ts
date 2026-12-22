@@ -1,6 +1,7 @@
 // Attempts side by side. The bugs it guards, each of which would make the wrong attempt look better:
-// one attempt's result in another's column, a pass it got by changing the tests drawn as proof, a
-// result from before its files changed drawn like a current one, and a verdict counted twice.
+// one attempt's result in another's column, a pass it got by changing the tests drawn as proof (also
+// a done criterion's), a result from before its files changed drawn like a current one, and a verdict
+// counted twice.
 import { expect, it } from "vitest";
 import type { Held } from "./matrix.ts";
 import { type Cell, matrixRows } from "./matrix.ts";
@@ -18,6 +19,7 @@ const receipt = (label: string, more: object) => ({
   checkRunIds: [`${label}-suite`, `${label}-lint`],
   reproRunIds: ["base-dimes", `${label}-dimes`],
   risks: [],
+  files: [],
   stats: { files: 1, insertions: 4, deletions: 1, binary: 0 },
   freshness: CURRENT,
   ...more,
@@ -105,4 +107,45 @@ it("marks a pass that proves nothing, and what's from before the files changed",
     flags: [{ text: "It changed tests" }],
   });
   expect(cells("changes").map((c) => c.ghost)).toEqual([false, true]);
+});
+
+// Seen in the acceptance demo (M4.9): the criterion "node --test passes" had a plain green pass for the
+// attempt that had rewritten that very test, and nothing told it from the one that only added tests.
+it("says beside a done criterion's pass what the attempt did to the tests, and how much", () => {
+  const passed = (label: string, evidence: object) => ({
+    id: `v-${label}`,
+    criterionId: "crt",
+    criterionVersion: 1,
+    threadId: label,
+    status: "passed",
+    evidence,
+    freshness: CURRENT,
+    at: "2026-12-21T10:00:00.000Z",
+  });
+  const tests = (insertions: number, deletions: number) => ({
+    risks: [TESTS],
+    files: [
+      { path: "tax.test.js", status: "modified", insertions, deletions, binary: false },
+      { path: "tax.js", status: "modified", insertions: 40, deletions: 40, binary: false },
+    ],
+  });
+  const demo = {
+    ...held,
+    receipts: byId([receipt("A", tests(2, 2)), receipt("B", tests(13, 0))]),
+    verdicts: byId([
+      passed("A", { kind: "checkRun", checkRunId: "A-lint" }),
+      passed("B", { kind: "checkRun", checkRunId: "B-lint" }),
+    ]),
+  } as unknown as Held;
+  const table = matrixRows([thread("A"), thread("B")] as never, demo);
+  const flags = (key: string) =>
+    table.find((r) => r.key === key)?.cells.map((c) => c?.flags?.map((f) => [f.text, f.lines]));
+  expect(flags("crt")).toEqual([
+    [["It changed tests", undefined]],
+    [["It added lines to tests", undefined]],
+  ]);
+  expect(flags("risks")).toEqual([
+    [["Tests changed", { added: 2, removed: 2 }]],
+    [["Lines added to tests", { added: 13, removed: 0 }]],
+  ]);
 });

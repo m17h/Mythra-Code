@@ -6,6 +6,7 @@
 import type { EntityOf } from "@mythra/client";
 import { isLive, staleWords } from "../done-when/model.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
+import { onlyAdded } from "./words.ts";
 
 type CheckRun = EntityOf<"checkRun">;
 type CheckDefinition = EntityOf<"checkDefinition">;
@@ -125,9 +126,10 @@ const TESTS: Partial<Record<Receipt["risks"][number]["kind"], string>> = {
 /** What the attempt did to tests: "deleted and changed", with the files. Null when it left them alone. */
 export function testsTouched(
   risks: Receipt["risks"],
+  files: Receipt["files"],
 ): { did: string; paths: readonly string[] } | null {
   const hits = risks.filter((r) => TESTS[r.kind]);
   if (hits.length === 0) return null;
-  const did = hits.map((r) => TESTS[r.kind]).join(" and ");
-  return { did, paths: [...new Set(hits.flatMap((r) => r.paths))] };
+  const did = hits.map((r) => (onlyAdded(r, files) ? "added lines to" : TESTS[r.kind]));
+  return { did: did.join(" and "), paths: [...new Set(hits.flatMap((r) => r.paths))] };
 }

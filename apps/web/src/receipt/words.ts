@@ -3,7 +3,8 @@ import type { EntityOf } from "@mythra/client";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 
 type CheckRun = EntityOf<"checkRun">;
-type RiskKind = EntityOf<"receipt">["risks"][number]["kind"];
+type Receipt = EntityOf<"receipt">;
+type Risk = Receipt["risks"][number];
 
 export function checkWord(status: CheckRun["status"]): string {
   switch (status) {
@@ -54,7 +55,7 @@ export function checkGlyph(status: CheckRun["status"]): GlyphKind {
   }
 }
 
-const RISK: Partial<Record<RiskKind, string>> = {
+const RISK: Partial<Record<Risk["kind"], string>> = {
   testsDeleted: "Tests deleted",
   testsModified: "Tests changed",
   testsSkipped: "Tests skipped",
@@ -72,8 +73,21 @@ const RISK: Partial<Record<RiskKind, string>> = {
   reproScriptEdited: "A reproduction script was edited",
 };
 
-export function riskWord(kind: RiskKind): string {
-  return RISK[kind] ?? String(kind);
+/**
+ * Whether the tests it changed only gained lines, so every test that was there still says what it
+ * said. Rewriting what a test expects never looks like this. A list that was cut can't tell.
+ */
+export function onlyAdded(risk: Risk, files: Receipt["files"]): boolean {
+  if (risk.kind !== "testsModified" || risk.detail) return false;
+  return risk.paths.every((path) => {
+    const f = files.find((x) => x.path === path);
+    return f?.status === "modified" && !f.binary && f.deletions === 0;
+  });
+}
+
+export function riskWord(risk: Risk, files: Receipt["files"]): string {
+  if (onlyAdded(risk, files)) return "Lines added to tests";
+  return RISK[risk.kind] ?? String(risk.kind);
 }
 
 /** "4.2 s", "1m 05s", "2h 3m". */

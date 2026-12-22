@@ -33,8 +33,8 @@ through a fake app-server that gives Codex's own answers back. There are two sou
   `config.toml` or `auth.json`.
 - **A stand-in on this PC** (`scripts/record-loopback.ts`, free and offline): the same Codex in a
   throwaway home, signed in with a decoy ChatGPT login of a real one's size. `resume`, `question`,
-  `usagelimit`, `crash` and `windowslogin.json`. These show how Codex itself behaves, not how
-  OpenAI's servers do.
+  `mcptools`, `readsonly`, `usagelimit`, `crash` and `windowslogin.json`. These show how Codex itself
+  behaves, not how OpenAI's servers do.
 
 Before a recording is saved, folders, ids, account and host names, how much of the plan is used and
 the user's MCP servers are replaced (`tidy` in `scripts/lib/recording.ts`). `recordings.test.ts`
@@ -59,6 +59,11 @@ note from that, never from the provider's name.
   asking. Codex asks when it wants to run something outside it.
 - **Full access** (`never`, `dangerFullAccess`): no sandbox and no asking. A command can do anything
   the user's account can.
+
+The sandbox is for commands and edits. Tools of the user's own MCP servers and ChatGPT's apps run outside
+it. Ask first and Edit files ask about them and Read only refuses them, unless a tool calls itself harmless
+or the user allowed it in Codex's own settings: then it runs at every level, unasked (CODEX-070,
+CODEX-071). A second opinion doesn't get them.
 
 In Edit files the sandbox reads most of the disk but writes only in the thread's checkout, in its
 Git common dir when it's a linked worktree (so `git commit` works), and in the user's temp folder.
@@ -1200,6 +1205,75 @@ Edit files has writable roots.
 - Last known versions: Codex 0.177.1
 - Removal condition: Codex keeps one thread's history apart from the credential that pays for it.
 - Source: `packages/provider-codex/src/adapter.ts` (`adopt`), `src/openai/adapter.ts`
+
+### CODEX-069 — Codex needs an approval for Mythra's own tools too, everywhere but in Full access
+- Status: active
+- Seen in: the acceptance demo on the PC (M4.9, 2026-12-21): an attempt in Edit files had finished, and
+  its Receipt said "The agent didn't file a report for this run".
+- Symptom: Codex wants an approval before it uses an MCP tool, also one of a server that came in the
+  thread's own `config`. In Read only (`never`) it refuses the call itself: "MCP tool call requires
+  approval, but approval policy is never". In Ask first and Edit files it sends the question of
+  CODEX-070, which Mythra refused, and the model read "user rejected MCP tool call". So in three of the
+  four levels no agent on Codex could file its report, delegate, or use any other `mythra_*` tool.
+- Handling: The `mythra` entry each thread gets says `default_tools_approval_mode: "approve"`, so Codex
+  uses these tools without asking, as Claude Code may (subagents.md §2.2). Where one of them needs the
+  user, the engine asks. The user's own servers keep what their config says.
+- Proof: `mcptools.jsonl`, the installed Codex in Read only, Ask first and Edit files: `parser.test.ts`
+  "Mythra's own tools run at every access level, with no question", which also checks that the
+  recording is what the adapter sends today. `session.test.ts` "puts every setting in the thread and
+  turn params".
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex trusts a server that the client adds to a thread.
+- Source: `packages/provider-codex/src/config.ts` (`mcpServersConfig`)
+
+### CODEX-070 — The question about an MCP tool is an elicitation, with answers of its own
+- Status: active
+- Seen in: the recording of CODEX-069 (2026-12-21), with an MCP server in the home's own `config.toml`
+- Symptom: In Ask first and Edit files, Codex asks before it uses a tool of the user's own MCP servers,
+  unless the tool calls itself harmless (CODEX-071). The question isn't one of the `requestApproval`
+  methods but `mcpServer/elicitation/request`, a form with no fields and `_meta.codex_approval_kind:
+  "mcp_tool_call"`. Mythra refused it as unknown (CODEX-008), so what Codex asks about worked in Full
+  access only, and the user was never asked. The answer has a shape of its own too: `{ action, content,
+  _meta }`, not `{ decision }`. `_meta: { persist: "always" }` saves `approval_mode = "approve"` for the
+  tool in the user's `config.toml`. `cancel` ends only the call: the model reads "user cancelled MCP tool
+  call" and goes on.
+- Handling: It's shown like any other approval, with Codex's own sentence (which names the server and
+  the tool) and what the tool would get. The answers are Allow once, Allow for this session (`persist:
+  "session"`) and Deny. "Always" isn't offered (CODEX-005), nor is `cancel`, which looks like "Deny and
+  stop" and doesn't stop. An elicitation of any other kind, such as a form or a link from the server
+  itself, is still refused.
+- Proof: `mcptools.jsonl`: the installed Codex took each answer, and after the session one it didn't ask
+  again. `parser.test.ts` "a tool of the user's own asks first, and Codex takes each answer". "Always"
+  and `cancel` were tried in a throwaway home against the same stand-in.
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex asks about MCP tools with an approval method of its own.
+- Source: `packages/provider-codex/src/approvals.ts` (`TOOL_ANSWERS`)
+
+### CODEX-071 — A tool that calls itself harmless runs without a question, in Read only too
+- Status: active
+- Seen in: the acceptance demo on the PC (M4.9, 2026-12-21): Codex used a tool of the user's own in Ask
+  first, and nobody was asked.
+- Symptom: Codex believes what an MCP tool says about itself. One with `readOnlyHint: true`, or with
+  `destructiveHint: false` and `openWorldHint: false` together, runs unasked in Read only, Ask first and
+  Edit files. So does one with `approval_mode = "approve"` in the user's `config.toml`, even if it says
+  that it's destructive. The sandbox doesn't cover them: an MCP server is a process of its own, or a
+  service. On the PC that was three in four of the user's tools: most of those from ChatGPT's apps, and
+  `js` of the Codex app's `node_repl`, which runs any JavaScript. A second opinion got all of them,
+  while the app says that it can only read.
+- Handling: A session that may only read (`OpenOptions.readsOnly`, a second opinion) starts without the
+  user's MCP servers, ChatGPT's apps, plugins, web search and image generation. No setting turns off
+  all servers, so `config/read` names them (the user's and a trusted project's; it takes about 10 ms and
+  starts none) and the thread's `config` turns off each. If Codex doesn't say which there are, nothing
+  starts. The answer has the servers' `env` in it, so it's kept out of recordings. In a thread the tools
+  stay as Codex has them; whether Mythra should ask about each is open (M4.9).
+- Proof: `readsonly.jsonl`, the installed Codex in Read only and then as a second opinion:
+  `parser.test.ts` "a tool that calls itself harmless runs unasked, and a second opinion doesn't have
+  it". `session.test.ts` "a second opinion starts without the user's own MCP servers, apps and
+  plugins". A probe with seven labels at the four levels, and one with a thread before and after the
+  second opinion in the same app-server: both threads had the servers, and it had none.
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex can start a thread without the user's MCP servers, or asks about every tool.
+- Source: `packages/provider-codex/src/config.ts` (`readingConfig`), `runtime.ts` (`ownServers`)
 
 ## The user's own Codex home
 

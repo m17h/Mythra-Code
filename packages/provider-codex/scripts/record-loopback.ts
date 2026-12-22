@@ -5,9 +5,9 @@
 //   node packages/provider-codex/scripts/record-loopback.ts [windowslogin | resume | …]
 //
 // `windowslogin` signs in with each place Codex can keep the login, as Mythra sets it. The others
-// are turns: a resume in a new process, a question, the plan's usage limit, and Codex dying in the
-// middle of a command. They're saved threads, which in the user's own home would start Codex's
-// background memory jobs (CODEX-067), so they never run there.
+// are turns: a resume in a new process, a question, MCP tools, the plan's usage limit, and Codex
+// dying in the middle of a command. They're saved threads, which in the user's own home would start
+// Codex's background memory jobs (CODEX-067), so they never run there.
 //
 // Throwaway folders go in MYTHRA_RECORD_ROOT (default: the OS temp folder) and are deleted. With
 // MYTHRA_SPAWN_HELPER (a built `mythra-spawn`), Codex and all it starts end with this script.
@@ -199,6 +199,47 @@ const scenarios: Record<string, Scenario> = {
       });
       await finish(r);
       await s.close();
+    },
+  },
+  mcptools: {
+    // A server of the user's own. `mythra` is the engine's, which every thread gets.
+    config: `\n[mcp_servers.notes]\nurl = "${loopback.mcp("add_note")}"\n`,
+    async run(options, adapter) {
+      const mcpServers = [{ name: "mythra", url: loopback.mcp("mythra_report"), headers: {} }];
+      const args = { text: "Done." };
+      const report = { call: "mythra_report", namespace: "mcp__mythra", args };
+      const note = { call: "add_note", namespace: "mcp__notes", args };
+      // What the user answers each time Codex asks. Read only never asks; allowed for the session,
+      // the second note doesn't either.
+      const answers = { "read-only": [], ask: ["acceptForSession"], auto: ["accept", "decline"] };
+      for (const [permissionMode, optionIds] of Object.entries(answers)) {
+        loopback.answers.push(report, note, note, { say: "Reported and noted." });
+        const s = await adapter().open({ ...options, permissionMode, mcpServers });
+        const r = new TurnReader(s.send({ text: "Report, then save two notes." }));
+        const seen = new Set<string>();
+        for (const optionId of optionIds) {
+          const asked = await r.waitFor("request.opened", 60_000, (e) => !seen.has(e.requestId));
+          seen.add(asked.requestId);
+          await s.respond(asked.requestId, { kind: "approval", optionId });
+        }
+        await finish(r);
+        await s.close();
+      }
+    },
+  },
+  readsonly: {
+    // A server of the user's own, whose tool says it only reads.
+    config: `\n[mcp_servers.words]\nurl = "${loopback.mcp("count_words", "reads")}"\n`,
+    async run(options, adapter) {
+      const args = { text: "Done." };
+      const count = { call: "count_words", namespace: "mcp__words", args };
+      // A thread in Read only, then a second opinion.
+      for (const readsOnly of [false, true]) {
+        loopback.answers.push(count, { say: "Read." });
+        const s = await adapter().open({ ...options, permissionMode: "read-only", readsOnly });
+        await turn(s, "Count the words.");
+        await s.close();
+      }
     },
   },
   usagelimit: {
