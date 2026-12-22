@@ -189,7 +189,7 @@ Var MythraErase
       DetailPrint "Kept Mythra Code 1.x's data: $APPDATA\${BUNDLEID}"
     ${EndIf}
     ${If} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\*.*"
-      DetailPrint "Kept the folder 1.x uses too: $LOCALAPPDATA\${BUNDLEID}"
+      DetailPrint "Kept Mythra Code 1.x's data: $LOCALAPPDATA\${BUNDLEID}"
     ${EndIf}
   !endif
   ${If} $0 != "0"

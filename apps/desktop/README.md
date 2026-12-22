@@ -60,6 +60,10 @@ identity, so it replaces 1.x in place. Its values (PLAN.md section 4) are in
 data root, for QA. The engine's keychain service is the identifier, so no build sees another's keys.
 Icons come from `legacy/brand/icons` (referenced, not copied).
 
+The window's files are WebView2's: its caches, and the page's storage with the theme, the layout and what was
+open last. Tauri keeps them in `%LOCALAPPDATA%\<identifier>`. For the release that would be 1.x's folder, so its
+window has one beside the data root instead, `~/.mythra/code-window`, and so has staging's (PLATFORM-044).
+
 ## Setup: install, update, uninstall (M7.3)
 
 The NSIS installer comes from Tauri's template plus `src-tauri/nsis/hooks.nsh`
@@ -113,7 +117,7 @@ and **Cancel** to change nothing, and then these go too:
 | Worktrees, chats, added accounts, and the providers' own folders | beside it: `code-worktrees`, `code-chats`, `code-accounts`, `code-reviews`, `code-codex-server`, `code-cursor` |
 | API keys | Credential Manager: `voice-api-key.<identifier>`, `claude-api-key.…`, `codex-api-key.…` |
 | The installer's own registry key | `HKCU\Software\<publisher>\<product name>` |
-| The window's WebView2 profile, **only the beta's** | `%LOCALAPPDATA%\com.mythra.code.beta` |
+| The window's files | beside the data root too: `code-window`. The beta's are in `%LOCALAPPDATA%\com.mythra.code.beta` |
 
 - **The helper deletes them** (`--installer-erase <identifier>`, `erase.rs`), as the uninstaller's last step
   and only by these names. A link goes, and what it points to stays: an added account's folder has links into
@@ -122,9 +126,8 @@ and **Cancel** to change nothing, and then these go too:
 - **1.x's data always stays.** The release has 1.x's identifier, and Tauri's own version of the box deletes
   the two folders named after it. The hook unticks the box before Tauri's code looks at it (PLATFORM-043), and
   `scripts/uninstaller.test.mjs` fails when a new Tauri would get around that. So `%APPDATA%\com.kiwi.harness`
-  stays (1.x's threads, settings, chats and sign-ins), with 1.x's keys, and so does
-  `%LOCALAPPDATA%\com.kiwi.harness`: 2.0's window uses the same WebView2 profile there as 1.x's, so no part
-  of it is 2.0's alone. 2.0 keeps only its look and what was open last in it.
+  stays (1.x's threads, settings, chats and sign-ins), and so do `%LOCALAPPDATA%\com.kiwi.harness` (its window's
+  files) and 1.x's keys. 2.0 keeps nothing in those two folders.
 - **From a script:** `uninstall.exe /S` keeps the data, and `uninstall.exe /S /DELETEAPPDATA` deletes it
   without asking. An update never deletes any, and nothing is deleted while `MYTHRA_HOME` is set.
 - **What always stays:** the `mythra/…` branches and the snapshot refs in the user's own repositories. Per

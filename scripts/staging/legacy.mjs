@@ -36,7 +36,7 @@ const patches = (identifier) => [
   },
   {
     file: "src-tauri/src/release_qa.rs",
-    why: "keep the WebView2 profile where a real 1.x keeps it, because 2.0 takes that folder over",
+    why: "keep the window's files where a real 1.x has them, because 2.0 must leave those alone",
     from: '        builder = builder.data_directory(profile.root.join("webview"));',
     to: "        let _ = profile;",
   },

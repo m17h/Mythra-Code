@@ -759,8 +759,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   then unticks it, before Tauri's code looks at it, so that code never deletes anything. If it was ticked,
   and the user says yes once more, setup's helper deletes 2.0's own folders and keys by their exact names
   (`--installer-erase`, apps/desktop/src-tauri/src/erase.rs). It doesn't follow links. The box has our own
-  text (nsis/English.nsh). The window's files in `%LOCALAPPDATA%\com.kiwi.harness\EBWebView` stay as well:
-  1.x's window uses the same folder.
+  text (nsis/English.nsh). 2.0 keeps nothing in those two folders, its window's files included (PLATFORM-044).
 - Proof: `scripts/uninstaller.test.mjs` reads the script inside the pinned Tauri CLI and fails when our hook
   no longer comes first, or when Tauri deletes something new. The tests in erase.rs keep 1.x's folders and
   what a link points to. `pnpm staging:drill` uninstalls with the box ticked, next to stand-ins for 1.x's
@@ -769,3 +768,29 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Removal condition: the release gets an identifier that 1.x never had. (It's a continuity value, PLAN.md
   section 4.)
 - Source: the generated installer.nsi (`Section Uninstall`, `$DeleteAppDataCheckboxState`)
+
+### PLATFORM-044 — Tauri puts the window's files in the folder named after the identifier, which is 1.x's
+- Status: active
+- Seen in: Windows 11 (10.0.26300), Tauri 2.13.1 with WebView2, 2026-12-21
+- Symptom: WebView2 keeps its caches and the page's `localStorage` in `%LOCALAPPDATA%\<identifier>\EBWebView`
+  unless it's told otherwise. The release's identifier is 1.x's, so 2.0's window opened 1.x's folder. Both apps'
+  pages are `http://tauri.localhost`, so they had one storage as well. No part of the folder was 2.0's alone, and
+  the uninstaller couldn't delete what 2.0 had in it.
+- Handling: `window_files` (apps/desktop/src-tauri/src/paths.rs) names a folder beside the data root,
+  `~/.mythra/code-window`. The window gets it through the builder's `data_directory` (chrome.rs), and the
+  uninstaller's helper deletes the same one. The beta, dev and perf builds stay with Tauri's folder, because no 1.x
+  ever had their identifiers.
+  - Not with `dataDirectory` in tauri.conf.json: Tauri reads that as a path below
+    `%LOCALAPPDATA%\<window label>`, so it would be `%LOCALAPPDATA%\main\…`.
+  - Not with Tauri's `profile_identifier`: on Windows that's a second profile inside the same folder, 1.x's.
+  - Not inside the data root: the engine sets the permissions of everything in there at every start
+    (`mythra-spawn --secure-dir`), just when WebView2 starts too.
+  - Windows only. On the Mac, WebKit keeps the storage by bundle identifier, so there the release would still have
+    1.x's. There `profile_identifier` separates them (macOS 14 and later).
+- Proof: the tests in paths.rs and erase.rs, and `scripts/uninstaller.test.mjs`. `pnpm staging:drill` updates a real
+  1.37.3 to 2.0 and checks that 2.0's window uses its own folder, that nothing in 1.x's two folders changes from
+  then on, and that the uninstaller's box deletes 2.0's.
+- Last known versions: Tauri 2.13.1, wry 0.58.2
+- Removal condition: the release gets an identifier that 1.x never had. (It's a continuity value, PLAN.md
+  section 4.)
+- Source: tauri src/manager/webview.rs (the default) and src/webview/mod.rs (the config's `dataDirectory`)

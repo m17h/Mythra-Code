@@ -1,4 +1,5 @@
-//! Where things are: the data root for this build's identity, the sidecars, the shell log.
+//! Where things are: the data root for this build's identity, the window's files, the sidecars, the
+//! shell log.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,33 @@ pub fn data_root(identifier: &str, home_dir: &Path) -> PathBuf {
         None => "code".into(),
     };
     home_dir.join(".mythra").join(name)
+}
+
+/// A folder beside the data root, `~/.mythra/code-<name>`, as the engine makes its own (`enginePaths`).
+pub fn beside(root: &Path, name: &str) -> PathBuf {
+    let mut folder = root.file_name().unwrap_or_default().to_os_string();
+    folder.push(format!("-{name}"));
+    root.with_file_name(folder)
+}
+
+/// The builds whose identifier no 1.x ever had. scripts/uninstaller.test.mjs reads this list.
+const NEVER_1X: [&str; 3] = [
+    "com.mythra.code.beta",
+    "com.mythra.code.dev",
+    "com.mythra.code.perf",
+];
+
+/// Where WebView2 keeps the window's files: its caches, and the page's storage with the theme, the
+/// layout and what was open last. `None` is Tauri's default, `%LOCALAPPDATA%\<identifier>`. The release
+/// has 1.x's identifier, so 1.x's window has its files there, and 2.0 has a folder of its own. So does
+/// the staging build, which stands in for the release and updates a 1.x.
+///
+/// It isn't inside the data root: at every start the engine sets the permissions of all that's in
+/// there.
+// quirk: PLATFORM-044
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn window_files(identifier: &str, root: &Path) -> Option<PathBuf> {
+    (!NEVER_1X.contains(&identifier)).then(|| beside(root, "window"))
 }
 
 /// The engine's runtime, next to the shell (0001 §2.2). `tauri build` and `tauri dev` copy the
@@ -90,5 +118,20 @@ mod tests {
             data_root("com.kiwi.harness", home),
             home.join(".mythra").join("code")
         );
+    }
+
+    #[test]
+    fn a_window_stays_out_of_the_folder_1x_has() {
+        let files = |identifier, root| window_files(identifier, &Path::new("H").join(root));
+        let own = |name| Some(Path::new("H").join(name));
+        assert_eq!(files("com.kiwi.harness", "code"), own("code-window"));
+        assert_eq!(
+            files("com.mythra.code.staging", "code-staging"),
+            own("code-staging-window")
+        );
+        // An identity nobody has thought about gets one too: a shared folder is never the default.
+        assert_eq!(files("com.example.new", "code"), own("code-window"));
+        assert_eq!(files("com.mythra.code.beta", "code-beta"), None);
+        assert_eq!(files("com.mythra.code.dev", "code-dev"), None);
     }
 }
