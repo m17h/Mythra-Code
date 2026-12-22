@@ -35,6 +35,18 @@ recorded under each.
      turned off yet.
 3. **G3 · Agents can show better HTML and CSS in the chat.** Improve what agents can show (the app's look inside
    the visual, sizing, guidance, a clear fallback) without loosening the sandbox. Bigger ideas come back to Morgan.
+   - Before: almost no guidance, so pages came out bare, unreadable in dark mode, too tall (`100vh`), cut off
+     when wide; `localStorage` stopped a page's script; controls opened full size instead of working; a blank
+     page said "Rendering…" forever.
+   - As built: pages get Mythra's colours, radii and a small base stylesheet (the agent's own styles win), follow
+     light and dark live, and a page readable in only one mode is shown in that mode. Height follows fonts,
+     animations and resizing; wide pages scale to fit, tall ones scroll at full size. Controls work in place. A
+     blank or failing page says so, with the error, View source and "Ask the agent to fix it". `mythra_show`'s
+     description lists the colours, classes, limits and an example, and a page that needs a script or stylesheet
+     from the web is refused with the reason. The sandbox and its content policy are unchanged.
+   - Not built, for Morgan: Chart.js inside pages (~200 KB each), links that open in the browser after a prompt,
+     buttons that send a reply (needs a confirm), the agent seeing a picture of its own page, updating a visual
+     in place, project images inside pages.
 4. **G4 · Files an agent mentions are links.** Clicking one shows it in File Explorer (Finder on a Mac) with the
    file selected. Only real files inside the thread's checkout or project are linked; a link reveals, never opens
    or runs.

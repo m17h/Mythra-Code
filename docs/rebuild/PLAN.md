@@ -686,7 +686,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - Findings from Morgan's second look, 2026-12-22 ([0019](../decisions/0019-dev-build-findings-round-2.md)):
   - [ ] G1 The model picker's effort explanation is replaced by one line: right-click a level to make it the default.
   - [x] G2 Every sub-agent goes through Mythra and shows in the app; the Agents panel lists only the viewed thread's sub-agents, and new ones glide in.
-  - [ ] G3 Agents can show better-looking HTML and CSS in the chat, with the sandbox as strict as before.
+  - [x] G3 Agents can show better-looking HTML and CSS in the chat, with the sandbox as strict as before.
   - [x] G4 Files an agent mentions are links that show the file in File Explorer or Finder.
   - [ ] G5 New Claude models (Opus 5.6, Sonnet 5.6) appear in the model picker.
   - [ ] G6 Settings › Updates: check for Mythra updates, and update Claude Code and Codex.
