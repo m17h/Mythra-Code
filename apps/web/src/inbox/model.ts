@@ -14,9 +14,10 @@ export interface InboxSections {
 }
 
 /**
- * The Desk in its sections, in the engine's order (bucket, then oldest first). Only a thread's
- * own agent can be here: an entry that carries a parent thread is a sub-agent's, which goes to its
- * parent agent (decisions/0006), so it is dropped even if an engine sent one.
+ * The Desk in its sections, in the engine's order (bucket, then oldest first). An entry that carries
+ * a parent thread is a sub-agent's, which goes to its parent agent (decisions/0006), so it is dropped
+ * even if an engine sent one. A sub-agent on hold comes without one: only the user can say what
+ * becomes of the message it waits with.
  */
 export function inboxSections(entries: readonly DeskEntry[]): InboxSections {
   const s: InboxSections = { needs: [], failed: [], review: [], running: [], followUps: [] };
@@ -29,6 +30,10 @@ export function inboxSections(entries: readonly DeskEntry[]): InboxSections {
   }
   return s;
 }
+
+/** A thread on hold, not just a queued message: the user says what becomes of it (held/held.ts). */
+export const isHold = (e: DeskEntry): boolean =>
+  e.kind === "deliveryUnknown" || (e.kind === "queueHeld" && e.refs.queueEntryId === undefined);
 
 export type Surface =
   | { kind: "receipt"; projectId: string; threadId: string; receiptId: string }

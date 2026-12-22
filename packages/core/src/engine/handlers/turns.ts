@@ -10,7 +10,13 @@ import type {
   TurnInput,
 } from "@mythra/protocol";
 import { addUserMessage, requireImages, verifyInput } from "../../visuals/attachments.ts";
-import { bindingInput, mergeBindingInput, refuseAccountMove, resolveBinding } from "../binding.ts";
+import {
+  bindingInput,
+  mergeBindingInput,
+  rebind,
+  refuseAccountMove,
+  resolveBinding,
+} from "../binding.ts";
 import { checkRev, invalidState, unsupported } from "../errors.ts";
 import { type QueueAction, queueCommand, sendInStep, steerQueuedInStep } from "../queue.ts";
 import { answerInStep } from "../requests.ts";
@@ -43,10 +49,10 @@ export const turnHandlers: HandlerTable = {
       }
       let binding = s.thread.binding;
       if (a.binding) {
-        const input = mergeBindingInput(binding, a.binding);
+        const input = mergeBindingInput(ctx.core.ports.providers, s.thread, a.binding);
         refuseAccountMove(s.thread, input);
         binding = resolveBinding(ctx.core.ports.providers, input, s.view.checkout);
-        s.view.thread = { ...s.thread, binding };
+        s.view.thread = rebind(s.thread, binding);
       } else {
         // Re-captured now: the auth source or checkout may have changed since the thread's last send.
         binding = resolveBinding(ctx.core.ports.providers, bindingInput(binding), s.view.checkout);

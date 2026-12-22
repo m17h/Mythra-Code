@@ -4,7 +4,9 @@ param(
   [Parameter(Mandatory)] [string] $Action,
   [string] $Folders,
   [string] $Command,
+  [string] $Title,
   [string] $Button,
+  [string] $Tick,
   [string] $File,
   [string] $AppId,
   [int] $Port
@@ -33,6 +35,8 @@ public static class Screen {
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
 
   public static List<Window> Of(HashSet<uint> pids) {
     var found = new List<Window>();
@@ -54,6 +58,16 @@ public static class Screen {
   // Presses a task dialog's button (TDM_CLICK_BUTTON).
   public static void Press(long dialog, int button) {
     PostMessage((IntPtr)dialog, 0x466, (IntPtr)button, IntPtr.Zero);
+  }
+
+  // Presses a button that's a window of its own (WM_COMMAND), as setup's are.
+  public static void Click(long button) {
+    PostMessage(GetParent((IntPtr)button), 0x111, (IntPtr)GetDlgCtrlID((IntPtr)button), (IntPtr)button);
+  }
+
+  // Ticks such a box (BM_SETCHECK).
+  public static void Tick(long box) {
+    PostMessage((IntPtr)box, 0xF1, (IntPtr)1, IntPtr.Zero);
   }
 
   // The window's own pixels, wherever it is: nothing else on the screen is in the picture.
@@ -80,6 +94,19 @@ $processes = @(Get-CimInstance Win32_Process | Where-Object {
 })
 $pids = [Collections.Generic.HashSet[uint32]]::new()
 $processes | ForEach-Object { [void] $pids.Add($_.ProcessId) }
+
+# What a window shows, as UI Automation has it. Nothing when it has just closed.
+function Read-Parts([long] $Handle) {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  try {
+    $element = [Windows.Automation.AutomationElement]::FromHandle([IntPtr] $Handle)
+    $all = [Windows.Automation.Condition]::TrueCondition
+    @($element.FindAll([Windows.Automation.TreeScope]::Descendants, $all) | ForEach-Object {
+      $now = $_.Current
+      @{ id = $now.AutomationId; name = $now.Name; class = $now.ClassName; handle = $now.NativeWindowHandle; enabled = $now.IsEnabled }
+    })
+  } catch [Windows.Automation.ElementNotAvailableException] { }
+}
 
 switch ($Action) {
   # The processes, each with its windows.
@@ -122,18 +149,9 @@ switch ($Action) {
   # What an open message box says and offers. With -Button, presses that one. Every box of the shell's
   # is a task dialog, which UI Automation knows by these IDs; it doesn't always call a button a button.
   'dialog' {
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $dialog = [Screen]::Of($pids) | Where-Object { $_.Class -eq '#32770' } | Select-Object -First 1
-    if (!$dialog) { 'null'; return }
-    try {
-      $element = [Windows.Automation.AutomationElement]::FromHandle([IntPtr] $dialog.Handle)
-      $all = [Windows.Automation.Condition]::TrueCondition
-      $parts = @($element.FindAll([Windows.Automation.TreeScope]::Descendants, $all) |
-        ForEach-Object { @{ id = $_.Current.AutomationId; name = $_.Current.Name } })
-    } catch [Windows.Automation.ElementNotAvailableException] {
-      # It just closed.
-      'null'; return
-    }
+    $parts = @(if ($dialog) { Read-Parts $dialog.Handle })
+    if (!$parts) { 'null'; return }
     $buttons = @($parts | Where-Object { $_.id -match '^CommandButton_\d+$' })
     $target = $buttons | Where-Object { $_.name -eq $Button } | Select-Object -First 1
     if ($File) { [Screen]::Capture($dialog.Handle, $File) }
@@ -142,6 +160,29 @@ switch ($Action) {
       title = $dialog.Title
       text = ($parts | Where-Object { $_.id -eq 'ContentText' }).name
       buttons = @($buttons | ForEach-Object { $_.name })
+      pressed = [bool] $target
+    }
+  }
+  # The uninstaller's window, or the question over it: its texts and its box. With -Tick, ticks the box.
+  # With -Button, presses that one once it's there and isn't greyed out.
+  'uninstaller' {
+    $window = [Screen]::Of($pids) | Where-Object { $_.Class -eq '#32770' -and $_.Title -like "$Title*" } |
+      Select-Object -First 1
+    $parts = @(if ($window) { Read-Parts $window.Handle })
+    if (!$parts) { 'null'; return }
+    $buttons = @($parts | Where-Object { $_.class -eq 'Button' })
+    # Tauri's page makes its box without an ID.
+    $box = $buttons | Where-Object { !$_.id } | Select-Object -First 1
+    if ($Tick -and $box) {
+      [Screen]::Tick($box.handle)
+      Start-Sleep -Milliseconds 300
+    }
+    if ($File) { [Screen]::Capture($window.Handle, $File) }
+    $target = $buttons | Where-Object { $_.name -eq $Button -and $_.enabled } | Select-Object -First 1
+    if ($target) { [Screen]::Click($target.handle) }
+    ConvertTo-Json -Compress @{
+      box = $box.name
+      texts = @($parts | Where-Object { $_.class -eq 'Static' -and $_.name } | ForEach-Object { $_.name })
       pressed = [bool] $target
     }
   }

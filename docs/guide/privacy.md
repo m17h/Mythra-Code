@@ -31,7 +31,7 @@ Good to know:
 | Snapshots of your files, for Undo and the Receipt | In each project's own Git data, its `.git` folder |
 | Files from chats | `C:\Users\<you>\.mythra\code-chats` |
 | Accounts you added | `C:\Users\<you>\.mythra\code-accounts` |
-| The window's own files | `C:\Users\<you>\AppData\Local\com.kiwi.harness` |
+| The window's own files, such as your theme | `C:\Users\<you>\AppData\Local\com.kiwi.harness`. 1.x uses this folder too |
 
 Settings you share with everyone on a project are in the project itself, in `.mythra\project.json`.
 
@@ -49,13 +49,20 @@ work you trust.
 Removing a thread takes it out of Mythra and deletes its copy of your project. The text of the conversation
 stays in Mythra's own files until you delete those.
 
-To delete everything:
+To delete everything, [uninstall Mythra](updates.md#uninstall) and tick **Also delete my Mythra Code 2
+threads, settings and keys (1.x data is kept)**. That deletes:
 
-1. In Mythra, press **Edit** beside **Projects**, then **Select all** and **Remove**. Mythra warns you about
-   changes nobody kept. Your own project folders stay.
-2. In **Settings › Providers**, remove your API keys and the accounts you added.
-3. Quit Mythra.
-4. Open `C:\Users\<you>\.mythra` and delete the folders whose names start with `code`. Leave the others. A
-   folder called `library`, for example, belongs to Agent Relay.
+- your threads, settings and logs, and the files from chats;
+- Mythra's copies of your projects, with any changes in them that nobody kept;
+- the accounts you added;
+- the API keys you saved in Mythra.
 
-What's left then is the snapshots in your projects' Git data. Git doesn't list them among your branches.
+You can't undo it. If you want to go on with an empty Mythra, install it again.
+
+This stays:
+
+- **Your own project folders**, and what Mythra added to their Git data: the branches whose names start with
+  `mythra/`, and the snapshots, which Git doesn't list among your branches.
+- **Everything from 1.x**, its keys included.
+- **The window's own files**, because 1.x uses the same folder. They hold how Mythra looks and what you had
+  open last, not your work.

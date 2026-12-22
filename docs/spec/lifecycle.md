@@ -45,7 +45,7 @@ States: `queued → starting → running → stopping → {completed, failed, in
 | T1 | — | `turn.send` / `attempt.requestChanges` / queue dispatch (Q3) / handoff / retry | thread `open`, no active turn, no hold, empty queue (or this is Q4), paid gate open for `apiKey` billing | `queued` | `thread.activeTurnId = id`; `delivery = notSent`; enqueue resource acquisition |
 | T2 | `queued` | resources ready | lease acquired (L1/L2), provider session ready, dispatch gate open (§4.3) | `starting` | **persist** start intent + new `startSnapshot`; open/resume provider session if needed; begin billing check |
 | T3 | `queued` | resources not ready | — | `queued` | set `waitingFor` (`lease`/`provider`/`dispatchGate`) |
-| T4 | `queued` | `turn.stop` / thread archived | — | `cancelled` | release lease; `delivery` stays `notSent` |
+| T4 | `queued` | `turn.stop` / thread archived | — | `cancelled` | release lease; `delivery` stays `notSent`; clear the `engineRestart` hold, which was about this turn |
 | T5 | `starting` | billing/auth check fails (e.g. `BILLING_AMBIGUOUS`) | `delivery = notSent` | `failed` (`billingRefused`/`auth`) | release lease; no user content was sent |
 | T6 | `starting` | `send.writeBegin` (internal, persisted **before** writing bytes) | — | `starting` | `delivery = inFlight`; arm `T_startAck` |
 | T7 | `starting` | `turn.stop` | `delivery = notSent` | `cancelled` | release lease; never sent |
@@ -156,8 +156,9 @@ checkoutId, checkoutIdentity, isolated`, plus `requires = {afterTurnId, status: 
 | Q17 | `pending` | `queue.steer` on an idle thread | expected rev; no active turn, no thread hold | `dispatching` | `requires.afterTurnId` := none (the user's choice accepts how earlier turns ended, as Q8 does); then Q4–Q7 in the same transaction, past the head of the queue |
 
 Thread-level **dispatch hold** (`thread.hold`) blocks Q3 for the whole thread: `deliveryUnknown` (cleared by
-T23–T27), `engineRestart` (cleared by `thread.releaseHold`), `checkoutQuarantined` (cleared by L7/L8),
-`providerUnavailable` (cleared when the provider is `ready` again).
+T23–T27), `engineRestart` (cleared by `thread.releaseHold`, which sends the turn it holds, or by T4, which
+drops it), `checkoutQuarantined` (cleared by L7/L8), `providerUnavailable` (cleared when the provider is
+`ready` again).
 
 ### 4.3 Dispatch gate (engine-wide, auto-resuming)
 
@@ -603,7 +604,9 @@ work (`/admin/status`) and, if there is any, asks **wait** / **stop** / **cancel
 work running stops and changes nothing). It then asks the shell to quit, sends `drain(mode)`, and waits
 for the verified exit within a hard limit (wait 600 s, stop 90 s). At the limit it stops with nothing
 changed and never kills. Then it takes the old program files away, all or none (PLATFORM-025), and only
-then writes the new ones. Details: [apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
+then writes the new ones. An uninstall keeps the user's data unless they tick its box and say yes once more.
+Then 2.0's own data goes, after the program. 1.x's stays either way (PLATFORM-043). Details:
+[apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
 
 Updater (Windows, M7.5), in a build with an update feed. It checks the feed 1 s after the app opens, every
 6 hours, and when the user asks; nothing is downloaded before the user says yes. Then, in this order:
@@ -650,8 +653,8 @@ Details: [apps/desktop/README.md](../../apps/desktop/README.md#updates-m75).
 | Checkout `setup = pending` | — | what was made of the worktree goes, and it's made again (GIT-028) from the base it was asked for: a sub-agent's from its parent's folder, a hand-off's from its pinned snapshot, a sibling attempt's from the task's base and never the branch's tip, a plan item's from the commit it was sent from |
 | Disposable trees (I-K8) | — | deleted, with Git's registration of them |
 
-Clean drain marks the DB `cleanShutdown = true`; recovery only applies the `engineRestart` holds when that flag
-is absent.
+Clean drain marks the DB `cleanShutdown = true`. That decides only about queue entries that wait (Q11, Q12). A
+turn that wasn't sent is held either way, so the user sees it before anything goes out.
 
 ### 10.5 Invariants
 

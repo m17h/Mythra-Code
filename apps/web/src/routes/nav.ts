@@ -51,3 +51,11 @@ export function useSettingsNav() {
 export function threadPath(projectId: string, threadId: string) {
   return { to: "/projects/$projectId/threads/$threadId", params: { projectId, threadId } } as const;
 }
+
+/** A sub-agent's thread, over the thread that started it, where Back goes. */
+export function agentPath(projectId: string, threadId: string, agentId: string) {
+  return {
+    to: "/projects/$projectId/threads/$threadId/agents/$agentId",
+    params: { projectId, threadId, agentId },
+  } as const;
+}

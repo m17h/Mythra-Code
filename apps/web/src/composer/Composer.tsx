@@ -1,13 +1,15 @@
 // A thread's composer (screens.md › Composer and its pickers). Enter sends, or queues while the agent
 // works; Ctrl+Enter with text steers now, and with an empty field allows the request in front of
 // you; Stop (Ctrl+.) stops this thread's agent. Everything it shows is what the engine reports.
-import type { ThreadId } from "@mythra/protocol";
-import { useRef } from "react";
+import type { BindingInput, ThreadId } from "@mythra/protocol";
+import { useRef, useState } from "react";
 import { useCapability } from "../thread-about/data.ts";
 import { AccountPicker } from "./AccountPicker.tsx";
 import { Box } from "./Box.tsx";
 import { isLevel } from "./binding.ts";
 import styles from "./Composer.module.css";
+import { ProviderChange } from "./ProviderChange.tsx";
+import { providerName } from "./ProviderLogo.tsx";
 import { Note, QueueRow, SendButton, StopButton, Thumbs, UploadFailed } from "./parts.tsx";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
 import { useStopKey } from "./stopKey.ts";
@@ -21,6 +23,8 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
   const fileMentions = useCapability("fileMentions");
   const uploads = useUploads(c.attach);
   const field = useRef<HTMLTextAreaElement>(null);
+  // Another provider's model, picked while this one's agent has the conversation.
+  const [other, setOther] = useState<Partial<BindingInput> | null>(null);
   const stopRef = useRef<(() => unknown) | undefined>(undefined);
   stopRef.current = c.canStop && !c.stopping ? c.stop : undefined;
   const voice = useVoice({
@@ -41,6 +45,8 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
   const subAgent = thread.lineage.kind === "child";
   const hasContent = !!c.shown.text.trim() || c.shown.attachments.length > 0;
   const attachWhy = attachReason(c);
+  // The conversation is on the binding's account, so another one takes it along (M3.38).
+  const moves = c.conversation === binding.provider;
   const sendWhy = c.blocked ?? (uploads.uploading ? "Waiting for images to attach" : undefined);
   const placeholder = subAgent
     ? c.busy
@@ -109,7 +115,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
           providers={c.choices}
           models={c.models}
           value={{ provider: binding.provider, model: binding.model, effort: binding.effort }}
-          onChange={(next) => void c.setBinding(next)}
+          onChange={(next) => (c.leaves(next) ? setOther(next) : void c.setBinding(next))}
           subAgent={subAgent}
           disabled={c.blocked}
         />
@@ -134,11 +140,9 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
             provider={provider}
             // A thread made before it had a choice is on the user's own sign-in.
             value={binding.account ?? "main"}
-            moves={!!thread.providerSession}
+            moves={moves}
             onPick={(accountId) =>
-              thread.providerSession
-                ? c.moveAccount(accountId)
-                : c.setBinding({ account: accountId })
+              moves ? c.moveAccount(accountId) : c.setBinding({ account: accountId })
             }
             disabled={
               c.blocked ?? (c.running ? "Stop the running turn to change accounts" : undefined)
@@ -157,6 +161,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
         />
       </Box>
       <Notes c={c} uploads={uploads} voice={voice} />
+      <ProviderChange c={c} next={other} close={() => setOther(null)} />
     </div>
   );
 }
@@ -208,6 +213,14 @@ function Notes({
     notes.push(
       <Note key="draft" tone="error">
         Your draft isn't saved yet: {c.draft.error}
+      </Note>,
+    );
+  // Chosen, not sent yet (or picked before Mythra asked): what the next message does.
+  if (c.thread && c.conversation && c.conversation !== c.thread.binding.provider)
+    notes.push(
+      <Note key="fresh">
+        {providerName(c.provider)} starts fresh with your next message. It can't see this
+        conversation, which is with {providerName(c.providers.get(c.conversation as never))}.
       </Note>,
     );
   if (c.provider && c.provider.status !== "ready")

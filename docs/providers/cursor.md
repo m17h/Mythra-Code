@@ -176,9 +176,9 @@ key (CURSOR-004), and nothing from it is kept or shown.
   config folder's allowlist, where it outlives the session.
 - Handling: Answers a mode gives by itself use `allow-once` or `reject-once` only. Without a
   one-off deny, Read-only cancels the request, which Cursor treats as a refusal. "Allow always"
-  reaches the user as "Allow for this session". It lands in Mythra's settings copy, which the next
-  Cursor start replaces. Other Mythra Cursor sessions running at the same time may also see it until
-  they restart.
+  is offered as "Allow for this session"; the button says "Allow for this thread", as for every
+  provider. It lands in Mythra's settings copy, which the next Cursor start replaces. Other Mythra
+  Cursor sessions running at the same time may also see it until they restart.
 - Proof: `parser.test.ts` (option labels); `session.test.ts` (Full access answers `allow-once`);
   `home.test.ts` (the copy is replaced).
 - Last known versions: cursor-agent 2026.08.11-e8db854 (code)
