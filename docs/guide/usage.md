@@ -2,8 +2,11 @@
 
 See what's left on your plans, what your AI tools used, and stop paid work before it costs too much.
 
-Press **Usage** at the bottom of the sidebar. The amount beside it is what Mythra's work on API keys cost
-today.
+Press **Usage** at the bottom of the sidebar. Beside it is what's left of a plan's 5-hour limit,
+or of its weekly limit if no plan has a 5-hour one.
+
+Point at it to see every plan's 5-hour and weekly limits, when they reset, and what Mythra's work on API keys cost
+today. Press a line to keep that one in the sidebar. Press it again to go back to the usual one.
 
 ![The Usage page: what's left on each plan, then all AI usage on this computer](images/usage.png)
 

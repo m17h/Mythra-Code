@@ -10,7 +10,7 @@ import { NeedsCount } from "../ui/Badge.tsx";
 import { IconButton, Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import type { TriggerProps } from "../ui/Menu.tsx";
-import { SpendToday } from "../usage/SpendToday.tsx";
+import { UsageFooter } from "../usage/UsageFooter.tsx";
 import { useAddProject } from "./AddProject.tsx";
 import { ChatList } from "./ChatList.tsx";
 import { EditHeader, RemoveBar } from "./cleanup/EditBar.tsx";
@@ -115,13 +115,17 @@ function SidebarBody() {
         <RemoveBar />
       ) : (
         <div className={styles.foot}>
-          <NavRow
-            icon="gauge"
-            label="Usage"
-            current={here("/usage")}
-            onClick={() => void navigate({ to: "/usage" })}
-            end={<SpendToday className={styles.meta} />}
-          />
+          <UsageFooter>
+            {(figure) => (
+              <NavRow
+                icon="gauge"
+                label="Usage"
+                current={here("/usage")}
+                onClick={() => void navigate({ to: "/usage" })}
+                end={figure}
+              />
+            )}
+          </UsageFooter>
           <NavRow
             icon="gear"
             label="Settings"

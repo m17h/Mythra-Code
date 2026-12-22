@@ -1,0 +1,160 @@
+/* The sidebar's Usage figure and the card over it (screens.md, Usage in the sidebar). Tokens only. */
+.figure {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* In a narrow sidebar the account's name gives way, never the figure. */
+.account {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.value {
+  flex: none;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.card {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: grid;
+  grid-template-columns: max-content max-content max-content minmax(max-content, 1fr) max-content;
+  column-gap: var(--sp-12);
+  overflow-y: auto;
+  padding: var(--sp-4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+  transform-origin: left bottom;
+  animation: grow var(--dur-2) var(--ease-out) both;
+}
+
+.card[data-state="closed"] {
+  pointer-events: none;
+  animation: leave var(--dur-exit) linear both;
+}
+
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: scale(var(--pop-from));
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+.group {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding: var(--sp-4) 0;
+}
+
+.group + .group {
+  border-top: 1px solid var(--line-1);
+}
+
+.head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  padding: var(--sp-4) var(--sp-8);
+}
+
+.name {
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.age {
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.line {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.line:hover:enabled {
+  background: var(--fill-hover);
+}
+
+.amount {
+  color: var(--text-1);
+}
+
+.near {
+  color: var(--accent-text);
+}
+
+.reset {
+  color: var(--text-3);
+}
+
+.spend {
+  grid-column: 2 / 5;
+  color: var(--text-1);
+}
+
+.pin {
+  grid-column: 5;
+  display: flex;
+  color: var(--text-3);
+  opacity: 0;
+}
+
+.line:hover .pin,
+.line:focus-visible .pin {
+  opacity: 1;
+}
+
+.line[aria-pressed="true"] .pin {
+  color: var(--text-1);
+  opacity: 1;
+}
+
+.note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--sp-6) var(--sp-8);
+  border-top: 1px solid var(--line-1);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}

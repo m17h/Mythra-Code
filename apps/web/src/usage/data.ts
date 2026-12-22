@@ -8,7 +8,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
 import { useEngineSettings, useSettingsWrite } from "../settings/data.ts";
-import { spentUsd } from "./math.ts";
 import { showOf, type UsageShow } from "./shown.ts";
 
 /** The `usage` topic, opened while a caller is mounted. */
@@ -16,15 +15,6 @@ export function useUsage() {
   const client = useClient();
   useEffect(() => client.subscribe("usage").unsubscribe, [client]);
   return useSelector(selectUsage);
-}
-
-/**
- * Today's API-key spend: the sidebar's "Usage · $14.20 today" reads this one number. Undefined
- * until the engine reports, null when a price is unknown.
- */
-export function useSpendToday(): number | null | undefined {
-  const { summary } = useUsage();
-  return summary ? spentUsd(summary.today) : undefined;
 }
 
 /**
@@ -67,6 +57,18 @@ export function useUsageShow() {
     if (v !== show) void w.write(v, { usage: { show: v } });
   };
   return { show, set, disabled: w.disabled, error: w.error };
+}
+
+/**
+ * What the user pinned to the sidebar's Usage row (`settings.usage.pinned`, decisions/0017), and its
+ * setter; null unpins. The engine keeps it, so every window shows the same one.
+ */
+export function useUsagePin() {
+  const { settings } = useEngineSettings();
+  const w = useSettingsWrite<string | null>(settings);
+  const pinned = w.shown(settings?.usage?.pinned ?? null);
+  const pin = (id: string | null) => void w.write(id, { usage: { pinned: id } });
+  return { pinned, pin, disabled: w.disabled, error: w.error };
 }
 
 export function useCapability(name: EngineCapability): boolean | undefined {

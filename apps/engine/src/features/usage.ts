@@ -14,9 +14,11 @@ import type {
   ProviderId,
   ThreadId,
   UsageQuery,
+  UsageSummary,
 } from "@mythra/protocol";
 import {
   type BudgetConfig,
+  dayPeriod,
   evaluateBudgets,
   PRICING_TABLE,
   type PricingTable,
@@ -69,7 +71,7 @@ const toRecord = (r: RecordRow): UsageRecord => ({
   reasoningTokens: r.reasoning_tokens ?? undefined,
 });
 
-/** Budgets re-evaluate at most this often after a burst of usage reports. */
+/** Budgets and the summary re-evaluate at most this often after a burst of usage reports. */
 const SETTLE_MS = 200;
 
 export class UsageFeature {
@@ -77,6 +79,11 @@ export class UsageFeature {
   readonly #timeZone: string;
   #budgets: Budget[] = [];
   #timer: (() => void) | null = null;
+  /** Someone opened the topic, so its summary is kept current. */
+  #opened = false;
+  /** The summary last sent as a change. */
+  #sent: string | null = null;
+  #dayTimer: (() => void) | null = null;
   readonly #limits: PlanLimits;
   readonly #credits: ProviderCreditsReader;
   /** The bundled table plus prices a provider lists itself (OpenRouter's). */
@@ -193,10 +200,9 @@ export class UsageFeature {
   }
 
   async topic(): Promise<engine.FeatureTopicRead> {
-    const now = new Date(this.#a.host.ports.clock.now());
-    const monthStart = rangePeriod("month", now, this.#timeZone).start.toISOString();
-    const records = await this.#records(monthStart);
-    const summary = summarize(records, { table: this.#pricing(), timeZone: this.#timeZone, now });
+    this.#opened = true;
+    this.#armDayEnd();
+    const summary = await this.#summary();
     // Provider-reported plan limits: the last known, at once; a read over a minute old follows.
     this.#limits.refresh();
     const limits = this.#limits.list();
@@ -239,15 +245,42 @@ export class UsageFeature {
     return {};
   }
 
-  /** Re-evaluates every budget and publishes those that changed. */
+  async #summary(): Promise<UsageSummary> {
+    const now = new Date(this.#a.host.ports.clock.now());
+    const monthStart = rangePeriod("month", now, this.#timeZone).start.toISOString();
+    const records = await this.#records(monthStart);
+    return summarize(records, { table: this.#pricing(), timeZone: this.#timeZone, now });
+  }
+
+  /** "Today" starts over at local midnight, also when nothing runs then. */
+  #armDayEnd(): void {
+    if (this.#dayTimer || this.#a.closed) return;
+    const now = this.#a.host.ports.clock.now();
+    const end = dayPeriod(new Date(now), this.#timeZone).end.getTime();
+    this.#dayTimer = this.#a.host.ports.clock.setTimer(Math.max(0, end - now), () => {
+      this.#dayTimer = null;
+      this.#armDayEnd();
+      this.#schedule();
+    });
+  }
+
+  /** Re-evaluates every budget and the summary, and publishes what changed. */
   async refresh(): Promise<void> {
     if (this.#a.closed) return;
+    const summary = this.#opened ? await this.#summary() : null;
+    const json = JSON.stringify(summary);
+    const spend = summary && json !== this.#sent ? summary : null;
+    if (spend) this.#sent = json;
     const next = await this.#evaluate();
     const before = new Map(this.#budgets.map((b) => [b.id, JSON.stringify(b)]));
     this.#budgets = next;
     const changed = next.filter((b) => before.get(b.id) !== JSON.stringify(b));
-    if (changed.length === 0) return;
+    if (changed.length === 0 && !spend) return;
     await this.#a.write((tx) => {
+      if (spend) {
+        const ref = { type: "usageSummary", id: this.#a.host.hostId } as const;
+        tx.change({ op: "upsert", ref, value: spend }, ["usage"]);
+      }
       for (const b of changed) {
         tx.change({ op: "upsert", ref: { type: "budget", id: b.id }, value: b }, ["usage"]);
       }
@@ -258,6 +291,8 @@ export class UsageFeature {
     this.#limits.close();
     this.#timer?.();
     this.#timer = null;
+    this.#dayTimer?.();
+    this.#dayTimer = null;
   }
 
   #schedule(): void {

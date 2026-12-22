@@ -493,6 +493,27 @@ timeline items: inline preview, one click to full size, view source, save. Until
 constraints: agent HTML renders in a sandboxed frame with no access to the app or network; charts use
 `--chart-bar` / `--chart-grid` with the current period in ink, never the accent.
 
+## Usage in the sidebar
+
+One quiet figure at the end of the **Usage** row in the sidebar's foot (decisions/0017, F2), `--fs-meta` in
+`--text-3`. A press on the row opens the Usage page.
+
+- **A plan limit:** the provider's logo, then "5-hour · 62% left", "Weekly · 30% left" or "5-hour · at
+  limit". With several accounts of one provider signed in, the account's name leads ("Work · 5-hour · 62% left") and
+  is cut in a narrow sidebar, never the figure.
+- **API spend:** "API · $1.20 today", only when more than $0 was billed to an API key today. It moves as runs are
+  billed and starts over at midnight.
+- **Which one:** the one the user pinned. Without a pin, or while the pinned one isn't reported (signed out, plan
+  changed, nothing billed yet today), the tightest 5-hour limit; if no plan has one, the tightest weekly limit; if
+  none has that either, API spend; else nothing. Never "$0.00": work on a plan isn't billed by the token.
+- **The card** opens above the row on hover (after `--tip-delay`) or keyboard focus: a group per signed-in plan
+  (logo, name, account, and "as of 3 min ago" once the figures are a minute old) with a line each for **5-hour** and
+  **Weekly**, only those it reports: a meter, what's left, when it resets. Then "API keys · $1.20 billed today", when
+  there is any. Each line is a button that pins it (the pin shows); a second press unpins it. Tab goes from the row
+  into the card and on; Esc closes it. The pin is a setting the engine keeps, so every window shows the same.
+- Limits read as **left**, as everywhere, or as used when that's the choice on the Usage page or in Settings ›
+  General. The row takes no accent, even at a limit; in the card a limit near its end does, like every meter.
+
 ## Settings
 
 **Waiting on round 3.2** (rule 25; M3.20, M3.22, M3.23, M3.24). Known shape from round 3: a layer
