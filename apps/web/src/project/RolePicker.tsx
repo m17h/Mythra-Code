@@ -1,17 +1,10 @@
 // The model and effort a role uses by default (M3.18), from what the engine reports: ready
 // providers, their models and efforts. Logos come from ProviderLogo, never from a model's name.
 import type { ModelInfo, RoleDefaults } from "@mythra/protocol";
-import { accountLabel, effortLabel, effortsFor, type Provider } from "../composer/binding.ts";
-import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
+import { effortLabel, effortsFor, type Provider } from "../composer/binding.ts";
+import { ProviderLogo } from "../composer/ProviderLogo.tsx";
+import { ModelPopover } from "../model-picker/ModelPopover.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import {
-  Picker,
-  PickerFoot,
-  PickerItem,
-  PickerSection,
-  PickerSegmented,
-  PickerSeparator,
-} from "../ui/Picker/index.ts";
 import { parts } from "./parts.tsx";
 
 export interface RoleChange {
@@ -49,10 +42,24 @@ export function RolePicker({
   const effort = value.effort && efforts.includes(value.effort) ? value.effort : undefined;
   const name = model?.label ?? value.model ?? inheritLabel;
   return (
-    <Picker
+    <ModelPopover
       label={`${label}: model and effort`}
       align="end"
       disabled={disabled}
+      providers={providers}
+      models={models}
+      value={
+        value.provider && value.model ? { provider: value.provider, model: value.model } : null
+      }
+      effort={value.effort}
+      onEffort={(e) => onChange({ effort: e })}
+      onPick={onChange}
+      inherit={{
+        label: inheritLabel,
+        checked: !own,
+        onPick: () => onChange({ provider: null, model: null, effort: null }),
+      }}
+      foot={providers.length ? undefined : "No provider is ready. Sign in under Settings."}
       opener={(props) => (
         <button
           {...props}
@@ -67,53 +74,6 @@ export function RolePicker({
           </span>
         </button>
       )}
-    >
-      <PickerItem
-        checked={!own}
-        onSelect={() => onChange({ provider: null, model: null, effort: null })}
-      >
-        {inheritLabel}
-      </PickerItem>
-      {providers.map((p) => {
-        const options = models.get(p.id) ?? [];
-        return (
-          <PickerSection key={p.id} label={`${providerName(p)} · ${accountLabel(p)}`}>
-            {options.map((m) => (
-              <PickerItem
-                key={m.id}
-                checked={own && p.id === value.provider && m.id === value.model}
-                icon={<ProviderLogo provider={p} />}
-                sub={p.auth.billing === "apiKey" ? "API key" : undefined}
-                onSelect={() => {
-                  const next = effortsFor(m, p);
-                  onChange({
-                    provider: p.id,
-                    model: m.id,
-                    ...(value.effort && !next.includes(value.effort) ? { effort: null } : {}),
-                  });
-                }}
-              >
-                {m.label}
-              </PickerItem>
-            ))}
-            {!options.length && <PickerFoot>Loading models…</PickerFoot>}
-          </PickerSection>
-        );
-      })}
-      {!providers.length && <PickerFoot>No provider is ready. Sign in under Settings.</PickerFoot>}
-      {efforts.length > 0 && (
-        <>
-          <PickerSeparator />
-          <PickerSection label="Effort">
-            <PickerSegmented
-              label="Effort"
-              options={efforts.map((e) => ({ value: e, label: effortLabel(e) }))}
-              value={effort}
-              onChange={(e) => onChange({ effort: e })}
-            />
-          </PickerSection>
-        </>
-      )}
-    </Picker>
+    />
   );
 }

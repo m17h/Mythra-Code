@@ -260,6 +260,15 @@ export const InboxSettings = z.object({
 export type InboxSettings = z.infer<typeof InboxSettings>;
 export const DEFAULT_INBOX_SETTINGS: InboxSettings = { pinned: [], order: [] };
 
+/** At most this many starred models. */
+export const FAVORITE_MODELS_MAX = 100;
+/**
+ * A model the user starred in the model picker (decisions/0017). Kept when its provider stops
+ * offering it, so a client checks it against the provider's list before offering it.
+ */
+export const FavoriteModel = z.object({ provider: ProviderId, model: z.string().min(1) });
+export type FavoriteModel = z.infer<typeof FavoriteModel>;
+
 const VoiceProvider = z.enum(["openai", "openrouter"]);
 export const VoiceProviderId = VoiceProvider;
 
@@ -290,6 +299,8 @@ const settingsShape = {
   usage: z.object({ show: UsageShow }).optional(),
   /** Pins and order in the Inbox (M4.6). Absent (older stored settings) = the default order. */
   inbox: InboxSettings.optional(),
+  /** Starred models, in the order they were starred (M7.8 F3). Absent (older stored settings) = none. */
+  favoriteModels: z.array(FavoriteModel).max(FAVORITE_MODELS_MAX).optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -314,6 +325,8 @@ export const SettingsPatch = z
     usage: z.object({ show: UsageShow }).partial(),
     /** Each list replaces the stored one. */
     inbox: InboxSettings.partial(),
+    /** Replaces the stored list. */
+    favoriteModels: z.array(FavoriteModel).max(FAVORITE_MODELS_MAX),
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;

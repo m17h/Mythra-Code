@@ -105,6 +105,10 @@ Enter by reflex allows nothing.
 | Enter, Space | choose |
 | ← / → | move within an inline segmented row (effort) |
 | Esc, Tab | close; focus returns to the opener |
+| letters, Enter (model picker) | search every provider's models, from anywhere in it; Enter in the field picks the first result |
+| ↓ / ↑, Home / End (model picker) | move in the list or the rail; ↓ from the search field enters the list, ↑ from the first row goes back |
+| ← / → (model picker) | cross between the rail, a model and its star; Enter or Space on the star stars it |
+| Tab, Esc (model picker) | move between the rail, the field, the list and the effort; close |
 | Tab (dialog) | trapped inside; Esc cancels; Enter activates the focused button only |
 
 ## Rules for new shortcuts

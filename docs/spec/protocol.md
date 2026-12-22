@@ -810,6 +810,10 @@ interface Settings {
                                                            // M4.6 (product.md §2.8); absent = the default order. `pinned` stay on
                                                            // top in this order, `order` come first in their sections in this
                                                            // order. A patch replaces a whole list
+  favoriteModels?: { provider: ProviderId; model: string }[] /* ≤ 100 */;
+                                                           // M7.8 F3 (decisions/0017); absent = none. Starred in the model picker,
+                                                           // in the order starred. A model its provider no longer offers stays
+                                                           // listed. A patch replaces the whole list
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```

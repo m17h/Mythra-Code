@@ -13,15 +13,9 @@ import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useProviders } from "../data/hooks.ts";
 import { errorText } from "../drawer/data.ts";
 import { openGuide } from "../frame/guide.ts";
+import { ModelPopover } from "../model-picker/ModelPopover.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
-import {
-  Picker,
-  PickerFoot,
-  PickerItem,
-  PickerSection,
-  PickerSeparator,
-} from "../ui/Picker/index.ts";
 import { useUsageShow } from "../usage/data.ts";
 import {
   type Settings,
@@ -81,6 +75,7 @@ function WindowGroup({ settings }: { settings: Settings | null }) {
 
 type TitleModel = Pick<TitleSettings, "provider" | "model">;
 const AUTO: TitleModel = { provider: null, model: null };
+const AUTO_LABEL = "Same provider as the thread";
 const same = (a: TitleModel, b: TitleModel) => a.provider === b.provider && a.model === b.model;
 
 function titleSettings(settings: Settings | null): TitleSettings {
@@ -136,69 +131,55 @@ function TitleModelPicker({
   const { providers } = useProviders();
   const nameOf = useProviderNames();
   const auto = value.provider === null;
-  const name = auto ? "Same provider as the thread" : modelLabel(list, value);
+  const name = auto ? AUTO_LABEL : modelLabel(list, value);
+  // Only the providers that can write titles, with the models the engine offers for it.
+  const offered = (list ?? []).flatMap((p) => providers.get(p.provider) ?? []);
+  const models = new Map((list ?? []).map((p) => [String(p.provider), p.models]));
+  const logos = (
+    <span className={styles.logoPair}>
+      {(list ?? []).map((p) => (
+        <ProviderLogo key={p.provider} provider={{ id: p.provider }} />
+      ))}
+    </span>
+  );
   return (
-    <Picker
+    <ModelPopover
       label="Who writes thread titles"
       align="end"
       disabled={disabled}
+      providers={offered}
+      models={models}
+      value={
+        value.provider && value.model ? { provider: value.provider, model: value.model } : null
+      }
+      onPick={(p) => onChange({ provider: p.provider as ProviderId, model: p.model })}
+      inherit={{
+        label: AUTO_LABEL,
+        icon: logos,
+        sub: "Default",
+        note: autoSummary(list, nameOf),
+        checked: auto,
+        onPick: () => onChange(AUTO),
+      }}
+      note={(ref) =>
+        list?.find((p) => p.provider === ref.provider)?.suggested === ref.model
+          ? "cheapest"
+          : undefined
+      }
+      foot={
+        error
+          ? `Couldn't list the models: ${error}`
+          : list && !list.length
+            ? "No provider can write titles right now. Sign in to Claude Code or Codex."
+            : "Titles go through your own plan or key, like any other call."
+      }
       opener={(props) => (
         <SelectOpener props={props} label={`Titles written by: ${name}`}>
-          {auto ? (
-            <span className={styles.logoPair}>
-              {(list ?? []).map((p) => (
-                <ProviderLogo key={p.provider} provider={{ id: p.provider }} />
-              ))}
-            </span>
-          ) : (
-            <ProviderLogo provider={{ id: value.provider as ProviderId }} />
-          )}
+          {auto ? logos : <ProviderLogo provider={{ id: value.provider as ProviderId }} />}
           {name}
         </SelectOpener>
       )}
-    >
-      <PickerItem checked={auto} sub="Default" onSelect={() => onChange(AUTO)}>
-        {/* Two logos don't fit the one-logo icon slot, so they lead the label instead. */}
-        <span className={`${styles.logoPair} ${g.pairInLabel}`}>
-          {(list ?? []).map((p) => (
-            <ProviderLogo key={p.provider} provider={{ id: p.provider }} />
-          ))}
-        </span>
-        Same provider as the thread
-      </PickerItem>
-      <PickerFoot>{autoSummary(list, nameOf)}</PickerFoot>
-      {(list ?? []).map((p) => {
-        const info = providers.get(p.provider);
-        const account = info?.auth.label;
-        return (
-          <div key={p.provider}>
-            <PickerSeparator />
-            <PickerSection
-              label={account ? `${nameOf(p.provider)} · ${account}` : nameOf(p.provider)}
-            >
-              {p.models.map((m) => (
-                <PickerItem
-                  key={m.id}
-                  checked={!auto && value.provider === p.provider && value.model === m.id}
-                  icon={<ProviderLogo provider={{ id: p.provider }} />}
-                  sub={m.id === p.suggested ? "cheapest" : undefined}
-                  onSelect={() => onChange({ provider: p.provider, model: m.id })}
-                >
-                  {m.label}
-                </PickerItem>
-              ))}
-            </PickerSection>
-          </div>
-        );
-      })}
-      {error && <PickerFoot>Couldn't list the models: {error}</PickerFoot>}
-      {list && !list.length && (
-        <PickerFoot>
-          No provider can write titles right now. Sign in to Claude Code or Codex.
-        </PickerFoot>
-      )}
-      <PickerFoot>Titles go through your own plan or key, like any other call.</PickerFoot>
-    </Picker>
+    />
   );
 }
 

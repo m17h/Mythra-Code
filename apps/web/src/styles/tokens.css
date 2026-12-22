@@ -123,6 +123,8 @@
   --sheet-w: 400px; /* About this thread */
   --menu-min-w: 224px;
   --menu-max-w: 440px;
+  --picker-w: 400px; /* the model picker: a rail of providers beside their models */
+  --picker-h: 320px;
   --tip-max-w: 300px;
   --fade-top: 16px; /* the conversation's top edge fade */
   --fade-composer: 24px; /* the fade above the composer */
