@@ -243,7 +243,7 @@ async function runStart(e: McpEngine, c: engine.AgentCaller) {
   const status = session?.status ?? "preparing";
   const next =
     status === "awaitingApproval"
-      ? "Morgan must approve this Run in Mythra. Check later with mythra_run_read."
+      ? "The user must approve this Run in Mythra. Check later with mythra_run_read."
       : "Read its output with mythra_run_read.";
   return { runSessionId: r.runSessionId, status, next };
 }

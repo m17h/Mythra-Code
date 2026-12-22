@@ -236,7 +236,7 @@ async function send(
   const target = await loadThread(d.core.store, a.threadId);
   if (!target) throw new ToolError("not_found", `No thread ${a.threadId}.`);
   if (accessRank(target.binding.accessLevel) > accessRank(c.ceiling)) {
-    throw new ToolError("outside_ceiling", "Morgan gave this thread more access than you have.");
+    throw new ToolError("outside_ceiling", "The user gave this thread more access than you have.");
   }
   const actor = d.core.actor(target.id);
   const input = { text: a.message };

@@ -75,7 +75,7 @@ export const ThreadLaunchInput = z.strictObject({
     .string()
     .min(1)
     .max(120_000)
-    .describe("Complete brief. The new thread sees only this; Morgan can read and continue it."),
+    .describe("Complete brief. The new thread sees only this; the user can read and continue it."),
   title: z.string().max(120).optional(),
   target: z
     .strictObject({

@@ -74,7 +74,8 @@ const NEXT = {
   afterDelay: "Mythra wakes this thread at dueAt. Don't poll; end your turn when you're done.",
   checksPassed:
     "Mythra wakes this thread once that thread has finished and its checks all passed; if they fail, it keeps waiting for a later pass. Don't poll; end your turn when you're done.",
-  fired: "It fired. The result reaches this thread as a message (held for Morgan after a restart).",
+  fired:
+    "It fired. The result reaches this thread as a message (held for the user after a restart).",
   done: "Delivered. Set another with mythra_followup_create if you need one.",
   cancelled: "Cancelled; it won't fire.",
 } as const;
@@ -117,7 +118,7 @@ export function followUpWakeText(
     const when = followUpWhenToMcp(f.when) + (f.dueAt ? `, due ${f.dueAt}` : "");
     const head = `Follow-up ${f.id} [${when}] on thread ${f.threadId} (${label(f)})`;
     const late = f.firedLate
-      ? "It fired while Mythra was restarting, so Morgan released it to you.\n"
+      ? "It fired while Mythra was restarting, so the user released it to you.\n"
       : "";
     const note = f.note ? `Your note: ${f.note}\n` : "";
     const status = o ? `Thread status: ${statusLine(o)}.\n` : "";

@@ -110,7 +110,7 @@ export function refuseOverBudget(
   throw new ToolError(
     "spending_limit",
     `New paid turns are paused: spending limit ${budgetId} is reached, and ${run.provider} bills an API key.`,
-    "Use a subscription target, or ask Morgan to raise the limit.",
+    "Use a subscription target, or ask the user to raise the limit.",
     { budgetId },
   );
 }

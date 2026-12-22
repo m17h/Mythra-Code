@@ -117,7 +117,7 @@ async function launchView(
     billing: { source: billingToMcp(auth?.billing ?? "unknown"), label: auth?.label ?? "unknown" },
     followUp: fu ? followUpView(fu, thread.title) : null,
     notes,
-    next: `It's a normal thread in Morgan's sidebar and is starting on your brief. ${watch} Don't poll; end your turn when you're done.`,
+    next: `It's a normal thread in the user's sidebar and is starting on your brief. ${watch} Don't poll; end your turn when you're done.`,
   };
 }
 

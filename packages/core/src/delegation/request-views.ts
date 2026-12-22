@@ -148,7 +148,7 @@ export function requestsWakeText(items: readonly RequestBlockItem[]): string {
   const deadline = items.map((i) => i.view.deadline).sort()[0] ?? "";
   return [
     "<mythra_child_requests>",
-    "Your sub-agents are waiting on you. Mythra never asks Morgan about them: you decide, within your own access.",
+    "Your sub-agents are waiting on you. Mythra never asks the user about them: you decide, within your own access.",
     ...parts,
     `Answer each now with mythra_request_answer, before you end your turn. Unanswered requests are denied when your turn ends, or at ${deadline}.`,
     "</mythra_child_requests>",
