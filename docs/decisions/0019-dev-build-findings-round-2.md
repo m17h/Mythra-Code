@@ -32,6 +32,8 @@ recorded under each.
 6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
    for the installed Claude Code and Codex, run the right way for how each was installed.
 7. **G7 · The Inbox loses its subtitle.**
+   - As built: the title sits where other pages' titles do; "Back to the default order" moved beside it and shows
+     only once something has been moved.
 8. **G8 · Project instructions can be edited in the app.** "Open in editor" did nothing. It becomes Edit and Save
    right on the page, and a switch moves between `AGENTS.md` and `CLAUDE.md` when both exist.
 9. **G9 · A project's access level can be changed later.** It sets the starting level for the project's new
@@ -40,6 +42,11 @@ recorded under each.
     out of the app only; its folder and files stay on the computer.
 11. **G11 · In a thread, the usage footer follows the thread's provider.** The user can still switch it by hand, as
     now.
+    - As built: in a thread the footer shows the limit of the account that thread runs on (the 5-hour one, else
+      weekly; a saved pin for that provider picks the kind). With no plan limit it says "No plan usage", or
+      today's API spend if there is some; never $0.00. A limit picked in a thread lasts while the user stays on
+      it (Settings, the Receipt or a sub-agent opened from it keep it), ends on going to another thread or page,
+      and never changes the saved pin. A sub-agent shows its own provider. Switching threads crossfades.
 
 ## What it rules out
 

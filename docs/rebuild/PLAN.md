@@ -690,11 +690,11 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [ ] G4 Files an agent mentions are links that show the file in File Explorer or Finder.
   - [ ] G5 New Claude models (Opus 5.6, Sonnet 5.6) appear in the model picker.
   - [ ] G6 Settings › Updates: check for Mythra updates, and update Claude Code and Codex.
-  - [ ] G7 The Inbox has no subtitle.
+  - [x] G7 The Inbox has no subtitle.
   - [ ] G8 Project instructions are edited and saved in the app, with a switch between AGENTS.md and CLAUDE.md.
   - [ ] G9 A project's access level can be changed later, for its new threads.
   - [ ] G10 The project menu has Show in File Explorer and Remove from Mythra (the folder stays).
-  - [ ] G11 In a thread, the usage footer shows that thread's provider unless the user switches it.
+  - [x] G11 In a thread, the usage footer shows that thread's provider unless the user switches it.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 
