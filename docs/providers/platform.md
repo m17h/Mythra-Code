@@ -75,8 +75,14 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Handling: `mythra-spawn` sets `CREATE_NO_WINDOW` on every background child. A provider sign-in that
   needs a terminal uses `CREATE_NEW_CONSOLE` (or 2.0 opens the user's own terminal). Node's
   `windowsHide: true` alone isn't enough for grandchildren that the provider starts itself.
+  Git is the one exception: `packages/git` leaves the flag off, so its commands share the hidden
+  console `mythra-spawn --detach` gives the engine. With the flag, each command gets a console of its
+  own, whose `conhost.exe` takes almost as long to start as Git does (62 ms a command against 35 on a
+  busy PC), and every turn runs about 20 of them. Providers, checks, Run and `gh` keep the flag: what
+  they send to their console (Ctrl+C, a new title) must not reach the engine's.
 - Proof: Windows launch fixture: spawn `cmd /c echo` through `mythra-spawn` and assert no window via
-  `EnumWindows` for the child PID.
+  `EnumWindows` for the child PID. Git, 2026-12-21: 80 commands run by a program that the release
+  `mythra-spawn --detach` had started, with `EnumWindows` polled every 0.3 ms: no console window.
 - Last known versions: Windows 11
 - Removal condition: Never.
 - Source: src-tauri/src/process_launch.rs:5-53

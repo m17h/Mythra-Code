@@ -2,6 +2,7 @@
 // stdio like a real provider. Ops in (adapter → child): init, send, steer, interrupt, respond.
 // Frames out (child → adapter): ready, openFailed, resumeFailed, ev (a normalized event), req (an
 // unknown request kind), steerRejected. Runtime imports stay dependency-free for a fast start.
+import { existsSync } from "node:fs";
 import { LineSplitter } from "../process/lines.ts";
 import type { FakeScript, FakeStep, FakeTurn } from "./script.ts";
 
@@ -105,6 +106,9 @@ async function runStep(s: FakeStep, t: Running): Promise<void> {
           itemId: id,
           delta: chars.slice(i, i + chunk).join(""),
         });
+        if (s.everyMs === undefined) continue;
+        await until(t, () => false, s.everyMs);
+        if (t.interrupted) return;
       }
       return;
     }
@@ -198,6 +202,11 @@ async function runStep(s: FakeStep, t: Running): Promise<void> {
       });
     case "sleep":
       return until(t, () => false, s.ms);
+    case "hold":
+      while (existsSync(s.file) && (!t.interrupted || t.ignoreInterrupt)) {
+        await until(t, () => false, 10);
+      }
+      return;
     case "waitSteer": {
       const seen = t.steers.length;
       return until(t, () => t.steers.length > seen);

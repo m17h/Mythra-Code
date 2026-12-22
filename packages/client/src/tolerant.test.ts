@@ -1,7 +1,7 @@
 // A newer engine (protocol NOTES.md "Strictness"): unknown enum values, variants, entity types and
 // op kinds don't break a snapshot or a delta; they read as "unknown" and are logged once.
 import { afterEach, describe, expect, it } from "vitest";
-import { connectToFake, settle, waitFor } from "../test-support/harness.ts";
+import { connectToFake, itemOf, settle, waitFor } from "../test-support/harness.ts";
 import { FakeEngine, makeItem, makeThread } from "../test-support/index.ts";
 import type { MythraClient } from "./client.ts";
 import { selectThreadItems } from "./selectors.ts";
@@ -13,7 +13,7 @@ const KEY = `thread:${T}`;
 let client: MythraClient | undefined;
 
 const textOf = (s: ClientState, itemId: string) =>
-  (s.entities.item.get(itemId) as { text?: string } | undefined)?.text;
+  (itemOf(s, itemId) as { text?: string } | undefined)?.text;
 afterEach(() => client?.close());
 
 describe("tolerance", () => {

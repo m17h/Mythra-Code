@@ -95,38 +95,65 @@ export async function sessionTurns(store: Store): Promise<Map<number, history.Se
 }
 
 /**
- * The index summed per group. The groups drive the loop, so each reads its range off the index.
- * Requests in a session Mythra ran turns in are grouped by that session too, and by their own time
- * where the session's turns differ, so each gets its turn's billing, thread and account; every other
- * request was logged outside Mythra: who paid is what its session's log names, else billing.ts's
- * default, and its account is the one whose folder logged it.
+ * The most requests one statement sums. The store does one thing at a time, so what agents write
+ * meanwhile waits until the statement ends.
+ */
+const SLICE_REQUESTS = 10_000;
+
+/**
+ * One slice of the index, summed per group: Mythra's sessions, those whose turns differ, and the
+ * spans to read, each `[bucket, from, to)`. The spans drive the loop, so each reads its range off
+ * the index.
+ */
+const SUM_SLICE = `
+  WITH mythra(id) AS (SELECT value FROM json_each(?)),
+      split(id) AS (SELECT value FROM json_each(?))
+    SELECT b.value ->> 0 AS bucket, h.provider AS provider, h.model AS model, f.project AS project,
+      CASE WHEN h.session_id IN mythra THEN h.session_id END AS session,
+      CASE WHEN h.session_id IN split THEN h.at END AS split_at,
+      s.billing AS logged, h.account AS account, count(*) AS requests, sum(h.input) AS input,
+      sum(h.output) AS output,
+      sum(h.cache_read) AS cache_read, sum(h.cache_write) AS cache_write,
+      sum(h.cache_write_long) AS cache_write_long, sum(h.reasoning) AS reasoning
+    FROM json_each(?) b
+    CROSS JOIN usage_history h ON h.at >= (b.value ->> 1) AND h.at < (b.value ->> 2)
+    LEFT JOIN usage_history_folders f ON f.id = h.folder_id
+    LEFT JOIN usage_history_sessions s ON s.id = h.session_id
+    -- 1, 5 and 6: the bucket, session and split_at columns above.
+    GROUP BY 1, h.provider, h.model, f.project, 5, 6, s.billing, h.account`;
+
+/**
+ * The index summed per group. Requests in a session Mythra ran turns in are grouped by that session
+ * too, and by their own time where the session's turns differ, so each gets its turn's billing,
+ * thread and account; every other request was logged outside Mythra: who paid is what its session's
+ * log names, else billing.ts's default, and its account is the one whose folder logged it. The range
+ * is read in slices, so a group can come back in parts, which `buildHistory` adds up.
  */
 export async function readGroups(
   store: Store,
   buckets: readonly history.BucketSpan[],
   sessions: ReadonlyMap<number, readonly history.SessionTurn[]>,
+  sliceRequests = SLICE_REQUESTS,
 ): Promise<history.HistoryGroup[]> {
-  const spans = JSON.stringify(buckets.map((b) => [b.start.getTime(), b.end.getTime()]));
   const mythra = [...sessions.keys()];
   const split = mythra.filter((id) => !history.uniform(sessions.get(id) ?? []));
-  const rows = await store.all<GroupRow>(
-    `WITH mythra(id) AS (SELECT value FROM json_each(?)),
-          split(id) AS (SELECT value FROM json_each(?))
-      SELECT b.key AS bucket, h.provider AS provider, h.model AS model, f.project AS project,
-        CASE WHEN h.session_id IN mythra THEN h.session_id END AS session,
-        CASE WHEN h.session_id IN split THEN h.at END AS split_at,
-        s.billing AS logged, h.account AS account, count(*) AS requests, sum(h.input) AS input,
-        sum(h.output) AS output,
-        sum(h.cache_read) AS cache_read, sum(h.cache_write) AS cache_write,
-        sum(h.cache_write_long) AS cache_write_long, sum(h.reasoning) AS reasoning
-      FROM json_each(?) b
-      CROSS JOIN usage_history h ON h.at >= (b.value ->> 0) AND h.at < (b.value ->> 1)
-      LEFT JOIN usage_history_folders f ON f.id = h.folder_id
-      LEFT JOIN usage_history_sessions s ON s.id = h.session_id
-      -- 5 and 6: the session and split_at columns above.
-      GROUP BY b.key, h.provider, h.model, f.project, 5, 6, s.billing, h.account`,
-    [JSON.stringify(mythra), JSON.stringify(split), spans],
-  );
+  const rows: GroupRow[] = [];
+  const end = buckets.at(-1)?.end.getTime() ?? 0;
+  let from = buckets[0]?.start.getTime() ?? end;
+  while (from < end) {
+    const next = await store.get<{ at: number }>(
+      "SELECT at FROM usage_history WHERE at >= ? AND at < ? ORDER BY at LIMIT 1 OFFSET ?",
+      [from, end, sliceRequests],
+    );
+    // Always forward, also where more requests than a slice holds share one instant.
+    const to = next ? Math.max(next.at, from + 1) : end;
+    const spans = buckets
+      .map((b, i) => [i, Math.max(b.start.getTime(), from), Math.min(b.end.getTime(), to)] as const)
+      .filter(([, start, stop]) => start < stop);
+    const params = [mythra, split, spans].map((p) => JSON.stringify(p));
+    for (const row of await store.all<GroupRow>(SUM_SLICE, params)) rows.push(row);
+    from = to;
+  }
   return rows.map((r) => {
     const turns = r.session === null ? undefined : sessions.get(r.session);
     const turn = turns && (r.split_at === null ? turns[0] : history.turnAt(turns, r.split_at));

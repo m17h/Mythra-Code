@@ -38,24 +38,39 @@ interface DeltaBatchLike {
   ops: unknown[];
 }
 
+export interface SubscriptionTimings {
+  /** How long a topic stays open after its last consumer leaves. */
+  graceMs: number;
+  /** Runs `apply` once, soon: when the deltas waiting by then are applied. */
+  schedule: (apply: () => void) => void;
+}
+
 const noop = () => {};
 
 export class Subscriptions {
   private readonly byKey = new Map<string, Sub>();
   private readonly bySubId = new Map<string, Sub>();
+  /** Deltas received and not applied yet, in order. */
+  private waiting: DeltaBatchLike[] = [];
 
   private readonly conn: Connection;
   private readonly store: Store;
   private readonly log: OnceLog;
   private readonly logger: ClientLogger;
-  private readonly graceMs: number;
+  private readonly timings: SubscriptionTimings;
 
-  constructor(conn: Connection, store: Store, log: OnceLog, logger: ClientLogger, graceMs: number) {
+  constructor(
+    conn: Connection,
+    store: Store,
+    log: OnceLog,
+    logger: ClientLogger,
+    timings: SubscriptionTimings,
+  ) {
     this.conn = conn;
     this.store = store;
     this.log = log;
     this.logger = logger;
-    this.graceMs = graceMs;
+    this.timings = timings;
   }
 
   has(key: string): boolean {
@@ -105,6 +120,7 @@ export class Subscriptions {
   }
 
   onDisconnected(): void {
+    this.flush();
     this.bySubId.clear();
     this.store.update((tx) => {
       for (const sub of this.byKey.values()) {
@@ -116,10 +132,13 @@ export class Subscriptions {
   }
 
   onNotification(method: string, params: unknown): void {
+    if (method === "sub.delta") {
+      this.waiting.push(params as DeltaBatchLike);
+      if (this.waiting.length === 1) this.timings.schedule(() => this.flush());
+      return;
+    }
+    this.flush(); // whatever arrived first is applied first
     switch (method) {
-      case "sub.delta":
-        this.onDelta(params as DeltaBatchLike);
-        break;
       case "sub.resnapshot":
         this.onResnapshot(params as { subId?: unknown; snapshot?: unknown; watermark?: unknown });
         break;
@@ -139,11 +158,12 @@ export class Subscriptions {
   private release(sub: Sub): void {
     sub.refs--;
     if (sub.refs > 0) return;
-    if (this.graceMs <= 0) {
+    const { graceMs } = this.timings;
+    if (graceMs <= 0) {
       this.dispose(sub);
       return;
     }
-    sub.closeTimer = setTimeout(() => this.dispose(sub), this.graceMs);
+    sub.closeTimer = setTimeout(() => this.dispose(sub), graceMs);
   }
 
   private dispose(sub: Sub): void {
@@ -234,20 +254,35 @@ export class Subscriptions {
     sub.lastN = lastN;
   }
 
-  private onDelta(batch: DeltaBatchLike): void {
-    const sub = typeof batch?.subId === "string" ? this.bySubId.get(batch.subId) : undefined;
-    if (!sub || typeof batch.n !== "number" || !Array.isArray(batch.ops)) return;
-    if (sub.lastN !== null && batch.n <= sub.lastN) return; // already applied
-    if (sub.lastN !== null && batch.n !== sub.lastN + 1) {
-      this.logger.warn(
-        `mythra client: delta gap on ${sub.key} (expected ${sub.lastN + 1}, got ${batch.n}); resnapshotting`,
-      );
-      this.resnapshot(sub);
-      return;
+  /** Applies the waiting deltas as one change of the store. */
+  flush(): void {
+    if (!this.waiting.length) return;
+    const waiting = this.waiting;
+    this.waiting = [];
+    const applied = new Map<Sub, DeltaBatchLike>();
+    const gaps = new Set<Sub>();
+    this.store.update((tx) => {
+      for (const batch of waiting) {
+        const sub = typeof batch?.subId === "string" ? this.bySubId.get(batch.subId) : undefined;
+        if (!sub || typeof batch.n !== "number" || !Array.isArray(batch.ops)) continue;
+        const lastN = applied.get(sub)?.n ?? sub.lastN;
+        if (gaps.has(sub) || (lastN !== null && batch.n <= lastN)) continue; // already applied
+        if (lastN !== null && batch.n !== lastN + 1) {
+          this.logger.warn(
+            `mythra client: delta gap on ${sub.key} (expected ${lastN + 1}, got ${batch.n}); resnapshotting`,
+          );
+          gaps.add(sub);
+          continue;
+        }
+        this.applyOps(tx, sub, batch.ops);
+        applied.set(sub, batch);
+      }
+    });
+    for (const [sub, batch] of applied) {
+      sub.lastN = batch.n;
+      if (typeof batch.watermark === "string") sub.watermark = batch.watermark;
     }
-    this.store.update((tx) => this.applyOps(tx, sub, batch.ops));
-    sub.lastN = batch.n;
-    if (typeof batch.watermark === "string") sub.watermark = batch.watermark;
+    for (const sub of gaps) this.resnapshot(sub);
   }
 
   /** Our own resnapshot after a gap: drop this engine subscription and open a fresh snapshot. */

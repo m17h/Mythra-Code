@@ -3,6 +3,8 @@
 //   stage [--dev]   Node (pinned, SHA-256 checked, cached outside the repo), mythra-spawn and the
 //                   esbuild engine bundle, staged in src-tauri/binaries/ (git-ignored)
 //   dev             stage --dev, then `tauri dev` with the dev identity (com.mythra.code.dev)
+//   perf            the shell `pnpm perf` measures in (com.mythra.code.perf): the built UI in a debug
+//                   shell, no sidecars (the harness starts its own engine), never bundled
 //   build [--flavor beta|release|staging] [--config <file>]...
 //                   stage, then `tauri build`: the NSIS installer. Older installers of this product
 //                   are deleted first, so only the latest stays. The flavor is the identity it's
@@ -306,6 +308,21 @@ async function buildFlavor(flavor, configs) {
   console.log(`installer: ${installer} (${(statSync(installer).size / 2 ** 20).toFixed(1)} MiB)`);
 }
 
+async function buildPerfShell() {
+  // Debug, so it never touches the release output an installer is made from. Only our own crate
+  // drops its debug assertions: that makes it a window program with no console, like the release.
+  const windowed = "profile.dev.package.mythra-code.debug-assertions=false";
+  const config = join(tauriDir, "tauri.perf.conf.json");
+  const args = [tauriBin(), "build", "--debug", "--no-bundle", "--config", config];
+  await takePackagingLock();
+  await run("tauri build (perf)", process.execPath, [...args, "--", "--config", windowed], {
+    env: cargoEnv(),
+    timeoutMs: 20 * MIN,
+  });
+  const exe = process.platform === "win32" ? ".exe" : "";
+  console.log(`perf shell: ${join(cargoTargetDir(), "debug", `mythra-code-perf${exe}`)}`);
+}
+
 /**
  * For other scripts: `build` as one named step with its output in the step's log. Returns the
  * installer's path.
@@ -339,11 +356,12 @@ async function main() {
       env: cargoEnv(),
     });
   }
+  if (command === "perf") return buildPerfShell();
   if (command === "build" && values.flavor !== "dev" && Object.hasOwn(FLAVORS, values.flavor)) {
     return buildFlavor(values.flavor, values.config);
   }
   console.error(
-    "usage: node scripts/desktop.mjs stage [--dev] | dev | build [--flavor beta|release|staging]",
+    "usage: node scripts/desktop.mjs stage [--dev] | dev | perf | build [--flavor beta|release|staging]",
   );
   process.exitCode = 64;
 }

@@ -13,7 +13,7 @@ src-tauri/            the shell: window, tray and counts, notifications, open-in
                       updates (updater.rs), the app-drawn window frame on Windows (chrome.rs,
                       snap.rs), the agent visuals' frame origin (frame_host.rs)
 src-tauri/nsis/       hooks.nsh: drain-then-install and drain-then-uninstall (M7.3)
-scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; build (NSIS)
+scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; perf; build (NSIS)
 ```
 
 ## Commands
@@ -23,6 +23,7 @@ scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; build (NSI
 | `pnpm desktop:dev` | Stages the sidecars (engine bundled as a dev build), then `tauri dev` with `tauri.dev.conf.json`: identity `com.mythra.code.dev`, data in `~/.mythra/code-dev`, the Vite dev server. |
 | `pnpm desktop:build` | Stages the sidecars, deletes this product's older installers, then `tauri build`: `<CARGO_TARGET_DIR>\release\bundle\nsis\Mythra Code Beta_<version>_x64-setup.exe`. |
 | `pnpm --filter @mythra/desktop run stage` | Only the staging step (`run` is needed: pnpm 12 has its own `stage` command). |
+| `node scripts/desktop.mjs perf` | The shell `pnpm perf` measures in: the built UI in a debug shell with `tauri.perf.conf.json`, without the sidecars (the harness starts its own engine) and never as an installer. `pnpm perf` runs it for you. |
 | `pnpm release:*` | Builds, signs and publishes a release: [releasing](../../docs/operations/releasing.md). |
 | `pnpm staging:drill` | Installs a staging build of 1.x and lets it update itself to this checkout, twice more after that, then installs fresh: [update drill](../../docs/operations/update-drill.md). |
 
@@ -50,6 +51,7 @@ Staging puts everything in `src-tauri/binaries/` (git-ignored, removed by `pnpm 
 | `desktop:build` (Alpha) | `com.mythra.code.beta` | Mythra Code Beta | `mythra-code-beta` | `~/.mythra/code-beta` |
 | `release:build` | `com.kiwi.harness` | Mythra Code | `mythra-code` | `~/.mythra/code` |
 | `staging:drill` | `com.mythra.code.staging` | Mythra Code Staging | `mythra-code-staging` | `~/.mythra/code-staging` |
+| `perf` (never installed) | `com.mythra.code.perf` | Mythra Code Perf | `mythra-code-perf` | the run's own folder; `~/.mythra/code-perf` if started by hand |
 
 The beta installs per user into `%LOCALAPPDATA%\Mythra Code Beta\`, next to 1.x. The release has 1.x's
 identity, so it replaces 1.x in place. Its values (PLAN.md section 4) are in

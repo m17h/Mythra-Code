@@ -118,6 +118,26 @@ describe("snapshots", () => {
     expect(treeIdentity(snap)).toBe(await currentTreeIdentity(git, wt.path));
   });
 
+  it("keeps the staged state reachable from its ref, so the user's git gc can't drop it", async () => {
+    const repo = makeRepo();
+    const reachable = async () => {
+      const s = await captureSnapshot(git, repo.dir);
+      expect(repo.git(["rev-list", "--objects", s.ref])).toContain(s.indexTree);
+      return s;
+    };
+    repo.write("a.txt", "one\n");
+    repo.git(["add", "a.txt"]);
+    repo.write("a.txt", "one, edited\n");
+    expect((await reachable()).head).toBeNull(); // before the first commit
+    repo.commitAll("init");
+    repo.write("a.txt", "two\n");
+    await reachable(); // nothing staged: HEAD's tree
+    repo.git(["add", "a.txt"]);
+    await reachable(); // everything staged: the snapshot's own tree
+    repo.write("a.txt", "three\n");
+    await reachable(); // staged, then edited: in neither
+  });
+
   // quirk: GIT-030
   it("hashes the files again and again without growing the repository", async () => {
     const repo = makeRepo();
