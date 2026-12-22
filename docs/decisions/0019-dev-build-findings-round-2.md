@@ -1,0 +1,49 @@
+# 0019 · Eleven changes from Morgan's second look at the dev build
+
+- **Status:** accepted
+- **Date:** 2026-12-22
+- **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
+- **Changes:** M7.8 findings G1–G11 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
+  panel, the sidebar project menu, Inbox, the sidebar footer, adding a project); Settings › Updates
+
+## Context
+
+Morgan ran the dev build again on 2026-12-22, after round 1 ([0017](0017-dev-build-findings-round-1.md)) was merged.
+These came out of that look. G3, G5 and G9 started as questions; their answers and what was built from them are
+recorded under each.
+
+## Decisions
+
+1. **G1 · The model picker's effort explanation goes.** In its place, one quiet line with a small up-pointing
+   right-angle arrow says that right-clicking a level makes it the default across the app (F14).
+2. **G2 · Every sub-agent goes through Mythra.** Morgan asked Haiku to start a sub-agent and nothing appeared: the
+   provider's own sub-agent tool ran it inside the CLI, outside Mythra's orchestration. Any sub-agent an agent in
+   Mythra starts is a Mythra sub-agent, shown in the app; a native one that slips through is still shown, never
+   dropped. The Agents panel lists only sub-agents, and only those of the thread being viewed. A new one fades in
+   and glides down a little from the top, pushing the others down a spot, the same whatever the motion setting
+   says.
+3. **G3 · Agents can show better HTML and CSS in the chat.** Improve what agents can show (the app's look inside
+   the visual, sizing, guidance, a clear fallback) without loosening the sandbox. Bigger ideas come back to Morgan.
+4. **G4 · Files an agent mentions are links.** Clicking one shows it in File Explorer (Finder on a Mac) with the
+   file selected. Only real files inside the thread's checkout or project are linked; a link reveals, never opens
+   or runs.
+5. **G5 · New Claude models show up.** Opus 5.6 and Sonnet 5.6 were missing from the picker; new models should
+   appear without a code change where the provider allows it.
+6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
+   for the installed Claude Code and Codex, run the right way for how each was installed.
+7. **G7 · The Inbox loses its subtitle.**
+8. **G8 · Project instructions can be edited in the app.** "Open in editor" did nothing. It becomes Edit and Save
+   right on the page, and a switch moves between `AGENTS.md` and `CLAUDE.md` when both exist.
+9. **G9 · A project's access level can be changed later.** It sets the starting level for the project's new
+   threads (decision 0018), and can be changed in the project's settings with the same rules.
+10. **G10 · The project's ⋯ menu gets "Show in File Explorer" and "Remove from Mythra".** Removing takes the project
+    out of the app only; its folder and files stay on the computer.
+11. **G11 · In a thread, the usage footer follows the thread's provider.** The user can still switch it by hand, as
+    now.
+
+## What it rules out
+
+- A sub-agent the user can't see.
+- A file link that opens or runs a file, or reveals a path outside the thread's checkout or project.
+- Deleting a project's folder from "Remove from Mythra".
+- Updating Claude Code or Codex by changing their config or sign-in files.
