@@ -122,8 +122,11 @@ recorded under each.
 
 12. **G12 · A welcoming first run.** Added by Morgan later on 2026-12-22. A new user is welcomed warmly and guided
     through what matters most: connecting a provider, optionally GitHub, a first project, then a short look at
-    how to work in Mythra. Every step after providers can be skipped, the flow resumes after a restart, can be run
-    again later, and isn't forced on people upgrading.
+    how to work in Mythra. Every step after providers can be skipped, the flow resumes after a restart, and can be
+    run again later.
+    - Changed by Morgan later the same day: everyone sees it once, the first time they open the new version,
+      new users and people upgrading alike. Someone who used Mythra before is welcomed to "the new Mythra Code",
+      and steps they've already done (providers, GitHub, projects) show as done and stay quick.
 
 13. **G13 · The animated logo.** Added by Morgan later on 2026-12-22. The `>` blinks in light mode as it does in
     dark. Every so often the logo's pieces drift gently apart and settle back together, as the original logo
