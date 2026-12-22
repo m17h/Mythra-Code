@@ -1,7 +1,8 @@
 // The basic Receipt (lifecycle.md §2.1 step 6, product.md §2.6): when an accepted turn ends in a
 // Git checkout, what the task changed so far (its base snapshot to the turn's end snapshot), the
-// check runs queued after it (step 7), the agent's report, risk flags (risks.ts) and a commit
-// message for Keep to start from. Stored without its freshness, which core computes (§9.3).
+// check runs queued after it (step 7), the agent's report or else its last message, risk flags
+// (risks.ts) and a commit message for Keep to start from. Stored without its freshness, which core
+// computes (§9.3).
 import { engine } from "@mythra/core";
 import type {
   AgentReport,
@@ -22,6 +23,8 @@ export { checkInputRisks } from "./risks.ts";
 type Outcome = Receipt["outcome"];
 const OUTCOMES: readonly TurnStatus[] = ["completed", "interrupted", "failed"];
 const SUBJECT_MAX = 72;
+/** As much of an agent's last message as a sub-agent's result carries to its parent. */
+const MESSAGE_MAX = 16 * 1024;
 
 export class Receipts {
   readonly #a: Attached;
@@ -67,6 +70,7 @@ export class Receipts {
           : Promise.resolve({ patch: "", truncated: false }),
     });
     const report = await this.#report(turn);
+    const lastMessage = report ? null : await this.#lastMessage(turn);
     const started = Date.parse(turn.startedAt ?? turn.createdAt);
     const ended = Date.parse(turn.endedAt ?? new Date(host.ports.clock.now()).toISOString());
     return {
@@ -83,6 +87,7 @@ export class Receipts {
       checkRunIds: [],
       risks,
       agentReport: report,
+      ...(lastMessage ? { lastMessage } : {}),
       ...(turn.usage ? { usage: turn.usage } : {}),
       durationMs: Math.max(0, ended - started),
       provider: turn.binding.provider,
@@ -157,6 +162,16 @@ export class Receipts {
       [turn.id],
     );
     return row ? (JSON.parse(row.doc) as { report: AgentReport }).report : null;
+  }
+
+  /** The last thing the agent said in the turn, for a run without a report. */
+  async #lastMessage(turn: Turn): Promise<Receipt["lastMessage"] | null> {
+    const row = await this.#a.store.get<{ text: string }>(
+      `SELECT trim(json_extract(doc, '$.text'), char(9, 10, 13, 32)) AS text FROM items
+        WHERE turn_id = ? AND type = 'assistant' AND text <> '' ORDER BY seq DESC LIMIT 1`,
+      [turn.id],
+    );
+    return row ? engine.cutBytes(row.text, MESSAGE_MAX) : null;
   }
 }
 

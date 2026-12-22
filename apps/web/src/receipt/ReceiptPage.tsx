@@ -27,8 +27,10 @@ import { Paths } from "./Paths.tsx";
 import styles from "./Receipt.module.css";
 import { Reproduction } from "./Repro.tsx";
 import { reproChecks } from "./repro.ts";
+import { AgentSays, Told } from "./Said.tsx";
 import { SecondOpinion } from "./SecondOpinion.tsx";
 import { useLandLook } from "./useLand.ts";
+import { useTotals } from "./useTotals.ts";
 import { duration, outcomeWord, riskWord } from "./words.ts";
 
 type Receipt = EntityOf<"receipt">;
@@ -70,6 +72,7 @@ function ReceiptFor({
   // The task's other attempts, with their latest Receipts.
   useTask(thread?.taskId);
   const attempts = useAttempts(thread?.taskId);
+  const totals = useTotals(attempts);
   // Check names come from the project's check definitions.
   useEffect(() => client.subscribe("project", { projectId }).unsubscribe, [client, projectId]);
   const receipt = useSelector((s) =>
@@ -120,7 +123,7 @@ function ReceiptFor({
       )}
     </div>
   );
-  const compared = several && <Matrix attempts={attempts} current={threadId} />;
+  const compared = several && <Matrix attempts={attempts} current={threadId} totals={totals} />;
   if (!thread || !receipt) {
     return (
       <div className={styles.scroll}>
@@ -178,6 +181,7 @@ function ReceiptFor({
         {head}
         {compared}
         <Outcome receipt={receipt} label={thread.label} />
+        <Told key={threadId} threadId={threadId} all={totals.get(threadId)?.instructions ?? []} />
         {isStale(receipt) && (
           <p className={styles.stale} role="status">
             <Icon name="clock" size={14} className={styles.staleIcon} />
@@ -275,43 +279,5 @@ function Risks({ receipt }: { receipt: Receipt }) {
         </div>
       )}
     </section>
-  );
-}
-
-/** What the agent reported, visibly separate from what Mythra observed. */
-function AgentSays({ receipt }: { receipt: Receipt }) {
-  const r = receipt.agentReport;
-  const model = useModelLabel(receipt);
-  return (
-    <section className={styles.sec} aria-labelledby="rc-says">
-      <h2 className={styles.secHead} id="rc-says">
-        Agent says <span className={styles.meta}>{model}</span>
-      </h2>
-      {!r ? (
-        <p className={styles.quiet}>The agent didn't file a report for this run.</p>
-      ) : (
-        <div className={styles.says}>
-          <p>{r.summary}</p>
-          <ReportList title="Verified" items={r.verified} />
-          <ReportList title="Not verified" items={r.notVerified} />
-          <ReportList title="Risks it sees" items={r.risks} />
-          <ReportList title="Follow-ups" items={r.followUps} />
-        </div>
-      )}
-    </section>
-  );
-}
-
-function ReportList({ title, items }: { title: string; items: readonly string[] }) {
-  if (items.length === 0) return null;
-  return (
-    <>
-      <h3 className={styles.listHead}>{title}</h3>
-      <ul>
-        {items.map((t) => (
-          <li key={t}>{t}</li>
-        ))}
-      </ul>
-    </>
   );
 }

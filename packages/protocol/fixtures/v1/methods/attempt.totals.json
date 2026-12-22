@@ -15,13 +15,22 @@
           "reasoningTokens": 600,
           "estimatedCostUsd": 0.21,
           "billing": "subscription"
-        }
+        },
+        "instructions": [
+          {
+            "itemId": "itm_01JFX0ITEM00000000000005",
+            "at": "2026-12-19T10:01:30.000Z",
+            "text": "Leave the old test as it is.",
+            "truncated": false
+          }
+        ]
       },
       {
         "threadId": "thr_01JFX0THREAD0000000000002",
         "runs": 0,
         "durationMs": 0,
-        "usage": null
+        "usage": null,
+        "instructions": []
       }
     ]
   }

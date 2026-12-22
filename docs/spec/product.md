@@ -231,6 +231,8 @@ per attempt, older ones kept as history.
 | Checks: name, result, exit code, duration, tree hash, link to output | ✓ | |
 | Risk flags | ✓ | |
 | Agent's report (`mythra_report`), **visibly separate** under "Agent says" | ✓ | |
+| Without a report: the agent's last message, quoted there as its own words | | ✓ |
+| What the user told it after its first message ("Got 2 extra instructions from you"), with the words | | ✓ |
 | Tree hash the receipt is bound to | ✓ | |
 | Freshness (`current` / `stale` with reason) | | ✓ |
 | Criteria with per-attempt status | | ✓ |
@@ -261,9 +263,10 @@ script, one press approves its version instead.
 **Side by side** [M4.5]. With two or more attempts at a task, the Receipt opens on one table: a column per
 attempt, and a row for each done criterion, each reproduction check (with its run on the starting files), every
 other check, the risks, the findings and the changes. A column's head says where the attempt stands, how long
-it ran and what it cost: money on an API key, the plan's name on a subscription. Pressing it chooses that
-attempt: its changes, evidence and actions are below, so the one you pick is one press from Keep, and then
-Land. **Compare with** puts another attempt's diffs beside its own, file by file. A cell follows the rules of
+it ran and what it cost: money on an API key, the plan's name on a subscription. It also says how many extra
+instructions the attempt got: they all start from the same request, so one that was told more had more to go by.
+Pressing it chooses that attempt: its changes, evidence and actions are below, so the one you pick is one press
+from Keep, and then Land. **Compare with** puts another attempt's diffs beside its own, file by file. A cell follows the rules of
 the section it's from, so an edited test or an old result is marked here too, and Mythra never names a winner.
 
 **Findings** [M4.5] are notes pinned to lines of an attempt's diff: a **blocker**, something you **should fix**,

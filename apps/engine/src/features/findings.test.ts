@@ -253,6 +253,10 @@ describe("an attempt's findings", () => {
     });
     const { attempts } = await h.query<{ attempts: AttemptTotals[] }>("attempt.totals", { taskId });
     expect(attempts).toMatchObject([{ threadId, runs: 5, usage: { inputTokens: 1_200 } }]);
+    // What it was told after its first message: three more, and the changes just asked for.
+    const told = attempts[0]?.instructions?.map((i) => i.text.split("\n")[0]);
+    const changes = "Please make these changes, then say what you did about each one.";
+    expect(told).toEqual(["Go on", "Go on", "Go on", changes]);
     expect(attempts[0]?.durationMs).toBeGreaterThan(0);
   });
 });
