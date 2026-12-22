@@ -4,6 +4,7 @@
 import type { EntityOf } from "@mythra/client";
 import { AnsweredNotice, AskedLine } from "../agents/AgentLines.tsx";
 import { useSelector } from "../data/hooks.ts";
+import { answeredWords } from "../data/requests.ts";
 import { RedoButton } from "../undo/RedoButton.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { LimitOffer } from "./LimitOffer.tsx";
@@ -120,10 +121,8 @@ function answerWords(request: EntityOf<"request">): { ok: boolean; words: string
   if (!answer) return null;
   if (answer.kind === "approval") {
     const option = request.options.find((o) => o.id === answer.optionId);
-    if (option?.kind === "deny") return { ok: false, words: "Denied" };
-    if (option?.kind === "allowSession") return { ok: true, words: "Allowed for this session" };
-    if (option?.kind === "allow") return { ok: true, words: "Allowed once" };
-    return { ok: true, words: option?.label ?? "Answered" };
+    const words = answeredWords(option?.kind) ?? option?.label ?? "Answered";
+    return { ok: option?.kind !== "deny", words };
   }
   if (answer.kind === "question") return { ok: true, words: "Answered" };
   if ("approve" in answer)

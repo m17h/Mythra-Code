@@ -54,25 +54,16 @@ export function RequestBody({
   const main = allow ?? choices.find((c) => c !== deny);
   const about = aboutOf(prompt);
 
-  /** The same words on the button and in Ctrl+K. */
-  const label = (c: (typeof choices)[number]) => {
-    if (c === deny) return "Deny";
-    const kind = kindOf(c.id);
-    if (kind === "allow") return "Allow once";
-    return kind === "allowSession" ? "Allow for this thread" : c.label;
-  };
-  const allowLabel = allow && label(allow);
-
   useEffect(() => {
     if (disabled) return bindKeys(null);
     bindKeys({
       id: request.id,
       about,
-      allow: allow && allowLabel ? { label: allowLabel, run: allow.choose } : undefined,
-      deny: deny && { label: "Deny", run: deny.choose },
+      allow: allow && { label: allow.label, run: allow.choose },
+      deny: deny && { label: deny.label, run: deny.choose },
     });
     return () => bindKeys(null);
-  }, [bindKeys, request.id, about, allow, allowLabel, deny, disabled]);
+  }, [bindKeys, request.id, about, allow, deny, disabled]);
 
   return (
     <div className={styles.card}>
@@ -131,7 +122,7 @@ export function RequestBody({
                   if (seen()) void c.choose();
                 }}
               >
-                {label(c)}
+                {c.label}
               </Button>
             );
           })

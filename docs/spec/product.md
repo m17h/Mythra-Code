@@ -199,7 +199,7 @@ Requests:
 
 | Kind | Example | Answers |
 | --- | --- | --- |
-| `approval` | Run `rm -rf build`; write outside checkout; network | Provider-native options (allow once / for session / deny, with optional feedback) |
+| `approval` | Run `rm -rf build`; write outside checkout; network | Provider-native options, called the same wherever they're shown: **Allow once**, **Allow for this thread** (for the provider's session), **Deny**, or Codex's **Deny and stop**; with optional feedback |
 | `question` | Agent asks the user to choose | Options and/or free text |
 | `childLaunch` | Parent wants a paid child (API-key or unknown billing) | Approve / reject (shows cost source, scope, checkout) |
 | `runControl` | Agent wants to start/stop Run | Approve / reject (once, or for this thread) |

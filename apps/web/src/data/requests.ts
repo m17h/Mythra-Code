@@ -10,6 +10,33 @@ interface Choice {
   answer: RequestAnswer;
 }
 
+/**
+ * What an answer to a permission request is called: the same on a thread's card, in the Inbox, in
+ * Ctrl+K and in the record it leaves. By the kind the engine reports, never by a provider's own
+ * label; `same` is how our providers word that very answer.
+ */
+const WORDS: Record<string, { label: string; answered: string; same: readonly string[] }> = {
+  allow: { label: "Allow once", answered: "Allowed once", same: ["Allow"] },
+  allowSession: {
+    label: "Allow for this thread",
+    answered: "Allowed for this thread",
+    same: ["Allow for this session"],
+  },
+  deny: { label: "Deny", answered: "Denied", same: [] },
+};
+
+/** The answer's name, with the provider's own words when they say something else. */
+function labelOf(kind: string, own: string): string | undefined {
+  const words = WORDS[kind];
+  if (!words || !own || own === words.label || words.same.includes(own)) return words?.label;
+  // More than a plain no, and still a no: Codex's "Deny and stop" also ends the turn.
+  if (kind === "deny" && own.startsWith(`${words.label} `)) return own;
+  return `${words.label} · ${own}`;
+}
+
+/** An answered request's record: "Allowed once". Undefined for a kind this build doesn't know. */
+export const answeredWords = (kind: string | undefined) => WORDS[kind ?? ""]?.answered;
+
 // A newer engine may send an unfamiliar discriminator, action or option. Never
 // infer allow/deny from a label or synthesize a provider's option id.
 function requestActions(request: Pending) {
@@ -25,14 +52,9 @@ function requestActions(request: Pending) {
     // Conflicting meanings for the same id cannot be safely distinguished.
     if (ids.size !== request.options.length) return { prompt, choices };
     for (const o of request.options) {
-      if (!o.id) continue;
-      let label: string;
-      if (o.kind === "deny") label = "Deny";
-      else if (prompt && o.kind === "allow") label = "Allow";
-      else if (prompt && o.kind === "allowSession") label = "Allow for this session";
-      else continue;
-      if (prompt && o.label && o.label !== label) label += ` · ${o.label}`;
-      choices.push({ label, answer: { kind: "approval", optionId: o.id } });
+      // A request this build can't read can only be denied, whatever its options are called.
+      const label = prompt ? labelOf(o.kind, o.label) : o.kind === "deny" && labelOf(o.kind, "");
+      if (o.id && label) choices.push({ label, answer: { kind: "approval", optionId: o.id } });
     }
   }
   return { prompt, choices };

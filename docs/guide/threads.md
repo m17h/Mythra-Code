@@ -23,13 +23,14 @@ ask before an edit.
 
 When an agent needs permission, choose:
 
-- **Allow**: just this once.
-- **Allow for this session**: don't ask again for the same kind of thing in this thread. After you
+- **Allow once**: just this time.
+- **Allow for this thread**: don't ask again for the same kind of thing in this thread. After you
   restart Mythra, or change the model or the account, the agent may ask again.
 - **Deny**: the agent is told no, and works on without it.
+- **Deny and stop** (Codex): the agent is told no, and stops.
 
-When it has a question, pick an answer or write your own. The same request also waits in your
-[Inbox](inbox.md), where the first two are called **Allow once** and **Allow for this thread**.
+The same buttons wait in your [Inbox](inbox.md) too. When the agent has a question, pick an answer or write
+your own.
 
 What you allow runs with your own account's rights, so read a command before you allow it.
 

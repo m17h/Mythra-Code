@@ -129,7 +129,7 @@ it("claims the displayed revision once across double click and a lost reply", as
   engine.loseNextResponse("request.answer");
   await mount();
   await act(async () => {
-    const allow = button("Allow");
+    const allow = button("Allow once");
     allow.click();
     allow.click();
     await waitFor(client, (s) => s.connection.phase === "reconnecting");
