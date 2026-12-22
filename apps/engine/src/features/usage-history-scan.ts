@@ -18,28 +18,32 @@ type Unnumbered<T> = T extends unknown ? Omit<T, "id"> : never;
 /** A transaction holds about this many requests. */
 const BATCH_ROWS = 4000;
 
-/** The workers, each reading one log at a time. */
+/**
+ * The workers, each reading one log at a time. One starts with the first log it gets: most scans find
+ * a changed log or two, and starting all six takes 0.2 s of CPU time.
+ */
 class Pool {
-  readonly #workers: Worker[];
+  readonly size: number;
+  readonly #url: URL;
+  readonly #workers: Worker[] = [];
   readonly #waiting = new Map<number, (r: ScanReply) => void>();
   #seq = 0;
   #failed: Error | null = null;
 
   constructor(url: URL, size: number) {
-    this.#workers = Array.from({ length: size }, () => {
-      const w = new Worker(url);
-      w.on("message", (r: ScanReply) => {
-        const done = this.#waiting.get(r.id);
-        this.#waiting.delete(r.id);
-        done?.(r);
-      });
-      w.on("error", (err) => this.#fail(err));
-      return w;
-    });
+    this.#url = url;
+    this.size = size;
   }
 
-  get size(): number {
-    return this.#workers.length;
+  #start(): Worker {
+    const w = new Worker(this.#url);
+    w.on("message", (r: ScanReply) => {
+      const done = this.#waiting.get(r.id);
+      this.#waiting.delete(r.id);
+      done?.(r);
+    });
+    w.on("error", (err) => this.#fail(err));
+    return w;
   }
 
   #fail(err: Error): void {
@@ -49,10 +53,9 @@ class Pool {
   }
 
   call(worker: number, req: Unnumbered<ScanRequest>): Promise<ScanReply> {
+    if (this.#failed) return Promise.resolve({ id: 0, ok: false, error: this.#failed.message });
+    this.#workers[worker] ??= this.#start();
     const w = this.#workers[worker];
-    if (this.#failed || !w) {
-      return Promise.resolve({ id: 0, ok: false, error: this.#failed?.message ?? "no worker" });
-    }
     const id = ++this.#seq;
     return new Promise((resolve) => {
       this.#waiting.set(id, resolve);

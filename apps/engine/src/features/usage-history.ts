@@ -222,7 +222,7 @@ export class UsageHistoryFeature {
       this.#stop = null;
     }
     if (this.#closed) return;
-    await this.#refreshIndexed();
+    if (read > 0) await this.#refreshIndexed();
     this.#lastEnd = clock.now();
     const before = this.#status;
     this.#status = {
@@ -267,15 +267,21 @@ export class UsageHistoryFeature {
 
   /**
    * `usage.history`, from the index as it is. Opening the page also reads the logs again when the
-   * last scan is a minute old (sessions outside Mythra write all the time): the answer doesn't wait
-   * for it, and the status it publishes tells the page to ask again.
+   * last scan is a minute old (sessions outside Mythra write all the time), and the status that
+   * publishes tells the page to ask again. The scan starts once the answer is out: both at once
+   * made the page wait twice as long.
    */
   async query(params: UsageHistoryQuery): Promise<UsageHistory> {
     const now = new Date(this.#a.host.ports.clock.now());
+    const answer = await this.#read(params, now);
     const stale = this.#o.staleAfterMs ?? 60_000;
     if (!this.#running && (this.#lastEnd === null || now.getTime() - this.#lastEnd >= stale)) {
-      this.scan();
+      this.#later(0);
     }
+    return answer;
+  }
+
+  async #read(params: UsageHistoryQuery, now: Date): Promise<UsageHistory> {
     const timeZone = params.timeZone ?? this.#timeZone;
     const mythra = await mythraOnly(this.#a.store);
     const sources = this.#sources(mythra);
