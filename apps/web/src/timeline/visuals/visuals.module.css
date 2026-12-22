@@ -132,6 +132,13 @@
   background: var(--bg-raised);
 }
 
+/* A picture of a visual, in a shared page: as wide as it was drawn, narrower on a phone */
+.still {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
 .hit {
   position: absolute;
   inset: 0;

@@ -68,7 +68,7 @@ export function AgentsRecord({ rowKey, agents }: { rowKey: string; agents: reado
         </span>
       </button>
       {open && (
-        <div className={styles.dlgRows}>
+        <div className={styles.dlgRows} data-share="fold">
           {agents.map((c) => (
             <AgentRow key={c.id} child={c} />
           ))}

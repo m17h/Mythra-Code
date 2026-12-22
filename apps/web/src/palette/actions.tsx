@@ -19,6 +19,7 @@ import { useFrame } from "../frame/state.tsx";
 import { planPath } from "../plan/nav.ts";
 import { useProjectNav } from "../project/nav.ts";
 import { useSettingsNav } from "../routes/nav.ts";
+import { openShare } from "../share/open.ts";
 import { getAppearance, setAppearance } from "../theme/persist.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { Icon, type IconName } from "../ui/Icon.tsx";
@@ -263,6 +264,16 @@ export function useActionItems(): PaletteItem[] {
           disabled: chat ? CHAT_NO_RUN : undefined,
         },
       ),
+    );
+  }
+  // An agent's own view has no Share: its thread is the one that's shared.
+  if (threadId && !agentId) {
+    items.push(
+      action("share", "Share this thread…", icon("share"), () => openShare(threadId), {
+        sub: "As a web page",
+        keywords: ["export", "save as html", "send", "web page", "download", "print"],
+        verb: "open",
+      }),
     );
   }
   const dark = getAppearance().mode === "dark";

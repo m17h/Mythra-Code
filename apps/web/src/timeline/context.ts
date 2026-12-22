@@ -17,6 +17,27 @@ export interface TimelineEnv {
   sendMessage?: ((text: string) => void) | undefined;
   disclosure: Disclosure;
   viewer: Viewer;
+  /** Set when the rows are drawn once, for a page without scripts (share/). */
+  stills?: Stills | undefined;
+}
+
+/** What rows otherwise load or run while they're on screen, read beforehand. */
+export interface Stills {
+  /** Visuals and images, by their key in the gallery (visuals/gallery.ts). */
+  pictures: ReadonlyMap<string, Still>;
+  /** The end of each command's output, by output id. */
+  outputs: ReadonlyMap<string, { tail: string; truncated: boolean }>;
+}
+
+/** A visual as it looked: a picture (`src`), or a page with its scripts taken out (`doc`). */
+export type Still =
+  | { src: string; width?: number | undefined; height?: number | undefined; mode: "light" | "dark" }
+  | { doc: string; height: number; mode: "light" | "dark" }
+  | { error: string };
+
+/** The still for a key; undefined on screen, where the visual itself is drawn. */
+export function stillOf(env: TimelineEnv, key: string): Still | undefined {
+  return env.stills && (env.stills.pictures.get(key) ?? { error: "It wasn't saved." });
 }
 
 export type ViewerTab = "preview" | "source";

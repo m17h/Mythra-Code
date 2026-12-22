@@ -70,6 +70,7 @@ export function LineActions({
               key={act}
               type="button"
               className={styles.act}
+              data-share="skip"
               data-tip={off ? WORKING : does}
               aria-disabled={off || acts.pending !== null || undefined}
               aria-busy={busy || undefined}

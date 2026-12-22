@@ -78,7 +78,7 @@ export function RunRow({
         )}
       </button>
       {open && !empty && (
-        <div className={styles.wlog}>
+        <div className={styles.wlog} data-share="fold">
           {work.map((w) => (
             <WorkRow key={w.id} item={w} />
           ))}
@@ -112,7 +112,11 @@ function WorkRow({ item }: { item: WorkItem }) {
           <span className={styles.wlText}>{first}</span>
           {item.streaming && <Spinner size={12} />}
         </button>
-        {open && <p className={styles.thought}>{item.text}</p>}
+        {open && (
+          <p className={styles.thought} data-share="fold">
+            {item.text}
+          </p>
+        )}
       </>
     );
   }
@@ -166,8 +170,16 @@ function WorkRow({ item }: { item: WorkItem }) {
       ) : (
         line
       )}
-      {open && item.outputId && <CommandOutput outputId={item.outputId} />}
-      {open && !item.outputId && item.summary && <p className={styles.thought}>{item.summary}</p>}
+      {open && item.outputId && (
+        <div data-share="fold">
+          <CommandOutput outputId={item.outputId} />
+        </div>
+      )}
+      {open && expandable && !item.outputId && (
+        <p className={styles.thought} data-share="fold">
+          {item.summary}
+        </p>
+      )}
     </>
   );
 }
@@ -186,8 +198,19 @@ function Pinnable({ item, cmd, line }: { item: string; cmd: string; line: ReactN
   );
 }
 
-/** Subscribes to the output topic only while its block is open. */
 function CommandOutput({ outputId }: { outputId: string }) {
+  const env = useTimelineEnv();
+  if (!env.stills) return <LiveOutput outputId={outputId} />;
+  const output = env.stills.outputs.get(outputId);
+  if (!output?.tail)
+    return (
+      <div className={styles.outputWait}>{output ? "No output." : "Its output wasn't saved."}</div>
+    );
+  return <OutputLog text={output.tail} open={env.openLink} truncated={output.truncated} />;
+}
+
+/** Subscribes to the output topic only while its block is open. */
+function LiveOutput({ outputId }: { outputId: string }) {
   const client = useClient();
   const env = useTimelineEnv();
   useEffect(() => client.subscribe("output", { outputId }).unsubscribe, [client, outputId]);

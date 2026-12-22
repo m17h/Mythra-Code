@@ -39,7 +39,7 @@ export function CodeBlock({ code, language, defaultWrap = false }: CodeBlockProp
         <span id={labelId} className={styles.lang}>
           {label}
         </span>
-        <span className={styles.actions}>
+        <span className={styles.actions} data-share="skip">
           <button
             type="button"
             className={styles.action}

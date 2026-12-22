@@ -123,6 +123,18 @@ Open the thread again. Mythra never sends a message twice by itself, so look at 
 
 The last two also wait in your [Inbox](inbox.md). Once you've chosen, the thread works as before.
 
+## Share a thread
+
+Press **Share** at the top of a thread to save it as a web page. It looks like the thread does in Mythra, and
+anyone can open it in a browser, without Mythra and without the internet.
+
+- Turn off **Include work details** to leave out the commands, tool calls and file changes.
+- **Hide your home folder** writes `~` in paths instead of your user name.
+- **Look** makes the page light or dark.
+
+The file holds the whole conversation. Mythra takes out what looks like a key or a password and tells you when it
+did, but it can miss one, and it doesn't check pictures. Read the page over before you send it.
+
 ## Tidy up
 
 - **Free up disk space** at the bottom of your [Inbox](inbox.md#free-up-disk-space).

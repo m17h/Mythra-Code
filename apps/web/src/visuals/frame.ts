@@ -52,6 +52,8 @@ export interface FrameOptions {
   palette?: readonly string[];
   /** Height in CSS pixels for a chart's drawing area (default 320). */
   chartHeight?: number;
+  /** How many pixels a chart draws per CSS pixel; the screen's own when unset. */
+  chartScale?: number;
 }
 
 /** A frame's document plus the attributes for its <iframe>. `title` is the accessible name. */
@@ -94,7 +96,8 @@ const escapeHtml = (s: string) =>
 
 /**
  * Reports the content's height, any script error and anything the CSP blocked (a page that tried the
- * network) to the parent, tagged with the frame id.
+ * network) to the parent, tagged with the frame id. Asked by the parent (`askForSnapshot`), it also
+ * answers with the page as it looks now, each canvas as a picture.
  */
 function prelude(frameId: string): string {
   return `<script>(()=>{const id=${scriptJson(frameId)};let last=-1;
@@ -103,6 +106,10 @@ const size=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect
 new ResizeObserver(size).observe(document.documentElement);addEventListener("load",size);
 addEventListener("error",(e)=>post({type:"error",message:String(e.message||"Script error")}));
 addEventListener("securitypolicyviolation",(e)=>post({type:"blocked",url:String(e.blockedURI||""),directive:String(e.effectiveDirective||"")}));
+addEventListener("message",(e)=>{if(e.source!==parent||!e.data||e.data.mythraSnapshot!==id)return;
+const page=document.documentElement.cloneNode(true),to=page.querySelectorAll("canvas");
+document.querySelectorAll("canvas").forEach((c,i)=>{try{const p=document.createElement("img"),r=c.getBoundingClientRect();p.src=c.toDataURL();p.width=Math.round(r.width);p.height=Math.round(r.height);p.style.cssText=c.style.cssText;to[i].replaceWith(p);}catch{}});
+post({type:"snapshot",html:page.outerHTML,height:Math.ceil(document.documentElement.getBoundingClientRect().height)});});
 globalThis.__mythraFail=(m)=>{post({type:"error",message:String(m)});const p=document.createElement("pre");p.className="mythra-error";p.textContent=String(m);document.body.append(p);};
 })();</script>`;
 }
@@ -129,7 +136,7 @@ document.getElementById("mythra-mermaid").innerHTML=r.svg;}catch(e){__mythraFail
       const height = o.chartHeight ?? 320;
       return `<div style="position:relative;height:${height}px"><canvas id="mythra-chart"></canvas></div>
 ${inlineLibrary("Chart.js", libs.chart)}
-<script>(()=>{try{const cfg=${scriptJson(chartConfig(spec, o.theme, o.palette))};const unit=${scriptJson(spec.unit ?? "")};
+<script>(()=>{try{const cfg=${scriptJson(chartConfig(spec, o.theme, o.palette))};${o.chartScale ? `cfg.options.devicePixelRatio=${Number(o.chartScale)};` : ""}const unit=${scriptJson(spec.unit ?? "")};
 if(unit){const fmt=(v)=>v+" "+unit;cfg.options.plugins.tooltip={callbacks:{label:(c)=>(c.dataset.label?c.dataset.label+": ":"")+c.formattedValue+" "+unit}};
 const axis=cfg.options.indexAxis==="y"?"x":"y";if(cfg.options.scales&&cfg.options.scales[axis])Object.assign(cfg.options.scales[axis].ticks,{callback:fmt});}
 new Chart(document.getElementById("mythra-chart"),cfg);}catch(e){__mythraFail(e&&e.message||e);}})();</script>`;
@@ -177,20 +184,30 @@ export type FrameMessage =
   /** The CSP refused something: `url` is what the page asked for, `directive` the rule it hit. */
   | { type: "blocked"; url: string; directive: string };
 
+type FrameEvent = { source: unknown; origin: string; data: unknown };
+
+/** What a frame posted, when it really is from that frame. */
+function fromFrame(e: FrameEvent, frameWindow: unknown, frameId: string) {
+  if (!frameWindow || e.source !== frameWindow || e.origin !== "null") return null;
+  const d = e.data as Record<string, unknown> | null;
+  return d && typeof d === "object" && d.mythraFrame === frameId ? d : null;
+}
+
+const MAX_HEIGHT = 20_000;
+
 /**
  * A message from a visual frame, or null. Only messages whose source is that frame's window, with
  * the opaque origin a sandboxed frame has and the frame's own id, are accepted.
  */
 export function readFrameMessage(
-  e: { source: unknown; origin: string; data: unknown },
+  e: FrameEvent,
   frameWindow: unknown,
   frameId: string,
 ): FrameMessage | null {
-  if (!frameWindow || e.source !== frameWindow || e.origin !== "null") return null;
-  const d = e.data as Record<string, unknown> | null;
-  if (!d || typeof d !== "object" || d.mythraFrame !== frameId) return null;
+  const d = fromFrame(e, frameWindow, frameId);
+  if (!d) return null;
   if (d.type === "size" && typeof d.height === "number" && Number.isFinite(d.height)) {
-    return { type: "size", height: Math.max(0, Math.min(d.height, 20_000)) };
+    return { type: "size", height: Math.max(0, Math.min(d.height, MAX_HEIGHT)) };
   }
   if (d.type === "error" && typeof d.message === "string") {
     return { type: "error", message: d.message.slice(0, 2_000) };
@@ -199,4 +216,22 @@ export function readFrameMessage(
     return { type: "blocked", url: d.url.slice(0, 2_000), directive: d.directive.slice(0, 64) };
   }
   return null;
+}
+
+/** Asks a frame for its page as it looks now; `readFrameSnapshot` reads the answer. */
+export function askForSnapshot(frame: HTMLIFrameElement, frameId: string): void {
+  // "*": a sandboxed frame's origin is opaque, so no target origin can name it.
+  frame.contentWindow?.postMessage({ mythraSnapshot: frameId }, "*");
+}
+
+/** A frame's snapshot, or null. The HTML is still what an agent wrote: never use it as it is. */
+export function readFrameSnapshot(
+  e: FrameEvent,
+  frameWindow: unknown,
+  frameId: string,
+): { html: string; height: number } | null {
+  const d = fromFrame(e, frameWindow, frameId);
+  if (d?.type !== "snapshot" || typeof d.html !== "string") return null;
+  const height = typeof d.height === "number" && Number.isFinite(d.height) ? d.height : 0;
+  return { html: d.html, height: Math.max(0, Math.min(height, MAX_HEIGHT)) };
 }
