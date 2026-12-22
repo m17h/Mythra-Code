@@ -7,6 +7,7 @@ import { useSelector } from "../data/hooks.ts";
 import { useCapability } from "../thread-about/data.ts";
 
 type Thread = EntityOf<"thread">;
+type DeskEntry = EntityOf<"deskEntry">;
 
 /** The threads that are attempts at one task, oldest first. A sub-agent's work is its parent's. */
 export function attemptsOf(threads: Iterable<Thread>, taskId: string | undefined): Thread[] {
@@ -20,15 +21,20 @@ export function useAttempts(taskId: string | undefined): readonly Thread[] {
   return useMemo(() => attemptsOf(threads.values(), taskId), [threads, taskId]);
 }
 
-/** Where an attempt stands, in a word: what the user decided, else what it's doing. */
-export function attemptState(t: Thread): string {
+/**
+ * Where an attempt stands, in a word: what the user decided, else what it's doing. Its Inbox entries
+ * (`desk`) say whether its checks failed, so this never says "Ready to review" where the Inbox and
+ * the sidebar show a failure.
+ */
+export function attemptState(t: Thread, desk: readonly DeskEntry[] = []): string {
   if (t.review === "kept") return "Kept";
   if (t.review === "discarded") return "Discarded";
   if (t.state === "handedOff") return "Handed off";
   switch (t.activity) {
     case "idle":
       if (!t.latestReceiptId) return "No Receipt yet";
-      return t.review === "reviewed" ? "Reviewed" : "Ready to review";
+      if (t.review === "reviewed") return "Reviewed";
+      return desk.some((e) => e.kind === "checksFailed") ? "Checks failed" : "Ready to review";
     case "waitingOnYou":
       return "Needs you";
     case "queued":

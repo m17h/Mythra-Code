@@ -47,6 +47,24 @@ it("names what an attempt did to tests, and nothing else", () => {
     risk("dependencyChanged", "b"),
     risk("testsModified", "a", "c"),
   ];
-  expect(testsTouched(risks as never)).toEqual({ did: "deleted and changed", paths: ["a", "c"] });
-  expect(testsTouched([risk("dependencyChanged", "b")] as never)).toBeNull();
+  expect(testsTouched(risks as never, [])).toEqual({
+    did: "deleted and changed",
+    paths: ["a", "c"],
+  });
+  expect(testsTouched([risk("dependencyChanged", "b")] as never, [])).toBeNull();
+});
+
+// In the acceptance demo (M4.9) an attempt that rewrote what a test expects and one that added tests
+// beside its fix read the same: both "changed tests".
+it("tells adding to tests from changing what was there", () => {
+  const did = (file: object, risk: object = {}) => {
+    const risks = [{ kind: "testsModified", paths: ["a.test.js"], ...risk }];
+    const files = [{ path: "a.test.js", status: "modified", binary: false, ...file }];
+    return testsTouched(risks as never, files as never)?.did;
+  };
+  expect(did({ insertions: 13, deletions: 0 })).toBe("added lines to");
+  expect(did({ insertions: 2, deletions: 2 })).toBe("changed");
+  // Moved, a test may not run any more. A list that was cut hides files.
+  expect(did({ status: "renamed", insertions: 0, deletions: 0 })).toBe("changed");
+  expect(did({ insertions: 13, deletions: 0 }, { detail: "12 files" })).toBe("changed");
 });

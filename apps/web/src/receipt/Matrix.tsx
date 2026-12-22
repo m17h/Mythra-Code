@@ -11,6 +11,7 @@ import { agentName } from "../composer/binding.ts";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { useModels } from "../composer/useModels.ts";
 import { useCommand } from "../data/commands.ts";
+import { useDeskByThread } from "../data/frame.ts";
 import { useSelector } from "../data/hooks.ts";
 import { plainly } from "../done-when/model.ts";
 import { threadGlyph } from "../frame/threads.ts";
@@ -19,7 +20,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { isStale } from "./evidence.ts";
 import styles from "./Matrix.module.css";
-import { type Cell, matrixRows, receiptOf } from "./matrix.ts";
+import { type Cell, type Lines, matrixRows, receiptOf } from "./matrix.ts";
 import { receiptPath } from "./path.ts";
 import rc from "./Receipt.module.css";
 import { costWords, tookWords, useTotals } from "./useTotals.ts";
@@ -97,6 +98,7 @@ function Heads({
   started: boolean;
 }) {
   const totals = useTotals(attempts);
+  const desk = useDeskByThread();
   const models = useModels([...new Set(attempts.map((t) => t.binding.provider))]);
   const providers = useSelector((s) => s.entities.provider);
   return (
@@ -116,6 +118,7 @@ function Heads({
             <Head
               key={t.id}
               thread={t}
+              desk={desk.get(t.id)}
               chosen={t.id === current}
               model={agentName(models.get(provider), model)}
               took={total ? tookWords(total) : ""}
@@ -130,12 +133,15 @@ function Heads({
 
 function Head({
   thread: t,
+  desk,
   chosen,
   model,
   took,
   cost,
 }: {
   thread: Thread;
+  /** Its Inbox entries, so its state here is the one the Inbox and the sidebar show. */
+  desk: readonly EntityOf<"deskEntry">[] | undefined;
   chosen: boolean;
   model: string;
   took: string;
@@ -145,7 +151,7 @@ function Head({
   const again = useCommand("checks.run");
   const receipt = useSelector((s) => receiptOf(t, { receipts: s.entities.receipt }));
   const ready = t.activity === "idle" && t.review === "unreviewed" && t.latestReceiptId;
-  const glyph = threadGlyph(t) ?? (ready && t.state === "open" ? "review" : null);
+  const glyph = threadGlyph(t, desk) ?? (ready && t.state === "open" ? "review" : null);
   // While its agent works, the files are meant to change: the state says so already.
   const stale = receipt && isStale(receipt) && !t.activeTurnId;
   return (
@@ -164,7 +170,7 @@ function Head({
         </span>
         <span className={styles.state}>
           {glyph && <StateGlyph kind={glyph} label="" />}
-          {attemptState(t)}
+          {attemptState(t, desk)}
         </span>
         {(took || cost) && (
           <span className={styles.took}>
@@ -210,6 +216,15 @@ function Nothing() {
   );
 }
 
+function LineCount({ lines }: { lines: Lines }) {
+  return (
+    <span className={styles.lines}>
+      <span className={rc.pos}>+{lines.added}</span>{" "}
+      <span className={rc.neg}>−{lines.removed}</span>
+    </span>
+  );
+}
+
 function Evidence({ cell: c }: { cell: Cell }) {
   return (
     <div className={styles.cell}>
@@ -218,12 +233,7 @@ function Evidence({ cell: c }: { cell: Cell }) {
           {c.glyph && <StateGlyph kind={c.glyph} label={c.label ?? ""} />}
           <span>
             {c.text}
-            {c.lines && (
-              <span className={styles.lines}>
-                <span className={rc.pos}>+{c.lines.added}</span>{" "}
-                <span className={rc.neg}>−{c.lines.removed}</span>
-              </span>
-            )}
+            {c.lines && <LineCount lines={c.lines} />}
           </span>
         </span>
       )}
@@ -240,7 +250,10 @@ function Evidence({ cell: c }: { cell: Cell }) {
           data-tip={f.paths.length > 0 ? f.paths.join(", ") : undefined}
         >
           <Icon name="flag" size={12} />
-          {f.text}
+          <span>
+            {f.text}
+            {f.lines && <LineCount lines={f.lines} />}
+          </span>
         </span>
       ))}
     </div>

@@ -19,6 +19,11 @@ import { checkFacts, checkGlyph, checkWord, riskWord } from "./words.ts";
 type Thread = EntityOf<"thread">;
 type Receipt = EntityOf<"receipt">;
 
+export interface Lines {
+  added: number;
+  removed: number;
+}
+
 export interface Cell {
   glyph?: GlyphKind;
   text: string;
@@ -27,9 +32,9 @@ export interface Cell {
   /** A quieter second line. */
   detail?: string;
   /** What to look at before trusting the rest, with the files it's about. */
-  flags?: readonly { text: string; paths: readonly string[] }[];
+  flags?: readonly { text: string; paths: readonly string[]; lines?: Lines }[];
   /** What it changed, in lines. */
-  lines?: { added: number; removed: number };
+  lines?: Lines;
   /** From before the attempt's files changed: drawn as a ghost. */
   ghost?: boolean;
 }
@@ -83,7 +88,7 @@ export function matrixRows(attempts: readonly Thread[], h: Held): MatrixRow[] {
     key: c.id,
     name: c.text,
     code: c.kind === "command",
-    cells: each((a) => criterionCell(standingOf(c, a.evidence))),
+    cells: each((a) => criterionCell(standingOf(c, a.evidence), a.receipt)),
   }));
 
   for (const checkId of idsOf(own.map((a) => a.repro))) {
@@ -92,7 +97,7 @@ export function matrixRows(attempts: readonly Thread[], h: Held): MatrixRow[] {
     rows.push({
       ...named(checkId, h.defs, start ?? checks.find((c) => c?.own)?.own),
       start: start && runCell(start),
-      cells: checks.map((c) => (c ? reproCell(c) : null)),
+      cells: checks.map((c, i) => (c ? reproCell(c, own[i]?.receipt?.files ?? []) : null)),
     });
   }
 
@@ -133,8 +138,16 @@ function named(checkId: string, defs: Held["defs"], run: CheckRun | undefined) {
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function criterionCell(s: Standing): Cell {
-  return { glyph: s.glyph, label: s.label, text: capital(s.how || s.label), ghost: s.reading };
+/** A command's pass here is its check's, with the same doubt beside it. Your own sign-off has none. */
+function criterionCell(s: Standing, receipt: Receipt | undefined): Cell {
+  const ran = s.glyph === "passed" && s.verdict?.evidence.kind === "checkRun";
+  return {
+    glyph: s.glyph,
+    label: s.label,
+    text: capital(s.how || s.label),
+    ghost: s.reading,
+    flags: ran && receipt ? testsFlag(receipt.risks, receipt.files) : [],
+  };
 }
 
 function runCell(run: CheckRun): Cell {
@@ -151,18 +164,18 @@ function runCell(run: CheckRun): Cell {
 type Flag = NonNullable<Cell["flags"]>[number];
 
 /** An attempt that changed tests can pass its own: that's said beside the pass. */
-function testsFlag(risks: Receipt["risks"]): Flag[] {
-  const touched = testsTouched(risks);
+function testsFlag(risks: Receipt["risks"], files: Receipt["files"]): Flag[] {
+  const touched = testsTouched(risks, files);
   return touched ? [{ text: `It ${touched.did} tests`, paths: touched.paths }] : [];
 }
 
 function checkCell(run: CheckRun, receipt: Receipt | undefined): Cell {
-  const flags = run.status === "passed" && receipt ? testsFlag(receipt.risks) : [];
+  const flags = run.status === "passed" && receipt ? testsFlag(receipt.risks, receipt.files) : [];
   return { ...runCell(run), flags };
 }
 
 /** The result here, marked as a pass only when it shows the problem is gone (`verdict`). */
-function reproCell(c: ReproCheck): Cell {
+function reproCell(c: ReproCheck, files: Receipt["files"]): Cell {
   const { glyph, text } = verdict(c.base, c.own);
   if (glyph === "working") return { glyph, text: "Running", label: "" };
   if (!c.own || !c.base) return { glyph, text: "Not run yet", label: "" };
@@ -173,20 +186,20 @@ function reproCell(c: ReproCheck): Cell {
     glyph,
     label: text,
     ...(vain ? { detail: "passes on the starting files too" } : {}),
-    flags: passed ? doubts(c.own.needsReview ?? []) : [],
+    flags: passed ? doubts(c.own.needsReview ?? [], files) : [],
   };
 }
 
 const DID: Partial<Record<Receipt["risks"][number]["kind"], string>> = {
-  reproScriptEdited: "It edited this check's script",
+  reproScriptEdited: "It edited this check's script. The approved one ran",
   configChanged: "It changed how tests run",
 };
 
 /** Why a pass here isn't proof, shortly: the attempt's own section has it in full. */
-function doubts(reasons: Receipt["risks"]): Flag[] {
-  const other = reasons.filter((r) => !testsTouched([r]));
+function doubts(reasons: Receipt["risks"], files: Receipt["files"]): Flag[] {
+  const other = reasons.filter((r) => !testsTouched([r], files));
   return [
-    ...testsFlag(reasons),
+    ...testsFlag(reasons, files),
     ...other.map((r) => ({ text: DID[r.kind] ?? "It changed what tests it", paths: r.paths })),
   ];
 }
@@ -194,8 +207,18 @@ function doubts(reasons: Receipt["risks"]): Flag[] {
 function risksCell(r: Receipt | undefined): Cell | null {
   if (!r) return null;
   if (r.risks.length === 0) return { text: "None found", ghost: isStale(r) };
-  const flags = r.risks.map((x) => ({ text: riskWord(x.kind), paths: x.paths }));
+  const flags = r.risks.map((x) => {
+    const lines = x.kind === "testsModified" ? linesIn(x.paths, r.files) : undefined;
+    return { text: riskWord(x, r.files), paths: x.paths, ...(lines && { lines }) };
+  });
   return { text: "", flags, ghost: isStale(r) };
+}
+
+/** What changed in these files, in lines. */
+function linesIn(paths: readonly string[], files: Receipt["files"]): Lines {
+  const these = files.filter((f) => paths.includes(f.path));
+  const sum = (of: (f: Receipt["files"][number]) => number) => these.reduce((n, f) => n + of(f), 0);
+  return { added: sum((f) => f.insertions), removed: sum((f) => f.deletions) };
 }
 
 function findingsCell(findings: readonly Finding[]): Cell {
