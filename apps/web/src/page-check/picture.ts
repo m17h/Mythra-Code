@@ -105,7 +105,7 @@ export async function picturePage(
     pngBase64: await draw(svg, page.width, height, page.scale),
     facts: {
       mode: shown,
-      width: Math.max(1, Math.round(page.width - 2 * GUTTER)),
+      width: Math.max(1, Math.round(page.width - (page.filled ? 0 : 2 * GUTTER))),
       height: Math.round(page.height),
       cut: page.height > most,
       blank: page.blank,

@@ -140,7 +140,8 @@ export class Session {
   }
 
   visualCheck(ask: VisualCheckAsk): boolean {
-    if (this.#phase !== "ready") return false;
+    // `visual.checked` needs `send`: a connection that can't answer isn't shown the page either.
+    if (this.#phase !== "ready" || !this.#principal?.scopes.includes("send")) return false;
     this.#notify("visual.check", ask);
     return true;
   }

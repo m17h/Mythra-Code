@@ -127,7 +127,7 @@ export function VisualFrame({
       aria-label={title}
       data-row={row || undefined}
       data-open={open || undefined}
-      data-filled={size?.filled || undefined}
+      data-filled={(still ? !("doc" in still) || still.filled : size?.filled) || undefined}
       data-over={over || undefined}
       data-asks={asks || undefined}
     >

@@ -35,7 +35,7 @@ export interface Stills {
 /** A visual as it looked: a picture (`src`), or a page with its scripts taken out (`doc`). */
 export type Still =
   | { src: string; width?: number | undefined; height?: number | undefined; mode: "light" | "dark" }
-  | { doc: string; height: number; mode: "light" | "dark" }
+  | { doc: string; height: number; filled: boolean; mode: "light" | "dark" }
   | { error: string };
 
 /** The still for a key; undefined on screen, where the visual itself is drawn. */

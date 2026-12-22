@@ -3,7 +3,7 @@
 // fonts in it. Diagrams and drawings are SVG, so they stay sharp; a chart is a picture of its canvas.
 import type { VisualKind } from "@mythra/protocol";
 import type { Still } from "../timeline/context.ts";
-import { blocksPage, describeBlocked } from "../timeline/visuals/Frame.tsx";
+import { blocksPage, describeBlocked, GUTTER } from "../timeline/visuals/Frame.tsx";
 import { renderMermaid } from "../timeline/visuals/mermaid.ts";
 import { visualFonts } from "../timeline/visuals/useVisualFonts.ts";
 import {
@@ -95,6 +95,8 @@ export async function snapshotFrame(
       width: number;
       scale: number;
       blank: boolean;
+      /** It has a background of its own, and so no gutter. */
+      filled: boolean;
     }>((resolve, reject) => {
       const limit = setTimeout(() => reject(new Error("It took too long to draw.")), LIMIT_MS);
       let ask: ReturnType<typeof setTimeout> | undefined;
@@ -103,12 +105,22 @@ export async function snapshotFrame(
       };
       const silent = setTimeout(() => askIn(0), SILENT_MS);
       let width = column;
+      let filled = false;
+      const room = () => (filled ? column - 2 * (o.gutter ?? 0) : column);
       const listen = (e: MessageEvent) => {
         const page = readFrameSnapshot(e, frame.contentWindow, frameId);
         if (page?.blank && !hear) return reject(new Error("There's nothing in it to see."));
-        if (page) return resolve({ ...page, width, scale: column / width });
+        if (page) return resolve({ ...page, width, scale: room() / width, filled });
         const m = readFrameMessage(e, frame.contentWindow, frameId);
         if (m) hear?.(m);
+        if (m?.type === "filled" && m.on !== filled) {
+          const before = room();
+          filled = m.on;
+          if (width === before) {
+            width = room();
+            frame.style.width = `${width}px`;
+          }
+        }
         // Wider than the conversation: laid out at its own width, and scaled in the saved page.
         if (m?.type === "size" && m.width && m.width > width) {
           width = m.width;
@@ -174,9 +186,13 @@ export async function still(
       return { ...pictureIn(html), mode };
     }
     if (kind === "html") {
-      const { html, height, scale } = await snapshotFrame(kind, title, content, mode, { fonts });
+      const { html, height, scale, filled } = await snapshotFrame(kind, title, content, mode, {
+        fonts,
+        width: WIDTH + 2 * GUTTER,
+        gutter: GUTTER,
+      });
       const tall = Math.max(40, Math.ceil(height * scale));
-      return { doc: staticPage(html, mode, scale), height: tall, mode };
+      return { doc: staticPage(html, mode, scale), height: tall, filled, mode };
     }
     throw new Error("This kind of visual needs a newer Mythra Code.");
   } catch (err) {

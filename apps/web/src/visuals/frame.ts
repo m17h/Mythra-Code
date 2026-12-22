@@ -13,6 +13,8 @@
 // - Fonts come in as data: URLs inside the document (fonts.ts), so the frame needs no way to load one.
 // - Mermaid and Chart.js run inside the frame from the pinned copies in this build (libraries.ts),
 //   inlined into the document; nothing is ever loaded from a CDN.
+// - A link never navigates: it asks the app, which asks the user (links.ts). Pictures from the project are
+//   already in the page as data: URLs when it gets here (core/visuals/page-images.ts).
 // The page hosting the frame must also keep its own `frame-src` to the frame origin, because a
 // frame may still try to navigate itself; that navigation is checked against the page's policy.
 import { ChartSpec, type VisualKind } from "@mythra/protocol";
