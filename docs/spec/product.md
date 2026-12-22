@@ -433,8 +433,8 @@ sibling does not see the first attempt's transcript.
   Figures the engine got more than 15 minutes ago are dated, and a window whose reset has passed counts as
   unused. A tick is for what was on screen: another model or account, more runs, or a new reason asks
   again. Mythra never picks another account by itself (decisions/0013). Sending plan items asks the same way
-  (§2.23). A second opinion (§2.6) says who pays and what's left in its own dialog, and doesn't start at a
-  plan's limit. A reproduction check only runs commands, never a model, so it has nothing to ask.
+  (§2.23), and so does a second opinion (§2.6), which also says who pays and what's left and doesn't
+  start at a plan's limit. A reproduction check only runs commands, never a model, so it has nothing to ask.
 - When a task has more than one attempt, each one's Receipt lists them all with where they stand, and About
   this thread links to the others.
 
