@@ -58,6 +58,7 @@ function renderLine(segs: Segment[], open: (l: TextLink) => void): ReactNode[] {
             key={n++}
             type="button"
             className={styles.link}
+            data-url={link.kind === "url" ? link.target : undefined}
             title={
               link.kind === "url" ? `Open ${link.target}` : `Open ${link.target} in the editor`
             }
@@ -77,7 +78,11 @@ function renderLine(segs: Segment[], open: (l: TextLink) => void): ReactNode[] {
 }
 
 const Line = memo(function Line({ segs, open }: { segs: Segment[]; open: (l: TextLink) => void }) {
-  return <div className={styles.ln}>{segs.length ? renderLine(segs, open) : "​"}</div>;
+  return (
+    <div className={styles.ln} data-share="line">
+      {segs.length ? renderLine(segs, open) : "​"}
+    </div>
+  );
 });
 
 export function OutputLog({

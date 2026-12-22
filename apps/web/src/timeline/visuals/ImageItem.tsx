@@ -3,7 +3,7 @@
 // checked raster type, never opened as a document. Space is reserved from the engine's width and
 // height so the timeline doesn't jump when it decodes, and it is scaled down, never up.
 import { useState } from "react";
-import { useTimelineEnv, useViewerOpen } from "../context.ts";
+import { stillOf, useTimelineEnv, useViewerOpen } from "../context.ts";
 import { Icon } from "../icons.tsx";
 import type { ItemOf } from "../rows.ts";
 import { copyImage, imageFileName, useImageBytes } from "./content.ts";
@@ -33,7 +33,9 @@ export function ImageItem({ item }: { item: ItemOf<"image"> }) {
   const { bytes, copied, copy, fileName } = useImageActions(item);
   const [decoded, setDecoded] = useState(false);
   const title = imageTitle(item);
-  const url = bytes.value?.url;
+  const still = stillOf(env, item.id);
+  const url = still ? ("src" in still ? still.src : undefined) : bytes.value?.url;
+  const error = still ? ("error" in still ? still.error : undefined) : bytes.error;
   const sized = item.width && item.height;
 
   return (
@@ -41,7 +43,7 @@ export function ImageItem({ item }: { item: ItemOf<"image"> }) {
       <div className={styles.frame}>
         <div className={styles.head}>
           <span className={styles.kindIcon}>
-            <Icon name={bytes.error ? "block" : imageIcon(item)} />
+            <Icon name={error ? "block" : imageIcon(item)} />
           </span>
           <span className={styles.title} title={title}>
             {title}
@@ -88,13 +90,13 @@ export function ImageItem({ item }: { item: ItemOf<"image"> }) {
             </button>
           </span>
         </div>
-        {bytes.error ? (
+        {error ? (
           <div className={styles.blocked}>
             <div className={styles.block}>
               <Icon name="block" size={20} className={styles.blockIcon} />
               <p className={styles.blockTitle}>This image couldn't be loaded</p>
               <p className={styles.blockText}>
-                <code>{bytes.error}</code>
+                <code>{error}</code>
               </p>
             </div>
           </div>
@@ -123,7 +125,7 @@ export function ImageItem({ item }: { item: ItemOf<"image"> }) {
                 style={sized ? undefined : { maxHeight: INLINE_MAX_H, height: "auto" }}
               />
             )}
-            {!decoded && <div className={styles.loading} />}
+            {!decoded && !still && <div className={styles.loading} />}
             <button
               type="button"
               className={styles.hit}

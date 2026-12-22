@@ -19,6 +19,7 @@ mod paths;
 mod pick;
 mod process;
 mod revive;
+mod save;
 #[cfg(windows)]
 mod snap;
 mod tray;
@@ -59,6 +60,8 @@ fn main() {
             open::shell_reveal_path,
             open::shell_open_url,
             pick::shell_pick_folder,
+            save::shell_save_page,
+            save::shell_open_page,
             updater::shell_updates,
             updater::shell_check_for_updates,
             updater::shell_update,

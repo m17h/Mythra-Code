@@ -75,6 +75,14 @@ export const SHELL_COMMANDS = {
    * folder's absolute path, or null when the user cancels. Never rejects.
    */
   pickFolder: "shell_pick_folder",
+  /**
+   * Args `ShellSavePage`. Asks where to save the page (the native Save dialog, in Downloads) and
+   * writes it; resolves to its absolute path, or null when the user cancels. Rejects with a
+   * `ShellError` when it can't be written.
+   */
+  savePage: "shell_save_page",
+  /** Args `ShellOpenPath`: a page `savePage` wrote since the app started. Opens it in the browser. */
+  openPage: "shell_open_page",
   /** No args; returns `ShellUpdates`, or null in a build without an update feed (dev, beta). */
   updates: "shell_updates",
   /**
@@ -180,6 +188,10 @@ export type ShellOpenUrl = z.infer<typeof ShellOpenUrl>;
 export const ShellPickFolder = z.object({ title: z.string().max(200).optional() });
 export type ShellPickFolder = z.infer<typeof ShellPickFolder>;
 
+/** A thread as one self-contained HTML file (Share), and the name the Save dialog starts with. */
+export const ShellSavePage = z.object({ name: z.string().min(1).max(200), html: z.string() });
+export type ShellSavePage = z.infer<typeof ShellSavePage>;
+
 export const ShellUpdates = z.object({
   /** This build's version. */
   current: z.string(),
@@ -188,9 +200,16 @@ export const ShellUpdates = z.object({
 });
 export type ShellUpdates = z.infer<typeof ShellUpdates>;
 
-/** What the open commands reject with. */
+/** What the open and save commands reject with. */
 export const ShellError = z.object({
-  code: z.enum(["notAbsolute", "notFound", "invalidPath", "invalidUrl", "launchFailed"]),
+  code: z.enum([
+    "notAbsolute",
+    "notFound",
+    "invalidPath",
+    "invalidUrl",
+    "launchFailed",
+    "saveFailed",
+  ]),
   message: z.string(),
 });
 export type ShellError = z.infer<typeof ShellError>;

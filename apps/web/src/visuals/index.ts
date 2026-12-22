@@ -9,6 +9,7 @@ export {
   splitFencedVisuals,
 } from "./fenced.ts";
 export {
+  askForSnapshot,
   buildVisualFrame,
   FRAME_CSP,
   FRAME_SANDBOX,
@@ -17,6 +18,7 @@ export {
   type FrameMessage,
   type FrameOptions,
   readFrameMessage,
+  readFrameSnapshot,
   type VisualSource,
 } from "./frame.ts";
 export {
