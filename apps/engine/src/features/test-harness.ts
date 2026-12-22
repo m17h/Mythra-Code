@@ -2,7 +2,6 @@
 // scripted fake provider behind the adapter port (codex bills an API key, claude a subscription),
 // the Node spawner for Run, an in-memory voice key and a fake voice upstream, and a temp home
 // folder for Agent Relay. No paid calls, nothing outside the temp folder.
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +22,7 @@ import {
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend, type SecretBackend } from "@mythra/voice";
 import { TestRunner } from "vitest";
+import { initRepo } from "../testing/repo.ts";
 import type { Launcher } from "./host-open.ts";
 import { createFeaturePorts } from "./index.ts";
 import type { UsageHistoryOptions } from "./usage-history.ts";
@@ -284,18 +284,3 @@ export async function until<T>(
 }
 
 /** A Git repository with one commit, so turns and checks get snapshots. */
-function initRepo(dir: string): void {
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: dir,
-      stdio: "pipe",
-      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-    });
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "test@example.invalid");
-  git("config", "user.name", "Test");
-  git("config", "commit.gpgsign", "false");
-  git("config", "core.autocrlf", "false");
-  git("add", ".");
-  git("commit", "-q", "-m", "init");
-}

@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { GitError } from "./errors.ts";
 import { toChildPath } from "./paths.ts";
 
 export type Env = Record<string, string | undefined>;
 
 export interface GitOptions {
-  /** The git executable. The engine passes the one it found on its enriched PATH (PLATFORM-005). */
+  /** The git executable. Default: the first on the PATH in `env` (`gitProgram`). */
   binary?: string;
   /** Base environment, default `process.env`. Inherited `GIT_*` variables are always removed. */
   env?: Env;
@@ -107,9 +109,26 @@ export function dropTrailingNewline(s: string): string {
   return s.endsWith("\n") ? s.slice(0, -1) : s;
 }
 
+/**
+ * The program that `git` on this PATH ends up running. Git for Windows puts a launcher there
+ * (`cmd\git.exe`), which starts the real one as a second process for every command; so when the
+ * PATH's first Git is that launcher, this is the real one beside it.
+ * quirk: GIT-027
+ */
+export function gitProgram(env: Env, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== "win32") return "git";
+  const list = Object.entries(env).find(([name]) => name.toUpperCase() === "PATH")?.[1] ?? "";
+  const dirs = list.split(";").flatMap((dir) => dir.replaceAll('"', "") || []);
+  const first = dirs.find((dir) => existsSync(path.join(dir, "git.exe")));
+  const real = ["mingw64", "clangarm64", "mingw32"]
+    .map((arch) => path.join(first ?? "", "..", arch, "bin", "git.exe"))
+    .find((file) => first && existsSync(file));
+  return real ?? "git";
+}
+
 export function createGit(options: GitOptions = {}): Git {
-  const binary = options.binary ?? "git";
   const baseEnv = options.env ?? process.env;
+  const binary = options.binary ?? gitProgram(baseEnv);
   const defaultTimeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const run = (args: readonly string[], o: RunOptions) =>
     runGit(binary, baseEnv, defaultTimeout, args, o);

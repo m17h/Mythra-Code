@@ -1,7 +1,7 @@
 // The engine process lifecycle (lifecycle.md §10) on the composed engine with the fake provider:
 // recovery on start, drain (wait and stop) through the admin endpoints, and idle exit.
 import type { MythraClient } from "@mythra/client";
-import { turn } from "@mythra/provider-kit";
+import { hold, turn } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   BINDING,
@@ -82,10 +82,11 @@ describe("engine lifecycle", () => {
   });
 
   it("drain(wait) lets the running turn finish, refuses new work, then stops", async () => {
+    // If the turn ended before the drain assertions below, the engine would stop before the
+    // "draining" notice can arrive.
+    const work = hold();
     const e = await start({
-      // Long enough to outlast the drain assertions below on a loaded machine: if the turn ends
-      // first, the engine stops before the "draining" notice can arrive.
-      script: { turns: [turn().text("working").sleep(2_500).text(" done").end()] },
+      script: { turns: [turn().text("working").step(work.step).text(" done").end()] },
       timings: { drainPollMs: 20 },
     });
     const c = e.client();
@@ -104,6 +105,8 @@ describe("engine lifecycle", () => {
     const refused = await c.call("project.add", { path: e.projectDir }).catch((err) => err);
     expect(refused).toMatchObject({ code: "ENGINE_DRAINING" });
     await until(() => c.store.getSnapshot().lastNotice?.kind === "draining");
+    expect(e.stops).toEqual([]);
+    work.release();
 
     await until(() => e.stops.includes("drain(wait)"));
     await until(() => c.store.getSnapshot().connection.lastClose?.code === 4009);

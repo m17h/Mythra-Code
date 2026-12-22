@@ -32,7 +32,10 @@ interface Frame {
 }
 type Kind = "user" | "permission" | "interrupt";
 
-const MAX_GAP_MS = 100;
+/** Recorded gaps are replayed up to this long. */
+const MAX_GAP_MS = 50;
+/** A shorter gap only lets input in between two frames: timers on Windows round it up to 16 ms. */
+const MIN_GAP_MS = 20;
 const spec = process.env.MYTHRA_CLAUDE_FAKE ?? "";
 const frames: Frame[] = spec.startsWith("file:")
   ? readFileSync(spec.slice(5), "utf8")
@@ -183,7 +186,11 @@ function keyed(response: Data): Data {
 const KEY_FIXTURE = new URL("../../fixtures/claude/api-key-billing.json", import.meta.url);
 
 // ── Script ─────────────────────────────────────────────────────────────────────────────────────
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const pause = (gap: number) =>
+  new Promise<void>((r) => {
+    if (gap < MIN_GAP_MS) setImmediate(r);
+    else setTimeout(r, Math.min(MAX_GAP_MS, gap));
+  });
 
 /** Ends the running prompt the way Claude does after an interrupt, then skips to the next prompt. */
 function cancelRun(): void {
@@ -273,7 +280,7 @@ async function run(): Promise<void> {
       }
       continue;
     }
-    if (lastT !== null) await sleep(Math.min(MAX_GAP_MS, Math.max(0, f.t - lastT)));
+    if (lastT !== null) await pause(f.t - lastT);
     lastT = f.t;
     if (aborted) {
       pos--;
