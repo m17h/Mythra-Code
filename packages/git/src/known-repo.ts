@@ -6,7 +6,23 @@
 import { lstat, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { normalizePath, samePath } from "./paths.ts";
-import type { RepoLocation } from "./repo.ts";
+
+export type ObjectFormat = "sha1" | "sha256";
+
+export interface RepoLocation {
+  /** Top of the working tree that contains the inspected path. */
+  root: string;
+  /** This worktree's own git dir (`.git`, or `.git/worktrees/<name>` for a linked worktree). */
+  gitDir: string;
+  /**
+   * The repository shared by all its worktrees. Key the engine's Git mutation lock by this.
+   * quirk: GIT-008
+   */
+  commonDir: string;
+  /** This worktree's index file (only ever read by this package). */
+  indexFile: string;
+  objectFormat: ObjectFormat;
+}
 
 interface Known {
   location: RepoLocation;

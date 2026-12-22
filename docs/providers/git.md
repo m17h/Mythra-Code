@@ -23,8 +23,10 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   `git add -A -- .` → `git write-tree`, then `commit-tree` and `update-ref` under a private namespace.
   Accept the hashing cost; make it cheaper only with a proof that covers restored mtimes. Delete the temp
   index and its `.lock` afterwards. While the user's index is byte for byte what it was at a capture
-  with nothing staged, and HEAD has the same tree, the `read-tree` result of that capture is used again
-  (`clean-index.ts`): it holds no stat data, so every file is still hashed.
+  with nothing staged, and HEAD has the same tree, its tree isn't written again; and one `read-tree` result
+  serves every capture that starts from the same tree, in any worktree of the repository (`clean-index.ts`):
+  it holds no stat data, so every file is still hashed. `add` runs with `-v`, which names each entry it sets
+  or removes: when it names none, the tree is the one the index was filled from, without a `write-tree`.
 - Proof: Git safety test on a temp repo: snapshot, rewrite a file with the same size and restore its mtime
   with `utimes`, snapshot again → trees differ. `packages/git/src/snapshots.test.ts`, "sees what's staged
   when HEAD moves under an index that stays the same".
@@ -152,7 +154,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Symptom: `git worktree add` can't read a `\\?\` path. A worktree folder deleted outside Mythra leaves a
   registration that blocks re-adding its branch ("already checked out").
 - Handling: Pass normal drive/UNC paths (PLATFORM-009). Run `git worktree prune` before re-attaching a
-  surviving branch to a new folder. Create worktrees under a short app-data path (PLAN: short paths on
+  surviving branch to a new folder, when a registered worktree's folder is gone. Create worktrees under a short app-data path (PLAN: short paths on
   Windows); 1.x used `<app data>\worktrees\<project-slug>\<slug>-<suffix>`.
 - Proof: Git safety test: create worktree, delete its folder by hand, re-create → succeeds.
 - Last known versions: Git 2.4x

@@ -4,6 +4,8 @@ import {
   knownBranchTip,
   knownHead,
   knownLocation,
+  type ObjectFormat,
+  type RepoLocation,
   rememberLocation,
   rememberTree,
 } from "./known-repo.ts";
@@ -11,22 +13,7 @@ import { parseStatusZ, type StatusEntry } from "./parse.ts";
 import { normalizePath, resolveRealPath } from "./paths.ts";
 import { failed, type Git } from "./run.ts";
 
-export type ObjectFormat = "sha1" | "sha256";
-
-export interface RepoLocation {
-  /** Top of the working tree that contains the inspected path. */
-  root: string;
-  /** This worktree's own git dir (`.git`, or `.git/worktrees/<name>` for a linked worktree). */
-  gitDir: string;
-  /**
-   * The repository shared by all its worktrees. Key the engine's Git mutation lock by this.
-   * quirk: GIT-008
-   */
-  commonDir: string;
-  /** This worktree's index file (only ever read by this package). */
-  indexFile: string;
-  objectFormat: ObjectFormat;
-}
+export type { ObjectFormat, RepoLocation };
 
 export interface HeadLocation extends RepoLocation {
   /** HEAD's commit, or null on an unborn branch. */
