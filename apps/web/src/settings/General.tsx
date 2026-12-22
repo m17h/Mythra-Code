@@ -1,6 +1,6 @@
 // Settings › General (round 3.2 l-settings-general, m-title-model): what closing the window does
 // (M3.23), generated thread titles and who writes them (M3.22), notifications (M2.12), whether
-// limits show what's left or what's used (M3.37), and app updates (M7.5).
+// limits show what's left or what's used (M3.37), the user guide (M7.7) and app updates (M7.5).
 import {
   DEFAULT_TITLE_SETTINGS,
   DEFAULT_WINDOW_CLOSE,
@@ -8,8 +8,12 @@ import {
   type TitleSettings,
   type WindowCloseBehavior,
 } from "@mythra/protocol";
+import { useState } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useProviders } from "../data/hooks.ts";
+import { errorText } from "../drawer/data.ts";
+import { openGuide } from "../frame/guide.ts";
+import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
 import {
   Picker,
@@ -332,6 +336,29 @@ function UsageGroup() {
   );
 }
 
+function HelpGroup() {
+  const [problem, setProblem] = useState<string>();
+  const open = () => {
+    setProblem(undefined);
+    openGuide().catch((err: unknown) => setProblem(errorText(err)));
+  };
+  return (
+    <Group title="Help">
+      <Row
+        title="User guide"
+        desc={
+          <>
+            Short pages on using Mythra Code. They open in your browser.
+            <Problem>{problem}</Problem>
+          </>
+        }
+      >
+        <Button onClick={open}>Open user guide</Button>
+      </Row>
+    </Group>
+  );
+}
+
 export function General() {
   const { settings } = useEngineSettings();
   return (
@@ -344,6 +371,7 @@ export function General() {
       <TitlesGroup settings={settings} />
       <NotificationsGroup settings={settings} />
       <UsageGroup />
+      <HelpGroup />
       <UpdatesGroup />
     </>
   );
