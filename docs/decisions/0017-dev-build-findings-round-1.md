@@ -186,6 +186,15 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
     output shows a small Feedback button. It attaches that passage to the next message as a chip in the composer,
     and the agent receives it as quoted context. Several passages can be attached, removed or looked at before
     sending. Text anywhere in the conversation can be selected and copied, and pasting into the composer works.
+    - As built: the Feedback button (Ctrl+Shift+F) sits just past the selection, never on it; it adds a quote card
+      above the composer, which shows the full passage on hover, scrolls to it on click and is removed with ×.
+      Cards are kept with the thread's draft, a passage added twice glows instead of doubling, and sent cards
+      show above the user's message. A selection that strays out of an agent's reply is trimmed to it; one that
+      spans two replies offers no button; passages need a message or image to send; up to 20 of 8,000
+      characters. Passages travel as `TurnInput.feedback` and every provider gets them as Markdown quotes ahead
+      of the user's text (`provider-kit` `messageText`). Copy and paste fixes: work-log rows and output links are
+      selectable, pasting from Word or Excel gives text, code-block copies leave out the header, blank output
+      lines copy clean, and a long selection survives scrolling.
 
 ## What it rules out
 
