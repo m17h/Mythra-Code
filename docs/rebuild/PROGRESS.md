@@ -3570,6 +3570,10 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       The new provider is asked to resume the old one's session, and starts a new one when it can't (`sessionPlan`
       in `account-session.ts` and `openOn` in `providers.ts` don't look at the provider). Seen with the fake
       providers. The guide points to Hand off for this.
+    - **Every user's agent is told that the user is called Morgan.** 25 lines of text that ship say so ("work
+      Morgan should be able to open and steer"): the tool descriptions and instructions in
+      `apps/engine/src/mcp/descriptions.ts`, and answers to agents in `mcp/tools.ts`, `core/src/delegation`,
+      `core/src/followups` and `protocol/src/mcp/followups.ts`. "The user" would do.
     - The uninstaller's "Delete the application data" also deletes 1.x's threads, because the release keeps 1.x's
       identifier. The notes and the guide warn about it.
   - **Left open:**

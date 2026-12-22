@@ -61,8 +61,10 @@ You can change all of this later, from the ⋯ button beside the project's name.
 4. Press Enter.
 
 The agent works in its own copy of your project, so your files stay as they are until you decide to land
-the work. You can start another thread right away. In a folder without Git there's no copy, and agents
-work straight on your files.
+the work. You can start another thread right away.
+
+In a folder without Git there's no copy. Agents work straight on your files, one thread at a time: a thread
+that says **Queued** starts when the one before it is done.
 
 ## 5. Look at the result
 
