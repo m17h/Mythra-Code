@@ -201,6 +201,32 @@ const scenarios: Record<string, Scenario> = {
       await s.close();
     },
   },
+  mcptools: {
+    // A server of the user's own. `mythra` is the engine's, which every thread gets.
+    config: `\n[mcp_servers.notes]\nurl = "${loopback.mcp("add_note")}"\n`,
+    async run(options, adapter) {
+      const mcpServers = [{ name: "mythra", url: loopback.mcp("mythra_report"), headers: {} }];
+      const args = { text: "Done." };
+      const report = { call: "mythra_report", namespace: "mcp__mythra", args };
+      const note = { call: "add_note", namespace: "mcp__notes", args };
+      // What the user answers each time Codex asks. Read only never asks; allowed for the session,
+      // the second note doesn't either.
+      const answers = { "read-only": [], ask: ["acceptForSession"], auto: ["accept", "decline"] };
+      for (const [permissionMode, optionIds] of Object.entries(answers)) {
+        loopback.answers.push(report, note, note, { say: "Reported and noted." });
+        const s = await adapter().open({ ...options, permissionMode, mcpServers });
+        const r = new TurnReader(s.send({ text: "Report, then save two notes." }));
+        const seen = new Set<string>();
+        for (const optionId of optionIds) {
+          const asked = await r.waitFor("request.opened", 60_000, (e) => !seen.has(e.requestId));
+          seen.add(asked.requestId);
+          await s.respond(asked.requestId, { kind: "approval", optionId });
+        }
+        await finish(r);
+        await s.close();
+      }
+    },
+  },
   usagelimit: {
     async run(options, adapter) {
       loopback.answers.push({ limit: true });

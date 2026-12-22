@@ -85,6 +85,29 @@ const LEGACY: [Option, unknown][] = [
   [{ id: "cancel", label: "Deny and stop", kind: "deny" }, "abort"],
 ];
 
+/**
+ * The answers to Codex's question before it uses an MCP tool. Two of its own aren't offered: "always"
+ * is saved in the user's config.toml, which a thread never changes, and "cancel" doesn't stop the
+ * turn as it does for a command, so it's only another Deny.
+ * quirk: CODEX-005, CODEX-070
+ */
+const TOOL_ANSWERS: Record<string, JsonObject> = {
+  accept: { action: "accept", content: {}, _meta: null },
+  acceptForSession: { action: "accept", content: {}, _meta: { persist: "session" } },
+  decline: { action: "decline", content: null, _meta: null },
+};
+const TOOL_QUESTION = "mcpServer/elicitation/request";
+const TOOL_INPUT = 1_000;
+
+/** What a tool would get, on one line. A long input is cut, and says by how much. */
+function toolInput(params: JsonObject): string {
+  const text = JSON.stringify(params);
+  const more = text.length - TOOL_INPUT;
+  return more > 0
+    ? `Input: ${text.slice(0, TOOL_INPUT)}… (${more} more characters)`
+    : `Input: ${text}`;
+}
+
 function approval(
   base: Omit<PendingRequest, "decisions" | "questions">,
   prompt: Extract<Opened["prompt"], { kind: "approval" }>,
@@ -161,6 +184,28 @@ export function mapServerRequest(
         }),
       );
     }
+    case TOOL_QUESTION: {
+      // What an MCP server itself asks the user (a form, a link) can't be shown: it's refused.
+      const meta = isObject(p._meta) ? p._meta : {};
+      if (meta.codex_approval_kind !== "mcp_tool_call") return null;
+      const forSession = Array.isArray(meta.persist) && meta.persist.includes("session");
+      const params = isObject(meta.tool_params) ? meta.tool_params : {};
+      return approval(
+        base,
+        {
+          kind: "approval",
+          action: "mcpTool",
+          title: str(p.message) ?? `Use a tool of the ${str(p.serverName)} MCP server?`,
+          ...opt(Object.keys(params).length > 0 && { detail: toolInput(params) }),
+        },
+        Object.entries(TOOL_ANSWERS)
+          .filter(([id]) => forSession || id !== "acceptForSession")
+          .map(([id, answer]) => {
+            const [label, kind] = LABELS[id] as [string, Option["kind"]];
+            return [{ id, label, kind }, answer] as [Option, unknown];
+          }),
+      );
+    }
     case "execCommandApproval":
     case "applyPatchApproval": {
       const argv = Array.isArray(p.command) ? p.command.map(String) : undefined;
@@ -225,7 +270,8 @@ export function responseFor(pending: PendingRequest, answer: ProviderAnswer): un
     if (!pending.decisions.has(answer.optionId)) {
       throw new ProviderError("protocol", `option "${answer.optionId}" wasn't offered`);
     }
-    return { decision: pending.decisions.get(answer.optionId) };
+    const decision = pending.decisions.get(answer.optionId);
+    return pending.method === TOOL_QUESTION ? decision : { decision };
   }
   if (answer.kind === "question") {
     const answers: Record<string, { answers: string[] }> = {};

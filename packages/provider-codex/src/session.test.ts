@@ -117,7 +117,7 @@ describe("codex sessions", () => {
     expect(ok.methods().some((m) => /login|logout|config\//.test(m))).toBe(false);
   });
 
-  // quirk: CODEX-005, CODEX-006, CODEX-007, CODEX-021, CODEX-032, CODEX-037
+  // quirk: CODEX-005, CODEX-006, CODEX-007, CODEX-021, CODEX-032, CODEX-037, CODEX-069
   it("puts every setting in the thread and turn params; MCP is injected per thread", async () => {
     const log = logged({ turns: [{ id: "u1", steps: [{ complete: "completed" }] }] });
     const s = await fake.adapter(log.script).open(
@@ -153,6 +153,7 @@ describe("codex sessions", () => {
             url: "http://127.0.0.1:9/mcp",
             http_headers: { Authorization: "Bearer tok-123" },
             tool_timeout_sec: 3900,
+            default_tools_approval_mode: "approve",
           },
         },
       },

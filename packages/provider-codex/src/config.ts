@@ -98,8 +98,11 @@ export function assertNoDelegationOverride(config: JsonObject): void {
 
 /**
  * Mythra's `/mcp` server as a per-thread `mcp_servers` override (subagents.md §2.2). The server is
- * named `mythra` and its tools are `mythra_*`, so no tool shadows a Codex built-in.
- * quirk: CODEX-007
+ * named `mythra` and its tools are `mythra_*`, so no tool shadows a Codex built-in. Codex may use
+ * them at every access level without asking, as Claude Code may (`autoDecision` there): the engine
+ * asks the user itself where one of them needs it. Without that, Codex refuses them everywhere but
+ * in Full access.
+ * quirk: CODEX-007, CODEX-069
  */
 export function mcpServersConfig(servers: readonly McpServerConfig[]): JsonObject {
   const out: JsonObject = {};
@@ -108,6 +111,7 @@ export function mcpServersConfig(servers: readonly McpServerConfig[]): JsonObjec
       url: s.url,
       http_headers: { ...s.headers },
       tool_timeout_sec: s.toolTimeoutSec ?? 3900,
+      default_tools_approval_mode: "approve",
     };
   }
   return out;

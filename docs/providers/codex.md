@@ -33,8 +33,8 @@ through a fake app-server that gives Codex's own answers back. There are two sou
   `config.toml` or `auth.json`.
 - **A stand-in on this PC** (`scripts/record-loopback.ts`, free and offline): the same Codex in a
   throwaway home, signed in with a decoy ChatGPT login of a real one's size. `resume`, `question`,
-  `usagelimit`, `crash` and `windowslogin.json`. These show how Codex itself behaves, not how
-  OpenAI's servers do.
+  `mcptools`, `usagelimit`, `crash` and `windowslogin.json`. These show how Codex itself behaves,
+  not how OpenAI's servers do.
 
 Before a recording is saved, folders, ids, account and host names, how much of the plan is used and
 the user's MCP servers are replaced (`tidy` in `scripts/lib/recording.ts`). `recordings.test.ts`
@@ -1200,6 +1200,48 @@ Edit files has writable roots.
 - Last known versions: Codex 0.177.1
 - Removal condition: Codex keeps one thread's history apart from the credential that pays for it.
 - Source: `packages/provider-codex/src/adapter.ts` (`adopt`), `src/openai/adapter.ts`
+
+### CODEX-069 — Codex needs an approval for Mythra's own tools too, everywhere but in Full access
+- Status: active
+- Seen in: the acceptance demo on the PC (M4.9, 2026-12-21): an attempt in Edit files had finished, and
+  its Receipt said "The agent didn't file a report for this run".
+- Symptom: Codex wants an approval before it uses an MCP tool, also one of a server that came in the
+  thread's own `config`. In Read only (`never`) it refuses the call itself: "MCP tool call requires
+  approval, but approval policy is never". In Ask first and Edit files it sends the question of
+  CODEX-070, which Mythra refused, and the model read "user rejected MCP tool call". So in three of the
+  four levels no agent on Codex could file its report, delegate, or use any other `mythra_*` tool.
+- Handling: The `mythra` entry each thread gets says `default_tools_approval_mode: "approve"`, so Codex
+  uses these tools without asking, as Claude Code may (subagents.md §2.2). Where one of them needs the
+  user, the engine asks. The user's own servers keep what their config says.
+- Proof: `mcptools.jsonl`, the installed Codex in Read only, Ask first and Edit files: `parser.test.ts`
+  "Mythra's own tools run at every access level, with no question", which also checks that the
+  recording is what the adapter sends today. `session.test.ts` "puts every setting in the thread and
+  turn params".
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex trusts a server that the client adds to a thread.
+- Source: `packages/provider-codex/src/config.ts` (`mcpServersConfig`)
+
+### CODEX-070 — The question about an MCP tool is an elicitation, with answers of its own
+- Status: active
+- Seen in: the recording of CODEX-069 (2026-12-21), with an MCP server in the home's own `config.toml`
+- Symptom: In Ask first and Edit files, Codex asks before it uses a tool of the user's own MCP servers.
+  The question isn't one of the `requestApproval` methods but `mcpServer/elicitation/request`, a form
+  with no fields and `_meta.codex_approval_kind: "mcp_tool_call"`. Mythra refused it as unknown
+  (CODEX-008), so these tools worked in Full access only, and the user was never asked. The answer has a
+  shape of its own too: `{ action, content, _meta }`, not `{ decision }`. `_meta: { persist: "always" }`
+  saves `approval_mode = "approve"` for the tool in the user's `config.toml`. `cancel` ends only the
+  call: the model reads "user cancelled MCP tool call" and goes on.
+- Handling: It's shown like any other approval, with Codex's own sentence (which names the server and
+  the tool) and what the tool would get. The answers are Allow once, Allow for this session (`persist:
+  "session"`) and Deny. "Always" isn't offered (CODEX-005), nor is `cancel`, which looks like "Deny and
+  stop" and doesn't stop. An elicitation of any other kind, such as a form or a link from the server
+  itself, is still refused.
+- Proof: `mcptools.jsonl`: the installed Codex took each answer, and after the session one it didn't ask
+  again. `parser.test.ts` "a tool of the user's own asks first, and Codex takes each answer". "Always"
+  and `cancel` were tried in a throwaway home against the same stand-in.
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex asks about MCP tools with an approval method of its own.
+- Source: `packages/provider-codex/src/approvals.ts` (`TOOL_ANSWERS`)
 
 ## The user's own Codex home
 
