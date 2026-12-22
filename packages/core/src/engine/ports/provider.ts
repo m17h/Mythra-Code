@@ -76,6 +76,8 @@ export interface OpenedSession {
   process?: VerifiedProcess;
   /** How a carried conversation arrived (`OpenSessionRequest.carry`). */
   carried?: "transcript" | "briefing";
+  /** `resumeSessionId` was resumed. Absent when the provider had lost it: this session is new. */
+  resumed?: true;
 }
 
 /** A provider's own sign-in command for an extra account, ready to run in a terminal (M3.38). */

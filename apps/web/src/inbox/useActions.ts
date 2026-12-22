@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { useCanCall } from "../data/commands.ts";
 import { flip } from "../frame/flip.ts";
 import { receiptPath } from "../receipt/path.ts";
-import { threadPath } from "../routes/nav.ts";
+import { agentPath, threadPath } from "../routes/nav.ts";
 import { useArchive } from "./data.ts";
 import type { RowAction } from "./keys.ts";
 import type { InboxRow } from "./order.ts";
@@ -60,8 +60,11 @@ export function useRowActions(
 
   const go = (r: InboxRow, to: "receipt" | "thread") => {
     if (!r.threadId) return;
+    const from = r.thread?.lineage;
     if (to === "receipt") void navigate(receiptPath(r.projectId, r.threadId, "inbox"));
-    else void navigate(threadPath(r.projectId, r.threadId));
+    else if (from?.kind === "child") {
+      void navigate(agentPath(r.projectId, from.parentThreadId, r.threadId));
+    } else void navigate(threadPath(r.projectId, r.threadId));
   };
 
   const act = (r: InboxRow, action: RowAction) => {

@@ -30,6 +30,15 @@ export interface DeskInput {
 
 const RUNNING = new Set(["queued", "starting", "running", "stopping"]);
 
+/** Why a queued message waits for the user (lifecycle.md §4.2). */
+const QUEUE_HOLD: Record<NonNullable<QueueEntry["hold"]>["reason"], string> = {
+  contextChanged: "the thread's settings changed since it was written",
+  priorTurnNotCompleted: "the turn before it didn't finish",
+  spendingLimit: "a spending limit was reached",
+  engineRestart: "Mythra restarted before it was sent",
+  deliveryUnknown: "the agent may have it already",
+};
+
 function requestDetail(r: Request): string {
   const p = r.prompt;
   if (p.kind === "approval") return p.title;
@@ -52,7 +61,7 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
       bucket: 1,
       kind: "deliveryUnknown",
       title: t.title,
-      detail: "Delivery unknown: retry, mark delivered or discard. Nothing was resent.",
+      detail: "Mythra can't tell whether the agent got a message",
       since: turn.endedAt ?? turn.startedAt ?? turn.createdAt,
       refs: { turnId: turn.id },
     });
@@ -84,16 +93,16 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
       refs: t.checkoutId ? { checkoutId: t.checkoutId } : {},
     });
   } else if (hold && hold.reason !== "deliveryUnknown") {
+    const restarted = turn
+      ? "Mythra restarted before the agent got a message"
+      : "On hold since Mythra restarted";
     out.push({
       ...base,
       id: `held:${t.id}`,
       bucket: 1,
       kind: "queueHeld",
       title: t.title,
-      detail:
-        hold.reason === "engineRestart"
-          ? "Held after the engine restarted. Release to continue."
-          : "Held until the provider is available.",
+      detail: hold.reason === "engineRestart" ? restarted : "Held until the provider is available.",
       since: hold.since,
       refs: hold.turnId ? { turnId: hold.turnId } : {},
     });
@@ -107,7 +116,7 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
       bucket: 1,
       kind: spending ? "spendingLimit" : "queueHeld",
       title: t.title,
-      detail: `A queued message is held (${head.hold.reason}).`,
+      detail: `A queued message waits: ${QUEUE_HOLD[head.hold.reason]}`,
       since: head.createdAt,
       refs: { queueEntryId: head.id, ...(head.hold.budgetId && { budgetId: head.hold.budgetId }) },
     });

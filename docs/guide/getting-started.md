@@ -103,4 +103,4 @@ folder of its own.
 | `Shift+Enter` | New line |
 | `Ctrl+.` | Stop the agent |
 
-The rest are in **Settings › Keyboard**.
+The rest are in **Settings › Keyboard**. This guide opens from the app: press `Ctrl+K` and type `help`.

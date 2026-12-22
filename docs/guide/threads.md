@@ -23,13 +23,14 @@ ask before an edit.
 
 When an agent needs permission, choose:
 
-- **Allow**: just this once.
-- **Allow for this session**: don't ask again for the same kind of thing in this thread. After you
+- **Allow once**: just this time.
+- **Allow for this thread**: don't ask again for the same kind of thing in this thread. After you
   restart Mythra, or change the model or the account, the agent may ask again.
 - **Deny**: the agent is told no, and works on without it.
+- **Deny and stop** (Codex): the agent is told no, and stops.
 
-When it has a question, pick an answer or write your own. The same request also waits in your
-[Inbox](inbox.md), where the first two are called **Allow once** and **Allow for this thread**.
+The same buttons wait in your [Inbox](inbox.md) too. When the agent has a question, pick an answer or write
+your own.
 
 What you allow runs with your own account's rights, so read a command before you allow it.
 
@@ -63,8 +64,14 @@ Open the thread's title and choose **Hand off…**. Mythra writes a briefing fro
 request, what changed, and how the checks went. Edit it if you like, then continue with any model, in the
 same files or in a new copy.
 
-You can also pick another provider's model under the message box, but then the new agent sees only your
-files, not the conversation so far.
+You can also pick another provider's model under the message box. An agent can't read what you said to
+another provider's, so Mythra asks first:
+
+- **Hand off…** opens the same briefing, for the model you picked.
+- **Start fresh on …** stays in this thread, but the new agent sees only your files, nothing you said before.
+  The thread shows where it started.
+
+Another model or account of the same provider just goes on with the conversation.
 
 ## Let agents work together
 
@@ -88,8 +95,12 @@ Open the thread again. Mythra never sends a message twice by itself, so look at 
 
 - **Interrupted**: the agent was working. Send a message to go on.
 - **Held**, on a message: it was still in line. Press **Send now** if you still want it sent.
-- **Held after the engine restarted**, or **Delivery unknown**: your last message never went out, or Mythra can't
-  tell whether it arrived. That thread can't go on yet, so start a new one.
+- **Mythra restarted before the agent got this message**: it never went out. Press **Send it now**, or **Don't
+  send** to drop it.
+- **Mythra can't tell whether the agent got this message**: look at your files first. Then choose **Send it
+  again**, **It arrived, carry on**, or **Don't send**. If it did arrive, sending it again repeats the work.
+
+The last two also wait in your [Inbox](inbox.md). Once you've chosen, the thread works as before.
 
 ## Tidy up
 

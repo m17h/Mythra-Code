@@ -56,8 +56,8 @@ Ctrl+K, each with its key.
 | Enter | open its Receipt when that's what waits, or else its thread. On a head: unfold or fold it |
 | T | open its thread |
 | R | open its Receipt |
-| Ctrl+Enter | allow once. On held results: deliver them |
-| Ctrl+Backspace | deny. On held results: dismiss them |
+| Ctrl+Enter | allow once. On held results: deliver them. On a message a restart held back: send it |
+| Ctrl+Backspace | deny. On held results: dismiss them. On a message a restart held back: don't send it |
 | L | land a kept attempt (it asks how first) |
 | E | archive the thread, with Undo |
 | P | pin on top, or unpin |
@@ -66,7 +66,8 @@ Ctrl+K, each with its key.
 
 When a request is answered, the next one opens in its place. An item the page selected by itself takes no answer
 for half a second, by key or by click, so a second quick press isn't for it. One the user goes to takes an answer
-at once.
+at once. A message that may have reached the agent already takes no key at all, because sending it again could
+repeat its work.
 
 In Ctrl+K, Allow and Deny are for the request that was selected when it opened, and never the first row, so
 Enter by reflex allows nothing.

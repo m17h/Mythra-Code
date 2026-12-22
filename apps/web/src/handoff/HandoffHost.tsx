@@ -6,7 +6,7 @@ import { useSelector } from "../data/hooks.ts";
 import { bumpThreads } from "../frame/clock.ts";
 import { threadPath } from "../routes/nav.ts";
 import { HandoffDialog } from "./HandoffDialog.tsx";
-import { closeHandoff, useHandoffOpen } from "./open.ts";
+import { closeHandoff, pickedTarget, useHandoffOpen } from "./open.ts";
 
 export function HandoffHost({ threadId }: { threadId: string }) {
   const open = useHandoffOpen() === threadId;
@@ -17,6 +17,7 @@ export function HandoffHost({ threadId }: { threadId: string }) {
     <HandoffDialog
       thread={thread}
       open={open}
+      first={pickedTarget()}
       onClose={closeHandoff}
       onStarted={(id) => {
         closeHandoff();
