@@ -1,6 +1,7 @@
 // What the sidebar's Usage row and its card say (decisions/0017, F2): each signed-in plan's 5-hour
 // and weekly limits, and what was billed to API keys today. The row shows the one the user pinned,
 // else the tightest 5-hour limit, else the tightest weekly one, else today's API spend, else nothing.
+// In a thread it follows the thread's own provider instead, until the user picks another there.
 // Plan use costs nothing by the token, so its $0 is never shown as spend. Only what the engine
 // reports. Pure, so it is tested alone.
 import { API_SPEND_PIN, type UsageSummary } from "@mythra/protocol";
@@ -30,6 +31,7 @@ export interface PlanLine {
 /** One sign-in on a plan, with the limits it reports. */
 export interface PlanGroup {
   readonly provider: string;
+  readonly accountId: string;
   /** The account's name, when the provider has more than one signed in. */
   readonly account: string | undefined;
   readonly asOf: readonly (string | undefined)[];
@@ -72,7 +74,7 @@ export function planGroups(
       if (found.length === 0) return [];
       const account = accounts.length > 1 ? a.name : undefined;
       const lines = found.map((f) => f.line);
-      return [{ provider: p.id, account, asOf: found.map((f) => f.asOf), lines }];
+      return [{ provider: p.id, accountId: a.id, account, asOf: found.map((f) => f.asOf), lines }];
     });
   });
 }
@@ -90,26 +92,79 @@ export function apiSpend(
 
 export type Figure =
   | { readonly kind: "plan"; readonly group: PlanGroup; readonly line: PlanLine }
-  | { readonly kind: "api"; readonly usd: number };
+  | { readonly kind: "api"; readonly usd: number }
+  /** The thread's provider reports no plan limit: said, never shown as $0. */
+  | { readonly kind: "none"; readonly provider: string };
 
-/** The one figure the row shows. A pin that's no longer reported falls back to the default. */
-export function footerFigure(
-  groups: readonly PlanGroup[],
-  usd: number | null,
-  pinned: string | null,
-): Figure | null {
-  const all = groups.flatMap((group) =>
-    group.lines.map((line) => ({ kind: "plan" as const, group, line })),
-  );
-  const api = usd === null ? null : { kind: "api" as const, usd };
-  if (pinned === API_SPEND_PIN && api) return api;
-  const kept = all.find((f) => f.line.id === pinned);
-  if (kept) return kept;
+type PlanFigure = Extract<Figure, { kind: "plan" }>;
+/** A figure with something to say. */
+type Reported = Exclude<Figure, { kind: "none" }>;
+
+const planFigures = (groups: readonly PlanGroup[]): PlanFigure[] =>
+  groups.flatMap((group) => group.lines.map((line) => ({ kind: "plan" as const, group, line })));
+
+/** The most used 5-hour limit, or the most used weekly one when there's no 5-hour limit. */
+function tightest(all: readonly PlanFigure[]): PlanFigure | null {
   for (const { window } of WINDOWS) {
     const [first, ...rest] = all.filter((f) => f.line.window === window);
     if (first) {
       return rest.reduce((a, b) => (b.line.usedPercent > a.line.usedPercent ? b : a), first);
     }
   }
-  return api;
+  return null;
+}
+
+/** The figure `id` names, while it's reported. */
+function named(all: readonly PlanFigure[], usd: number | null, id: string | null): Reported | null {
+  if (id === API_SPEND_PIN) return usd === null ? null : { kind: "api", usd };
+  return all.find((f) => f.line.id === id) ?? null;
+}
+
+/** The one figure the row shows off a thread. A pin that's no longer reported falls back to the default. */
+export function footerFigure(
+  groups: readonly PlanGroup[],
+  usd: number | null,
+  pinned: string | null,
+): Reported | null {
+  const all = planFigures(groups);
+  return (
+    named(all, usd, pinned) ??
+    tightest(all) ??
+    (usd === null ? null : { kind: "api" as const, usd })
+  );
+}
+
+/** What the row reads of the thread on screen. */
+export interface FooterThread {
+  readonly provider: string;
+  /** The sign-in it runs on; absent for the user's own. */
+  readonly account?: string | undefined;
+  readonly billing: string;
+}
+
+/**
+ * The figure in a thread: what the user picked there, else its own provider's, on the account it runs
+ * on. A pin on that provider says which window; a pin on another one waits until the user is off the
+ * thread. With no plan limit, a thread billed to a key shows API spend, and any other says there's none.
+ */
+export function threadFigure(
+  groups: readonly PlanGroup[],
+  usd: number | null,
+  thread: FooterThread,
+  pinned: string | null,
+  picked: string | null,
+): Figure {
+  const all = planFigures(groups);
+  const pick = named(all, usd, picked);
+  if (pick) return pick;
+  const provider = all.filter((f) => f.group.provider === thread.provider);
+  const account = provider.filter((f) => f.group.accountId === (thread.account ?? "main"));
+  // One person's two folders list as one account, so a plan thread may be on the one left out. A
+  // thread billed to a key doesn't use another account's plan.
+  const own = account.length > 0 || thread.billing === "apiKey" ? account : provider;
+  const window = provider.find((f) => f.line.id === pinned)?.line.window;
+  const plan = tightest(own.filter((f) => f.line.window === window)) ?? tightest(own);
+  if (plan) return plan;
+  if (thread.billing === "apiKey" && usd !== null) return { kind: "api", usd };
+  return { kind: "none", provider: thread.provider };
 }

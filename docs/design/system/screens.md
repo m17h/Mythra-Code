@@ -354,10 +354,9 @@ sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (r
 sub-agent on hold after a restart: its parent agent can't answer for its message, only you can. Its row opens it
 over its thread, with Back.
 
-- **Head:** the title "Inbox" (`--fs-heading`), and under it how the list is ordered, in one sentence: "From
-  every project: what needs you, then failed checks, then work to review and to land, the oldest first. Pin what
-  you want on top." Once something was moved, **Back to the default order** ends that line as a link. On the
-  right **Shortcuts** (ghost, keyboard icon, `?`), which opens the dialog with every Inbox key.
+- **Head:** one line, with no text under it (decisions/0019, G7): the title "Inbox" (`--fs-heading`), and on the
+  right **Shortcuts** (ghost, keyboard icon, `?`), which opens the dialog with every Inbox key. Once something was
+  moved, **Back to the default order** stands beside the title as a link (`--fs-ui`).
 - **Sections** appear only when they have something: **Pinned**, **Needs you**, **Failed checks**, **Ready to
   review**, **Ready to land**, with heads in `--fs-ui` semibold and a `--text-3` count. Under them the three that
   wait on nobody, folded behind a chevron: **Running**, **Follow-ups waiting**, **Idle**. An open one shows 50 rows,
@@ -589,14 +588,23 @@ One quiet figure at the end of the **Usage** row in the sidebar's foot (decision
   is cut in a narrow sidebar, never the figure.
 - **API spend:** "API · $1.20 today", only when more than $0 was billed to an API key today. It moves as runs are
   billed and starts over at midnight.
-- **Which one:** the one the user pinned. Without a pin, or while the pinned one isn't reported (signed out, plan
-  changed, nothing billed yet today), the tightest 5-hour limit; if no plan has one, the tightest weekly limit; if
-  none has that either, API spend; else nothing. Never "$0.00": work on a plan isn't billed by the token.
+- **In a thread** (decisions/0019, G11) the row follows the provider of the thread on screen (a sub-agent's, when
+  one is open), on the account the thread runs on: the kind of limit the user pinned if the pin is that
+  provider's, else its 5-hour limit, else its weekly one. If the provider reports no plan limit, a thread billed to an
+  API key shows API spend, when there is any; otherwise the row says "No plan usage" after the provider's logo.
+- **Picking in a thread:** a press in the card shows that limit for as long as the user stays on the thread.
+  Settings, the Receipt and a sub-agent opened from it don't end that; going to another thread or page does, and
+  so does a second press. The saved pin doesn't change.
+- **Off a thread** (New thread, Inbox, Usage, a plan, and under Settings): the one the user pinned. Without a pin, or
+  while the pinned one isn't reported (signed out, plan changed, nothing billed yet today), the tightest 5-hour
+  limit; if no plan has one, the tightest weekly limit; if none has that either, API spend; else nothing. Never "$0.00": work on a plan isn't billed by the token.
 - **The card** opens above the row on hover (after `--tip-delay`) or keyboard focus: a group per signed-in plan
   (logo, name, account, and "as of 3 min ago" once the figures are a minute old) with a line each for **5-hour** and
   **Weekly**, only those it reports: a meter, what's left, when it resets. Then "API keys · $1.20 billed today", when
-  there is any. Each line is a button that pins it (the pin shows); a second press unpins it. Tab goes from the row
-  into the card and on; Esc closes it. The pin is a setting the engine keeps, so every window shows the same.
+  there is any. Each line is a button that pins it (the pin shows), or in a thread picks it for that thread; a second
+  press undoes it. The last line says which. Tab goes from the row into the card and on; Esc closes it. The pin is a setting the engine keeps, so every window shows the same.
+- **Changing:** another figure fades in over `--dur-2` in the same place. While a thread loads, the row keeps the
+  figure it had.
 - Limits read as **left**, as everywhere, or as used when that's the choice on the Usage page or in Settings ›
   General. The row takes no accent, even at a limit; in the card a limit near its end does, like every meter.
 

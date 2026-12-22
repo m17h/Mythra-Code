@@ -1,18 +1,21 @@
-/* The Inbox's order and keyboard flow (M4.6; screens.md › Inbox): the head that says how it's
- * ordered, the folded sections, a row's ⋯ and the reasons it can't do something, and the shortcuts. */
+/* The Inbox's order and keyboard flow (M4.6; screens.md › Inbox): the head with its way back to
+ * the default order, the folded sections, a row's ⋯ and the reasons it can't do something, and the shortcuts. */
 
 .head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--sp-16);
 }
 
 .shortcuts {
+  margin-block: calc(var(--sp-4) * -1);
+  margin-left: auto;
   margin-right: calc(var(--sp-8) * -1);
 }
 
 .reset {
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   border-radius: var(--r-xs);
   color: var(--text-2);
   text-decoration: underline;
