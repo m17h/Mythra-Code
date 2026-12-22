@@ -134,17 +134,17 @@ export class CodexRuntime {
   }
 
   /**
-   * The names of the MCP servers a thread in this folder would start: the user's own and a trusted
-   * project's. The answer has the servers' env in it, so it belongs to no session: a session's
-   * frames can be recorded. quirk: CODEX-071
+   * The config a thread in this folder would have: the user's own and a trusted project's. It holds
+   * their MCP servers' env, so it belongs to no session: a session's frames can be recorded.
+   * quirk: CODEX-071
    */
-  async ownServers(cwd: string): Promise<string[]> {
+  async ownConfig(cwd: string): Promise<JsonObject> {
     const params = { includeLayers: false, cwd };
     const { config } = await this.rpc.request<JsonObject>("config/read", params);
     if (!isObject(config)) {
       throw new ProviderError("protocol", "Codex didn't say which MCP servers it would start.");
     }
-    return isObject(config.mcp_servers) ? Object.keys(config.mcp_servers) : [];
+    return config;
   }
 
   request<T>(method: string, params: JsonObject, owner: RuntimeSink | null = null): Promise<T> {

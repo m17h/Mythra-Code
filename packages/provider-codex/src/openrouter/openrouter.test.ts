@@ -191,6 +191,21 @@ describe("openrouter", () => {
     });
   });
 
+  // quirk: CODEX-071, CODEX-072
+  it("asks about the user's own tools at Ask first, and goes without the ChatGPT account's", async () => {
+    const mcp_servers = { notes: { command: "notes" } };
+    const log = logged({ turns: [], replies: { "config/read": [{ config: { mcp_servers } }] } });
+    const a = openRouter(log.script, async () => ({ key: `sk-or-v1-${randomUUID()}` }));
+    await (await a.open(fakeOpenOptions({ model: MODEL, permissionMode: "ask" }))).close();
+    expect(log.params("thread/start").config).toMatchObject({
+      features: { apps: false, remote_plugin: false },
+      mcp_servers: { notes: { default_tools_approval_mode: "prompt" } },
+      plugins: { _default: { enabled: false } },
+      apps: { _default: { enabled: false, default_tools_approval_mode: "prompt" } },
+    });
+    expect(log.methods()).not.toContain("plugin/installed");
+  });
+
   it("needs setting up without a key: nothing is fetched or started, and sessions are refused", async () => {
     const api = modelsApi();
     const log = logged({ turns: [] });

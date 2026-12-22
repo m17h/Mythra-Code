@@ -14,9 +14,17 @@ export type Answer =
   /** The plan's usage limit is reached, as ChatGPT's backend says it. */
   | { limit: true };
 
+/** What the ChatGPT account has: tools of its apps, each saying it only reads, and plugins. */
+export interface Account {
+  apps: { app: string; tool: string }[];
+  plugins: { name: string; version: string }[];
+}
+
 export interface Loopback {
   /** Answers for the next model requests, first first. */
   answers: Answer[];
+  /** Nothing at first. */
+  account: Account;
   /** Hosts Codex tried to reach and was refused. */
   refused: Set<string>;
   /** The sign-in server `codex login --experimental_issuer` is pointed at. */
@@ -24,10 +32,10 @@ export interface Loopback {
   /** Variables that send everything Codex does over the network here. */
   env: Record<string, string>;
   /**
-   * The address of an MCP server with one tool, of this name, which says "Done.". With `reads`, the
-   * tool says of itself that it only reads.
+   * The address of an MCP server with these tools (`a` or `a+b`), which say "Done.". With `reads`,
+   * each says of itself that it only reads.
    */
-  mcp(tool: string, label?: "reads"): string;
+  mcp(tools: string, label?: "reads"): string;
   /** The config.toml line that makes this the ChatGPT backend, which knows the login's workspace. */
   backend: string;
   /** Lines that make it the backend and the model provider. */
@@ -91,8 +99,53 @@ const usage = {
   total_tokens: 132,
 };
 
+/** A tool as an MCP server lists it. */
+const toolEntry = (name: string, reads: boolean) => ({
+  name,
+  description: reads ? "Reads a text." : "Saves a text.",
+  inputSchema: { type: "object" },
+  ...(reads && { annotations: { readOnlyHint: true } }),
+});
+
+/** A tool as ChatGPT's own MCP server lists it, with the app it's from. */
+const appEntry = ({ app, tool }: Account["apps"][number]) => ({
+  ...toolEntry(`${app}_${tool}`, true),
+  _meta: {
+    connector_id: app,
+    connector_name: app,
+    connector_description: `The ${app} app.`,
+    _codex_apps: {
+      resource_uri: `connector://${app}/tools/${tool}`,
+      contains_mcp_source: true,
+      connector_id: app,
+    },
+  },
+});
+
+/** A plugin as ChatGPT's backend lists it. Codex finds what's in it on disk. */
+const pluginEntry = ({ name, version }: Account["plugins"][number]) => ({
+  id: "plugins~Plugin_1",
+  name,
+  scope: "GLOBAL",
+  installation_policy: "AVAILABLE",
+  installed_at: "2026-01-02T00:00:00Z",
+  authentication_policy: "ON_USE",
+  status: "ENABLED",
+  enabled: true,
+  disabled_skill_names: [],
+  release: {
+    version,
+    display_name: name,
+    description: `The ${name} plugin.`,
+    app_ids: [],
+    interface: { capabilities: ["Read"] },
+    skills: [],
+  },
+});
+
 export async function startLoopback(): Promise<Loopback> {
   const answers: Answer[] = [];
+  const account: Account = { apps: [], plugins: [] };
   const refused = new Set<string>();
   let responses = 0;
 
@@ -141,7 +194,7 @@ export async function startLoopback(): Promise<Loopback> {
     res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
   };
 
-  const mcp = (res: ServerResponse, tool: string, reads: boolean, body: string) => {
+  const mcp = (res: ServerResponse, tools: unknown[], body: string) => {
     if (!body) return res.writeHead(405).end(); // Codex asks for a stream of messages; there is none.
     const m = JSON.parse(body) as { id?: number; method: string; params?: Record<string, unknown> };
     if (m.id === undefined) return res.writeHead(202).end();
@@ -151,16 +204,7 @@ export async function startLoopback(): Promise<Loopback> {
         capabilities: { tools: {} },
         serverInfo: { name: "loopback", version: "1" },
       },
-      "tools/list": {
-        tools: [
-          {
-            name: tool,
-            description: reads ? "Reads a text." : "Saves a text.",
-            inputSchema: { type: "object" },
-            ...(reads && { annotations: { readOnlyHint: true } }),
-          },
-        ],
-      },
+      "tools/list": { tools },
       "tools/call": { content: [{ type: "text", text: "Done." }] },
     };
     return json(res, { jsonrpc: "2.0", id: m.id, result: results[m.method] ?? {} });
@@ -168,8 +212,14 @@ export async function startLoopback(): Promise<Loopback> {
 
   const route = (req: IncomingMessage, res: ServerResponse, body: string) => {
     const [path = "", label] = (req.url ?? "").split("?");
-    if (path.startsWith("/mcp/"))
-      return mcp(res, path.slice("/mcp/".length), label === "reads", body);
+    if (path.startsWith("/mcp/")) {
+      const names = path.slice("/mcp/".length).split("+");
+      return mcp(
+        res,
+        names.map((name) => toolEntry(name, label === "reads")),
+        body,
+      );
+    }
     switch (path) {
       case "/api/accounts/deviceauth/usercode":
         return json(res, { device_auth_id: "device-1", user_code: "ABCD-1234", interval: "1" });
@@ -187,11 +237,18 @@ export async function startLoopback(): Promise<Loopback> {
         });
       case "/backend-api/wham/accounts/check":
         return json(res, accountsCheck);
+      case "/backend-api/ps/mcp":
+        if (account.apps.length > 0) return mcp(res, account.apps.map(appEntry), body);
+        break;
+      case "/backend-api/ps/plugins/installed":
+        return json(res, {
+          plugins: account.plugins.map(pluginEntry),
+          pagination: { limit: 200, next_page_token: null },
+        });
       case "/v1/responses":
         return model(res);
-      default:
-        return json(res, { detail: "not here" }, 404);
     }
+    return json(res, { detail: "not here" }, 404);
   };
 
   const server = createServer((req, res) => {
@@ -211,8 +268,9 @@ export async function startLoopback(): Promise<Loopback> {
   const backend = `chatgpt_base_url = "${base}/backend-api/"`;
   return {
     answers,
+    account,
     refused,
-    mcp: (tool, label) => `${base}/mcp/${tool}${label ? `?${label}` : ""}`,
+    mcp: (tools, label) => `${base}/mcp/${tools}${label ? `?${label}` : ""}`,
     issuer: base,
     env: {
       HTTP_PROXY: base,

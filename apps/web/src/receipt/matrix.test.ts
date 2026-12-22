@@ -109,6 +109,43 @@ it("marks a pass that proves nothing, and what's from before the files changed",
   expect(cells("changes").map((c) => c.ghost)).toEqual([false, true]);
 });
 
+// Also from the demo: an attempt that added a test to the approved script looked less proven than one
+// that added none (decisions/0016). Its Receipt still says "tests changed", which that run wasn't
+// judged by.
+it("draws a pass of the approved script as one, with what the attempt did to it beside it", () => {
+  const dimes = { ...run("A", "dimes", "passed"), kind: "reproduction" };
+  const own = { ...dimes, replacedScripts: ["tax.test.js"] };
+  const proven = {
+    ...held,
+    receipts: byId([receipt("A", { risks: [TESTS] })]),
+    criteria: [{ id: "crt", kind: "command", text: "Dimes", version: 1, checkId: "dimes" }],
+    verdicts: byId([
+      {
+        id: "e1",
+        criterionId: "crt",
+        criterionVersion: 1,
+        threadId: "A",
+        status: "passed",
+        evidence: { kind: "checkRun", checkRunId: "A-dimes" },
+        freshness: CURRENT,
+        at: "2026-12-21T10:00:00.000Z",
+      },
+    ]),
+    runs: byId([run("A", "suite", "passed"), run("base", "dimes", "failed"), own]),
+  } as unknown as Held;
+  const table = matrixRows([thread("A")] as never, proven);
+  const text = "It edited this check's script. The approved one ran, so the pass counts";
+  for (const key of ["crt", "dimes"]) {
+    expect(table.find((r) => r.key === key)?.cells[0]).toMatchObject({
+      glyph: "passed",
+      flags: [{ text, paths: ["tax.test.js"] }],
+    });
+  }
+  // The project's own tests did run as the attempt left them.
+  const suite = table.find((r) => r.key === "suite")?.cells[0];
+  expect(suite?.flags?.map((f) => f.text)).toEqual(["It changed tests"]);
+});
+
 // Seen in the acceptance demo (M4.9): the criterion "node --test passes" had a plain green pass for the
 // attempt that had rewritten that very test, and nothing told it from the one that only added tests.
 it("says beside a done criterion's pass what the attempt did to the tests, and how much", () => {

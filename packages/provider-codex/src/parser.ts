@@ -131,7 +131,8 @@ export class CodexParser implements FrameParser {
       case "thread/resume":
       case "thread/fork":
         // Only the id is taken; previews never cross the adapter boundary. quirk: CODEX-038
-        if (!error && isObject(r.thread)) this.threadId ??= str(r.thread.id) ?? null;
+        // Of two starts, the second thread is the session's. quirk: CODEX-072
+        if (!error && isObject(r.thread)) this.threadId = str(r.thread.id) ?? this.threadId;
         return [];
       case "turn/start": {
         if (!this.#mine(sent.params)) return [];

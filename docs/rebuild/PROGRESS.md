@@ -3839,3 +3839,50 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - The real identity, which can't be tried on this PC. The release-time steps in `update-drill.md` look for the
       folder now.
   - **`pnpm check`:** passed in 49.8 s, merged with `main` at `cc5b255c` (242 test files, 1823 tests).
+- **The approved script's pass counts, and Codex asks before it uses your own tools (2026-12-22, branch
+  `t3/receipt-pass-and-codex-mcp-ask`; decisions/0016):** the two questions M4.9 left open, decided for the release
+  candidate. A coordinator default: Morgan may overrule either. No plan item is ticked.
+  - **What you see:**
+    - **On the Receipt,** a pass counts when the only test the attempt changed is the reproduction check's approved
+      script. It has the green mark, in the table too, and proves a done criterion. The flag stays: "Edited this
+      check's script. The version you approved ran instead, so the pass counts". Any other changed test still holds
+      the pass back.
+    - **Codex at Ask first** asks before each use of one of the user's own tools, also one that calls itself harmless:
+      from their MCP servers, their plugins and ChatGPT's apps. Allow once, Allow for this thread, Deny. The other
+      three levels and Mythra's own tools are as they were.
+    - **Claude Code** needed no change. It asks about every such tool already, whatever its label says (an offline probe
+      with 2.1.346, in its registry now).
+    - The Access menu's text says nothing about such tools, so it's as it was. The guide explains them (threads.md).
+  - **How, on the Receipt.** The edit isn't in the run's `needsReview` any more but in a field of its own,
+    `replacedScripts`. So the rule everything reads, a pass counts without `needsReview`, didn't change. The field is
+    additive in the protocol, and there's no migration.
+  - **How, with Codex.** `default_tools_approval_mode = "prompt"` works per place, and no setting covers them all
+    (CODEX-072). So a thread at Ask first names each one in its own config: every server, every plugin's servers, and
+    ChatGPT's apps, which do have a setting of their own (`apps._default`). `config.toml` isn't touched. Told to ask
+    every time, Codex forgets "for this thread", so Mythra's session remembers it.
+  - **Decided here:**
+    - A script the attempt wrote for the check, and nobody approved, holds the pass back: that one did run. It says
+      "Wrote a script for this check that you haven't approved".
+    - What the user allowed for good in Codex's own settings runs unasked. What a plugin's maker allowed doesn't.
+    - At Ask first, plugins Mythra can't name stay off, or one that Codex installs meanwhile would join the thread
+      unasked. It's there the next time the thread is opened.
+    - In a folder Codex doesn't know, a new thread at Ask first starts twice. Codex names the project's own servers only
+      once it trusts the folder, which it does by itself at the first start (CODEX-048).
+  - **Tests:** 11 new ones and four changed. Nine of these fail on the old code. `provider-codex`: `own-tools.test.ts`
+    (2), `openrouter.test.ts` and `parser.test.ts` (1 each). `engine`: `repro.test.ts` (2) and `second-opinion.test.ts`
+    (1). `web`: `receipt/repro.test.ts` and `receipt/matrix.test.ts` (1 each). The other six test a function the old
+    code doesn't have, or hold on to what must not change.
+  - **Recordings,** both free and offline, of the installed Codex 0.177.1: `asktools` (new: a tool from each place) and
+    `mcptools` (again). No real turn was used, on Codex or on Claude. The recorder keeps the user's own setup out of
+    every recording now, and folders are replaced in keys too.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\approved-script\`: `table`, `reproduction`.
+  - **Left open:**
+    - In Edit files and Read only, Codex still goes by what a tool says about itself.
+    - A plugin installed on the ChatGPT account also works in a thread on an API key or on OpenRouter, except at Ask
+      first. `features.remote_plugin`, meant to keep it out, doesn't do that per thread. Found here, not fixed
+      (CODEX-063).
+    - Reading an MCP resource isn't a use of a tool, to Codex and to Claude Code. Neither asks about it.
+    - Offline, Codex can't say which plugins the account has. After 15 s an Ask first thread starts without them.
+    - With two reproduction checks on one task, an edit to the script of one is still a changed test for the other.
+    - A pass that an edited script held back before this change stays so until the check runs again.
+  - **`pnpm check`:** passed in 46.5 s, merged with `main` at `63631ce4` (243 test files, 1834 tests).

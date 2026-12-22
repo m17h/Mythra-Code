@@ -253,10 +253,12 @@ could have influenced them.
 **Reproduction** [M4.4] is a section of its own: a command that fails while the problem is there, with its run
 on the starting files beside its run on this attempt's, and what the two show together. It counts as fixed
 only when the starting files fail and the attempt passes. Passing on both says the check doesn't show the
-problem. When the attempt changed a test, the check's own script or how tests run, a pass is no longer one: the
-Receipt names the files and says to look first. Nor is one from before the files changed (§2.7). **Add a
-check** makes one: a command and a name, on the starting files' scripts. If the attempt wrote or fixed the
-script, one press approves its version instead.
+problem. When the attempt changed a test or how tests run, or wrote a script for the check that nobody approved,
+a pass is no longer one: the Receipt names the files and says to look first. Nor is one from before the files
+changed (§2.7). The check's approved script is the exception, also when it's a test itself: its approved version
+is what ran, so an edit to it takes nothing from a pass. The Receipt still names the script, and says that the
+pass counts (decisions/0016). **Add a check** makes one: a command and a name, on the starting files' scripts. If
+the attempt wrote or fixed the script, one press approves its version instead.
 
 **Side by side** [M4.5]. With two or more attempts at a task, the Receipt opens on one table: a column per
 attempt, and a row for each done criterion, each reproduction check (with its run on the starting files), every
@@ -309,8 +311,8 @@ Definition states: `approved`, `needsReapproval` (its command or an input file i
 Check kinds: `candidate` (runs in the attempt's own worktree after the agent stops, with snapshots
 before/after to detect mutation) and `reproduction` [M4.4] (made on a Receipt, for one task; runs on the base
 and on each of its attempts, every time in a disposable tree prepared like a new worktree; scripts pinned by
-digest, so the approved versions run whatever an attempt did to them; an attempt that edits one, or any other
-test, gets a flag and its result needs review).
+digest, so the approved versions run whatever an attempt did to them; an attempt that edits one gets a flag, and
+one that changes any other test gets a flag and its pass needs a look first).
 
 Check run results: `passed`, `failed`, `errored` (could not start, missing toolchain), `timedOut`,
 `cancelled` (e.g. superseded by a new run). Plus `mutated` when the tree changed during the check.

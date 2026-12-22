@@ -126,8 +126,10 @@ export function checkLines(
     const base = reproductions.find((r) => r.target === "base" && r.checkId === own.checkId);
     const before = base ? `${result(base)} before the change, ` : "";
     const edited = own.needsReview?.flatMap((n) => n.paths) ?? [];
-    const but = edited.length > 0 ? `. The change also edits ${edited.join(", ")}` : "";
-    lines.push(`${named(own)}, a reproduction: ${before}${result(own)} with it${but}`);
+    const also = edited.length > 0 ? `. The change also edits ${edited.join(", ")}` : "";
+    const replaced = own.replacedScripts?.join(", ");
+    const kept = replaced ? `. The change edits ${replaced} too, but the approved version ran` : "";
+    lines.push(`${named(own)}, a reproduction: ${before}${result(own)} with it${also}${kept}`);
   }
   return lines.length > 0 ? lines : ["Mythra ran no checks on them."];
 }

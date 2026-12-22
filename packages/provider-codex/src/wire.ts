@@ -97,10 +97,12 @@ export const SHARED_FORBIDDEN: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Client-side deadline for a request. `command/exec` replies only when its process exits.
- * quirk: CODEX-033
+ * Client-side deadline for a request. `command/exec` replies only when its process exits, and
+ * without a network `plugin/installed` takes a minute to say it knows nothing, while a thread waits
+ * to start. quirk: CODEX-033, CODEX-072
  */
 export function deadlineMs(method: string, params: JsonObject): number | null {
+  if (method === "plugin/installed") return 15_000;
   if (method !== "command/exec") return 120_000;
   if (params.disableTimeout === true) return null;
   const t = typeof params.timeoutMs === "number" ? params.timeoutMs : 300_000;
