@@ -316,7 +316,7 @@ export const threadHandlers: HandlerTable = {
   /** The draft holds its images (`blob_refs`), so they survive blob GC and a reload. */
   "draft.set": async (
     ctx,
-    a: { threadId: string; text: string; attachments: Draft["attachments"] },
+    a: { threadId: string } & Pick<Draft, "text" | "attachments" | "feedback">,
   ) => {
     const attachments = await verifyAttachments(ctx.core.ports.blobs, a.attachments);
     return onThread(ctx, a.threadId, async (s) => {
@@ -326,6 +326,7 @@ export const threadHandlers: HandlerTable = {
         draftRev: (prev?.draftRev ?? 0) + 1,
         text: a.text,
         attachments,
+        ...(a.feedback?.length ? { feedback: a.feedback } : {}),
         updatedAt: s.at,
         updatedBy: ctx.cmd.principal.id,
       };

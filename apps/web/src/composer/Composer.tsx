@@ -3,7 +3,10 @@
 // you; Stop (Ctrl+.) stops this thread's agent. Everything it shows is what the engine reports.
 import type { BindingInput, ThreadId } from "@mythra/protocol";
 import { useRef, useState } from "react";
+import { PassageChips } from "../feedback/Chips.tsx";
+import { type Taker, useTakesFeedback } from "../feedback/composers.ts";
 import { useCapability } from "../thread-about/data.ts";
+import { glow } from "../ui/glow.ts";
 import { AccountPicker } from "./AccountPicker.tsx";
 import { Box } from "./Box.tsx";
 import { isLevel } from "./binding.ts";
@@ -39,6 +42,20 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
   // sub-agent's thread, that agent only, not the thread mounted under it.
   useStopKey(field, stopRef);
 
+  // The Feedback button beside a selection in the conversation attaches it here.
+  const chips = useRef<HTMLUListElement>(null);
+  const taker = useRef<Taker>({ count: 0, take: () => {} });
+  taker.current = {
+    count: c.shown.feedback.length,
+    take(passage) {
+      const at = c.quote(passage);
+      const there = chips.current?.children[at];
+      if (there instanceof HTMLElement) glow(there); // attached already: this one
+      field.current?.focus();
+    },
+  };
+  useTakesFeedback(threadId, c.thread?.state === "open", taker);
+
   const { thread, provider } = c;
   if (!thread) return null;
   const binding = thread.binding;
@@ -47,7 +64,11 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
   const attachWhy = attachReason(c);
   // The conversation is on the binding's account, so another one takes it along (M3.38).
   const moves = c.conversation === binding.provider;
-  const sendWhy = c.blocked ?? (uploads.uploading ? "Waiting for images to attach" : undefined);
+  const quotes = c.shown.feedback;
+  const sendWhy =
+    c.blocked ??
+    (uploads.uploading ? "Waiting for images to attach" : undefined) ??
+    (quotes.length && !hasContent ? "Say what you think of it first" : undefined);
   const placeholder = subAgent
     ? c.busy
       ? "Queue a message for this agent"
@@ -103,12 +124,23 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
           },
         }}
         thumbs={
-          <Thumbs
-            attached={c.shown.attachments}
-            uploads={uploads.uploads}
-            detach={c.detach}
-            dismiss={uploads.dismiss}
-          />
+          <>
+            <PassageChips
+              ref={chips}
+              threadId={threadId}
+              passages={quotes}
+              remove={(passage) => {
+                c.unquote(passage);
+                field.current?.focus();
+              }}
+            />
+            <Thumbs
+              attached={c.shown.attachments}
+              uploads={uploads.uploads}
+              detach={c.detach}
+              dismiss={uploads.dismiss}
+            />
+          </>
         }
       >
         <ModelPicker
@@ -156,7 +188,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
           queues={c.busy}
           steerHint={c.steerable}
           disabled={!hasContent || !!sendWhy || c.sending}
-          reason={hasContent ? sendWhy : undefined}
+          reason={hasContent || quotes.length ? sendWhy : undefined}
           onSend={() => void c.submit(false)}
         />
       </Box>

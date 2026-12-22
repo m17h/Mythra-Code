@@ -124,6 +124,7 @@ type EngineCapability =
   | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
   | "accounts"                                // accounts.* and thread.continueOnAccount (§5.2, M3.38)
   | "disk"                                    // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
+  | "feedback"                                // feedback on TurnInput and on drafts (§5.5c, decisions/0017)
   | "github";                                 // the github topic and github.* commands (§5.10c, decisions/0017)
 ```
 
@@ -453,7 +454,7 @@ interface Commands {
   "thread.releaseHold": { args: { threadId: ThreadId }; result: {} };                                 // thread  req  send
   "task.update":        { args: { taskId: TaskId; title?: string }; result: {} };                     // task    opt  send
   "task.archive":       { args: { taskId: TaskId; archived: boolean }; result: {} };                  // task    req  send
-  "draft.set":          { args: { threadId: ThreadId; text: string; attachments: BlobRef[] }; result: { draftRev: number } }; // — — send (last writer wins)
+  "draft.set":          { args: { threadId: ThreadId; text: string; attachments: BlobRef[]; feedback?: FeedbackPassage[] }; result: { draftRev: number } }; // — — send (last writer wins)
   "blob.put":           { args: { name: string; mime: string; dataBase64: string /* ≤ 6 MiB decoded */ };    // —      —    send
                           result: { blob: BlobRef } };       // attachments (images); content-addressed. The bytes must be
                           // PNG, JPEG, GIF or WebP (never SVG; else INVALID_PARAMS; over the cap TOO_LARGE); `blob.mime` is
@@ -1247,7 +1248,8 @@ interface AccountCarry { from: AccountId; to: AccountId; via: "transcript" | "br
 type ThreadActivity = "idle" | "queued" | "starting" | "running" | "stopping" | "waitingOnYou" | "held" | "unresolved" | "checking" | "waitingChildren";
 interface DispatchHold { reason: "deliveryUnknown" | "engineRestart" | "checkoutQuarantined" | "providerUnavailable"; since: Iso; turnId?: TurnId }
 
-interface TurnInput { text: string; attachments?: BlobRef[]; skills?: string[] /* explicit skill references */ }
+interface FeedbackPassage { itemId: ItemId /* the reply it's from */; text: string /* 1 to 8,000 chars */ }  // §5.5c
+interface TurnInput { text: string; attachments?: BlobRef[]; feedback?: FeedbackPassage[] /* ≤ 20 */; skills?: string[] /* explicit skill references */ }
 type TurnStatus = "queued" | "starting" | "running" | "stopping" | "completed" | "failed" | "interrupted" | "cancelled" | "unresolved" | "abandoned";
 type Delivery = "notSent" | "inFlight" /* internal; shown as "sending" */ | "accepted" | "unknown";
 interface Turn {
@@ -1299,7 +1301,7 @@ type RequestAnswer =
 
 type ToolKind = "command" | "edit" | "read" | "search" | "web" | "mcp" | "subagent" | "mythra" | "other";
 type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number; at: Iso } & (
-  | { type: "user"; text: string; attachments: BlobRef[]; origin: Turn["origin"] }
+  | { type: "user"; text: string; attachments: BlobRef[]; feedback?: FeedbackPassage[]; origin: Turn["origin"] }
   | { type: "assistant"; text: string; streaming: boolean }
   | { type: "reasoning"; text: string; streaming: boolean }
   | { type: "tool"; tool: ToolKind; status: "running" | "done" | "failed" | "cancelled"; title: string; summary?: string;
@@ -1313,7 +1315,7 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
   | { type: "image"; source: ImageSource; mime: ImageMime; blob: BlobRef; width?: number; height?: number;
       title?: string; alt?: string; caption?: string }                                                  // §5.5a
 );
-interface Draft { threadId: ThreadId; draftRev: number; text: string; attachments: BlobRef[]; updatedAt: Iso; updatedBy: string }
+interface Draft { threadId: ThreadId; draftRev: number; text: string; attachments: BlobRef[]; feedback?: FeedbackPassage[]; updatedAt: Iso; updatedBy: string }
 ```
 
 ### 5.5a Visuals and images [A1] (decisions/0007)
@@ -1415,6 +1417,32 @@ holds every chat's own folder, and a new chat's doesn't exist yet. So is a remov
   the top-level files first.
 - **Clients** ask again as the user types (a listing is kept for 10 s). They show the picker only when
   the engine reports `fileMentions`.
+
+### 5.5c Feedback on a passage [A1] (decisions/0017, 18)
+
+A message can quote passages of the agent's earlier replies: `TurnInput.feedback`, each with the reply's
+item and the passage as text. The text is the record; the item only says where it came from, so the
+engine doesn't check that it still exists. The draft holds them too, so they stay with the thread, and
+the `user` item keeps them, so the conversation shows them again.
+
+The core passes the passages to the adapter as they are. Every adapter sends the same words, made by
+`messageText` in `provider-kit`, in the provider's one text input ahead of the user's own:
+
+```text
+Feedback on this part of your earlier reply:
+
+> The header has a toggle.
+
+Move it into the menu.
+```
+
+Several are numbered ("Feedback on these 2 parts of your earlier replies:", "Part 1:", "Part 2:"). They
+are plain markdown, so nothing depends on a provider's own quoting. A handoff's list of queued messages
+and an account move's stopped request carry them the same way.
+
+- **Claude** gets a message with passages composed, unless the user's own text mentions a file, so an
+  `@path` the agent wrote isn't read in (CLAUDE-075). A slash command can't carry them (CLAUDE-064).
+- **Clients** offer it only when the engine reports `feedback`: an older one would drop the field.
 
 ### 5.6 Receipts, diffs, handoff, land
 

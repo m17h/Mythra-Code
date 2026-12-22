@@ -12,7 +12,7 @@ import {
   Rev,
 } from "../primitives.ts";
 import { AgentReport } from "./receipts.ts";
-import { TurnOrigin } from "./threads.ts";
+import { FeedbackPassages, TurnOrigin } from "./threads.ts";
 import { UndoRecord } from "./undo.ts";
 import { ImageMime, ImageSource, VISUAL_LIMITS, VisualKind } from "./visuals.ts";
 
@@ -174,6 +174,7 @@ export const Item = z.discriminatedUnion("type", [
     type: z.literal("user"),
     text: z.string(),
     attachments: z.array(BlobRef),
+    feedback: FeedbackPassages.optional(),
     origin: TurnOrigin,
   }),
   z.object({ ...itemBase, type: z.literal("assistant"), text: z.string(), streaming: z.boolean() }),
@@ -244,6 +245,7 @@ export const Draft = z.object({
   draftRev: Count,
   text: z.string(),
   attachments: z.array(BlobRef),
+  feedback: FeedbackPassages.optional(),
   updatedAt: Iso,
   updatedBy: z.string(),
 });

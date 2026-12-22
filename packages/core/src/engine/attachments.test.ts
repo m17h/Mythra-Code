@@ -83,6 +83,27 @@ describe("attachments", () => {
     expect(!gone.ok && gone.error.message).toMatch(/isn't on this host any more/);
   });
 
+  it("keeps feedback in the draft, sends it with the message and shows it on the user's item", async () => {
+    h = await Harness.start({ turns: [turn().text("Fixed.").end()] });
+    const { threadId } = await h.newThread(await h.project());
+    const feedback = [{ itemId: "itm_1", text: "All tests pass." }];
+    await h.ok("draft.set", { threadId, text: "no", attachments: [], feedback });
+    expect((await h.thread(threadId)).draft?.feedback).toEqual(feedback);
+    await h.ok("draft.set", { threadId, text: "no", attachments: [] });
+    expect((await h.thread(threadId)).draft).not.toHaveProperty("feedback");
+
+    const rev = (await h.thread(threadId)).thread.rev;
+    const { turnId } = await h.ok(
+      "turn.send",
+      { threadId, input: { text: "One fails.", feedback } },
+      { expectRev: rev },
+    );
+    await until(async () => (await h?.turn(threadId, turnId as string))?.status === "completed");
+    expect(h.counts.sent[0]).toMatchObject({ text: "One fails.", feedback });
+    const items = (await h.thread(threadId)).items;
+    expect(items.find((i) => i.type === "user")).toMatchObject({ text: "One fails.", feedback });
+  });
+
   it("sends attached images with the message and shows them as image items", async () => {
     h = await Harness.start({ turns: [turn().text("a dot").end()], caps: { images: true } });
     const image = await put("dot.png", "image/png", PNG);

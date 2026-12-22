@@ -5,6 +5,7 @@ import {
   AsyncQueue,
   type ExitInfo,
   type FrameRecorder,
+  messageText,
   type NormalizedEvent,
   type OpenOptions,
   type ProviderAnswer,
@@ -121,7 +122,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
   send(input: TurnSend): AsyncIterable<NormalizedEvent> {
     if (this.#closed || !this.#rt.alive) throw new ProviderError("closed", "the session is closed");
     if (this.#turn) throw new ProviderError("busy", "a turn is already running; nothing was sent");
-    if (malformedString(input.text) !== null) {
+    if (malformedString(messageText(input)) !== null) {
       throw new ProviderError("protocol", "the message has malformed text; nothing was sent");
     }
     this.#refuseImages(input);

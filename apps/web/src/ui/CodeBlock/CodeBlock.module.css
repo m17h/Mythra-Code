@@ -18,6 +18,7 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
   color: var(--text-3);
+  user-select: none; /* a copied reply has the code, not "Wrap" and "Copy" */
 }
 
 .lang {

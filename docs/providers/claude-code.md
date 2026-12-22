@@ -1198,7 +1198,7 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
   missing or bad file fails as **never sent**. The adapter writes the user message's `content` as
   `{type:"image", source:{type:"base64", media_type, data}}` blocks followed by one text block
   (`content.ts` `userContent`); a steer carries them the same way. A slash command can't carry
-  images and is refused before writing. Other files (1.x's "Attached file available at" text plus
+  images, nor quoted passages (protocol.md §5.5c), and is refused before writing (`refuseWithCommand`). Other files (1.x's "Attached file available at" text plus
   `additionalDirectories`) aren't offered.
 - Proof: "sends attached images as base64 blocks before the text, and refuses them on a slash
   command" in `packages/provider-claude/src/images.test.ts` (the real SDK and the fake CLI, which
@@ -1391,13 +1391,15 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
   `/`-separated and relative to the folder the thread works in, which is the form Claude Code reads.
   The adapter sends the text as typed. It marks a message composed only when it starts with a path,
   so in that message mentions stay plain text and the model opens the files with its tools if it
-  needs them. The message box's `@` picker (M3.29) lists files through `files.search` (GIT-025).
+  needs them. A message with quoted passages (protocol.md §5.5c) is composed too, unless the user's own
+  text has a mention: an `@path` the agent wrote must not be read in. The message box's `@` picker (M3.29) lists files through `files.search` (GIT-025).
   Not checked: a steer, a message sent while a turn runs.
 - Proof: `packages/provider-claude/fixtures/claude/mention.jsonl`, recorded with
   `MYTHRA_RECORD=1 node packages/provider-claude/src/live/record.ts mention`. Two files, one of them
   in a folder with a space, are answered from their contents with no tool. `mentions.test.ts` checks
   the recording, and checks that the adapter sends a message with mentions as typed and not composed:
-  the fake CLI reports the flag. The image case was a probe and isn't committed.
+  the fake CLI reports the flag. It checks a message with quoted passages, with and without a mention of
+  the user's own, the same way. The image case was a probe and isn't committed.
 - Last known versions: CLI 2.1.346; SDK 0.3.353.
 - Removal condition: none while mentions are how a message points Claude at a file. If the CLI stops
   reading them in (re-record `mention`), the model still has the paths and reads the files itself.

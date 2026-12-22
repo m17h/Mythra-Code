@@ -1,7 +1,13 @@
 // Commands: threads, tasks, drafts, blobs, turns, queue, requests, children and follow-ups
 // (protocol.md §4.3, §5.7, §5.7a).
 import { z } from "zod";
-import { ATTACHMENT_LIMITS, BindingInput, RequestAnswer, TurnInput } from "../entities/index.ts";
+import {
+  ATTACHMENT_LIMITS,
+  BindingInput,
+  FeedbackPassages,
+  RequestAnswer,
+  TurnInput,
+} from "../entities/index.ts";
 import {
   CheckoutId,
   ChildTaskId,
@@ -97,7 +103,12 @@ export const threadCommands = {
   "draft.set": command(
     "send",
     none,
-    z.object({ threadId: ThreadId, text: z.string(), attachments: z.array(BlobRef) }),
+    z.object({
+      threadId: ThreadId,
+      text: z.string(),
+      attachments: z.array(BlobRef),
+      feedback: FeedbackPassages.optional(),
+    }),
     z.object({ draftRev: Count }),
   ),
   /**

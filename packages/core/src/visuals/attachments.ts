@@ -122,20 +122,22 @@ export function holdAttachments(
  */
 export function addUserMessage(
   s: ThreadStep,
-  m: { turnId: TurnId; text: string; attachments: readonly BlobRef[]; origin: TurnOrigin },
+  m: { turnId: TurnId; input: TurnInput; origin: TurnOrigin },
   itemId?: Item["id"],
 ): Item {
+  const { text, attachments = [], feedback } = m.input;
   const item = s.addItem(
     {
       type: "user",
       turnId: m.turnId,
-      text: m.text,
-      attachments: [...m.attachments],
+      text,
+      attachments: [...attachments],
+      ...(feedback?.length ? { feedback } : {}),
       origin: m.origin,
     },
     itemId,
   );
-  for (const blob of m.attachments) {
+  for (const blob of attachments) {
     const mime = ImageMime.safeParse(blob.mime);
     if (!mime.success) continue;
     addMediaItem(s, m.turnId, {

@@ -5,6 +5,7 @@
 import { join } from "node:path";
 import { readFixture, replayFixture, TurnReader } from "@mythra/provider-kit";
 import { describe, expect, it } from "vitest";
+import { isComposed } from "./content.ts";
 import { FIXTURE_DIR, fakeClaudeAdapter, fakeOpenOptions } from "./fake/harness.ts";
 import { ClaudeParser } from "./parser.ts";
 
@@ -16,6 +17,24 @@ describe("claude file mentions", () => {
       const reader = new TurnReader(s.send({ text }));
       expect((await reader.waitFor("text.completed", 10_000)).text).toBe(`text:${text}`);
       await reader.finish(10_000);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("sends feedback as quotes ahead of the text, and never expands an @ only the agent wrote", async () => {
+    const s = await fakeClaudeAdapter().open(fakeOpenOptions("scenario:mentions"));
+    try {
+      const feedback = [{ text: "Tests pass.\nSee @src/app.ts" }];
+      const reader = new TurnReader(s.send({ text: "/tmp/x is wrong here", feedback }));
+      const done = await reader.waitFor("text.completed", 10_000);
+      expect(done.text).toBe(
+        "text:Feedback on this part of your earlier reply:\n\n> Tests pass.\n> See @src/app.ts\n\n" +
+          "/tmp/x is wrong here | client_composed",
+      );
+      await reader.finish(10_000);
+      expect(isComposed({ text: "compare it with @src/b.ts", feedback })).toBe(false);
+      expect(() => s.send({ text: "/compact", feedback })).toThrow(/slash command/);
     } finally {
       await s.close();
     }

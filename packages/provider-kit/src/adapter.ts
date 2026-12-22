@@ -156,6 +156,11 @@ export interface TurnSend {
   /** The message's attachments as references; `images` carries their bytes. */
   attachments?: BlobRef[];
   images?: TurnImage[];
+  /**
+   * Passages of the agent's earlier replies the text is about. An adapter sends `messageText(input)`
+   * (feedback.ts) as the message's text, so no provider drops them.
+   */
+  feedback?: { text: string }[];
   /** Explicit skill references from the composer. */
   skills?: string[];
   effort?: string | null;

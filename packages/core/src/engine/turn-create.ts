@@ -77,11 +77,7 @@ export function createTurnInStep(step: ThreadStep, io: ActorIo, n: NewTurn): Tur
   step.create("turn", turn);
   step.setTurn(turn);
   holdAttachments(step.tx, { type: ATTACHMENT_OWNER.turn, id }, n.input.attachments, step.at);
-  addUserMessage(
-    step,
-    { turnId: id, text: n.input.text, attachments: n.input.attachments ?? [], origin: n.origin },
-    n.itemId,
-  );
+  addUserMessage(step, { turnId: id, input: n.input, origin: n.origin }, n.itemId);
   step.tx.afterCommit(() => io.kick());
   return turn;
 }

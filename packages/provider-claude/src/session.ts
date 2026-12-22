@@ -29,7 +29,7 @@ import {
   type SteerResult,
   type TurnSend,
 } from "@mythra/provider-kit";
-import { refuseImages, unconfirmed, userContent } from "./content.ts";
+import { isComposed, refuseWithCommand, unconfirmed, userContent } from "./content.ts";
 import { classifySlash, claudeEffort } from "./options.ts";
 import { ClaudeParser, type Parsed } from "./parser.ts";
 import { type CanUseToolRequest, canUseToolRequest, permissionResult } from "./permissions.ts";
@@ -165,7 +165,7 @@ export class ClaudeSession implements ProviderSession {
   send(input: TurnSend): AsyncIterable<NormalizedEvent> {
     if (this.#closed) throw new ProviderError("closed", "the session is closed");
     if (this.#turn) throw new ProviderError("busy", "a turn is already running; nothing was sent");
-    refuseImages(input);
+    refuseWithCommand(input);
     const q = new AsyncQueue<NormalizedEvent>();
     this.#turn = q;
     this.#promptQueued = false;
@@ -266,10 +266,7 @@ export class ClaudeSession implements ProviderSession {
       parent_tool_use_id: null,
       uuid: uuid as NonNullable<SDKUserMessage["uuid"]>,
       ...(priority === "next" ? { priority } : {}),
-      // Composed means no slash command, but also no `@` file mention read in: only a message that
-      // starts with a path needs it.
-      // quirk: CLAUDE-013, CLAUDE-075
-      ...(classifySlash(input.text) === "path" ? { client_composed: true as const } : {}),
+      ...(isComposed(input) ? { client_composed: true as const } : {}),
     };
     this.#in(msg);
     this.#input.push(msg);

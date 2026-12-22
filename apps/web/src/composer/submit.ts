@@ -3,11 +3,14 @@
 // nothing, and nothing here retries. A reply lost to a dropped connection is recovered by
 // @mythra/client with the same command id, so the engine answers from its receipt.
 import { CallError, type MythraClient } from "@mythra/client";
-import type { BlobRef, TurnInput } from "@mythra/protocol";
+import type { BlobRef, FeedbackPassage, TurnInput } from "@mythra/protocol";
+import { samePassage } from "../feedback/passage.ts";
 
 export interface Sent {
   text: string;
   attachments: readonly BlobRef[];
+  /** Passages of the agent's replies the text is about. */
+  feedback?: readonly FeedbackPassage[];
 }
 
 export function describe(err: unknown): string {
@@ -26,16 +29,24 @@ export function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function toInput({ text, attachments }: Sent): TurnInput {
-  return { text: text.trim(), ...(attachments.length ? { attachments: [...attachments] } : {}) };
+export function toInput({ text, attachments, feedback }: Sent): TurnInput {
+  return {
+    text: text.trim(),
+    ...(attachments.length ? { attachments: [...attachments] } : {}),
+    ...(feedback?.length ? { feedback: [...feedback] } : {}),
+  };
 }
 
+/** Passages alone are nothing to send yet: the agent needs to hear what you think of them. */
 export function isEmpty({ text, attachments }: Sent) {
   return !text.trim() && attachments.length === 0;
 }
 
 export function sameDraft(a: Sent, b: Sent) {
+  const [x, y] = [a.feedback ?? [], b.feedback ?? []];
   return (
+    x.length === y.length &&
+    x.every((p, i) => samePassage(p, y[i] as FeedbackPassage)) &&
     a.text === b.text &&
     a.attachments.length === b.attachments.length &&
     a.attachments.every((x, i) => x.digest === b.attachments[i]?.digest)

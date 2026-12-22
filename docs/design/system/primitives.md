@@ -40,6 +40,14 @@ A borderless control showing a value and a chevron: model, access, checkout, pro
 padding, `--text-2`; hover or open: `--fill-hover`, `--text-1`. A sub-value is `--text-3` ("Opus 5.5
 High"). It opens a picker (below). The checkout chip keeps its words; it never collapses to an icon.
 
+## Passage cards
+
+A quoted passage of a reply (screens.md › Feedback on a passage): 272 wide, `--fill-quiet`, hairline
+`--line-1`, `--r-md`. A quote glyph in `--text-3`, the passage's start on one line (`--fs-ui`), and under
+it "Opus 5.5's reply, 2:40 PM" (`--fs-meta`, `--text-3`). × removes it. In a sent message: no fill,
+hairline `--line-2`, no ×. Hover (after the tooltip delay) or focus shows the whole passage over it, on
+`--bg-overlay` at `--r-lg`, at most 440 wide and 40% of the window high, then it scrolls; Esc closes it.
+
 ## Menus [`.pop`, `.mi`]
 
 `--bg-overlay`, hairline `--line-2`, `--r-md`, `--shadow-2`, 4 px padding, 224–440 px wide.
@@ -223,7 +231,7 @@ and ×. One at a time: a new toast replaces the old. Stays 4 s, paused while hov
   ligatures off, the prose colour.
 - **Block**: `--bg-sunken`, `--r-md`, hairline `--line-1`, `--fs-code` / `--lh-code`, 12 × 16 px
   padding, scrolls horizontally (no wrap) with a header line: language in `--text-3` and **Copy** (ghost,
-  sm) on hover or focus. Shiki highlights in a worker, with one light and one dark theme matching the
+  sm) on hover or focus. The header isn't selectable, so a copied reply has the code and nothing else. Shiki highlights in a worker, with one light and one dark theme matching the
   tokens; unhighlighted text shows at once and colour arrives when ready.
 - **Command well** (request card, work log): `--bg-sunken`, the prompt `$` in `--text-3` (not
   selectable), the command in `--text-1`, the folder right-aligned in `--text-3` `--fs-meta`.

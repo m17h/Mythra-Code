@@ -12,6 +12,7 @@ import {
   type Turn,
   type TurnId,
 } from "@mythra/protocol";
+import { messageText } from "@mythra/provider-kit";
 import { clip, renderBriefing } from "../../handoff/briefing.ts";
 import { gatherFacts } from "../../handoff/facts.ts";
 import { bindingInput, resolveBinding } from "../binding.ts";
@@ -129,7 +130,7 @@ function briefingFor(provider: string, briefing: string, stopped: Turn | null): 
     "conversation over, so this session starts from Mythra's briefing of it.\n\n";
   const tail = stopped
     ? "\n## Where it stopped\n\nThe last turn stopped at the other sign-in's usage limit " +
-      `before it finished. Its request was:\n\n${clip(stopped.input.text, MAX_STOPPED)}\n`
+      `before it finished. Its request was:\n\n${clip(messageText(stopped.input), MAX_STOPPED)}\n`
     : "";
   return `${head}${briefing}${tail}`;
 }

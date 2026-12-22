@@ -270,8 +270,7 @@ export function steerQueuedOutcome(
   const turnId = entry.steer.turnId;
   if (outcome === "accepted") {
     next = { ...next, dispatchedTurnId: turnId };
-    const { text, attachments = [] } = entry.input;
-    addUserMessage(step, { turnId, text, attachments, origin: "queue" });
+    addUserMessage(step, { turnId, input: entry.input, origin: "queue" });
   } else {
     step.addItem({
       type: "notice",

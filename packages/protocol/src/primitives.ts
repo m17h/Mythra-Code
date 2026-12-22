@@ -78,6 +78,8 @@ export const EngineCapability = z.enum([
   "cleanup",
   /** @ file mentions: `files.search` lists the files a message can mention (decisions/0010). */
   "fileMentions",
+  /** `TurnInput.feedback`: passages of the agent's replies sent with a message (decisions/0017). */
+  "feedback",
   /** More than one sign-in per provider: `accounts.*` and `thread.continueOnAccount` (M3.38). */
   "accounts",
   /** Findings on a diff's lines, Request changes and what each attempt took (M4.5). */

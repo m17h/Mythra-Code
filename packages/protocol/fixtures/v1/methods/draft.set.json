@@ -6,7 +6,13 @@
     "args": {
       "threadId": "thr_01JFX0THREAD0000000000001",
       "text": "Next, can you",
-      "attachments": []
+      "attachments": [],
+      "feedback": [
+        {
+          "itemId": "itm_01JFX0ITEM00000000000003",
+          "text": "One thing to decide: should System be the default?"
+        }
+      ]
     }
   },
   "result": {

@@ -6,6 +6,7 @@ import {
   type BindingInput,
   type BlobRef,
   conversationProvider,
+  type FeedbackPassage,
   type ThreadId,
 } from "@mythra/protocol";
 import { useMemo, useRef, useState } from "react";
@@ -13,12 +14,14 @@ import { useCanCall } from "../data/commands.ts";
 import { useDraft } from "../data/draft.ts";
 import { useClient, useProviders, useSelector, useThread } from "../data/hooks.ts";
 import { allowOnceAnswer } from "../data/requests.ts";
+import { samePassage } from "../feedback/passage.ts";
 import { SEEN_MS } from "../requestKeys.ts";
 import { agentName, isLevel, modeAtMost } from "./binding.ts";
 import { describe, Gate, isEmpty, type Sent, sameDraft, sendMessage, toInput } from "./submit.ts";
 import { useModels } from "./useModels.ts";
 
 type QueueEntry = EntityOf<"queueEntry">;
+const EMPTY = { text: "", attachments: [], feedback: [] };
 const ACTIVE = new Set(["queued", "starting", "running", "stopping"]);
 
 export function useThreadComposer(threadId: ThreadId) {
@@ -80,8 +83,7 @@ export function useThreadComposer(threadId: ThreadId) {
     : undefined;
 
   // The field clears in the same frame as Enter; the draft is cleared only once the engine has it.
-  const shown: Sent =
-    inFlight && sameDraft(draft, inFlight) ? { text: "", attachments: [] } : draft;
+  const shown = inFlight && sameDraft(draft, inFlight) ? EMPTY : draft;
 
   const blocked = !open
     ? "This thread is closed"
@@ -92,7 +94,8 @@ export function useThreadComposer(threadId: ThreadId) {
         : undefined;
 
   async function submit(steerNow: boolean) {
-    const sent: Sent = { text: draft.text, attachments: draft.attachments };
+    const { text, attachments, feedback } = draft;
+    const sent = { text, attachments, feedback };
     if (blocked || isEmpty(sent) || gate.held) return;
     if (lastSent.current && sameDraft(sent, lastSent.current)) return;
     const steerTurnId = steerNow && steerable && turn ? String(turn.id) : undefined;
@@ -109,7 +112,7 @@ export function useThreadComposer(threadId: ThreadId) {
       try {
         await sendMessage(client, threadId, toInput(sent), steerTurnId);
         lastSent.current = sent;
-        if (sameDraft(latest.current, sent)) latest.current.set({ text: "", attachments: [] });
+        if (sameDraft(latest.current, sent)) latest.current.set(EMPTY);
       } catch (err) {
         setError(describe(err));
         restore(sent);
@@ -120,7 +123,7 @@ export function useThreadComposer(threadId: ThreadId) {
   }
 
   // Never lose what the user wrote: put it back, ahead of anything typed since.
-  function restore(sent: Sent) {
+  function restore(sent: Required<Sent>) {
     const now = latest.current;
     if (sameDraft(now, sent)) return;
     const text = [sent.text, now.text].filter((t) => t.trim()).join("\n\n");
@@ -128,20 +131,41 @@ export function useThreadComposer(threadId: ThreadId) {
     now.set({
       text,
       attachments: [...sent.attachments.filter((a) => !seen.has(a.digest)), ...now.attachments],
+      feedback: [
+        ...sent.feedback.filter((p) => !now.feedback.some((q) => samePassage(p, q))),
+        ...now.feedback,
+      ],
     });
   }
 
-  /** Typing. While a send is in flight the field shows empty, so its attachments aren't kept. */
-  function edit(text: string) {
-    lastSent.current = undefined;
-    draft.set(shown === draft ? { text } : { text, attachments: [] });
-  }
-
-  function attach(blob: BlobRef) {
+  /** What to add to. While a send is in flight the box shows empty, so nothing it carries is kept. */
+  function base() {
     lastSent.current = undefined;
     const now = latest.current;
+    const { text, attachments, feedback } = inFlight && sameDraft(now, inFlight) ? EMPTY : now;
+    return { text, attachments, feedback };
+  }
+
+  const edit = (text: string) => draft.set({ ...base(), text });
+
+  function attach(blob: BlobRef) {
+    const now = base();
     if (now.attachments.some((a) => a.digest === blob.digest)) return;
-    now.set({ attachments: [...now.attachments, blob] });
+    latest.current.set({ ...now, attachments: [...now.attachments, blob] });
+  }
+
+  /** Attaches a passage to give feedback on. Where it already was, or -1 when it's new. */
+  function quote(passage: FeedbackPassage): number {
+    const now = base();
+    const at = now.feedback.findIndex((p) => samePassage(p, passage));
+    if (at < 0) latest.current.set({ ...now, feedback: [...now.feedback, passage] });
+    return at;
+  }
+
+  function unquote(passage: FeedbackPassage) {
+    const now = base();
+    const feedback = now.feedback.filter((p) => !samePassage(p, passage));
+    latest.current.set({ ...now, feedback });
   }
 
   function detach(digest: string) {
@@ -268,6 +292,8 @@ export function useThreadComposer(threadId: ThreadId) {
     edit,
     attach,
     detach,
+    quote,
+    unquote,
     allowFront,
     stop,
     removeQueued,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CheckoutId,
   ChildTaskId,
+  ItemId,
   ProjectId,
   QueueEntryId,
   ReceiptId,
@@ -196,9 +197,22 @@ export function attemptTitle(thread: { label: string; title: string }): string {
   return letter ? `${thread.title} · ${letter}` : thread.title;
 }
 
+export const FEEDBACK_LIMITS = { passages: 20, passageChars: 8_000 } as const;
+
+/** A passage of an agent's reply the user gives feedback on: what it says, and the reply's item. */
+export const FeedbackPassage = z.object({
+  itemId: ItemId,
+  text: z.string().min(1).max(FEEDBACK_LIMITS.passageChars),
+});
+export type FeedbackPassage = z.infer<typeof FeedbackPassage>;
+
+export const FeedbackPassages = z.array(FeedbackPassage).max(FEEDBACK_LIMITS.passages);
+
 export const TurnInput = z.object({
   text: z.string(),
   attachments: z.array(BlobRef).optional(),
+  /** What `text` is about. The provider gets it as quoted context ahead of the text (§5.5c). */
+  feedback: FeedbackPassages.optional(),
   /** Explicit skill references. */
   skills: z.array(z.string()).optional(),
 });

@@ -10,6 +10,7 @@ import { useClient, useSelector } from "../data/hooks.ts";
 import dw from "../done-when/doneWhen.module.css";
 import { DoneWhenUnder } from "../done-when/Lines.tsx";
 import { PinAction } from "../done-when/PinAction.tsx";
+import { unlessSelecting } from "../ui/selecting.ts";
 import { useOpen, useTimelineEnv } from "./context.ts";
 import { Icon, type IconName, Spinner } from "./icons.tsx";
 import { OutputLog } from "./output/OutputLog.tsx";
@@ -66,7 +67,7 @@ export function RunRow({
         className={styles.worked}
         aria-expanded={empty ? undefined : open}
         disabled={empty}
-        onClick={toggle}
+        onClick={unlessSelecting(toggle)}
       >
         <Icon name="chevron" size={12} className={styles.chev} />
         <span>{lead}</span>
@@ -106,7 +107,12 @@ function WorkRow({ item }: { item: WorkItem }) {
     const first = item.text.trim().split("\n")[0] ?? "";
     return (
       <>
-        <button type="button" className={styles.wl} aria-expanded={open} onClick={toggle}>
+        <button
+          type="button"
+          className={styles.wl}
+          aria-expanded={open}
+          onClick={unlessSelecting(toggle)}
+        >
           <Icon name="thought" className={styles.wlIcon} />
           <span className={styles.verb}>Thought</span>
           <span className={styles.wlText}>{first}</span>
@@ -153,7 +159,12 @@ function WorkRow({ item }: { item: WorkItem }) {
     </>
   );
   const line = expandable ? (
-    <button type="button" className={styles.wl} aria-expanded={open} onClick={toggle}>
+    <button
+      type="button"
+      className={styles.wl}
+      aria-expanded={open}
+      onClick={unlessSelecting(toggle)}
+    >
       {body}
     </button>
   ) : (
