@@ -83,6 +83,16 @@
       const first = performance.getEntriesByName("first-contentful-paint")[0].startTime;
       return { first, largest };
     },
+    /** How long a fixed bit of work takes here, in ms: the quickest of five tries. */
+    work() {
+      const once = () => {
+        const start = performance.now();
+        let x = 1;
+        for (let i = 0; i < 2e7; i++) x = (x * 31 + i) | 0;
+        return performance.now() - start + (x === 0.5 ? 1 : 0);
+      };
+      return Math.min(...Array.from({ length: 5 }, once));
+    },
     current: (title) => !!rowOf(title)?.getAttribute("aria-current"),
     /** Clicks a sidebar row and times until that thread's rows and composer are painted. */
     async open(title) {

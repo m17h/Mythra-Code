@@ -285,5 +285,3 @@ export async function until<T>(
     await new Promise((r) => setTimeout(r, 20));
   }
 }
-
-/** A Git repository with one commit, so turns and checks get snapshots. */

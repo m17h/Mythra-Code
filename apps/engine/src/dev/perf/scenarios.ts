@@ -71,7 +71,11 @@ export class Run {
       this.values["start the app: first paint (ms)"] = start.first;
       this.values["start the app: the last thread shows (ms)"] = start.largest;
     }
+    const normal = await v.run<number>("__perf.work()");
     await v.send("Emulation.setCPUThrottlingRate", { rate: this.#slow });
+    if (this.#slow > 1) {
+      this.values["the page runs slower (times)"] = (await v.run<number>("__perf.work()")) / normal;
+    }
     // Only the warm-up run starts elsewhere; the others start on this thread, the last one opened.
     if (!(await v.run(`__perf.current(${JSON.stringify(SMALL_TITLE)})`))) {
       await this.#open(SMALL_TITLE);

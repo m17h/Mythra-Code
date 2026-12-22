@@ -6,9 +6,10 @@
 // One run before them isn't counted: it fills the profile's caches, as a first day's use would (the
 // first time ever something is drawn, WebView2 compiles its shaders for up to 100 ms).
 //
-//   pnpm perf [--runs 5] [--slow 4] [--shell <exe>] [--json out.json] [--keep]
+//   pnpm perf [--runs 5] [--slow 2] [--shell <exe>] [--json out.json] [--keep]
 //
-// `--slow 4` slows the page's main thread four times, for a laptop's sake. `--shell` measures a
+// `--slow 2` throttles the page's main thread at that DevTools rate, for a common laptop's sake (4
+// is a stress test); the table says how many times slower the page then ran. `--shell` measures a
 // shell built before instead of building one, to compare two.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -152,7 +153,7 @@ try {
   const runs = done.map((r) => r.values);
   const long = done.map((r) => r.long);
   console.log(`\n${table(runs)}\n`);
-  const slowed = SLOW > 1 ? `, the page's main thread slowed ${SLOW} times` : "";
+  const slowed = SLOW > 1 ? `, the page's main thread throttled at DevTools rate ${SLOW}` : "";
   console.log(
     `WebView2 in the Tauri shell, ${cpus()[0]?.model.trim()}, Node ${process.version}${slowed}.`,
   );
