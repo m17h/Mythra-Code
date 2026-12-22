@@ -6,10 +6,10 @@
 ; Drain, then install (lifecycle.md §10.3): before any file is replaced or removed, a copy of the
 ; shell binary asks the running shell to quit and the engine to drain, and waits for the engine's
 ; verified exit (src-tauri/src/installer.rs). Nothing is ever killed. If the work doesn't finish
-; in time, setup stops and says so; the files stay as they were.
+; in time, setup stops and says so; the files stay as they were. Then the old program files go.
 ;
-; The user's data is never touched by install or uninstall: the data root (~/.mythra/code-beta
-; for this build), the voice key in Credential Manager, and the Git refs in their projects.
+; The user's data is never touched by install or uninstall: the data root (~/.mythra/code, or
+; code-beta for the beta), the voice key in Credential Manager, and the Git refs in their projects.
 
 !define MYTHRA_HELPER "$PLUGINSDIR\mythra-setup-helper.exe"
 ; Hard limits, in seconds: waiting for running work, and for a stopped engine to exit.
@@ -26,8 +26,8 @@
   Abort "${MSG}"
 !macroend
 
-; $0 = the helper's exit code from --installer-drain.
-!macro MYTHRA_CHECK_DRAIN VERB
+; $0 = the helper's exit code, or nsExec's "error" or "timeout".
+!macro MYTHRA_CHECK VERB
   ${If} $0 = 20
     !insertmacro MYTHRA_FAIL "${PRODUCTNAME} is still open. Quit it from its tray icon (right-click, Quit), then run ${VERB} again. Nothing was changed."
   ${ElseIf} $0 = 21
@@ -36,7 +36,7 @@
     !insertmacro MYTHRA_FAIL "The ${PRODUCTNAME} engine is still working. Nothing was changed; it finishes its work and then exits on its own. Run ${VERB} again after that."
   ${ElseIf} $0 = 23
     !insertmacro MYTHRA_FAIL "Some ${PRODUCTNAME} program files are still in use. Nothing was changed. Try again in a minute."
-  ${ElseIf} $0 <> 0
+  ${ElseIf} $0 != "0"
     !insertmacro MYTHRA_FAIL "Setup couldn't stop the ${PRODUCTNAME} engine (code $0). Nothing was changed."
   ${EndIf}
 !macroend
@@ -45,7 +45,7 @@
 !macro MYTHRA_RUN_DRAIN
   IntOp $1 $3 + 60
   IntOp $1 $1 * 1000
-  nsExec::ExecToLog /TIMEOUT=$1 '"${MYTHRA_HELPER}" --installer-drain "${BUNDLEID}" $2 $3 "$INSTDIR\${MAINBINARYNAME}.exe" "$INSTDIR\mythra-node.exe" "$INSTDIR\mythra-spawn.exe"'
+  nsExec::ExecToLog /TIMEOUT=$1 '"${MYTHRA_HELPER}" --installer-drain "${BUNDLEID}" $2 $3 "$INSTDIR\${MAINBINARYNAME}.exe"'
   Pop $0
 !macroend
 
@@ -102,10 +102,21 @@
     !insertmacro MYTHRA_RUN_DRAIN
   ${EndIf}
   mythra_checked:
-  !insertmacro MYTHRA_CHECK_DRAIN "${VERB}"
+  !insertmacro MYTHRA_CHECK "${VERB}"
   Pop $3
   Pop $2
   Pop $1
+  Pop $0
+!macroend
+
+; Take the old program files away once nothing runs them, so setup writes new ones and never meets
+; one that a scanner has open. quirk: PLATFORM-025, PLATFORM-041
+; ALSO is one more file, quoted, or nothing.
+!macro MYTHRA_CLEAR VERB ALSO
+  Push $0
+  nsExec::ExecToLog /TIMEOUT=60000 '"${MYTHRA_HELPER}" --installer-clear "${BUNDLEID}" "$INSTDIR\${MAINBINARYNAME}.exe" "$INSTDIR\mythra-node.exe" "$INSTDIR\mythra-spawn.exe" "$INSTDIR\engine" ${ALSO}'
+  Pop $0
+  !insertmacro MYTHRA_CHECK "${VERB}"
   Pop $0
 !macroend
 
@@ -114,6 +125,7 @@
   InitPluginsDir
   File "/oname=${MYTHRA_HELPER}" "${MAINBINARYSRCPATH}"
   !insertmacro MYTHRA_DRAIN_ENGINE "setup" "install"
+  !insertmacro MYTHRA_CLEAR "setup" '"$INSTDIR\uninstall.exe"'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
@@ -122,6 +134,7 @@
   ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
     CopyFiles /SILENT "$INSTDIR\${MAINBINARYNAME}.exe" "${MYTHRA_HELPER}"
     !insertmacro MYTHRA_DRAIN_ENGINE "the uninstaller" "uninstall"
+    !insertmacro MYTHRA_CLEAR "the uninstaller" ""
   ${EndIf}
 !macroend
 
@@ -131,6 +144,8 @@
       DetailPrint "Kept your threads and settings in $PROFILE\.mythra\code-beta, and the voice key in Credential Manager."
     !else if "${BUNDLEID}" == "com.mythra.code.dev"
       DetailPrint "Kept your threads and settings in $PROFILE\.mythra\code-dev, and the voice key in Credential Manager."
+    !else if "${BUNDLEID}" == "com.mythra.code.staging"
+      DetailPrint "Kept the threads and settings in $PROFILE\.mythra\code-staging."
     !else
       DetailPrint "Kept your threads and settings in $PROFILE\.mythra\code, and the voice key in Credential Manager."
     !endif

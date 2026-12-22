@@ -638,9 +638,16 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
 
 - ~~M7.1 Import 1.x automatically on first run~~ Dropped by decisions/0011; M3.33 removes the importer.
 - [ ] M7.2 [P] Release tooling (PC now, Mac halves after the green light): `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
+  - [x] (PC) All four commands, with the Windows half built and signed, and both platforms checked and put in
+    one feed ([releasing.md](../operations/releasing.md)). Tried as dry runs only.
+  - [ ] (Mac) The Mac's half: `HALVES.macos` in `scripts/release/build.mjs`, with M7.4.
 - [x] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
 - [ ] M7.4 [P] (Mac, after the green light) Signing, notarizing and stapling the app with its sidecars, and the DMG.
 - [ ] M7.5 Staging kit and update drill on (PC) now and (Mac) after the green light, plus the fallback 1.38.0 bridge if needed.
+  - [x] (PC) `pnpm staging:drill`: a staging 1.37.3 updates itself to 2.0, 2.0 updates itself twice, then a fresh
+    install ([update-drill.md](../operations/update-drill.md)). It passes, so nothing calls for the bridge yet; the
+    drill on the published files (M7.10) has the last word.
+  - [ ] (Mac) The same drill with a staging `.app`.
 - [ ] M7.6 [P] Performance: 8 parallel streams and a 10,000-message thread on both webviews; input p95 under 100 ms.
 - [ ] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
 - [ ] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light.

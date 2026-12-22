@@ -64,6 +64,18 @@ export const SHELL_COMMANDS = {
    * folder's absolute path, or null when the user cancels. Never rejects.
    */
   pickFolder: "shell_pick_folder",
+  /** No args; returns `ShellUpdates`, or null in a build without an update feed (dev, beta). */
+  updates: "shell_updates",
+  /**
+   * No args. Asks the update feed now, then returns what `updates` does. Rejects with a sentence
+   * for the user when the feed doesn't answer.
+   */
+  checkForUpdates: "shell_check_for_updates",
+  /**
+   * No args. Offers the newer version, like the tray's entry: the shell asks, downloads it, waits
+   * for running agents or stops them as the user chooses, and restarts into it.
+   */
+  update: "shell_update",
   /**
    * No args; returns `ShellWindowState`. This and the window commands below are for when the app
    * draws the frame (`SHELL_CHROME_GLOBAL`).
@@ -137,6 +149,14 @@ export type ShellOpenUrl = z.infer<typeof ShellOpenUrl>;
 
 export const ShellPickFolder = z.object({ title: z.string().max(200).optional() });
 export type ShellPickFolder = z.infer<typeof ShellPickFolder>;
+
+export const ShellUpdates = z.object({
+  /** This build's version. */
+  current: z.string(),
+  /** The newer version the last check found. */
+  available: z.string().nullable(),
+});
+export type ShellUpdates = z.infer<typeof ShellUpdates>;
 
 /** What the open commands reject with. */
 export const ShellError = z.object({

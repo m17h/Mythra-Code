@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
 use tauri::{AppHandle, Manager, WebviewWindow, Wry};
@@ -15,6 +15,7 @@ use tauri_plugin_dialog::{
 use crate::engine::Engine;
 use crate::engine_http;
 use crate::paths::log_line;
+use crate::updater;
 use crate::watch::Watch;
 
 const WAIT: &str = "Wait for running work";
@@ -33,26 +34,26 @@ struct TrayState {
     shown: AtomicUsize,
 }
 
-pub fn install(app: &AppHandle) -> tauri::Result<()> {
+/// `update` is the updater's entry, for a build that has a feed.
+pub fn install(app: &AppHandle, update: Option<MenuItem<Wry>>) -> tauri::Result<()> {
     let name = app.package_info().name.clone();
     let show = MenuItem::with_id(app, "show", format!("Open {name}"), true, None::<&str>)?;
     let count = MenuItem::with_id(app, "count", "Nothing needs you", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &show,
-            &count,
-            &PredefinedMenuItem::separator(app)?,
-            &quit_item,
-        ],
-    )?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show, &count, &separator];
+    if let Some(update) = &update {
+        items.push(update);
+    }
+    items.push(&quit_item);
+    let menu = Menu::with_items(app, &items)?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip(&name)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" | "count" => show_main(app),
+            "update" => updater::ask(app),
             "quit" => quit_app(app),
             _ => {}
         })

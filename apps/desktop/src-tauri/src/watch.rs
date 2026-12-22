@@ -6,6 +6,7 @@
 use std::io::ErrorKind;
 use std::net::TcpStream;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -30,6 +31,8 @@ pub struct ShellSettings {
 pub struct Watch {
     pub active_thread: Mutex<Option<String>>,
     settings: Mutex<ShellSettings>,
+    /// The engine has sent the user's settings: `settings` isn't just the defaults.
+    heard: AtomicBool,
 }
 
 impl Watch {
@@ -43,7 +46,12 @@ impl Watch {
                 editor: None,
                 terminal: None,
             }),
+            heard: AtomicBool::new(false),
         }
+    }
+
+    pub fn has_settings(&self) -> bool {
+        self.heard.load(Ordering::Acquire)
     }
 
     pub fn settings(&self) -> ShellSettings {
@@ -245,6 +253,7 @@ fn apply_settings(watch: &Watch, s: &Value) {
         editor: text(&s["editor"]["command"]),
         terminal: text(&s["terminal"]["shell"]),
     };
+    watch.heard.store(true, Ordering::Release);
 }
 
 /// `settings.window.onClose`: only an explicit "tray" keeps the shell running; absent means quit.

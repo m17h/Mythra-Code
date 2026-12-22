@@ -18,6 +18,7 @@ mod process;
 #[cfg(windows)]
 mod snap;
 mod tray;
+mod updater;
 mod watch;
 
 use tauri::{Manager, WindowEvent};
@@ -31,9 +32,14 @@ fn main() {
         std::process::exit(code);
     }
     tauri::Builder::default()
-        // First, so a second launch only focuses the running window.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            tray::show_main(app)
+        // First, so a second launch only focuses the running window. With `--update` it's the tray's
+        // update entry from outside the app; the update drill uses that.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if argv.iter().any(|arg| arg == "--update") {
+                updater::ask(app);
+            } else {
+                tray::show_main(app);
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         // Agent visuals load their sandboxed frame from this scheme's fixed host page.
@@ -48,6 +54,9 @@ fn main() {
             open::shell_reveal_path,
             open::shell_open_url,
             pick::shell_pick_folder,
+            updater::shell_updates,
+            updater::shell_check_for_updates,
+            updater::shell_update,
             chrome::shell_window_state,
             chrome::shell_window_minimize,
             chrome::shell_window_toggle_maximize,
@@ -86,8 +95,9 @@ fn main() {
             app.manage(engine);
             app.manage(Watch::new());
             chrome::create_main_window(app)?.set_title(&app.package_info().name)?;
-            tray::install(&handle)?;
+            tray::install(&handle, updater::install(&handle)?)?;
             installer::listen_for_setup(handle.clone());
+            updater::start(handle.clone());
             // Attach or start in the background so the window shows at once; the webview's first
             // engine_connection call waits for it.
             std::thread::spawn(move || {
