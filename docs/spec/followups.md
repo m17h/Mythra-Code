@@ -212,7 +212,8 @@ or set another follow-up with mythra_followup_create.
 
 ## 6. Policy
 
-Per project, from `projectAgentConfig()` (`.mythra/config.json` `followUps.*`, M3.18):
+Per project, the resolved `followUps.*` that Settings shows (M3.18): the user's own choice, else
+`.mythra/project.json`, which can only make a limit stricter (decisions/0018):
 `agentsMayLaunch` (default true), `defaultWhen` (`finished`), `delayMinutes` (30, the default delay),
 `maxPending` (10 open follow-ups per owner thread). An unreadable config disables launches until it reads
 again. Also enforced: launches count against the sub-agent `maxLaunchesPerRun` (per run, counted separately

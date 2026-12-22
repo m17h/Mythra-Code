@@ -1,7 +1,8 @@
 // Effective agent settings for a project: built-in defaults → preset → project file → personal
 // override, each later layer winning field by field. Every effective value records where it came
-// from so the UI can say "Fast preset" or "your override" next to it. Access is the exception: the
-// project file alone never loosens it (access.ts).
+// from so the UI can say "Fast preset" or "your override" next to it. Access and the limits on
+// sub-agents and follow-ups are the exception: the project file alone never loosens them (access.ts,
+// limits.ts).
 import {
   type AgentConfigSource,
   type AgentPreset,
@@ -13,6 +14,7 @@ import {
 } from "@mythra/protocol";
 import { projectAccess } from "./access.ts";
 import { settingsFromRaw } from "./config-file.ts";
+import { projectLimits } from "./limits.ts";
 
 /**
  * subagents.md §5.4 and §6 defaults; `ask` is the narrowest mode that still lets an agent edit.
@@ -146,7 +148,13 @@ export function resolveAgentConfig(input: ResolveInput = {}): ResolvedAgentConfi
   overlay(effective, personalSettings as Tree, { source: "personal" }, origins);
   const access = projectAccess(project, personal, presets);
   effective.access = access.access;
-  origins.access = accessOrigin(access.from, { project, personal }, preset?.id);
+  origins.access = originOf(access.from, (l) => l.access, { project, personal }, preset?.id);
+  const { limits, refused } = projectLimits(project, personal, presets, BUILTIN_DEFAULTS);
+  for (const { section, key, value, from } of limits) {
+    (effective[section] as Tree)[key] = value;
+    const own = (l: AgentSettingsLayer) => (l[section] as Tree | undefined)?.[key];
+    origins[`${section}.${key}`] = originOf(from, own, { project, personal }, preset?.id);
+  }
 
   // A sub-agent role inherits each unset field from `main`, except that a role on another provider
   // never takes main's model or effort (a Claude model id means nothing to Codex).
@@ -170,14 +178,18 @@ export function resolveAgentConfig(input: ResolveInput = {}): ResolvedAgentConfi
     origins,
     problems,
     ...(access.refused ? { refusedAccess: access.refused } : {}),
+    ...(refused ? { refusedLimits: refused } : {}),
   };
 }
 
-function accessOrigin(
+function originOf(
   from: "personal" | "project" | null,
+  own: (layer: AgentSettingsLayer) => unknown,
   layers: { project: AgentSettingsLayer; personal: AgentSettingsLayer },
   presetId: string | undefined,
 ): ValueOrigin {
   if (!from) return { source: "builtin" };
-  return layers[from].access || !presetId ? { source: from } : { source: "preset", presetId };
+  return own(layers[from]) !== undefined || !presetId
+    ? { source: from }
+    : { source: "preset", presetId };
 }

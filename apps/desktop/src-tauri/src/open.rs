@@ -115,6 +115,26 @@ fn which(name: &str) -> Option<PathBuf> {
     })
 }
 
+/// Lets a program that isn't in front bring its window there: the editor or browser about to be
+/// started, or the copy of it that already runs. Windows takes this only from the program the user is
+/// in, and it holds until their next click or key press elsewhere. macOS's `open` activates by itself.
+// quirk: PLATFORM-047
+fn allow_foreground() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+        // SAFETY: takes no pointers. It fails when this app isn't in front; the window then opens
+        // wherever Windows puts it.
+        unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    }
+}
+
+/// The engine is about to open something for the user (apps/web/src/data/foreground.ts).
+#[tauri::command]
+pub fn shell_allow_foreground() {
+    allow_foreground();
+}
+
 /// Starts a program and reaps it in the background. `console`: give it its own console window
 /// (a shell); otherwise none, so a `.cmd` launcher such as code.cmd doesn't flash one.
 fn launch(mut cmd: Command, what: &str, console: bool) -> Result<(), ShellError> {
@@ -129,6 +149,7 @@ fn launch(mut cmd: Command, what: &str, console: bool) -> Result<(), ShellError>
             CREATE_NO_WINDOW
         });
     }
+    allow_foreground();
     let mut child = cmd
         .spawn()
         .map_err(|e| fail("launchFailed", format!("{what}: {e}")))?;

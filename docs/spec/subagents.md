@@ -739,7 +739,8 @@ else is left." In wait mode, a pending approval ends the wait immediately. A den
 ## 6. Limits
 
 These are engine settings with defaults. They're enforced in the handler and the transaction, never only in
-the prompt.
+the prompt. The first three can be set per project: the user's own choice wins, and `.mythra/project.json`
+alone can only make them stricter (decisions/0018).
 
 | Limit | Default | Enforcement |
 | --- | --- | --- |

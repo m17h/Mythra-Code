@@ -115,7 +115,7 @@ export function createAgentApi(d: Delegation): AgentApi {
     async targets(c, a) {
       const thread = await loadThread(d.core.store, c.threadId);
       const project = thread && (await loadProject(d.core.store, thread.projectId));
-      const limits = await limitsFor(d.core.ports.agentConfig, project?.path ?? "");
+      const limits = await limitsFor(d.core.ports.agentConfig, project?.id ?? "");
       const turn = await activeTurn(d, c.threadId);
       const launched = turn ? await loadTasks(d.core.store, "parent_run_id = ?", [turn.id]) : [];
       return {
@@ -295,7 +295,7 @@ async function send(
     };
   }
   const project = await loadProject(d.core.store, target.projectId);
-  const limits = await limitsFor(d.core.ports.agentConfig, project?.path ?? "");
+  const limits = await limitsFor(d.core.ports.agentConfig, project?.id ?? "");
   if ((await activeChildCount(d.core.store, c.threadId)) >= limits.maxActiveChildren) {
     throw new ToolError(
       "fanout_limit",

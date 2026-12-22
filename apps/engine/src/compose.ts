@@ -40,7 +40,7 @@ import {
 import { engineControl } from "./engine-control.ts";
 import { createExecPort } from "./exec-port.ts";
 import { createLifecycle, type Lifecycle, type LifecycleTimings } from "./lifecycle.ts";
-import { createMcpEndpoint, projectAgentConfig } from "./mcp/index.ts";
+import { createMcpEndpoint } from "./mcp/index.ts";
 import { openRouterKey, pricingWith } from "./openrouter.ts";
 import { ProgramWatch } from "./program-watch.ts";
 import { attachWsServer, type WsServer } from "./ws/server.ts";
@@ -263,7 +263,6 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         exec: createExecPort(),
         features,
         agentTools: mcp.agentTools,
-        agentConfig: projectAgentConfig(),
         instanceId,
         ...(o.git ? { git: o.git } : {}),
         ...(o.land ? { land: o.land } : {}),

@@ -2,7 +2,7 @@
 // reported, not applied, and the user's choice in Mythra is kept outside the repository.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ResultOf } from "@mythra/protocol";
+import type { ResultOf, ThreadId } from "@mythra/protocol";
 import { afterEach, expect, it } from "vitest";
 import { FeatureHarness } from "./test-harness.ts";
 
@@ -48,4 +48,52 @@ it("applies a loose access level only once the user chose it here", async () => 
   expect(now.personal.layer).toBeNull();
   repoAsks("full");
   expect((await get()).resolved.effective.access).toBe("ask");
+});
+
+it("gives agents the limits Settings shows: the user's own, never more than that from the repo", async () => {
+  h = await FeatureHarness.start();
+  const projectId = await h.project();
+  const { threadId } = await h.thread(projectId);
+  const agent = {
+    threadId: threadId as ThreadId,
+    provider: "codex",
+    generation: 1,
+    depth: 0,
+    maxDepth: 1,
+    ceiling: "ask",
+  } as Parameters<typeof h.engine.agent.targets>[0];
+  const applied = async () => {
+    const { limits } = await h.engine.agent.targets(agent, {});
+    const followUps = await h.engine.agent.followUpList(agent, { status: "open" });
+    return [
+      limits.maxDepth,
+      limits.maxActiveChildren,
+      limits.maxLaunchesPerRun,
+      followUps.limits.maxOpen,
+      followUps.limits.agentsMayLaunch,
+    ];
+  };
+  const setPersonal = async (layer: object) => {
+    const { personal } = await h.query<ResultOf<"projectConfig.get">>("projectConfig.get", {
+      projectId,
+    });
+    await h.ok("projectConfig.setPersonal", { projectId, layer, expectedRev: personal.rev });
+  };
+
+  mkdirSync(join(h.projectDir, ".mythra"), { recursive: true });
+  const repo = {
+    subagents: { maxActiveChildren: 16, maxLaunchesPerRun: 5 },
+    followUps: { maxPending: 50 },
+  };
+  writeFileSync(join(h.projectDir, ".mythra", "project.json"), JSON.stringify(repo));
+  expect(await applied()).toEqual([1, 6, 5, 10, true]);
+
+  await setPersonal({
+    subagents: { maxActiveChildren: 2 },
+    followUps: { maxPending: 1, agentsMayLaunch: false },
+  });
+  expect(await applied()).toEqual([1, 2, 5, 1, false]);
+
+  await setPersonal({ subagents: { maxDepth: 0, maxActiveChildren: 8 } });
+  expect(await applied()).toEqual([0, 8, 5, 10, true]);
 });
