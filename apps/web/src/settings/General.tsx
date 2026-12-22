@@ -14,6 +14,7 @@ import { useProviders } from "../data/hooks.ts";
 import { errorText } from "../drawer/data.ts";
 import { openGuide } from "../frame/guide.ts";
 import { ModelPopover } from "../model-picker/ModelPopover.tsx";
+import { openSetupAgain, openTour } from "../onboarding/progress.ts";
 import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
 import { useUsageShow } from "../usage/data.ts";
@@ -330,6 +331,15 @@ function HelpGroup() {
         }
       >
         <Button onClick={open}>Open user guide</Button>
+      </Row>
+      <Row title="Tour" desc="How Mythra Code works, in six pictures.">
+        <Button onClick={openTour}>Take the tour</Button>
+      </Row>
+      <Row
+        title="First-time setup"
+        desc="Go through it again: agents, GitHub, a project and the look. It only changes what you change."
+      >
+        <Button onClick={openSetupAgain}>Open setup</Button>
       </Row>
     </Group>
   );

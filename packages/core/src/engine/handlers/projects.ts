@@ -61,7 +61,17 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
     inbox: patch(s.inbox ?? DEFAULT_INBOX_SETTINGS, p.inbox),
     favoriteModels: p.favoriteModels ?? s.favoriteModels ?? [],
     defaultEffort: p.defaultEffort ?? s.defaultEffort ?? DEFAULT_EFFORT,
+    ...mergeOnboarding(s.onboarding, p.onboarding),
   };
+}
+
+/** Finished is for good, and only a new data folder ever starts it (`loadSettings`). */
+function mergeOnboarding(
+  s: Settings["onboarding"],
+  p: SettingsPatch["onboarding"],
+): Pick<Settings, "onboarding"> {
+  if (!s) return {};
+  return { onboarding: s.state === "finished" ? s : patch(s, p) };
 }
 
 /** `diskBudgetBytes: null` takes the budget away; anything else merges like the rest. */

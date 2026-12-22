@@ -8,12 +8,12 @@
 // exited or was killed), ending its own provider processes on the way out.
 //
 //   MYTHRA_HOME=<run>/home MYTHRA_DEV_UI_RUN=<run> node apps/engine/src/dev/ui-engine.ts
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PermissionMode } from "@mythra/protocol";
 import { CLAUDE_PERMISSION_MODES } from "@mythra/provider-claude";
 import { PERMISSION_MODES as CODEX_PERMISSION_MODES } from "@mythra/provider-codex";
-import type { FakeScript } from "@mythra/provider-kit";
+import type { DetectResult, FakeScript, ProviderAdapter } from "@mythra/provider-kit";
 import { memoryBackend } from "@mythra/voice";
 import {
   createFileLog,
@@ -176,6 +176,19 @@ const adapters = {
   openrouter,
   cursor,
 };
+// `--no-agents`: Claude Code isn't installed and Codex isn't signed in, until `<run>/agents-ready`
+// exists, as if the user had done both in another window.
+if (process.env.MYTHRA_DEV_NO_AGENTS === "1") {
+  const missing = (a: ProviderAdapter, found: DetectResult): ProviderAdapter => ({
+    ...a,
+    detect: async (ctx) => (existsSync(join(run, "agents-ready")) ? a.detect(ctx) : found),
+  });
+  adapters.claude = missing(adapters.claude, {
+    status: "notInstalled",
+    error: "Claude Code isn't installed.",
+  });
+  adapters.codex = missing(adapters.codex, { status: "signedOut" });
+}
 
 // Signing in to GitHub and a new project's repository go to a stand-in on this computer. No browser
 // opens: the user approves by themselves after 2 seconds, or never with MYTHRA_DEV_GITHUB=wait.
@@ -238,7 +251,8 @@ if (result.kind === "locked") process.exit(EXIT_LOCKED);
 const seeder = new Seeder(result.composed.engine, slots, say);
 shutdown.onShutdown(() => seeder.close());
 try {
-  await seeder.run(join(run, "projects"));
+  // `--first-run`: nothing is seeded, so the app opens on its first-run setup.
+  if (process.env.MYTHRA_DEV_FIRST_RUN !== "1") await seeder.run(join(run, "projects"));
   say(`MYTHRA_DEV_UI_READY ${result.composed.running.info.port}`);
 } catch (err) {
   say(`MYTHRA_DEV_UI_FAILED ${(err as Error).stack ?? err}`);

@@ -1,0 +1,487 @@
+/* The first-run setup (screens.md › First run). Tokens only; transform and opacity only. */
+
+/* Until the engine says whether this is a first run (progress.ts, useHoldingBack) */
+.hold,
+.cover {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-layer);
+  overflow: clip;
+  background: var(--bg-content);
+}
+
+.cover[data-state="open"] {
+  animation: fade var(--dur-2) linear backwards;
+}
+
+.cover[data-state="closed"] {
+  pointer-events: none;
+  animation: fade var(--dur-layer-exit) linear reverse both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.box {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── The top: the mark, the steps, a way out ── */
+.head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--sp-48);
+  padding: 0 var(--sp-12) 0 var(--sp-16);
+}
+
+:global([data-caption="app"]) .head {
+  padding-right: calc(var(--caption-zone) + var(--sp-8));
+}
+
+:global([data-platform="mac"]) .head {
+  padding-left: 84px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.brand[data-hidden] {
+  visibility: hidden;
+}
+
+.mark {
+  display: block;
+}
+
+.name {
+  font-size: var(--fs-row);
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.brand:not([data-hidden]) .name {
+  animation: fade var(--dur-3) linear var(--dur-4) backwards;
+}
+
+.steps {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  gap: var(--sp-4);
+  transform: translateX(-50%);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+}
+
+.step:hover {
+  background: var(--fill-hover);
+}
+
+.step:disabled {
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.step[aria-current="step"] {
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.step > svg {
+  color: var(--positive);
+  animation: pop var(--dur-5) var(--spring-pop) backwards;
+}
+
+.dot {
+  display: block;
+  width: var(--dot-review);
+  height: var(--dot-review);
+  margin: 0 3px;
+  border-radius: var(--r-full);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+}
+
+.step[aria-current="step"] .dot {
+  background: var(--text-1);
+  box-shadow: none;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.headEnd {
+  display: flex;
+}
+
+/* ── The steps, one over the other while one leaves ── */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow-y: auto;
+}
+
+/* The welcome's glow and outline reach behind the bars */
+.pane[data-step="welcome"] {
+  overflow: visible;
+}
+
+.pane[data-pane="leaving"] {
+  animation: leave var(--dur-exit) linear both;
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--dir) * var(--nudge) * -1));
+  }
+}
+
+/* The mark isn't in two places: the small one took its place in the same frame */
+.pane[data-pane="leaving"] [data-big-mark] {
+  opacity: 0;
+}
+
+.inner {
+  width: 100%;
+  max-width: calc(640px + 2 * var(--sp-32));
+  margin: auto;
+  padding: var(--sp-32) var(--sp-32) var(--sp-48);
+}
+
+.inner form {
+  margin-inline: auto;
+}
+
+/* "backwards": a transform left behind would hold fixed menus and make text soft */
+.inner > * {
+  animation:
+    push var(--dur-4) var(--ease-glide) backwards,
+    fade var(--dur-3) linear backwards;
+  animation-delay: var(--delay-push);
+}
+
+.inner > :nth-child(2) {
+  animation-delay: calc(var(--delay-push) + var(--stagger));
+}
+
+.inner > :nth-child(n + 3) {
+  animation-delay: calc(var(--delay-push) + 2 * var(--stagger));
+}
+
+@keyframes push {
+  from {
+    transform: translateX(calc(var(--dir) * var(--push)));
+  }
+}
+
+.stepHead {
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-1);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.lead {
+  max-width: 480px;
+  margin: var(--sp-8) auto 0;
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  color: var(--text-2);
+  text-wrap: balance;
+}
+
+.under {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--sp-12);
+}
+
+/* ── GitHub ── */
+.card {
+  margin-top: var(--sp-32);
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-12);
+  padding: var(--sp-40) var(--sp-24);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--bg-panel);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  height: var(--sp-40);
+  padding: 0 var(--sp-16);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line-1),
+    var(--shadow-1);
+  font-size: var(--fs-row);
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.end > svg {
+  color: var(--text-3);
+}
+
+.end small {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+  color: var(--text-3);
+}
+
+.wire {
+  display: grid;
+  place-items: center;
+  width: var(--sp-24);
+  color: var(--text-3);
+}
+
+.wire[data-on] {
+  color: var(--positive);
+}
+
+.wire[data-on] > svg {
+  animation: pop var(--dur-5) var(--spring-pop) backwards;
+}
+
+.signIn {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-24);
+  font-size: var(--fs-row);
+}
+
+.signInButtons {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.quiet {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* ── Projects ── */
+.projects {
+  margin: var(--sp-32) 0 0;
+  padding: 0;
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  list-style: none;
+}
+
+.projects > li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  min-height: 56px;
+  padding: var(--sp-12) var(--sp-16);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+
+.projects > li:last-child {
+  box-shadow: none;
+}
+
+.projectName {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-size: var(--fs-row);
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projectPath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projectKind {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-6);
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+}
+
+.projectKind > svg {
+  color: var(--positive);
+  animation: pop var(--dur-5) var(--spring-pop) var(--dur-4) backwards;
+}
+
+/* ── The look ── */
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-16);
+  margin-top: var(--sp-32);
+}
+
+.mode {
+  display: grid;
+  gap: var(--sp-12);
+  font-size: var(--fs-row);
+  color: var(--text-2);
+  text-align: center;
+}
+
+.mode[aria-checked="true"] {
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.modePicture {
+  display: grid;
+  height: 208px;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  font-weight: var(--fw-regular);
+  text-align: left;
+  outline: 1px solid var(--line-2);
+  outline-offset: -1px;
+}
+
+.mode:hover > .modePicture {
+  outline-color: var(--line-3);
+}
+
+.mode[aria-checked="true"] > .modePicture {
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
+
+.mode:focus-visible {
+  outline: none;
+}
+
+.mode:focus-visible > .modePicture {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── The foot ── */
+.foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 64px;
+  padding: var(--sp-12) var(--sp-24);
+  box-shadow: inset 0 1px 0 var(--line-1);
+}
+
+.foot[data-hidden] {
+  visibility: hidden;
+}
+
+.footEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-left: auto;
+}
+
+.footNote {
+  margin-right: var(--sp-8);
+  font-size: var(--fs-ui);
+  color: var(--text-3);
+}
+
+/* Narrow: the step you're on is the only one named */
+@media (max-width: 980px) {
+  .step:not([aria-current="step"]) > span:last-child:not(.dot) {
+    display: none;
+  }
+
+  .step:not([aria-current="step"]) {
+    padding: 0 var(--sp-2);
+  }
+}
+
+@media (max-width: 640px) {
+  .name {
+    display: none;
+  }
+
+  .modes {
+    grid-template-columns: 1fr;
+  }
+
+  .pair {
+    flex-direction: column;
+  }
+}

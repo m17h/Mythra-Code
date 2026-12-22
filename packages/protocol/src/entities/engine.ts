@@ -282,6 +282,20 @@ export type FavoriteModel = z.infer<typeof FavoriteModel>;
 /** An effort as a provider names it ("medium", "xhigh"). */
 const EffortLevel = z.string().min(1).max(40);
 
+/** The first-run setup's steps, in order (decisions/0019 G12). */
+export const ONBOARDING_STEPS = ["welcome", "agents", "github", "project", "look", "tour"] as const;
+export const OnboardingStep = z.enum(ONBOARDING_STEPS);
+export type OnboardingStep = z.infer<typeof OnboardingStep>;
+/**
+ * Where a new user is in the first-run setup. `active`: it opens with the app, on `step`. `later`:
+ * they left it and may go on from `step`. `finished` is for good: no patch opens it again.
+ */
+export const OnboardingState = z.object({
+  state: z.enum(["active", "later", "finished"]),
+  step: OnboardingStep,
+});
+export type OnboardingState = z.infer<typeof OnboardingState>;
+
 const VoiceProvider = z.enum(["openai", "openrouter"]);
 export const VoiceProviderId = VoiceProvider;
 
@@ -319,6 +333,11 @@ const settingsShape = {
   favoriteModels: z.array(FavoriteModel).max(FAVORITE_MODELS_MAX).optional(),
   /** The effort new threads start with (M7.8 F14, `startingEffort`). Absent = `DEFAULT_EFFORT`. */
   defaultEffort: EffortLevel.optional(),
+  /**
+   * The first-run setup. The engine starts it when it makes a new data folder; absent (a data folder
+   * from before it) = never shown, and a patch doesn't start it.
+   */
+  onboarding: OnboardingState.optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -346,6 +365,7 @@ export const SettingsPatch = z
     /** Replaces the stored list. */
     favoriteModels: z.array(FavoriteModel).max(FAVORITE_MODELS_MAX),
     defaultEffort: EffortLevel,
+    onboarding: OnboardingState.partial(),
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;

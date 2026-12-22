@@ -4,6 +4,7 @@ import { MythraMark } from "../brand/MythraMark.tsx";
 import { userProjects } from "../data/chats.ts";
 import { useInbox } from "../data/frame.ts";
 import { useProjects } from "../data/hooks.ts";
+import { ResumeRow } from "../onboarding/ResumeRow.tsx";
 import { openPalette } from "../palette/store.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { NeedsCount } from "../ui/Badge.tsx";
@@ -115,6 +116,7 @@ function SidebarBody() {
         <RemoveBar />
       ) : (
         <div className={styles.foot}>
+          <ResumeRow />
           <UsageFooter>
             {(figure) => (
               <NavRow

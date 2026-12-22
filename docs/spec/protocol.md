@@ -840,6 +840,13 @@ interface Settings {
                                                            // offers stays listed. A patch replaces the whole list
   defaultEffort?: string;                                  // M7.8 F14; absent = "medium". The effort new threads start with, or the
                                                            // nearest one the model has (`startingEffort`)
+  onboarding?: { state: "active" | "later" | "finished";
+                 step: "welcome" | "agents" | "github" | "project" | "look" | "tour" };
+                                                           // the first-run setup (decisions/0019, G12). The engine starts it, on
+                                                           // "welcome", only when it makes a new data folder; absent = an older one:
+                                                           // never shown, and a patch doesn't start it. "active" opens with the
+                                                           // app, "later" was left and can be gone back to. "finished" is for
+                                                           // good: later patches to `onboarding` change nothing
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```

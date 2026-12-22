@@ -16,6 +16,7 @@ import { DrawerIcon } from "../drawer/icons.tsx";
 import { openRunCommands, useRunActions } from "../drawer/runState.ts";
 import { openGuide } from "../frame/guide.ts";
 import { useFrame } from "../frame/state.tsx";
+import { openTour, useOnboarding } from "../onboarding/progress.ts";
 import { planPath } from "../plan/nav.ts";
 import { useProjectNav } from "../project/nav.ts";
 import { useSettingsNav } from "../routes/nav.ts";
@@ -180,6 +181,7 @@ export function useActionItems(): PaletteItem[] {
   const stopItems = useStopItem(agentId ?? threadId, agentId !== undefined);
   const planItems = usePlanItems(projectId);
   const inboxItems = useInboxItems();
+  const setup = useOnboarding();
   const n = needs.length;
 
   const items: PaletteItem[] = [
@@ -301,6 +303,20 @@ export function useActionItems(): PaletteItem[] {
       sub: "Help, in your browser",
       keywords: ["help", "how to", "documentation", "docs", "manual"],
       suggested: true,
+      verb: "open",
+    }),
+    ...(setup.at?.state === "later"
+      ? [
+          action("setup", "Finish setting up", icon("flag"), setup.resume, {
+            keywords: ["onboarding", "welcome", "first run", "set up"],
+            suggested: true,
+            verb: "open",
+          }),
+        ]
+      : []),
+    action("tour", "Take the tour", icon("flag"), openTour, {
+      sub: "How Mythra Code works",
+      keywords: ["help", "how to", "onboarding", "welcome", "learn", "introduction"],
       verb: "open",
     }),
     action(

@@ -4,6 +4,38 @@ What each screen holds, in order, and what to get right. The prototype shows eac
 `../round3.1/index.html` and use the route in brackets (README there lists the flags). Shots are in
 [`../round3.1/shots/`](../round3.1/shots/) and, for screens 3.1 didn't change, `../round3/shots/`.
 
+## First run
+
+Someone new meets this before anything else (decisions/0019, G12; `apps/web/src/onboarding/`). It covers the window
+in one plane: the mark and the steps along the top, one centred step, and a bar at the foot with **Back** at
+its start and the way on at its end, always in the same place. Each step has one heading, a line or two
+and one thing to do.
+
+1. **Welcome.** The animated mark at 168 px over a soft light in the brand's own colours (never the accent) and the
+   mark's outline, larger than the window. "Welcome to Mythra Code", what it does in two short sentences, **Get
+   started**, and **Look around first** under it.
+2. **Agents.** The provider rows of Settings › Providers. The heading says how things stand: "Claude Code and
+   Codex are ready", or "Connect your first agent". With none ready, **How to set one up** opens the guide's page,
+   coming back to the window checks again, and **Continue** waits. This is the only step without a skip; **Finish later** still leaves.
+3. **GitHub.** What signing in gives (a folder, and its private repository) over the sign-in of Settings › GitHub.
+   Not there when the build has no sign-in.
+4. **Project.** Add project's folder form. Once there is a project, the step lists what was added. The rest of the
+   project's setup waits in its settings.
+5. **Look.** Light or dark, as pictures, the accent, and the default model (the first favorite).
+6. **Tour.** "How it works": six names, the current one with its two or three lines and its keys, beside a picture
+   made of the app's own parts: start a thread, decide what it may do, sub-agents, Feedback, Keep and Land, the
+   Inbox. The pictures show the user's own models. Under 980 px the words go over the picture, one stop at a time.
+
+The last button is **Start your first thread**, which opens New thread on the project just added.
+
+- **Who sees it.** The engine starts it when it makes a new data folder, and keeps the step
+  (`settings.onboarding`). A restart opens on the same step. A data folder from before it never shows it.
+- **Leaving.** Esc, **Finish later** or **Look around first**. **Finish setting up** then waits in the sidebar's foot,
+  on the welcome of New thread and in Ctrl+K, and goes on from that step. The × on the sidebar row ends it.
+- **Finished is for good**, in every window.
+- **Again.** Settings › General › Help has **Take the tour** and **Open setup**; "Take the tour" is in Ctrl+K. Going
+  through it again saves no progress and closes with ×.
+
 ## New thread
 
 [`#/new`; shot `k-new-thread-1920`; no projects: `m-empty-1280`]
@@ -58,7 +90,8 @@ reason ("Chats have no Run or terminal"), and F5 and Ctrl+J do nothing.
 Sending: once the engine has made the thread, the composer glides from the middle to the bottom while the
 mark and the heading lift away ([motion.md](motion.md#moments-inside-a-thread)), and the thread appears at
 the top of its project (or of Chats) in the sidebar. If the send fails, nothing moves. With no projects: the mark, "Welcome to Mythra
-Code", one sentence, **Add project** (key, lg), Clone a repository and **Start a chat**.
+Code", one sentence, **Add project** (key, lg), Clone a repository and **Start a chat**. While the
+[first-run setup](#first-run) was left for later, **Finish setting up** leads them as the key button.
 
 ## Add project: the folder
 
@@ -618,8 +651,8 @@ its settings has a "System" choice (decisions/0017).
 New in 2.0: "When I close the window" (Quit, the default, or Keep running in the tray), generated
 titles and their model ("Automatic · GPT-6 Luna" with that provider's logo until the user picks one;
 "Automatic · Off", with the reason in the hint, when nothing can write them), and the sub-agent guidance
-text box. General has **Help** near its end, with one
-row: "User guide", **Open user guide**. It opens in the browser, also while the engine is away, and "User
+text box. General has **Help** near its end:
+"User guide", **Open user guide**; "Tour", **Take the tour**; "First-time setup", **Open setup** ([First run](#first-run)). The guide opens in the browser, also while the engine is away, and "User
 guide" is in Ctrl+K too (typing "help" finds it). General ends with **Updates** (decision 0015): the
 version, "Check for updates", and "Update to 2.0.1…" as the row's key button once there is one.
 

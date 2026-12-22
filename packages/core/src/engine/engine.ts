@@ -32,7 +32,7 @@ import type {
 import { accountLists } from "./provider-accounts.ts";
 import type { Subscription, SubscriptionSink } from "./publish.ts";
 import { markRunning, recover } from "./recovery.ts";
-import { loadSettings, parseDoc } from "./rows.ts";
+import { FIRST_RUN, loadSettings, parseDoc } from "./rows.ts";
 import { collectSnapshotGarbage, ownedGitPort, scheduleSnapshotGc } from "./snapshot-gc.ts";
 import { unsupportedFeatures } from "./stubs.ts";
 import { realClock, ulidIds } from "./support.ts";
@@ -130,8 +130,12 @@ async function loadHostId(store: Store, ports: EnginePorts): Promise<HostId> {
   );
   if (row) return row.hostId;
   const hostId = ports.ids.next("HostId");
+  // No host yet: this data folder is new, so its user gets the first-run setup (`loadSettings`).
   await store.transact({
-    writes: [upsertRow("meta", { key: "host", value: JSON.stringify({ hostId }) }, ["key"])],
+    writes: [
+      upsertRow("meta", { key: "host", value: JSON.stringify({ hostId }) }, ["key"]),
+      upsertRow("meta", { key: FIRST_RUN, value: "true" }, ["key"]),
+    ],
   });
   return hostId;
 }
