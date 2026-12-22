@@ -92,6 +92,7 @@ export function Box({
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; images also come in by paste and the + button
     <div
       className={styles.box}
+      data-composer-box=""
       data-away={away || undefined}
       data-drop={dropping || undefined}
       data-recording={recording || undefined}

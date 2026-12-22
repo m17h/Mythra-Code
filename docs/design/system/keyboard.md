@@ -8,7 +8,7 @@ same table. Keycaps in tooltips and menus come from this table; nothing else inv
 | Keys | Does |
 | --- | --- |
 | Ctrl+K | the palette: threads, agents at work, projects, actions, each with its keys |
-| Ctrl+N | new thread |
+| Ctrl+N | new thread, in the project you chose last (or a chat, if that was last) |
 | Ctrl+1 | the Inbox |
 | Ctrl+B | show or hide the sidebar (a peek in a narrow window) |
 | Ctrl+Shift+A | show or hide the Agents panel |

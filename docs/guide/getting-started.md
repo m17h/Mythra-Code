@@ -74,8 +74,8 @@ project. [Tasks, attempts and the Receipt](receipts.md) explains each step.
 
 ## Just want to talk?
 
-For a question that isn't about a project, press + beside **Chats** in the sidebar. A chat gets a private
-folder of its own.
+For a question that isn't about a project, press **New thread** and choose **Chat**. A chat gets a
+private folder of its own.
 
 ## Words you'll see
 

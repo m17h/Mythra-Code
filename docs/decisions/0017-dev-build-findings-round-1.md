@@ -41,8 +41,9 @@ Morgan added a sixth later the same day.
    - A chat's new-thread screen shows only where it works ("Its own private folder").
    - A project's keeps its project chip, to change projects. The chip doesn't offer Chat.
 5. **F5 · Sending the first message glides.** The composer moves smoothly down to where it sits in the thread
-   (about 300 ms, easing out), while the logo and "What should we talk about?" fade away. With reduced motion on,
-   it fades without moving.
+   (about 300 ms, easing out), while the logo and "What should we talk about?" fade away.
+   - Changed by Morgan later on 2026-12-22: the glide runs the same with reduced motion on, whether that's set in
+     Windows or in Mythra.
 
 6. **F6 · OS settings never change the app.** Added by Morgan later on 2026-12-22: "OS configurations should never
    affect the app." Mythra looks and behaves the same on every computer, and only its own settings change it.

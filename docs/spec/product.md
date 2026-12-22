@@ -684,8 +684,8 @@ A setting, **When I close the window**: **Quit Mythra Code** (default) or **Keep
 
 Normal chats, without a project (decisions/0010): "most people would expect that."
 
-**Sees:** a **Chats** section in the sidebar below the projects, with **+ New chat**; on New thread, a
-**Project | Chat** choice next to the project picker (the welcome screen also offers **Start a chat**); in a
+**Sees:** a **Chats** section in the sidebar below the projects, with **+ New chat**; **New
+thread** offers **Chat**, then the projects (decisions/0017; the welcome screen also offers **Start a chat**); in a
 chat, a calm **Chat** note where Run and the terminal would be.
 
 **Does:** everything a thread does that needs no project: stream, approvals and questions, Stop, steer,

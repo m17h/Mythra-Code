@@ -1,4 +1,4 @@
-import { timing } from "../theme/tokens.ts";
+import { readNumber, readToken } from "../theme/tokens.ts";
 
 /**
  * FLIP for the frame (motion.md rule 1): when the sidebar, the Agents panel or the drawer opens or
@@ -41,18 +41,24 @@ export function flip(root: HTMLElement, change: () => void) {
     const d = { dx: edge(b, "x", x) - edge(a, "x", x), dy: edge(b, "y", y) - edge(a, "y", y) };
     if (Math.abs(d.dx) >= 0.5 || Math.abs(d.dy) >= 0.5) moved.set(el, d);
   }
-  const options = { ...timing("dur-4", "ease-glide"), fill: "none" as const };
   for (const [el, d] of moved) {
     const parent = el.parentElement?.closest<HTMLElement>("[data-flip]");
     const outer = parent ? moved.get(parent) : undefined;
     const dx = d.dx - (outer?.dx ?? 0);
     const dy = d.dy - (outer?.dy ?? 0);
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
-    const anim = el.animate(
-      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-      options,
-    );
-    running.set(el, anim);
-    anim.onfinish = () => running.delete(el);
+    slide(el, dx, dy);
   }
+}
+
+/**
+ * Slides an element that's already in its new place from `dx`, `dy` away.
+ */
+export function slide(el: HTMLElement, dx: number, dy: number, ms = readNumber("dur-4")) {
+  const anim = el.animate(
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+    { duration: ms, easing: readToken("ease-glide"), fill: "none" },
+  );
+  running.set(el, anim);
+  anim.onfinish = () => running.delete(el);
 }

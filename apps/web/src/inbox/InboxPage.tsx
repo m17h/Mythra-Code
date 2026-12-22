@@ -1,9 +1,9 @@
 import { topicKey } from "@mythra/client";
-import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { DiskLine } from "../disk/DiskLine.tsx";
 import { useMinute } from "../frame/clock.ts";
+import { NewThreadMenu } from "../frame/NewThreadMenu.tsx";
 import { landRunning } from "../receipt/land.ts";
 import { Button, Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -49,7 +49,6 @@ export function InboxPage() {
   const rows = useInboxRows();
   const { base, shown } = rows;
   const { projects } = useProjects();
-  const navigate = useNavigate();
   const now = useMinute();
   const page = useRef<HTMLDivElement>(null);
   const folds = useOpenFolds();
@@ -135,7 +134,7 @@ export function InboxPage() {
             aria-label="Loading the Inbox"
           />
         ) : waiting === 0 ? (
-          <Calm running={base.running} start={() => void navigate({ to: "/new" })} />
+          <Calm running={base.running} />
         ) : (
           WAITING.map((k) => (
             <Section key={k} kind={k} title={TITLES[k]} rows={shown[k]} ctx={ctx} />
@@ -248,7 +247,7 @@ function Head({ reset, showKeys }: { reset: (() => void) | undefined; showKeys: 
 }
 
 /** Nothing waiting: calm, centred, one way forward. */
-function Calm({ running, start }: { running: readonly InboxRow[]; start: () => void }) {
+function Calm({ running }: { running: readonly InboxRow[] }) {
   const working = new Set(running.map((r) => r.threadId ?? r.id)).size;
   return (
     <div className={styles.calm}>
@@ -260,9 +259,13 @@ function Calm({ running, start }: { running: readonly InboxRow[]; start: () => v
           : `${working === 1 ? "One thread is" : `${working} threads are`} working.`}{" "}
         When one asks you something, finishes, or fails a check, it lands here.
       </p>
-      <Button icon="compose" onClick={start}>
-        New thread
-      </Button>
+      <NewThreadMenu
+        trigger={(p) => (
+          <Button icon="compose" {...p}>
+            New thread
+          </Button>
+        )}
+      />
     </div>
   );
 }
