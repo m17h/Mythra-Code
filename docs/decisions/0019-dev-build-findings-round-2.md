@@ -142,6 +142,16 @@ recorded under each.
 16. **G16 · Links and questions in the chat.** Added by Morgan later on 2026-12-22. Web and `localhost` links an
     agent writes open in the user's browser. Agents on every provider can ask the user questions (choices,
     several at once, free text) and get the answers, at every access level.
+    - Links as built: Markdown links, bare `http(s)://` and `localhost`/`127.0.0.1:port` (also alone in inline code,
+      not in code blocks), in replies, the user's messages and the Receipt; only `http` and `https`. A click,
+      Enter or middle-click opens the default browser with no prompt; hover shows the real address, and a link
+      whose text names another site asks first.
+    - Questions before: Codex could never ask outside its plan mode (CODEX-076), Claude dropped typed text when an
+      option was also picked, and Cursor's own tool takes options only. Now Codex asks at every level, Claude gets
+      both, and Cursor also gets `mythra_ask` (CURSOR-027: it returns after 45 s and the agent asks again, since
+      Cursor gives up on a tool call at 60 s). The card shows one question at a time ("1 of 3"), numbered
+      options, "Something else…", Back, Next or Send, and Skip (go on with your best judgement); 1–9, Enter and
+      Ctrl+Backspace work; unsent answers survive switching threads; the thread keeps each question and answer.
 
 ## What it rules out
 
