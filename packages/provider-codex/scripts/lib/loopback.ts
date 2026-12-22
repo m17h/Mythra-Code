@@ -1,16 +1,16 @@
 // A stand-in, on this machine only, for everything Codex would reach, so a recording can run the
 // installed app-server for free and offline. It answers OpenAI's device sign-in with a decoy ChatGPT
-// login as large as a real one, says which workspace that login belongs to, and plays a Responses
-// API whose answers the recorder writes. Codex also gets it as its proxy, and it refuses every other
-// host, so nothing leaves the machine.
+// login as large as a real one, says which workspace that login belongs to, plays a Responses API
+// whose answers the recorder writes, and serves MCP tools. Codex also gets it as its proxy, and it
+// refuses every other host, so nothing leaves the machine.
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 /** What the model answers to one request. */
 export type Answer =
   | { say: string }
-  /** A tool call; the request that carries its output gets the next answer. */
-  | { call: string; args: Record<string, unknown> }
+  /** A tool call; the request that carries its output gets the next answer. MCP tools have a namespace. */
+  | { call: string; namespace?: string; args: Record<string, unknown> }
   /** The plan's usage limit is reached, as ChatGPT's backend says it. */
   | { limit: true };
 
@@ -23,6 +23,11 @@ export interface Loopback {
   issuer: string;
   /** Variables that send everything Codex does over the network here. */
   env: Record<string, string>;
+  /**
+   * The address of an MCP server with one tool, of this name, which says "Done.". With `reads`, the
+   * tool says of itself that it only reads.
+   */
+  mcp(tool: string, label?: "reads"): string;
   /** The config.toml line that makes this the ChatGPT backend, which knows the login's workspace. */
   backend: string;
   /** Lines that make it the backend and the model provider. */
@@ -123,6 +128,7 @@ export async function startLoopback(): Promise<Loopback> {
             id: `fc_${n}`,
             call_id: `call_${n}`,
             name: answer.call,
+            ...(answer.namespace && { namespace: answer.namespace }),
             arguments: JSON.stringify(answer.args),
           };
     const id = `resp_${n}`;
@@ -135,8 +141,35 @@ export async function startLoopback(): Promise<Loopback> {
     res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
   };
 
-  const route = (req: IncomingMessage, res: ServerResponse) => {
-    const path = (req.url ?? "").split("?")[0];
+  const mcp = (res: ServerResponse, tool: string, reads: boolean, body: string) => {
+    if (!body) return res.writeHead(405).end(); // Codex asks for a stream of messages; there is none.
+    const m = JSON.parse(body) as { id?: number; method: string; params?: Record<string, unknown> };
+    if (m.id === undefined) return res.writeHead(202).end();
+    const results: Record<string, unknown> = {
+      initialize: {
+        protocolVersion: m.params?.protocolVersion,
+        capabilities: { tools: {} },
+        serverInfo: { name: "loopback", version: "1" },
+      },
+      "tools/list": {
+        tools: [
+          {
+            name: tool,
+            description: reads ? "Reads a text." : "Saves a text.",
+            inputSchema: { type: "object" },
+            ...(reads && { annotations: { readOnlyHint: true } }),
+          },
+        ],
+      },
+      "tools/call": { content: [{ type: "text", text: "Done." }] },
+    };
+    return json(res, { jsonrpc: "2.0", id: m.id, result: results[m.method] ?? {} });
+  };
+
+  const route = (req: IncomingMessage, res: ServerResponse, body: string) => {
+    const [path = "", label] = (req.url ?? "").split("?");
+    if (path.startsWith("/mcp/"))
+      return mcp(res, path.slice("/mcp/".length), label === "reads", body);
     switch (path) {
       case "/api/accounts/deviceauth/usercode":
         return json(res, { device_auth_id: "device-1", user_code: "ABCD-1234", interval: "1" });
@@ -162,8 +195,11 @@ export async function startLoopback(): Promise<Loopback> {
   };
 
   const server = createServer((req, res) => {
-    req.resume();
-    req.on("end", () => route(req, res));
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => route(req, res, body));
   });
   server.on("connect", (req, socket) => {
     refused.add(req.url ?? "?");
@@ -176,6 +212,7 @@ export async function startLoopback(): Promise<Loopback> {
   return {
     answers,
     refused,
+    mcp: (tool, label) => `${base}/mcp/${tool}${label ? `?${label}` : ""}`,
     issuer: base,
     env: {
       HTTP_PROXY: base,

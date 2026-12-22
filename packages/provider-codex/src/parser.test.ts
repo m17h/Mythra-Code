@@ -10,9 +10,9 @@ import {
   turnStreamProblems,
 } from "@mythra/provider-kit";
 import { describe, expect, it } from "vitest";
-import { requestKey } from "./approvals.ts";
+import { mapServerRequest, requestKey, responseFor } from "./approvals.ts";
 import { typedCommand } from "./command.ts";
-import { modeSettings, PERMISSION_MODES } from "./config.ts";
+import { mcpServersConfig, modeSettings, PERMISSION_MODES, readingConfig } from "./config.ts";
 import { CodexParser } from "./parser.ts";
 import { FIXTURES_DIR, processesOf } from "./testing/fake-script.ts";
 
@@ -104,6 +104,97 @@ describe("recorded fixtures (codex-cli 0.177.1)", () => {
     expect(
       events.find((e) => e.type === "tool.completed" && e.itemId === command?.itemId),
     ).toMatchObject({ status: "done", exitCode: 0 });
+  });
+});
+
+// Three threads, in Read only, Ask first and Edit files: the model files Mythra's report, then uses a
+// tool of the user's own MCP server twice. In Ask first the user allows it for the session; in Edit
+// files they allow it once, then deny it.
+describe("recorded MCP tools (codex-cli 0.177.1)", () => {
+  const processes = processesOf(recording("mcptools"));
+  const events = replayed("mcptools");
+  const data = (f: RawFrame) =>
+    f.data as { id: number; method?: string; params?: unknown; result?: unknown };
+  const ended = (list: NormalizedEvent[], tool: string) =>
+    list.flatMap((e) => {
+      if (e.type !== "tool.started" || e.mcp?.tool !== tool) return [];
+      const end = list.find((c) => c.type === "tool.completed" && c.itemId === e.itemId);
+      return end?.type === "tool.completed" ? [end.status] : [];
+    });
+
+  // Codex refused them everywhere but in Full access, so an attempt on Codex never filed its report.
+  // quirk: CODEX-069
+  it("Mythra's own tools run at every access level, with no question", () => {
+    const started = processes.flat().filter((f) => data(f).method === "thread/start");
+    expect(started).toHaveLength(3);
+    for (const f of started) {
+      const { config } = data(f).params as { config: { mcp_servers: { mythra: { url: string } } } };
+      const { mythra } = config.mcp_servers;
+      // The recording is what the adapter sends today; if it isn't, record it again.
+      expect({ mythra }).toEqual(
+        mcpServersConfig([{ name: "mythra", url: mythra.url, headers: {} }]),
+      );
+    }
+    expect(events.map((list) => ended(list, "mythra_report"))).toEqual([
+      ["done"],
+      ["done"],
+      ["done"],
+    ]);
+  });
+
+  // quirk: CODEX-070
+  it("a tool of the user's own asks first, and Codex takes each answer", () => {
+    const asked = events.map((list) => list.filter((e) => e.type === "request.opened").length);
+    // Read only never asks: Codex refuses the tool, which could change something.
+    expect(asked).toEqual([0, 1, 2]);
+    expect(events.map((list) => ended(list, "add_note"))).toEqual([
+      ["failed", "failed"],
+      ["done", "done"],
+      ["done", "failed"],
+    ]);
+
+    const method = "mcpServer/elicitation/request";
+    const question = processes
+      .flat()
+      .map(data)
+      .find((d) => d.method === method);
+    const params = question?.params as Record<string, unknown>;
+    const map = (p: Record<string, unknown>) => mapServerRequest(1, 0, method, p, () => undefined);
+    const mapped = map(params);
+    expect(mapped?.opened).toMatchObject({
+      prompt: {
+        kind: "approval",
+        action: "mcpTool",
+        title: 'Allow the notes MCP server to run tool "add_note"?',
+        detail: 'Input: {"text":"Done."}',
+      },
+      options: [{ kind: "allow" }, { kind: "allowSession" }, { kind: "deny" }],
+    });
+    const answer = (optionId: string) =>
+      mapped && responseFor(mapped.pending, { kind: "approval", optionId });
+    const sent = processes.map((frames) =>
+      frames.flatMap((f) => (f.dir === "in" && data(f).result ? [data(f).result] : [])),
+    );
+    expect(sent).toEqual([[], [answer("acceptForSession")], [answer("accept"), answer("decline")]]);
+    // A form of the MCP server's own can't be shown, so it's still refused.
+    expect(map({ ...params, _meta: null })).toBeNull();
+  });
+
+  // Two threads in Read only. The model uses a tool of the user's own that says it only reads. The
+  // second thread is a second opinion.
+  // quirk: CODEX-071
+  it("a tool that calls itself harmless runs unasked, and a second opinion doesn't have it", () => {
+    const [thread = [], review = []] = replayed("readsonly");
+    expect(types(thread)).not.toContain("request.opened");
+    expect(ended(thread, "count_words")).toEqual(["done"]);
+    expect(types(review).filter((t) => /^(tool|request)\./.test(t))).toEqual([]);
+    const [asThread, asReview] = recording("readsonly")
+      .frames.map(data)
+      .filter((d) => d.method === "thread/start")
+      .map((d) => (d.params as { config: unknown }).config);
+    // The recording is what the adapter sends today; if it isn't, record it again.
+    expect(asThread).not.toHaveProperty("mcp_servers");
+    expect(asReview).toMatchObject(readingConfig(["words"]));
   });
 });
 

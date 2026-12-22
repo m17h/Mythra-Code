@@ -98,8 +98,11 @@ export function assertNoDelegationOverride(config: JsonObject): void {
 
 /**
  * Mythra's `/mcp` server as a per-thread `mcp_servers` override (subagents.md §2.2). The server is
- * named `mythra` and its tools are `mythra_*`, so no tool shadows a Codex built-in.
- * quirk: CODEX-007
+ * named `mythra` and its tools are `mythra_*`, so no tool shadows a Codex built-in. Codex may use
+ * them at every access level without asking, as Claude Code may (`autoDecision` there): the engine
+ * asks the user itself where one of them needs it. Without that, Codex refuses them everywhere but
+ * in Full access.
+ * quirk: CODEX-007, CODEX-069
  */
 export function mcpServersConfig(servers: readonly McpServerConfig[]): JsonObject {
   const out: JsonObject = {};
@@ -108,6 +111,7 @@ export function mcpServersConfig(servers: readonly McpServerConfig[]): JsonObjec
       url: s.url,
       http_headers: { ...s.headers },
       tool_timeout_sec: s.toolTimeoutSec ?? 3900,
+      default_tools_approval_mode: "approve",
     };
   }
   return out;
@@ -121,6 +125,20 @@ export function threadConfig(o: Pick<OpenOptions, "mcpServers">): JsonObject {
   }
   assertNoDelegationOverride(config);
   return config;
+}
+
+/**
+ * What a session that may only read (a second opinion) goes without: everything but Codex's own
+ * shell, which the sandbox keeps from writing. Codex uses a tool of the user's own servers, ChatGPT
+ * apps and plugins without asking when the tool calls itself harmless or the user allowed it before,
+ * in Read only too. No switch turns off all servers, so each is named. quirk: CODEX-071
+ */
+export function readingConfig(servers: readonly string[]): JsonObject {
+  return {
+    features: { apps: false, plugins: false, image_generation: false },
+    web_search: "disabled",
+    mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])),
+  };
 }
 
 /**

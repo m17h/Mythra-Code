@@ -97,7 +97,6 @@ const OWN: Readonly<Record<string, string | number>> = {
   chatgptAccountId: "acct-1",
   userId: "user-1",
   workspaceName: "workspace",
-  serverName: "this-pc",
   balance: "0",
   usedPercent: 25,
 };
@@ -160,6 +159,8 @@ export function tidy(
     const { method, params, result } = f.data;
     if (Array.isArray(result?.data)) result.data = result.data.map(model);
     if (params && method === "turn/moderationMetadata") params.metadata = {};
+    // The machine's name here; an MCP server's in a question about its tool.
+    if (params && method === "remoteControl/status/changed") params.serverName = "this-pc";
     if (params && method === "mcpServer/startupStatus/updated") {
       const name = String(params.name);
       if (!servers.has(name)) servers.set(name, `mcp-${servers.size + 1}`);

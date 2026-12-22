@@ -101,9 +101,10 @@ it("holds nothing that says whose machine or account a recording came from", () 
       else if (v && typeof v === "object") Object.values(v).forEach(walk);
     };
     for (const value of values) walk(JSON.parse(value));
-    // Codex names the machine here, and says which programs the account is in.
+    // Codex names the machine here (or an MCP server: `notes` is the recorder's own), and says which
+    // programs the account is in.
     for (const [, name] of text.matchAll(/"serverName":"([^"]*)"/g)) {
-      if (name !== "this-pc") found.push(`${file}: a host name, ${name}`);
+      if (name !== "this-pc" && name !== "notes") found.push(`${file}: a host name, ${name}`);
     }
     if (text.includes("availableAccessPrograms")) found.push(`${file}: access programs`);
   }
