@@ -1,7 +1,8 @@
 import { topicKey } from "@mythra/client";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProjects, useSelector } from "../data/hooks.ts";
+import { DiskLine } from "../disk/DiskLine.tsx";
 import { useMinute } from "../frame/clock.ts";
 import { landRunning } from "../receipt/land.ts";
 import { Button, Kbd } from "../ui/Button.tsx";
@@ -13,6 +14,7 @@ import styles from "./Inbox.module.css";
 import { Fold, type RowContext, Section } from "./InboxList.tsx";
 import { KeysDialog } from "./KeysDialog.tsx";
 import { HELP_KEY, ROW_KEYS } from "./keys.ts";
+import { LandHost } from "./LandHost.tsx";
 import type { InboxRow, SectionKind } from "./order.ts";
 import type { CardKeys } from "./RequestCard.tsx";
 import { PAGE_ROWS, stopsOf } from "./stops.ts";
@@ -20,8 +22,6 @@ import { useRowActions } from "./useActions.ts";
 import { useInboxKeys } from "./useInboxKeys.ts";
 import { useInboxRows } from "./useRows.ts";
 import { useOpenFolds, useSelection } from "./view.ts";
-
-const LandHost = lazy(() => import("./LandHost.tsx").then((m) => ({ default: m.LandHost })));
 
 const TITLES: Record<SectionKind, string> = {
   pinned: "Pinned",
@@ -147,17 +147,16 @@ export function InboxPage() {
             {p}
           </p>
         ))}
+        <DiskLine />
         <Hints />
         <KeysDialog open={help} onClose={() => setHelp(false)} />
         {landing?.row.thread && (
-          <Suspense fallback={null}>
-            <LandHost
-              key={landing.row.thread.id}
-              thread={landing.row.thread}
-              open={landing.open}
-              onClose={closeLanding}
-            />
-          </Suspense>
+          <LandHost
+            key={landing.row.thread.id}
+            thread={landing.row.thread}
+            open={landing.open}
+            onClose={closeLanding}
+          />
         )}
       </div>
     </div>

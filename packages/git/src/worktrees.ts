@@ -273,7 +273,7 @@ export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promis
     const how = await Promise.all(tips.map((tip) => mergedInto(git, repo, { tip, target: into })));
     if (how.every((h) => h !== null)) count = 0;
   }
-  const unmerged = `${count} commit(s) on ${branch} aren't on any other branch`;
+  const commits = count === 1 ? "1 commit" : `${count} commits`;
   if (!o.force) {
     if (!entry.prunable && (await readStatus(git, entry.path)).length > 0) {
       throw new GitError("dirty", `Worktree has uncommitted changes: ${entry.path}`);
@@ -281,7 +281,9 @@ export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promis
     if (!entry.prunable && (await holdsSubmodules(git, entry.path))) {
       throw new GitError("dirty", `Worktree has submodules of its own: ${entry.path}`);
     }
-    if (count > 0 && !keepUnmerged) throw new GitError("unmerged", unmerged);
+    if (count > 0 && !keepUnmerged) {
+      throw new GitError("unmerged", `No other branch has ${commits} on ${branch}`);
+    }
   }
 
   if (entry.prunable) {
@@ -296,7 +298,9 @@ export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promis
   }
 
   if (!o.deleteBranch) return { branch, branchDeleted: false };
-  if (count > 0 && keepUnmerged) return { branch, branchDeleted: false, branchKept: unmerged };
+  if (count > 0 && keepUnmerged) {
+    return { branch, branchDeleted: false, branchKept: `It has ${commits} no other branch has.` };
+  }
   if (tip === null) return { branch, branchDeleted: false, branchKept: "branch no longer exists" };
   const elsewhere = entries.some((e) => e !== entry && e.branch === branch);
   if (elsewhere)

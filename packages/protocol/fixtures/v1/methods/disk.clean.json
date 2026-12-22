@@ -36,7 +36,7 @@
           {
             "kind": "branch",
             "label": "Branch mythra/tidy-the-footer",
-            "detail": "1 commit(s) on refs/heads/mythra/tidy-the-footer aren't on any other branch"
+            "detail": "It has 1 commit no other branch has."
           },
           {
             "kind": "worktree",

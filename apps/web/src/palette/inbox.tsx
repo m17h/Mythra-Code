@@ -8,7 +8,8 @@ import type { PaletteItem } from "./types.ts";
 
 /** In the order they're offered: what the footer says Enter does, and other words that find it. */
 const OFFERED: readonly [action: RowAction, verb: string, ...words: string[]][] = [
-  ["open", "open", "selected", "inbox"],
+  ["receipt", "open", "review", "inbox"],
+  ["thread", "open", "inbox"],
   ["land", "choose how", "merge", "pull request", "inbox"],
   ["pin", "pin", "keep on top", "inbox"],
   ["up", "move", "reorder", "order", "inbox"],

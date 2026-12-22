@@ -1,7 +1,7 @@
 // The disk budget check (M4.6): the engine refuses a sub-agent's worktree and a client warns before
 // another attempt or a batch on the same answer.
 import { describe, expect, it } from "vitest";
-import { type OverBudget, overBudgetText, overDiskBudget } from "./disk.ts";
+import { bytesText, type OverBudget, overBudgetText, overDiskBudget } from "./disk.ts";
 
 const GB = 1024 ** 3;
 
@@ -70,7 +70,20 @@ describe("overDiskBudget", () => {
   it("says what it takes in words", () => {
     const over = overDiskBudget(usage, 4.5 * GB, more("a", 1));
     expect(over && overBudgetText(over)).toBe(
-      "This would take about 1.0 GB more: Mythra's worktrees take about 4.0 GB of the 4.5 GB disk budget.",
+      "This would take about 1 GB more: Mythra's worktrees take about 4 GB of the 4.5 GB disk budget.",
     );
+  });
+
+  it("writes sizes so that two that differ read differently", () => {
+    const sizes = [940, 12_400, 3.44 * 1024 ** 2, 86 * 1024 ** 2, 14.75 * GB, 15 * GB, 319.4 * GB];
+    expect(sizes.map(bytesText)).toEqual([
+      "940 B",
+      "12 KB",
+      "3.4 MB",
+      "86 MB",
+      "14.8 GB",
+      "15 GB",
+      "319 GB",
+    ]);
   });
 });

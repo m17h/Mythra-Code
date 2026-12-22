@@ -35,14 +35,26 @@ export function useRowActions(
       inWorktree: rows.inWorktree,
     });
 
-  /** The page changes once, and every row glides from where it was. */
+  /**
+   * The page changes once, and every row glides from where it was. The selected row stays in view,
+   * and has focus again if the change took it along to another section.
+   */
   const glide = <T>(change: () => T): T => {
     let done: T | undefined;
     const run = () => {
       done = change();
     };
-    if (page.current) flip(page.current, () => flushSync(run));
-    else run();
+    if (!page.current) {
+      run();
+      return done as T;
+    }
+    flip(page.current, () => {
+      flushSync(run);
+      const row = selected && document.getElementById(`inbox-row-${selected}`);
+      if (!row) return;
+      row.scrollIntoView({ block: "nearest", behavior: "auto" });
+      if (document.activeElement === document.body) row.focus({ preventScroll: true });
+    });
     return done as T;
   };
 

@@ -10,6 +10,7 @@ import { CHAT_NO_RUN, useIsChat, userProjects } from "../data/chats.ts";
 import { useCanCall } from "../data/commands.ts";
 import { useInbox } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
+import { openDiskSpace } from "../disk/open.ts";
 import { useRunConfig } from "../drawer/data.ts";
 import { DrawerIcon } from "../drawer/icons.tsx";
 import { openRunCommands, useRunActions } from "../drawer/runState.ts";
@@ -179,6 +180,7 @@ export function useActionItems(): PaletteItem[] {
   const parent = useSelector((s) => (agentId && threadId ? selectThread(s, threadId) : undefined));
   const chat = useIsChat(projectId);
   const chatsOn = useCapability("chats");
+  const diskOn = useCapability("disk");
   const runItems = useRunItems(projectId, agentId ? undefined : threadId, chat);
   const stopItems = useStopItem(agentId ?? threadId, agentId !== undefined);
   const planItems = usePlanItems(projectId);
@@ -275,6 +277,14 @@ export function useActionItems(): PaletteItem[] {
       suggested: true,
       verb: "open",
     }),
+    ...(diskOn
+      ? [
+          action("disk", "Disk space…", icon("disk"), openDiskSpace, {
+            keywords: ["worktrees", "disk budget", "clean up", "free space", "storage"],
+            verb: "open",
+          }),
+        ]
+      : []),
     action("settings", "Settings", icon("gear"), () => settings.open(), {
       keys: "Ctrl+,",
       keywords: ["preferences", "options"],

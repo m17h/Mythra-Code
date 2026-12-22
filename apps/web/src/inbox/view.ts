@@ -69,18 +69,22 @@ export function useSelection(stops: readonly Stop[]) {
     [set],
   );
 
-  // Keep the selection on screen as it moves. Focus goes with it when a key moved it or focus was
-  // in the list already: the selected row is the list's one Tab stop.
+  // Keep the selection on screen as it moves. Focus goes with it when a key moved it, and when focus
+  // was in the list or nowhere (the row that had it left): the selected row is the list's one Tab
+  // stop. It also comes along from the sidebar row that opened the page.
   const id = current.id;
+  const opening = useRef(true);
   useEffect(() => {
+    const from = opening.current ? '[role="listbox"], nav' : '[role="listbox"]';
+    opening.current = false;
     if (!id) return;
     const row = document.getElementById(`inbox-row-${id}`);
     row?.scrollIntoView({ block: "nearest", behavior: "auto" });
-    const keyed = byKey.current;
-    byKey.current = false;
-    if (keyed || document.activeElement?.closest('[role="listbox"]')) {
+    const at = document.activeElement;
+    if (byKey.current || !at || at === document.body || at.closest(from)) {
       row?.focus({ preventScroll: true });
     }
+    byKey.current = false;
   }, [id]);
   return { id, set, move };
 }

@@ -31,7 +31,7 @@ export const INBOX_KEYS: readonly { title: string; keys: readonly Entry[] }[] = 
   {
     title: "Open and answer",
     keys: [
-      ["Open the item: its Receipt, else its thread", ROW_KEYS.open],
+      ["Open its Receipt, or else its thread", ROW_KEYS.open],
       ["Open its thread", ROW_KEYS.thread],
       ["Open its Receipt", ROW_KEYS.receipt],
       ["Allow once", "Ctrl+Enter"],

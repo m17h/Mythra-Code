@@ -16,7 +16,7 @@ interface Usage {
 export const diskTotal = (u: Pick<Usage, "worktrees" | "copies" | "snapshots">): number =>
   u.worktrees.bytes + u.copies.bytes + u.snapshots.bytes;
 
-/** "940 B", "12 KB", "3.4 MB", "1.2 GB". */
+/** "940 B", "12 KB", "3.4 MB", "14.8 GB", "319 GB". */
 export function bytesText(bytes: number): string {
   if (bytes < 1024) return `${Math.round(bytes)} B`;
   const units = ["KB", "MB", "GB", "TB"];
@@ -26,7 +26,9 @@ export function bytesText(bytes: number): string {
     n /= 1024;
     i++;
   }
-  return `${n < 10 && i > 0 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
+  // One decimal where it tells two sizes apart: under 10 MB, and under 100 from gigabytes up.
+  const digits = i > 0 && n < (i === 1 ? 10 : 100) ? 1 : 0;
+  return `${Number(n.toFixed(digits))} ${units[i]}`;
 }
 
 export interface OverBudget {
