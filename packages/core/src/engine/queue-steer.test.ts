@@ -3,7 +3,7 @@
 // queued and later runs as its own turn, never lost.
 import { randomUUID } from "node:crypto";
 import type { QueueEntry } from "@mythra/protocol";
-import { turn } from "@mythra/provider-kit";
+import { hold, turn } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
 import { Harness, until } from "./testing/harness.ts";
 
@@ -60,8 +60,9 @@ describe("queue.steer", () => {
   });
 
   it("keeps the message queued when the provider refuses the steer, then runs it as its own turn", async () => {
+    const first = hold();
     h = await Harness.start({
-      turns: [turn().sleep(700).text("first done").end(), turn().text("second done").end()],
+      turns: [turn().step(first.step).text("first done").end(), turn().text("second done").end()],
       caps: { steerReply: "refuse" },
     });
     const { threadId, turnId, q } = await runningWithQueued();
@@ -70,6 +71,7 @@ describe("queue.steer", () => {
       (await h?.thread(threadId))?.items.find((i) => i.type === "notice"),
     );
     expect(notice).toMatchObject({ text: expect.stringMatching(/still queued/) });
+    first.release();
 
     const next = await until(async () =>
       (await h?.thread(threadId))?.turns.find(

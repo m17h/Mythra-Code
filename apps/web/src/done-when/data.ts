@@ -1,7 +1,7 @@
 // What the client holds about a thread's Done when: its task's criteria, this attempt's verdicts and
 // check runs, and the checks behind the commands. Everything comes from the engine's thread, task and
 // project topics; each table is read once per change, so a line re-renders only when one of them does.
-import { type ClientState, type EntityOf, selectThreadItems } from "@mythra/client";
+import { type ClientState, type EntityOf, selectItem, selectThreadItems } from "@mythra/client";
 import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useEffect, useMemo } from "react";
 import { useCanCall } from "../data/commands.ts";
@@ -52,8 +52,8 @@ function holds(item: Item): boolean {
  * would tell aren't loaded.
  */
 export function homeOf(s: ClientState, c: Criterion, threadId: string): string | null {
-  const from = c.sourceItemId ? s.entities.item.get(c.sourceItemId) : undefined;
-  if (from?.threadId === threadId && holds(from)) return from.id;
+  const from = c.sourceItemId ? selectItem(s, threadId, c.sourceItemId) : undefined;
+  if (from && holds(from)) return from.id;
   const { items, hasMore } = selectThreadItems(s, threadId);
   return hasMore ? null : (items.find((i) => i.type === "user" && holds(i))?.id ?? null);
 }

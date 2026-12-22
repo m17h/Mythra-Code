@@ -518,7 +518,22 @@ Installer and uninstaller (Windows, M7.3): before any file changes, setup reads 
 work (`/admin/status`) and, if there is any, asks **wait** / **stop** / **cancel** (silent setup with
 work running stops and changes nothing). It then asks the shell to quit, sends `drain(mode)`, and waits
 for the verified exit within a hard limit (wait 600 s, stop 90 s). At the limit it stops with nothing
-changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
+changed and never kills. Then it takes the old program files away, all or none (PLATFORM-025), and only
+then writes the new ones. Details: [apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
+
+Updater (Windows, M7.5), in a build with an update feed. It checks the feed 1 s after the app opens, every
+6 hours, and when the user asks; nothing is downloaded before the user says yes. Then, in this order:
+
+1. Download the installer and check its signature, which must also name the version offered.
+2. With work running, ask **wait** / **stop** / **cancel**.
+3. Hold: from here the shell starts no engine, so nothing takes the drained one's place.
+4. B3 drain in the chosen mode → verified exit, within setup's limits (wait 600 s, stop 90 s).
+5. Start setup and exit. Setup goes on as described above, normally with nothing left to drain, and then
+   opens the new version → B5.
+
+A refusal, Cancel or a failure before the engine has exited leaves the running version as it was. When a
+drain hits its limit the hold ends, and the shell starts an engine again once the draining one is gone.
+Details: [apps/desktop/README.md](../../apps/desktop/README.md#updates-m75).
 
 ### 10.4 Crash recovery (state `recovering`, one transaction per thread)
 

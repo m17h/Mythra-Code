@@ -8,7 +8,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
-use tauri::{App, AppHandle, Emitter, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
+use tauri::{AppHandle, Emitter, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 
 use crate::tray;
 
@@ -62,8 +62,8 @@ impl CaptionRect {
 }
 
 /// Builds the main window from tauri.conf.json, where it has `create: false` so that this module
-/// decides its frame.
-pub fn create_main_window(app: &App) -> tauri::Result<WebviewWindow> {
+/// decides its frame. After a crash it's made again (revive.rs).
+pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let config = app
         .config()
         .app
@@ -72,7 +72,8 @@ pub fn create_main_window(app: &App) -> tauri::Result<WebviewWindow> {
         .find(|w| w.label == MAIN)
         .cloned()
         .ok_or(tauri::Error::WindowNotFound)?;
-    let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
+    let builder = WebviewWindowBuilder::from_config(app, &config)?
+        .title(&app.package_info().name)
         // Where agent visuals load their frame from (frame_host.rs), on every platform.
         .initialization_script(crate::frame_host::init_script());
     // No title bar; Tauri keeps the resize borders, and the default `shadow` keeps the system's
@@ -80,7 +81,9 @@ pub fn create_main_window(app: &App) -> tauri::Result<WebviewWindow> {
     #[cfg(windows)]
     let builder = builder.decorations(false).initialization_script(APP_CHROME);
     let window = builder.build()?;
-    start_emitter(app.handle().clone());
+    #[cfg(windows)]
+    crate::revive::watch(&window);
+    start_emitter(app.clone());
     Ok(window)
 }
 

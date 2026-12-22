@@ -33,10 +33,8 @@ export function turnOf(c: MythraClient, id: string): Turn | undefined {
   return state(c).entities.turn.get(id);
 }
 
-export function itemsOf(c: MythraClient, threadId: string): Item[] {
-  return [...state(c).entities.item.values()]
-    .filter((i) => i.threadId === threadId)
-    .sort((a, b) => Number(a.seq) - Number(b.seq));
+export function itemsOf(c: MythraClient, threadId: string): readonly Item[] {
+  return state(c).threadItems.get(threadId) ?? [];
 }
 
 export function requestsOf(c: MythraClient, threadId: string): Req[] {

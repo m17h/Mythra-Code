@@ -130,7 +130,9 @@ tokens, so most components need nothing:
 
 How to stay inside it:
 
-1. `transform` and `opacity` only; `will-change` only while something moves, then removed.
+1. `transform` and `opacity` only; `will-change` only while something moves, then removed. A spinner
+   that can turn for hours takes thousands of turns per iteration (`ui/Icon.module.css`): as each
+   iteration ends, the browser runs the whole page at the display's full rate for a moment.
 2. **Read, then write:** measure every rect first, change the DOM once, then start animations. Never
    interleave measuring and writing in a loop.
 3. **Virtualize everything that grows:** the timeline, the sidebar, Run output and terminal scrollback,

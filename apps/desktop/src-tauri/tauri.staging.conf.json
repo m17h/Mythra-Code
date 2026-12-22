@@ -1,0 +1,6 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mythra Code Staging",
+  "mainBinaryName": "mythra-code-staging",
+  "identifier": "com.mythra.code.staging"
+}

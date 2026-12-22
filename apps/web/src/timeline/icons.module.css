@@ -8,9 +8,10 @@
   stroke-linejoin: round;
 }
 
+/* One turn takes 800 ms; 3,600 turns an iteration for the reason in ui/Icon.module.css. */
 .spinner {
   color: var(--text-2);
-  animation: turn 800ms linear infinite;
+  animation: turn calc(3600 * 800ms) linear infinite;
 }
 
 .track {
@@ -19,7 +20,7 @@
 
 @keyframes turn {
   to {
-    transform: rotate(1turn);
+    transform: rotate(3600turn);
   }
 }
 

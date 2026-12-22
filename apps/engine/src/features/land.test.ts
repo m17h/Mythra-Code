@@ -297,8 +297,10 @@ describe("Land", () => {
 
   it("keeps the attempt when a terminal holds its lease, or it has uncommitted work, and says why", async () => {
     const projectId = await start();
-    const held = await keptAttempt(projectId, { "held.txt": "held\n" });
-    const dirty = await keptAttempt(projectId, { "dirty.txt": "dirty\n" });
+    const [held, dirty] = await Promise.all([
+      keptAttempt(projectId, { "held.txt": "held\n" }),
+      keptAttempt(projectId, { "dirty.txt": "dirty\n" }),
+    ]);
     const { scratch } = await gateCheck(projectId);
 
     const hold = await h.host.lease({

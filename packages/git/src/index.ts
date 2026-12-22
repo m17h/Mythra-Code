@@ -89,7 +89,9 @@ export {
   upstreamOf,
 } from "./remote.ts";
 export {
+  type HeadLocation,
   inspectRepo,
+  locateHead,
   locateRepo,
   type ObjectFormat,
   type RepoInfo,

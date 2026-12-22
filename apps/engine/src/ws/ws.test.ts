@@ -97,7 +97,8 @@ function recordingSocket(frames: string[]): SocketFactory {
 }
 
 const assistantText = (c: MythraClient) =>
-  [...c.store.getSnapshot().entities.item.values()]
+  [...c.store.getSnapshot().threadItems.values()]
+    .flat()
     .filter((i): i is Extract<Item, { type: "assistant" }> => i.type === "assistant")
     .map((i) => i.text)
     .join("");

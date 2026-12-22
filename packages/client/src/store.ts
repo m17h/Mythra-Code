@@ -11,7 +11,10 @@ import type { Lenient } from "./tolerant.ts";
 import { dropUtf8Prefix, utf8Length } from "./utf8.ts";
 
 export type EntityOf<K extends EntityType> = Lenient<EntityMap[K]>;
-export type EntityTables = { readonly [K in EntityType]: ReadonlyMap<string, EntityOf<K>> };
+type Item = EntityOf<"item">;
+export type EntityTables = {
+  readonly [K in Exclude<EntityType, "item">]: ReadonlyMap<string, EntityOf<K>>;
+};
 
 export interface OutputBuffer {
   info: Lenient<OutputInfo> | null;
@@ -43,6 +46,11 @@ export interface TopicStatus {
 export interface ClientState {
   connection: ConnectionStatus;
   entities: EntityTables;
+  /**
+   * Each thread's items, oldest first. They have no table by id like the other entities: it would
+   * be copied for every bit of text that streams in, which a 10,000-item thread makes slow.
+   */
+  threadItems: ReadonlyMap<string, readonly Item[]>;
   outputs: ReadonlyMap<string, OutputBuffer>;
   /** Keyed by thread id. */
   itemPaging: ReadonlyMap<string, ItemPaging>;
@@ -82,6 +90,20 @@ export function entityIdOfRef(type: EntityType, refId: string): string {
   return SINGLETONS.has(type) ? SINGLETON_ID : refId;
 }
 
+/**
+ * Where each item is in its thread's list, for the lists something was looked up in. A thread's
+ * lists share one until its order changes: new text leaves every item where it is, and an item
+ * added at the end is past the end of the older lists.
+ */
+const places = new WeakMap<readonly Item[], Map<string, number>>();
+
+/** An item of a thread's list, by id. */
+export function itemById(items: readonly Item[], id: string): Item | undefined {
+  const at = places.get(items) ?? new Map(items.map((item, i) => [item.id, i]));
+  places.set(items, at);
+  return items[at.get(id) ?? -1];
+}
+
 const OUTPUT_TAIL_MAX = 256 * 1024;
 
 export interface Entry {
@@ -109,11 +131,17 @@ export interface Tx {
 }
 
 const emptyTables = (): EntityTables =>
-  Object.fromEntries(Object.keys(ENTITY_SCHEMAS).map((t) => [t, new Map()])) as never;
+  Object.fromEntries(
+    Object.keys(ENTITY_SCHEMAS)
+      .filter((type) => type !== "item")
+      .map((type) => [type, new Map()]),
+  ) as never;
 
 export class Store {
   private state: ClientState;
   private readonly listeners = new Set<() => void>();
+  /** Every item of `threadItems`, by id. Changed in place, so it's never part of a state. */
+  private readonly items = new Map<string, Item>();
   /** "type\u0000id" → holders. */
   private readonly holdersOf = new Map<string, Set<string>>();
   /** holder → "type\u0000id" keys. */
@@ -123,6 +151,7 @@ export class Store {
     this.state = {
       connection,
       entities: emptyTables(),
+      threadItems: new Map(),
       outputs: new Map(),
       itemPaging: new Map(),
       topics: new Map(),
@@ -138,7 +167,7 @@ export class Store {
   };
 
   update(fn: (tx: Tx) => void): void {
-    const draft = new Draft(this.state, this.holdersOf, this.heldBy);
+    const draft = new Draft(this.state, this.items, this.holdersOf, this.heldBy);
     fn(draft);
     const next = draft.finish();
     if (next === this.state) return;
@@ -152,6 +181,8 @@ const splitKey = (key: string) => key.split("\u0000") as [EntityType, string];
 
 class Draft implements Tx {
   private readonly tables = new Map<EntityType, Map<string, unknown>>();
+  /** The items this draft changed, as they were before it. */
+  private readonly oldItems = new Map<string, Item | undefined>();
   private outputs: Map<string, OutputBuffer> | null = null;
   private paging: Map<string, ItemPaging> | null = null;
   private topics: Map<string, TopicStatus> | null = null;
@@ -159,20 +190,24 @@ class Draft implements Tx {
   private notice: Lenient<EngineNotice> | null = null;
 
   private readonly base: ClientState;
+  private readonly items: Map<string, Item>;
   private readonly holdersOf: Map<string, Set<string>>;
   private readonly heldBy: Map<string, Set<string>>;
 
   constructor(
     base: ClientState,
+    items: Map<string, Item>,
     holdersOf: Map<string, Set<string>>,
     heldBy: Map<string, Set<string>>,
   ) {
     this.base = base;
+    this.items = items;
     this.holdersOf = holdersOf;
     this.heldBy = heldBy;
   }
 
   get(type: EntityType, id: string): unknown {
+    if (type === "item") return this.items.get(id);
     return (this.tables.get(type) ?? this.base.entities[type]).get(id);
   }
 
@@ -193,7 +228,7 @@ class Draft implements Tx {
     const held = this.heldBy.get(holder) ?? new Set<string>();
     this.heldBy.set(holder, held);
     held.add(key);
-    if (this.get(type, id) !== value) this.table(type).set(id, value);
+    if (this.get(type, id) !== value) this.put(type, id, value);
   }
 
   release(holder: string, type: EntityType, id: string): void {
@@ -208,7 +243,7 @@ class Draft implements Tx {
   appendText(itemId: string, text: string): void {
     const item = this.get("item", itemId) as { text?: unknown } | undefined;
     if (!item || typeof item.text !== "string") return;
-    this.table("item").set(itemId, { ...item, text: item.text + text });
+    this.put("item", itemId, { ...item, text: item.text + text });
   }
 
   appendOutput(outputId: string, offset: number, data: string): void {
@@ -265,6 +300,7 @@ class Draft implements Tx {
   finish(): ClientState {
     if (
       this.tables.size === 0 &&
+      this.oldItems.size === 0 &&
       !this.outputs &&
       !this.paging &&
       !this.topics &&
@@ -278,6 +314,7 @@ class Draft implements Tx {
     return {
       connection: this.connection ?? this.base.connection,
       entities: entities as EntityTables,
+      threadItems: this.orderItems(),
       outputs: this.outputs ?? this.base.outputs,
       itemPaging: this.paging ?? this.base.itemPaging,
       topics: this.topics ?? this.base.topics,
@@ -292,16 +329,57 @@ class Draft implements Tx {
     if (holders && holders.size > 0) return;
     this.holdersOf.delete(key);
     const [type, id] = splitKey(key);
-    if (this.get(type, id) !== undefined) this.table(type).delete(id);
+    if (this.get(type, id) !== undefined) this.put(type, id, undefined);
   }
 
-  /** The draft's own copy of a table, made on first write. */
-  private table(type: EntityType): Map<string, unknown> {
-    let t = this.tables.get(type);
-    if (!t) {
-      t = new Map(this.base.entities[type] as ReadonlyMap<string, unknown>);
-      this.tables.set(type, t);
+  /** Sets an entity, or deletes it. */
+  private put(type: EntityType, id: string, value: unknown): void {
+    if (type === "item" && !this.oldItems.has(id)) this.oldItems.set(id, this.items.get(id));
+    const table = type === "item" ? this.items : this.copyOf(type);
+    if (value === undefined) table.delete(id);
+    else (table as Map<string, unknown>).set(id, value);
+  }
+
+  /** The draft's own copy of a table, made on the first write to it. */
+  private copyOf(type: keyof EntityTables): Map<string, unknown> {
+    const copy = this.tables.get(type) ?? new Map<string, unknown>(this.base.entities[type]);
+    this.tables.set(type, copy);
+    return copy;
+  }
+
+  /**
+   * The changed threads' items in order again. New text takes its item's old place and a new item
+   * goes at the end, so streaming into a long thread sorts nothing; other changes sort that thread.
+   */
+  private orderItems(): ClientState["threadItems"] {
+    if (!this.oldItems.size) return this.base.threadItems;
+    const lists = new Map<string, Item[]>();
+    const unsorted = new Set<string>();
+    for (const [id, old] of this.oldItems) {
+      const now = this.items.get(id);
+      const threadId = (now ?? old)?.threadId;
+      if (old === now || threadId === undefined) continue;
+      const list = lists.get(threadId) ?? [...(this.base.threadItems.get(threadId) ?? [])];
+      lists.set(threadId, list);
+      if (old && now?.seq === old.seq) list[list.lastIndexOf(old)] = now;
+      else if (!old && now && now.seq > (list.at(-1)?.seq ?? -1)) list.push(now);
+      else unsorted.add(threadId);
     }
-    return t;
+    const next = new Map(this.base.threadItems);
+    for (const [threadId, list] of lists) {
+      next.set(threadId, list);
+      const old = this.base.threadItems.get(threadId) ?? [];
+      const at = places.get(old);
+      if (!at) continue;
+      list.slice(old.length).forEach((item, i) => void at.set(item.id, old.length + i));
+      places.set(list, at);
+    }
+    for (const threadId of unsorted) {
+      const list = [...this.items.values()].filter((i) => i.threadId === threadId);
+      list.sort((a, b) => a.seq - b.seq);
+      if (list.length) next.set(threadId, list);
+      else next.delete(threadId);
+    }
+    return next;
   }
 }

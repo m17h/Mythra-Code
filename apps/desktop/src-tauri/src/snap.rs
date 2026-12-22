@@ -19,9 +19,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, FindWindowExW, GA_ROOT, GetAncestor, GetWindowRect,
     HTMAXBUTTON, HTNOWHERE, HWND_TOP, IsZoomed, LWA_ALPHA, PostMessageW, RegisterClassExW,
     SC_MAXIMIZE, SC_RESTORE, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes,
-    SetWindowPos, ShowWindow, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP,
-    WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP,
-    WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_LAYERED,
+    SetWindowPos, ShowWindow, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
+    WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN,
+    WM_NCRBUTTONUP, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_LAYERED,
     WS_EX_NOREDIRECTIONBITMAP,
 };
 use windows_sys::w;
@@ -152,11 +152,7 @@ fn put(hwnd: HWND, parent: HWND, bounds: Option<(i32, i32, i32, i32)>) {
     unsafe {
         let Some((x, y, w, h)) = bounds else {
             ShowWindow(hwnd, SW_HIDE);
-            TRACKING.store(false, Ordering::Relaxed);
-            update(|s| {
-                s.maximize_hover = false;
-                s.maximize_pressed = false;
-            });
+            pointer_left();
             return;
         };
         // Under Tauri's strip along the top edge (it resizes the window from there while it isn't
@@ -170,6 +166,14 @@ fn put(hwnd: HWND, parent: HWND, bounds: Option<(i32, i32, i32, i32)>) {
         let after = if strip.is_null() { HWND_TOP } else { strip };
         SetWindowPos(hwnd, after, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
+}
+
+fn pointer_left() {
+    TRACKING.store(false, Ordering::Relaxed);
+    update(|s| {
+        s.maximize_hover = false;
+        s.maximize_pressed = false;
+    });
 }
 
 unsafe extern "system" fn target_proc(
@@ -211,12 +215,11 @@ unsafe extern "system" fn target_proc(
                 update(|s| s.maximize_hover = true);
                 // Default handling too: it is what opens the Snap Layouts flyout.
             }
-            WM_NCMOUSELEAVE => {
-                TRACKING.store(false, Ordering::Relaxed);
-                update(|s| {
-                    s.maximize_hover = false;
-                    s.maximize_pressed = false;
-                });
+            WM_NCMOUSELEAVE => pointer_left(),
+            // The window closed after a crash (revive.rs): the next one gets a target of its own.
+            WM_NCDESTROY => {
+                pointer_left();
+                *TARGET.lock().unwrap_or_else(|p| p.into_inner()) = None;
             }
             // The button is ours to press; the default handling would treat this window as the one
             // to maximize.
