@@ -4,19 +4,19 @@
 import type { CallResult } from "@mythra/client";
 import type { ProjectId } from "@mythra/protocol";
 import { type FormEvent, useState } from "react";
-import { providerName } from "../composer/ProviderLogo.tsx";
 import { useCommand } from "../data/commands.ts";
 import { Button } from "../ui/Button.tsx";
 import { TextField } from "../ui/Field.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { useInstructions } from "./data.ts";
+import { useFileSwitch } from "./Discard.tsx";
+import { useInstructions, useProviderName } from "./data.ts";
 import styles from "./Editor.module.css";
 import { Editor, type EditorFile } from "./Editor.tsx";
 import { Calm, Loading, Problem, SectionHead } from "./parts.tsx";
 import { SyncNote, SyncSwitch, syncFor } from "./Sync.tsx";
 
-type Overview = CallResult<"instructions.overview">;
-type Layer = Overview["layers"][number];
+export type Overview = CallResult<"instructions.overview">;
+export type Layer = Overview["layers"][number];
 
 const LOADS: Record<string, string> = {
   startup: "at start",
@@ -26,10 +26,10 @@ const LOADS: Record<string, string> = {
   shadowed: "overridden",
 };
 
-function loadsText(layer: Layer): string {
+function loadsText(layer: Layer, provider: (id: string) => string): string {
   return Object.entries(layer.loads ?? {})
     .filter(([, how]) => how && how !== "no")
-    .map(([id, how]) => `${providerName({ id: id as never })} ${LOADS[String(how)] ?? how}`)
+    .map(([id, how]) => `${provider(id)} ${LOADS[String(how)] ?? how}`)
     .join(" · ");
 }
 
@@ -46,28 +46,75 @@ function titleOf(l: Layer): string {
   return l.relPath ?? base(l.path);
 }
 
-export function toEditorFile(l: Layer): EditorFile {
+function toEditorFile(l: Layer): EditorFile {
   return {
     readPath: l.relPath ?? l.path,
-    path: l.path,
     relPath: l.readOnly ? null : l.relPath,
     label: l.relPath ?? l.path,
+    readOnly: !l.readOnly
+      ? undefined
+      : l.scope === "global"
+        ? "Read only here · Agent Relay keeps it"
+        : l.scope === "ancestor"
+          ? "Read only · it's above this project"
+          : "Read only · it links to a file outside the project",
   };
+}
+
+/** One file from the overview, with what keeps CLAUDE.md and AGENTS.md together under it. */
+export function InstructionFile({
+  projectId,
+  data,
+  layer,
+  onChanged,
+  onSaved,
+  onDirty,
+  onShow,
+}: {
+  projectId: ProjectId;
+  data: Overview;
+  layer: Layer;
+  /** The sync controls rewrote files. */
+  onChanged: () => void;
+  onSaved: () => void;
+  onDirty: (dirty: boolean) => void;
+  onShow: (path: string) => void;
+}) {
+  const sync = layer.readOnly ? undefined : syncFor(data, layer.path);
+  const at = sync && { projectId, root: data.projectRoot, sync, onDone: onChanged };
+  const agents =
+    sync?.state === "linked" && layer.kind !== "agents"
+      ? data.layers.find((l) => l.kind === "agents" && syncFor(data, l.path) === sync)
+      : undefined;
+  return (
+    <Editor
+      projectId={projectId}
+      file={toEditorFile(layer)}
+      note={at && <SyncNote {...at} />}
+      foot={at && <SyncSwitch {...at} />}
+      onSaved={onSaved}
+      onDirty={onDirty}
+      onShowAgents={agents && (() => onShow(agents.path))}
+    />
+  );
 }
 
 export function InstructionsSection({ projectId }: { projectId: ProjectId }) {
   const overview = useInstructions(projectId);
-  const [selected, setSelected] = useState<string>();
+  const provider = useProviderName();
   const [version, setVersion] = useState(0);
   const data = overview.data;
   const layers = data?.layers ?? [];
+  const files = useFileSwitch((p) => {
+    const l = layers.find((x) => x.path === p);
+    return l ? titleOf(l) : base(p);
+  });
   const rootAgents = layers.find((l) => l.scope === "project" && l.relPath === "AGENTS.md");
   const current =
-    layers.find((l) => l.path === selected) ??
+    layers.find((l) => l.path === files.path) ??
     rootAgents ??
     layers.find((l) => l.scope === "project") ??
     layers[0];
-  const sync = data && current ? syncFor(data, current.path) : undefined;
   const refresh = () => {
     overview.refresh();
     setVersion((v) => v + 1);
@@ -98,7 +145,7 @@ export function InstructionsSection({ projectId }: { projectId: ProjectId }) {
                     aria-selected={l === current}
                     className={styles.lyr}
                     title={l.path}
-                    onClick={() => setSelected(l.path)}
+                    onClick={() => files.show(l.path, current?.path)}
                   >
                     <span className={styles.n}>{i + 1}</span>
                     <span className={styles.t}>{titleOf(l)}</span>
@@ -115,7 +162,7 @@ export function InstructionsSection({ projectId }: { projectId: ProjectId }) {
                     </span>
                     <span className={styles.d}>
                       {l.scope === "global" ? `${tail(l.path)} · ` : ""}
-                      {loadsText(l) || "No agent reads it from here"}
+                      {loadsText(l, provider) || "No agent reads it from here"}
                     </span>
                   </button>
                 );
@@ -130,37 +177,22 @@ export function InstructionsSection({ projectId }: { projectId: ProjectId }) {
             </p>
           </div>
           {current ? (
-            <Editor
+            <InstructionFile
               key={`${current.path}:${version}`}
               projectId={projectId}
-              file={toEditorFile(current)}
-              note={
-                sync && (
-                  <SyncNote
-                    projectId={projectId}
-                    root={data.projectRoot}
-                    sync={sync}
-                    onDone={refresh}
-                  />
-                )
-              }
-              foot={
-                sync && (
-                  <SyncSwitch
-                    projectId={projectId}
-                    root={data.projectRoot}
-                    sync={sync}
-                    onDone={refresh}
-                  />
-                )
-              }
+              data={data}
+              layer={current}
+              onChanged={refresh}
               onSaved={overview.refresh}
+              onDirty={files.onDirty}
+              onShow={(p) => files.show(p, current.path)}
             />
           ) : (
             <Calm>
               No instruction files yet. Create AGENTS.md to give every agent the same rules.
             </Calm>
           )}
+          {files.dialog(current?.path)}
         </div>
       )}
     </>

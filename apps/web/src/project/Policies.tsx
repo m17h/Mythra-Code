@@ -42,10 +42,12 @@ const ACCESS: readonly CardOption<AccessLevel>[] = [
   },
 ];
 
+export const accessTitle = (level: string) => ACCESS.find((a) => a.value === level)?.title;
+
 export function AccessGroup(props: Props) {
   const { effective, resolved, presetNames, write, allow, allowDisabled, disabled } = props;
   const refused = resolved.refusedAccess;
-  const level = ACCESS.find((a) => a.value === refused)?.title;
+  const level = refused && accessTitle(refused);
   return (
     <Group title="Permissions" meta={originLabel(resolved, "access", presetNames)}>
       <Choices
@@ -70,8 +72,9 @@ export function AccessGroup(props: Props) {
         </div>
       )}
       <p className={parts.src}>
-        New threads here start on this. Edit files and Full access count only on a computer where
-        someone chose them in Mythra.
+        New threads here start on this, unless you pick another below the message box. Threads you
+        already have keep the access they have; change it in the thread. Edit files and Full access
+        count only on a computer where someone chose them in Mythra.
       </p>
       <p className={parts.src}>
         Sub-agents get the same access as the agent that starts them, never more. Their requests go

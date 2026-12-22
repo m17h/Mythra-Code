@@ -27,6 +27,7 @@ export type { DiscoverOptions } from "./instructions.ts";
 export {
   CODEX_PROJECT_DOC_CAP,
   discoverInstructions,
+  leadsOutside,
   readInstructionFile,
   writeInstructionFile,
 } from "./instructions.ts";

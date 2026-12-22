@@ -2,13 +2,15 @@
 // Checks & Run, Skills and General, as a layer over the main area opened from the project's menu.
 import type { ProjectId } from "@mythra/protocol";
 import { useEffect, useRef } from "react";
-import { useCommand } from "../data/commands.ts";
+import { useCanCall } from "../data/commands.ts";
+import { useClient } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Tabs } from "../ui/Tabs.tsx";
+import { useToast } from "../ui/Toast.tsx";
 import { AgentsSection } from "./Agents.tsx";
 import { ChecksRunSection } from "./ChecksRun.tsx";
-import { useProjectTopic } from "./data.ts";
+import { message, useProjectTopic } from "./data.ts";
 import { GeneralSection } from "./General.tsx";
 import { InstructionsSection } from "./Instructions.tsx";
 import { PIcon } from "./icons.tsx";
@@ -43,7 +45,15 @@ export function ProjectLayer({
   const id = shown.current.id as ProjectId;
   const current = shown.current.section;
   const { project } = useProjectTopic(id || undefined);
-  const reveal = useCommand("host.openInEditor");
+  const canOpen = useCanCall("host.openInEditor");
+  const client = useClient();
+  const toast = useToast();
+  // An editor can take seconds to start, and often behind this window: say it's on its way.
+  const openFolder = (path: string) =>
+    client.call("host.openInEditor", { path }).then(
+      () => toast({ text: "Opening in your editor. It may open behind this window" }),
+      (err: unknown) => toast({ text: `Couldn't open it. ${message(err)}` }),
+    );
   useEffect(() => {
     if (!open) projectLayerClosed();
   }, [open]);
@@ -72,8 +82,8 @@ export function ProjectLayer({
           <Button
             size="sm"
             variant="ghost"
-            disabled={reveal.disabled}
-            onClick={() => void reveal.run({ path: project.path })}
+            disabled={!canOpen}
+            onClick={() => void openFolder(project.path)}
           >
             <Icon name="folder" size={14} />
             Open in editor

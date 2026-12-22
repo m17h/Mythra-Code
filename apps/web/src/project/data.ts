@@ -12,6 +12,7 @@ import {
 } from "@mythra/client";
 import type { ProjectId, ProviderId, QueryName, ResultOf } from "@mythra/protocol";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { providerName } from "../composer/ProviderLogo.tsx";
 import { useClient, useProviders, useSelector } from "../data/hooks.ts";
 import { byText } from "../locale.ts";
 
@@ -150,6 +151,12 @@ export function useProjectTopic(projectId: ProjectId | undefined) {
     [defs, projectId],
   );
   return { project, runConfig, runFind, checks };
+}
+
+/** A provider's product name from its id ("Claude Code"). */
+export function useProviderName(): (id: string) => string {
+  const { providers } = useProviders();
+  return (id) => providerName(providers.get(id as ProviderId) ?? { id: id as ProviderId });
 }
 
 /** Providers that can run a turn now, in the order the engine lists them. */

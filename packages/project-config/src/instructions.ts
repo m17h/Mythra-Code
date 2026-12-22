@@ -4,7 +4,7 @@
 // - project and nested layers are found here by walking the project, and can be edited.
 
 import type { Dirent } from "node:fs";
-import { readdir, realpath } from "node:fs/promises";
+import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, normalize, resolve } from "node:path";
 import type {
   InstructionFileKind,
@@ -58,7 +58,14 @@ function matchKind(name: string): InstructionFileKind | null {
   return FILE_KINDS.find(([n]) => sameName(n, name))?.[1] ?? null;
 }
 
-/** Breadth-first, links not followed, hidden and build folders skipped. */
+/** A link to a file is listed, since agents read through it. */
+const linksToFile = (path: string) =>
+  stat(path).then(
+    (s) => s.isFile(),
+    () => false,
+  );
+
+/** Breadth-first, links to folders not followed, hidden and build folders skipped. */
 async function scanProject(
   root: string,
   maxDirs: number,
@@ -76,7 +83,8 @@ async function scanProject(
       continue;
     }
     for (const e of entries) {
-      if (e.isFile()) {
+      const link = e.isSymbolicLink() && matchKind(e.name) !== null;
+      if (e.isFile() || (link && (await linksToFile(join(dir, e.name))))) {
         const kind = matchKind(e.name);
         if (kind) found.push({ dir, path: join(dir, e.name), kind });
       } else if (e.isDirectory()) {
@@ -175,6 +183,12 @@ export async function discoverInstructions(
   const imported = scan.found
     .filter((f) => f.kind === "claude" || f.kind === "claudeDir" || f.kind === "claudeLocal")
     .flatMap((f) => claudeImports(f.path, files.get(f.path)?.text ?? ""));
+  // A CLAUDE.md that is a link to AGENTS.md reads the same as one that imports it.
+  for (const f of scan.found) {
+    if (f.kind !== "claude") continue;
+    const real = await realpath(f.path).catch(() => f.path);
+    if (!samePath(real, f.path)) imported.push(real);
+  }
 
   const layers: InstructionLayerInfo[] = [...globals];
   for (const f of scan.found) {
@@ -194,7 +208,7 @@ export async function discoverInstructions(
       source: "project",
       path: f.path,
       relPath: relSlash(root, f.path),
-      readOnly: false,
+      readOnly: await leadsOutside(root, f.path),
       bytes: file.bytes,
       revision: file.revision,
       loads: loadsFor(f, isRoot, scan.found, imported),
@@ -229,6 +243,17 @@ export async function discoverInstructions(
 }
 
 /**
+ * Whether a file in the project is a link to one outside it. A repository can hold such a link, and a
+ * write goes through a link to its target, so these are shown but never written.
+ */
+export async function leadsOutside(projectRoot: string, path: string): Promise<boolean> {
+  const real = await realpath(path).catch(() => null);
+  if (!real) return false;
+  const root = await realpath(resolve(projectRoot)).catch(() => resolve(projectRoot));
+  return !isWithin(real, root);
+}
+
+/**
  * Writes one of the project's instruction files. `relPath` must name an instruction file inside the
  * project (global and ancestor layers are read-only); anything else is refused.
  */
@@ -253,6 +278,7 @@ export async function writeInstructionFile(
   const realDir = await realpath(dirname(target)).catch(() => null);
   if (realDir && !isWithin(realDir, root))
     return { status: "refused", reason: "outside the project" };
+  if (await leadsOutside(root, target)) return { status: "refused", reason: "outside the project" };
   // A new file takes the line-ending style of its sibling, so a CRLF repo stays CRLF.
   const siblings = await readSyncFiles(
     sameName(parts.at(-2) ?? "", ".claude") ? dirname(dirname(target)) : dirname(target),
