@@ -102,7 +102,7 @@ asked about: a bill of −1 between 3 people adds up to −2.
 | | Mythra Code | T3 Code |
 | --- | --- | --- |
 | Which attempt fixed the bug? | The reproduction check fails on the starting files and passes on one attempt only | Read both diffs and judge, then run the tests yourself |
-| Which one changed a test? | "It changed tests" stands beside the pass it got that way, and "Tests changed +2 −2" under Risks | The test file is in the diff. Nothing points at it |
+| Which one changed a test? | Risks says it: "Lines added to tests +4 −0" in round 2. In round 1 it was "Tests changed +2 −2", with "It changed tests" beside the pass it got that way | The test file is in the diff. Nothing points at it |
 | What's still unverified? | "Not proven yet" on the statement, for both | No answer |
 | Time until answered | 10 s | 73 s |
 | Without a conversation? | Yes | Every thread opens on it |

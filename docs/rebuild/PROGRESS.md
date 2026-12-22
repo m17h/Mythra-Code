@@ -3756,3 +3756,42 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - 2.0's window could have a WebView2 folder of its own (a small change in the shell). Then the uninstaller could
       delete that too. It would have to come before 2.0.0, or people lose their theme and layout once.
   - **`pnpm check`:** passed in 48.0 s, merged with `main` at `c169e81e` (240 test files, 1814 tests).
+- **M4.9 Acceptance demo, the PC half (2026-12-21, branch `t3/acceptance-demo-m4-9`; decisions/0014):** the demo of
+  PLAN §1 with real agents, twice in Mythra and once in a separate T3 Code. Times, mistakes, missing evidence and
+  what to fix are in [research/acceptance-demo.md](../research/acceptance-demo.md).
+  - **The answer:** Mythra meets the bar on this PC. Opened again after the close, it showed both attempts after
+    0.5 s, and the three questions were answered after 10 s, without a conversation. T3 Code took 73 s and has no
+    answer to "what's still unverified?". The reader was an AI agent, the changed test was staged, and the step to
+    another computer waits for the Mac (M6.7).
+  - **Found on the way, and fixed:**
+    - **No agent on Codex could use Mythra's own tools outside Full access** (reports, sub-agents, follow-ups,
+      pictures), and nothing said so. They run at every level now (CODEX-069).
+    - **Codex's question about a tool of the user's own** (MCP servers) was refused unseen. It's asked like any other
+      now: Allow once, Allow for this thread, Deny (CODEX-070).
+    - **A second opinion from Codex had the user's own tools.** Codex uses a tool unasked when it calls itself
+      harmless or the user allowed it before, in Read only too. A review starts without them now, and without
+      plugins, web search and image generation (CODEX-071). M4.7 had left the servers open.
+    - **The table of attempts** says "It changed tests" beside a done criterion's pass too, tells adding to tests
+      from changing them, counts the lines, and says "Checks failed" where the Inbox does. An edited script's note
+      says that the approved one ran.
+    - **Esc closes a project's settings** also after the first Esc left a field, or after Add took its button away.
+  - **Settled for M4.7:** real second opinions ran both ways. Claude's had exactly `Glob, Grep, Read` and no MCP
+    server (CLAUDE-035), and Codex's left the user's `config.toml` byte for byte as it was.
+  - **Tests:** 8, and each fails on the old code. `provider-codex`: `parser.test.ts` (3, on the new recordings
+    `mcptools` and `readsonly`, which are free and offline) and `session.test.ts` (1). `web`:
+    `receipt/matrix.test.ts`, `receipt/repro.test.ts`, `attempts/data.test.ts` and `frame/keys.test.tsx` (1 each).
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\acceptance\`, numbered in the order of the demo.
+    `09a` and `09b` are one Receipt before and after the fixes. The guide's picture of the Receipt is retaken.
+  - **Needs a decision:**
+    - Should a pass count when the approved script is the only test file the attempt changed? The approved copy is
+      what ran, but the flag holds it back (lifecycle.md §9.1), so an attempt that adds a test there looks less
+      proven.
+    - Should Mythra make Codex ask before every tool of the user's own at Ask first? The ones that call themselves
+      harmless run unasked. `default_tools_approval_mode = "prompt"` does it per server; tried offline.
+  - **Left open:**
+    - Nice to have, in the write-up's section 7: the agent's last message when it filed no report, later messages on
+      the Receipt, "Leave them running" on the X, and opening on the Inbox when something finished meanwhile.
+    - Cursor as the reviewer: it asks before the user's tools and is refused, but one the user allowed for good in
+      Cursor may still run. Not tried.
+    - On the PC, Codex wrote a trust line for each demo folder into `config.toml` (CODEX-048). They're removed.
+  - **`pnpm check`:** passed in 79.1 s, merged with `main` at `b71ab64a` (242 test files, 1822 tests).
