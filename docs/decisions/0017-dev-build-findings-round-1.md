@@ -195,6 +195,10 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
       of the user's text (`provider-kit` `messageText`). Copy and paste fixes: work-log rows and output links are
       selectable, pasting from Word or Excel gives text, code-block copies leave out the header, blank output
       lines copy clean, and a long selection survives scrolling.
+      Shared pages (F17) show each passage whole as a fold that opens without scripts, redacted like the rest.
+      A card names its reply's model even when that reply is far back: snapshots and `thread.items` carry the
+      turns of the items they return, and a card can ask for its one item (`thread.items` `itemIds`), which
+      also gives older turns back their time, ending note and Undo.
 
 ## What it rules out
 
