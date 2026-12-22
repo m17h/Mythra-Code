@@ -31,7 +31,7 @@ Good to know:
 | Snapshots of your files, for Undo and the Receipt | In each project's own Git data, its `.git` folder |
 | Files from chats | `C:\Users\<you>\.mythra\code-chats` |
 | Accounts you added | `C:\Users\<you>\.mythra\code-accounts` |
-| The window's own files, such as your theme | `C:\Users\<you>\AppData\Local\com.kiwi.harness`. 1.x uses this folder too |
+| The window's own files, such as your theme | `C:\Users\<you>\.mythra\code-window` |
 
 Settings you share with everyone on a project are in the project itself, in `.mythra\project.json`.
 
@@ -55,7 +55,8 @@ threads, settings and keys (1.x data is kept)**. That deletes:
 - your threads, settings and logs, and the files from chats;
 - Mythra's copies of your projects, with any changes in them that nobody kept;
 - the accounts you added;
-- the API keys you saved in Mythra.
+- the API keys you saved in Mythra;
+- the window's own files, which hold how Mythra looks and what you had open last.
 
 You can't undo it. If you want to go on with an empty Mythra, install it again.
 
@@ -64,5 +65,3 @@ This stays:
 - **Your own project folders**, and what Mythra added to their Git data: the branches whose names start with
   `mythra/`, and the snapshots, which Git doesn't list among your branches.
 - **Everything from 1.x**, its keys included.
-- **The window's own files**, because 1.x uses the same folder. They hold how Mythra looks and what you had
-  open last, not your work.
