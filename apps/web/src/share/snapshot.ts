@@ -10,6 +10,7 @@ import {
   askForSnapshot,
   buildVisualFrame,
   type FrameFonts,
+  frameTokens,
   loadFrameDocument,
   loadFrameFonts,
   loadFrameLibraries,
@@ -36,6 +37,7 @@ async function snapshotFrame(
   content: string,
   mode: Mode,
   fonts: FrameFonts,
+  ours = false,
 ) {
   const frameId = `share${++last}`;
   const libs = await loadFrameLibraries(kind);
@@ -43,6 +45,8 @@ async function snapshotFrame(
     frameId,
     theme: mode,
     fonts,
+    tokens: frameTokens(),
+    ours,
     chartScale: CHART_SCALE,
   });
   const frame = document.createElement("iframe");
@@ -54,6 +58,7 @@ async function snapshotFrame(
   // In the window, because a frame outside it isn't drawn, but not to be seen or touched.
   Object.assign(frame.style, {
     position: "fixed",
+    colorScheme: mode,
     zIndex: "-1",
     left: "0",
     top: "0",
@@ -65,13 +70,20 @@ async function snapshotFrame(
   });
   let stop = () => {};
   try {
-    return await new Promise<{ html: string; height: number }>((resolve, reject) => {
+    return await new Promise<{ html: string; height: number; scale: number }>((resolve, reject) => {
       const limit = setTimeout(() => reject(new Error("It took too long to draw.")), LIMIT_MS);
       let ask: ReturnType<typeof setTimeout> | undefined;
+      let width = WIDTH;
       const listen = (e: MessageEvent) => {
         const page = readFrameSnapshot(e, frame.contentWindow, frameId);
-        if (page) return resolve(page);
+        if (page?.blank) return reject(new Error("There's nothing in it to see."));
+        if (page) return resolve({ ...page, scale: WIDTH / width });
         const m = readFrameMessage(e, frame.contentWindow, frameId);
+        // Wider than the conversation: laid out at its own width, and scaled in the saved page.
+        if (m?.type === "size" && m.width && m.width > width) {
+          width = m.width;
+          frame.style.width = `${width}px`;
+        }
         if (m?.type === "size")
           ask ??= setTimeout(() => askForSnapshot(frame, frameId), SETTLE_MS[kind]);
         else if (m?.type === "error" && kind === "chart") reject(new Error(m.message));
@@ -118,7 +130,7 @@ export async function still(
     const fonts = await loadFrameFonts(chat, code);
     if (kind === "mermaid" || kind === "svg") {
       const drawing = kind === "svg" ? content : await renderMermaid(content, mode, fonts);
-      const { html } = await snapshotFrame("svg", title, drawing, mode, fonts);
+      const { html } = await snapshotFrame("svg", title, drawing, mode, fonts, kind === "mermaid");
       const svg = svgPicture(html, fonts.text);
       if (!svg) throw new Error("There's no drawing in it.");
       return { ...svg, mode };
@@ -128,8 +140,9 @@ export async function still(
       return { ...pictureIn(html), mode };
     }
     if (kind === "html") {
-      const { html, height } = await snapshotFrame(kind, title, content, mode, fonts);
-      return { doc: staticPage(html, mode), height: Math.max(40, height), mode };
+      const { html, height, scale } = await snapshotFrame(kind, title, content, mode, fonts);
+      const tall = Math.max(40, Math.ceil(height * scale));
+      return { doc: staticPage(html, mode, scale), height: tall, mode };
     }
     throw new Error("This kind of visual needs a newer Mythra Code.");
   } catch (err) {

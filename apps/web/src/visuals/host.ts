@@ -28,14 +28,15 @@ const sent = new WeakSet<HTMLIFrameElement>();
  * The frame's load handler: hands the host page its document. Writing it (document.open … close)
  * fires load once more; that load is the visual itself, so it gets nothing, and the visual never
  * receives its own source as a message. A later load is the host page again (a reload) and gets the
- * document again.
+ * document again. False when it was the visual's own load.
  */
-export function sendFrameDocument(frame: HTMLIFrameElement, doc: string): void {
-  if (sent.delete(frame)) return;
+export function sendFrameDocument(frame: HTMLIFrameElement, doc: string): boolean {
+  if (sent.delete(frame)) return false;
   sent.add(frame);
   // "*": a sandboxed frame's origin is opaque, so no target origin can name it. The message holds
   // only what the agent wrote.
   frame.contentWindow?.postMessage({ [FRAME_DOCUMENT_KEY]: doc }, "*");
+  return true;
 }
 
 /** Gives a frame made outside React (the shared Mermaid renderer) its document, as Frame.tsx does. */

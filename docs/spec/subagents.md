@@ -328,9 +328,10 @@ A child at the maximum depth can't delegate, so it never gets it. The runner ass
 context and this section's block when it opens a session; the guidance is part of the session's reuse
 key, so a change reaches each thread's next run (its session is reopened or resumed) and never a running
 one.
-Every agent, at any depth, also gets two lines about `mythra_show` (decisions/0007, protocol.md §5.5a):
+Every agent, at any depth, also gets a few lines about `mythra_show` (decisions/0007, protocol.md §5.5a):
 use it to explain or show work visually (a chart, diagram, page, or a screenshot it took), and don't
-paste big HTML into the reply.
+paste big HTML into the reply. How to write a page that fits the app is in the tool's description, which is
+always loaded.
 
 ---
 

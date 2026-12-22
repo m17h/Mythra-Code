@@ -1365,6 +1365,10 @@ interface ChartSpec {
   and 20,000 values, an image 10 MiB; per turn 24 visuals and images and 40 MiB. `mythra_show` refuses an
   over-limit item with `visual_limit`; a provider image over a limit is skipped and the turn gets one
   `info` notice.
+- **Pages that need the web.** `mythra_show` refuses HTML or SVG that asks for a script or stylesheet from the web
+  (`refused`, naming the URLs), so the agent fixes it before the user sees it. Remote pictures don't stop it: the
+  result's `notes` lists what won't load. Google Fonts links are ignored, because pages get the user's fonts. This
+  only helps the agent; what keeps a page off the network is the frame's policy below.
 - **Image paths** (`mythra_show.imagePath`, Codex `imageView`) are read only when their real path, every
   symlink and junction resolved, is inside the thread's checkout (or, for `mythra_show`, the engine's blob
   store). Anything else is `path_outside`. The engine trusts no name or MIME hint: the bytes must be PNG,
@@ -1393,7 +1397,10 @@ interface ChartSpec {
 
   Images render as `<img>` from a `blob:` URL of the bytes, never by opening the bytes as a document.
   `apps/web/src/visuals/` builds the frame (`buildVisualFrame`), hands it its document (`host.ts`) and
-  reads its size and error messages (`readFrameMessage`).
+  reads its messages (`readFrameMessage`): size, script errors, what the policy blocked, a blank page, controls to
+  use, and the mode it can be read in. The parent sends a frame only its document, a change of mode and a request for
+  a snapshot. A script ahead of the agent's own (`prelude.ts`) does this, and gives the page an in-memory
+  `localStorage`, which would otherwise throw in an opaque origin.
 
 ### 5.5b File mentions [A1] (decisions/0010, M3.29)
 

@@ -47,12 +47,30 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Record your final report for this run: a short summary, what you verified and how, what " +
     "you couldn't verify, risks and follow-ups. Call it once when your work is done, before " +
     "your final message.",
+  // The names here are the frame's (apps/web/src/visuals/base.ts): change them together.
   mythra_show:
-    "Show the user something visual inside the conversation: a chart, a Mermaid diagram, SVG, a " +
-    "self-contained HTML page (inline CSS/JS, no network), or an image file such as a screenshot " +
-    "you took. Use it to explain or show your work when a picture says it better than text. " +
-    "Give a title and exactly one of html, svg, mermaid, chart or imagePath. It renders sandboxed, in " +
-    "the user's own fonts: don't set a font-family, except monospace for code.",
+    "Show the user something visual inside the conversation, when a picture says it better than text: " +
+    "a chart (numbers), Mermaid (flows, sequences), SVG, an HTML page (comparisons, dashboards, " +
+    "explainers, interactive demos), or an image file such as a screenshot you took. Give a title " +
+    "and exactly one of html, svg, mermaid, chart or imagePath.\n\n" +
+    "Pages (html):\n" +
+    "- Plain HTML already looks like the app, in light and dark: headings, tables, code, buttons, " +
+    "inputs, details. Add only the CSS you need. The title is shown above it, so don't repeat it.\n" +
+    "- Colours: use these variables, never fixed colours, or it's wrong in one mode. --text-1 " +
+    "--text-2 --text-3; --bg-raised (the page) --bg-sunken --fill-quiet; --line-1 --line-2 " +
+    "(borders); --link; --positive --negative (each with -soft, a background); --series-1 to " +
+    "--series-4 (chart series); --accent (sparingly). Radii: --r-sm --r-md --r-lg.\n" +
+    "- Classes: m-grid (columns that wrap), m-card, m-stat (span label, b figure, small note), " +
+    "m-badge (plus good or bad), m-muted.\n" +
+    "- Size: about 650px wide, as tall as its content. Let it wrap, down to 320px. Don't use 100vh. " +
+    "A click opens it full size; one with controls is used in place.\n" +
+    "- Scripts and CSS animation run. Nothing loads from the web: no CDN, web fonts, remote images " +
+    "or fetch; inline it, and use data: URLs or SVG for pictures. No links out, form submits (use a " +
+    "button's click), alert() or storage that lasts.\n" +
+    "- Don't set a font-family, except monospace for code: it uses the user's fonts.\n\n" +
+    'Example: <div class="m-grid"><div class="m-card m-stat"><span>Tests</span><b>212</b>' +
+    "<small>all passing</small></div></div><table><tr><th>Route</th><th>p95</th></tr><tr><td>/pay" +
+    '</td><td>184 ms <span class="m-badge good">-22 ms</span></td></tr></table>',
   mythra_run_start:
     "Start this thread's Run command (the project's dev server or app). Without full access, " +
     "The user approves it in Mythra first and the status says so.",
@@ -159,7 +177,8 @@ export function agentInstructions(p: InstructionProfile): string {
   }
   lines.push(
     "- To explain or show your work visually (a chart, diagram, page or a screenshot you took),",
-    "  call mythra_show; it appears in the conversation. Don't paste big HTML into your reply.",
+    "  call mythra_show; it appears in the conversation. Its description says how to make a page that",
+    "  fits the app. Don't paste big HTML into your reply.",
   );
   lines.push("- When your work is done, call mythra_report once before your final message.");
   if (p.depth > 0) {

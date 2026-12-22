@@ -131,6 +131,7 @@
   width: 100%;
   border: 0;
   background: var(--bg-raised);
+  transform-origin: 0 0; /* wider than the conversation: scaled to fit */
 }
 
 /* A picture of a visual, in a shared page: as wide as it was drawn, narrower on a phone */

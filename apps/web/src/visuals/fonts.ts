@@ -63,9 +63,11 @@ return [...mine.map((n)=>JSON.stringify(n)),MONO.test(generic||list.join())?CODE
 const put=(s,p,v)=>{const to=map(v);if(to!==v)s.setProperty(p,to,s.getPropertyPriority(p));};
 const style=(s)=>{if(s.fontFamily)put(s,"font-family",s.fontFamily);
 for(const p of [...s])if(p.startsWith("--")){const v=s.getPropertyValue(p);if(names(v).some((n)=>GENERIC.test(n))&&CSS.supports("font-family",v))put(s,p,v);}};
-const rules=(list)=>{for(const r of list){if(r instanceof CSSFontFaceRule)continue;if(r.style)style(r.style);if(r.cssRules)rules(r.cssRules);}};
-const sheets=()=>{for(const s of document.styleSheets)if(!/^mythra-/.test(s.ownerNode&&s.ownerNode.id||""))rules(s.cssRules);};
-const element=(e)=>{if(e.style)style(e.style);const v=e.getAttribute("font-family");if(v){const to=map(v);if(to!==v)e.setAttribute("font-family",to);}};
+const fit=(s,selector)=>{if(globalThis.__mythraFit)globalThis.__mythraFit(s,selector);}; // prelude.ts: heights in vh
+const rules=(list)=>{for(const r of list){if(r instanceof CSSFontFaceRule)continue;if(r.style){style(r.style);fit(r.style,r.selectorText);}if(r.cssRules)rules(r.cssRules);}};
+const own=(s)=>{try{return s.cssRules;}catch{return [];}}; // a stylesheet from the web, refused: it has no rules to read
+const sheets=()=>{for(const s of document.styleSheets)if(!/^mythra-/.test(s.ownerNode&&s.ownerNode.id||""))rules(own(s));};
+const element=(e)=>{if(e.style){style(e.style);fit(e.style,e.localName);}const v=e.getAttribute("font-family");if(v){const to=map(v);if(to!==v)e.setAttribute("font-family",to);}};
 const isStyle=(n)=>/^style$/i.test(n.nodeName);
 new MutationObserver((all)=>{let css=false;for(const m of all){if(m.type==="attributes"){element(m.target);continue;}
 if(isStyle(m.target))css=true;for(const n of m.addedNodes){if(n.nodeType!==1)continue;if(isStyle(n)||n.querySelector("style"))css=true;

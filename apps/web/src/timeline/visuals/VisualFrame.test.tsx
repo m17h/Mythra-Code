@@ -80,8 +80,10 @@ it("in the desktop app, loads the shell's frame origin and posts the document, n
   expect(frame.hasAttribute("srcdoc")).toBe(false);
   const postMessage = vi.fn();
   Object.defineProperty(frame, "contentWindow", { value: { postMessage } });
+  // The frame is also told the app's mode; only the documents are counted.
+  const documents = () => postMessage.mock.calls.filter(([m]) => "mythraFrameDocument" in m).length;
   frame.dispatchEvent(new Event("load"));
-  expect(postMessage).toHaveBeenCalledTimes(1);
+  expect(documents()).toBe(1);
   expect(postMessage).toHaveBeenCalledWith(
     { mythraFrameDocument: expect.stringMatching(CSP_FIRST) },
     "*",
@@ -89,9 +91,9 @@ it("in the desktop app, loads the shell's frame origin and posts the document, n
   // The host page writing the document fires load again: that's the visual, which must not be sent
   // its own source. A load after that is the host page reloading, and gets the document again.
   frame.dispatchEvent(new Event("load"));
-  expect(postMessage).toHaveBeenCalledTimes(1);
+  expect(documents()).toBe(1);
   frame.dispatchEvent(new Event("load"));
-  expect(postMessage).toHaveBeenCalledTimes(2);
+  expect(documents()).toBe(2);
   await act(async () => root.unmount());
 });
 
