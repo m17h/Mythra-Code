@@ -98,6 +98,13 @@ recorded under each.
    - It already could, under the project's ⋯ › Agents; General now shows the current preset with a Change button.
      It sets new threads' starting access and effort (and model, if the preset has one); existing threads keep
      theirs. Its sub-agent and follow-up limits apply to every thread in the project from the next launch.
+   - Follow-up fix: limits saved as "Only me" were stored but never applied; the engine read only the project's
+     file. Delegation, depth and follow-ups now use the same resolved settings the page shows
+     (`project-config/src/limits.ts`): the user's own limit wins, a repository file can only tighten otherwise,
+     and a looser one shows with Allow. Unreadable settings start no sub-agents. A project file already above
+     the defaults drops back to them until the user allows it.
+   - Also: windows Mythra opens for the user (editor, File Explorer, links, sign-ins) may take the foreground
+     (PLATFORM-047), so they no longer open behind Mythra. Not yet confirmed with a slow editor in a desktop build.
 10. **G10 · The project's ⋯ menu gets "Show in File Explorer" and "Remove from Mythra".** Removing takes the project
     out of the app only; its folder and files stay on the computer.
     - As built: removal can't start while any of the project's threads or sub-agents is working, waiting on the
