@@ -143,7 +143,7 @@ async function descendantsActive(ctx: DelegationCtx, threadId: string): Promise<
 export async function onChildTurn(
   ctx: DelegationCtx,
   fx: FollowUps,
-  e: TurnChangedEvent,
+  e: Pick<TurnChangedEvent, "threadId" | "status">,
 ): Promise<void> {
   const task = await latestTaskOf(ctx.core.store, e.threadId);
   if (!task || isChildTerminal(task.status) || task.status === "awaitingLaunchApproval") return;
@@ -171,7 +171,7 @@ export async function onChildTurn(
   await applyTaskEvents(ctx, fx, task, events, turn);
 }
 
-async function lastTurnOf(ctx: DelegationCtx, threadId: string): Promise<Turn | null> {
+export async function lastTurnOf(ctx: DelegationCtx, threadId: string): Promise<Turn | null> {
   const r = await ctx.core.store.get<{ doc: string }>(
     "SELECT doc FROM turns WHERE thread_id = ? ORDER BY seq DESC LIMIT 1",
     [threadId],

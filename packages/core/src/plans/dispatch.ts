@@ -67,11 +67,13 @@ export async function dispatchPlan(ctx: HandlerCtx, a: DispatchArgs): Promise<Ha
 async function send(ctx: HandlerCtx, tx: Tx, at: string, b: Batch, item: PlanItem) {
   const { core } = ctx;
   const { plan, path } = b.read;
-  const { checkout, isNew } = await pickCheckout(ctx, b.project, { kind: "newWorktree" }, at);
+  const picked = await pickCheckout(ctx, b.project, { kind: "newWorktree" }, at);
+  // With its base from the start: made again after a crash, it still starts where the others did.
+  const checkout = { ...picked.checkout, baseCommit: b.base };
   const made = writeRootThread(core, tx, at, {
     project: b.project,
     checkout,
-    isNew,
+    isNew: picked.isNew,
     binding: b.binding,
     title: itemTitle(item),
     message: { text: itemMessage(b.read, item, b.note) },

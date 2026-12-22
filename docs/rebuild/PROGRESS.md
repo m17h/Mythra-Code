@@ -81,8 +81,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - The Codex adapter must subtract cached tokens from input before reporting usage.
   - `TokenUsage` has no cache-write field yet; add it in protocol when the Claude adapter reports it.
   - Long-context price tiers aren't modelled.
-- **Codex adapter (M2.1, M2.2, merged):** M2.3 stays open until the "large Windows login" fixture is
-  recorded. CODEX-048: running a command makes Codex itself write
+- **Codex adapter (M2.1, M2.2, merged):** M2.3 followed on 2026-12-21 (its entry is at the end).
+  CODEX-048: running a command makes Codex itself write
   `[projects.'<cwd>'] trust_level="trusted"` into the user's `~/.codex/config.toml`. We only detect it
   and report a diagnostic. Whether shared mode should revert that write is Morgan's call (asked).
 - **Recorder flush race (fixed at merge):** `recorder.close()` returned an already-resolved promise
@@ -3229,11 +3229,11 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     paths), `lifecycle/check-run.test.ts` (freshness rows), and the engine tests above, which edit real
     files and wait for the watcher.
   - **Left open:** ordering the Inbox by stale results (M4.6).
-  - **Seen once, not fixed: a closing terminal can take the engine down.** `pnpm dev:ui` stopped with an
-    uncaught `EPIPE` ("This socket has been ended by the other party") right after the fake sign-in's
-    terminal ended, with the CPU at 97%. The trace fits node-pty 1.1.0's output worker
-    (`conoutSocketWorker.js`): it pipes to a socket without an error handler, and nobody listens for the
-    worker's `error`. Ten tries to repeat it failed. `exec/terminal.ts` is the same on main.
+  - **Seen once, fixed in M1.9 (PLATFORM-042): a closing terminal could take the engine down.**
+    `pnpm dev:ui` stopped with an uncaught `EPIPE` ("This socket has been ended by the other party")
+    right after the fake sign-in's terminal ended, with the CPU at 97%. The trace fits node-pty 1.1.0's
+    output worker (`conoutSocketWorker.js`): it pipes to a socket without an error handler, and nobody
+    listens for the worker's `error`. Ten tries to repeat it failed; M1.9 forced it.
   - **Slow tests on a loaded PC, not stuck ones.** While other sessions held the CPU at 100%, six older
     engine tests (in `lease-group`, `followups`, `review` and `undo`) went over the 30 s limit in 2 of 11
     rounds. With a 120 s limit, 12 runs of those files all finished at 67 to 99% CPU, no test over 18.2 s.
@@ -3407,6 +3407,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Quirks.** CLAUDE-035 is active now: a session that may only read gets `Read, Glob, Grep` as an allowlist
     and none of the folder's settings. CODEX-056 covers the new folder. CODEX-048 has one more open question:
     whether a read-only turn adds a trust entry to the user's config.toml, which would be one per review.
+    (It doesn't; M2.3 below.)
   - **Tests:** `lifecycle/review.test.ts` (20), `features/second-opinion.test.ts` (4 on one attempt, with a
     real engine and Git: the brief, a good answer, half a one, prose, a file that changed, cancel, a crash),
     `second-opinion-reply.test.ts` (8: what models make of "answer in JSON"), `-session.test.ts` (3: refusals,
@@ -3424,3 +3425,117 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       still use MCP servers from the user's own Codex settings.
   - **`pnpm check`:** passed in 59.2 s, merged with `main` at `c7dcf77f` (213 test files, 1630 tests,
     1 skipped).
+- **M1.9 Kill and reopen, the PC half (2026-12-21, branch `t3/kill-reopen-tests-codex-fixtures`;
+  decisions/0014):** the parent box stays open for the Mac.
+  - **How it works.** Every test ends a process it started itself, by its handle, and looks at the next
+    start through a real client, as the UI does. The engine runs as its own process with the fake
+    provider behind `mythra-spawn`, so nothing is paid. To hit a moment and not a time, the tests stop
+    Git, `gh`, a provider's open or an answer at a chosen step (`src/testing/holds.ts`) and kill there.
+  - **The engine killed** (`apps/engine/src/`):
+    - `kill-reopen.test.ts`, one kill with everything going on at once. A running tool with an open
+      approval: the turn is `interrupted`, the late answer refused. A send the provider hadn't
+      confirmed: delivery unknown and held. An answer the user gave that the provider hadn't got:
+      claimed once, never given again. A queued message: held, sent once when released. Sub-agents:
+      one that had finished, one at work, one whose provider was opening, one whose worktree was being
+      made, and a launched thread at the same point. Every process below the engine is gone, the leases
+      are free, and the new engine sends nothing by itself.
+    - `kill-reopen-land.test.ts`, one kill with twelve threads each at another step. Keep with its commit
+      made. Land with the attempt's files moved, with Git still writing the project folder's files, with
+      main moved, the worktree removed, the push landed, the pull request opened. A plan's tick with the
+      folder moved, and a plan item's worktree half made. A check, Land's own check, and a second opinion
+      with its reviewer at work. The UI shows what Git says, no folder stays half moved, nothing is
+      committed, pushed, opened or asked twice, and each can go on.
+    - `kill-migration.test.ts`: killed inside a migration on the start after an update. The next start
+      finishes it, and each start's backup is whole. `store/crash.test.ts` covers a cut backup.
+    - `mcp/restart.test.ts`: halted between two commits about a sub-agent, seven places.
+  - **A provider killed** under a running engine (`kill-provider.test.ts`): with a tool at work and an
+    approval open the turn fails and the next message resumes; before it confirmed a send, delivery is
+    unknown and nothing is sent again.
+  - **The app killed** mid-approval (`kill-shell.test.ts`): engine and agent go on, the reopened app
+    answers exactly once, and quitting ends them all. A stand-in plays the Tauri shell's part.
+  - **Leak guard** (`scripts/leak-guard`, on for every test file through `vitest.config.ts`). Each test
+    worker joins a Windows Job Object of its own, so the guard sees everything its files start, also
+    where the processes in between are gone. After a file's last hook it waits up to 10 s for them to
+    end; what still runs then is ended, and the file fails, naming the command, the PID and the test. A
+    file that never got that far (its worker died, or its cleanup threw) is checked by the run, which
+    fails and names it. Off Windows it covers direct children.
+  - **Bugs found and fixed.** Each has a test that fails on the old code, except the one marked (read).
+    - *Land, Keep and ticks.* Land killed between moving the files and the branch left an attempt that
+      couldn't be landed or kept, or staged changes in the project folder that the user never made; a
+      plan's tick did the same, and was then refused for good (GIT-032). A merge that had landed was
+      shown as interrupted for good, and didn't say its item wasn't ticked. Keep cut after its commit
+      left staged reversals that blocked Land.
+    - *Git and a killed engine.* Since M7.6 the engine starts the real Git, and Windows ends that one
+      with the engine. A crash during Land left the project folder locked with a file missing. Commands
+      that may write the user's files, index or branches are now started detached, so they finish; the
+      others still share the engine's console, as M7.6 wants (PLATFORM-038). Commands that write a work
+      tree get ten minutes, not one, since the limit now ends the real Git too (read).
+    - *Worktrees.* A half-made one could never be made again, so that thread's first message couldn't
+      run (GIT-028), and it came back from the wrong files: a sub-agent's from HEAD, a plan item's from a
+      later commit. Making several at once in one repository failed about once in 1,000 on a busy PC, and
+      the message wasn't sent (GIT-008). So did several snapshots of one folder at once (GIT-033).
+    - *Starting again.* The engine didn't start ("database is locked") when another program had the
+      database open at that moment. A backup cut short passed for a good one, and could push the good
+      ones out (PLATFORM-039). Copies of the repository's index that a crash left in the temp folder
+      stayed for good; they go after a day now (`packages/git/src/scratch.ts`).
+    - *Sub-agents.* A result nobody had claimed yet, or one being steered into the parent, was lost; one
+      could be held and given as well; one that had finished was reported as interrupted; one whose
+      provider was opening stayed "working"; a paid launch waiting for approval could never be approved.
+      All of it is settled in one place now (`packages/core/src/delegation/recover.ts`; lifecycle.md
+      §10.4, subagents.md §4.6).
+    - *Second opinions.* What one had used was saved only once its copy was gone, so a crash during a paid
+      review left that out of the spending limits. It counts as soon as the provider reports it now, as a
+      turn's does (protocol.md §5.4b).
+    - *Processes.* The Node fallback spawner cut `taskkill /T` short after 3 s and ended the root itself,
+      which left the rest of the tree running with nothing pointing to it (PLATFORM-037). That is how a
+      busy PC can end up with idle node processes like the 36 of 2026-12-19.
+    - *Terminals.* A terminal's late output ended the engine with `EPIPE`, which M4.1 had seen once, and
+      so did a new size for a terminal whose command had ended at once (PLATFORM-042). Closing one
+      signalled the shell's old PID five seconds later (PLATFORM-027).
+  - **Decided here: the kill tests stay in `pnpm check`,** with no opt-in script. Three pairs of runs of
+    the whole suite, in turn: 48.1, 48.6 and 75.1 s with them, 55.2, 38.9 and 51.1 s without. That's
+    about 9 s, less than another session on the PC adds.
+  - **Left open:**
+    - Git itself ended while it writes files (a power cut) isn't covered. Git commands that write
+      outlive a killed engine on purpose, and recovery waits for them (PLATFORM-038).
+    - During Land, Undo or making a worktree, a one-word Git filter that starts a console program can
+      flash a window (PLATFORM-004).
+    - A launched thread doesn't record which files it asked for, so a worktree that has to be made again
+      uses the launcher's and says so in a notice.
+    - By reading: a kill just between sending a plan's item and pinning its done criteria would leave
+      them unpinned.
+    - The process tests need a current `mythra-spawn` build and skip without one.
+  - **Numbers:** the quirk this branch first called GIT-027 is GIT-032; M7.6 has 027.
+- **M2.3 Codex recordings (2026-12-21, same branch):** the contract suite runs on what the installed
+  Codex 0.177.1 really says; the hand-written frames it ran on before are gone.
+  - **Recorded** (`packages/provider-codex/fixtures/codex/`; how: docs/providers/codex.md, "Recordings").
+    On the ChatGPT sign-in, with four tiny turns on gpt-6-luna: `login`, `plain`, `approval`,
+    `interrupt`, `steer`. For free, with the same Codex and a stand-in for OpenAI's servers on this PC:
+    `resume`, `question`, `usagelimit`, `crash` and `windowslogin.json`. `askfirst` and `sandboxcwd` are
+    the older recordings, with their folders renamed.
+  - **The large Windows login.** The real login is 3,923 bytes and Credential Manager takes 2,560. A
+    decoy of 4,236 bytes fails there with Codex's own error, and signs in with the config Mythra writes
+    for an Isolated home and for an extra account. A test compares today's configs with the recorded
+    ones (CODEX-004).
+  - **Privacy.** Folders, ids, names, plan use and MCP servers are replaced before a recording is
+    saved, and `recordings.test.ts` fails when one holds a path, an address, a token or a real id.
+  - **The user's Codex home is as it was:** `config.toml` and `auth.json` have the same checksums as
+    before, no session was saved, no trust entry added, and no memory job started or stopped.
+  - **Bugs found and fixed:**
+    - Every failed Codex turn read "Codex reported a system error." and lost its reason. So a plan at
+      its limit was never recognised, and "Continue on another account" (M3.38) couldn't appear for
+      Codex. The hand-written frames had the order wrong, which is why the tests passed (CODEX-015).
+    - When Codex exits during a turn, the message was full of terminal colour codes (CODEX-068).
+  - **Learned about Codex:** a thread that is saved starts Codex's own memory jobs, and stopping Codex
+    soon after leaves them marked as running (CODEX-067). Mythra's one-off turns don't start any. The
+    three jobs from 2026-12-20 were still marked as running on 2026-12-21.
+  - **For Morgan:**
+    - Codex adds every project it works in to `config.toml` as trusted, except in Read only (so not for a
+      second opinion). A project's worktrees share one entry. Mythra can stop that by telling Codex
+      itself, but then a folder the user marked "untrusted" would count as trusted (CODEX-048).
+    - `gpt-6.3-astra` lists a new effort, `persistent` ("Keep working on long-running tasks"). Mythra
+      offers it as it is (CODEX-006).
+    - A turn that ends by itself can leave a command running, shown as cancelled. Only Stop ends those
+      (CODEX-051).
+  - **`pnpm check`** (both items): passed in 51.9 s, merged with `main` at `ee694d28` (222 test files,
+    1685 tests, 1 skipped).

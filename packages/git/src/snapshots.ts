@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
+import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { GitError, isGitError } from "./errors.ts";
 import { toGitEnvPath } from "./paths.ts";
 import {
@@ -12,6 +12,7 @@ import {
   type RepoLocation,
 } from "./repo.ts";
 import type { Git } from "./run.ts";
+import { withScratch } from "./scratch.ts";
 
 export const SNAPSHOT_REF_PREFIX = "refs/mythra/snapshots/";
 const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
@@ -67,6 +68,25 @@ export function snapshotRef(id: string, scope?: string): string {
   return `${SNAPSHOT_REF_PREFIX}${scope === undefined ? "" : `${scope}/`}${id}`;
 }
 
+/** What Git for Windows says when another process is just storing the same object. */
+const OBJECT_BUSY = /unable to write file \S*objects[\\/]\S+: Permission denied/;
+
+/**
+ * Runs a Git command that only adds objects, and runs it again when it met another one storing the
+ * same new file at that moment. What the other has stored is skipped then, so each try gets further.
+ * quirk: GIT-033
+ */
+async function storing<T>(run: () => Promise<T>): Promise<T> {
+  for (let again = 5; ; again--) {
+    try {
+      return await run();
+    } catch (e) {
+      if (again === 0 || !isGitError(e) || !OBJECT_BUSY.test(e.stderr)) throw e;
+      await sleep(20 + Math.random() * 60);
+    }
+  }
+}
+
 /**
  * An object store that goes away with `tmp`, reading everything else from the repository's own.
  * quirk: GIT-030
@@ -91,14 +111,13 @@ async function scratchObjects(tmp: string, loc: RepoLocation) {
  * quirk: GIT-024
  * Runs with the repository's own autocrlf/eol/filemode settings, so trees match what Git sees.
  */
-export async function captureTrees(
+export function captureTrees(
   git: Git,
   loc: HeadLocation,
   o: HashOptions = {},
 ): Promise<CapturedTrees> {
   const { root: cwd, head } = loc;
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "mythra-snap-"));
-  try {
+  return withScratch(async (tmp) => {
     const objects = o.discard ? await scratchObjects(tmp, loc) : {};
     // A copy, so even write-tree's cache-tree update lands in the copy, not the user's index.
     const indexCopy = path.join(tmp, "staged.index");
@@ -106,15 +125,11 @@ export async function captureTrees(
       await copyFile(loc.indexFile, indexCopy).catch((e: NodeJS.ErrnoException) => {
         if (e.code !== "ENOENT") throw e; // no index file means an empty index
       });
-      return git
-        .text(["write-tree"], {
-          cwd,
-          env: { ...objects, GIT_INDEX_FILE: toGitEnvPath(indexCopy) },
-        })
-        .catch((e: unknown) => {
-          if (isGitError(e, "git-failed")) return null; // unmerged entries
-          throw e;
-        });
+      const env = { ...objects, GIT_INDEX_FILE: toGitEnvPath(indexCopy) };
+      return storing(() => git.text(["write-tree"], { cwd, env })).catch((e: unknown) => {
+        if (isGitError(e, "git-failed")) return null; // unmerged entries
+        throw e;
+      });
     };
     const indexTree = await stagedTree();
 
@@ -122,13 +137,10 @@ export async function captureTrees(
     const seed = indexTree ?? head;
     // read-tree from a tree object records no stat data, so `add` re-hashes every file.
     await git.run(["read-tree", ...(seed ? [seed] : ["--empty"])], { cwd, env: work });
-    await git.run(["add", "-A", "--", "."], { cwd, env: work });
-    const tree = await git.text(["write-tree"], { cwd, env: work });
+    await storing(() => git.run(["add", "-A", "--", "."], { cwd, env: work }));
+    const tree = await storing(() => git.text(["write-tree"], { cwd, env: work }));
     return { objectFormat: loc.objectFormat, head, indexTree, tree };
-  } finally {
-    // The temp indexes and any `.lock` beside them.
-    await rm(tmp, { recursive: true, force: true, maxRetries: 3 });
-  }
+  });
 }
 
 /** Capture a snapshot and pin it under a private ref. HEAD, the index and the files are untouched. */

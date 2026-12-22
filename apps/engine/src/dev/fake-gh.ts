@@ -8,6 +8,8 @@ import { createGh, type Gh } from "@mythra/git";
 
 export interface FakeGh {
   gh: Gh;
+  /** The Node script that plays gh, for an engine in another process. */
+  script: string;
   /** Every call's arguments, joined by spaces, in order. */
   calls(): string[];
   merge(n: number): void;
@@ -60,6 +62,7 @@ export function fakeGh(dir: string, repo = "acme/web"): FakeGh {
   writeFileSync(script, SCRIPT(state, log, repo));
   return {
     gh: createGh({ command: [process.execPath, script] }),
+    script,
     calls: () =>
       readFileSync(log, "utf8")
         .split("\n")

@@ -27,6 +27,12 @@ export interface GitPort {
     base: string;
   }): Promise<{ path: string; branch: string; baseCommit: string }>;
   /**
+   * Removes what making `slug`'s worktree under `root` left when the engine died in it (the
+   * worktree, whole or half made, and its branch), so it can be made again. Only for one nothing has
+   * worked in.
+   */
+  clearCutWorktree(o: { repo: string; root: string; slug: string }): Promise<void>;
+  /**
    * A new managed worktree holding `from`'s current snapshot (tracked, staged and non-ignored
    * untracked files): a worktree child that starts from its parent's uncommitted edits.
    */
@@ -124,6 +130,11 @@ export interface GitPort {
     branch: string | null;
     indexReset: boolean;
   }>;
+  /**
+   * Keep's index step by itself, for a `commit` on `parent` that an earlier Keep made before the
+   * engine died. False when Git refused.
+   */
+  syncIndex(o: { path: string; parent: string; commit: string }): Promise<boolean>;
   /** How many files in a worktree have changes that aren't committed (untracked ones included). */
   uncommitted(path: string): Promise<number>;
   /**

@@ -14,7 +14,8 @@ import { deleteFolder } from "./disk.ts";
 import { GitError, isGitError } from "./errors.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
 import { locateHead } from "./repo.ts";
-import type { Git } from "./run.ts";
+import { inRepoLane } from "./repo-lane.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 import { captureTrees } from "./snapshots.ts";
 import { listWorktrees } from "./worktrees.ts";
 
@@ -32,8 +33,6 @@ export interface DisposableOptions {
   onLeft?: ((err: unknown) => void) | undefined;
 }
 
-/** Writing a big tree takes longer than Git's usual deadline. */
-const CHECKOUT_TIMEOUT_MS = 10 * 60_000;
 const ID = /^([0-9a-f]{8})\.json$/;
 
 export class DisposableTrees {
@@ -96,7 +95,7 @@ export class DisposableTrees {
     const o = { timeoutMs: CHECKOUT_TIMEOUT_MS, ...(signal ? { signal } : {}) };
     // Without a checkout no hook runs either; the tree is written straight from its objects.
     const add = ["worktree", "add", "--quiet", "--detach", "--no-checkout", dir, at.head];
-    await git.run(add, { ...o, cwd: at.repo });
+    await inRepoLane(git, at.repo, () => git.run(add, { ...o, cwd: at.repo }));
     await git.run(["read-tree", "--reset", "-u", at.tree], { ...o, cwd: dir });
     // Hashed again from disk: what runs here is evidence about this exact tree.
     const now = await captureTrees(git, await locateHead(git, dir));
@@ -118,7 +117,9 @@ export class DisposableTrees {
     try {
       // Forced twice: a crash while Git was adding it leaves it locked. 128: it isn't registered.
       const args = ["worktree", "remove", "--force", "--force", dir];
-      const r = await this.#git.run(args, { cwd: repo, okCodes: [0, 128] });
+      const r = await inRepoLane(this.#git, repo, () =>
+        this.#git.run(args, { cwd: repo, okCodes: [0, 128] }),
+      );
       if (r.code === 0) return;
       if (!(await listWorktrees(this.#git, repo)).some((w) => samePath(w.path, dir))) return;
       throw new GitError("git-failed", `Git still lists ${dir}: ${r.stderr.trim()}`);

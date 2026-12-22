@@ -1,6 +1,6 @@
 import { GitError } from "./errors.ts";
 import { locateHead } from "./repo.ts";
-import type { Git } from "./run.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 import { captureTrees, type Snapshot } from "./snapshots.ts";
 import { type CreatedWorktree, createWorktree, runSetup, type SetupHook } from "./worktrees.ts";
 
@@ -36,7 +36,7 @@ export async function restoreSnapshot(git: Git, o: RestoreOptions): Promise<Crea
   const cwd = wt.path;
   // The fresh worktree holds nothing but the checkout, so writing the snapshot's files here can't
   // overwrite anything the user owns (GIT-011): no clean, no ignored neighbours.
-  await git.run(["read-tree", "--reset", "-u", snap.tree], { cwd });
+  await git.run(["read-tree", "--reset", "-u", snap.tree], { cwd, timeoutMs: CHECKOUT_TIMEOUT_MS });
   // Then the index alone goes back to the staged state; files the snapshot had untracked stay so.
   await git.run(["read-tree", snap.indexTree ?? snap.head], { cwd });
   await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes: [0, 1] });

@@ -2,11 +2,13 @@
 // any working tree, index or ref, and the moves that land it: a commit of an exact tree, a
 // fast-forward of a checked-out branch, a compare-and-set of a ref. Nothing here pushes (remote.ts)
 // and nothing runs a hook. Every move re-reads what it moved rather than trusting exit codes.
+import { existsSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { GitError } from "./errors.ts";
 import { identityEnv } from "./keep.ts";
 import { splitNul } from "./parse.ts";
 import { readBranch, readHead, resolveCommit } from "./repo.ts";
-import type { Git } from "./run.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 /** `upToDate`: the target has it all; `fastForward`: only the source moved; `merge`: both did. */
 export type LandKind = "upToDate" | "fastForward" | "merge";
@@ -117,10 +119,18 @@ export async function moveRef(
 }
 
 /**
+ * In a folder's own Git dir while Land moves the folder (`refs/worktree/` is private to a worktree):
+ * the commit its files move to. Gone, in the same step, once its branch has moved too.
+ */
+const MOVE_REF = "refs/worktree/mythra/move";
+/** How long `undoCutMove` waits for a Git command that outlived the engine. */
+const GIT_BUSY_MS = 10_000;
+
+/**
  * Fast-forwards the branch checked out in `cwd` from `from` to `to`: its index and files follow the
  * way `git merge --ff-only` moves them, and local changes to other files stay. A local change (or
  * an untracked or ignored file) where the move writes refuses it with nothing changed (`dirty`).
- * The branch then moves by compare-and-set; if it moved meanwhile, the files go back.
+ * The branch then moves by compare-and-set; if it moved meanwhile, the files go to where it is.
  */
 export async function fastForwardCheckout(
   git: Git,
@@ -134,25 +144,23 @@ export async function fastForwardCheckout(
   if (!(await isAncestor(git, o.cwd, o.from, o.to))) {
     throw new GitError("invalid", `${o.to} doesn't follow ${o.from}`);
   }
-  // Fresh stat data, so files only touched (not changed) don't count as local changes.
-  await git.run(["update-index", "-q", "--refresh"], { cwd: o.cwd, okCodes: [0, 1, 128] });
-  // quirk: GIT-017
-  // Two-tree `read-tree -m -u` refuses to overwrite untracked and ignored files, unlike `ort`.
-  const move = await git.run(["read-tree", "-m", "-u", o.from, o.to], {
-    cwd: o.cwd,
-    okCodes: [0, 1, 128],
-  });
-  if (move.code !== 0) {
-    const why = move.stderr.split(/\r?\n/).find((l) => l.trim() !== "") ?? "local changes";
-    throw new GitError("dirty", `Local changes are in the way: ${why}`, { stderr: move.stderr });
+  // quirk: GIT-032
+  // The files move first and the branch last, so the folder says so until both have.
+  await git.run(["update-ref", MOVE_REF, o.to], { cwd: o.cwd });
+  try {
+    await moveFiles(git, o.cwd, o.from, o.to);
+  } catch (err) {
+    await forgetMove(git, o.cwd);
+    throw err;
   }
-  const set = await git.run(["update-ref", "-m", o.message, "HEAD", o.to, o.from], {
+  const set = await git.run(["update-ref", "-m", o.message, "--stdin"], {
     cwd: o.cwd,
+    input: `update HEAD ${o.to} ${o.from}\ndelete ${MOVE_REF} ${o.to}\n`,
     okCodes: [0, 1, 128],
   });
   if (set.code !== 0) {
-    // The branch moved between the check and here: put the files back as they were.
-    await git.run(["read-tree", "-m", "-u", o.to, o.from], { cwd: o.cwd, okCodes: [0, 1, 128] });
+    // The branch moved between the check and here: the files go to where it is now.
+    await undoCutMove(git, o.cwd).catch(() => false);
     throw new GitError("head-moved", `${branch} moved while it was being updated`, {
       stderr: set.stderr,
     });
@@ -160,4 +168,51 @@ export async function fastForwardCheckout(
   // quirk: GIT-005
   const after = await readHead(git, o.cwd);
   if (after !== o.to) throw new GitError("head-moved", `HEAD is ${after ?? "unborn"}, not ${o.to}`);
+}
+
+/**
+ * Puts right a folder whose move was cut short between its files and its branch (the engine died):
+ * the files the move had changed go to what HEAD has, and nothing else is touched. False when no
+ * move was cut short. Refused with nothing changed (`dirty`) when those files were edited since.
+ * It's tried once: the folder's mark goes either way.
+ */
+export async function undoCutMove(git: Git, cwd: string): Promise<boolean> {
+  const to = await resolveCommit(git, cwd, MOVE_REF).catch(() => null);
+  if (!to) return false;
+  // quirk: PLATFORM-038
+  // The Git command that was moving the files may still run; its index lock goes when it ends.
+  const lock = await git.text(["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], {
+    cwd,
+  });
+  for (const until = Date.now() + GIT_BUSY_MS; existsSync(lock) && Date.now() < until; ) {
+    await sleep(50);
+  }
+  try {
+    await moveFiles(git, cwd, to, "HEAD");
+  } finally {
+    await forgetMove(git, cwd);
+  }
+  return true;
+}
+
+/** The index and the files go from commit `from` to `to`, or nothing changes (`dirty`). */
+async function moveFiles(git: Git, cwd: string, from: string, to: string): Promise<void> {
+  const okCodes = [0, 1, 128];
+  // Fresh stat data, so files only touched (not changed) don't count as local changes.
+  await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes });
+  // quirk: GIT-017
+  // Two-tree `read-tree -m -u` refuses to overwrite untracked and ignored files, unlike `ort`.
+  // Paths that are already as `to` has them stay, so moving back a move that never began is a no-op.
+  const move = await git.run(["read-tree", "-m", "-u", from, to], {
+    cwd,
+    okCodes,
+    timeoutMs: CHECKOUT_TIMEOUT_MS,
+  });
+  if (move.code === 0) return;
+  const why = move.stderr.split(/\r?\n/).find((l) => l.trim() !== "") ?? "local changes";
+  throw new GitError("dirty", `Local changes are in the way: ${why}`, { stderr: move.stderr });
+}
+
+async function forgetMove(git: Git, cwd: string): Promise<void> {
+  await git.run(["update-ref", "-d", MOVE_REF], { cwd, okCodes: [0, 1, 128] });
 }

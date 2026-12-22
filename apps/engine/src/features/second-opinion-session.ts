@@ -16,6 +16,7 @@ export class Reviewer {
   /** What it wrote, message by message; read when the review ends, however it ends. */
   readonly #said = new Map<string, string>();
   readonly #edits = new Set<string>();
+  readonly #used: (tokens: TokenUsage) => void;
   #session: ProviderSession | null = null;
   #closing: Promise<void> | null = null;
   /** The message went out, so the provider may have billed it. */
@@ -23,6 +24,11 @@ export class Reviewer {
   /** Things it asked to do and was refused. */
   refused = 0;
   tokens: TokenUsage | null = null;
+
+  /** `used` hears what the review has used so far, each time its provider says so. */
+  constructor(used: (tokens: TokenUsage) => void = () => {}) {
+    this.#used = used;
+  }
 
   get messages(): string[] {
     return [...this.#said.values()];
@@ -87,6 +93,7 @@ export class Reviewer {
         return false;
       case "usage":
         this.tokens = e.usage;
+        this.#used(e.usage);
         return false;
       case "request.unsupported":
         this.refused++; // its adapter denied it

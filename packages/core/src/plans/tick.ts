@@ -9,8 +9,9 @@
 // 3. The commit and the branch move.
 // 4. A step settles the task with the command's receipt and frees the lease.
 // A crash between 3 and 4 leaves the item ticked in Git: the next preview says `ticked`, and ticking
-// then only records it.
-import { commitFile, isGitError } from "@mythra/git";
+// then only records it. One in the middle of 3, with the folder at the commit and the branch not, is
+// undone at the next start (`recoverTicks`), and the item is as it was before.
+import { commitFile, isGitError, undoCutMove } from "@mythra/git";
 import { tickItems } from "@mythra/plans";
 import type { Checkout, TaskId, TaskPlanItem } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
@@ -18,7 +19,7 @@ import { EngineError, invalidState } from "../engine/errors.ts";
 import { acquireGitOp, fromGitError, releaseGitOp } from "../engine/git-ops.ts";
 import { type Handled, type HandlerCtx, onThread } from "../engine/handlers/context.ts";
 import type { ThreadStep } from "../engine/view.ts";
-import { advanceBranch, checkoutAt } from "../land/branch.ts";
+import { advanceBranch, checkoutAt, folderOfBranch } from "../land/branch.ts";
 import {
   type Landing,
   landingOf,
@@ -111,6 +112,31 @@ async function writeTick(core: EngineCore, w: TickWrite): Promise<string> {
   return commit;
 }
 
+/**
+ * Engine start, after the Lands (a tick that Land was making went back with them): puts back the
+ * folder of a tick that was cut short. Only an item that has landed and isn't settled can have one.
+ */
+export async function recoverTicks(core: EngineCore): Promise<void> {
+  const { git } = core.ports.land;
+  const branches = await core.store.all<{ repo: string; branch: string }>(
+    `SELECT DISTINCT json_extract(p.doc, '$.path') AS repo,
+            json_extract(h.doc, '$.land.target') AS branch
+       FROM tasks k JOIN threads h ON h.task_id = k.id JOIN projects p ON p.id = k.project_id
+      WHERE json_extract(k.doc, '$.planItem') IS NOT NULL
+        AND json_extract(k.doc, '$.planItem.settled') IS NULL
+        AND json_extract(h.doc, '$.land.state') = 'landed'
+        AND json_extract(p.doc, '$.state') = 'ready'`,
+  );
+  for (const { repo, branch } of branches) {
+    try {
+      const folder = await folderOfBranch(git, repo, branch);
+      if (folder) await undoCutMove(git, folder);
+    } catch (err) {
+      core.log(`looking for a tick cut short on ${branch} in ${repo} failed`, err);
+    }
+  }
+}
+
 /** Records the item as ticked, by `commit` or by someone else, with a line in the thread. */
 async function settle(core: EngineCore, s: ThreadStep, was: PlanTask, commit: string | null) {
   const task = await planTask(core.store, was.id);
@@ -146,13 +172,14 @@ export async function leaveOpen(ctx: HandlerCtx, a: { taskId: TaskId }): Promise
 /**
  * Land's own tick (`land.start` `tickPlan`), once the branch has the work. It ticks only what needs no
  * decision; anything else is left to the user, with the reason in the thread. `hold` makes the
- * folder it writes in Land's, if it isn't yet, and is false while something else runs there. The
- * work has landed whatever happens here, so this never throws.
+ * folder it writes in Land's, if it isn't yet, and is false while something else runs there. It's
+ * null for a Land the engine died in: then this only says what became of the tick. The work has
+ * landed whatever happens here, so this never throws.
  */
 export async function tickAfterLand(
   core: EngineCore,
   o: { taskId: TaskId } & Omit<Landing, "during" | "pr">,
-  hold: (folder: string) => Promise<boolean>,
+  hold: ((folder: string) => Promise<boolean>) | null,
 ): Promise<void> {
   try {
     const task = await planTask(core.store, o.taskId);
@@ -160,11 +187,13 @@ export async function tickAfterLand(
     const { preview, write } = await tickFacts(core, task, { ...o, during: "landed" });
     const { path, item } = task.planItem;
     const name = nameOf({ id: item.id ?? null, text: item.text });
-    const tick = preview.state === "ready" ? write : null;
-    const free = tick?.folder ? await hold(tick.folder) : true;
+    const ready = preview.state === "ready";
+    const tick = hold && ready ? write : null;
+    const free = hold && tick?.folder ? await hold(tick.folder) : true;
     const settled = free && (tick !== null || preview.state === "ticked");
     const commit = settled && tick ? await writeTick(core, tick) : null;
-    const why = free ? preview.reasons.join(" ") : planWords.folderBusy(o.branch);
+    const reasons = ready ? planWords.engineStopped : preview.reasons.join(" ");
+    const why = free ? reasons : planWords.folderBusy(o.branch);
     await core.actor(o.threadId).step(async (s) => {
       if (settled) await settle(core, s, task, commit);
       else notice(s, planWords.notTicked(name, path, why));

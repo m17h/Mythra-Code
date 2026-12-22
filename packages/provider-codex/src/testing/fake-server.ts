@@ -1,5 +1,5 @@
 // A fake `codex app-server` for tests: a Node child speaking the same newline-delimited JSON-RPC,
-// playing a script whose turns are either hand-written Codex frames or a recorded fixture's turn.
+// playing a script of hand-written Codex frames or a whole recording.
 //   node fake-server.ts <script.json>
 // This file has no workspace imports so it starts fast under type stripping.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -72,7 +72,11 @@ function handle(msg: Record<string, unknown>): undefined {
     writeFileSync(script.crashOnceFile, "crashed");
     process.exit(5);
   }
-  const reply = (result: unknown) => write({ id, result });
+  const recorded = script.replies?.[method];
+  const reply = (result: unknown) => {
+    const next = recorded && recorded.length > 1 ? recorded.shift() : recorded?.[0];
+    return write({ id, result: next ?? result });
+  };
   const fail = (message: string) => write({ id, error: { code: -32600, message } });
   switch (method) {
     case "initialize":
@@ -231,7 +235,8 @@ async function runStep(
       run.completed = true;
       return false;
     }
-  } else if ("sleep" in step) {
+  } else if ("err" in step) process.stderr.write(step.err);
+  else if ("sleep" in step) {
     const until = Date.now() + step.sleep;
     const timer = setTimeout(wake, step.sleep);
     await waitUntil(() => run.interrupted || Date.now() >= until);

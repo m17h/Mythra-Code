@@ -191,12 +191,14 @@ export function reduceChildTask(s: ChildTaskState, e: ChildTaskEvent): ChildStep
       if (s.delivery === "delivered" || s.delivery === "acknowledged") return ok(s);
       return ok({ ...s, delivery: "disposed" });
 
-    case "engineRecovered": {
-      // C9 / I-C5: ended ones are interrupted; their wake is planned held, never dispatched.
-      const live = ["starting", "running", "blocked"].includes(s.status);
-      if (!live || !e.turnEnded) return ok(s);
-      return settle({ ...s, openRequests: 0 }, "interrupted", "engineRestart", [], true);
-    }
+    case "engineRecovered":
+      // C9 / I-C5: ended ones are interrupted; their wake is planned held, never dispatched. One
+      // whose turn is queued again, because nothing had been sent, is queued with it.
+      if (!["queued", "starting", "running", "blocked"].includes(s.status)) return ok(s);
+      if (e.turnEnded) {
+        return settle({ ...s, openRequests: 0 }, "interrupted", "engineRestart", [], true);
+      }
+      return s.status === "starting" ? ok({ ...s, status: "queued" }) : ok(s);
   }
 }
 
