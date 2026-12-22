@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Gh } from "@mythra/git";
 import {
   type BillingChoice,
   type CommandName,
@@ -151,6 +152,8 @@ export class Harness {
   readonly #apiKey: FakeScript | undefined;
   /** The script sessions on an extra account play (M3.38); `#script` otherwise. */
   readonly #extra: FakeScript | undefined;
+  /** The GitHub CLI; without one, every call fails (never the real `gh`). */
+  readonly #gh: Gh;
   #gate: Promise<void> = Promise.resolve();
 
   private constructor(
@@ -160,10 +163,12 @@ export class Harness {
       claude?: FakeScript | undefined;
       apiKey?: FakeScript | undefined;
       accounts?: boolean | FakeScript | undefined;
+      gh?: Gh | undefined;
     },
   ) {
     this.#script = script;
     this.#extra = typeof o.accounts === "object" ? o.accounts : undefined;
+    this.#gh = o.gh ?? { run: () => Promise.reject(new Error("no gh in this test")) };
     this.#claude = o.claude;
     this.#apiKey = o.apiKey;
     this.dataDir = join(root, "data");
@@ -182,6 +187,7 @@ export class Harness {
       apiKey?: FakeScript;
       /** Extra accounts for `codex`; a script here is what their sessions play. */
       accounts?: boolean | FakeScript;
+      gh?: Gh;
     } = {},
   ): Promise<Harness> {
     const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o);
@@ -216,6 +222,7 @@ export class Harness {
     this.engine = await createEngine({
       dataDir: this.dataDir,
       providers,
+      land: { gh: this.#gh },
       exec: { isAlive: async () => false, killTree: async () => {} },
       onError: (message, err) => this.errors.push({ message, err }),
     });

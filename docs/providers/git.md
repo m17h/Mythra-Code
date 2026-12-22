@@ -536,3 +536,19 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: none; Git treats both as nothing to lose.
 - Source: `packages/git/src/hidden-work.ts`, `packages/core/src/land/cleanup.ts`.
+
+### GIT-035 — `gh repo create` isn't idempotent, and can fail after it made the repository
+- Status: active
+- Seen in: 2.0 (M7.8 F1, 2026-12-22), gh 2.97 (from gh's source and documented behaviour; not run for real)
+- Symptom: `gh repo create <name> --source . --remote origin` first makes the repository, then prints its URL,
+  then runs `git remote add`. If the last step fails it exits non-zero although the repository exists. A call
+  that timed out or lost its connection may have made one too. `--push` fails in a repository without a commit,
+  and a name that starts with `-` is read as an option.
+- Handling: Called once, with a 60 s limit, and never retried. A URL on stdout means it was made, whatever the
+  exit code. No answer is `unsure`, and the UI says so. No `--push`: a new project has no commit. Names are
+  checked first (`repoNameProblem`).
+- Proof: `packages/core/src/engine/project-create.test.ts`, "still makes the project when GitHub refuses or
+  never answers, and asks only once"; `packages/protocol/src/github-name.test.ts`.
+- Last known versions: gh 2.97.0
+- Removal condition: gh makes `repo create` idempotent.
+- Source: `packages/git/src/gh.ts`

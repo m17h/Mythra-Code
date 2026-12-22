@@ -1,7 +1,7 @@
 // The first step of Add project: a folder that exists (a repository or a plain folder), adopted with
-// `project.add`, or a new empty one made with `project.create` (and `git init` if asked). The
-// desktop app adds "Browse…"; the engine says what's wrong with a path. For a project that exists
-// already, what the engine found in it.
+// `project.add`, or a new empty one made with `project.create`: always a Git repository, and a
+// private one on GitHub if asked (SetupGitHub.tsx). The desktop app adds "Browse…"; the engine says
+// what's wrong with a path. For a project that exists already, what the engine found in it.
 import type { ProjectId } from "@mythra/protocol";
 import { type FormEvent, type RefObject, useEffect, useId, useState } from "react";
 import { useCommand } from "../data/commands.ts";
@@ -11,8 +11,14 @@ import { Icon } from "../ui/Icon.tsx";
 import { EditableCommand } from "./Commands.tsx";
 import { useEngineQuery, useInstructions, useProjectTopic, useSkills } from "./data.ts";
 import styles from "./Layer.module.css";
-import { type CardOption, Cards, Group, Row, Rows, SectionHead, Switch } from "./parts.tsx";
+import { type CardOption, Cards, Group, Rows, SectionHead } from "./parts.tsx";
 import { canPickFolder, pickFolder } from "./pickFolder.ts";
+import {
+  GitHubOutcome,
+  GitHubRepoFields,
+  type GitHubResult,
+  useGitHubRepo,
+} from "./SetupGitHub.tsx";
 
 /** What a step does before the user leaves it with Next or Done; false keeps them on it. */
 export interface StepHandle {
@@ -21,20 +27,23 @@ export interface StepHandle {
 
 export function FolderStep({
   projectId,
+  github,
   handle,
   onAdded,
   setBusy,
 }: {
   projectId: ProjectId | undefined;
+  /** What became of the GitHub repository, for a project just made with one. */
+  github: GitHubResult | undefined;
   handle: RefObject<StepHandle | null>;
-  onAdded: (id: string) => void;
+  onAdded: (id: string, github?: GitHubResult) => void;
   setBusy: (busy: boolean) => void;
 }) {
   useEffect(() => {
     handle.current = null;
   }, [handle]);
   return projectId ? (
-    <Found projectId={projectId} />
+    <Found projectId={projectId} github={github} />
   ) : (
     <NewFolder onAdded={onAdded} setBusy={setBusy} />
   );
@@ -51,7 +60,7 @@ const MODES: readonly CardOption<Mode>[] = [
   {
     value: "create",
     title: "A new folder",
-    desc: "An empty folder, with a Git repository if you like.",
+    desc: "An empty folder, set up as a Git repository.",
   },
 ];
 
@@ -59,29 +68,33 @@ function NewFolder({
   onAdded,
   setBusy,
 }: {
-  onAdded: (id: string) => void;
+  onAdded: (id: string, github?: GitHubResult) => void;
   setBusy: (busy: boolean) => void;
 }) {
   const [mode, setMode] = useState<Mode>("existing");
   const [path, setPath] = useState("");
   const [name, setName] = useState("");
-  const [git, setGit] = useState(true);
   const add = useCommand("project.add");
   const create = useCommand("project.create");
   const folder = path.trim();
   const newName = name.trim();
+  const repo = useGitHubRepo(newName, mode === "create");
   const guess = folder.split(/[\\/]/).filter(Boolean).pop() ?? "";
   const sep = folder.includes("/") && !folder.includes("\\") ? "/" : "\\";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!folder || (mode === "create" && !newName)) return;
+    if (!folder || (mode === "create" && (!newName || repo.problem))) return;
     setBusy(true);
-    const done =
-      mode === "existing"
-        ? await add.run({ path: folder, ...(newName ? { name: newName } : {}) })
-        : await create.run({ parent: folder, name: newName, git });
+    if (mode === "existing") {
+      const done = await add.run({ path: folder, ...(newName ? { name: newName } : {}) });
+      setBusy(false);
+      if (done) onAdded(String(done.result.projectId));
+      return;
+    }
+    const github = repo.on ? { github: { name: repo.name } } : {};
+    const done = await create.run({ parent: folder, name: newName, ...github });
     setBusy(false);
-    if (done) onAdded(String(done.result.projectId));
+    if (done) onAdded(String(done.result.projectId), done.result.github);
   };
   return (
     <>
@@ -134,11 +147,7 @@ function NewFolder({
                   : "It must not exist yet, or be empty."
               }
             />
-            <Rows>
-              <Row title="Start a Git repository" desc="Each thread then gets its own worktree.">
-                <Switch on={git} label="Start a Git repository" onChange={setGit} />
-              </Row>
-            </Rows>
+            <GitHubRepoFields repo={repo} />
           </>
         )}
       </form>
@@ -191,7 +200,7 @@ function FolderField({
   );
 }
 
-function Found({ projectId }: { projectId: ProjectId }) {
+function Found({ projectId, github }: { projectId: ProjectId; github: GitHubResult | undefined }) {
   const { project, runConfig } = useProjectTopic(projectId);
   const overview = useInstructions(projectId);
   const suggest = useEngineQuery("checks.suggest", { projectId });
@@ -217,6 +226,7 @@ function Found({ projectId }: { projectId: ProjectId }) {
   return (
     <>
       <SectionHead title="Folder" sub="Mythra looked at the folder and filled in what it could." />
+      {github && <GitHubOutcome outcome={github} />}
       <Group>
         <Rows>
           <EditableCommand

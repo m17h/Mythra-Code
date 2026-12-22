@@ -1,5 +1,7 @@
 // Queries: side-effect free reads. Those this item owns are answered here; the rest go to the
 // feature port that owns them, or fail with CAPABILITY_UNSUPPORTED.
+import { homedir } from "node:os";
+import { ghStatus } from "@mythra/git";
 import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
 import { criteriaHistory } from "../criteria/read.ts";
 import { readFiles } from "../evidence/read.ts";
@@ -89,6 +91,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return previewUndo(core, p);
     case "land.preview":
       return previewLand(core, p);
+    case "github.status":
+      return { state: (await ghStatus(ports.land.gh, homedir(), "github.com")).state };
     case "plan.list":
       return listPlans(core, p);
     case "plan.read":

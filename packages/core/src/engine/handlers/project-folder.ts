@@ -1,7 +1,10 @@
-// `project.create`'s folder (M3.16): a new empty folder under a parent the user chose, optionally a
-// fresh Git repository. Runs before the global lane; the project row is written by the handler.
+// `project.create`'s folder (M3.16): a new empty folder under a parent the user chose, always a fresh
+// Git repository, and optionally a private one on GitHub (decisions/0017). Runs before the global
+// lane; the project row is written by the handler.
 import { lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
+import { createPrivateRepo, type Gh } from "@mythra/git";
+import type { ProjectGitHub } from "@mythra/protocol";
 import { EngineError } from "../errors.ts";
 import type { GitPort } from "../ports.ts";
 
@@ -22,18 +25,18 @@ export function folderNameProblem(name: string): string | null {
 }
 
 /**
- * Creates `<parent>/<name>` and returns its path. The parent must be absolute and exist; its real
+ * Creates `<parent>/<name>`, runs `git init` in it and returns its path. The parent must be absolute and exist; its real
  * path is used, so the new folder is where it looks. An existing target is used only when it's an
  * empty folder, so a retry after a failed `git init` works and nothing is ever adopted by accident.
  */
 export async function createProjectFolder(
   git: GitPort,
-  a: { parent: string; name: string; git?: boolean },
+  a: { parent: string; name: string },
 ): Promise<string> {
   const problem = folderNameProblem(a.name);
   if (problem) throw refuse(problem);
   if (!path.isAbsolute(a.parent)) throw refuse("choose the folder to create it in");
-  if (a.git && !git.init) {
+  if (!git.init) {
     throw new EngineError("CAPABILITY_UNSUPPORTED", "this engine can't create repositories");
   }
   // quirk: PLATFORM-010
@@ -55,16 +58,41 @@ export async function createProjectFolder(
       throw refuse(`${target} already exists and isn't empty; add it as a project instead`);
     }
   }
-  if (a.git) {
-    await git.init?.(target).catch((err: unknown) => {
-      throw new EngineError("GIT_FAILED", `git init failed in ${target}`, {
-        cause: err,
-        details: {
-          command: "git init",
-          stderrTail: String((err as Error).message ?? err).slice(-2000),
-        },
-      });
+  await git.init(target).catch((err: unknown) => {
+    throw new EngineError("GIT_FAILED", `git init failed in ${target}`, {
+      cause: err,
+      details: {
+        command: "git init",
+        stderrTail: String((err as Error).message ?? err).slice(-2000),
+      },
     });
-  }
+  });
   return target;
+}
+
+/** Makes the private GitHub repository for a new project's folder, and says what became of it. */
+export async function createProjectRepo(
+  gh: Gh,
+  folder: string,
+  name: string,
+): Promise<ProjectGitHub> {
+  const r = await createPrivateRepo(gh, folder, name);
+  if (r.state === "unsure") {
+    const problem = `GitHub didn't answer, so ${name} may or may not have been made. Look on GitHub before you make it again.`;
+    return { state: "unsure", url: null, problem };
+  }
+  if (r.state === "created") {
+    const problem = r.connected
+      ? null
+      : `${name} is on GitHub, but the project's folder couldn't be connected to it.`;
+    return { state: "created", url: r.url, problem };
+  }
+  const why = {
+    taken: `You already have a repository named ${name} on GitHub.`,
+    signedOut: "The GitHub CLI isn't signed in. Run gh auth login in a terminal.",
+    offline: "GitHub couldn't be reached. Check your internet connection.",
+    missing: r.text,
+    other: `GitHub's answer: ${r.text}`,
+  };
+  return { state: "notCreated", url: null, problem: why[r.reason] };
 }

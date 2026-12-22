@@ -6,6 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { useToast } from "../ui/Toast.tsx";
 import { PresetGroup, RolesGroup, useAgents } from "./Agents.tsx";
 import { ChecksGroup, RunGroup } from "./ChecksRun.tsx";
 import { useProjectTopic } from "./data.ts";
@@ -14,6 +15,7 @@ import { LayerShell } from "./LayerShell.tsx";
 import { projectLayerClosed, SETUP_STEPS, type SetupStep, useProjectNav } from "./nav.ts";
 import { Group, SectionHead } from "./parts.tsx";
 import { FolderStep, type StepHandle } from "./SetupFolder.tsx";
+import type { GitHubResult } from "./SetupGitHub.tsx";
 import { InstructionsStep } from "./SetupInstructions.tsx";
 import { SkillsList } from "./Skills.tsx";
 import { TrustAsk } from "./Trust.tsx";
@@ -47,11 +49,25 @@ export function SetupLayer({
   const [visited, setVisited] = useState<ReadonlySet<SetupStep>>(new Set());
   const handle = useRef<StepHandle | null>(null);
   const [busy, setBusy] = useState(false);
+  const [github, setGithub] = useState<{ id: string; outcome: GitHubResult }>();
+  const toast = useToast();
+
+  // A repository that didn't work out is said on the Folder step, before the others.
+  const added = (id: string, outcome?: GitHubResult) => {
+    if (outcome?.problem) {
+      setGithub({ id, outcome });
+      nav.replace({ setup: id, step: "folder" });
+      return;
+    }
+    if (outcome) toast({ text: "Private GitHub repository made" });
+    nav.replace({ setup: id, step: "instructions" });
+  };
 
   useEffect(() => {
     if (!open) {
       projectLayerClosed();
       setVisited(new Set());
+      setGithub(undefined);
     }
   }, [open]);
 
@@ -146,7 +162,8 @@ export function SetupLayer({
         <FolderStep
           projectId={projectId}
           handle={handle}
-          onAdded={(id) => nav.replace({ setup: id, step: "instructions" })}
+          github={github && github.id === projectId ? github.outcome : undefined}
+          onAdded={added}
           setBusy={setBusy}
         />
       )}

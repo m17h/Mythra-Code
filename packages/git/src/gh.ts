@@ -1,5 +1,5 @@
-// The GitHub CLI for Land's pull requests: is `gh` there and signed in, open a pull request, find
-// one, read its state. It never signs in and never changes gh's or Git's config; prompts are off and
+// The GitHub CLI for Land's pull requests and a new project's repository: is `gh` there and signed
+// in, open a pull request, find one, read its state, make a private repository. It never signs in and never changes gh's or Git's config; prompts are off and
 // every call has a deadline. A missing or signed-out gh is a reason to show, not an error to throw.
 import { spawn } from "node:child_process";
 import type { GitHubRepo } from "./remote.ts";
@@ -100,7 +100,7 @@ export function createGh(o: GhOptions = {}): Gh {
 export type GhStatus =
   { state: "ready" } | { state: "missing" | "signedOut" | "error"; reason: string };
 
-/** Whether gh can open a pull request on `host`. Asks gh; never signs in. */
+/** Whether gh can be used on `host`. Asks gh; never signs in. */
 export async function ghStatus(gh: Gh, cwd: string, host: string): Promise<GhStatus> {
   let r: GhResult;
   try {
@@ -218,6 +218,58 @@ export async function createPullRequest(
     return { number: Number(url[1]), url: url[0], state: "OPEN", existed: r.code !== 0 };
   }
   throw ghFailed("pr create", r);
+}
+
+export type CreatedRepo =
+  | { state: "created"; url: string | null; connected: boolean }
+  | {
+      state: "refused";
+      reason: "taken" | "signedOut" | "offline" | "missing" | "other";
+      text: string;
+    }
+  /** gh stopped without an answer after it may have asked GitHub. */
+  | { state: "unsure" };
+
+const REPO_TIMEOUT_MS = 60_000;
+
+// quirk: GIT-035
+/**
+ * Makes the private repository `name` on the signed-in account, as `cwd`'s `origin`. Nothing is
+ * pushed. Called once and never retried: a call that got no answer may have made it (`unsure`). gh
+ * prints the new repository's URL before it adds the remote, so a failure with a URL still made it.
+ * `name` mustn't start with `-`.
+ */
+export async function createPrivateRepo(gh: Gh, cwd: string, name: string): Promise<CreatedRepo> {
+  let r: GhResult;
+  try {
+    r = await gh.run(["repo", "create", name, "--private", "--source", ".", "--remote", "origin"], {
+      cwd,
+      timeoutMs: REPO_TIMEOUT_MS,
+    });
+  } catch (err) {
+    if (!(err instanceof GhError)) throw err;
+    if (err.code === "timeout") return { state: "unsure" };
+    const reason = err.code === "missing" ? "missing" : "other";
+    return { state: "refused", reason, text: err.message };
+  }
+  const url = /https?:\/\/\S+/.exec(r.stdout)?.[0] ?? null;
+  if (r.code === 0 || url) return { state: "created", url, connected: r.code === 0 };
+  const refused = (reason: "taken" | "signedOut" | "offline" | "other"): CreatedRepo => ({
+    state: "refused",
+    reason,
+    text: firstLine(r.stderr),
+  });
+  if (/already exists/i.test(r.stderr)) return refused("taken");
+  if (/gh auth login|HTTP 401/i.test(r.stderr)) return refused("signedOut");
+  // Never got through to GitHub.
+  if (/error connecting|dial tcp|no such host|connection refused/i.test(r.stderr)) {
+    return refused("offline");
+  }
+  // The connection broke, or a gateway gave up, after the request may have gone out.
+  if (/\bEOF\b|timeout|connection reset|forcibly closed|HTTP 5\d\d/i.test(r.stderr)) {
+    return { state: "unsure" };
+  }
+  return refused("other");
 }
 
 function firstLine(s: string): string {
