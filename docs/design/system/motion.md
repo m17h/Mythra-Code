@@ -56,7 +56,7 @@ is one switch.
    - **ride:** an arrival right after an item that moves travels with it. New content at the end of a
      scrolling list comes in with the list as one piece; a sent message never crosses the text above it.
    - **room:** an arrival in the middle of a list waits `--delay-room` while the items after it make
-     room, and draws above them (the request card arriving).
+     room, and draws above them (the request card arriving, on its own times below).
    - **gap:** items that close a departure's gap wait `--delay-room` for it to fade (an Inbox row
      answered).
 5. **A move inside a moving container only adds its own part**, so nested FLIPs never double.
@@ -97,8 +97,8 @@ is one switch.
 | Sending a message | the field clears in the same frame; the bubble rises 8 px (`--dur-3`, out). A queued message flies from its queue row to its place in the timeline (shared element, `--dur-4` × 1.2) |
 | New thread → first send | the composer glides from the middle to the bottom (shared element, 480 ms, eased in and out with `cubic-bezier(.45, 0, .15, 1)` so it's seen to travel) and works from its first frame; the row under it clears (120 ms), the mark and heading rise 12 px and fade (220 ms), and the conversation rises 8 px into their place once they're mostly gone (180 ms in). The new-thread screen stays still until the thread is there to draw. It never reads the motion setting (decisions/0017; `frame/glide.ts`) |
 | A notice, a queued message or attached images come or go at the composer | the composer glides to its new place on the first send's curve (360 ms, a shorter trip). In a thread the conversation keeps its last line in view and rides with it, unless you've scrolled up; on New thread the mark, the heading and the row under the box glide too. For images, the box's top edge moves and the field stays put. What arrives fades in and rises 8 px (220 ms, after 90 ms; images after 160 ms, once the box has grown); what goes fades where it was (120 ms). Typing that grows the field stays instant. It never reads the motion setting (decisions/0017; `frame/composerGlide.ts`) |
-| A request arriving (the thread's own agent) | room opens (`--dur-4`); the card drops in 12 px with snap after 90 ms; one accent ring pulses (1.1 s); the sidebar dot and Inbox count pop |
-| Answering a request | the card shrinks to 0.98 and fades (120 ms); the record line fades in where it was; the rest close the gap after 90 ms |
+| A request, a question or a "Waiting for you" card arriving | the conversation glides up to make room, as for a notice at the composer (360 ms, the same curve), unless you've scrolled up. The card is in its place and answers from its first frame; it fades in (200 ms) and drops 12 px with snap (280 ms) after 180 ms, once its room is mostly clear, or at once when nothing has to move. One accent ring leaves its edge (1.1 s); the sidebar dot and Inbox count pop. A card that was there when the thread opened plays nothing. It never reads the motion setting (decisions/0017; `frame/cardGlide.ts`, `frame/conversationGlide.ts`) |
+| Answering a request, or it's withdrawn | the card shrinks to 0.98 and fades where it was (120 ms), from however far in it was; the conversation and the other cards glide into its room in the same frames (360 ms; the curve starts slowly, so the card is mostly gone first). The record line comes with the conversation. A conversation you've scrolled up stays where you're reading. It never reads the motion setting |
 | Checks running → passed | each spinner fades and its tick pops (`--dur-5`, pop), as the engine reports them |
 | Run landing | the landing card rides in with the conversation (`--dur-4`); one sheen crosses it 260 ms later; the sidebar glyph pops from spinner to ink dot |
 | Run started (F5) | the Run control morphs ▶ Run → ◌ Starting 0:00 → ● Running; the drawer opens on Run if closed; output lines arrive 24 ms apart; the live dot pops |
@@ -116,8 +116,8 @@ tokens, so most components need nothing:
 - nothing travels: `--rise`, `--nudge`, `--push` are 0 and `--pop-from` is 1; moves (`--dur-4`, `--dur-5`)
   take 1 ms, so positions change at once;
 - arrivals and exits are quick cross-fades (90 ms and 60 ms); nothing staggers or waits for room;
-- components must also: make the request card's ring blink once instead of growing; make spinners pulse
-  instead of turning; keep the brand mark still (no assembly, no idle); drop the landing sheen.
+- components must also: make spinners pulse instead of turning; keep the brand mark still (no assembly,
+  no idle); drop the landing sheen.
   In a CSS module: `:global([data-motion="reduced"]) .spinner { … }`; in Tailwind: `motion-reduce:`.
 
 ## Performance budget

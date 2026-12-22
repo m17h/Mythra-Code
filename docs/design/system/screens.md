@@ -118,7 +118,8 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
 The column is `--measure` wide, starts 32 px under the toolbar, and its top 16 px fade. Then the composer.
 
 **Toolbar here:** sidebar toggle · project / **title ⌄** (opens About this thread) · checkout chip · Run
-control · terminal · ⋯ (Rename, Fork, Copy link, Export, Archive) · | · Agents.
+control · terminal · **Share** (icon, tooltip) · ⋯ (Rename, Fork, Copy link, Share…, Archive) · | · Agents.
+Share is also in the command palette ("Share this thread…"); a sub-agent's toolbar doesn't have it.
 
 **The Run control** is one split button, the only Run control anywhere (rule 2):
 
@@ -184,7 +185,7 @@ over its parent:
 - **Toolbar:** sidebar toggle · **← <thread title>**: a bordered pill named after where it goes (96–300
   px, truncates last; carries the accent dot if that thread needs you; tooltip shows Esc) · the agent's
   title ⌄ (opens **About this agent**: started by, model and billing, where it works, its access) ·
-  checkout chip · terminal · ⋯ (Stop this agent, Copy link, Export). No Run control.
+  checkout chip · terminal · ⋯ (Stop this agent, Copy link). No Run control, no Share.
 - **Sidebar:** the agent nests under its thread (the one filled row). **Agents panel:** its row is
   selected.
 - **Conversation:** "Opus started this agent for <thread> · 10:43"; the brief as a bubble labelled "✳
@@ -507,6 +508,30 @@ right:
 A thread without one of these says what it is in one line and offers to add it. In a sub-agent the same
 button opens **About this agent**.
 
+## Share a thread
+
+[decisions/0017, F17; `apps/web/src/share/`]
+
+A dialog (440 px) that saves the thread as **one web page** anyone can open. Top to bottom:
+
+1. **Share this thread**, and one line: it's a web page for any browser, and nothing is uploaded.
+2. **What will be saved**, in a `--bg-sunken` well: file icon · the title · "4 messages · 392 KB" on the
+   right (a spinner and "Preparing" while the page is made, again after each change of an option).
+3. **Include work details** (on): commands, tool calls and file changes, folded. Off leaves out the work
+   logs, sub-agents, answered requests and started threads. **Hide your home folder** (on): paths start
+   with `~`. **Look**: Light or Dark, the app's own mode at first.
+4. A plain line: the file holds the whole conversation, so read it over first. When something that looks
+   like a key or password was taken out, a line says how many, and that pictures aren't checked.
+5. Cancel · **Save…** (key), which opens the system's Save dialog in Downloads with the title as the name.
+   Then the path, and Show in folder · Open · **Done** (key). Changing an option goes back to Save….
+
+**The page** is the timeline's own rows, drawn by the app and made static, so it can't drift from the
+app: the `--measure` column under a small head (title; project or "Chat" · date · messages; the mark and
+"Shared from Mythra Code"). Folds are `<details>`. Charts are pictures, diagrams stay sharp, an HTML visual
+is its last state without its scripts. Controls, open requests and the live line stay out. It's one file
+that loads nothing and runs nothing: styles, fonts and pictures are inside. On a phone the column takes the
+width with 16 px sides; printed, it's light.
+
 ## Visuals in the chat
 
 **Waiting on round 3.2** (rule 23, decision 0007, M3.21). Charts, diagrams, HTML pages and images as
@@ -521,7 +546,7 @@ and measure after they've loaded. Pages and SVGs usually name fonts of the compu
 system font): those become the Chat font, or the Code font where a monospaced one was asked for. A font the
 page embeds itself is kept. Two things still reach the computer's fonts: scripts no bundled font covers
 (Chinese, Japanese, Arabic and others, and emoji), as everywhere in the app, and text a page's own script
-draws on a canvas with a font it names.
+draws on a canvas with a font it names. A shared page's visuals carry the same fonts, each only the ones it uses.
 
 ## Usage in the sidebar
 

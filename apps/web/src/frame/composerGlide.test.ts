@@ -1,10 +1,20 @@
 import { expect, it } from "vitest";
-import { followed } from "./composerGlide.ts";
+import { followed, movedUp } from "./conversationGlide.ts";
 
 // A notice under the composer must not slide a conversation that has room to spare.
 it("moves the conversation only as far as following its end does", () => {
-  expect(followed(2000, 500, 474)).toBe(26);
-  expect(followed(2000, 474, 500)).toBe(-26);
-  expect(followed(300, 500, 474)).toBe(0);
-  expect(followed(490, 500, 474)).toBe(16);
+  expect(followed({ content: 2000, view: 500 }, { content: 2000, view: 474 })).toBe(26);
+  expect(followed({ content: 2000, view: 474 }, { content: 2000, view: 500 })).toBe(-26);
+  expect(followed({ content: 300, view: 500 }, { content: 300, view: 474 })).toBe(0);
+  expect(followed({ content: 490, view: 500 }, { content: 490, view: 474 })).toBe(16);
+  // An answered card's record joins the conversation in the same frame.
+  expect(followed({ content: 2000, view: 300 }, { content: 2036, view: 500 })).toBe(-164);
+});
+
+// Answering a request while reading further up must neither move the text nor drop it at once.
+it("leaves a conversation you scrolled up in place, unless its end comes into view", () => {
+  const was = { view: 300, content: 2000, bottom: 300, following: false, scrolled: 900 };
+  const now = { ...was, view: 500 };
+  expect(movedUp(was, now)).toBe(0);
+  expect(movedUp({ ...was, scrolled: 1640 }, now)).toBe(-140);
 });

@@ -25,14 +25,10 @@ export function HeldCard({ threadId }: { threadId: ThreadId }) {
   if (!held) return null;
   // Keyed by what waits, so a refusal's reason never outlives the message it was about.
   return (
-    <section aria-label="Waiting for you" className={styles.requests}>
-      <Card
-        key={turn?.id ?? threadId}
-        held={held}
-        thread={thread}
-        turn={turn}
-        live={status?.phase === "live"}
-      />
+    <section aria-label="Waiting for you" className={styles.requests} data-composer-cards="">
+      <div key={turn?.id ?? threadId} className={styles.slot} data-composer-card="">
+        <Card held={held} thread={thread} turn={turn} live={status?.phase === "live"} />
+      </div>
     </section>
   );
 }

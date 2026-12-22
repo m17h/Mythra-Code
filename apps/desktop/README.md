@@ -254,8 +254,12 @@ and no Updates group in Settings, and ask nobody.
   - Installed builds use the bundle identifier as the AppUserModelID. Dev builds borrow PowerShell's,
     so their toasts say "Windows PowerShell".
 - **Folder picker** (`pick.rs`): `shell_pick_folder {title?}` shows the native folder dialog over
-  the window and resolves to the chosen path, or `null` on cancel. It's the only dialog the web
-  view can open: the dialog plugin's own commands aren't granted (no `dialog:*` permission).
+  the window and resolves to the chosen path, or `null` on cancel. With the Save dialog below it's the
+  only dialog the web view can open: the dialog plugin's own commands aren't granted (no `dialog:*`
+  permission).
+- **Share a thread** (`save.rs`): `shell_save_page {name, html}` shows the native Save dialog in Downloads,
+  writes the page where the user says and resolves to its path, or `null` on cancel. `shell_open_page
+  {path}` opens it in the browser, and only a page saved this way since the app started.
 - **Open in editor, terminal, Explorer** (`open.rs`): `shell_open_in_editor {path, line?, column?}`,
   `shell_open_terminal {path}` and `shell_reveal_path {path}`.
   - The path must be absolute and exist, with no quotes or control characters, or the command

@@ -13,6 +13,8 @@ Mythra keeps your work on your own computer. There's no Mythra account, and the 
 | Your changes | GitHub | Only when you choose **Push and open a pull request** |
 | A new project's name and its empty first commit, with your name and email | GitHub | Only when you turn on **Make a private repository on GitHub** |
 
+Sharing a thread as a web page uploads nothing: Mythra saves a file, and you decide who gets it.
+
 Mythra also asks GitHub whether there's a new version, and your providers which models they have and how much
 is left on your plan or key. Nothing of your work goes along with those questions.
 

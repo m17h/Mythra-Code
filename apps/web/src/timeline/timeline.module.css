@@ -236,7 +236,8 @@
   transition: transform var(--dur-3) var(--spring-snap);
 }
 
-[aria-expanded="true"] > .chev {
+[aria-expanded="true"] > .chev,
+details[open] > summary > .chev {
   transform: rotate(90deg);
 }
 

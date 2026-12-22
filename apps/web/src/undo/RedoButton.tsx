@@ -45,11 +45,11 @@ export function RedoButton({ item }: { item: ItemOf<"notice"> }) {
   return (
     <>
       {error && (
-        <span className={styles.redoError} role="status">
+        <span className={styles.redoError} role="status" data-share="skip">
           {error}
         </span>
       )}
-      <Button size="sm" variant="ghost" busy={busy} onClick={() => void run()}>
+      <Button size="sm" variant="ghost" busy={busy} data-share="skip" onClick={() => void run()}>
         Redo
       </Button>
     </>

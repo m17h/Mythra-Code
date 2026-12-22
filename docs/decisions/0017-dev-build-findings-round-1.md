@@ -148,6 +148,10 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
       distance is short. Voice notices, reconnecting, send errors, queued notes, image problems, draft and provider
       notes, the disk note and attached images all glide; the conversation keeps its last line in view unless the
       user has scrolled up. Notices fade in after a short wait and fade out quickly.
+    - Request cards (approvals, permissions, questions, "Waiting for you") use the same glide: the conversation
+      moves up as a card arrives and back as it's answered, the card fades in after the move and fades where it
+      stood when it leaves, and nothing plays when a thread opens with a card already up. Buttons work from the
+      first frame; the keyboard keeps its 500 ms guard against answering a card not yet seen.
 
 16. **F16 · The right-click menu is Mythra's, not the browser's.** Added by Morgan later on 2026-12-22. Back,
     Refresh, Save as, Print, Inspect and Share are gone from it. What's useful stays: Cut, Copy, Paste, Select all,
@@ -155,6 +159,13 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
 17. **F17 · Share a thread as a web page.** Added by Morgan later on 2026-12-22. A Share button saves the thread as
     one self-contained HTML file that looks like the thread in the app (fonts, colours, code, images), so it can be
     sent to anyone and opened in any browser, with nothing to install and nothing uploaded.
+    - As built: Share is on the thread toolbar, in the "…" menu and in the command palette. A dialog shows the
+      title, message count and size, with Include work details and Hide your home folder (both on) and Light or
+      Dark; Save opens the system Save dialog in Downloads, then offers Open and Show in folder. The page is drawn
+      from the app's own timeline rows, styles and fonts, so it matches the app; folds still open without
+      scripts, charts become pictures, HTML visuals become script-free snapshots. Controls, open requests and the
+      live line are left out, command output keeps its last 32 KB, and anything that looks like a key, token or
+      password becomes ‹removed› (the dialog says how many). Typical size 25–60 KB, about 350 KB with code.
 
 18. **F18 · Feedback on a passage of an agent's answer, and copy and paste that always work.** Added by Morgan
     later on 2026-12-22; Feedback is a 1.x feature brought back with a new design. Selecting text in an agent's

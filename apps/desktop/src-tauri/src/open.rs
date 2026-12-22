@@ -18,7 +18,7 @@ pub struct ShellError {
     message: String,
 }
 
-fn fail(code: &'static str, message: impl Into<String>) -> ShellError {
+pub fn fail(code: &'static str, message: impl Into<String>) -> ShellError {
     ShellError {
         code,
         message: message.into(),
@@ -183,13 +183,21 @@ fn goto_for(command: &str) -> Goto {
 }
 
 /// The OS's own association for the file (or folder).
-fn open_default(path: &Path) -> Result<(), ShellError> {
-    let mut cmd = Command::new(if cfg!(windows) {
-        system_explorer()
-    } else {
-        "open".into()
-    });
-    cmd.arg(path);
+pub fn open_default(path: &Path) -> Result<(), ShellError> {
+    #[cfg(windows)]
+    let cmd = {
+        use std::os::windows::process::CommandExt;
+        // Always quoted: Explorer splits a bare path at a comma. A Windows path holds no quote.
+        let mut cmd = Command::new(system_explorer());
+        cmd.raw_arg(format!("\"{}\"", path.display()));
+        cmd
+    };
+    #[cfg(not(windows))]
+    let cmd = {
+        let mut cmd = Command::new("open");
+        cmd.arg(path);
+        cmd
+    };
     launch(cmd, "the default app", false)
 }
 

@@ -10,6 +10,7 @@ export {
 } from "./fenced.ts";
 export { type FrameFonts, loadFrameFonts, MERMAID_CONFIG } from "./fonts.ts";
 export {
+  askForSnapshot,
   buildVisualFrame,
   FRAME_CSP,
   FRAME_SANDBOX,
@@ -18,6 +19,7 @@ export {
   type FrameMessage,
   type FrameOptions,
   readFrameMessage,
+  readFrameSnapshot,
   type VisualSource,
 } from "./frame.ts";
 export {

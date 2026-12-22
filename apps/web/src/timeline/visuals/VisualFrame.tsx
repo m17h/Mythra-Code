@@ -6,10 +6,11 @@
 import type { VisualKind } from "@mythra/protocol";
 import { useState } from "react";
 import type { FrameMessage } from "../../visuals/index.ts";
-import { useTimelineEnv, useViewerOpen } from "../context.ts";
+import { stillOf, useTimelineEnv, useViewerOpen } from "../context.ts";
 import { Icon, Spinner } from "../icons.tsx";
 import { blocksPage, describeBlocked, Frame, useFrame, useFrameId } from "./Frame.tsx";
 import { kindIcon, kindLabel, visualMeta } from "./gallery.ts";
+import { StillPicture } from "./StillPicture.tsx";
 import styles from "./visuals.module.css";
 
 const MIN_H = 40;
@@ -46,7 +47,8 @@ export function VisualFrame({
   const env = useTimelineEnv();
   const open = useViewerOpen(frameKey);
   const frameId = useFrameId();
-  const built = useFrame(kind, content, frameId, title);
+  const still = stillOf(env, frameKey);
+  const built = useFrame(kind, still ? null : content, frameId, title);
   const [height, setHeight] = useState<number | undefined>(() => contentHeights.get(frameKey));
   const [blocked, setBlocked] = useState<Blocked>();
   const [scriptError, setScriptError] = useState<string>();
@@ -64,7 +66,10 @@ export function VisualFrame({
   const buildError = built && "error" in built ? built.error : undefined;
   // A chart or diagram that threw drew nothing; a page with an error may still mostly work.
   const failed =
-    loadError ?? buildError ?? (kind === "chart" || kind === "mermaid" ? scriptError : undefined);
+    (still && "error" in still ? still.error : undefined) ??
+    loadError ??
+    buildError ??
+    (kind === "chart" || kind === "mermaid" ? scriptError : undefined);
   const pageBlocked = blocked && blocksPage(blocked) ? blocked : undefined;
   const broken = !!(failed || pageBlocked);
   const label = kindLabel(kind);
@@ -122,7 +127,7 @@ export function VisualFrame({
                 <code>{failed}</code>
               </p>
               {content !== null && (
-                <div className={styles.blockActs}>
+                <div className={styles.blockActs} data-share="skip">
                   <button type="button" className={styles.btn} onClick={openSource}>
                     View source
                   </button>
@@ -130,6 +135,8 @@ export function VisualFrame({
               )}
             </div>
           </div>
+        ) : still ? (
+          <StillPicture still={still} title={title} />
         ) : (
           <div className={styles.media} data-visual={frameKey} style={{ height: shown }}>
             {built && "attrs" in built && (
@@ -163,7 +170,7 @@ export function VisualFrame({
             />
           </div>
         )}
-        {!broken && natural > INLINE_MAX_H && (
+        {!broken && !still && natural > INLINE_MAX_H && (
           <button type="button" className={styles.showAll} onClick={() => setShowAll((s) => !s)}>
             <Icon name="chevron" className={showAll ? styles.up : styles.down} />
             {showAll ? "Show less" : "Show all"}

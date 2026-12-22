@@ -65,7 +65,7 @@ export function LimitOffer({ turn }: { turn: Turn }) {
   }
 
   return (
-    <div className={styles.offer}>
+    <div className={styles.offer} data-share="skip">
       <p className={styles.offerText}>
         {targets.length
           ? `${fromName} is at its plan limit. Continue on another account; the conversation goes along and the prompt cache starts over.`

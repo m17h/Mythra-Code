@@ -14,6 +14,8 @@ import { RunControl } from "../drawer/RunControl.tsx";
 import { HandoffHost, handoffBlocked } from "../handoff/HandoffHost.tsx";
 import { openHandoff } from "../handoff/open.ts";
 import { SeesButton } from "../sees/SeesButton.tsx";
+import { openShare } from "../share/open.ts";
+import { ShareHost } from "../share/ShareDialog.tsx";
 import { useCapability } from "../thread-about/data.ts";
 import { Button, IconButton } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
@@ -70,10 +72,20 @@ export function ThreadControls({
           }
         />
       )}
+      {!agent && (
+        <IconButton
+          icon="share"
+          label="Share"
+          tip="Share as a web page"
+          aria-haspopup="dialog"
+          onClick={() => openShare(threadId)}
+        />
+      )}
       {agent ? <AgentMenu threadId={threadId} /> : <ThreadMenu threadId={threadId as ThreadId} />}
       {!agent && <HandoffHost threadId={threadId} />}
       {!agent && !chat && <DoneWhenHost threadId={threadId} />}
       {!agent && <TryAnotherHost threadId={threadId} />}
+      {!agent && <ShareHost threadId={threadId} />}
     </div>
   );
 }
@@ -169,6 +181,9 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
             Try another approach…
           </MenuItem>
         )}
+        <MenuItem icon="share" disabled={!thread} onSelect={() => openShare(threadId)}>
+          Share…
+        </MenuItem>
         <MenuSeparator />
         <MenuItem
           icon="archive"
