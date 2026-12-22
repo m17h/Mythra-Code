@@ -2,7 +2,7 @@ import {
   ACCENTS,
   type Appearance,
   applyAppearance,
-  CODE_FONTS,
+  CHAT_FONTS,
   type CustomAccent,
   DEFAULT_APPEARANCE,
   DENSITIES,
@@ -10,8 +10,8 @@ import {
   MOTIONS,
   TEXT_SIZES,
   THEMES,
-  UI_FONTS,
 } from "./appearance.ts";
+import { FONT_IDS, preloadFonts } from "./fonts.ts";
 
 /**
  * The saved appearance. public/appearance-boot.js reads the same key before the first paint (the
@@ -50,7 +50,8 @@ function parseAccent(v: unknown): Appearance["accent"] {
 
 /**
  * Whatever is stored (an older shape, a hand edit, garbage), the result is a valid Appearance. The
- * "system" that mode, motion and the code font once had becomes the default the same way.
+ * "system" that mode, motion and the code font once had becomes the default the same way, and so does
+ * a font that is no longer offered (Segoe UI, Bahnschrift, Consolas: they can't be bundled).
  */
 export function parseAppearance(raw: string | null): Appearance {
   let v: Record<string, unknown> = {};
@@ -66,8 +67,9 @@ export function parseAppearance(raw: string | null): Appearance {
     theme: pick(THEMES, v.theme, d.theme),
     accent: parseAccent(v.accent),
     density: pick(DENSITIES, v.density, d.density),
-    uiFont: pick(UI_FONTS, v.uiFont, d.uiFont),
-    codeFont: pick(CODE_FONTS, v.codeFont, d.codeFont),
+    uiFont: pick(FONT_IDS, v.uiFont, d.uiFont),
+    chatFont: pick(CHAT_FONTS, v.chatFont, d.chatFont),
+    codeFont: pick(FONT_IDS, v.codeFont, d.codeFont),
     textSize: pick(TEXT_SIZES, v.textSize, d.textSize),
     motion: pick(MOTIONS, v.motion, d.motion),
   };
@@ -88,6 +90,8 @@ const listeners = new Set<() => void>();
 export function startAppearance(): Appearance {
   current = parseAppearance(storage()?.getItem(APPEARANCE_KEY) ?? null);
   applyAppearance(current);
+  const { uiFont, chatFont, codeFont } = current;
+  preloadFonts([uiFont, chatFont === "interface" ? uiFont : chatFont, codeFont]);
   return current;
 }
 

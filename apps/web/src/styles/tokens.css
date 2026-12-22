@@ -10,7 +10,8 @@
  *   data-theme    mythra | warm | slate | contrast       the canvas tint
  *   data-accent   orange | amber | teal | blue | violet | magenta | graphite
  *   data-density  compact | default | comfortable
- *   data-ui-font, data-code-font, data-text-size, data-motion (full | reduced)
+ *   data-text-size, data-motion (full | reduced)
+ *   --font-ui, --font-chat, --font-mono    set inline: any font in theme/fonts.ts
  * Nothing here reads the OS: no prefers-* query and no system colour or font (decisions/0017).
  * A custom accent sets --accent-h and --accent-c inline (M3.20).
  *
@@ -34,18 +35,15 @@
   --text-body-size: 15px;
   --text-code-size: 13px;
 
-  --font-ui:
-    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont,
-    "SF Pro Text", sans-serif;
-  --font-display:
-    "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont,
-    "SF Pro Display", sans-serif;
-  /* Cascadia Mono is bundled (fonts.css), so code looks the same on every machine */
-  --font-mono: "Cascadia Mono", "SF Mono", ui-monospace, Consolas, monospace;
+  /* Bundled fonts only (fonts.css). theme/fonts.ts builds these lists; Appearance sets them. */
+  --font-ui: "Figtree", "Inter", "Cascadia Mono", sans-serif;
+  --font-display: var(--font-ui);
+  --font-chat: var(--font-ui); /* what you and the agents write; code in it keeps --font-mono */
+  --font-mono: "Cascadia Mono", "Inter", monospace;
 }
 
 /* ───────────────────────── 2. Type ─────────────────────────
- * Native faces. Chrome is 13 (controls) and 14 (rows people read); the conversation is 15, because
+ * Bundled faces. Chrome is 13 (controls) and 14 (rows people read); the conversation is 15, because
  * it is read, not scanned. Three weights. Never all caps. */
 :root {
   --fs-caption: 11px; /* keycaps, axis ticks */
@@ -611,25 +609,12 @@
   --mythra-mark-fold-b: var(--mark-f2);
 }
 
-/* ───────────────────────── 8. Density, fonts, text size ───────────────────────── */
+/* ───────────────────────── 8. Density, text size ───────────────────────── */
 [data-density="compact"] {
   --density: 0.875;
 }
 [data-density="comfortable"] {
   --density: 1.125;
-}
-
-[data-ui-font="segoe"] {
-  --font-ui: "Segoe UI", -apple-system, sans-serif;
-}
-[data-ui-font="bahnschrift"] {
-  --font-ui: Bahnschrift, "Segoe UI", sans-serif;
-}
-[data-code-font="cascadia-code"] {
-  --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
-}
-[data-code-font="consolas"] {
-  --font-mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
 }
 
 [data-text-size="13"] {

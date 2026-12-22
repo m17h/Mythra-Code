@@ -41,8 +41,7 @@ class TerminalHost {
     this.#client = client;
     this.#info = info;
     this.term = new Terminal({
-      fontFamily: cssVar("--font-mono") || "monospace",
-      fontSize: px(cssVar("--fs-code")) || 13,
+      fontFamily: "monospace", // until applyCodeFont, below
       lineHeight: 1.35,
       scrollback: 5000,
       cursorBlink: true,
@@ -74,6 +73,26 @@ class TerminalHost {
     this.#sub = client.subscribe("output", { outputId: info.outputId });
     this.#unlisten = client.store.subscribe(() => this.#sync());
     this.#sync();
+    this.applyCodeFont();
+  }
+
+  /**
+   * Takes the code font and size from the tokens. xterm measures its columns once, when the option
+   * is set, so the font has to be loaded by then: a late one would draw in the spare font's columns.
+   */
+  applyCodeFont(): void {
+    const family = cssVar("--font-mono") || "monospace";
+    const size = px(cssVar("--text-code-size")) || 13;
+    if (this.term.options.fontFamily === family && this.term.options.fontSize === size) return;
+    const font = `${size}px ${family}`;
+    const apply = () => {
+      if (!this.#sub || family !== (cssVar("--font-mono") || "monospace")) return; // closed, or changed again
+      this.term.options.fontFamily = family;
+      this.term.options.fontSize = size;
+      this.fit();
+    };
+    if (document.fonts.check(font)) apply();
+    else void document.fonts.load(font).then(apply, apply);
   }
 
   /** Copy with a selection, paste through the browser, and leave the app's own keys alone. */
@@ -167,10 +186,13 @@ export function disposeHost(terminalId: string): void {
   hosts.delete(terminalId);
 }
 
-/** Re-reads the tokens into every terminal (the mode, theme or accent changed). */
+/** Re-reads the tokens into every terminal (the mode, theme, accent, code font or size changed). */
 export function rethemeAll(from: Element): void {
   const theme = themeFrom(from);
-  for (const h of hosts.values()) h.retheme(theme);
+  for (const h of hosts.values()) {
+    h.retheme(theme);
+    h.applyCodeFont();
+  }
 }
 
 /** Links on buffer row `y` (1-based), found in the whole wrapped line it belongs to. */

@@ -7,6 +7,7 @@
   background: var(--bg-sunken);
   box-shadow: inset 0 0 0 1px var(--line-1);
   min-width: 0;
+  font-family: var(--font-ui); /* its header is interface, inside a reply too */
 }
 
 .head {

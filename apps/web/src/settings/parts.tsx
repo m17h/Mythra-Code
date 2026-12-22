@@ -162,18 +162,14 @@ export function SelectOpener({
   props,
   label,
   children,
-  mono,
 }: {
   props: OpenerProps;
   label: string;
   children: ReactNode;
-  mono?: boolean | undefined;
 }) {
   return (
     <button {...props} className={styles.select} aria-label={label}>
-      <span className={mono ? `${styles.selectValue} ${styles.mono}` : styles.selectValue}>
-        {children}
-      </span>
+      <span className={styles.selectValue}>{children}</span>
       <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className={styles.chev}>
         <path
           d="M3.75 6.25 8 10.5l4.25-4.25"

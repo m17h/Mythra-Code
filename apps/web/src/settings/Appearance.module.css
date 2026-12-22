@@ -85,9 +85,11 @@
   padding: var(--sp-4) var(--sp-8);
   border-radius: var(--r-md);
   background: var(--bg-bubble);
+  font-family: var(--font-chat);
 }
 
 .prose {
+  font-family: var(--font-chat);
   color: var(--text-prose);
 }
 
@@ -257,4 +259,12 @@
   min-width: 40px;
   font-size: var(--fs-ui);
   color: var(--text-2);
+}
+
+/* A line in the chosen font, under each font setting */
+.sample {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-body);
+  line-height: var(--lh-title);
+  color: var(--text-1);
 }

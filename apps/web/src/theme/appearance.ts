@@ -1,6 +1,9 @@
+import { FONT_IDS, type FontId, fontStack } from "./fonts.ts";
+
 /**
  * Appearance: the hooks Settings › Appearance (M3.20) writes. Each setting is one attribute on
- * <html>; styles/tokens.css does the rest, so a change is one style recalculation and never animates.
+ * <html> (a font is one custom property); styles/tokens.css does the rest, so a change is one style
+ * recalculation and never animates.
  *
  * Only these settings change how Mythra looks; the OS never does (decisions/0017, decision 6). So
  * there is no "system" value: index.html starts in the default mode, and public/appearance-boot.js
@@ -19,8 +22,8 @@ export const ACCENTS = [
   "graphite",
 ] as const;
 export const DENSITIES = ["compact", "default", "comfortable"] as const;
-export const UI_FONTS = ["segoe-var", "segoe", "bahnschrift"] as const;
-export const CODE_FONTS = ["cascadia-mono", "cascadia-code", "consolas"] as const;
+/** The conversation follows the interface font until it is given one of its own. */
+export const CHAT_FONTS = ["interface", ...FONT_IDS] as const;
 export const TEXT_SIZES = [13, 14, 15, 16, 17] as const;
 export const MOTIONS = ["full", "reduced"] as const;
 
@@ -28,8 +31,7 @@ export type Mode = (typeof MODES)[number];
 export type Theme = (typeof THEMES)[number];
 export type Accent = (typeof ACCENTS)[number];
 export type Density = (typeof DENSITIES)[number];
-export type UiFont = (typeof UI_FONTS)[number];
-export type CodeFont = (typeof CODE_FONTS)[number];
+export type ChatFont = (typeof CHAT_FONTS)[number];
 export type TextSize = (typeof TEXT_SIZES)[number];
 export type MotionPref = (typeof MOTIONS)[number];
 
@@ -49,8 +51,10 @@ export interface Appearance {
   theme: Theme;
   accent: Accent | CustomAccent;
   density: Density;
-  uiFont: UiFont;
-  codeFont: CodeFont;
+  uiFont: FontId;
+  /** What you and the agents write in a thread, except code. */
+  chatFont: ChatFont;
+  codeFont: FontId;
   textSize: TextSize;
   motion: MotionPref;
 }
@@ -60,7 +64,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   theme: "mythra",
   accent: "orange",
   density: "default",
-  uiFont: "segoe-var",
+  // The closest bundled match to Segoe UI Variable, the default until fonts were bundled
+  // (docs/design/system/tokens.md › Type).
+  uiFont: "figtree",
+  chatFont: "interface",
   codeFont: "cascadia-mono",
   textSize: 15,
   motion: "full",
@@ -109,12 +116,10 @@ export function applyAppearance(
   el.setAttribute("data-theme", appearance.theme);
   applyAccent(el, appearance.accent);
   setOrRemove(el, "data-density", appearance.density === "default" ? null : appearance.density);
-  setOrRemove(el, "data-ui-font", appearance.uiFont === "segoe-var" ? null : appearance.uiFont);
-  setOrRemove(
-    el,
-    "data-code-font",
-    appearance.codeFont === "cascadia-mono" ? null : appearance.codeFont,
-  );
+  const { uiFont, chatFont, codeFont } = appearance;
+  el.style.setProperty("--font-ui", fontStack(uiFont));
+  el.style.setProperty("--font-chat", fontStack(chatFont === "interface" ? uiFont : chatFont));
+  el.style.setProperty("--font-mono", fontStack(codeFont, "code"));
   setOrRemove(
     el,
     "data-text-size",

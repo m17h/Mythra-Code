@@ -1,5 +1,7 @@
 /* An agent's reply: --fs-body / --lh-body in --text-prose (screens.md, running thread 3). */
 .prose {
+  font-family: var(--font-chat);
+  font-synthesis: style; /* the monospaced fonts ship no italic: slant them for emphasis */
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   color: var(--text-prose);
