@@ -75,7 +75,7 @@ it("starts fresh on another provider, never on the old one's session, and says s
   await send(id, "go on");
   await send(id, "and on");
   expect(engine().counts.opened.map((o) => o.resume)).toEqual([null]);
-  const otherProvider = expect.stringMatching(/started fresh with this message.*which was with/);
+  const otherProvider = expect.stringMatching(/started fresh.*the earlier conversation with/);
   expect(await shown(id)).toEqual(["hello", "go on", otherProvider, "and on"]);
   expect((await thread(id)).providerSession?.provider).toBe("codex");
 

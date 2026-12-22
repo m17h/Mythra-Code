@@ -68,7 +68,7 @@ export function sessionStarted(
     say(
       "freshStart",
       from && from !== provider
-        ? `${name(provider)} started fresh with this message. It can't see the conversation before it, which was with ${name(from)}.`
+        ? `${name(provider)} started fresh with this message. It can't see the earlier conversation with ${name(from)}.`
         : `${name(provider)} couldn't reopen this conversation, so it started fresh with this message. It can't see anything before it.`,
     );
   }

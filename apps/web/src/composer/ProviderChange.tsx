@@ -61,7 +61,7 @@ export function ProviderChange({
       actions={
         <>
           <Button data-autofocus="" onClick={close}>
-            Stay on {name(thread.binding.provider)}
+            Cancel
           </Button>
           <Button
             variant={handsOff ? "default" : "key"}

@@ -170,8 +170,8 @@ it("asks before another provider takes over, and starts fresh only when told", a
   expect((await question()).textContent).toContain(
     "This conversation is with Claude Code, and Codex can't read it.",
   );
-  expect(document.activeElement?.textContent).toBe("Stay on Claude Code");
-  await press("Stay on Claude Code");
+  expect(document.activeElement?.textContent).toBe("Cancel");
+  await press("Cancel");
   await until(() => !dialog());
   expect(sent("thread.update")).toEqual([]);
 
@@ -224,7 +224,7 @@ it("offers a sub-agent's thread only a fresh start: it can't be handed off", asy
   await mount(makeThread({ id, binding, providerSession: session, lineage }));
   await pick("gpt-big");
   expect([...(await question()).querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-    "Stay on Claude Code",
+    "Cancel",
     "Start fresh on Codex",
   ]);
 });

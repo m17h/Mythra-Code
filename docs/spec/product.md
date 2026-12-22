@@ -464,7 +464,7 @@ asks:
   handed off, so it doesn't offer this.
 - **Start fresh on *provider***: this thread goes on with an agent that sees the files, but nothing that was
   said before.
-- **Stay on *provider***: nothing changes.
+- **Cancel**: the thread stays on the model it has.
 
 Another model or account of the same provider asks nothing and keeps the conversation (M3.38), and so does a
 thread where nothing has been said yet. Nothing is sent either way: until the next message goes out, a line
