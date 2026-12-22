@@ -9,9 +9,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, type MythraClient } from "@mythra/client";
+import { builtScript } from "@mythra/provider-kit";
 
 export const MAIN = fileURLToPath(new URL("../main.ts", import.meta.url));
-export const FAKE_MAIN = fileURLToPath(new URL("./fake-engine.ts", import.meta.url));
+export const FAKE_MAIN = builtScript(new URL("./fake-engine.ts", import.meta.url));
 const HELPER_SOURCE = fileURLToPath(new URL("../../../desktop/mythra-spawn/src", import.meta.url));
 
 export interface EngineInfo {

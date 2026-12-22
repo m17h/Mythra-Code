@@ -1,16 +1,10 @@
 // Temporary repositories for this package's tests. Not exported from the package.
 import { execFileSync } from "node:child_process";
-import {
-  appendFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gitChildEnv } from "./run.ts";
+import { initRepo } from "./testing/repo-template.ts";
 
 const IDENTITY = {
   GIT_AUTHOR_NAME: "Test",
@@ -58,9 +52,7 @@ export function makeRepo(): TestRepo {
     writeFileSync(file, content);
     return file;
   };
-  git(["init", "-q", "--template=", "-b", "main"]);
-  // Written directly: `git config` would be one more process to start.
-  appendFileSync(path.join(dir, ".git", "config"), "[core]\n\tautocrlf = false\n");
+  initRepo(dir, { commit: false, identity: false });
   return {
     dir,
     git,
@@ -69,7 +61,10 @@ export function makeRepo(): TestRepo {
     commitAll(message) {
       git(["add", "-A"]);
       git(["commit", "-q", "--no-verify", "-m", message]);
-      return git(["rev-parse", "HEAD"]);
+      // Read, not asked for: it's one process less for every commit.
+      const head = readFileSync(path.join(dir, ".git", "HEAD"), "utf8").trim();
+      const ref = /^ref: (.+)$/.exec(head)?.[1];
+      return ref ? readFileSync(path.join(dir, ".git", ref), "utf8").trim() : head;
     },
   };
 }

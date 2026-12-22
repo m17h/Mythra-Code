@@ -4,19 +4,12 @@
 // trees do. `crash` ends the engine by the process this fixture spawned, and checks that everything
 // the engine had started is gone with it.
 import { type ChildProcess, execFileSync } from "node:child_process";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { ClientState, EntityOf, MythraClient } from "@mythra/client";
+import { initRepo } from "@mythra/git/testing";
 import type { ProviderId } from "@mythra/protocol";
 import type { FakeScript, McpServerConfig } from "@mythra/provider-kit";
 import { expect } from "vitest";
@@ -32,7 +25,6 @@ import {
   startEngineProcess,
   untilGone,
 } from "./engine-process.ts";
-import { initRepo } from "./repo.ts";
 
 export type Scripts = Partial<Record<ProviderId, FakeScript>>;
 
@@ -150,12 +142,10 @@ export class KillFixture {
     }
   }
 
-  /** A repository in the test's folder (`newRepo`): the first is made by Git, the rest are copies. */
+  /** A repository in the test's folder (`newRepo`). */
   repo(name: string): string {
     const dir = join(this.root, name);
-    const first = join(this.root, "first-repo");
-    if (!existsSync(first)) newRepo(first);
-    cpSync(first, dir, { recursive: true });
+    newRepo(dir);
     return dir;
   }
 

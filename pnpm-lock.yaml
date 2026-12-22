@@ -196,6 +196,9 @@ importers:
       dependency-cruiser:
         specifier: 18.9.1
         version: 18.9.1
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       typescript:
         specifier: 7.1.2
         version: 7.1.2

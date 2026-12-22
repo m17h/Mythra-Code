@@ -35,12 +35,14 @@ export interface UsageHistoryOptions {
   workers?: number | undefined;
   /** How long after start the first scan waits, so startup isn't slowed (default 3 s). */
   firstScanDelayMs?: number | undefined;
+  /** How long after a turn ends its log lines are read (default 5 s). */
+  afterTurnMs?: number | undefined;
   /** A query reads the logs again when the last scan ended longer ago than this (default 60 s). */
   staleAfterMs?: number | undefined;
 }
 
 const STATUS_ID = "usageHistory";
-/** A turn's log lines are read this long after it ends; turns ending together share one scan. */
+/** A turn's log lines are read this long after it ends, unless told otherwise; turns ending together share one scan. */
 const AFTER_TURN_MS = 5000;
 /** Scan progress is published at most this often. */
 const PROGRESS_MS = 1000;
@@ -142,7 +144,7 @@ export class UsageHistoryFeature {
 
   /** A turn ended: its provider's log has new lines. */
   providerTurnEnded(): void {
-    this.#later(AFTER_TURN_MS);
+    this.#later(this.#o.afterTurnMs ?? AFTER_TURN_MS);
   }
 
   /** Asks for a scan: it starts now, or runs once more after the one running. */

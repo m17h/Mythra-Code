@@ -7,11 +7,10 @@ import {
   type LandPlan,
   parseGitHubUrl,
   planLand,
-  readBranch,
   readHead,
+  readHeadState,
   readStatus,
   remoteUrl,
-  resolveCommit,
   splitNul,
   upstreamOf,
 } from "@mythra/git";
@@ -80,15 +79,13 @@ export function shortBranch(ref: string | null): string | null {
 
 export async function landFacts(core: EngineCore, x: Landable): Promise<LandFacts> {
   const git = core.ports.land.git;
-  const [head, status, ref] = await Promise.all([
+  const [head, status, mine] = await Promise.all([
     readHead(git, x.checkout.path),
     readStatus(git, x.checkout.path),
-    readBranch(git, x.repo),
+    readHeadState(git, x.repo),
   ]);
-  const target = shortBranch(ref);
-  const targetTip = target
-    ? await resolveCommit(git, x.repo, `refs/heads/${target}`).catch(() => null)
-    : null;
+  const target = shortBranch(mine.branch);
+  const targetTip = target ? mine.head : null;
   const plan =
     head && targetTip ? await planLand(git, x.repo, { target: targetTip, source: head }) : null;
   const stats = plan ? await patchStats(core, x.repo, plan) : NO_STATS;

@@ -1,5 +1,6 @@
 import { GitError } from "./errors.ts";
 import { splitNul } from "./parse.ts";
+import { normalizePath } from "./paths.ts";
 import { locateRepo } from "./repo.ts";
 import type { Git } from "./run.ts";
 import type { Snapshot } from "./snapshots.ts";
@@ -83,17 +84,19 @@ export async function diffTrees(
   to: string,
   limits: DiffLimits & { untrackedIn?: string | null } = {},
 ): Promise<DiffSummary> {
-  const { root: cwd } = await locateRepo(git, at);
+  // From any folder in the repository: `diff-tree` names paths from its top.
+  const cwd = normalizePath(at);
   const a = from ?? (await emptyTree(git, cwd));
   const rename = limits.renames === false ? ["--no-renames"] : ["-M"];
-  const base = ["diff-tree", "-r", "-z", ...SAFE_DIFF, ...rename];
-  const [raw, numstat, untracked] = await Promise.all([
-    git.run([...base, "--raw", a, to], { cwd }),
-    git.run([...base, "--numstat", a, to], { cwd }),
+  const [diff, untracked] = await Promise.all([
+    git.run(["diff-tree", "-r", "-z", ...SAFE_DIFF, ...rename, "--raw", "--numstat", a, to], {
+      cwd,
+    }),
     limits.untrackedIn ? addedPaths(git, cwd, limits.untrackedIn, to) : new Set<string>(),
   ]);
-  const files = parseRaw(raw.stdout);
-  const counts = parseNumstat(numstat.stdout);
+  // Every file's `--raw` record comes first, then every file's counts, in the same order.
+  const { files, rest } = parseRaw(splitNul(diff.stdout));
+  const counts = parseNumstat(rest);
   files.forEach((f, i) => {
     const c = counts[i];
     if (c) {
@@ -179,12 +182,13 @@ export async function filePatch(
   return { patch, truncated: r.truncated, binary: /^Binary files .* differ$/m.test(patch) };
 }
 
-function parseRaw(buf: Uint8Array): FileChange[] {
-  const parts = splitNul(buf);
+/** The files of the `--raw` records, and what follows those. */
+function parseRaw(parts: Buffer[]): { files: FileChange[]; rest: Buffer[] } {
   const files: FileChange[] = [];
-  for (let i = 0; i < parts.length; i++) {
+  let i = 0;
+  for (; i < parts.length; i++) {
     const header = (parts[i] as Buffer).toString("utf8");
-    if (!header.startsWith(":")) continue;
+    if (!header.startsWith(":")) break;
     const [oldMode = "", newMode = "", oldOid = "", newOid = "", code = ""] = header
       .slice(1)
       .split(" ");
@@ -208,11 +212,10 @@ function parseRaw(buf: Uint8Array): FileChange[] {
       large: false,
     });
   }
-  return files;
+  return { files, rest: parts.slice(i) };
 }
 
-function parseNumstat(buf: Uint8Array): { additions: number | null; deletions: number | null }[] {
-  const parts = splitNul(buf);
+function parseNumstat(parts: Buffer[]): { additions: number | null; deletions: number | null }[] {
   const out: { additions: number | null; deletions: number | null }[] = [];
   for (let i = 0; i < parts.length; i++) {
     const [add = "", del = "", rest = ""] = (parts[i] as Buffer).toString("utf8").split("\t");

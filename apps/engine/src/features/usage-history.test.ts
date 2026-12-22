@@ -109,6 +109,7 @@ it("counts a Mythra turn once, merges a log read again, and leaves spending limi
         codex: [join(logs, "codex", "sessions")],
       },
       firstScanDelayMs: 0,
+      afterTurnMs: 0,
       staleAfterMs: 0,
     },
   });
@@ -141,10 +142,11 @@ it("counts a Mythra turn once, merges a log read again, and leaves spending limi
   ]);
 
   // The log gains a later copy of request a (more output) and a new request.
+  const f = h;
   appendFileSync(join(folder, `${LOGGED}.jsonl`), claudeLine("a", LOGGED, at, 40, 80));
   appendFileSync(join(folder, `${LOGGED}.jsonl`), claudeLine("c", LOGGED, at, 3, 4));
-  await history(h); // opening the page reads the logs again
-  await scanned(h, 3);
+  // Opening the page reads the logs again (unless a scan from before the append still runs: ask on).
+  await until(async () => (await history(f)).total.requests === 4 || null);
   expect(provider(await history(h), "claude")).toMatchObject({
     requests: 3,
     tokens: { input: 50, output: 80 + 9 + 4 },
@@ -182,6 +184,7 @@ it("counts a key-billed turn's logged requests as spend, and plan use apart, add
         codex: [join(logs, "codex", "sessions")],
       },
       firstScanDelayMs: 0,
+      afterTurnMs: 0,
       staleAfterMs: 0,
     },
   });
@@ -312,6 +315,7 @@ it("counts a key-billed turn's Codex sub-agents as the key, and outside sessions
         codex: [join(logs, "codex", "sessions")],
       },
       firstScanDelayMs: 0,
+      afterTurnMs: 0,
       staleAfterMs: 0,
     },
   });
@@ -373,6 +377,7 @@ it("counts each request for the account whose folder logged it, a carried copy o
       roots: { claude: [join(logs, "claude", "projects")], codex: [] },
       accountsRoot,
       firstScanDelayMs: 0,
+      afterTurnMs: 0,
       staleAfterMs: 0,
     },
   });

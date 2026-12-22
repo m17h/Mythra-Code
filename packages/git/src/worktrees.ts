@@ -8,7 +8,7 @@ import { hiddenWork } from "./hidden-work.ts";
 import { mergedInto } from "./merged.ts";
 import { parseWorktreeList, type WorktreeRecord } from "./parse.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
-import { locateRepo, readBranch, readHead, readStatus, resolveCommit } from "./repo.ts";
+import { locateRepo, readHeadState, readStatus, resolveCommit } from "./repo.ts";
 import { inRepoLane } from "./repo-lane.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
@@ -125,9 +125,10 @@ export async function createWorktree(git: Git, o: CreateWorktreeOptions): Promis
     });
   });
 
-  const adminDir = normalizePath(
-    await git.text(["rev-parse", "--absolute-git-dir"], { cwd: wtPath }),
-  );
+  // quirk: GIT-005
+  // A post-checkout hook may have moved HEAD after Git reported success: read it again. The marker
+  // is written either way, so a worktree that ended up elsewhere can still be removed.
+  const { head, branch: onBranch, gitDir: adminDir } = await readHeadState(git, wtPath);
   const marker: WorktreeMarker = {
     v: 1,
     by: "mythra-code",
@@ -139,9 +140,6 @@ export async function createWorktree(git: Git, o: CreateWorktreeOptions): Promis
   };
   await writeFile(path.join(adminDir, MARKER_FILE), `${JSON.stringify(marker, null, 2)}\n`);
 
-  // quirk: GIT-005
-  // A post-checkout hook may have moved HEAD after Git reported success: read it again.
-  const [head, onBranch] = await Promise.all([readHead(git, wtPath), readBranch(git, wtPath)]);
   if (head !== base || onBranch !== branch) {
     throw new GitError(
       "head-moved",

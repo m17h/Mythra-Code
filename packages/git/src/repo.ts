@@ -104,6 +104,30 @@ export async function readBranch(git: Git, cwd: string): Promise<string | null> 
   return r.code === 0 ? r.stdout.toString("utf8").trim() : null;
 }
 
+export interface HeadState {
+  /** HEAD's commit, or null on an unborn branch. */
+  head: string | null;
+  /** The full ref HEAD points at, or null when detached. */
+  branch: string | null;
+  /** This worktree's own git dir. */
+  gitDir: string;
+}
+
+/** HEAD's commit, the branch it's on and the git dir, in one command. */
+export async function readHeadState(git: Git, cwd: string): Promise<HeadState> {
+  const r = await git.run(
+    ["rev-parse", "--absolute-git-dir", "HEAD^{commit}", "--symbolic-full-name", "HEAD"],
+    { cwd, okCodes: [0, 128] },
+  );
+  const [gitDir = "", head = "", ref = ""] = r.stdout.toString("utf8").trim().split("\n");
+  if (r.code === 0) {
+    return { head, branch: ref === "HEAD" ? null : ref, gitDir: normalizePath(gitDir) };
+  }
+  // No commit yet, or no repository, and then this says so.
+  const { gitDir: dir } = await locateRepo(git, cwd);
+  return { head: await readHead(git, cwd), branch: await readBranch(git, cwd), gitDir: dir };
+}
+
 /**
  * Tracked changes and non-ignored untracked files, or only those among `paths` (relative to `cwd`).
  * Never writes the index (GIT-002 flags).

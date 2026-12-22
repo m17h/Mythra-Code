@@ -1,7 +1,6 @@
 // The scripted fake provider (M1.6): a full ProviderAdapter whose "provider" is a Node child
 // process playing a FakeScript over real stdio. The engine's kill-and-reopen tests (M1.9) and the
 // adapter contract suite run against it.
-import { fileURLToPath } from "node:url";
 import type { AuthSource } from "@mythra/protocol";
 import {
   type OpenOptions,
@@ -11,11 +10,12 @@ import {
   type ProviderSession,
 } from "../adapter.ts";
 import type { AdapterCapabilities } from "../capabilities.ts";
+import { builtScript } from "./built.ts";
 import { type ControlFrame, FakeParser } from "./parser.ts";
 import type { FakeScript } from "./script.ts";
 import { FakeSession } from "./session.ts";
 
-export const FAKE_CHILD_PATH = fileURLToPath(new URL("./child.ts", import.meta.url));
+export const FAKE_CHILD_PATH = builtScript(new URL("./child.ts", import.meta.url));
 
 export interface FakeAdapterOptions {
   script: FakeScript;

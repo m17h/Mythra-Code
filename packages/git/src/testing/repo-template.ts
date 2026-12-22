@@ -1,0 +1,86 @@
+// Repositories for tests, for this package and the ones above it (`@mythra/git/testing`). A test
+// drives real Git, but how its repository came to be is the same every time: `init`, `add` and
+// `commit` are four processes, a fifth of a second. So each worker makes a repository with Git once
+// and writes its `.git` folder out again for the next test that wants the same one.
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+/** Files by path; null is a folder, which Git may need even when it's empty. */
+type Folder = Map<string, Buffer | null>;
+
+// On `globalThis`, because the modules are fresh in every test file (vitest.setup.ts).
+const KEY = Symbol.for("mythra.repoTemplates");
+const store = globalThis as { [KEY]?: Map<string, Folder> };
+store[KEY] ??= new Map();
+const templates = store[KEY];
+
+function readFolder(dir: string): Folder {
+  return new Map(
+    readdirSync(dir, { recursive: true, withFileTypes: true }).map((e) => {
+      const path = join(e.parentPath, e.name);
+      return [relative(dir, path), e.isDirectory() ? null : readFileSync(path)];
+    }),
+  );
+}
+
+function writeFolder(dir: string, files: Folder): void {
+  mkdirSync(dir);
+  // A folder comes before what's in it.
+  for (const [path, content] of files) {
+    if (content === null) mkdirSync(join(dir, path));
+    else writeFileSync(join(dir, path), content);
+  }
+}
+
+/** `dir` becomes the repository `make` makes of it. `key` names everything that differs between two. */
+function fromTemplate(dir: string, key: string, make: () => void): void {
+  const gitDir = join(dir, ".git");
+  const made = templates.get(key);
+  if (made) writeFolder(gitDir, made);
+  else {
+    make();
+    templates.set(key, readFolder(gitDir));
+  }
+}
+
+/** `git commit` starts `git maintenance` each time otherwise. */
+const QUIET = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n";
+
+const IDENTITY = `[user]
+	email = test@example.invalid
+	name = Test
+[commit]
+	gpgsign = false
+`;
+
+export interface InitOptions {
+  /** Whether `main` holds one commit of the files already there (the default), or none yet. */
+  commit?: boolean;
+  /** Whether its config says who commits, the default. */
+  identity?: boolean;
+  /** Appended to the repository's config: each `git config` would be one more process to start. */
+  config?: string;
+}
+
+/** Makes `dir` a repository on `main`. */
+export function initRepo(dir: string, o: InitOptions = {}): void {
+  const config = `${o.identity === false ? "" : IDENTITY}${QUIET}${o.config ?? "[core]\n\tautocrlf = false\n"}`;
+  const commit = o.commit ?? true;
+  const files = commit
+    ? [...readFolder(dir)].map(([path, content]) => [path, content?.toString("base64")])
+    : null;
+  fromTemplate(dir, JSON.stringify([config, files]), () => {
+    const git = (...args: string[]) =>
+      execFileSync("git", args, {
+        cwd: dir,
+        stdio: "pipe",
+        env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
+      });
+    git("init", "-q", "--template=", "-b", "main");
+    appendFileSync(join(dir, ".git", "config"), config);
+    if (!commit) return;
+    git("add", ".");
+    git("commit", "-q", "-m", "init");
+  });
+}

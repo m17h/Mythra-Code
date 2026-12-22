@@ -471,7 +471,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   only to read it. After a crash the dead engine's `engine.json` is still there, and the shell, the
   client and the tests poll it, so the restarted engine's atomic write of `engine.json` could fail and
   take start-up down with it. A spike with two readers polling saw 5,489 of 5,490 renames fail.
-- Handling: `writeEngineJson` retries the rename on `EPERM`/`EACCES`/`EBUSY` for up to 3 s
+- Handling: `writeEngineJson` retries the rename on `EPERM`/`EACCES`/`EBUSY` for up to 10 s
   (apps/engine/src/bootstrap/engine-json.ts); anything else still throws. A poller and a sleeping
   retry wake on the same OS timer tick, so a plain backoff kept landing on the reads (40 writes took
   up to 10 s, or failed): each round retries for 3 ms, and the sleeps between rounds are jittered.
@@ -512,7 +512,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   `data-tauri-drag-region` script starts the drag on mousedown too.
 - Handling: the web view asks for a drag only once a press in a top bar has moved 4 px (Windows' drag
   threshold) with the button still down (`installWindowDrag` in apps/web/src/frame/chrome.ts).
-- Proof: apps/web/src/frame/chrome.test.ts, "asks for a drag only once the pointer moves, so a click
+- Proof: apps/web/src/frame/chrome.test.tsx, "asks for a drag only once the pointer moves, so a click
   never does"; manual QA: after double-clicks on the toolbar, a drag still moves the window.
 - Last known versions: tao 0.38.0 (Tauri 2.13.1)
 - Removal condition: tao clears its flag when no move loop follows.

@@ -24,7 +24,7 @@ const SHARING = new Set(["EPERM", "EACCES", "EBUSY"]);
 // bounded time rather than fail start-up; anything else, or a hold past the budget, still throws.
 // Pollers wake on the OS timer tick, as a sleeping retry does, so a retry right after a sleep lands
 // on their read: each round tries again for a few milliseconds, and the sleeps are jittered.
-function replaceFile(from: string, to: string, budgetMs = 3_000): void {
+function replaceFile(from: string, to: string, budgetMs = 10_000): void {
   const end = Date.now() + budgetMs;
   for (;;) {
     let last: unknown;

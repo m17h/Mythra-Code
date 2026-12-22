@@ -142,6 +142,20 @@ async function landItem(projectId: string, key: string, file: string, tickPlan: 
   };
 }
 
+/** M1.1 landed without its tick, which is still to come. */
+async function landed(projectId: string) {
+  const item = await landItem(projectId, "M1.1", "summary.md", false);
+  await item.land();
+  expect((await readBoard(projectId)).links).toMatchObject([{ item: "M1.1", state: "landed" }]);
+  return item;
+}
+
+/** Nothing was written: main is where the test left it, with the box open. */
+function unticked(main: string) {
+  expect(git(h.projectDir, "rev-parse", "main")).toBe(main);
+  expect(git(h.projectDir, "show", "main:PLAN.md")).not.toContain("- [x] M1.1");
+}
+
 const tickPreview = (taskId: string) => h.query<PlanTickPreview>("plan.tickPreview", { taskId });
 
 const notices = async (threadId: string) =>
@@ -256,22 +270,15 @@ describe("Plans", () => {
     expect((await tickPreview(item.taskId)).state).toBe("ticked");
   });
 
-  it("writes nothing while there's something to decide: a changed item, a changed preview, edits or an agent in the folder", async () => {
+  it("ticks an item that changed since it was sent only once that's decided, and once for a double click", async () => {
     const projectId = await start();
-    const item = await landItem(projectId, "M1.1", "summary.md", false);
-    await item.land();
-    expect((await readBoard(projectId)).links).toMatchObject([{ item: "M1.1", state: "landed" }]);
-    const { taskId } = item;
+    const { taskId, threadId } = await landed(projectId);
     const asSent = await tickPreview(taskId);
     expect(asSent).toMatchObject({ state: "ready", reasons: [], was: null });
 
     // The item says something else now: the preview from before no longer counts.
     const reworded = PLAN.replace("Write the summary; keep it short", "Write a long summary");
     let main = commitPlan(reworded, "a longer one");
-    const unchanged = () => {
-      expect(git(h.projectDir, "rev-parse", "main")).toBe(main);
-      expect(git(h.projectDir, "show", "main:PLAN.md")).not.toContain("- [x] M1.1");
-    };
     expect(await refusal("plan.tick", { taskId, previewId: asSent.previewId })).toMatch(
       /^STALE_SOURCE/,
     );
@@ -286,7 +293,7 @@ describe("Plans", () => {
     expect(await refusal("plan.tick", { taskId, previewId: changed.previewId })).toMatch(
       /^INVALID_STATE: Its text changed since it was sent\./,
     );
-    unchanged();
+    unticked(main);
 
     // Two items could be it: one kept the ID, the other the words.
     main = commitPlan(
@@ -298,35 +305,11 @@ describe("Plans", () => {
     expect(several.choices.map((c) => c.key).sort()).toEqual(["M1.1", "M1.9"]);
     const accept = { taskId, previewId: several.previewId, accept: true };
     expect(await refusal("plan.tick", accept)).toMatch(/^INVALID_STATE: Several items could be/);
-    unchanged();
-
-    // The user is editing the plan in the project folder.
-    main = commitPlan(reworded, "back again");
-    const editing = `${reworded}- [ ] not committed\n`;
-    writeFileSync(planFile(), editing);
-    const dirty = await tickPreview(taskId);
-    expect(dirty.state).toBe("blocked");
-    const forced = { taskId, previewId: dirty.previewId, accept: true };
-    expect(await refusal("plan.tick", forced)).toMatch(/uncommitted changes/);
-    expect(planNow()).toBe(editing);
-    unchanged();
-
-    // An agent works in the project folder: what was fine to tick a moment ago waits for it.
-    writeFileSync(planFile(), reworded);
-    const { request } = await atWork((await h.thread(projectId, "claude", "Tidy up")).threadId);
-    const early = { taskId, previewId: changed.previewId, accept: true };
-    expect(await refusal("plan.tick", early)).toMatch(/^STALE_SOURCE/);
-    const busy = { taskId, previewId: (await tickPreview(taskId)).previewId, accept: true };
-    expect(await refusal("plan.tick", busy)).toMatch(/^INVALID_STATE: Something is running in/);
-    unchanged();
-    const answer = { kind: "approval", optionId: "allow" };
-    await h.ok("request.answer", { requestId: request.id, answer }, { expectRev: request.rev });
+    unticked(main);
 
     // Decided, and clicked twice: one commit.
-    const decided = await until(async () => {
-      const p = await tickPreview(taskId);
-      return p.state === "decision" ? p : null;
-    });
+    main = commitPlan(reworded, "back again");
+    const decided = await tickPreview(taskId);
     expect(decided.previewId).toBe(changed.previewId);
     const tick = { taskId, previewId: decided.previewId, accept: true };
     const clicks = await Promise.all([
@@ -336,9 +319,42 @@ describe("Plans", () => {
     expect(clicks.filter((r) => r.ok)).toHaveLength(1);
     expect(planNow()).toBe(reworded.replace("- [ ] M1.1", "- [x] M1.1"));
     expect(git(h.projectDir, "rev-parse", "main^")).toBe(main);
-    expect((await notices(item.threadId)).filter((n) => n.startsWith("Ticked M1.1"))).toHaveLength(
-      1,
-    );
+    expect((await notices(threadId)).filter((n) => n.startsWith("Ticked M1.1"))).toHaveLength(1);
+  });
+
+  it("writes nothing while the user edits the plan or an agent works in the folder", async () => {
+    const projectId = await start();
+    const { taskId } = await landed(projectId);
+    const ready = await tickPreview(taskId);
+    expect(ready.state).toBe("ready");
+    const main = git(h.projectDir, "rev-parse", "main");
+
+    // The user is editing the plan in the project folder.
+    const editing = `${PLAN}- [ ] not committed\n`;
+    writeFileSync(planFile(), editing);
+    const dirty = await tickPreview(taskId);
+    expect(dirty.state).toBe("blocked");
+    const forced = { taskId, previewId: dirty.previewId, accept: true };
+    expect(await refusal("plan.tick", forced)).toMatch(/uncommitted changes/);
+    expect(planNow()).toBe(editing);
+    unticked(main);
+
+    // An agent works in the project folder: what was fine to tick a moment ago waits for it.
+    writeFileSync(planFile(), PLAN);
+    const { request } = await atWork((await h.thread(projectId, "claude", "Tidy up")).threadId);
+    const early = { taskId, previewId: ready.previewId, accept: true };
+    expect(await refusal("plan.tick", early)).toMatch(/^STALE_SOURCE/);
+    const busy = { taskId, previewId: (await tickPreview(taskId)).previewId, accept: true };
+    expect(await refusal("plan.tick", busy)).toMatch(/^INVALID_STATE: Something is running in/);
+    unticked(main);
+    const answer = { kind: "approval", optionId: "allow" };
+    await h.ok("request.answer", { requestId: request.id, answer }, { expectRev: request.rev });
+    // Once it's done, what was shown before counts again.
+    const again = await until(async () => {
+      const p = await tickPreview(taskId);
+      return p.state === "ready" ? p : null;
+    });
+    expect(again.previewId).toBe(ready.previewId);
   });
 });
 

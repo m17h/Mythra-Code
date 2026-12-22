@@ -68,9 +68,14 @@ These rules apply to every agent and every session, whatever the provider. `CLAU
 - **A test has to earn its place** by guarding a real bug or a known quirk. No coverage targets and
   no UI snapshot tests.
 - **The whole suite stays under 90 seconds.** A test that pushes it over gets cut.
-- **Test files outside `apps/web` share processes.** `vitest.setup.ts` gives each file fresh modules
-  and puts the environment, folder, clock and stubbed globals back. A test undoes anything else it
-  changes (a listener on `process`, a global set by hand).
+- **Test files share processes**, except those that need a page: `.test.tsx` in `apps/web`, each with a
+  page and modules of its own. `vitest.setup.ts` gives every other file fresh modules and puts the
+  environment, folder, clock and stubbed globals back. A test undoes anything else it changes (a
+  listener on `process`, a global set by hand).
+- **Starting processes is what the suite's time goes on** (each Git command costs 25 to 60 ms on
+  Windows). Make a test's repository with `initRepo` from `@mythra/git/testing` and an engine's
+  database with `newStore` from `@mythra/core/testing`: both copy one already made. A program many
+  tests start gets a line in `scripts/test-bundles/global-setup.mjs`.
 - **A flaky test is deleted or quarantined the same day.** Never retry it and never wait on it.
 - **Waits poll state with no clock of their own** (the `until` helpers): the per-test limit is the one
   hang detector. Don't add a time budget per wait. Assert a duration only against something that

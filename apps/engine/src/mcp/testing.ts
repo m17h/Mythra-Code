@@ -10,7 +10,9 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { engine as core } from "@mythra/core";
+import { DB_WORKER, newStore } from "@mythra/core/testing";
 import { createNodeSpawner } from "@mythra/exec";
+import { initRepo } from "@mythra/git/testing";
 import {
   type DeltaOpInput,
   type FollowUpPolicy,
@@ -31,7 +33,6 @@ import {
 import { memoryBackend } from "@mythra/voice";
 import { TestRunner } from "vitest";
 import { createFeaturePorts } from "../features/index.ts";
-import { initRepo } from "../testing/repo.ts";
 import { createMcpEndpoint, type McpEndpoint } from "./endpoint.ts";
 
 export const LOCAL: Principal = { id: "local:test", kind: "local", scopes: [...Scope.options] };
@@ -177,9 +178,11 @@ export class McpFixture {
     await providers.refresh();
     const limits = { ...core.DEFAULT_SUBAGENT_LIMITS, ...o.limits };
     this.followUpPolicy = { ...FOLLOW_UP_POLICY, ...o.followUps };
+    const dataDir = join(this.root, "data");
+    await newStore(dataDir);
     this.#startEngine = () =>
       core.createEngine({
-        dataDir: join(this.root, "data"),
+        dataDir,
         providers,
         exec: { isAlive: async () => false, killTree: async () => {} },
         agentTools: this.endpoint.agentTools,
@@ -189,6 +192,7 @@ export class McpFixture {
           ...(o.checks ? this.#features() : {}),
           ...(o.usage ? { usage: o.usage } : {}),
         },
+        storeWorkerUrl: DB_WORKER,
         onError: (message, err) => this.errors.push({ message, err }),
       });
     this.engine = await this.#startEngine();
