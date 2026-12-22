@@ -626,6 +626,10 @@ Deliverable: the acceptance demo passes on one machine.
 - [x] M4.7 [P] Second opinion, only on request: a read-only review on the other provider, with findings in the Receipt.
 - [x] M4.8 Land: one button on the Receipt, "Merge into my branch" or "Push and open a pull request" via `gh`; checks re-run first, abort on conflict, the local base updates once the PR merges, then safe worktree cleanup and the retention inventory (decisions/0010).
 - [ ] M4.9 Run the acceptance demo in Mythra and in T3 Code; record the time taken, mistakes and missing evidence.
+  - [x] (PC) Both apps, with real agents, on one machine: the app was closed and opened again on this PC. Times,
+    mistakes, missing evidence and what to fix: [docs/research/acceptance-demo.md](../research/acceptance-demo.md).
+  - [ ] (Mac) The step "open it on the other computer": it needs M6's pairing, so it runs as M6.7, after the green
+    light (decisions/0014).
 
 ### M5 · Plans
 Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents from it.

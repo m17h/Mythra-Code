@@ -765,7 +765,7 @@ migration; their commands return `CAPABILITY_UNSUPPORTED` until built.
 
 ---
 
-## 4. Acceptance demo (judges 2.0; run at M4.9 and M6.6)
+## 4. Acceptance demo (judges 2.0; run at M4.9 and M6.7)
 
 **Setup:** a repo with a known bug and a test that reproduces it. Pin criteria: the reproduction command and
 one statement criterion.
@@ -774,10 +774,10 @@ one statement criterion.
 | --- | --- | --- |
 | 1 | Start attempt A (Codex). Try another approach → attempt B (Claude), same base. | Both running; Desk bucket 4 shows both under one task. |
 | 2 | Close the app with both running. | Engine keeps both running. |
-| 3 | Open the app on the **other computer** (M6; on one machine for M4.9). | Desk shows both attempts' current state within 5 s of connect. |
+| 3 | Open the app on the **other computer** (M6.7; for M4.9, close it and open it again on the same machine). | Desk shows both attempts' current state within 5 s of connect. |
 | 4 | Without opening either transcript, explain in **under 60 s**: which attempt fixed the bug, which one changed a test, what is still unverified. | Answerable from Desk + Receipts alone: reproduction result "Base failed · A passed · B passed, test removed"; `testsModified`/`testsDeleted` flag on B; statement criterion `unverified` on both. |
 | 5 | Edit a file in attempt A's worktree. | A's command-criterion verdict and check results turn `stale` within 1 s; history still visible. |
-| 6 | Repeat steps 1–4 in T3 Code. | Record time, mistakes and missing evidence for both apps in `docs/decisions/`. |
+| 6 | Repeat steps 1–4 in T3 Code. | Record time, mistakes and missing evidence for both apps in [`docs/research/acceptance-demo.md`](../research/acceptance-demo.md). |
 
 ---
 
