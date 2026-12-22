@@ -13,6 +13,7 @@ import { AgentsPanel } from "./AgentsPanel.tsx";
 import { EngineBanner } from "./EngineBanner.tsx";
 import styles from "./Frame.module.css";
 import { useFrameKeys } from "./keys.ts";
+import { Opening } from "./opening.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { FrameProvider, useFrame } from "./state.tsx";
 import { Toolbar } from "./Toolbar.tsx";
@@ -42,11 +43,11 @@ function FrameView() {
   const projectLayer = useProjectLayerOpen();
   useFrameKeys();
 
-  // Going somewhere closes a peeked sidebar, and the app reopens on the last thread you had open.
+  // Going somewhere closes a peeked sidebar, and the app reopens where you were.
   const { closePeek } = frame;
   useEffect(() => {
     closePeek();
-    if (pathname.startsWith("/projects/")) rememberLocation(pathname.replace(/\/agents\/.*$/, ""));
+    rememberLocation(pathname.replace(/\/agents\/.*$/, ""));
   }, [pathname, closePeek]);
 
   const sizes = {
@@ -83,6 +84,7 @@ function FrameView() {
       <TooltipLayer />
       <DiskHost />
       <Palette />
+      <Opening />
     </div>
   );
 }

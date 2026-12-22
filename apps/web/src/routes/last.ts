@@ -1,12 +1,12 @@
 const LAST_KEY = "mythra.last.v1";
-const THREAD = /^\/projects\/[^/]+\/threads\/[^/]+$/;
+const PLACE = /^\/(inbox|projects\/[^/]+\/threads\/[^/]+)$/;
 
 /**
- * Remembers the thread on screen, so the app opens on it next time (no splash, no detour). A page
- * that isn't a thread (a Receipt, a plan) leaves the thread you were on before it.
+ * Remembers the thread on screen, or the Inbox, so the app opens there next time (no splash, no
+ * detour). Any other page (a Receipt, a plan) leaves the one you were on before it.
  */
 export function rememberLocation(href: string) {
-  if (!THREAD.test(href)) return;
+  if (!PLACE.test(href)) return;
   try {
     localStorage.setItem(LAST_KEY, href);
   } catch {
@@ -17,7 +17,7 @@ export function rememberLocation(href: string) {
 export function lastLocation(): string | null {
   try {
     const href = localStorage.getItem(LAST_KEY);
-    return href && THREAD.test(href) ? href : null;
+    return href && PLACE.test(href) ? href : null;
   } catch {
     return null;
   }

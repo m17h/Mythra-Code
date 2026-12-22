@@ -7,9 +7,9 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { Frame } from "../frame/Frame.tsx";
+import { openingPlace } from "../frame/opening.ts";
 import { InboxPage } from "../inbox/InboxPage.tsx";
 import { type ProjectSearch, parseProjectSearch } from "../project/nav.ts";
-import { lastLocation } from "./last.ts";
 import { UsagePage } from "./pages.tsx";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts";
 
@@ -54,9 +54,8 @@ const index = createRoute({
   getParentRoute: () => root,
   path: "/",
   beforeLoad: () => {
-    const last = lastLocation();
     // `to` with no $params is used as written, so a remembered thread path works here too.
-    throw redirect({ to: (last ?? "/new") as "/new", replace: true });
+    throw redirect({ to: openingPlace() as "/new", replace: true });
   },
 });
 

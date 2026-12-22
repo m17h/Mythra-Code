@@ -341,6 +341,17 @@ the user first. A section shows only when it has something in it.
 
 The last three are folded until opened, because nothing in them waits on the user.
 
+**The app opens here when there's news** [M4.9]: something in the first three sections that wasn't there while its
+window was last open, so a thread finished, failed its checks or began to wait on the user. Otherwise it opens
+where it was, a thread or the Inbox.
+
+- "Open" covers a window that comes back from the tray (§2.20), and a minimized one still counts as open.
+- It holds what the engine says waits now against what waited then. No times are compared, so what was answered
+  from somewhere else meanwhile isn't news. The client keeps that list, as it keeps where it was.
+- Nobody is taken from what they were writing: a page with text that only it has stays, for example a message on
+  New thread. Back goes to where the app was.
+- Chats and projects without Git have no Receipt, so they never have an entry that says "finished".
+
 **Order [M4.6].** The page says how it's ordered, in one sentence under its title. The user can change it:
 
 - **Pin** puts a thread in a section of its own on top, in the order pinned (up to 50). A pinned row keeps its

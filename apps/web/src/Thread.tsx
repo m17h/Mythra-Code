@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
+import { useStarting } from "./frame/opening.ts";
 import { HeldCard } from "./held/HeldCard.tsx";
 import { Requests } from "./Requests.tsx";
 import { useLandLook } from "./receipt/useLand.ts";
@@ -33,6 +34,7 @@ function useOpenAgent(projectId: ProjectId, threadId: ThreadId) {
  */
 export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
   const { thread, status } = useThread(threadId);
+  const starting = useStarting();
   // Returning to a thread whose pull request is open looks at it again (Land), never on a timer.
   useLandLook(thread);
   const openAgent = useOpenAgent(projectId, threadId);
@@ -56,7 +58,7 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
         The engine couldn't load it.
       </Problem>
     );
-  if (!thread) return <Loading />;
+  if (!thread || starting) return <Loading />;
   if (thread.projectId !== projectId)
     return (
       <Problem
