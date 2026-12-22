@@ -117,6 +117,9 @@ recorded under each.
     inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
     updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a
     reply as the user (questions, G16, are the way to ask).
+    - First, Morgan's later ask: a page appears as part of the reply, not as a separate box. No border, header or
+      background at rest; the reply's column, type and rhythm; controls and a faint outline only on hover or focus,
+      so it is still clear what the agent drew.
 16. **G16 · Links and questions in the chat.** Added by Morgan later on 2026-12-22. Web and `localhost` links an
     agent writes open in the user's browser. Agents on every provider can ask the user questions (choices,
     several at once, free text) and get the answers, at every access level.
