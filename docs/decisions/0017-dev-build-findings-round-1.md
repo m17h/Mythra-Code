@@ -1,16 +1,16 @@
-# 0017 · Twelve changes from Morgan's first look at the dev build
+# 0017 · Thirteen changes from Morgan's first look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings F1–F12 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+- **Changes:** M7.8 findings F1–F13 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
   model picker, the sidebar footer);
   Settings › Appearance (design/system)
 
 ## Context
 
 Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
-Morgan added F6 and F7 later the same day, and F8 to F12 after looking at the dev build again.
+Morgan added F6 and F7 later the same day, and F8 to F13 after looking at the dev build again.
 
 ## Decisions
 
@@ -102,6 +102,15 @@ Morgan added F6 and F7 later the same day, and F8 to F12 after looking at the de
     on its own. It links to [mythra.work](https://mythra.work) to download it.
 12. **F12 · The Inbox stops listing keyboard shortcuts.** The shortcuts button at the top right already shows them.
     The Inbox keeps at most one quiet hint.
+
+13. **F13 · The top favorite is the default model, and the picker shows only providers that are set up.** Added by
+    Morgan later on 2026-12-22.
+    - Favorites can be reordered by dragging (and from the keyboard), only within Favorites. The model at the top is
+      the default for every new thread, and the picker marks it "Default". With no favorites, the default is as
+      before. A project that sets its own default model keeps it for that project's threads.
+    - Providers that aren't set up (OpenRouter and Cursor until the user adds them, or any provider that isn't ready)
+      don't appear in the model picker. A favorite whose provider isn't set up is skipped for the default.
+    - Every provider shows its real logo, OpenRouter's and Cursor's included.
 
 ## What it rules out
 
