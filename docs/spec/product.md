@@ -354,6 +354,21 @@ where it was, a thread or the Inbox.
   New thread. Back goes to where the app was.
 - Chats and projects without Git have no Receipt, so they never have an entry that says "finished".
 
+**Notifications** [A1, M2.12] come from the desktop app itself, so also while its window is closed (§2.20). A
+setting turns them off.
+
+- **What is told:** a request, or anything else that waits on the user; the end of a run; the end of checks
+  started by hand; and a run that began by itself after finished work (a queued message, a wake).
+- **A run is told once, when nothing of it goes on any more:** after its last check, at the first check that fails,
+  or when it breaks off. While its sub-agents work it isn't over, because their results wake it. What the user
+  stopped is no news to them, and a sub-agent's end is its parent agent's news.
+- **Each of these is told at most once:** not again after a reload, a reconnect or a new window. A message
+  that's held a second time is told again.
+- **With the window in front,** only requests and failed checks are told, and nothing about the thread on screen. A
+  Receipt doesn't show its thread's requests, so those are told there too.
+- **A click opens the window on what it's about:** the Receipt of work that has one, else the thread. That comes
+  before the Inbox's news.
+
 **Order [M4.6].** The page says how it's ordered, in one sentence under its title. The user can change it:
 
 - **Pin** puts a thread in a section of its own on top, in the order pinned (up to 50). A pinned row keeps its

@@ -1,9 +1,9 @@
 //! The tray count, and which of the engine's news is worth a notification, from its `desk` topic
 //! (protocol.md §3.4, §5.10). Pure: `watch.rs` feeds it what arrives and shows what it returns.
 //!
-//! An event is claimed by its id before it's shown or kept quiet, so it's told once however often it
-//! arrives: in another delta, or in the snapshot after a reconnect. The claims live in the shell's
-//! process, which outlives the page and its window.
+//! A request, a run's start and its end are claimed by their ids before they're shown or kept quiet, so
+//! each is told once however often it arrives: in another delta, or in the snapshot after a reconnect.
+//! The claims live in the shell's process, which outlives the page and its window.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -23,8 +23,6 @@ struct DeskEntry {
     thread_id: Option<String>,
     title: String,
     detail: String,
-    /// When it came up: the same id with another time is another one.
-    since: String,
     #[serde(default)]
     refs: Refs,
 }
@@ -32,6 +30,8 @@ struct DeskEntry {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Refs {
+    #[serde(default)]
+    request_id: Option<String>,
     #[serde(default)]
     turn_id: Option<String>,
 }
@@ -220,7 +220,8 @@ impl Desk {
             kind if NEEDS_YOU.contains(&kind) => "Needs you",
             _ => return None,
         };
-        let new = self.claim(format!("{} {}", e.id, e.since)) && !there;
+        // A request never opens twice. Anything else can come up again: a message can be held once more.
+        let new = !there && (e.refs.request_id.is_none() || self.claim(e.id.clone()));
         new.then(|| toast(Reason::NeedsYou, label, e, &e.detail))
     }
 

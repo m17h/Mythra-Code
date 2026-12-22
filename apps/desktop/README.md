@@ -210,28 +210,40 @@ and no Updates group in Settings, and ask nobody.
   WebSocket client, subscribed to `desk` and `settings`, so the tray and notifications work while the
   window is hidden and don't depend on the web view.
   - It reconnects with backoff (1 s, doubling to 30 s) and resubscribes after a delta gap. A
-    reconnect diffs the fresh snapshot against what it knew, so nothing that appeared meanwhile is
-    missed, and the first snapshot after start-up notifies about nothing.
+    reconnect tells what the fresh snapshot has and the shell hasn't told yet, so nothing that came up
+    meanwhile is missed. The first snapshot after start-up notifies about nothing. After a
+    `sub.resnapshot` any batch number is the next one: the engine counts on.
   - It pings every 15 s: the engine's heartbeat can drop a client that only answers pings (see
     PROGRESS.md).
   - The connection counts as a client, so the engine doesn't idle-exit while the shell is running.
-- **Notifications** (`notify.rs`) are WinRT toasts through `tauri-winrt-notification`. The Tauri
-  notification plugin can't report a click on desktop.
-  - They fire when a Desk entry appears or changes:
-    - an approval, question or other bucket-1 decision ("Approval needed", "Question for you",
-      "Needs you"), except a queue held after a restart;
-    - checks failed;
-    - a turn finished (its `running` entry went away, or a ready-to-review entry appeared) while
-      the window isn't in front;
-    - a turn the window didn't start (a queued follow-up, a woken launcher) while the window isn't
-      in front ("Follow-up started").
-  - There's one toast per thread per batch, the most important one, and none for the thread the
-    focused window shows (`shell_set_active_thread`).
+- **Notifications** (`attention.rs`, `notify.rs`) are WinRT toasts through `tauri-winrt-notification`.
+  The Tauri notification plugin can't report a click on desktop. The rules are in
+  [product.md §2.8](../../docs/spec/product.md#28-desk-a1-basic-m4-full).
+  - **Only the shell notifies,** never the engine or the page. Its process outlives the page and the
+    window, so what it has told stays told.
+  - **The engine says what is news:**
+    - a new bucket-1 entry on the Desk: "Approval needed", "Question for you", "Needs you". Not a queue
+      held after a restart;
+    - `finishedWork` (protocol.md §5.10): "Finished", "Failed", "Interrupted" or "Checks failed" for a run,
+      once, and "Checks passed" or "Checks failed" for checks started by hand. The shell used to guess
+      this from entries that come and go, and told one run up to four times;
+    - a run the window didn't start: "Follow-up started". A thread whose run ended without being called
+      finished was only waiting for its sub-agents, so the run their results start isn't one.
+  - **A request, a run's start and its end are claimed by their ids** before they're shown or kept quiet (the
+    last 1000), so a change to the entry, a reconnect or a page reload can't bring them back. Anything else
+    that waits on the user is told when its entry comes up: a message can be held a second time.
+  - There's one toast per thread per batch, the most important one.
+  - **With the window in front,** "Finished" and "Follow-up started" stay quiet, and so does all news of the
+    thread it shows. The page says which one that is (`shell_set_active_thread`), and whether it shows its
+    Receipt: no request can be answered there, so those are told.
   - `settings.notifications.enabled` turns them off. When it's absent, they're on.
   - "In front" is asked of the OS (`GetForegroundWindow`) each time, because Tauri's `Focused`
     events go missing while WebView2 holds the focus.
-  - Clicking a toast shows and focuses the window and emits `mythra:navigate`
-    (`ShellNavigate` in `packages/protocol/src/shell.ts`).
+  - **A click** opens the window on what the toast is about. The shell keeps that (`ShellNavigate` in
+    `packages/protocol/src/shell.ts`), emits `mythra:navigate` and shows the window; the page takes it with
+    `shell_take_navigation`, once (`apps/web/src/frame/notifications.ts`). The page also asks when it
+    starts, so a click counts while it loads, or when there was no window. The event goes out first, so the
+    page knows a click is coming before it would open on the Inbox.
   - Installed builds use the bundle identifier as the AppUserModelID. Dev builds borrow PowerShell's,
     so their toasts say "Windows PowerShell".
 - **Folder picker** (`pick.rs`): `shell_pick_folder {title?}` shows the native folder dialog over
@@ -477,3 +489,22 @@ dark, and of its questions are in `%LOCALAPPDATA%\mythra-dev\shots\updates\`.
 Not checked: a click on the toast's popup; a click on the tray's entry (the drill uses `--update`, which
 calls the same function); an engine that doesn't stop during an update, which shows an error and changes
 nothing; a download that breaks off halfway.
+
+## Verified on the PC for notifications (2026-12-22)
+
+Windows 11 Home 10.0.26300. A debug build with an identity of its own, on a fake engine with scripted
+agents: a run with two checks, and one that asks for approval. A hook that isn't in the code wrote each toast
+to `shell.log` instead of showing it, and played the click on the last one through `notify::navigate`. The
+window was put in front with a real mouse click.
+
+| The window | What was told | After the click |
+| --- | --- | --- |
+| In front, on the thread | ✔ Nothing: not its approval, and not that it finished | |
+| In front, on another thread | ✔ One "Approval needed" | ✔ The thread, with the request on screen |
+| On the thread, behind another window | ✔ One "Approval needed" (and "Follow-up started", because the script sent the message, not the window) | |
+| In the tray | ✔ One "Approval needed" and one "Finished", and nothing more when the page was reloaded | ✔ The finished run's Receipt, although the Inbox had news too. A reload later doesn't go there again |
+| Minimized | ✔ One "Checks failed", for a run with one check failed and one passed | ✔ Its Receipt |
+| In the tray, the page still loading | | ✔ The thread |
+| In the tray, opened without a click | | ✔ The Inbox, as before |
+
+Not checked: a click on a real toast's popup. What a click calls was, and it's the same function.

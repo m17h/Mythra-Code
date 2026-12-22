@@ -17,14 +17,16 @@ fn at(thread: &str, receipt: bool) -> Focus {
 fn entry(id: &str, thread: &str, bucket: u8, kind: &str, turn: &str) -> Value {
     json!({
         "id": id, "bucket": bucket, "kind": kind, "projectId": "prj_1", "threadId": thread,
-        "title": "Title", "detail": "Run it?", "since": "10:00", "refs": { "turnId": turn },
+        "title": "Title", "detail": "Run it?", "refs": { "turnId": turn },
     })
 }
 fn running(thread: &str, turn: &str) -> Value {
     entry(&format!("running:{thread}"), thread, 4, "running", turn)
 }
 fn approval(request: &str, thread: &str) -> Value {
-    entry(&format!("request:{request}"), thread, 1, "approval", "u1")
+    let mut entry = entry(&format!("request:{request}"), thread, 1, "approval", "u1");
+    entry["refs"]["requestId"] = request.into();
+    entry
 }
 fn finished(turn: &str, thread: &str, outcome: &str) -> Value {
     json!({
@@ -98,6 +100,21 @@ fn an_approval_is_told_once_whatever_the_window_did_since() {
     // Answered: the same run goes on, which isn't a follow-up.
     let answered = json!([gone("request:r1"), up(running("t1", "u1"))]);
     assert_eq!(desk.delta(&answered, &away()), []);
+    // Its project was taken out of Mythra and put back.
+    let back = json!([gone("request:r2"), up(approval("r2", "t2"))]);
+    assert_eq!(desk.delta(&back, &away()), []);
+}
+
+#[test]
+fn a_message_that_is_held_again_is_told_again() {
+    let mut desk = started();
+    let mut tell = |ops: Value| labels(desk.delta(&ops, &away()));
+    let held = up(entry("queueHeld:q1", "t1", 1, "spendingLimit", "u1"));
+    assert_eq!(tell(json!([held])), ["Needs you"]);
+    assert!(tell(json!([held])).is_empty());
+    // The user raised the limit, and it was reached again.
+    assert!(tell(json!([gone("queueHeld:q1")])).is_empty());
+    assert_eq!(tell(json!([held])), ["Needs you"]);
 }
 
 #[test]
