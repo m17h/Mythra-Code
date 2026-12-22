@@ -28,20 +28,25 @@ What you allow runs with your own account's rights, so read a command before you
 
 ## Send a message while it works
 
-- **Enter** puts your message in line. The agent gets it when it finishes this turn.
+- **Enter** puts your message in line. The agent gets it when it's done with the last one.
 - **Ctrl+Enter** sends it right away, into the work that's going on.
 - **Stop** (`Ctrl+.`) stops the agent.
 
-A message marked **Held** wasn't sent, because something changed after you wrote it: the turn before it
-didn't finish, say, or you picked another model. Point at it to see why. Press **Send now** if you still
-want it sent.
+A message marked **Held** wasn't sent, because something changed after you wrote it. You picked another model,
+say, or the work before it was stopped. Point at it to see why. Press **Send now** if you still want it sent.
 
 Type `@` to point the agent at a file. Press + to attach images.
 
+## Ask for a picture
+
+Say "show me how sign-in works as a diagram" or "chart these numbers", and the agent can draw it right in the
+thread.
+
 ## Undo a turn
 
-Point at your message and press **Undo this turn**. Mythra lists the files that go back to how they were
-before that message, and undoes any later turns too. Changed your mind? Press **Redo**.
+A turn is one message from you, and everything the agent did with it. Point at your message and press
+**Undo this turn**. Mythra lists the files that go back to how they were before that message. Later turns are
+undone too. Changed your mind? Press **Redo**.
 
 Only files go back. The conversation stays, and the agent isn't told, so mention it in your next message.
 

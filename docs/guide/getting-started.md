@@ -28,7 +28,11 @@ Mythra uses the agents on your computer, with the sign-in they already have. You
 | Claude Code | A Claude subscription or an Anthropic API key | [Install it](https://code.claude.com/docs/en/setup), then run `claude auth login` |
 | Codex | A ChatGPT plan or an OpenAI API key | [Install it](https://developers.openai.com/codex/cli), then run `codex login` |
 
-Then open **Settings › Providers** in Mythra and press **Check again**. It should say **Signed in**.
+To run a command, press the Windows key, type `powershell` and press Enter. Then type the command and press
+Enter again.
+
+When you're signed in, press **Settings** at the bottom of Mythra's sidebar, choose **Providers** and press
+**Check again**. It should say **Signed in**.
 
 OpenRouter and Cursor work too. See [Providers, accounts and API keys](providers.md).
 
@@ -76,6 +80,7 @@ folder of its own.
 | Word | What it means |
 | --- | --- |
 | Thread | One conversation with an agent, about one piece of work. |
+| Turn | One message from you, and everything the agent did with it. |
 | Attempt | One try at a task. The first is A. If you ask for another try, it's B. |
 | Worktree | The separate copy of your project that a thread works in. |
 | Receipt | Mythra's own record of what an attempt changed, and whether it works. |
