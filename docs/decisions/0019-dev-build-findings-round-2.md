@@ -85,8 +85,19 @@ recorded under each.
      only once something has been moved.
 8. **G8 · Project instructions can be edited in the app.** "Open in editor" did nothing. It becomes Edit and Save
    right on the page, and a switch moves between `AGENTS.md` and `CLAUDE.md` when both exist.
+   - Cause, most likely: it did open Cursor, but slowly and behind Mythra (the engine launches it), with no
+     "opening" note and any error hidden.
+   - As built: Edit, Save (Ctrl+S) and Cancel on the page, with saved, unsaved and failed states; unsaved edits
+     are never dropped without asking; a file changed on disk is never overwritten silently. A tab per file says
+     which agent reads it, and notes when `CLAUDE.md` only points to `AGENTS.md`. The same editor is in the
+     project's settings. Fixed on the way: a folder with only `CLAUDE.md` counted as having no instructions,
+     saving could write through a link outside the project, and a linked `CLAUDE.md` could be replaced by its
+     import line. Project settings may still edit instruction files in subfolders (M3.17's folder rules).
 9. **G9 · A project's access level can be changed later.** It sets the starting level for the project's new
    threads (decision 0018), and can be changed in the project's settings with the same rules.
+   - It already could, under the project's ⋯ › Agents; General now shows the current preset with a Change button.
+     It sets new threads' starting access and effort (and model, if the preset has one); existing threads keep
+     theirs. Its sub-agent and follow-up limits apply to every thread in the project from the next launch.
 10. **G10 · The project's ⋯ menu gets "Show in File Explorer" and "Remove from Mythra".** Removing takes the project
     out of the app only; its folder and files stay on the computer.
     - As built: removal can't start while any of the project's threads or sub-agents is working, waiting on the

@@ -691,8 +691,8 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] G5 New Claude models (Opus 5.6, Sonnet 5.6) appear in the model picker.
   - [x] G6 Settings › Updates: check for Mythra updates, and update Claude Code and Codex.
   - [x] G7 The Inbox has no subtitle.
-  - [ ] G8 Project instructions are edited and saved in the app, with a switch between AGENTS.md and CLAUDE.md.
-  - [ ] G9 A project's access level can be changed later, for its new threads.
+  - [x] G8 Project instructions are edited and saved in the app, with a switch between AGENTS.md and CLAUDE.md.
+  - [x] G9 A project's access level can be changed later, for its new threads.
   - [x] G10 The project menu has Show in File Explorer and Remove from Mythra (the folder stays).
   - [x] G11 In a thread, the usage footer shows that thread's provider unless the user switches it.
   - [ ] G12 A welcoming first-run flow: connect a provider, optionally GitHub, a first project, and a short tour of how to work in Mythra; skippable, resumable, rerunnable.
