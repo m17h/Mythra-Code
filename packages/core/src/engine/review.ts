@@ -15,13 +15,20 @@ export interface ReceiptSummary {
 
 export interface ReviewView {
   receipt: ReceiptSummary | null;
-  /** The latest Receipt's check runs, in its order. */
+  /** The latest Receipt's check runs on this attempt, in its order; never a run on the base. */
   checks: { id: string; status: CheckRun["status"] }[];
-  /** This thread's check runs that haven't ended. */
+  /** This thread's check runs that haven't ended and work in its checkout. */
   live: string[];
+  /** Its reproduction checks that haven't ended. They run on copies, so nothing waits for them. */
+  copies: string[];
 }
 
-export const EMPTY_REVIEW: ReviewView = { receipt: null, checks: [], live: [] };
+export const EMPTY_REVIEW: ReviewView = { receipt: null, checks: [], live: [], copies: [] };
+
+/** Checks of either kind are still going on (activity `checking`). */
+export function isChecking(r: ReviewView | null | undefined): boolean {
+  return r ? r.live.length + r.copies.length > 0 : false;
+}
 
 const LIVE: readonly CheckRun["status"][] = ["queued", "preparing", "running", "verifying"];
 const LIVE_SQL = `(${LIVE.map((s) => `'${s}'`).join(", ")})`;
@@ -37,7 +44,11 @@ const RECEIPT_COLUMNS = `id, thread_id, created_at,
   json_extract(doc, '$.stats.insertions') AS insertions,
   json_extract(doc, '$.stats.deletions') AS deletions,
   json_array_length(doc, '$.risks') AS risks,
-  json_extract(doc, '$.checkRunIds') AS check_ids`;
+  json_extract(doc, '$.checkRunIds') AS check_ids,
+  json_extract(doc, '$.reproRunIds') AS repro_ids`;
+
+const RUN_COLUMNS = `id, thread_id, status, json_extract(doc, '$.kind') AS kind,
+  json_extract(doc, '$.target') AS target`;
 
 /** Reads for one thread (a step's view). */
 export function reviewReads(threadId: string): { sql: string; params: string[] }[] {
@@ -45,10 +56,12 @@ export function reviewReads(threadId: string): { sql: string; params: string[] }
   return [
     { sql: `SELECT ${RECEIPT_COLUMNS} FROM receipts WHERE id = ${latest}`, params: [threadId] },
     {
-      sql: `SELECT id, thread_id, status FROM check_runs WHERE thread_id = ?
-              AND (status IN ${LIVE_SQL} OR id IN (SELECT value FROM json_each(
-                (SELECT json_extract(doc, '$.checkRunIds') FROM receipts WHERE id = ${latest}))))`,
-      params: [threadId, threadId],
+      sql: `SELECT ${RUN_COLUMNS} FROM check_runs WHERE thread_id = ?
+              AND (status IN ${LIVE_SQL} OR id IN (SELECT j.value FROM receipts r,
+                json_each(r.doc, '$.checkRunIds') j WHERE r.id = ${latest}
+                UNION ALL SELECT j.value FROM receipts r,
+                json_each(r.doc, '$.reproRunIds') j WHERE r.id = ${latest}))`,
+      params: [threadId, threadId, threadId],
     },
   ];
 }
@@ -59,9 +72,11 @@ export function reviewReadsFor(threadIdsSql: string): { sql: string }[] {
   return [
     { sql: `SELECT ${RECEIPT_COLUMNS} FROM receipts WHERE id IN (${latest})` },
     {
-      sql: `SELECT id, thread_id, status FROM check_runs WHERE thread_id IN (${threadIdsSql})
+      sql: `SELECT ${RUN_COLUMNS} FROM check_runs WHERE thread_id IN (${threadIdsSql})
               AND (status IN ${LIVE_SQL} OR id IN (SELECT j.value FROM receipts r,
-                json_each(json_extract(r.doc, '$.checkRunIds')) j WHERE r.id IN (${latest})))`,
+                json_each(r.doc, '$.checkRunIds') j WHERE r.id IN (${latest})
+                UNION ALL SELECT j.value FROM receipts r,
+                json_each(r.doc, '$.reproRunIds') j WHERE r.id IN (${latest})))`,
     },
   ];
 }
@@ -70,8 +85,15 @@ export function reviewReadsFor(threadIdsSql: string): { sql: string }[] {
 export function parseReview(threadId: string, receipts: Row[], runs: Row[]): ReviewView {
   const r = receipts.find((x) => x.thread_id === threadId);
   const mine = runs.filter((x) => x.thread_id === threadId);
-  const status = new Map(mine.map((x) => [String(x.id), String(x.status) as CheckRun["status"]]));
-  const ids: string[] = r?.check_ids ? (JSON.parse(String(r.check_ids)) as string[]) : [];
+  const status = new Map(
+    mine
+      .filter((x) => x.target !== "base")
+      .map((x) => [String(x.id), String(x.status) as CheckRun["status"]]),
+  );
+  const idsIn = (v: unknown) => (v ? (JSON.parse(String(v)) as string[]) : []);
+  const ids = [...idsIn(r?.check_ids), ...idsIn(r?.repro_ids)];
+  const live = mine.filter((x) => LIVE.includes(String(x.status) as never));
+  const isCopy = (x: Row) => x.kind === "reproduction";
   return {
     receipt: r
       ? {
@@ -87,14 +109,27 @@ export function parseReview(threadId: string, receipts: Row[], runs: Row[]): Rev
       const s = status.get(id);
       return s ? [{ id, status: s }] : [];
     }),
-    live: mine.filter((x) => LIVE.includes(String(x.status) as never)).map((x) => String(x.id)),
+    live: live.filter((x) => !isCopy(x)).map((x) => String(x.id)),
+    copies: live.filter(isCopy).map((x) => String(x.id)),
   };
 }
 
-/** The review after a Receipt (and the check runs it queued) was written. */
+/**
+ * The review after a Receipt was written. `runs` are the ones it names, new or used again; a base
+ * run among them may be another attempt's.
+ */
 export function withReceipt(r: Receipt, runs: readonly CheckRun[], prev: ReviewView): ReviewView {
-  const live = new Set(prev.live);
-  for (const run of runs) if (LIVE.includes(run.status)) live.add(run.id);
+  const mine = runs.filter((x) => x.threadId === r.threadId);
+  const status = new Map(
+    mine.filter((x) => x.target !== "base").map((x) => [x.id as string, x.status]),
+  );
+  const started = mine.filter((x) => LIVE.includes(x.status));
+  const add = (ids: string[], copies: boolean) => [
+    ...new Set([
+      ...ids,
+      ...started.filter((x) => (x.kind === "reproduction") === copies).map((x) => x.id),
+    ]),
+  ];
   return {
     receipt: {
       id: r.id,
@@ -104,21 +139,26 @@ export function withReceipt(r: Receipt, runs: readonly CheckRun[], prev: ReviewV
       deletions: r.stats.deletions,
       risks: r.risks.length,
     },
-    checks: r.checkRunIds.map((id) => ({
-      id,
-      status: runs.find((x) => x.id === id)?.status ?? "queued",
-    })),
-    live: [...live],
+    checks: [
+      ...r.checkRunIds.map((id) => ({ id, status: status.get(id) ?? "queued" })),
+      ...(r.reproRunIds ?? []).flatMap((id) => {
+        const s = status.get(id);
+        return s ? [{ id, status: s }] : [];
+      }),
+    ],
+    live: add(prev.live, false),
+    copies: add(prev.copies, true),
   };
 }
 
 /** The review after one of the thread's check runs changed. */
 export function withCheckRun(run: CheckRun, prev: ReviewView): ReviewView {
-  const live = prev.live.filter((id) => id !== run.id);
-  if (LIVE.includes(run.status)) live.push(run.id);
+  const key = run.kind === "reproduction" ? "copies" : "live";
+  const going = prev[key].filter((id) => id !== run.id);
+  if (LIVE.includes(run.status)) going.push(run.id);
   return {
     ...prev,
     checks: prev.checks.map((c) => (c.id === run.id ? { id: c.id, status: run.status } : c)),
-    live,
+    [key]: going,
   };
 }

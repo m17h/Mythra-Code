@@ -123,11 +123,12 @@ export async function gatherFacts(
     },
     { sql: "SELECT count(*) AS n FROM turns WHERE thread_id = ?", params: t },
     { sql: "SELECT doc FROM receipts WHERE thread_id = ?", params: t },
-    // The latest run of each check on this thread.
+    // The latest run of each check on this attempt (a reproduction's run on the base isn't one).
     {
       sql: `SELECT doc FROM check_runs WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER
               (PARTITION BY check_id ORDER BY coalesce(started_at, '') DESC, id DESC) AS n
-              FROM check_runs WHERE thread_id = ?) WHERE n = 1)`,
+              FROM check_runs WHERE thread_id = ? AND json_extract(doc, '$.target') != 'base')
+              WHERE n = 1)`,
       params: t,
     },
     {

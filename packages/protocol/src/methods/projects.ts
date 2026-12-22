@@ -79,7 +79,19 @@ export const projectCommands = {
   "checks.save": command(
     "host",
     { expectRev: "reqWithCheckId", target: "checkDefinition" },
-    z.object({ projectId: ProjectId, checkId: CheckId.optional(), draft: CheckDraft }),
+    z.object({
+      projectId: ProjectId,
+      checkId: CheckId.optional(),
+      draft: CheckDraft,
+      /** `reproduction` only, which needs it (M4.4): the check is for this thread's task. */
+      threadId: ThreadId.optional(),
+      /**
+       * Whose version of the scripts the command runs is approved. `base` (default): the one the task
+       * started with, else the project folder's, else this attempt's for a script only it has.
+       * `attempt`: this attempt's first, as its latest Receipt has it.
+       */
+      scripts: z.enum(["base", "attempt"]).optional(),
+    }),
     z.object({ checkId: CheckId, version: z.int().positive() }),
   ),
   "checks.reapprove": command(
@@ -98,7 +110,10 @@ export const projectCommands = {
   "checks.run": command(
     "host",
     none,
-    /** Default: all approved. */
+    /**
+     * Default: every approved candidate check. A reproduction check has to be named, and runs on the
+     * files of the thread's latest Receipt.
+     */
     z.object({ threadId: ThreadId, checkIds: z.array(CheckId).optional() }),
     z.object({ checkRunIds: z.array(CheckRunId) }),
   ),

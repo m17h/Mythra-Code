@@ -24,6 +24,7 @@ import { deskEntriesFor } from "./desk.ts";
 import { type FollowUpDesk, followUpDeskReads, parseFollowUpDesk } from "./desk-follow-ups.ts";
 import {
   EMPTY_REVIEW,
+  isChecking,
   parseReview,
   type ReviewView,
   reviewReads,
@@ -303,7 +304,7 @@ export class ThreadStep {
       childAwaitingLaunchApproval: false,
       threadHold: v.thread.hold !== null,
       headQueueEntryHeld: v.queue[0]?.state === "held",
-      liveCheckRun: (v.review?.live.length ?? 0) > 0,
+      liveCheckRun: isChecking(v.review),
       activeChildren: false,
     });
     v.thread = clean({ ...v.thread, activity, activeTurnId: v.activeTurn?.id ?? null });

@@ -1,9 +1,11 @@
 // About › Threads: how this thread is linked to others, each a link. The thread whose agent
-// launched it, the thread it was handed off from, the attempt that continues it (A2), and the
-// top-level threads its agent launched. Only links the engine reports; nothing is guessed.
+// launched it, the thread it was handed off from, the attempt that continues it (A2), the other
+// attempts at its task (A, B, …), and the top-level threads its agent launched. Only links the
+// engine reports; nothing is guessed.
 import type { EntityOf } from "@mythra/client";
 import type { ProjectId } from "@mythra/protocol";
 import type { ReactNode } from "react";
+import { useAttempts } from "../attempts/data.ts";
 import { threadGlyph } from "../frame/threads.ts";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import styles from "./about.module.css";
@@ -30,6 +32,8 @@ export function Related({
 }) {
   const { launches, launchedBy } = useLaunches(thread.id);
   const listed = useListedThreads(thread.projectId as ProjectId);
+  // AboutThread keeps the task's topic open, which brings them.
+  const attempts = useAttempts(thread.taskId);
   const links: Link[] = [];
   if (launchedBy) {
     links.push({
@@ -51,6 +55,15 @@ export function Related({
         at: t.createdAt,
       });
     }
+  }
+  for (const t of attempts) {
+    if (t.id === thread.id || links.some((l) => l.threadId === t.id)) continue;
+    links.push({
+      key: `a:${t.id}`,
+      threadId: t.id,
+      lead: `Attempt ${t.label} at the same task`,
+      at: t.createdAt,
+    });
   }
   for (const l of launches) {
     links.push({

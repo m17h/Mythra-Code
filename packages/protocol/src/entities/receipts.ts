@@ -79,6 +79,12 @@ export const Receipt = z.object({
   stats: DiffStats,
   files: z.array(DiffFileEntry),
   checkRunIds: z.array(CheckRunId),
+  /**
+   * Reproduction checks (M4.4): for each, this attempt's run on `tree` and the run on the task's base
+   * it's compared with (`CheckRun.target`). The attempts of a task share its base runs, so one may
+   * name another thread.
+   */
+  reproRunIds: z.array(CheckRunId).optional(),
   risks: z.array(RiskFlag),
   agentReport: AgentReport.nullable(),
   usage: UsageAmount.optional(),
