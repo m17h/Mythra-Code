@@ -117,7 +117,7 @@ export function RolesGroup({ m, only }: { m: Model; only?: readonly AgentRole[] 
                 own={Boolean(own?.provider || own?.model)}
                 providers={m.providers}
                 models={m.models}
-                inheritLabel={r.id === "main" ? "Provider default" : "Same as Threads"}
+                inheritLabel={r.id === "main" ? "Your default model" : "Same as Threads"}
                 disabled={m.writer.disabled}
                 onChange={(c) => write(r.id, c as Record<string, string | null>)}
               />

@@ -26,6 +26,7 @@ import {
   type FakeScript,
   type McpServerConfig,
   type ProviderAdapter,
+  type ProviderModel,
 } from "@mythra/provider-kit";
 import { memoryBackend } from "@mythra/voice";
 import { TestRunner } from "vitest";
@@ -65,6 +66,8 @@ function recording(
 export interface FixtureOptions {
   parent: FakeScript;
   child: FakeScript;
+  /** What the child's provider offers; the fake's own list otherwise. */
+  childModels?: ProviderModel[];
   limits?: Partial<SubagentLimits>;
   /** Make the project a Git repository with one commit (worktree isolation), or with none. */
   git?: boolean | "noCommit";
@@ -159,7 +162,11 @@ export class McpFixture {
           this.parentInstructions,
         ),
         claude: recording(
-          createFakeAdapter({ script: o.child, closeGraceMs: 300 }),
+          createFakeAdapter({
+            script: o.child,
+            closeGraceMs: 300,
+            ...(o.childModels ? { models: o.childModels } : {}),
+          }),
           this.childServers,
           this.childInstructions,
         ),

@@ -27,6 +27,7 @@ afterEach(() => {
 
 it("opens a chat or the project picked, and Ctrl+N the last one", async () => {
   const engine = new FakeEngine({ capabilities: [...FAKE_CAPABILITIES, "chats"] });
+  engine.handle("projectConfig.get", () => ({ resolved: { effective: { roles: { main: {} } } } }));
   for (const [id, name] of [
     ["prj_1", "acme"],
     ["prj_2", "billing"],

@@ -238,7 +238,7 @@ export function Picker({
     </div>
   );
   return (
-    <PickerContext value={{ close, panel }}>
+    <PickerContext value={{ close, panel, inDialog: layer !== null }}>
       {opener({
         ref: openerRef,
         type: "button",

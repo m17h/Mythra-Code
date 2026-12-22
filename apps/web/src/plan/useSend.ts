@@ -46,7 +46,7 @@ export function useSend({
     : !canSend
       ? "This device can't start threads"
       : (board.blocked ??
-        unavailable(choice.provider) ??
+        (choice.loading ? "Loading your defaults" : unavailable(choice.provider)) ??
         (choice.binding ? undefined : "Choose a model and access first"));
   /** What the runs may cost, to agree to first (M4.6). */
   const start = useStartGate({

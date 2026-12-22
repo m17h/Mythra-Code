@@ -60,21 +60,35 @@ export function PickerSection({ label, children }: { label: string; children: Re
   );
 }
 
-/** A row of choices inside the menu (effort): one click, not a second menu. */
+/**
+ * A row of choices inside the menu (effort): one click, not a second menu. Choosing leaves the picker
+ * open, so the choice can be seen and changed again.
+ */
 export function PickerSegmented<T extends string>({
   label,
   options,
   value,
   onChange,
+  onMenu,
   disabled,
 }: {
   label: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly {
+    value: T;
+    label: string;
+    /** A tag under the choice ("Default"). */
+    badge?: string | undefined;
+    tip?: string | undefined;
+    /** What a screen reader adds to its name. */
+    description?: string | undefined;
+  }[];
   value: T | undefined;
   onChange: (value: T) => void;
+  /** A right-click on a choice, or the menu key or Shift+F10 while it has focus. */
+  onMenu?: ((value: T) => void) | undefined;
   disabled?: boolean | undefined;
 }) {
-  const { close, panel } = useContext(PickerContext);
+  const { panel } = useContext(PickerContext);
   const stop = options.some((o) => o.value === value) ? value : options[0]?.value;
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -95,6 +109,7 @@ export function PickerSegmented<T extends string>({
       role={panel ? "radiogroup" : "group"}
       aria-label={label}
       className={styles.seg}
+      data-badged={options.some((o) => o.badge) ? "" : undefined}
       onKeyDown={onKey}
     >
       {options.map((o) => (
@@ -109,13 +124,19 @@ export function PickerSegmented<T extends string>({
           data-value={o.value}
           data-pick-stop={o.value === stop ? "" : undefined}
           data-pick-text={label}
+          data-tip={o.tip}
+          aria-description={o.description}
           onClick={() => {
-            if (disabled) return;
-            if (o.value !== value) onChange(o.value);
-            close();
+            if (!disabled && o.value !== value) onChange(o.value);
+          }}
+          onContextMenu={(event) => {
+            if (!onMenu) return;
+            event.preventDefault();
+            if (!disabled) onMenu(o.value);
           }}
         >
           {o.label}
+          {o.badge && <span className={styles.segBadge}>{o.badge}</span>}
         </button>
       ))}
     </div>

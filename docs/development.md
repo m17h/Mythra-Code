@@ -29,7 +29,7 @@ The desktop app also needs Rust. See [apps/desktop](../apps/desktop/README.md).
 | `pnpm typecheck` | `tsc` (TypeScript 7) over every project, in parallel. |
 | `pnpm boundaries` | dependency-cruiser package boundaries. |
 | `pnpm size` / `pnpm quirks` | The file-size and quirk-citation checks on their own. |
-| `pnpm dev:ui` | The real UI on a throwaway engine with fake providers and sample projects. Prints the address. |
+| `pnpm dev:ui` | The real UI on a throwaway engine with fake providers and sample projects. Prints the address. `--all-providers` sets up OpenRouter and Cursor too. |
 | `pnpm dev:web` | Only the UI's Vite server, for an engine you started yourself. |
 | `pnpm --filter @mythra/engine start` | The engine on its own, run from source. |
 | `pnpm desktop:dev` | The desktop app from this checkout, with an identity and data of its own. |

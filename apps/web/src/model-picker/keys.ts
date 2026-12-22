@@ -1,14 +1,21 @@
 // The model picker's keys: ↑/↓ move in the rail or the list (from the search field into the list
 // and back), ←/→ cross between the rail, a model and its star, a letter goes to the search field.
-// Esc and Tab are the panel's (ui/Picker).
+// Alt+↑/↓ move a favorite. Esc and Tab are the panel's (ui/Picker).
 import type { KeyboardEvent } from "react";
 
 const all = (root: HTMLElement, selector: string) => [
   ...root.querySelectorAll<HTMLElement>(selector),
 ];
 
-/** `pickFirst`: Enter in the search field picks the first result. */
-export function onPanesKey(event: KeyboardEvent<HTMLElement>, pickFirst: () => void): void {
+export function onPanesKey(
+  event: KeyboardEvent<HTMLElement>,
+  on: {
+    /** Enter in the search field picks the first result. */
+    pickFirst: () => void;
+    /** Moves a row of the list. Absent: these rows aren't in an order of the user's. */
+    reorder: ((from: number, to: number) => void) | undefined;
+  },
+): void {
   const root = event.currentTarget;
   const from = event.target as HTMLElement;
   const { key } = event;
@@ -26,7 +33,7 @@ export function onPanesKey(event: KeyboardEvent<HTMLElement>, pickFirst: () => v
     else if (key === "ArrowLeft" && !search.value) go(rail());
     else if (key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      pickFirst();
+      on.pickFirst();
     }
     return;
   }
@@ -41,6 +48,15 @@ export function onPanesKey(event: KeyboardEvent<HTMLElement>, pickFirst: () => v
   const line = all(root, inRail ? '[role="tab"]' : "[data-mp-row]");
   const at = line.findIndex((el) => el.contains(from));
   if (at < 0) return;
+  if (event.altKey && (key === "ArrowUp" || key === "ArrowDown")) {
+    event.preventDefault();
+    // A choice that isn't a model stands above the list, in no order.
+    const list = line[at]?.closest("[data-mp-list]");
+    const from = [...(list?.children ?? [])].indexOf(line[at] as Element);
+    const to = from + (key === "ArrowUp" ? -1 : 1);
+    if (list && from >= 0 && list.children[to]) on.reorder?.(from, to);
+    return;
+  }
   const part = (i: number, name: "main" | "star") =>
     line[i]?.querySelector<HTMLElement>(`[data-mp-${name}]`);
   const move = (i: number) => {

@@ -9,6 +9,10 @@ A thread is one conversation with an agent, about one piece of work.
 The buttons under the message box set the model, how hard it thinks (**Effort**), and what the agent may
 do. You can change them at any time. Changes count from your next message.
 
+Star the models you use most, and they show under **Favorites**. Drag them into the order you like: new
+threads start with the one at the top, unless the project has its own default. New threads start on
+**Medium** effort. To change that, right-click another level.
+
 | Access | What the agent may do |
 | --- | --- |
 | **Read only** | Read and answer. It doesn't change your files. |

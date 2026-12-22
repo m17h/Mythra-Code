@@ -77,6 +77,8 @@ const ICONS = {
     { d: "m8 11.75 2.6-3.4" },
     dot(8, 11.75, 0.95),
   ],
+  /** Drag to reorder. */
+  grip: [dot(6, 4), dot(10, 4), dot(6, 8), dot(10, 8), dot(6, 12), dot(10, 12)],
   gear: [{ d: gearPath() }, { c: [8, 8, 2.1] }],
   plus: [{ d: "M8 3.25v9.5M3.25 8h9.5" }],
   x: [{ d: "m4 4 8 8M12 4l-8 8" }],

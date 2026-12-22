@@ -75,7 +75,8 @@ describe("/mcp thread launch and follow-ups", () => {
   });
 
   it("launches a top-level thread on a brief and wakes the launcher once when it finishes", async () => {
-    f = await McpFixture.start({ parent: blocking, child: worker, git: true });
+    const childModels = [{ id: "opus", label: "Opus", default: true, efforts: ["low", "medium"] }];
+    f = await McpFixture.start({ parent: blocking, child: worker, childModels, git: true });
     const fx = f;
     const parent = await f.parentRunning();
     const agent = await f.client(parent.server);
@@ -104,6 +105,8 @@ describe("/mcp thread launch and follow-ups", () => {
     // A normal top-level thread: its own root, the brief as its first message, linked both ways.
     const launched = await f.thread(l.body.threadId);
     expect(launched.thread.lineage).toEqual({ kind: "root" });
+    // No effort was asked for: it starts on the user's default, like any new thread.
+    expect(launched.thread.binding).toMatchObject({ model: "opus", effort: "medium" });
     expect(launched.launchedBy).toMatchObject({ launcherThreadId: parent.threadId, chain: 1 });
     expect((launched.items as Item[]).find((i) => i.type === "user")).toMatchObject({
       text: "Fix the bugs in notes.txt.",

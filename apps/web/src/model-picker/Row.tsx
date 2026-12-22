@@ -1,7 +1,11 @@
-// One line of the model picker: the model, which picks it, and its star, which doesn't.
-import type { ReactNode } from "react";
+// One line of the model picker: the model, which picks it, and its star, which doesn't. A favorite can
+// also be dragged to another place.
+import type { PointerEvent, ReactNode } from "react";
 import { Icon } from "../ui/Icon.tsx";
 import styles from "./ModelPicker.module.css";
+
+const DEFAULT_TIP =
+  "New threads start with this model, because it's first in Favorites. A project can set its own.";
 
 export function Row({
   label,
@@ -14,6 +18,8 @@ export function Row({
   onFocus,
   onPick,
   star,
+  standard,
+  drag,
 }: {
   label: string;
   icon?: ReactNode | undefined;
@@ -28,16 +34,28 @@ export function Row({
   onFocus: () => void;
   onPick: () => void;
   star?: { on: boolean; blocked: string | undefined; toggle: () => void } | undefined;
+  /** The default for new threads. */
+  standard?: boolean | undefined;
+  /** It can be moved: this starts a drag. */
+  drag?: ((event: PointerEvent<HTMLLIElement>) => void) | undefined;
 }) {
   const tabIndex = stop ? 0 : -1;
   return (
-    <li data-mp-row="" data-next={next ? "" : undefined} className={styles.row} onFocus={onFocus}>
+    <li
+      data-mp-row=""
+      data-flip={drag && ""}
+      data-next={next ? "" : undefined}
+      className={styles.row}
+      onFocus={onFocus}
+      onPointerDown={drag}
+    >
       <button
         type="button"
         data-mp-main=""
         tabIndex={tabIndex}
         aria-current={checked || undefined}
         aria-disabled={why ? true : undefined}
+        aria-keyshortcuts={drag && "Alt+ArrowUp Alt+ArrowDown"}
         title={why}
         className={styles.main}
         onClick={() => !why && onPick()}
@@ -45,12 +63,27 @@ export function Row({
         {icon && <span className={styles.logo}>{icon}</span>}
         <span className={styles.label}>{label}</span>
         {sub && <span className={styles.sub}>{sub}</span>}
+        {standard && (
+          <span className={styles.badge} data-tip={DEFAULT_TIP}>
+            Default
+          </span>
+        )}
         {checked && (
           <span className={styles.tick}>
             <Icon name="check" size={14} />
           </span>
         )}
       </button>
+      {drag && (
+        <span
+          aria-hidden="true"
+          data-mp-grip=""
+          data-tip="Drag to reorder, or Alt+↑ and Alt+↓"
+          className={styles.grip}
+        >
+          <Icon name="grip" size={14} />
+        </span>
+      )}
       {star && (
         <button
           type="button"

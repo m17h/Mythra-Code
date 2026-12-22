@@ -833,8 +833,11 @@ interface Settings {
                                                            // order. A patch replaces a whole list
   favoriteModels?: { provider: ProviderId; model: string }[] /* ≤ 100 */;
                                                            // M7.8 F3 (decisions/0017); absent = none. Starred in the model picker,
-                                                           // in the order starred. A model its provider no longer offers stays
-                                                           // listed. A patch replaces the whole list
+                                                           // in the user's order: the first whose provider is ready is the
+                                                           // default for new threads (F13). A model its provider no longer
+                                                           // offers stays listed. A patch replaces the whole list
+  defaultEffort?: string;                                  // M7.8 F14; absent = "medium". The effort new threads start with, or the
+                                                           // nearest one the model has (`startingEffort`)
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```

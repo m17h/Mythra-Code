@@ -6,7 +6,12 @@
 import type { EntityOf } from "@mythra/client";
 import { useEffect } from "react";
 import { useClient, useSelector } from "../data/hooks.ts";
-import { CLAUDE_SPARK, CODEX_MARK } from "./logos/marks.generated.ts";
+import {
+  CLAUDE_SPARK,
+  CODEX_MARK,
+  CURSOR_CUBE,
+  OPENROUTER_GLYPH,
+} from "./logos/marks.generated.ts";
 
 type ProviderRef = Partial<Pick<EntityOf<"provider">, "id" | "displayName" | "logo">>;
 
@@ -21,6 +26,8 @@ const MARKS: Record<string, Mark> = {
   claude: { mark: CLAUDE_SPARK, fill: "var(--logo-claude)" },
   // The Codex mark is one colour, the text ink: black on light, white on dark.
   codex: { mark: CODEX_MARK, fill: "var(--text-1)", evenOdd: true },
+  cursor: { mark: CURSOR_CUBE, fill: "var(--logo-cursor)" },
+  openrouter: { mark: OPENROUTER_GLYPH, fill: "var(--logo-openrouter)" },
 };
 
 /** The provider's product name for group labels ("Claude Code · Claude Max"). */

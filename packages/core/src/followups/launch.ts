@@ -2,7 +2,15 @@
 // top-level thread (task, checkout, first turn carrying the brief), its `thread_launches` link and
 // the launching thread's follow-up. A worktree is created after the commit; the first turn waits
 // for it. A retried `clientRequestId` returns the stored launch instead of launching again.
-import type { Checkout, Project, ProviderId, Task, Thread } from "@mythra/protocol";
+import {
+  type Checkout,
+  DEFAULT_EFFORT,
+  type Project,
+  type ProviderId,
+  startingEffort,
+  type Task,
+  type Thread,
+} from "@mythra/protocol";
 import { accessFromMcp, type ThreadLaunchArgs } from "@mythra/protocol/mcp";
 import { accessRank, resolveChildAccess } from "../delegation/access.ts";
 import { type AgentCaller, commit, requireRun, ToolError } from "../delegation/context.ts";
@@ -12,7 +20,7 @@ import { resolveBinding } from "../engine/binding.ts";
 import { isChats } from "../engine/chats.ts";
 import { hasCommit, NO_COMMIT } from "../engine/first-commits.ts";
 import { leaseView } from "../engine/leases.ts";
-import { loadCheckout, loadProject, loadThread } from "../engine/rows.ts";
+import { loadCheckout, loadProject, loadSettings, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
 import { ThreadStep } from "../engine/view.ts";
 import { setupWorktree } from "../engine/worktree.ts";
@@ -171,6 +179,10 @@ export async function launchThread(
     notes.push("It shares this thread's checkout, so it may wait for your turn to end to start.");
   }
   const mode = target.info.capabilities.permissionModes.find((m) => m.level === access.access);
+  // A new thread like any other: with no effort asked for, it starts on the user's default.
+  const { settings } = await loadSettings(core.store, core.worktreeRoots);
+  const effort =
+    target.effort ?? startingEffort(settings.defaultEffort ?? DEFAULT_EFFORT, target.efforts);
   const nowMs = core.ports.clock.now();
   const at = new Date(nowMs).toISOString();
   const built = buildThread(h, {
@@ -181,7 +193,7 @@ export async function launchThread(
     binding: {
       provider: target.provider,
       model: target.model,
-      effort: target.effort,
+      effort,
       permissionMode: mode?.id ?? "",
     },
     at,

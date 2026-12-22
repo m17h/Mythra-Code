@@ -1,6 +1,7 @@
 // Global-lane commands: projects, trust, tasks and settings.
 import { basename } from "node:path";
 import {
+  DEFAULT_EFFORT,
   DEFAULT_INBOX_SETTINGS,
   DEFAULT_TITLE_SETTINGS,
   DEFAULT_USAGE_SHOW,
@@ -59,6 +60,7 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
     usage: patch(s.usage ?? { show: DEFAULT_USAGE_SHOW }, p.usage),
     inbox: patch(s.inbox ?? DEFAULT_INBOX_SETTINGS, p.inbox),
     favoriteModels: p.favoriteModels ?? s.favoriteModels ?? [],
+    defaultEffort: p.defaultEffort ?? s.defaultEffort ?? DEFAULT_EFFORT,
   };
 }
 
