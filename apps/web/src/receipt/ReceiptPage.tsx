@@ -181,7 +181,11 @@ function ReceiptFor({
         {head}
         {compared}
         <Outcome receipt={receipt} label={thread.label} />
-        <Told key={threadId} threadId={threadId} all={totals.get(threadId)?.instructions ?? []} />
+        <Told
+          key={`${threadId} told`}
+          threadId={threadId}
+          all={totals.get(threadId)?.instructions ?? []}
+        />
         {isStale(receipt) && (
           <p className={styles.stale} role="status">
             <Icon name="clock" size={14} className={styles.staleIcon} />
