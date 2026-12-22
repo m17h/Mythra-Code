@@ -666,7 +666,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
 - [ ] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light.
   - Findings from Morgan's look at the dev build, 2026-12-22 ([0017](../decisions/0017-dev-build-findings-round-1.md)):
   - [ ] F1 A new project is always a Git repository; a switch makes a private GitHub repository, named after the project unless the user renames it.
-  - [ ] F2 The sidebar footer shows the plan left, and dollars only for API-key billing; never a meaningless $0.00.
+  - [x] F2 The sidebar footer shows the plan left, and dollars only for API-key billing; never a meaningless $0.00. Hovering it lists every plan's 5-hour and weekly limits, and any of them can be pinned.
   - [ ] F3 A two-pane model picker (providers, then their models) with starred Favorites at the top, kept by the engine.
   - [ ] F4 No Project/Chat switch on the new-thread screen; New thread offers Chat or a project.
   - [ ] F5 The first send glides the composer down while the logo and heading fade.

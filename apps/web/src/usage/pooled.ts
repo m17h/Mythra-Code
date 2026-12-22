@@ -54,6 +54,25 @@ export function distinctSignIns<A extends PoolAccount>(accounts: readonly A[]): 
   });
 }
 
+/** What `planAccounts` reads of a provider. */
+export interface PlanProvider {
+  readonly accounts?: readonly PlanAccount[] | undefined;
+}
+interface PlanAccount extends PoolAccount {
+  readonly name: string;
+  readonly status: string;
+  readonly auth: { readonly billing: string };
+}
+
+/** A provider's accounts signed in on a plan, so they have plan limits to pool; one per person. */
+export function planAccounts<A extends PlanAccount>(p: {
+  readonly accounts?: readonly A[] | undefined;
+}): A[] {
+  return distinctSignIns(
+    (p.accounts ?? []).filter((a) => a.status === "ready" && a.auth.billing === "subscription"),
+  );
+}
+
 const accountOf = (l: PoolLimit) => l.account ?? MAIN;
 const clamp = (n: number) => Math.min(100, Math.max(0, n));
 

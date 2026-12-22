@@ -1,0 +1,115 @@
+// What the sidebar's Usage row and its card say (decisions/0017, F2): each signed-in plan's 5-hour
+// and weekly limits, and what was billed to API keys today. The row shows the one the user pinned,
+// else the tightest 5-hour limit, else the tightest weekly one, else today's API spend, else nothing.
+// Plan use costs nothing by the token, so its $0 is never shown as spend. Only what the engine
+// reports. Pure, so it is tested alone.
+import { API_SPEND_PIN, type UsageSummary } from "@mythra/protocol";
+import { spentUsd } from "./math.ts";
+import { type PlanProvider, type PoolLimit, planAccounts } from "./pooled.ts";
+import { resetText, type Share, type UsageShow, windowShare } from "./shown.ts";
+
+export { API_SPEND_PIN };
+
+/** The windows the card offers, in order. A plan that doesn't report one has no line for it. */
+const WINDOWS = [
+  { window: "5h", label: "5-hour" },
+  { window: "weekly", label: "Weekly" },
+] as const;
+
+export interface PlanLine {
+  /** The limit's entity id, which is what a pin keeps. */
+  readonly id: string;
+  readonly window: (typeof WINDOWS)[number]["window"];
+  readonly label: string;
+  readonly usedPercent: number;
+  /** Its text is "at limit" once it's all used. */
+  readonly share: Share;
+  readonly reset: string | null;
+}
+
+/** One sign-in on a plan, with the limits it reports. */
+export interface PlanGroup {
+  readonly provider: string;
+  /** The account's name, when the provider has more than one signed in. */
+  readonly account: string | undefined;
+  readonly asOf: readonly (string | undefined)[];
+  readonly lines: readonly PlanLine[];
+}
+
+export interface FooterProvider extends PlanProvider {
+  readonly id: string;
+}
+type Limit = PoolLimit & {
+  readonly reset?: boolean | undefined;
+  readonly asOf?: string | undefined;
+};
+
+export function planGroups(
+  limits: readonly Limit[],
+  providers: readonly FooterProvider[],
+  show: UsageShow,
+  now: number,
+): PlanGroup[] {
+  return providers.flatMap((p) => {
+    const signedIn = planAccounts(p);
+    const accounts = signedIn.length > 0 ? signedIn : [{ id: "main", name: undefined }];
+    return accounts.flatMap((a) => {
+      const own = limits.filter((l) => l.provider === p.id && (l.account ?? "main") === a.id);
+      const found = WINDOWS.flatMap(({ window, label }) => {
+        const l = own.find((x) => x.window === window);
+        if (!l || l.usedPercent === null) return [];
+        const share = windowShare(l, show);
+        const line: PlanLine = {
+          id: `${p.id}${l.account ? `@${l.account}` : ""}:${window}`,
+          window,
+          label,
+          usedPercent: l.usedPercent,
+          share: l.usedPercent >= 100 ? { ...share, text: "at limit" } : share,
+          reset: resetText(l, now),
+        };
+        return [{ line, asOf: l.asOf }];
+      });
+      if (found.length === 0) return [];
+      const account = accounts.length > 1 ? a.name : undefined;
+      const lines = found.map((f) => f.line);
+      return [{ provider: p.id, account, asOf: found.map((f) => f.asOf), lines }];
+    });
+  });
+}
+
+/**
+ * Dollars billed to API keys today; null for none or an unknown price. Mixed billing is "unknown"
+ * and its dollars already leave plan use out. A cloud account's bill is not an API key's.
+ */
+export function apiSpend(
+  today: Pick<UsageSummary["today"], "billing" | "estimatedCostUsd"> | undefined,
+): number | null {
+  const usd = today && today.billing !== "cloud" ? spentUsd(today) : null;
+  return usd !== null && usd > 0 ? usd : null;
+}
+
+export type Figure =
+  | { readonly kind: "plan"; readonly group: PlanGroup; readonly line: PlanLine }
+  | { readonly kind: "api"; readonly usd: number };
+
+/** The one figure the row shows. A pin that's no longer reported falls back to the default. */
+export function footerFigure(
+  groups: readonly PlanGroup[],
+  usd: number | null,
+  pinned: string | null,
+): Figure | null {
+  const all = groups.flatMap((group) =>
+    group.lines.map((line) => ({ kind: "plan" as const, group, line })),
+  );
+  const api = usd === null ? null : { kind: "api" as const, usd };
+  if (pinned === API_SPEND_PIN && api) return api;
+  const kept = all.find((f) => f.line.id === pinned);
+  if (kept) return kept;
+  for (const { window } of WINDOWS) {
+    const [first, ...rest] = all.filter((f) => f.line.window === window);
+    if (first) {
+      return rest.reduce((a, b) => (b.line.usedPercent > a.line.usedPercent ? b : a), first);
+    }
+  }
+  return api;
+}

@@ -20,7 +20,7 @@ import { Meter } from "./Meter.tsx";
 import { type Budget, type Credits, pressingBudget } from "./math.ts";
 import { PlanAccounts } from "./PlanAccounts.tsx";
 import s from "./PlanRow.module.css";
-import { distinctSignIns, type Pooled, pooledShare, poolWindows } from "./pooled.ts";
+import { type Pooled, planAccounts, pooledShare, poolWindows } from "./pooled.ts";
 import {
   ageText,
   budgetShare,
@@ -100,12 +100,6 @@ function pooledLines(pooled: readonly Pooled[], of: number, show: UsageShow, now
   }));
 }
 
-/** A provider's accounts signed in on a plan, so they have plan limits to pool; one per person. */
-const onPlan = (p: Provider) =>
-  distinctSignIns(
-    (p.accounts ?? []).filter((a) => a.status === "ready" && a.auth.billing === "subscription"),
-  );
-
 function creditsLine(c: Credits, show: UsageShow): Line {
   const resets = c.bound === "key" && c.resets ? `resets ${c.resets}` : null;
   const empty = c.remainingUsd !== null && c.remainingUsd <= 0;
@@ -157,7 +151,7 @@ export function PlanRow({
   const groups: Group[] = [];
   for (const p of providers) {
     const mine = limits.filter((l) => l.provider === p.id);
-    const members = onPlan(p);
+    const members = planAccounts(p);
     if (members.length > 1) {
       const pooled = poolWindows(
         mine,

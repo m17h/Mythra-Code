@@ -13,7 +13,7 @@
 │ ◌ Queue entries… 4m│                   queue row · composer                       │                      │
 │ ◷ Update the q… 6m ├──────────────────────────────────────────────────────────────┤                      │
 │                    │ drawer, only when asked: ● Run pnpm dev │ >_ Terminal │ + ⌄   │                      │
-│ ◔ Usage  $14 today │ output…                                                      │                      │
+│ ◔ Usage   62% left │ output…                                                      │                      │
 │ ⚙ Settings         │                                                              │                      │
 └────────────────────┴──────────────────────────────────────────────────────────────┴──────────────────────┘
 ```
@@ -21,9 +21,9 @@
 - **Sidebar** (`--sidebar-w` 256, resizable 220–360, `--bg-app`): brand row (◆ Mythra Code, ⌕ opens
   Ctrl+K), New thread, Inbox, Add project, then **project › thread** (no machine grouping), then
   **Chats** (M3.27: its label with a **+** for New chat, then the chats as thread rows; empty, one
-  `--text-3` line, "For questions that don't need a project"), Usage and Settings at the foot. A
-  sub-agent you are viewing nests under its thread (the only nested row). While a project's plan is on
-  screen, a **Plan** row stands above its threads (M5.2), so the sidebar says where you are. **Edit**
+  `--text-3` line, "For questions that don't need a project"), Usage (with a plan limit at its end, screens.md) and
+  Settings at the foot. A sub-agent you are viewing nests under its thread (the only nested row). While a
+  project's plan is on screen, a **Plan** row stands above its threads (M5.2), so the sidebar says where you are. **Edit**
   (M3.30, quiet `--fs-meta` text at the end of the Projects label) swaps the nav for **Select all** ·
   **Cancel** and the foot for a count over a full-width **Remove N** key button until it's done or Esc;
   every row becomes a checkbox in front of its glyph, and the Chats label selects all chats.

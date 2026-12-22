@@ -245,6 +245,14 @@ export const UsageShow = z.enum(["remaining", "used"]);
 export type UsageShow = z.infer<typeof UsageShow>;
 export const DEFAULT_USAGE_SHOW: UsageShow = "remaining";
 
+/**
+ * The figure the user pinned to the sidebar's Usage row (decisions/0017, F2): a plan limit's entity id
+ * ("claude:5h", "codex@acc_1:weekly"), or `apiSpend` for what API keys were billed today. Null or
+ * absent: none, so clients show their default; they do too while the pinned one isn't reported.
+ */
+export const UsagePin = z.string().min(1).max(200);
+export const API_SPEND_PIN = "apiSpend";
+
 /** At most this many threads pinned in the Inbox, and this many put in an order by hand. */
 export const INBOX_PINS_MAX = 50;
 export const INBOX_ORDER_MAX = 200;
@@ -287,7 +295,7 @@ const settingsShape = {
   /** Sub-agent guidance (M3.24). Absent (older stored settings) = none. */
   subagentGuidance: SubagentGuidance.optional(),
   /** Limits read as remaining or used (M3.37). Absent (older stored settings) = remaining. */
-  usage: z.object({ show: UsageShow }).optional(),
+  usage: z.object({ show: UsageShow, pinned: UsagePin.nullable().optional() }).optional(),
   /** Pins and order in the Inbox (M4.6). Absent (older stored settings) = the default order. */
   inbox: InboxSettings.optional(),
 };
@@ -311,7 +319,7 @@ export const SettingsPatch = z
     titles: TitleSettings.partial(),
     window: z.object({ onClose: WindowCloseBehavior }).partial(),
     subagentGuidance: SubagentGuidance,
-    usage: z.object({ show: UsageShow }).partial(),
+    usage: z.object({ show: UsageShow, pinned: UsagePin.nullable() }).partial(),
     /** Each list replaces the stored one. */
     inbox: InboxSettings.partial(),
   })

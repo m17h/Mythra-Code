@@ -28,6 +28,11 @@ Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. 
      "Claude · 62% left").
    - It shows dollars only when something was billed to an API key today.
    - When neither is known, it shows nothing. It never shows a $0 that means "not billed this way".
+   - Added by Morgan later on 2026-12-22: hovering the figure (or focusing it) opens a card with each plan's 5-hour
+     and weekly limits, and today's API spend if there is any. The user can pin one to the footer; the engine keeps
+     the choice. By default the footer shows the tightest 5-hour limit, or the tightest weekly one when no plan has a
+     5-hour limit; a 5-hour limit is never shown for a plan without one. Dollars show there when pinned, or when no
+     plan limit is known.
 3. **F3 · The model picker is two panes, as in T3 Code.** A sidebar lists the providers, and the models of the one
    picked show beside it.
    - The top of that sidebar is **Favorites** (a star). Any model can be starred or unstarred from its row.

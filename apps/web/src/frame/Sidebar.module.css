@@ -99,21 +99,14 @@
 }
 
 .navLabel {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
 }
 
 .end {
   display: flex;
   align-items: center;
+  min-width: 0;
   margin-left: auto;
-}
-
-.meta {
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
 }
 
 .hoverKbd {

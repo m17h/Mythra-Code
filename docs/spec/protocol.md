@@ -804,7 +804,10 @@ interface Settings {
   window?: { onClose: "quit" | "tray" };                   // M3.23, read by the desktop shell; absent = "quit"
   subagentGuidance?: string;                               // M3.24, ≤ 2,000 chars; "" or absent = none. Added to the
                                                            // instructions of sessions that can delegate, from their next run
-  usage?: { show: "remaining" | "used" };                 // M3.37; absent = "remaining". How every limit and budget
+  usage?: { show: "remaining" | "used"; pinned?: string | null };
+                                                           // pinned (decisions/0017, F2): what the sidebar's Usage row shows, a
+                                                           // ProviderLimit's id or "apiSpend"; null or absent = the default.
+                                                           // show: M3.37; absent = "remaining". How every limit and budget
                                                            // reads; warnings come at the same point either way
   inbox?: { pinned: ThreadId[] /* ≤ 50 */; order: ThreadId[] /* ≤ 200 */ };
                                                            // M4.6 (product.md §2.8); absent = the default order. `pinned` stay on
@@ -1600,6 +1603,7 @@ absolute and exist.
 interface UsageAmount { inputTokens: number; outputTokens: number; cachedInputTokens: number; reasoningTokens?: number; estimatedCostUsd: number | null /* null = unknown price */; billing: AuthSource["billing"] }
 interface UsageQuery { range: "today" | "7d" | "30d" | "month" | { from: Iso; to: Iso }; groupBy: ("provider" | "model" | "project" | "thread" | "day")[]; filter?: { provider?: ProviderId; projectId?: ProjectId; threadId?: ThreadId } }
 interface UsageRow { keys: Partial<Record<"provider" | "model" | "project" | "thread" | "day", string>>; amount: UsageAmount; turns: number }
+// Sent again as records are priced, and at local midnight, once a client has opened the topic.
 interface UsageSummary { today: UsageAmount; month: UsageAmount; byProvider: Record<ProviderId, UsageAmount>; pricingTableDate: string }
 // Id: "<provider>:<window>", or "<provider>@<account>:<window>" for an extra account (M3.38). asOf: when
 // usedPercent was last known (M3.37); reset: resetsAt passed, so usedPercent is 0 and asOf the reset time
