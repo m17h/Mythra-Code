@@ -1,18 +1,20 @@
-// Host actions (protocol.md §4.3): `host.openUrl` and `host.openInEditor`. The engine runs on the
-// host, so it opens things there. `prepare` checks the request and resolves what to start (read-only,
+// Host actions (protocol.md §4.3): `host.openUrl`, `host.openInEditor` and `host.reveal`. The engine
+// runs on the host, so it opens things there. `prepare` checks the request and resolves what to start (read-only,
 // outside the global lane); `command` starts it. A path opens only when its real path, every link
-// and junction resolved, lies inside a known project or checkout.
+// and junction resolved, lies inside a known project or checkout; one from a thread is shown only when
+// it's inside that thread's own checkout or project.
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import type { engine } from "@mythra/core";
+import { engine } from "@mythra/core";
 import type { Checkout, Project, Settings } from "@mythra/protocol";
-import { type Attached, EngineError, parseAll } from "./base.ts";
+import { type Attached, EngineError, loadProject, parseAll } from "./base.ts";
 import {
   defaultLaunch,
   editorLaunch,
   type HostPlatform,
   type Launch,
   type Launcher,
+  revealLaunch,
   urlLaunch,
   urlProblem,
 } from "./host-open.ts";
@@ -28,6 +30,8 @@ interface EditorArgs {
   checkoutId?: string;
 }
 
+type RevealArgs = { threadId: string; path: string } | { projectId: string };
+
 export class HostActions {
   readonly #a: Attached;
   readonly #launcher: Launcher;
@@ -40,7 +44,7 @@ export class HostActions {
   }
 
   static handles(method: string): boolean {
-    return method === "host.openUrl" || method === "host.openInEditor";
+    return ["host.openUrl", "host.openInEditor", "host.reveal"].includes(method);
   }
 
   /** What to start; refuses anything that may not open. */
@@ -51,6 +55,7 @@ export class HostActions {
       if (problem) throw refuse(problem);
       return urlLaunch(url, this.#platform);
     }
+    if (call.method === "host.reveal") return this.#reveal(call.args as RevealArgs);
     return this.#editor(call.args as EditorArgs);
   }
 
@@ -66,6 +71,21 @@ export class HostActions {
       });
     }
     return {};
+  }
+
+  async #reveal(a: RevealArgs): Promise<Launch> {
+    const { store, host } = this.#a;
+    const git = host.ports.git;
+    if ("threadId" in a) {
+      const [found] = await engine.locateFiles(store, git, a.threadId, [a.path]);
+      if (!found) throw refuse("It isn't in this thread's folder or project any more.");
+      return revealLaunch({ path: found.fullPath, dir: found.dir }, this.#platform);
+    }
+    const project = await loadProject(store, a.projectId);
+    const real = await git.realPath(project.path).catch((err: unknown) => {
+      throw new EngineError("INVALID_PARAMS", `Mythra can't find ${project.path}.`, { cause: err });
+    });
+    return revealLaunch({ path: real, dir: true }, this.#platform);
   }
 
   async #editor(a: EditorArgs): Promise<Launch> {

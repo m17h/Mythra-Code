@@ -14,6 +14,7 @@ import { MessageLine } from "../undo/UndoAction.tsx";
 import { AgentsRecord } from "./AgentsRecord.tsx";
 import { useTimelineEnv } from "./context.ts";
 import { Icon } from "./icons.tsx";
+import { FileLinks } from "./markdown/FileLinks.tsx";
 import { Markdown } from "./markdown/Markdown.tsx";
 import { EndedRow, NoticeRow, ReportRow, RequestRecord } from "./Records.tsx";
 import { RunRow } from "./RunRow.tsx";
@@ -101,7 +102,9 @@ function AssistantText({ item }: { item: ItemOf<"assistant"> }) {
   return (
     <div className={styles.reply}>
       <div ref={box} className={dw.source} onPointerOver={onPointerOver} {...{ [REPLY]: item.id }}>
-        <Markdown text={item.text} itemKey={item.id} openUrl={env.openUrl} />
+        <FileLinks threadId={env.threadId} itemId={item.id} off={item.streaming || !!env.stills}>
+          <Markdown text={item.text} itemKey={item.id} openUrl={env.openUrl} />
+        </FileLinks>
         {!item.streaming && (
           <PinAction
             threadId={env.threadId}

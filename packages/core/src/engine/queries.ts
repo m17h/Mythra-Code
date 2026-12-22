@@ -3,6 +3,7 @@
 import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
 import { criteriaHistory } from "../criteria/read.ts";
 import { readFiles } from "../evidence/read.ts";
+import { locateFiles } from "../files/locate.ts";
 import { searchFiles } from "../files/search.ts";
 import { previewChanges } from "../findings/request.ts";
 import { previewHandoff } from "../handoff/preview.ts";
@@ -121,6 +122,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return previewTick(core, p);
     case "files.search":
       return searchFiles(core, p);
+    case "files.locate":
+      return { files: await locateFiles(store, ports.git, p.threadId, p.paths) };
     case "blob.read":
       return readBlob(store, ports.blobs, p);
     case "providers.models": {

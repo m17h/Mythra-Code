@@ -161,6 +161,9 @@ export function agentInstructions(p: InstructionProfile): string {
     "- To explain or show your work visually (a chart, diagram, page or a screenshot you took),",
     "  call mythra_show; it appears in the conversation. Don't paste big HTML into your reply.",
   );
+  lines.push(
+    "- Name files as code, by path from your working folder: `src/app.ts:42`. The user can click them.",
+  );
   lines.push("- When your work is done, call mythra_report once before your final message.");
   if (p.depth > 0) {
     lines.push(

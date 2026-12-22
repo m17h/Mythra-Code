@@ -1,7 +1,9 @@
 // Inline markdown: code spans, emphasis, strikethrough, links, autolinks and hard breaks, as React
-// nodes. Only http(s) links become links, and they open through the engine (`host.openUrl`), never
-// by navigating the app's own window.
+// nodes. Only http(s) links and files the engine finds (FileLinks.tsx) become links, and the engine
+// opens them (`host.openUrl`, `host.reveal`), never the app's own window.
 import type { ReactNode } from "react";
+import { CodeSpan, FileLink, InsideLink } from "./FileLinks.tsx";
+import { barePath, codePath, linkPath } from "./fileRef.ts";
 
 export type OpenUrl = (url: string) => void;
 
@@ -19,6 +21,9 @@ function trimUrl(url: string): string {
   }
   return u;
 }
+
+/** What follows a link's text: `(target "title")`, the target in <> or with its brackets balanced. */
+const TARGET = /^\(\s*(?:<([^<>\n]*)>|((?:[^\s()<>]|\([^\s()]*\))*))(?:\s+"[^"]*")?\s*\)/;
 
 /** Index of the "]" closing the "[" at `from`, honouring nesting and escapes, or -1. */
 function closeBracket(s: string, from: number): number {
@@ -85,7 +90,7 @@ export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[
       if (close) {
         const body = s.slice(i + run.length, i + run.length + close.index).replace(/\n/g, " ");
         const trimmed = /^ .* $/.test(body) && body.trim() ? body.slice(1, -1) : body;
-        node(<code key={k()}>{trimmed}</code>);
+        node(<CodeSpan key={k()} text={trimmed} />);
         i += run.length + close.index + run.length;
         continue;
       }
@@ -95,10 +100,10 @@ export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[
     }
     if (c === "[") {
       const end = closeBracket(s, i);
-      const m =
-        end !== -1 ? /^\(\s*<?([^\s)>]*)>?(?:\s+"[^"]*")?\s*\)/.exec(s.slice(end + 1)) : null;
+      const m = end !== -1 ? TARGET.exec(s.slice(end + 1)) : null;
       if (m) {
-        const url = safeUrl(m[1] ?? "");
+        const target = m[1] ?? m[2] ?? "";
+        const url = safeUrl(target);
         const label = renderInline(s.slice(i + 1, end), openUrl, k());
         node(
           url ? (
@@ -106,7 +111,9 @@ export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[
               {label}
             </Link>
           ) : (
-            <span key={k()}>{label}</span>
+            <FileLink key={k()} path={linkPath(target)}>
+              <span>{label}</span>
+            </FileLink>
           ),
         );
         i = end + 1 + m[0].length;
@@ -135,6 +142,19 @@ export function renderInline(s: string, openUrl: OpenUrl, key = "i"): ReactNode[
           </Link>,
         );
         i += url.length;
+        continue;
+      }
+    }
+    if ((c === "/" || rest[1] === ":") && !/[\w./\\:]/.test(s[i - 1] ?? "")) {
+      const found = barePath(rest);
+      const path = found && trimUrl(found);
+      if (path) {
+        node(
+          <FileLink key={k()} path={codePath(path)}>
+            {path}
+          </FileLink>,
+        );
+        i += path.length;
         continue;
       }
     }
@@ -196,7 +216,7 @@ function Link({ url, openUrl, children }: { url: string; openUrl: OpenUrl; child
         openUrl(url);
       }}
     >
-      {children}
+      <InsideLink>{children}</InsideLink>
     </a>
   );
 }

@@ -1,6 +1,6 @@
 // The engine's one platform module for host actions: which program opens a web link, a file in the
-// user's editor, or the OS default app. Each answer is a program and its arguments; nothing here
-// builds a command line or goes through a shell. It follows the desktop shell's open-in
+// user's editor or the OS default app, or shows it in the file manager. Each answer is a program and
+// its arguments; nothing goes through a shell, and only Explorer gets a command line built here. It follows the desktop shell's open-in
 // (apps/desktop/src-tauri/src/open.rs): the same editors in the same order, the same URL rules.
 import { spawn } from "node:child_process";
 import { lstat, readFile } from "node:fs/promises";
@@ -10,6 +10,8 @@ import path from "node:path";
 export interface Launch {
   file: string;
   args: string[];
+  /** Windows: the arguments are the command line as it stands, already quoted. */
+  verbatim?: true;
 }
 
 /** Starts a program and doesn't wait for it. Tests pass a fake. */
@@ -33,6 +35,7 @@ export const nodeLauncher: Launcher = (l) =>
       detached: true,
       stdio: "ignore",
       windowsHide: false,
+      windowsVerbatimArguments: l.verbatim === true,
     });
     child.once("error", reject);
     child.once("spawn", () => {
@@ -159,11 +162,32 @@ export async function editorLaunch(
 const RUNS =
   /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|scr|pif|cpl|lnk|url|reg|app|command|sh)$/i;
 
+/**
+ * Explorer reads its own command line: it splits a bare path at a comma, and `/select,` must stand
+ * outside the quotes. So the path is quoted here; a Windows path can't hold a quote.
+ */
+function explorer(target: string, p: HostPlatform, select = false): Launch {
+  return {
+    file: path.win32.join(systemRoot(p), "explorer.exe"),
+    args: [`${select ? "/select," : ""}"${target}"`],
+    verbatim: true,
+  };
+}
+
+/** The file selected in its folder, or the folder itself, in the file manager. Never runs a file. */
+export function revealLaunch(t: { path: string; dir: boolean }, p: HostPlatform): Launch {
+  if (p.platform === "win32") return explorer(t.path, p, !t.dir);
+  if (p.platform === "darwin") {
+    // A folder with an extension can be an app or another bundle, which `open` would start.
+    const opens = t.dir && path.posix.extname(t.path) === "";
+    return { file: "/usr/bin/open", args: opens ? [t.path] : ["-R", t.path] };
+  }
+  return { file: "xdg-open", args: [t.dir ? t.path : path.posix.dirname(t.path)] };
+}
+
 /** The OS's own association for the file or folder, or null for one it would run. */
 export function defaultLaunch(t: EditorTarget, p: HostPlatform): Launch | null {
   if (!t.dir && RUNS.test(t.path)) return null;
-  if (p.platform === "win32") {
-    return { file: path.win32.join(systemRoot(p), "explorer.exe"), args: [t.path] };
-  }
+  if (p.platform === "win32") return explorer(t.path, p);
   return { file: p.platform === "darwin" ? "/usr/bin/open" : "xdg-open", args: [t.path] };
 }

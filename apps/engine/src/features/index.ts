@@ -359,7 +359,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     titles: port,
     // Core answers `checkout.remove` itself (M2.4).
     host: {
-      // `host.openUrl` and `host.openInEditor`; other `host.*` and `blob.*` stay unsupported.
+      // `host.openUrl`, `host.openInEditor` and `host.reveal`; other `host.*` and `blob.*` stay unsupported.
       async prepare(call) {
         return HostActions.handles(call.method) ? hostActions.prepare(call) : undefined;
       },

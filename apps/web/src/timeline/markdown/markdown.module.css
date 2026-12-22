@@ -71,6 +71,20 @@
   text-underline-offset: 2px;
 }
 
+/* A file the agent mentioned: a click shows it in its folder. Code keeps its fill. */
+.prose .file {
+  color: var(--link);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
+  text-underline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.prose .file:hover {
+  text-decoration-color: currentColor;
+}
+
 /* Inline code: a quiet fill, no border, the prose colour (primitives.md). */
 .prose :not(pre) > code {
   font-family: var(--font-mono);

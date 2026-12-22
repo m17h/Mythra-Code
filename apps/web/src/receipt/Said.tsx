@@ -9,6 +9,7 @@ import { useModels } from "../composer/useModels.ts";
 import { useClient } from "../data/hooks.ts";
 import { when } from "../done-when/model.ts";
 import { useLaunches } from "../thread-about/data.ts";
+import { FileLinks } from "../timeline/markdown/FileLinks.tsx";
 import { Markdown } from "../timeline/markdown/Markdown.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -77,7 +78,7 @@ export function AgentSays({ receipt }: { receipt: Receipt }) {
           <ReportList title="Follow-ups" items={r.followUps} />
         </div>
       ) : last ? (
-        <LastMessage key={receipt.id} id={receipt.id} message={last} />
+        <LastMessage key={receipt.id} id={receipt.id} threadId={receipt.threadId} message={last} />
       ) : (
         <p className={rc.quiet}>The agent didn't file a report for this run.</p>
       )}
@@ -88,9 +89,11 @@ export function AgentSays({ receipt }: { receipt: Receipt }) {
 /** Its last lines say what it still wants to know, so a long one is cut on screen, never here. */
 function LastMessage({
   id,
+  threadId,
   message,
 }: {
   id: string;
+  threadId: string;
   message: NonNullable<Receipt["lastMessage"]>;
 }) {
   const client = useClient();
@@ -106,7 +109,9 @@ function LastMessage({
         It didn't file a report, so this is its last message, in its own words.
       </p>
       <blockquote className={styles.words} data-clamped={long && !all ? "" : undefined}>
-        <Markdown text={message.text} itemKey={id} openUrl={openUrl} visuals={false} />
+        <FileLinks threadId={threadId} itemId={id}>
+          <Markdown text={message.text} itemKey={id} openUrl={openUrl} visuals={false} />
+        </FileLinks>
       </blockquote>
       {long && (
         <Button

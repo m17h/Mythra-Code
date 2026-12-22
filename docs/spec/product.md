@@ -44,15 +44,15 @@ until they pin a criterion or try another approach.
 managed worktrees with disk use. Sidebar groups threads by project (and by host in M6).
 
 **Does:** add a folder; rename; trust/untrust; set the worktree setup command ("Before each worktree");
-set Run commands; approve checks; remove (data kept, hidden); remove with its threads in bulk cleanup
-(§2.22).
+set Run commands; approve checks; show its folder in File Explorer or Finder; remove it with its
+threads, from its ⋯ menu or in bulk cleanup (§2.22).
 
 | State | Meaning | Allowed |
 | --- | --- | --- |
 | `untrusted` | Added, not trusted. | Conversation and agent turns. **No** setup commands, checks or Run. |
 | `trusted` | User confirmed they trust code in this folder. | Everything. |
 | `missing` | Path no longer exists. | Read history; relink path; remove. |
-| `removed` | Hidden from sidebar. | Restore. |
+| `removed` | Out of Mythra, with its threads; the folder stays. | Add the folder again, as a new project. |
 
 Rules:
 - Non-Git folders get conversation only: no worktrees, snapshots, diffs, checks against trees, Keep or
@@ -721,6 +721,9 @@ with all its threads (mixed when only some are), and the Chats label selects eve
 first: what goes; what stays for now and why ("Working", "Needs you"); and the changes nobody kept that
 removing would delete, with **Keep these threads** to leave them out. It always says the project folders
 and files stay. After removing, a toast says what went; anything that stayed anyway is listed with why.
+
+**One project:** **Remove from Mythra…** in its ⋯ menu asks first, and says what stays (the folder and its
+files) and what goes. While something runs in it, it names those threads and can't remove anything.
 
 Rules:
 - Removing takes items out of Mythra only. The user's folders and files are never deleted. A removed
