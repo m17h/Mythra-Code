@@ -11,7 +11,9 @@ import {
   VISUAL_LIMITS,
   VISUAL_MIME,
   type VisualKind,
+  type VisualUpdate,
 } from "@mythra/protocol";
+import { parseDoc } from "../engine/rows.ts";
 import type { ThreadStep } from "../engine/view.ts";
 import type { BlobStore } from "../store/blobs.ts";
 import { blobRef } from "../store/blobs.ts";
@@ -96,6 +98,7 @@ export type NewVisual = {
   kind: VisualKind;
   stored: StoredContent;
   height?: number | undefined;
+  update?: VisualUpdate | undefined;
 };
 
 export type NewImage = {
@@ -106,6 +109,34 @@ export type NewImage = {
   alt?: string | undefined;
   caption?: string | undefined;
 };
+
+/**
+ * What a new version of the visual `id` belongs to: any version of it will do, and the new one follows
+ * the newest. Null when `id` isn't a visual of this thread.
+ */
+export async function nextVersion(
+  store: Store,
+  threadId: string,
+  id: string,
+): Promise<VisualUpdate | null> {
+  const given = parseDoc<Item>(
+    await store.get("SELECT doc FROM items WHERE id = ? AND thread_id = ? AND type = 'visual'", [
+      id,
+      threadId,
+    ]),
+  );
+  if (given?.type !== "visual") return null;
+  const of = given.update?.of ?? given.id;
+  const newest = parseDoc<Item>(
+    await store.get(
+      `SELECT doc FROM items WHERE thread_id = ? AND type = 'visual'
+          AND (id = ? OR json_extract(doc, '$.update.of') = ?) ORDER BY seq DESC LIMIT 1`,
+      [threadId, of, of],
+    ),
+  );
+  if (newest?.type !== "visual") return null;
+  return { of, version: (newest.update?.version ?? 1) + 1, replaces: newest.id };
+}
 
 const clip = (s: string | undefined, max: number) =>
   s === undefined || s.length <= max ? s : `${s.slice(0, max - 1)}…`;
@@ -128,6 +159,7 @@ export function addMediaItem(
       ...(v.stored.blob ? { blob: v.stored.blob } : {}),
       size: v.stored.size,
       ...(v.height === undefined ? {} : { height: v.height }),
+      ...(v.update ? { update: v.update } : {}),
     });
   } else {
     const i = m.image;

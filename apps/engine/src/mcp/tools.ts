@@ -114,8 +114,13 @@ const callerOf = (c: Credential): engine.AgentCaller => ({
   ceiling: c.ceiling,
 });
 
-// biome-ignore lint/suspicious/noExplicitAny: each branch gets its own tool's parsed input.
-async function run(e: McpEngine, name: Exclude<AgentToolName, "mythra_show">, a: any, ctx: CallContext): Promise<unknown> {
+async function run(
+  e: McpEngine,
+  name: Exclude<AgentToolName, "mythra_show">,
+  // biome-ignore lint/suspicious/noExplicitAny: each branch gets its own tool's parsed input.
+  a: any,
+  ctx: CallContext,
+): Promise<unknown> {
   const c = callerOf(ctx.cred);
   switch (name) {
     case "mythra_delegate_targets":

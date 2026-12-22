@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Item, type ThreadSnapshot, VISUAL_LIMITS } from "@mythra/protocol";
+import { type Item, type ItemId, type ThreadSnapshot, VISUAL_LIMITS } from "@mythra/protocol";
 import type { ShowArgs } from "@mythra/protocol/mcp";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
@@ -115,6 +115,27 @@ describe("mythra_show", () => {
       '<a href="https://example.com">docs</a><svg xmlns="http://www.w3.org/2000/svg"></svg>';
     expect(await show(caller, { title: "Fine", html: fine })).not.toHaveProperty("notes");
     expect((await items(threadId)).filter((i) => i.type === "visual")).toHaveLength(2);
+  });
+
+  it("keeps every version of a page it updates, and refuses to replace what isn't one", async () => {
+    h = await Harness.start({ turns: [blocked()] });
+    const { threadId, caller } = await runningThread(h);
+    const first = await show(caller, { title: "Plan", html: "<p>1</p>" });
+    const second = await show(caller, { title: "Plan", html: "<p>2</p>", replaces: first.itemId });
+    // An older id still leads to the page: the new version follows the newest.
+    const third = await show(caller, { title: "Plan", html: "<p>3</p>", replaces: first.itemId });
+    expect([second.version, third.version]).toEqual([2, 3]);
+    const visuals = (await items(threadId)).filter((i) => i.type === "visual");
+    expect(visuals.map((v) => v.type === "visual" && [v.content, v.update])).toEqual([
+      ["<p>1</p>", undefined],
+      ["<p>2</p>", { of: first.itemId, version: 2, replaces: first.itemId }],
+      ["<p>3</p>", { of: first.itemId, version: 3, replaces: second.itemId }],
+    ]);
+    const other = await h.newThread(await h.project(), "elsewhere");
+    const theirs = (await items(other.threadId)).find((i) => i.type === "user");
+    await expect(
+      show(caller, { title: "No", html: "<p/>", replaces: theirs?.id as ItemId }),
+    ).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("hands the agent a window's picture of its page, and says so when no window is open", async () => {

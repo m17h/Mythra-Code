@@ -2,7 +2,7 @@
 // HTML, SVG, Mermaid or a chart spec that clients render only inside a sandboxed frame; an image is a
 // raster picture the engine stored as a blob. Both are timeline items of the turn that made them.
 import { z } from "zod";
-import { ThreadId } from "../ids.ts";
+import { ItemId, ThreadId } from "../ids.ts";
 import { BlobRef } from "../primitives.ts";
 
 const KiB = 1024;
@@ -30,6 +30,20 @@ export const VISUAL_LIMITS = {
 
 export const VisualKind = z.enum(["html", "svg", "mermaid", "chart"]);
 export type VisualKind = z.infer<typeof VisualKind>;
+
+/**
+ * Which visual this is a newer version of. Every version is an item of its own, so the older ones stay
+ * readable; clients show the newest where the others were (protocol.md §5.5a).
+ */
+export const VisualUpdate = z.object({
+  /** The first version: what all of them share. */
+  of: ItemId,
+  /** 2 for the first update. */
+  version: z.int().min(2),
+  /** The version right before this one. */
+  replaces: ItemId,
+});
+export type VisualUpdate = z.infer<typeof VisualUpdate>;
 
 /** The MIME type a visual's content is stored under. */
 export const VISUAL_MIME: Record<VisualKind, string> = {

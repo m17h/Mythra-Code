@@ -81,6 +81,23 @@
         "height": 800,
         "title": "Login page after the fix",
         "alt": "The dashboard after signing in"
+      },
+      {
+        "id": "itm_01JFX0ITEM00000000000009",
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "turnId": "trn_01JFX0TVRN00000000000001",
+        "seq": 6,
+        "at": "2026-12-19T10:03:30.000Z",
+        "type": "visual",
+        "title": "Redirect flow, fixed",
+        "kind": "mermaid",
+        "content": "flowchart LR\n  A[Sign in] --> B{returnTo set?}\n  B -- no --> C[\"/undefined\"]\n  B -- fixed --> D[\"/home\"]",
+        "size": 104,
+        "update": {
+          "of": "itm_01JFX0ITEM00000000000003",
+          "version": 2,
+          "replaces": "itm_01JFX0ITEM00000000000003"
+        }
       }
     ],
     "hasMore": false

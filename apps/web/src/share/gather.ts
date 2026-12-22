@@ -29,6 +29,7 @@ const PART: Record<Row["kind"], "conversation" | "work"> = {
   user: "conversation",
   text: "conversation",
   visual: "conversation",
+  updated: "conversation",
   image: "conversation",
   notice: "conversation",
   report: "conversation",
@@ -68,7 +69,7 @@ async function loadAll(client: MythraClient, threadId: string, signal: AbortSign
   }
 }
 
-function rowsOf(client: MythraClient, threadId: string): Row[] {
+function rowsOf(client: MythraClient, threadId: string): readonly Row[] {
   const s = client.store.getSnapshot();
   const turns = new Map<string, Turn>();
   for (const t of s.entities.turn.values()) if (t.threadId === threadId) turns.set(t.id, t);

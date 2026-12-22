@@ -5,6 +5,7 @@
 import type { EntityOf } from "@mythra/client";
 import { isNative, type Native } from "../agents/model.ts";
 import { clock } from "../locale.ts";
+import { joinVersions, versionsInTurn, visualRow } from "./versionRows.ts";
 
 export type Item = EntityOf<"item">;
 export type Turn = EntityOf<"turn">;
@@ -18,7 +19,15 @@ export type Row =
   | { kind: "user"; key: string; item: ItemOf<"user"> }
   | { kind: "run"; key: string; turn: Turn | undefined; work: readonly WorkItem[] }
   | { kind: "text"; key: string; item: ItemOf<"assistant"> }
-  | { kind: "visual"; key: string; item: ItemOf<"visual"> }
+  /** `versions`: all of them, oldest first, once there's more than one. `item` is the newest. */
+  | {
+      kind: "visual";
+      key: string;
+      item: ItemOf<"visual">;
+      versions?: readonly ItemOf<"visual">[];
+    }
+  /** Where a visual was before a later turn updated it: a line that leads to it. */
+  | { kind: "updated"; key: string; item: ItemOf<"visual">; latest: ItemOf<"visual"> }
   | { kind: "image"; key: string; item: ItemOf<"image"> }
   | { kind: "notice"; key: string; item: ItemOf<"notice"> }
   | { kind: "request"; key: string; item: ItemOf<"request"> }
@@ -49,8 +58,14 @@ export interface RowInput {
   launches?: readonly Launch[];
 }
 
-/** Rows in timeline order. `previous` lends unchanged rows their identity, so memoized rows skip. */
-export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>): Row[] {
+/** Rows in timeline order. */
+export const buildRows = (input: RowInput): readonly Row[] => joinVersions(turnRows(input));
+
+/**
+ * The rows of whole turns, each knowing only its own turn: `joinVersions` finishes them. `previous`
+ * lends unchanged rows their identity, so memoized rows skip.
+ */
+export function turnRows(input: RowInput, previous?: ReadonlyMap<string, Row>): Row[] {
   const { items, turns } = input;
   const work = new Map<string, WorkItem[]>();
   const lastIndex = new Map<string, number>();
@@ -76,6 +91,7 @@ export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>):
     else launchesOf.set(l.launcherTurnId, [l]);
   }
 
+  const versions = versionsInTurn(items);
   const rows: Row[] = [];
   const runShown = new Set<string>();
   const push = (row: Row) => rows.push(reuse(row, previous));
@@ -91,7 +107,7 @@ export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>):
         push({ kind: "run", key: `run:${turnId}`, turn, work: done ?? [] });
       }
     }
-    const row = itemRow(item);
+    const row = item.type === "visual" ? visualRow(item, versions) : itemRow(item);
     if (row) push(row);
     if (turnId && lastIndex.get(turnId) === i) {
       if (item.type === "user" && turn && ACTIVE.has(turn.status) && !runShown.has(turnId)) {
@@ -115,8 +131,6 @@ function itemRow(item: Item): Row | null {
       return { kind: "user", key: item.id, item };
     case "assistant":
       return item.text || item.streaming ? { kind: "text", key: item.id, item } : null;
-    case "visual":
-      return { kind: "visual", key: item.id, item };
     case "image":
       return { kind: "image", key: item.id, item };
     case "notice":
@@ -136,7 +150,7 @@ function itemRow(item: Item): Row | null {
 }
 
 /** The previous row object when nothing it shows changed (shallow, one level into arrays). */
-function reuse(row: Row, previous?: ReadonlyMap<string, Row>): Row {
+export function reuse(row: Row, previous?: ReadonlyMap<string, Row>): Row {
   const old = previous?.get(row.key);
   if (!old || old.kind !== row.kind) return row;
   const a = row as Record<string, unknown>;

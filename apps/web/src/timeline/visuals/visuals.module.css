@@ -455,3 +455,27 @@
   line-height: var(--lh-meta);
   color: var(--text-3);
 }
+
+/* An updated visual's versions, in its toolbar */
+.versions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.linkish {
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  color: var(--link);
+  cursor: pointer;
+}
+
+.linkish:hover {
+  text-decoration: underline;
+}

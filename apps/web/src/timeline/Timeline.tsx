@@ -34,6 +34,7 @@ const ESTIMATE: Record<Row["kind"] | "live", number> = {
   run: 34,
   text: 140,
   visual: 260,
+  updated: 36,
   image: 320,
   notice: 36,
   request: 36,

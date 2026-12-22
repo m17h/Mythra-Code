@@ -20,9 +20,8 @@ import { EndedRow, NoticeRow, ReportRow, RequestRecord } from "./Records.tsx";
 import { RunRow } from "./RunRow.tsx";
 import type { ItemOf, Row } from "./rows.ts";
 import styles from "./timeline.module.css";
-import { useVisualContent } from "./visuals/content.ts";
 import { ImageItem } from "./visuals/ImageItem.tsx";
-import { VisualFrame } from "./visuals/VisualFrame.tsx";
+import { UpdatedLine, VisualRow } from "./visuals/VisualRow.tsx";
 
 export const RowView = memo(function RowView({ row }: { row: Row }) {
   switch (row.kind) {
@@ -37,7 +36,9 @@ export const RowView = memo(function RowView({ row }: { row: Row }) {
     case "text":
       return <AssistantText item={row.item} />;
     case "visual":
-      return <VisualRow item={row.item} />;
+      return <VisualRow item={row.item} versions={row.versions} />;
+    case "updated":
+      return <UpdatedLine item={row.item} latest={row.latest} />;
     case "image":
       return <ImageItem item={row.item} />;
     case "notice":
@@ -120,21 +121,5 @@ function AssistantText({ item }: { item: ItemOf<"assistant"> }) {
       </div>
       <DoneWhenUnder threadId={env.threadId} itemIds={item.id} />
     </div>
-  );
-}
-
-/** A `mythra_show` visual: its content rides in the item or, when large, in a blob. */
-function VisualRow({ item }: { item: ItemOf<"visual"> }) {
-  const content = useVisualContent(item);
-  return (
-    <VisualFrame
-      frameKey={item.id}
-      kind={item.kind}
-      title={item.title}
-      content={content.value ?? null}
-      preferredHeight={item.height}
-      loadError={content.error}
-      row
-    />
   );
 }

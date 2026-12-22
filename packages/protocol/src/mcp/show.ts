@@ -53,6 +53,10 @@ export const ShowInput = z
       .describe(
         "The height to hold while it draws, in pixels. Rarely needed: it's then as tall as its content.",
       ),
+    replaces: ItemId.optional().describe(
+      "The itemId of a page you showed in this thread: this becomes its new version, in its place. " +
+        "The user can still open the older ones.",
+    ),
     check: z
       .enum(["current", "light", "dark"])
       .optional()
@@ -72,8 +76,10 @@ export const ShowInput = z
     if (a.imageSource !== undefined && a.imagePath === undefined) {
       ctx.addIssue({ code: "custom", path: ["imageSource"], message: "needs imagePath" });
     }
-    if (a.check !== undefined && a.imagePath !== undefined) {
-      ctx.addIssue({ code: "custom", path: ["check"], message: "is for pages, not an image file" });
+    for (const k of ["check", "replaces"] as const) {
+      if (a[k] !== undefined && a.imagePath !== undefined) {
+        ctx.addIssue({ code: "custom", path: [k], message: "is for pages, not an image file" });
+      }
     }
   });
 export type ShowArgs = z.output<typeof ShowInput>;
@@ -83,6 +89,8 @@ export const ShowResult = z.object({
   itemId: ItemId,
   kind: z.enum(["html", "svg", "mermaid", "chart", "image"]),
   bytes: z.int().min(0),
+  /** With `replaces`: which version it is now. */
+  version: z.int().min(2).optional(),
   /** What this turn has left before the per-turn limits. */
   remaining: z.object({ items: z.int().min(0), bytes: z.int().min(0) }),
   /** What to put right in it: things it asks the web for, which won't load. */

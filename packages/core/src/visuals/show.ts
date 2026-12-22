@@ -5,7 +5,7 @@
 // path is inside the thread's checkout or the engine's attachment store.
 import { Buffer } from "node:buffer";
 import { readFile } from "node:fs/promises";
-import { VISUAL_LIMITS, type VisualKind } from "@mythra/protocol";
+import { VISUAL_LIMITS, type VisualKind, type VisualUpdate } from "@mythra/protocol";
 import type { ShowArgs, ShowResult } from "@mythra/protocol/mcp";
 import {
   type AgentCaller,
@@ -18,6 +18,7 @@ import {
   addMediaItem,
   type NewImage,
   type NewVisual,
+  nextVersion,
   overTurnLimit,
   remaining,
   storeImage,
@@ -126,16 +127,27 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
     if (s.view.activeTurn?.id !== turn.id || s.view.activeTurn.status !== "running") {
       throw new ToolError("parent_not_active", "Your turn ended before this could be shown.");
     }
+    let update: VisualUpdate | null = null;
+    if (a.replaces !== undefined) {
+      update = await nextVersion(ctx.core.store, c.threadId, a.replaces);
+      if (!update) {
+        throw new ToolError(
+          "not_found",
+          `No page ${a.replaces} in this thread to replace.`,
+          "Use the itemId mythra_show returned, or leave out replaces to show a new page.",
+        );
+      }
+    }
     const m =
       visual !== null
-        ? { visual }
+        ? { visual: { ...visual, update: update ?? undefined } }
         : { image: await prepareImage(ctx, s, a as ShowArgs & { imagePath: string }) };
     const bytes = "visual" in m ? m.visual.stored.size : m.image.blob.size;
     const usage = await turnUsage(ctx.core.store, turn.id);
     const over = overTurnLimit(usage, bytes);
     if (over) throw new ToolError("visual_limit", over, SMALLER);
     const item = addMediaItem(s, turn.id, m);
-    return { item, bytes, left: remaining(usage, bytes) };
+    return { item, version: update?.version, bytes, left: remaining(usage, bytes) };
   });
   const kind = value.item.type === "visual" ? value.item.kind : "image";
   const result: ShowResult = {
@@ -143,6 +155,7 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
     itemId: value.item.id,
     kind,
     bytes: value.bytes,
+    ...(value.version === undefined ? {} : { version: value.version }),
     remaining: value.left,
     ...(notes.length ? { notes } : {}),
   };

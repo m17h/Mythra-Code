@@ -14,7 +14,7 @@ import {
 import { AgentReport } from "./receipts.ts";
 import { FeedbackPassages, TurnOrigin } from "./threads.ts";
 import { UndoRecord } from "./undo.ts";
-import { ImageMime, ImageSource, VISUAL_LIMITS, VisualKind } from "./visuals.ts";
+import { ImageMime, ImageSource, VISUAL_LIMITS, VisualKind, VisualUpdate } from "./visuals.ts";
 
 export const RequestKind = z.enum(["approval", "question", "childLaunch", "runControl"]);
 export type RequestKind = z.infer<typeof RequestKind>;
@@ -220,6 +220,8 @@ export const Item = z.discriminatedUnion("type", [
       size: Count,
       /** The agent's preferred inline height in CSS pixels; clients may ignore it. */
       height: z.int().min(40).max(4_000).optional(),
+      /** Set when it's a newer version of a visual shown before (`mythra_show`'s `replaces`). */
+      update: VisualUpdate.optional(),
     })
     .refine((v) => (v.content === undefined) !== (v.blob === undefined), {
       message: "a visual has exactly one of content or blob",
