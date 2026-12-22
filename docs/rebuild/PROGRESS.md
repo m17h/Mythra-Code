@@ -3576,6 +3576,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       `core/src/followups` and `protocol/src/mcp/followups.ts`. "The user" would do.
     - The uninstaller's "Delete the application data" also deletes 1.x's threads, because the release keeps 1.x's
       identifier. The notes and the guide warn about it.
+    - The same two buttons have different names in a thread (Allow, Allow for this session) and in the Inbox
+      (Allow once, Allow for this thread). The guide gives both.
   - **Left open:**
     - 1.x's own README lists things 2.0 doesn't have and no decision mentions: the local site preview, project
       knowledge, editing the global instruction files in the app, project profiles, several linked pull requests

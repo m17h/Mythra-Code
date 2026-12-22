@@ -21,8 +21,15 @@ ask before an edit.
 
 ## Answer the agent
 
-When an agent needs permission, choose **Allow**, **Allow for this session** or **Deny**. When it has a
-question, pick an answer or write your own. The same request also waits in your [Inbox](inbox.md).
+When an agent needs permission, choose:
+
+- **Allow**: just this once.
+- **Allow for this session**: don't ask again for the same kind of thing in this thread. After you
+  restart Mythra, or change the model or the account, the agent may ask again.
+- **Deny**: the agent is told no, and works on without it.
+
+When it has a question, pick an answer or write your own. The same request also waits in your
+[Inbox](inbox.md), where the first two are called **Allow once** and **Allow for this thread**.
 
 What you allow runs with your own account's rights, so read a command before you allow it.
 
