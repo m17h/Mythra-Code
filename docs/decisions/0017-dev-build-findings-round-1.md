@@ -1,0 +1,48 @@
+# 0017 · Five changes from Morgan's first look at the dev build
+
+- **Status:** accepted
+- **Date:** 2026-12-22
+- **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
+- **Changes:** M7.8 findings F1–F5 in [PLAN.md](../rebuild/PLAN.md); screens.md (New project, New thread, the
+  model picker, the sidebar footer)
+
+## Context
+
+Morgan ran the dev build on 2026-12-22, ahead of testing the release candidate. These five things got in the way.
+
+## Decisions
+
+1. **F1 · A new project is always a Git repository, and can also get a private GitHub repository.**
+   - Making a new, empty folder always runs `git init`. The "Start a Git repository" switch is gone. Adding an
+     existing folder doesn't change it: a plain folder stays plain.
+   - In its place is a switch, **off by default**: "Make a private repository on GitHub". Under it is the
+     repository's name. It follows the project's name as the user types (spaces become `-`, and characters
+     GitHub refuses are dropped), until the user edits the repository name themselves.
+   - Mythra makes the repository with the user's own GitHub CLI (`gh`), private, and sets it as `origin`. When `gh`
+     is missing or not signed in, the switch is off and greyed, and it says why and what to do.
+   - If GitHub refuses (the name is taken, or there's no network), the project is still made on disk. Mythra says
+     plainly that the repository wasn't made and why. It never reports a repository that doesn't exist.
+2. **F2 · The sidebar footer stops showing "$0.00 today".** Turns run on a Claude or ChatGPT plan cost nothing by
+   the token, so that figure was always $0 for them, and it was the same for Codex. Instead:
+   - The footer shows how much of the plan is left, for the tightest limit Mythra knows (for example
+     "Claude · 62% left").
+   - It shows dollars only when something was billed to an API key today.
+   - When neither is known, it shows nothing. It never shows a $0 that means "not billed this way".
+3. **F3 · The model picker is two panes, as in T3 Code.** A sidebar lists the providers, and the models of the one
+   picked show beside it.
+   - The top of that sidebar is **Favorites** (a star). Any model can be starred or unstarred from its row.
+   - Favorites are kept by the engine, so they survive restarts and every window sees the same ones.
+   - Search still finds models across every provider.
+   - Every model picker in the app uses the same component.
+4. **F4 · The new-thread screen has no Project/Chat switch.** The choice is made at **New thread**: it offers
+   "Chat", then the projects (and Add project).
+   - A chat's new-thread screen shows only where it works ("Its own private folder").
+   - A project's keeps its project chip, to change projects. The chip doesn't offer Chat.
+5. **F5 · Sending the first message glides.** The composer moves smoothly down to where it sits in the thread
+   (about 300 ms, easing out), while the logo and "What should we talk about?" fade away. With reduced motion on,
+   it fades without moving.
+
+## What it rules out
+
+- Running `git init` in an existing folder without being asked.
+- Making a public GitHub repository from this screen. The switch only ever makes a private one.
