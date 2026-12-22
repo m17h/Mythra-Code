@@ -106,6 +106,7 @@ characters a font lacks. The proportional fonts bring a true italic; the monospa
 emphasis in a message.
 
 Interface parts inside a message (a code block's header, a visual's frame) set `--font-ui` themselves.
+What's drawn inside a visual uses the Chat and Code fonts ([screens.md](screens.md) › Visuals in the chat).
 
 Three weights: 400, 500, 600. **Never all caps.** Numbers that change are tabular
 (`font-variant-numeric: tabular-nums`).

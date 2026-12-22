@@ -51,7 +51,8 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Show the user something visual inside the conversation: a chart, a Mermaid diagram, SVG, a " +
     "self-contained HTML page (inline CSS/JS, no network), or an image file such as a screenshot " +
     "you took. Use it to explain or show your work when a picture says it better than text. " +
-    "Give a title and exactly one of html, svg, mermaid, chart or imagePath. It renders sandboxed.",
+    "Give a title and exactly one of html, svg, mermaid, chart or imagePath. It renders sandboxed, in " +
+    "the user's own fonts: don't set a font-family, except monospace for code.",
   mythra_run_start:
     "Start this thread's Run command (the project's dev server or app). Without full access, " +
     "The user approves it in Mythra first and the status says so.",

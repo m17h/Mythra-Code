@@ -40,6 +40,8 @@ export default defineConfig({
           // A process per file: these tests share a page, whose listeners and React outlive a file.
           name: "web",
           include: ["apps/web/src/**/*.test.{ts,tsx}"],
+          // Vitest empties CSS files; this one's text is read by theme/fontFaces.ts.
+          css: { include: [/fonts\.css/] },
         },
       },
     ],

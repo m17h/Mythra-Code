@@ -7,8 +7,8 @@
 import { SHELL_FRAME_ORIGIN_GLOBAL } from "@mythra/protocol";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
-import { FRAME_SANDBOX } from "../../visuals/index.ts";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { FRAME_SANDBOX, loadFrameFonts } from "../../visuals/index.ts";
 import { Disclosure, TimelineContext, type TimelineEnv, Viewer } from "../context.ts";
 import { rendererFrame } from "./mermaid.ts";
 import { VisualFrame } from "./VisualFrame.tsx";
@@ -26,6 +26,11 @@ const ENV: TimelineEnv = {
   viewer: new Viewer(),
 };
 
+// The fonts are read once and kept, so a frame builds without a server here.
+beforeEach(async () => {
+  vi.stubGlobal("fetch", async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) }));
+  await loadFrameFonts("figtree", "cascadia-mono");
+});
 afterEach(() => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
@@ -91,8 +96,9 @@ it("in the desktop app, loads the shell's frame origin and posts the document, n
 });
 
 it("builds the shared Mermaid renderer the same way, and refuses a library it can't inline", () => {
-  const f = rendererFrame("globalThis.mermaid={initialize(){},render(){}};");
+  const fonts = { text: '"Inter", sans-serif', code: '"Fira Code", monospace', faces: "" };
+  const f = rendererFrame("globalThis.mermaid={initialize(){},render(){}};", fonts);
   expect(f.sandbox).toBe("allow-scripts");
   expect(f.doc).toMatch(CSP_FIRST);
-  expect(() => rendererFrame("x</script><script>alert(1)")).toThrow();
+  expect(() => rendererFrame("x</script><script>alert(1)", fonts)).toThrow();
 });

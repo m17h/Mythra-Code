@@ -66,7 +66,9 @@ unstyled and the look comes from our modules.
 License), so Mythra looks the same on every computer and never depends on what's installed. Nothing loads
 from a CDN. Segoe UI, SF Pro and Consolas aren't offered: their licences forbid bundling. The list is
 `src/theme/fonts.ts`; sources, versions and how to add one are in
-[`THIRD_PARTY_FONTS.md`](../../../apps/web/src/fonts/THIRD_PARTY_FONTS.md).
+[`THIRD_PARTY_FONTS.md`](../../../apps/web/src/fonts/THIRD_PARTY_FONTS.md). A document that can't load the
+app's files (a visual's sandboxed frame) gets them as `data:` URLs from `embeddedFontFaces()` in
+`src/theme/fontFaces.ts`.
 
 ## Waiting on round 3.2
 

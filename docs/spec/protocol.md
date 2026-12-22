@@ -1370,7 +1370,8 @@ interface ChartSpec {
   (never `allow-same-origin`, so its origin is opaque) under the frame policy: `default-src 'none'`,
   inline script and style only, `img-src data: blob:`, no connect, frames, workers, forms or base URL. The
   document starts with that policy as a meta tag. Mermaid and Chart.js run inside the frame from the
-  pinned copies in the client build, never from a CDN. How the frame gets its document depends on the
+  pinned copies in the client build, never from a CDN. The user's Chat and Code fonts are in the document as
+  `data:` URLs, which is all the policy's `font-src data:` allows. How the frame gets its document depends on the
   page that shows it:
   - **Where that page has a CSP of its own** (the desktop app), the frame must not be `srcdoc`, `blob:` or
     `data:`: those inherit the page's policy, and the app's allows no inline script but its own (quirk

@@ -8,6 +8,7 @@ export {
   type MarkdownSegment,
   splitFencedVisuals,
 } from "./fenced.ts";
+export { type FrameFonts, loadFrameFonts, MERMAID_CONFIG } from "./fonts.ts";
 export {
   buildVisualFrame,
   FRAME_CSP,

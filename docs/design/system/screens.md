@@ -514,6 +514,15 @@ timeline items: inline preview, one click to full size, view source, save. Until
 constraints: agent HTML renders in a sandboxed frame with no access to the app or network; charts use
 `--chart-bar` / `--chart-grid` with the current period in ink, never the accent.
 
+**Fonts.** Text in a visual is in the Chat font and code in the Code font, and an open visual is redrawn when
+either changes in Settings › Appearance. The fonts are embedded in the frame's document
+(`apps/web/src/visuals/fonts.ts`), so the frame still loads nothing. Mermaid and Chart.js are set to them too,
+and measure after they've loaded. Pages and SVGs usually name fonts of the computer's (Segoe UI, Arial, the
+system font): those become the Chat font, or the Code font where a monospaced one was asked for. A font the
+page embeds itself is kept. Two things still reach the computer's fonts: scripts no bundled font covers
+(Chinese, Japanese, Arabic and others, and emoji), as everywhere in the app, and text a page's own script
+draws on a canvas with a font it names.
+
 ## Usage in the sidebar
 
 One quiet figure at the end of the **Usage** row in the sidebar's foot (decisions/0017, F2), `--fs-meta` in
