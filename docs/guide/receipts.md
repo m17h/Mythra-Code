@@ -12,7 +12,7 @@ Receipts need a project that uses Git.
 
 ## Open a Receipt
 
-Press **Open receipt** in your [Inbox](inbox.md). Or press `Ctrl+K`, find the thread, and press
+Press **Open Receipt** in your [Inbox](inbox.md). Or press `Ctrl+K`, find the thread, and press
 `Ctrl+Enter`. Opening a Receipt never accepts anything.
 
 ## What it shows
@@ -63,6 +63,8 @@ Not convinced? Press **Try another approach**, choose a model, and press **Start
 the same files with the same request, and doesn't see the first attempt. The Receipt then shows them side
 by side. Press a column's heading to choose that attempt.
 
+If it costs extra, or may use up your plan, Mythra [asks first](usage.md#before-extra-work-starts).
+
 ## Ask for changes
 
 1. Under **Changes**, press a line number, or drag over several.
@@ -81,7 +83,7 @@ under **Who pays**.
 ## Keep it, then land it
 
 1. **Keep A** saves the work as a commit on the attempt's own branch. Nothing is merged or sent anywhere.
-2. **Land** puts it where you want it:
+2. **Land** puts it where you want it. You can also do this from **Ready to land** in your Inbox.
    - **Merge into my branch** puts it into your project folder. Nothing is pushed.
    - **Push and open a pull request** sends it to GitHub for review. It needs
      [GitHub's command-line tool](https://cli.github.com), signed in.

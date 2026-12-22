@@ -68,7 +68,7 @@ that says **Queued** starts when the one before it is done.
 
 ## 5. Look at the result
 
-Finished work shows up in your [Inbox](inbox.md). Press **Open receipt** to see what was checked, what
+Finished work shows up in your [Inbox](inbox.md). Press **Open Receipt** to see what was checked, what
 changed and what looks risky. Happy with it? Press **Keep A**, then **Land**, and the work goes into your
 project. [Tasks, attempts and the Receipt](receipts.md) explains each step.
 

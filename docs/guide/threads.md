@@ -93,6 +93,7 @@ Open the thread again. Mythra never sends a message twice by itself, so look at 
 
 ## Tidy up
 
+- **Free up disk space** at the bottom of your [Inbox](inbox.md#free-up-disk-space).
 - **Archive** a finished thread from its ⋯ button in the sidebar. **Undo** shows for a moment. After that,
   2.0 has no list of archived threads yet.
 - **Remove many at once** with **Edit**, beside **Projects** in the sidebar. Your project folders stay

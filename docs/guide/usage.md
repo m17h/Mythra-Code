@@ -30,6 +30,17 @@ All costs are estimates. Your provider's bill is what counts.
 For Claude Code, the history starts about a month before you first opened Mythra, because Claude Code deletes
 its own logs after 30 days. From then on, Mythra keeps the numbers.
 
+## Before extra work starts
+
+**Try another approach** and sending plan items start extra work. Both show what's left on the plan or key that
+pays for it. You have to tick a box first, such as **Start it anyway**, when:
+
+- an API key or a cloud account pays for it, or Mythra can't tell what does;
+- your plan's limit is used up, or may not have enough left;
+- it would go over your [disk budget](inbox.md#free-up-disk-space).
+
+You can also pick another model or account right there. Mythra never does that for you.
+
 ## Set a spending limit
 
 A spending limit covers work you pay for with API keys. Your subscriptions aren't affected.

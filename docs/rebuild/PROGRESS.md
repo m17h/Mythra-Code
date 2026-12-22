@@ -3612,8 +3612,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **`pnpm check`:** passed in 66.6 s, merged with `main` at `942141eb` (233 test files, 1785 tests, 1 skipped).
 - **M7.7 README, user docs and release notes (2026-12-21, branch `t3/readme-user-docs-release-notes`):**
   - **What's there.** `README.md` is a front page for people who use the app; setup, commands and layout moved to
-    `docs/development.md` and were brought up to date. `docs/guide/` has twelve short pages and an index, with five
-    screenshots of the sample data (636 KB). `docs/releases/2.0.0.md` has the notes: what 1.x users must know
+    `docs/development.md` and were brought up to date. `docs/guide/` has twelve short pages and an index, with six
+    screenshots of the sample data (676 KB). `docs/releases/2.0.0.md` has the notes: what 1.x users must know
     first, what's new, what was dropped and why, and the known limits.
   - **How it was checked.** Every name in bold was looked up as visible text in `apps/web/src` or the shell, and
     what the pages say the app does was checked against the code, the specs and this log. Links, anchors and

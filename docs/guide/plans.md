@@ -34,6 +34,8 @@ own editor.
 Each item gets its own thread and its own copy of the project. The agent gets the item as you wrote it, and
 the item becomes the list of what "done" means. Your project needs Git for this.
 
+If it costs extra, or may use up your plan, Mythra [asks first](usage.md#before-extra-work-starts).
+
 If some items depend on others, send those later. Items that can safely be done at the same time can be
 marked with `[P]`, like `- [ ] [P] Add a sign-out button`. When a plan uses `[P]`, Mythra warns you if you
 send items together that don't have it.
