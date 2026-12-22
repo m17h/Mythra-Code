@@ -4,10 +4,10 @@
 // no project (an answer, one with a diagram, one waiting on a question), a second account each for
 // Claude and Codex with a thread stopped at a plan limit (seed-accounts.ts), this repo's plan with
 // items at work (seed-plan.ts), Done when in each of its states (seed-criteria.ts), a task with
-// three attempts (seed-attempts.ts) and second opinions on two of them (seed-second-opinion.ts), and
-// Land's scenes (seed-land.ts). Threads are created one at a time, so each session takes the script
-// queued for it. Agent tools are called through `/mcp` with the session's own credential, as a
-// provider would.
+// three attempts and one with two (seed-attempts.ts), second opinions on two of them
+// (seed-second-opinion.ts), and Land's scenes (seed-land.ts). Threads are created one at a time, so
+// each session takes the script queued for it. Agent tools are called through `/mcp` with the
+// session's own credential, as a provider would.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
 import type { RoutedSlot } from "./routed-adapter.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
-import { seedAttempts } from "./seed-attempts.ts";
+import { seedAttempts, seedPair } from "./seed-attempts.ts";
 import { seedCriteria } from "./seed-criteria.ts";
 import { seedLand } from "./seed-land.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
@@ -115,6 +115,7 @@ export class Seeder {
     const ledger = { ...this.#scene(), dir: join(projectsDir, "ledger") };
     await seedAttempts(ledger)
       .then((attempts) => seedSecondOpinions(ledger, attempts))
+      .then(() => seedPair(ledger, api))
       .catch((err: Error) => this.#log(`seed: attempts cut short: ${err.message}`));
     // Land's scenes last: they move acme-web's main. A failure there leaves the rest usable.
     const land = { ...this.#scene(), projectId: web, dir: join(projectsDir, "acme-web") };

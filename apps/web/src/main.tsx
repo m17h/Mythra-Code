@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
@@ -18,8 +19,10 @@ const chrome = appChrome();
 if (chrome) {
   document.documentElement.dataset.caption = "app";
   installWindowDrag();
-  followWindow().catch(() => {}); // the buttons still work; Restore just reads Maximize
 }
+// Without it the caption buttons still work, Restore just reads Maximize, and the app stays where it was
+// when its window comes back from the tray.
+if (isTauri()) followWindow().catch(() => {});
 const client = connectWeb();
 if (import.meta.hot) import.meta.hot.dispose(() => client.close());
 createRoot(root).render(

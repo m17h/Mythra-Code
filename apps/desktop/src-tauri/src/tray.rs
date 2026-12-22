@@ -1,6 +1,6 @@
 //! The tray: Open, the count of things that need the user (from `watch.rs`), and Quit that asks
 //! first while work is running (lifecycle.md §10.2). Also what closing the window does (M3.23):
-//! hide to the tray, or quit the app and the engine, asking once while agents work.
+//! hide to the tray, or quit the app and the engine, asking first while agents work.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tauri::image::Image;
@@ -12,6 +12,7 @@ use tauri_plugin_dialog::{
     DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
 
+use crate::chrome;
 use crate::engine::Engine;
 use crate::engine_http;
 use crate::paths::log_line;
@@ -22,6 +23,7 @@ use crate::watch::Watch;
 const WAIT: &str = "Wait for running work";
 const STOP: &str = "Stop it";
 const LEAVE: &str = "Leave it running";
+const LEAVE_THEM: &str = "Leave them running";
 const STOP_AND_QUIT: &str = "Stop them and quit";
 const CANCEL: &str = "Cancel";
 
@@ -178,7 +180,16 @@ fn paint_dot(mut rgba: Vec<u8>, w: u32, h: u32) -> Image<'static> {
     Image::new_owned(rgba, w, h)
 }
 
+/// Takes the window away. The app stays in the tray, and the engine and its agents don't notice.
+fn hide_main(app: &AppHandle) {
+    chrome::update(|s| s.shown = false);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+}
+
 pub fn show_main(app: &AppHandle) {
+    chrome::update(|s| s.shown = true);
     let Some(w) = app.get_webview_window("main") else {
         return revive::reopen(app);
     };
@@ -187,16 +198,12 @@ pub fn show_main(app: &AppHandle) {
     let _ = w.set_focus();
 }
 
-/// The window's close button. "Keep running in the tray" hides the window as before; "Quit" (the
-/// default) closes the app and asks the engine to stop: at once when nothing runs, or after one
-/// dialog ("Stop them and quit" / "Cancel") while agents work. Stopped runs show as interrupted
-/// the next time, as after any stop.
+/// The window's close button. "Keep running in the tray" hides the window. "Quit" (the default)
+/// closes the app and stops the engine: at once when nothing runs. While agents work, the user
+/// decides about them first (`CloseChoice`).
 pub fn window_close_requested(app: &AppHandle) {
     if app.state::<Watch>().settings().close_to_tray {
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.hide();
-        }
-        return;
+        return hide_main(app);
     }
     if CLOSING.swap(true, Ordering::SeqCst) {
         return;
@@ -204,52 +211,29 @@ pub fn window_close_requested(app: &AppHandle) {
     let app = app.clone();
     // The status call and the dialog block, so never on the main thread.
     std::thread::spawn(move || {
-        let quit = confirm_close_quit(&app);
+        close_window(&app);
         CLOSING.store(false, Ordering::SeqCst);
-        if quit {
-            app.exit(0);
-        }
     });
 }
 
-/// Whether to quit, after asking the engine to stop. False: the user chose Cancel.
-fn confirm_close_quit(app: &AppHandle) -> bool {
+fn close_window(app: &AppHandle) {
     let engine = app.state::<Engine>();
     // No engine known: there's nothing to stop.
     let Some(info) = engine.cached() else {
-        return true;
+        return app.exit(0);
     };
     let active = engine_http::status(&info).map_or(0, |s| s.active_work);
     let mode = if active > 0 {
-        let working = if active == 1 {
-            "1 agent or command is".to_string()
-        } else {
-            format!("{active} agents or commands are")
-        };
-        // Escape and the close button pick the last label, so it must be the harmless one.
-        // quirk: PLATFORM-022
-        let choice = app
-            .dialog()
-            .message(format!(
-                "{working} still working.\n\nQuitting stops them; they show as interrupted the \
-                 next time you open {name}.",
-                name = app.package_info().name
-            ))
-            .title(format!("Quit {}", app.package_info().name))
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                STOP_AND_QUIT.into(),
-                CANCEL.into(),
-            ))
-            .blocking_show_with_result();
+        let answer = ask_about_agents(app, active);
         log_line(
             &engine.home,
-            &format!("window close with {active} active: {choice:?}"),
+            &format!("window close with {active} active: {answer:?}"),
         );
-        if !matches!(&choice, MessageDialogResult::Custom(label) if label == STOP_AND_QUIT) {
-            return false;
+        match close_choice(&answer) {
+            CloseChoice::Leave => return hide_main(app),
+            CloseChoice::Cancel => return,
+            CloseChoice::Stop => "stop",
         }
-        "stop"
     } else {
         // Nothing runs: the engine exits at once. Work that starts meanwhile still finishes.
         "wait"
@@ -257,7 +241,51 @@ fn confirm_close_quit(app: &AppHandle) -> bool {
     if let Err(e) = engine_http::drain(&info, mode) {
         log_line(&engine.home, &format!("close: drain({mode}) failed: {e}"));
     }
-    true
+    app.exit(0);
+}
+
+fn ask_about_agents(app: &AppHandle, active: u32) -> MessageDialogResult {
+    let name = &app.package_info().name;
+    let working = if active == 1 {
+        "1 agent or command is".to_string()
+    } else {
+        format!("{active} agents or commands are")
+    };
+    // Enter picks the first label, Escape and the close button the last: both must be harmless.
+    // quirk: PLATFORM-022
+    app.dialog()
+        .message(format!(
+            "{working} still working.\n\n{LEAVE_THEM}: only the window closes. Open it again from \
+             the tray icon, or by starting {name} again.\n\n{STOP_AND_QUIT}: they show as \
+             interrupted the next time you open {name}."
+        ))
+        .title(format!("Close {name}"))
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
+            LEAVE_THEM.into(),
+            STOP_AND_QUIT.into(),
+            CANCEL.into(),
+        ))
+        .blocking_show_with_result()
+}
+
+/// What closing the window does to the agents at work.
+#[derive(Debug, PartialEq, Eq)]
+enum CloseChoice {
+    /// The window goes to the tray, as with "Keep running in the tray"; nothing stops.
+    Leave,
+    /// The engine stops them and exits, and the app quits. They show as interrupted next time.
+    Stop,
+    Cancel,
+}
+
+/// Only the button that says so stops anything: an answer that isn't one of ours is Cancel.
+fn close_choice(answer: &MessageDialogResult) -> CloseChoice {
+    match answer {
+        MessageDialogResult::Custom(label) if label == LEAVE_THEM => CloseChoice::Leave,
+        MessageDialogResult::Custom(label) if label == STOP_AND_QUIT => CloseChoice::Stop,
+        _ => CloseChoice::Cancel,
+    }
 }
 
 /// Quitting the shell never stops the engine by itself. With work running, the user chooses:
@@ -309,4 +337,28 @@ fn quit_app(app: &AppHandle) {
         }
         app.exit(0);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Escape, the dialog's close button and its errors come back as Cancel, and rfd's own words
+    /// ("Ok", "Yes") must never pass for "stop the agents".
+    #[test]
+    fn only_its_own_button_stops_the_agents() {
+        let custom = |label: &str| close_choice(&MessageDialogResult::Custom(label.into()));
+        assert_eq!(custom(STOP_AND_QUIT), CloseChoice::Stop);
+        assert_eq!(custom(LEAVE_THEM), CloseChoice::Leave);
+        assert_eq!(custom(CANCEL), CloseChoice::Cancel);
+        assert_eq!(custom("anything else"), CloseChoice::Cancel);
+        for answer in [
+            MessageDialogResult::Ok,
+            MessageDialogResult::Yes,
+            MessageDialogResult::No,
+            MessageDialogResult::Cancel,
+        ] {
+            assert_eq!(close_choice(&answer), CloseChoice::Cancel);
+        }
+    }
 }

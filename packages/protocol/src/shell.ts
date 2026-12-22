@@ -9,7 +9,7 @@ import { ProjectId, ThreadId } from "./ids.ts";
 export const SHELL_EVENTS = {
   /** Payload `ShellNavigate`. The user clicked a notification; the window is already focused. */
   navigate: "mythra:navigate",
-  /** Payload `ShellWindowState`, each time it changes. Only when the app draws the frame. */
+  /** Payload `ShellWindowState`, each time it changes. */
   window: "mythra:window",
 } as const;
 
@@ -76,16 +76,16 @@ export const SHELL_COMMANDS = {
    * for running agents or stops them as the user chooses, and restarts into it.
    */
   update: "shell_update",
-  /**
-   * No args; returns `ShellWindowState`. This and the window commands below are for when the app
-   * draws the frame (`SHELL_CHROME_GLOBAL`).
-   */
+  /** No args; returns `ShellWindowState`. */
   windowState: "shell_window_state",
-  /** No args. */
+  /** No args. This and the window commands below are for when the app draws the frame. */
   windowMinimize: "shell_window_minimize",
   /** No args. Maximizes the window, or restores it when it's maximized. */
   windowToggleMaximize: "shell_window_toggle_maximize",
-  /** No args. Like any other close: quit, or hide to the tray (`settings.window.onClose`). */
+  /**
+   * No args. Like any other close: hide to the tray or quit (`settings.window.onClose`). Before it
+   * quits with agents at work, the shell asks: leave them running, stop them, or cancel.
+   */
   windowClose: "shell_window_close",
   /**
    * No args. Call on a left-button press in a top bar's empty space: the system moves the window
@@ -99,8 +99,13 @@ export const SHELL_COMMANDS = {
   windowCaption: "shell_window_caption",
 } as const;
 
-/** The main window, for the app-drawn caption buttons. */
+/** The main window: whether it's open, and what the app-drawn caption buttons need. */
 export const ShellWindowState = z.object({
+  /**
+   * The window is open, minimized or not. False once it went to the tray, where the page lives on;
+   * true again when the user opens it. The app then opens on the Inbox if something is new there.
+   */
+  shown: z.boolean(),
   maximized: z.boolean(),
   /**
    * The pointer is over the maximize button, or pressing it. The shell's Snap Layouts target lies

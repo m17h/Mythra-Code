@@ -23,7 +23,7 @@ Press **Open Receipt** in your [Inbox](inbox.md). Or press `Ctrl+K`, find the th
 | **Checks** | Your project's own checks, run by Mythra. |
 | **Reproduction** | Whether a problem is really fixed. |
 | **Risks** | Things worth a look: tests deleted or skipped, a new dependency, a file with secrets touched. |
-| **Agent says** | The agent's own words, kept apart from the facts. |
+| **Agent says** | The agent's own words, kept apart from the facts. If it filed no report, you see its last message. |
 | **Second opinion** | What another agent thought, if you asked for one. |
 | **Findings** | Notes on the changes: yours, and the second opinion's. |
 | **Changes** | Every changed file, line by line. |
@@ -66,6 +66,9 @@ trust the pass.
 Not convinced? Press **Try another approach**, choose a model, and press **Start attempt**. It begins from
 the same files with the same request, and doesn't see the first attempt. The Receipt then shows them side
 by side. Press a column's heading to choose that attempt.
+
+Did one attempt get more help from you than the other? Its column says so, for example **1 extra instruction**.
+Choose that attempt and press **Got 1 extra instruction from you** to read what you told it.
 
 If it costs extra, or may use up your plan, Mythra [asks first](usage.md#before-extra-work-starts).
 

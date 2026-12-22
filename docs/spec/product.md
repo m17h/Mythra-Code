@@ -231,6 +231,8 @@ per attempt, older ones kept as history.
 | Checks: name, result, exit code, duration, tree hash, link to output | ✓ | |
 | Risk flags | ✓ | |
 | Agent's report (`mythra_report`), **visibly separate** under "Agent says" | ✓ | |
+| Without a report: the agent's last message, quoted there as its own words | | ✓ |
+| What the user told it after its first message ("Got 2 extra instructions from you"), with the words | | ✓ |
 | Tree hash the receipt is bound to | ✓ | |
 | Freshness (`current` / `stale` with reason) | | ✓ |
 | Criteria with per-attempt status | | ✓ |
@@ -263,9 +265,10 @@ the attempt wrote or fixed the script, one press approves its version instead.
 **Side by side** [M4.5]. With two or more attempts at a task, the Receipt opens on one table: a column per
 attempt, and a row for each done criterion, each reproduction check (with its run on the starting files), every
 other check, the risks, the findings and the changes. A column's head says where the attempt stands, how long
-it ran and what it cost: money on an API key, the plan's name on a subscription. Pressing it chooses that
-attempt: its changes, evidence and actions are below, so the one you pick is one press from Keep, and then
-Land. **Compare with** puts another attempt's diffs beside its own, file by file. A cell follows the rules of
+it ran and what it cost: money on an API key, the plan's name on a subscription. It also says how many extra
+instructions the attempt got: they all start from the same request, so one that was told more had more to go by.
+Pressing it chooses that attempt: its changes, evidence and actions are below, so the one you pick is one press
+from Keep, and then Land. **Compare with** puts another attempt's diffs beside its own, file by file. A cell follows the rules of
 the section it's from, so an edited test or an old result is marked here too, and Mythra never names a winner.
 
 **Findings** [M4.5] are notes pinned to lines of an attempt's diff: a **blocker**, something you **should fix**,
@@ -340,6 +343,17 @@ the user first. A section shows only when it has something in it.
 
 The last three are folded until opened, because nothing in them waits on the user.
 
+**The app opens here when there's news** [M4.9]: something in the first three sections that wasn't there while its
+window was last open, so a thread finished, failed its checks or began to wait on the user. Otherwise it opens
+where it was, a thread or the Inbox.
+
+- "Open" covers a window that comes back from the tray (§2.20), and a minimized one still counts as open.
+- It holds what the engine says waits now against what waited then. No times are compared, so what was answered
+  from somewhere else meanwhile isn't news. The client keeps that list, as it keeps where it was.
+- Nobody is taken from what they were writing: a page with text that only it has stays, for example a message on
+  New thread. Back goes to where the app was.
+- Chats and projects without Git have no Receipt, so they never have an entry that says "finished".
+
 **Order [M4.6].** The page says how it's ordered, in one sentence under its title. The user can change it:
 
 - **Pin** puts a thread in a section of its own on top, in the order pinned (up to 50). A pinned row keeps its
@@ -351,6 +365,18 @@ The last three are folded until opened, because nothing in them waits on the use
   new one goes in where the order says. Opening the page again follows the order again.
 - What a row is goes by its newest results. Whether those are stale (M4.2) doesn't move it: the engine knows
   that only for threads somebody has open.
+
+**A task's attempts stand together [M4.9].** When several of a task's attempts are in the list, they're one block:
+the task's own row, and under it each attempt with its letter (A, B, …), its agent and where it stands. The task's
+row opens the Receipt with the attempts side by side. An attempt's row does what any row does.
+
+- The block stands in the section of its most urgent attempt, and goes by when that one came there. So an attempt
+  that's ready to review can stand under Needs you, beside the one that asks. Its row always says what it is.
+- Pins and moves are the task's: they take all its attempts along, also one that's started later.
+- A second attempt doesn't make anything jump: the block takes the place the first one's row had.
+- Opening the thread, landing and archiving are for one attempt, so on the task's row they ask to choose one.
+- The number beside a section counts what its title says. Two attempts that both ask are two, as in the sidebar.
+- A sub-agent on hold isn't an attempt, and stays a row of its own.
 
 **Does:** everything from the keyboard, without a mouse (docs/design/system/keyboard.md › Inbox): move, open,
 answer a request in place, send or drop a message a restart held back, deliver or dismiss held results, open the
@@ -630,8 +656,11 @@ do. A longer answer is cut at a word boundary, never mid-word and never ending o
 A setting, **When I close the window**: **Quit Mythra Code** (default) or **Keep running in the tray**.
 
 - **Quit** closes the app and asks the engine to stop. If agents (or checks, or Run commands) are still
-  working, one dialog says how many and offers **Stop them and quit** or **Cancel**. Stopped runs show as
-  interrupted the next time, as after any stop.
+  working, one dialog says how many and asks what to do with them. Nothing stops unless the user says so.
+  - **Leave them running** closes only the window, as if the setting were "Keep running in the tray" this once.
+    The tray icon, or starting the app again, opens it.
+  - **Stop them and quit**: stopped runs show as interrupted the next time, as after any stop.
+  - **Cancel** changes nothing. Escape does the same.
 - **Keep running in the tray** hides the window; the tray keeps counts and notifications going, and the
   engine keeps serving other devices (phone access needs this).
 - Tray **Quit** asks as before (lifecycle.md §10.2).

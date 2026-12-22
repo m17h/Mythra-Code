@@ -17,10 +17,11 @@ import { KeysDialog } from "./KeysDialog.tsx";
 import { HELP_KEY, ROW_KEYS } from "./keys.ts";
 import { LandHost } from "./LandHost.tsx";
 import { isHold } from "./model.ts";
-import type { InboxRow, SectionKind } from "./order.ts";
+import { type InboxRow, SECTIONS, type SectionKind, type Sections } from "./order.ts";
 import type { CardKeys } from "./RequestCard.tsx";
 import { PAGE_ROWS, stopsOf } from "./stops.ts";
 import { useRowActions } from "./useActions.ts";
+import { useDoubleClick } from "./useDoubleClick.ts";
 import { useInboxKeys } from "./useInboxKeys.ts";
 import { useInboxRows } from "./useRows.ts";
 import { useOpenFolds, useSelection } from "./view.ts";
@@ -58,11 +59,11 @@ export function InboxPage() {
   const { act, off, note, reset, landing, closeLanding } = useRowActions(page, rows, selected.id);
   const [help, setHelp] = useState(false);
 
-  const { asking, followed } = useFollowed(base);
+  const { followed, named } = useFollowed(base, shown);
   useThreadTopics(followed);
   const held = useHeldActions();
   const message = useHeldMessage();
-  const names = useAgentNames(asking);
+  const names = useAgentNames(named);
   const requests = useSelector((s) => s.entities.request);
   const topics = useSelector((s) => s.topics);
   const cardKeys = useRef<CardKeys | null>(null);
@@ -105,6 +106,10 @@ export function InboxPage() {
     card,
     seen: selected.seen,
     help: () => setHelp(true),
+  });
+  useDoubleClick((id) => {
+    const on = stops.find((s) => s.id === id)?.row;
+    if (on) act(on, "open");
   });
   useOffered({
     row,
@@ -175,25 +180,32 @@ export function InboxPage() {
 /**
  * The threads the page keeps open: a request and a held message need their thread to be answered,
  * held results the revision they're delivered at, and a Land that runs is followed until it's done.
+ * And the rows that name their agent: what asks, and a task's attempts.
  */
-function useFollowed(base: ReturnType<typeof useInboxRows>["base"]) {
-  return useMemo(() => {
+function useFollowed(base: ReturnType<typeof useInboxRows>["base"], shown: Sections) {
+  const followed = useMemo(() => {
     const threads = (rows: readonly InboxRow[], which: (r: InboxRow) => boolean) =>
       rows.flatMap((r) => (r.threadId && which(r) ? [r.threadId] : []));
-    const asking = threads(base.needs, (r) => r.entry?.refs.requestId !== undefined);
-    return {
-      asking,
-      followed: [
-        ...asking,
-        ...threads(
-          base.needs,
-          (r) => !!r.entry && (r.entry.kind === "childResultsHeld" || isHold(r.entry)),
-        ),
-        ...threads(base.land, (r) => landRunning(r.thread?.land)),
-      ],
-    };
+    return [
+      ...threads(base.needs, asks),
+      ...threads(
+        base.needs,
+        (r) => !!r.entry && (r.entry.kind === "childResultsHeld" || isHold(r.entry)),
+      ),
+      ...threads(base.land, (r) => landRunning(r.thread?.land)),
+    ];
   }, [base.needs, base.land]);
+  const named = useMemo(
+    () => [
+      ...base.needs.filter(asks),
+      ...SECTIONS.flatMap((k) => shown[k].flatMap((r) => r.attempts ?? [])),
+    ],
+    [base.needs, shown],
+  );
+  return { followed, named };
 }
+
+const asks = (r: InboxRow) => r.entry?.refs.requestId !== undefined;
 
 /** Ctrl+K reads the selected row from here while the page is open (current.ts). */
 function useOffered(inbox: CurrentInbox) {

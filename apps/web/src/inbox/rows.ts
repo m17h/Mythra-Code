@@ -1,12 +1,13 @@
 // What an Inbox row says, and what can be done with it (M4.6): from its Desk entry and its thread as
 // the engine reports them. Pure, so the words and the reasons an action is off have table tests.
 import type { EntityOf } from "@mythra/client";
+import { attemptState } from "../attempts/data.ts";
 import { threadGlyph } from "../frame/threads.ts";
 import { landButton, landLine, landRunning } from "../receipt/land.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 import type { RowAction } from "./keys.ts";
 import { type DeskEntry, primarySurface, runningWord, type Surface } from "./model.ts";
-import type { BaseSection, InboxRow } from "./order.ts";
+import { type BaseSection, type InboxRow, threadsOf } from "./order.ts";
 import { entryPhrase } from "./phrase.ts";
 
 type Thread = EntityOf<"thread">;
@@ -55,12 +56,19 @@ export function waitingLine(entry: DeskEntry): string {
   return w.length === 1 ? `Waiting on “${w[0]?.title}”` : `Waiting on ${w.length} follow-ups`;
 }
 
-export function rowWords(
-  row: InboxRow,
-  o: { project: string; agent: string | undefined; request: EntityOf<"request"> | undefined },
-): RowWords {
+interface Known {
+  project: string;
+  agent: string | undefined;
+  request: EntityOf<"request"> | undefined;
+}
+
+export function rowWords(row: InboxRow, o: Known): RowWords {
   const { entry, thread, section, title } = row;
   const words = { bold: title, what: "", where: o.project, request: false };
+  // Its attempts say where they stand, each with its own glyph.
+  if (row.attempts) {
+    return { ...words, glyph: null, where: `${o.project} · ${threadsOf(row).length} attempts` };
+  }
   if (section === "land" || section === "idle" || !entry) {
     const l = landOf(thread);
     if (section === "land") {
@@ -86,16 +94,43 @@ export function rowWords(
   return { ...words, glyph, what, where: at(o.project) };
 }
 
-/** Where Enter goes: the entry's own surface, a kept attempt's Receipt, else the thread. */
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * An attempt's row under its task: which agent, then where it stands. That's always said in words,
+ * because it needn't be what the section it's in is about. `task`: the title it stands under.
+ */
+export function attemptWords(row: InboxRow, o: Known & { task: string }): RowWords {
+  const { entry, thread, section } = row;
+  const w = rowWords(row, o);
+  // Its own name, when the user gave it one: the task's title is the first attempt's.
+  const own = thread && thread.title !== o.task ? thread.title : "";
+  const where = [own, entry ? waitingLine(entry) : ""].filter(Boolean).join(" · ");
+  const words = { ...w, bold: o.agent ?? "The agent", where };
+  if (w.request) return words;
+  if (section === "needs" && entry) return { ...words, what: entry.detail };
+  if (section === "review" && entry) return { ...words, what: `Ready to review · ${entry.detail}` };
+  if (section === "idle" && thread) {
+    return { ...words, what: sentence(w.what) || attemptState(thread) };
+  }
+  return words;
+}
+
+/**
+ * Where Enter goes: the entry's own surface, a kept attempt's Receipt, else the thread. A task goes to
+ * its Receipt, where its attempts stand side by side, also while none of them has one yet.
+ */
 export function surfaceOf(row: InboxRow): Surface {
   if (row.entry) return primarySurface(row.entry);
   if (!row.threadId) return { kind: "none" };
   const at = { projectId: row.projectId, threadId: row.threadId };
+  if (row.attempts) return { kind: "receipt", ...at };
   const receiptId = row.section === "land" ? row.thread?.latestReceiptId : null;
   return receiptId ? { kind: "receipt", ...at, receiptId } : { kind: "thread", ...at };
 }
 
 const NO_THREAD = "It has no thread to open";
+const WHICH = "Choose one of its attempts first";
 const LOADING = "Loading its thread";
 const AWAY = "Waiting for the engine";
 
@@ -136,12 +171,16 @@ export function actionOff(
     inWorktree: (t: Thread) => boolean;
   },
 ): string | null {
+  if (row.attempts && (action === "thread" || action === "land" || action === "archive")) {
+    return WHICH;
+  }
   switch (action) {
     case "open":
       return surfaceOf(row).kind === "none" ? NO_THREAD : null;
     case "thread":
       return row.threadId ? null : NO_THREAD;
     case "receipt":
+      if (row.attempts) return null;
       if (!row.threadId) return NO_THREAD;
       return row.entry?.refs.receiptId || row.thread?.latestReceiptId ? null : "It has no Receipt";
     case "land":

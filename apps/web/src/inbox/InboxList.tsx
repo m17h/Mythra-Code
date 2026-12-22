@@ -1,5 +1,7 @@
 import type { EntityOf } from "@mythra/client";
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
+import tile from "../attempts/attempts.module.css";
+import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { age } from "../frame/threads.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -7,14 +9,15 @@ import { StateGlyph } from "../ui/StateGlyph.tsx";
 import type { HeldActions } from "./data.ts";
 import { type Shown, useDeparting } from "./departing.ts";
 import flow from "./Flow.module.css";
+import { countOf } from "./groups.ts";
 import { HeldBody, type HeldMessage } from "./HeldBody.tsx";
 import styles from "./Inbox.module.css";
 import type { RowAction } from "./keys.ts";
 import type { DeskEntry } from "./model.ts";
-import type { InboxRow, SectionKind } from "./order.ts";
+import type { BaseSection, InboxRow, SectionKind } from "./order.ts";
 import { type CardKeys, RequestBody } from "./RequestCard.tsx";
 import { actionLabel, RowMenu } from "./RowMenu.tsx";
-import { rowWords } from "./rows.ts";
+import { attemptWords, rowWords } from "./rows.ts";
 import { foldId, moreId } from "./stops.ts";
 
 export interface RowContext {
@@ -39,8 +42,8 @@ export interface RowContext {
   seen: () => boolean;
   /** Deliver or dismiss a `childResultsHeld` entry's results. */
   held: HeldActions;
-  /** Every row the page has, in whichever section. */
-  onPage: ReadonlySet<string>;
+  /** Every row the page has, in whichever section, with what it is. */
+  onPage: ReadonlyMap<string, BaseSection>;
 }
 
 /** A section: its head with a count, then its rows. Appears only when it has something. */
@@ -57,21 +60,24 @@ export function Section({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const root = useCallback(() => list.current, []);
-  const shown = useDeparting(rows, root, ctx.onPage);
+  const shown = useDeparting(rows, root, useStays(ctx));
   if (shown.length === 0) return null;
   return (
     <section className={styles.section} aria-labelledby={`inbox-${kind}`}>
       <h2 className={styles.sectionHead} id={`inbox-${kind}`} data-flip={`head-${kind}`}>
         {title}
-        <span className={styles.count}>{rows.length}</span>
+        <span className={styles.count}>{countOf(kind, rows)}</span>
       </h2>
       <div ref={list} className={styles.list} role="listbox" aria-label={title}>
-        {shown.map((s) => (
-          <Row key={s.row.id} shown={s} kind={kind} ctx={ctx} />
-        ))}
+        <Rows shown={shown} kind={kind} ctx={ctx} />
       </div>
     </section>
   );
+}
+
+/** Pinned or moved: it's still what it was. A row that became something else leaves its section. */
+function useStays({ onPage }: RowContext) {
+  return useCallback((r: InboxRow) => onPage.get(r.id) === r.section, [onPage]);
 }
 
 /**
@@ -100,8 +106,8 @@ export function Fold({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const root = useCallback(() => list.current, []);
-  const shown = useDeparting(open ? rows.slice(0, max) : NONE, root, ctx.onPage);
-  const left = rows.length - max;
+  const shown = useDeparting(open ? rows.slice(0, max) : NONE, root, useStays(ctx));
+  const left = countOf(kind, rows.slice(max));
   if (rows.length === 0) return null;
   return (
     <section className={flow.fold} aria-label={title}>
@@ -116,13 +122,11 @@ export function Fold({
       >
         <Icon name="chevron-right" size={12} />
         {title}
-        <span className={styles.count}>{rows.length}</span>
+        <span className={styles.count}>{countOf(kind, rows)}</span>
       </button>
       {open && (
         <div ref={list} className={styles.list} role="listbox" aria-label={title}>
-          {shown.map((s) => (
-            <Row key={s.row.id} shown={s} kind={kind} ctx={ctx} />
-          ))}
+          <Rows shown={shown} kind={kind} ctx={ctx} />
         </div>
       )}
       {open && left > 0 && (
@@ -143,16 +147,85 @@ export function Fold({
 
 const NONE: readonly InboxRow[] = [];
 
-function Row({ shown, kind, ctx }: { shown: Shown<InboxRow>; kind: SectionKind; ctx: RowContext }) {
-  const { row, leaving } = shown;
-  const { entry } = row;
+interface Place {
+  kind: SectionKind;
+  ctx: RowContext;
+}
+
+function Rows({ shown, ...at }: { shown: readonly Shown<InboxRow>[] } & Place) {
+  return shown.map(({ row, leaving }) =>
+    row.attempts ? (
+      <Task key={row.id} task={row} attempts={row.attempts} leaving={leaving} {...at} />
+    ) : (
+      <Row key={row.id} row={row} leaving={leaving} {...at} />
+    ),
+  );
+}
+
+/**
+ * A task with several attempts: its own row, which opens them side by side on its Receipt, then what
+ * each has to say. An attempt keeps its place while that changes, and only leaves when it's archived.
+ */
+function Task({
+  task,
+  attempts,
+  leaving,
+  ...at
+}: { task: InboxRow; attempts: readonly InboxRow[]; leaving: boolean } & Place) {
+  const list = useRef<HTMLDivElement>(null);
+  const root = useCallback(() => list.current, []);
+  const threads = useMemo(() => {
+    const byThread = new Map<string, InboxRow[]>();
+    for (const a of attempts) {
+      const id = a.threadId ?? a.id;
+      byThread.set(id, [...(byThread.get(id) ?? []), a]);
+    }
+    return [...byThread].map(([id, rows]) => ({ id, rows }));
+  }, [attempts]);
+  const shown = useDeparting(threads, root, never);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a listbox's options in a group, not a fieldset
+    <div ref={list} role="group" aria-label={task.title} className={flow.task}>
+      <Row row={task} leaving={leaving} {...at} />
+      {shown.map((s) =>
+        s.row.rows.map((row, i) => (
+          <Row
+            // biome-ignore lint/suspicious/noArrayIndexKey: the attempt's place, whatever it says there
+            key={`${s.row.id} ${i}`}
+            row={row}
+            task={task}
+            leaving={leaving || s.leaving}
+            {...at}
+          />
+        )),
+      )}
+    </div>
+  );
+}
+
+const never = () => false;
+
+function Row({
+  row,
+  task,
+  leaving,
+  kind,
+  ctx,
+}: {
+  row: InboxRow;
+  /** Set for an attempt's row, under its task's. */
+  task?: InboxRow;
+  leaving: boolean;
+} & Place) {
+  const { entry, thread } = row;
   const on = !leaving && ctx.selected === row.id;
   const request = entry && ctx.request(entry);
-  const words = rowWords(row, {
+  const known = {
     project: ctx.projectName(row.projectId),
     agent: ctx.agentName(row.threadId),
     request,
-  });
+  };
+  const words = task ? attemptWords(row, { ...known, task: task.title }) : rowWords(row, known);
   const asked = on && words.request && entry && request;
   const waits = on && entry ? ctx.message(entry) : null;
   const card = asked || waits;
@@ -162,31 +235,36 @@ function Row({ shown, kind, ctx }: { shown: Shown<InboxRow>; kind: SectionKind; 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox's keys (J/K, Enter) drive the selection
     <div
-      id={`inbox-row-${row.id}`}
+      // What leaves may be somewhere else on the page already.
+      id={leaving ? undefined : `inbox-row-${row.id}`}
       role="option"
       aria-selected={on}
       tabIndex={on ? 0 : -1}
-      className={`${styles.row} ${card ? styles.req : ""}`}
+      className={`${styles.row} ${task ? styles.attempt : ""} ${card ? styles.req : ""}`}
       data-leaving={leaving ? "" : undefined}
       data-flip={`inbox-${row.id}`}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("button")) return;
         ctx.select(row.id);
       }}
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
-        ctx.act(row, "open");
-      }}
     >
       {/* Under its own section's title the glyph says nothing new; pinned rows are of every kind. */}
-      <StateGlyph kind={words.glyph} {...(kind === "pinned" ? {} : { label: "" })} />
+      <StateGlyph kind={words.glyph} {...(kind === row.section ? { label: "" } : {})} />
       <div className={styles.main}>
         <div className={styles.line}>
+          {task && thread && (
+            <span className={flow.who}>
+              <span className={tile.tile} role="img" aria-label={`Attempt ${thread.label}`}>
+                {thread.label}
+              </span>
+              <ProviderLogo provider={{ id: thread.binding.provider }} />
+            </span>
+          )}
           <span className={styles.ell}>
             <b>{words.bold}</b>
             {words.what && <span className={styles.what}> {words.what}</span>}
           </span>
-          <span className={styles.age}>{age(row.since, ctx.now)}</span>
+          {!row.attempts && <span className={styles.age}>{age(row.since, ctx.now)}</span>}
           {card && <span className={flow.cardMenu}>{menu}</span>}
         </div>
         {note ? (
@@ -194,10 +272,11 @@ function Row({ shown, kind, ctx }: { shown: Shown<InboxRow>; kind: SectionKind; 
             {note}
           </div>
         ) : (
-          <div className={styles.where}>{words.where}</div>
+          words.where && <div className={styles.where}>{words.where}</div>
         )}
         {asked && (
           <RequestBody
+            key={row.id}
             request={request}
             live={ctx.live(entry)}
             bindKeys={ctx.bindKeys}
@@ -207,6 +286,7 @@ function Row({ shown, kind, ctx }: { shown: Shown<InboxRow>; kind: SectionKind; 
         )}
         {waits && entry && (
           <HeldBody
+            key={row.id}
             {...waits}
             live={ctx.live(entry)}
             bindKeys={ctx.bindKeys}

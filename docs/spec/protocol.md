@@ -1069,7 +1069,10 @@ interface Finding {                                        // a note on lines of
 interface RequestChangesPreview { threadId: ThreadId; text: string /* "" when there's nothing to ask for */;
   refs: ReviewRef[] /* what it was written from, in its order */; findings: number; criteria: number }
 interface AttemptTotals { threadId: ThreadId; runs: number /* its own, ended */; durationMs: number /* theirs together */;
-  usage: UsageAmount | null /* its sub-agents' included, second opinions on it not; null: nothing reported */ }
+  usage: UsageAmount | null /* its sub-agents' included, second opinions on it not; null: nothing reported */;
+  instructions?: LaterInstruction[] /* what the user told it after its first message, oldest first */ }
+interface LaterInstruction { itemId: ItemId; at: Iso; text: string /* its first 1,000 characters; "" when it was only images */;
+  truncated: boolean }
 ```
 
 A finding belongs to one attempt, and the `task` topic brings the findings of every attempt. It isn't an
@@ -1092,6 +1095,13 @@ aggregate: the commands say what it should be, so they take no `expectRev`, and 
   mean the change as a whole. `locateFinding` refuses those, and `engine.unpinnedFinding` keeps them: `path` is
   empty, both lines are 0, and `body` starts with the place it named. It's listed, resolved and sent like any
   other; there's nothing to follow, and it's never `outdated`. The user's own findings always have lines.
+
+**What an attempt was told later.** Attempts at a task start from the same request, so
+`AttemptTotals.instructions` says what one had to go by and another didn't: the user's messages after the
+thread's first one, sent as a follow-up, into a run or with Request changes. Only what reached the agent counts.
+Left out are a message sent again (`retry`) and what the user didn't write: a wake, a hand-off's briefing, a
+parent agent's words. What an agent sends into a thread it launched is stored like the user's, so a client says
+"from you" only when no agent launched the thread (`ThreadLaunch`).
 
 **Request changes** sends what's open back to the attempt's agent, and never by itself.
 
@@ -1393,6 +1403,7 @@ interface Receipt {
   files: { path: string; status: "added" | "modified" | "deleted" | "renamed"; from?: string; insertions: number; deletions: number; binary: boolean }[];
   checkRunIds: CheckRunId[];                               // the checks' runs for this tree: queued after the turn, or a result it already had
   risks: RiskFlag[]; agentReport: AgentReport | null;
+  lastMessage?: { text: string; truncated: boolean };      // only without a report: the last thing the agent said, ≤ 16 KiB
   reproRunIds?: CheckRunId[];                              // [M4.4] each reproduction check's run on the task's base, then on `tree`
   usage?: UsageAmount; durationMs: number; provider: ProviderId; model: string;
   freshness?: Freshness;                                   // [M4.2] computed when served, never stored (§5.4)

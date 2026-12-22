@@ -27,6 +27,10 @@ Three things go with that yes:
 | Explain in under 60 s, without a conversation | Yes: 10 s |
 | Edit a file: its results go stale within 1 s, and the history stays | Yes: 0.5 s, four times out of four |
 
+**Since then** (2026-12-22, "M4.9 follow-ups" in [PROGRESS.md](../rebuild/PROGRESS.md)) the first two rows are a full
+yes: the Inbox puts a task's attempts together, and the X can leave the agents running. This page describes the app
+as it was in the demo.
+
 ## 2. How it was run
 
 - **Who drove.** An AI agent (Claude), through scripts that click and type in the real windows. The short times are the
@@ -137,16 +141,18 @@ asked about: a bill of −1 between 3 people adds up to −2.
 ### In Mythra, still there
 
 9. **It opens on the last conversation, not on the Inbox,** also when you left from the Inbox. That's the design
-   ([motion.md](../design/system/motion.md)), but it's the wrong page for "what happened while I was away".
+   ([motion.md](../design/system/motion.md)), but it's the wrong page for "what happened while I was away". *Changed
+   since: section 7.*
 10. **By default, the X can't leave agents running.** That default is Morgan's choice (decisions/0007). But the first
     step of this demo is to close the app with agents at work, and the X's question doesn't mention that this can be
-    done: with Quit in the tray icon's menu, or with the setting "Keep running in the tray".
+    done: with Quit in the tray icon's menu, or with the setting "Keep running in the tray". *Changed since: section 7.*
 11. **"Agent says" was empty on every Receipt.** In the eight runs of the two rounds, only one agent tried to file a
     report, and that was the one point 1 refused. Small models at Low effort skip the instruction, though Codex filed
-    a good report when asked. Their last message says what they did, but the Receipt doesn't show it.
+    a good report when asked. Their last message says what they did, but the Receipt doesn't show it. *Changed since:
+    section 7.*
 12. **The Receipt doesn't say why.** In round 2 it says that B fails three checks. It doesn't say that B had been told to
     go the other way, nor that B had stopped with a question: which of the two tests should stay? Both are only
-    in the conversation.
+    in the conversation. *Changed since: section 7.*
 13. **A good attempt that adds a test is marked down.** Its reproduction result gets a hollow mark, though the approved
     test is what ran, and passed. That's a rule ([lifecycle.md](../spec/lifecycle.md) §9.1), not a slip. *Changed
     since: section 7.*
@@ -155,11 +161,12 @@ asked about: a bill of −1 between 3 people adds up to −2.
 15. **In a normal thread, Codex uses some of the user's own tools without asking,** also at Ask first and Read only: the
     ones that call themselves harmless. One of them came with the Codex app and runs any JavaScript it's given
     (`js` of `node_repl`). It's Codex's own rule, but nothing in Mythra says so. *Changed since: section 7.*
-16. **Small things.** Two attempts are two rows in the Inbox, and only the second has a letter. Raw names show up:
-    "haiku" in a note in the thread, "ChatGPT (prolite)" in the table. A Haiku run lists the weekly limit for Fable,
-    which doesn't count for it. The first list of models took 1.9 s to load. A thread that changed no file still goes
-    under "Failed checks" when the project's tests fail anyway. "Keep B" is the main button on an attempt that fails
-    every check, and its window doesn't mention them (Land does run them again before anything lands).
+16. **Small things.** Two attempts are two rows in the Inbox, and only the second has a letter (changed since: section
+    7). Raw names show up: "haiku" in a note in the thread, "ChatGPT (prolite)" in the table. A Haiku run lists the
+    weekly limit for Fable, which doesn't count for it. The first list of models took 1.9 s to load. A thread that
+    changed no file still goes under "Failed checks" when the project's tests fail anyway. "Keep B" is the main button
+    on an attempt that fails every check, and its window doesn't mention them (Land does run them again before anything
+    lands).
 
 ### In T3 Code
 
@@ -196,7 +203,7 @@ asked:
   ChatGPT's apps may need a setting of their own, which wasn't tried. If all stays as it is, the Access menu and the
   user guide should say it.
 
-**Nice to have,** the most useful first:
+**Nice to have,** the most useful first. 1 to 4 are done since, and so is the Inbox's part of 6:
 
 1. When there's no report, show the agent's last message under "Agent says", marked as such (11). Sub-agents' results
    do that already. It would also have shown B's question (12).

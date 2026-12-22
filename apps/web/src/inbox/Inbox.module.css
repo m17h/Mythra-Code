@@ -97,6 +97,17 @@
   margin-top: 2px;
 }
 
+/* An attempt under its task (InboxList.tsx › Task): one line, as in any list. */
+.attempt {
+  padding-block: calc((var(--row-h) - var(--lh-row)) / 2);
+}
+
+/* Room for most models' names, so where each attempt stands lines up. */
+.attempt b {
+  display: inline-block;
+  min-width: 72px;
+}
+
 /* The answered row slides 16 px left and fades; the rest close the gap after it (departing.ts). */
 .row[data-leaving] {
   pointer-events: none;
@@ -189,6 +200,10 @@
 }
 
 /* ── The selected request: the request card, as in a thread ── */
+
+.attempt.req {
+  margin-block: var(--sp-4);
+}
 
 .req,
 .req:hover,

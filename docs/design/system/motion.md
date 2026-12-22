@@ -126,7 +126,7 @@ tokens, so most components need nothing:
 | Input to the next paint | under 50 ms, typically one frame |
 | Animation | 60 fps, with no long task over 50 ms while anything moves |
 | Switching threads | under 100 ms to the first paint of the new thread |
-| Opening the app | first paint under 500 ms, on the last thread you had open (no splash) |
+| Opening the app | first paint under 500 ms, where you were, or on the Inbox when it has news (no splash) |
 
 How to stay inside it:
 

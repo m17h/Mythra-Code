@@ -14,13 +14,16 @@ export function Markdown({
   text,
   itemKey,
   openUrl,
+  visuals = true,
 }: {
   text: string;
   /** Stable id of the item, for the visuals' remembered heights. */
   itemKey: string;
   openUrl: OpenUrl;
+  /** False outside a timeline, which is what can show them: they stay the code they came as. */
+  visuals?: boolean;
 }) {
-  const segments = splitFencedVisuals(text);
+  const segments = visuals ? splitFencedVisuals(text) : [{ type: "text" as const, text }];
   const out: ReactNode[] = [];
   let n = 0;
   segments.forEach((seg, si) => {

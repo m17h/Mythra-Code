@@ -3,7 +3,7 @@
 Every task from every project in one list, with what's waiting for you on top. The number beside **Inbox** in
 the sidebar is how many things need you.
 
-![The Inbox: a pinned task, then the ones that need you, with a command to allow or deny](images/inbox.png)
+![The Inbox: a pinned task, then what needs you, with a task's two attempts and a command to allow](images/inbox.png)
 
 ## What's in it
 
@@ -18,6 +18,12 @@ the sidebar is how many things need you.
 | **Idle** | The rest of your projects' threads, the latest first. | Nothing. |
 
 The last three are folded, because nothing in them waits for you. Press one to open it.
+
+If you tried more than one approach, the attempts (A, B and so on) stand together under their task. Press
+**Open Receipt** on the task to see them side by side.
+
+Did something finish, fail or stop to ask you while Mythra was closed? Then it opens on the Inbox, and not where
+you left off.
 
 After a restart or a crash, two things can be held for you:
 

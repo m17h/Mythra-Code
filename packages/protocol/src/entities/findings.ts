@@ -2,7 +2,7 @@
 // a Receipt (M4.5) and a second opinion writes them too (M4.7), in the same shape. Request changes
 // sends the open ones back to the attempt's agent.
 import { z } from "zod";
-import { FindingId, ReceiptId, ReviewRunId, TaskId, ThreadId } from "../ids.ts";
+import { FindingId, ItemId, ReceiptId, ReviewRunId, TaskId, ThreadId } from "../ids.ts";
 import { Count, Iso } from "../primitives.ts";
 import { ReviewRef } from "./receipts.ts";
 import { UsageAmount } from "./usage.ts";
@@ -76,6 +76,17 @@ export const RequestChangesPreview = z.object({
 });
 export type RequestChangesPreview = z.infer<typeof RequestChangesPreview>;
 
+/** What a message told an attempt after its first one. */
+export const LaterInstruction = z.object({
+  /** The message in the attempt's thread, which has all of it. */
+  itemId: ItemId,
+  at: Iso,
+  /** Its first 1,000 characters; empty when it was only images. */
+  text: z.string(),
+  truncated: z.boolean(),
+});
+export type LaterInstruction = z.infer<typeof LaterInstruction>;
+
 /** What one attempt took so far (M4.5), to hold attempts side by side. */
 export const AttemptTotals = z.object({
   threadId: ThreadId,
@@ -84,5 +95,11 @@ export const AttemptTotals = z.object({
   durationMs: Count,
   /** All it used, its sub-agents' included, second opinions on it not; null: nothing reported. */
   usage: UsageAmount.nullable(),
+  /**
+   * What it was told after its first message, oldest first: follow-ups, messages sent into a run and
+   * requested changes. Attempts at a task start from the same request, so this is what one had to go
+   * by and another didn't. Only what reached the agent counts. Absent from an older engine.
+   */
+  instructions: z.array(LaterInstruction).optional(),
 });
 export type AttemptTotals = z.infer<typeof AttemptTotals>;
