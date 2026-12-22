@@ -4,6 +4,7 @@
 import type { QueueEntryId, RequestAnswer, RequestId, TurnId, TurnInput } from "@mythra/protocol";
 import type { TimerName } from "../lifecycle/types.ts";
 import type { Store } from "../store/store.ts";
+import type { WorkEnded } from "./finished-work.ts";
 import type { EnginePorts } from "./ports.ts";
 
 export interface ActorIo {
@@ -28,4 +29,6 @@ export interface ActorIo {
   waitForLease(identity: string): void;
   /** The lease on `identity` was freed (L4): wake whoever waits. */
   wakeLeaseWaiters(identity: string): void;
+  /** Something of the thread's ended: if its work is over, announce that once (finished-work.ts). */
+  workEnded(ended: WorkEnded): void;
 }

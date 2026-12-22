@@ -25,6 +25,7 @@ import { type FollowUpDesk, followUpDeskReads, parseFollowUpDesk } from "./desk-
 import {
   EMPTY_REVIEW,
   isChecking,
+  isLiveCheck,
   parseReview,
   type ReviewView,
   reviewReads,
@@ -152,6 +153,8 @@ export class ThreadStep {
   readonly env: StepEnv;
   /** Items this step knows in full: seeded with the live stream's items, plus every write here. */
   readonly known = new Map<string, Item>();
+  /** Check runs that ended in this step: one may have been the last thing going on. */
+  readonly endedChecks: CheckRun[] = [];
   readonly #before: ThreadView;
   readonly #prevRevs = new Map<string, number | null>();
   readonly #dirty = new Map<string, { kind: AggregateKind; entity: AggregateMap[AggregateKind] }>();
@@ -284,6 +287,7 @@ export class ThreadStep {
   /** One of this thread's check runs was written in this step. */
   checkRunChanged(run: CheckRun): void {
     this.view.review = withCheckRun(run, this.view.review ?? EMPTY_REVIEW);
+    if (!isLiveCheck(run.status)) this.endedChecks.push(run);
   }
 
   /**

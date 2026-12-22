@@ -118,7 +118,8 @@ export async function planReproductions(
         checkVersion: def.version,
         kind: "reproduction",
         threadId: receipt.threadId,
-        ...(target === "attempt" ? { turnId: receipt.turnId } : {}),
+        // Asked for by hand, it isn't part of how the run ended.
+        ...(named ? {} : { turnId: receipt.turnId }),
         target,
         tree: at.tree,
         status: "queued",

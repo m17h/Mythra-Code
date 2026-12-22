@@ -41,6 +41,17 @@
           }
         ]
       }
+    ],
+    "finished": [
+      {
+        "id": "trn_01JFX0TVRN00000000000003",
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "threadId": "thr_01JFX0THREAD0000000000003",
+        "title": "Fix the flaky upload test",
+        "outcome": "interrupted",
+        "detail": "The engine stopped while it worked.",
+        "at": "2026-12-19T09:58:00.000Z"
+      }
     ]
   },
   "deltas": [
@@ -54,6 +65,23 @@
           "ref": {
             "type": "deskEntry",
             "id": "desk:req_01JFX0REQVEST00000000001"
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "finishedWork",
+            "id": "trn_01JFX0TVRN00000000000001"
+          },
+          "value": {
+            "id": "trn_01JFX0TVRN00000000000001",
+            "projectId": "prj_01JFX0PR0JECT0000000000001",
+            "threadId": "thr_01JFX0THREAD0000000000001",
+            "title": "Fix the login redirect",
+            "outcome": "checksFailed",
+            "detail": "1 of 2 checks failed",
+            "receiptId": "rcp_01JFX0RECE1PT00000000001",
+            "at": "2026-12-19T10:09:00.000Z"
           }
         }
       ]

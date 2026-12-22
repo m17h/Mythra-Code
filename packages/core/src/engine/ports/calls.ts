@@ -91,9 +91,12 @@ export interface TurnEndedEvent {
   endSnapshotId?: SnapshotId;
 }
 
-/** Receipts and post-run checks (§2.1 steps 6–7) hook in here. */
+/**
+ * Receipts and post-run checks (§2.1 steps 6–7) hook in here. The promise settles once they're
+ * written (the checks needn't have run): only then can the run's end be announced.
+ */
 export interface TurnEndHooks {
-  turnEnded?(e: TurnEndedEvent): void;
+  turnEnded?(e: TurnEndedEvent): void | Promise<void>;
 }
 
 /** A turn's status or delivery changed (after commit). */

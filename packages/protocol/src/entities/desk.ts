@@ -71,6 +71,29 @@ export const DeskEntry = z.object({
 });
 export type DeskEntry = z.infer<typeof DeskEntry>;
 
+/**
+ * A thread's work that just ended: an agent's run with its checks, or checks started by hand. It's
+ * what a notification says, so it's announced and never stored. One `id` is one event: the engine may
+ * send it again (another check of the same run failed, a client reconnected), and a client that shows
+ * it claims the id first.
+ */
+export const FinishedWork = z.object({
+  /** The run's turn id; for checks started by hand, the id of the last check run that ended. */
+  id: z.string().min(1),
+  projectId: ProjectId,
+  threadId: ThreadId,
+  /** As on the thread's Desk entries. */
+  title: z.string(),
+  /** The first three are the run's; its checks passing is `completed`. `checksPassed`: by hand. */
+  outcome: z.enum(["completed", "failed", "interrupted", "checksFailed", "checksPassed"]),
+  /** What changed, how the checks went, or what went wrong; empty when there's nothing to add. */
+  detail: z.string(),
+  /** The Receipt that shows it. Absent: the conversation does. */
+  receiptId: ReceiptId.optional(),
+  at: Iso,
+});
+export type FinishedWork = z.infer<typeof FinishedWork>;
+
 export const RelayStatus = z.object({
   configured: z.boolean(),
   helperPresent: z.boolean(),

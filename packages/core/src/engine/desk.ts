@@ -14,7 +14,7 @@ import {
   type Turn,
 } from "@mythra/protocol";
 import { type FollowUpDesk, heldEntry, NO_FOLLOW_UPS, withWaiting } from "./desk-follow-ups.ts";
-import { EMPTY_REVIEW, FAILED_CHECK, isChecking, type ReviewView } from "./review.ts";
+import { EMPTY_REVIEW, failedChecks, isChecking, type ReviewView, reviewDetail } from "./review.ts";
 
 export interface DeskInput {
   thread: Thread;
@@ -172,39 +172,18 @@ function reviewEntries(
 ): DeskEntry[] {
   const r = review.receipt;
   if (!r || r.id !== t.latestReceiptId || t.review !== "unreviewed" || turn) return [];
-  const failed = review.checks.filter((c) => FAILED_CHECK.has(c.status)).length;
-  const refs = { receiptId: r.id };
-  if (failed > 0) {
-    const of = review.checks.length;
-    return [
-      {
-        ...base,
-        id: `review:${t.id}`,
-        bucket: 2,
-        kind: "checksFailed",
-        title: t.title,
-        detail: of === 1 ? "The check failed" : `${failed} of ${of} checks failed`,
-        since: r.createdAt,
-        refs,
-      },
-    ];
-  }
-  if (isChecking(review)) return [];
-  const changes =
-    r.files === 0
-      ? "No file changes"
-      : `${r.files} ${r.files === 1 ? "file" : "files"} changed, +${r.insertions} -${r.deletions}`;
-  const risks = r.risks === 0 ? "" : ` · ${r.risks} ${r.risks === 1 ? "risk flag" : "risk flags"}`;
+  const failed = failedChecks(review.checks) > 0;
+  if (!failed && isChecking(review)) return [];
   return [
     {
       ...base,
       id: `review:${t.id}`,
-      bucket: 3,
-      kind: "readyToReview",
+      bucket: failed ? 2 : 3,
+      kind: failed ? "checksFailed" : "readyToReview",
       title: t.title,
-      detail: changes + risks,
+      detail: reviewDetail(r, review.checks),
       since: r.createdAt,
-      refs,
+      refs: { receiptId: r.id },
     },
   ];
 }
