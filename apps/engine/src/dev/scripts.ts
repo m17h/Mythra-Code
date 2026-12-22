@@ -153,6 +153,33 @@ export const INVOICE_TURN: FakeTurn = {
   ],
 };
 
+/** Any message to the finished invoice thread: it works for a moment, asks to run something, then asks. */
+export const INVOICE_ASK_TURN: FakeTurn = {
+  steps: [
+    text("I'll add an `overdue` state, then run the billing tests."),
+    { op: "sleep", ms: 2_000 },
+    cmd("c1", "Run the billing tests", "pnpm test src/invoice.test.ts"),
+    {
+      op: "approval",
+      id: "a1",
+      title: "Run pnpm test src/invoice.test.ts",
+      action: "command",
+      command: "pnpm test src/invoice.test.ts",
+    },
+    out("c1", TEST_OUTPUT),
+    done("c1"),
+    { op: "sleep", ms: 2_000 },
+    {
+      op: "question",
+      id: "q1",
+      text: "When does an open invoice become overdue?",
+      options: ["On its due date", "The day after", "After a week of grace"],
+    },
+    text("Good. An open invoice becomes `overdue` then, and paying it settles it as before."),
+    end(),
+  ],
+};
+
 export const RATE_LIMIT_TURN: FakeTurn = {
   steps: [
     text("I'll add a token bucket in front of the public routes."),

@@ -87,7 +87,12 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
       </Problem>
     );
   return (
-    <div ref={view} className="flex h-full min-h-0 flex-col gap-3" data-composer-room="">
+    <div
+      ref={view}
+      className="flex h-full min-h-0 flex-col gap-3"
+      data-composer-room=""
+      data-composer-settled={status?.phase === "live" ? "" : undefined}
+    >
       <Timeline threadId={threadId} openThread={openAgent} />
       <HeldCard threadId={threadId} />
       <Requests threadId={threadId} />

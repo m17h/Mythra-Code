@@ -69,4 +69,13 @@ export function slide(
   running.get(el)?.cancel();
   running.set(el, anim);
   anim.onfinish = () => running.delete(el);
+  return anim;
+}
+
+/** How far a running animation has an element (or its ::before) from its place, and its height scale. */
+export function offsetOf(el: Element, pseudo?: string) {
+  const { transform } = getComputedStyle(el, pseudo);
+  if (!transform || transform === "none") return { x: 0, y: 0, scale: 1 };
+  const m = new DOMMatrixReadOnly(transform);
+  return { x: m.m41, y: m.m42, scale: m.m22 };
 }

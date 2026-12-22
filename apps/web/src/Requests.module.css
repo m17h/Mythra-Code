@@ -1,6 +1,7 @@
 /* The request card (screens.md, running thread 5; round 3.1 thread.css `.req`): --accent-soft with an
  * --accent-line hairline, --r-lg, 16 px padding; answers are lg buttons, the first allow in ink. */
 .requests {
+  position: relative; /* over the conversation as it slides (frame/composerGlide.ts) */
   flex: none;
   max-height: 40vh;
   overflow-y: auto;
@@ -10,9 +11,33 @@
   padding: 0 var(--sp-24);
 }
 
+/* Not at its full height: a card may move past the edges. */
+.requests[data-fits] {
+  overflow: visible;
+}
+
+/* What moves (frame/cardGlide.ts). Opaque, so what slides under a card never shows through it. */
+.slot {
+  position: relative;
+  margin: var(--sp-8) 0;
+  border-radius: var(--r-lg);
+  background: var(--bg-content);
+}
+
+/* The ring that pulses once as a card arrives. */
+.slot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
 .card {
   min-width: 0;
-  margin: var(--sp-8) 0;
+  margin: 0;
   padding: var(--sp-16);
   border: 0;
   border-radius: var(--r-lg);
