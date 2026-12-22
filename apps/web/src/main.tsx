@@ -5,6 +5,7 @@ import { App } from "./App.tsx";
 import { connectWeb } from "./data/connect.ts";
 import { CaptionButtons } from "./frame/CaptionButtons.tsx";
 import { appChrome, followWindow, installWindowDrag } from "./frame/chrome.ts";
+import { followClicks } from "./frame/notifications.ts";
 import "./styles/index.css";
 import { startAppearance } from "./theme/persist.ts";
 
@@ -20,9 +21,13 @@ if (chrome) {
   document.documentElement.dataset.caption = "app";
   installWindowDrag();
 }
-// Without it the caption buttons still work, Restore just reads Maximize, and the app stays where it was
-// when its window comes back from the tray.
-if (isTauri()) followWindow().catch(() => {});
+if (isTauri()) {
+  // Without it the caption buttons still work, Restore just reads Maximize, and the app stays where it
+  // was when its window comes back from the tray.
+  followWindow().catch(() => {});
+  // Asked before the page draws: a notification's click may be what opened this window.
+  void followClicks();
+}
 const client = connectWeb();
 if (import.meta.hot) import.meta.hot.dispose(() => client.close());
 createRoot(root).render(
