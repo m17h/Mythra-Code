@@ -18,6 +18,7 @@ import { V12_LIMITS_AND_BILLING } from "./v12-limits-and-billing.ts";
 import { V13_ACCOUNTS } from "./v13-accounts.ts";
 import { V14_CRITERIA } from "./v14-criteria.ts";
 import { V15_FINDINGS } from "./v15-findings.ts";
+import { V16_REVIEWS } from "./v16-reviews.ts";
 
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "schema_v1", sql: V1_PROJECTS + V1_THREADS + V1_ENGINE },
@@ -35,4 +36,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 13, name: "accounts", sql: V13_ACCOUNTS },
   { version: 14, name: "criteria", sql: V14_CRITERIA },
   { version: 15, name: "findings", sql: V15_FINDINGS },
+  { version: 16, name: "reviews", sql: V16_REVIEWS },
 ];

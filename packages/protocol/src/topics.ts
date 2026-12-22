@@ -24,6 +24,7 @@ import {
   Receipt,
   RelayStatus,
   Request,
+  ReviewRun,
   RunConfig,
   RunFind,
   RunSession,
@@ -146,6 +147,8 @@ export const TOPICS = {
       checkRuns: z.array(CheckRun),
       /** Every finding on those threads, oldest first; absent from engines before M4.5. */
       findings: z.array(Finding).optional(),
+      /** Their second opinions, oldest first; absent from engines before M4.7. */
+      reviewRuns: z.array(ReviewRun).optional(),
     }),
     entityTypes: [
       "task",
@@ -155,6 +158,7 @@ export const TOPICS = {
       "receipt",
       "checkRun",
       "finding",
+      "reviewRun",
     ],
     ops: ENTITY_OPS,
     tag: "A1",

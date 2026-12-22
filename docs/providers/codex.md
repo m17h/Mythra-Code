@@ -797,10 +797,12 @@ Edit files has writable roots.
   approval). With `danger-full-access` + `untrusted` (Ask first since decisions/0009), an accepted
   `apply_patch` edit wrote it too, in a thread that ran no command (a probe, 2026-12-20). A turn with
   no command (`read-only`) and `thread/start` alone (five sandbox and approval
-  combinations, one with a per-thread `config.projects` override) left the file alone. In a probe on
-  2026-12-21 (a Git repo, Full access, a throwaway home) `thread/start` alone was enough. Codex writes
-  it, not Mythra, but it breaks CODEX-005's "config.toml stays byte-identical" in shared mode, and
-  every managed worktree would add an entry.
+  combinations, one with a per-thread `config.projects` override) left the file alone. In probes on
+  2026-12-21 (Git repositories, throwaway homes) `thread/start` alone was enough in Full access and
+  Ask first. For a linked worktree the entry named the repository's main folder, so a project's
+  worktrees share one. Read only never wrote it, also when it ran a command, so a second opinion
+  (M4.7) leaves none. Codex writes it, not Mythra, but it breaks CODEX-005's "config.toml stays
+  byte-identical" in shared mode.
 - Handling: Mythra still never writes the file. In shared mode the session stamps config.toml (size
   and mtime) before each turn and reports a diagnostic when Codex changed it. Codex doesn't write when
   it's told how far the folder is trusted, and either of these does that: `-c
@@ -982,7 +984,8 @@ Edit files has writable roots.
   a saved `worktrees.root` that names the old default is read as the new one (`loadSettings`), and
   the next save stores that. The user's sandbox choice is left alone: no mode changes and no extra
   grants. Worktrees made before the fix stay where they are and keep the symptom in sandboxed modes;
-  a new thread gets a worktree in the new folder. Not handled: the Find run command and title turns
+  a new thread gets a worktree in the new folder. The copies second opinions read (M4.7) go beside it
+  too, in `<state folder>-reviews` (`enginePaths().reviews`). Not handled: the Find run command and title turns
   still run in empty folders under the state folder (`run-find\`, `titles\`). They're read-only and
   shouldn't need a command, but a read there sees `C:\`, not the empty folder.
 - Proof: `packages/provider-codex/fixtures/codex/sandboxcwd.jsonl`, recorded with

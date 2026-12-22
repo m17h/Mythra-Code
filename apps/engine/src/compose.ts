@@ -139,6 +139,7 @@ const CAPABILITIES: Partial<Record<keyof FeaturePorts, EngineCapability[]>> = {
   relay: ["relay"],
   handoff: ["handoff"],
   checks: ["checks", "reproChecks"],
+  reviews: ["secondOpinion"],
 };
 
 function capabilitiesOf(features: Partial<FeaturePorts>): EngineCapability[] {

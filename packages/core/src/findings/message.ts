@@ -101,8 +101,10 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function findingText(f: Finding, n: number): string {
   const indent = " ".repeat(`${n}. `.length);
   const lines = [...quote(f.quote), ...f.body.split(/\r?\n/)];
+  // On no line of the diff, its own text says what it's about.
+  const where = f.path ? `: \`${f.path}\`, ${place(f)}` : "";
   return [
-    `${n}. ${SEVERITY[f.severity]}: \`${f.path}\`, ${place(f)}`,
+    `${n}. ${SEVERITY[f.severity]}${where}`,
     ...lines.map((l) => (l.trim() ? indent + l : "")),
   ].join("\n");
 }

@@ -9,6 +9,7 @@ export const TIMERS = {
   T_stopGrace: 10_000,
   T_runStopGrace: 5_000,
   T_checkTimeout: 600_000,
+  T_review: 1_800_000,
   T_treeDebounce: 300,
   T_treeMaxWait: 2_000,
   T_idle: 600_000,

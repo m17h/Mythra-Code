@@ -101,6 +101,12 @@ export interface OpenOptions {
    */
   ephemeral?: boolean;
   /**
+   * The session may read files and nothing else (a second opinion). `permissionMode` is a read-only
+   * one already; the adapter also takes away every other tool and the settings the folder brings,
+   * where the provider lets it.
+   */
+  readsOnly?: boolean;
+  /**
    * Who this session bills, for a provider with `billingOptions`: the turn's binding, or the
    * user's current choice. The adapter opens exactly this one, checked before any user content, or
    * refuses; it never falls back to the other.

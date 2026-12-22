@@ -21,6 +21,8 @@ export interface EngineActivity {
   followUpTimers: number;
   /** Lands still `checking` or `landing` (protocol.md §6 "Land"): a drain waits for them. */
   runningLands: number;
+  /** Second opinions still running (lifecycle.md §9.6). */
+  runningReviews: number;
 }
 
 const COUNTS = `SELECT
@@ -37,7 +39,8 @@ const COUNTS = `SELECT
   (SELECT count(*) FROM follow_ups WHERE status = 'waiting' AND condition = 'after_delay')
     AS followUpTimers,
   (SELECT count(*) FROM threads WHERE json_extract(doc, '$.land.state') IN ('checking', 'landing'))
-    AS runningLands`;
+    AS runningLands,
+  (SELECT count(*) FROM review_runs WHERE status = 'running') AS runningReviews`;
 
 export async function readActivity(store: Store): Promise<EngineActivity> {
   const row = await store.get<Record<keyof EngineActivity, number>>(COUNTS);
@@ -52,19 +55,20 @@ export async function readActivity(store: Store): Promise<EngineActivity> {
     terminals: n("terminals"),
     followUpTimers: n("followUpTimers"),
     runningLands: n("runningLands"),
+    runningReviews: n("runningReviews"),
   };
 }
 
 /** Work that a drain waits for and that tray Quit warns about (E9). */
 export function drainWork(a: EngineActivity): number {
-  return a.runningTurns + a.runningChecks + a.runSessions + a.runningLands;
+  return a.runningTurns + a.runningChecks + a.runSessions + a.runningLands + a.runningReviews;
 }
 
 /** The idle condition minus clients (E6): nothing queued, running or waiting on a live decision. */
 export function isIdle(a: EngineActivity): boolean {
   return (
     a.runningTurns + a.queuedTurns + a.openRequests + a.runningChecks + a.queuedChecks === 0 &&
-    a.runSessions + a.terminals + a.followUpTimers + a.runningLands === 0
+    a.runSessions + a.terminals + a.followUpTimers + a.runningLands + a.runningReviews === 0
   );
 }
 
@@ -73,6 +77,7 @@ export interface LiveWork {
   turns: { threadId: string; turnId: string }[];
   runSessions: string[];
   checkRuns: string[];
+  reviewRuns: string[];
 }
 
 /** The ids drain(stop) sends a stop or cancel to (lifecycle.md E8). */
@@ -84,6 +89,7 @@ export async function readLiveWork(store: Store): Promise<LiveWork> {
               WHERE status IN ('awaitingApproval', 'preparing', 'running')`,
     },
     { sql: "SELECT id FROM check_runs WHERE status IN ('queued', 'preparing', 'running')" },
+    { sql: "SELECT id FROM review_runs WHERE status = 'running'" },
   ]);
   const ids = (rows: readonly Record<string, unknown>[] | undefined) =>
     (rows ?? []).map((r) => String(r.id));
@@ -91,5 +97,6 @@ export async function readLiveWork(store: Store): Promise<LiveWork> {
     turns: (results[0] ?? []).map((r) => ({ threadId: String(r.thread_id), turnId: String(r.id) })),
     runSessions: ids(results[1]),
     checkRuns: ids(results[2]),
+    reviewRuns: ids(results[3]),
   };
 }

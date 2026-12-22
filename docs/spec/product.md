@@ -234,6 +234,7 @@ per attempt, older ones kept as history.
 | Criteria with per-attempt status | | ✓ |
 | Base vs attempt for reproduction checks ("Base failed · A passed · B passed, test removed") | | ✓ |
 | Side-by-side attempts, findings pinned to diff lines, inline comments (below) | | ✓ |
+| Second opinion: what another provider's agent would fix, only when asked for (below) | | ✓ |
 
 Risk flags (each links to the files that triggered it): `testsDeleted`, `testsModified`, `testsSkipped`
 (skip/only/ignore markers added), `dependencyChanged`, `lockfileChanged`, `ciChanged`,
@@ -241,8 +242,8 @@ Risk flags (each links to the files that triggered it): `testsDeleted`, `testsMo
 scripts), `reproScriptEdited` (a script a reproduction check runs, M4.4), `largeDiff` (>1,000 changed lines or
 >50 files), `binaryChanged`, `outsideCheckoutWrite` (reported by the provider).
 
-Actions from a Receipt: **Keep**, **Request changes** [M4], **Try another approach** [M4], **Hand off**,
-**Discard**, **Mark reviewed**.
+Actions from a Receipt: **Keep**, **Request changes** [M4], **Try another approach** [M4], **Ask for a second
+opinion** [M4], **Hand off**, **Discard**, **Mark reviewed**.
 
 Checks are labelled as **observations made on this host**. The Receipt says plainly that a full-access agent
 could have influenced them.
@@ -268,6 +269,24 @@ or a **note**. You write one by pressing a line number in the changes, or draggi
 (M4.7) writes them too. A finding follows its lines while the attempt goes on. Once they're gone it's
 **outdated**: it says so, shows what they said, and stays listed. Only you resolve one, and you can reopen it.
 No finding blocks Keep or Land.
+
+**Second opinion** [M4.7] is an agent from another provider reading an attempt's changes and listing what it
+would fix.
+
+- **Only when you ask.** Nothing starts one by itself, after a failure or a restart either. One runs per attempt
+  at a time, and you can cancel it.
+- **You see who pays first.** You pick the reviewer (any provider but the one that did the work) and its
+  account. The dialog says whether your plan or an API key pays, and shows what's left on the plan. At the
+  plan's limit it doesn't start.
+- **It can only read.** It gets its own copy of the files as the Receipt has them, your first message, what
+  counts as done, what the checks found and the diff. It doesn't get what the author says about its own work,
+  and settings or instructions for agents that the change edits (`AGENTS.md`, `.codex`) are as they were before.
+  Whatever it asks to do beyond reading is refused, and the Receipt says how often that was.
+- **What it finds** joins the attempt's findings, marked as a second opinion. Each is on its lines when the
+  changes have them; else it says itself which place it means. You resolve them like your own, and Request
+  changes sends them. If its answer can't be read as findings, you see it as it wrote it.
+- **It's an opinion, not a check.** It doesn't change what counts as done, and it never holds back Keep or Land.
+  Once the files change it stays, marked as being about earlier changes.
 
 **Request changes** [M4.5] sends an attempt's open findings, and the Done-when commands that fail on its files, to
 its agent as one message. You see the whole message first and can change it; one press sends exactly that, once,

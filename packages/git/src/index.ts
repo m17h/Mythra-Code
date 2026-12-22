@@ -50,6 +50,7 @@ export {
   keepTree,
   readCommit,
   syncIndexToKept,
+  treeWithEntries,
 } from "./keep.ts";
 export {
   commitTree,

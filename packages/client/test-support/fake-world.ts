@@ -246,6 +246,7 @@ export class World {
       receipts: of("receipt"),
       checkRuns: of("checkRun"),
       findings: of("finding"),
+      reviewRuns: of("reviewRun"),
     };
   }
 

@@ -68,6 +68,7 @@ try {
     features: (ctx) =>
       createFeaturePorts({
         dataDir: paths.home,
+        reviewsDir: paths.reviews,
         spawner: ctx.spawner,
         voice: { backend: keyStore, keyChanged: ctx.keyChanged },
         providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
