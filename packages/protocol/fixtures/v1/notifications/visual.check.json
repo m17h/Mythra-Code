@@ -1,0 +1,10 @@
+{
+  "params": {
+    "checkId": "check-1",
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "kind": "html",
+    "title": "Latency by route",
+    "content": "<h2>Latency by route</h2>",
+    "mode": "dark"
+  }
+}

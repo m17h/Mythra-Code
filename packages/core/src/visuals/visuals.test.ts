@@ -2,6 +2,7 @@
 // provider child process. Guards: a visual and its blob survive a restart, size limits hold, an
 // image path outside the checkout is refused (through a junction too), and provider image events
 // become image items.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Item, type ThreadSnapshot, VISUAL_LIMITS } from "@mythra/protocol";
@@ -39,7 +40,7 @@ async function runningThread(harness: Harness) {
 }
 
 const show = (c: AgentCaller, a: Partial<ShowArgs> & { title: string }) =>
-  (h as Harness).engine.agent.show(c, a as ShowArgs);
+  (h as Harness).engine.agent.show(c, a as ShowArgs).then((r) => r.result);
 
 const items = async (threadId: string) =>
   ((await h?.snapshot<ThreadSnapshot>("thread", { threadId }))?.items ?? []) as Item[];
@@ -114,6 +115,42 @@ describe("mythra_show", () => {
       '<a href="https://example.com">docs</a><svg xmlns="http://www.w3.org/2000/svg"></svg>';
     expect(await show(caller, { title: "Fine", html: fine })).not.toHaveProperty("notes");
     expect((await items(threadId)).filter((i) => i.type === "visual")).toHaveLength(2);
+  });
+
+  it("hands the agent a window's picture of its page, and says so when no window is open", async () => {
+    h = await Harness.start({ turns: [blocked()] });
+    const { caller } = await runningThread(h);
+    const { engine } = h;
+    const args = { title: "Plan", html: "<p>x</p>", check: "dark" } as ShowArgs;
+    const alone = await engine.agent.show(caller, args);
+    expect(alone.pngBase64).toBeUndefined();
+    expect(alone.result.check).toMatchObject({ failed: expect.stringContaining("window") });
+
+    const facts = {
+      mode: "dark",
+      width: 720,
+      height: 90,
+      cut: false,
+      blank: false,
+      errors: ["boom"],
+      blocked: [],
+    };
+    engine.onVisualCheck((ask) => {
+      expect(ask).toMatchObject({ kind: "html", content: "<p>x</p>", mode: "dark" });
+      const answer = (pngBase64: string) => ({
+        method: "visual.checked",
+        params: {
+          cmd: { id: randomUUID() },
+          args: { checkId: ask.checkId, outcome: { pngBase64, facts } },
+        },
+      });
+      void engine
+        .dispatch(principal(), answer(PNG_B64))
+        .then(() => engine.dispatch(principal("late"), answer("AAAA")));
+      return 2;
+    });
+    const seen = await engine.agent.show(caller, args);
+    expect(seen).toMatchObject({ pngBase64: PNG_B64, result: { shown: true, check: facts } });
   });
 
   it("shows an image inside the checkout and refuses one outside it, also through a junction", async () => {

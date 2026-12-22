@@ -176,6 +176,8 @@ export type FrameMessage =
   /** `width` is the content's, only when it's wider than the frame. */
   | { type: "size"; height: number; width?: number }
   | { type: "error"; message: string }
+  /** `console.error` or `console.warn`: for an agent checking its page (page-check/). */
+  | { type: "console"; message: string }
   /** The page has loaded and there's nothing to see. */
   | { type: "empty" }
   /** It has controls, or listens to the pointer or keys: it's to be used, not only looked at. */
@@ -226,8 +228,8 @@ export function readFrameMessage(
       ...(wide ? { width: Math.min(Number(d.width), MAX_WIDTH) } : {}),
     };
   }
-  if (d.type === "error" && typeof d.message === "string") {
-    return { type: "error", message: d.message.slice(0, 2_000) };
+  if ((d.type === "error" || d.type === "console") && typeof d.message === "string") {
+    return { type: d.type, message: d.message.slice(0, 2_000) };
   }
   if (d.type === "empty" || d.type === "interactive" || d.type === "asks") return { type: d.type };
   if (d.type === "filled" || d.type === "pointer") return { type: d.type, on: d.on === true };

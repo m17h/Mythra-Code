@@ -1,7 +1,7 @@
 // `mythra_show` (decisions/0007, PLAN M3.21): an agent shows Morgan a chart, a diagram, an HTML page
 // or a picture inside the conversation. The engine attaches it to the caller's running turn.
 import { z } from "zod";
-import { ChartSpec, ImageSource, VISUAL_LIMITS } from "../entities/visuals.ts";
+import { ChartSpec, ImageSource, VISUAL_LIMITS, VisualCheckFacts } from "../entities/visuals.ts";
 import { ItemId } from "../ids.ts";
 
 const PAYLOADS = ["html", "svg", "mermaid", "chart", "imagePath"] as const;
@@ -53,6 +53,13 @@ export const ShowInput = z
       .describe(
         "The height to hold while it draws, in pixels. Rarely needed: it's then as tall as its content.",
       ),
+    check: z
+      .enum(["current", "light", "dark"])
+      .optional()
+      .describe(
+        "Also send you a picture of how it came out, with its size and script errors: in the mode the " +
+          "user has on (current), or in light or dark. Costs about 300 to 1,500 tokens.",
+      ),
   })
   .superRefine((a, ctx) => {
     const given = PAYLOADS.filter((k) => a[k] !== undefined);
@@ -64,6 +71,9 @@ export const ShowInput = z
     }
     if (a.imageSource !== undefined && a.imagePath === undefined) {
       ctx.addIssue({ code: "custom", path: ["imageSource"], message: "needs imagePath" });
+    }
+    if (a.check !== undefined && a.imagePath !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["check"], message: "is for pages, not an image file" });
     }
   });
 export type ShowArgs = z.output<typeof ShowInput>;
@@ -77,5 +87,7 @@ export const ShowResult = z.object({
   remaining: z.object({ items: z.int().min(0), bytes: z.int().min(0) }),
   /** What to put right in it: things it asks the web for, which won't load. */
   notes: z.array(z.string()).optional(),
+  /** With `check`: how it came out (the picture is beside this), or why there's no picture. */
+  check: z.union([VisualCheckFacts, z.object({ failed: z.string() })]).optional(),
 });
 export type ShowResult = z.infer<typeof ShowResult>;

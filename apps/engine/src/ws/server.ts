@@ -6,6 +6,7 @@ import {
   adapterFor,
   type EngineNotice,
   SUPPORTED_PROTOCOLS,
+  type VisualCheckAsk,
   WIRE_LIMITS,
   WS_CLOSE_CODES,
 } from "@mythra/protocol";
@@ -49,6 +50,8 @@ export interface WsServerOptions {
 export interface WsServer {
   clients(): number;
   notice(n: EngineNotice): void;
+  /** Asks every connected client for a picture of a page; returns how many were asked. */
+  visualCheck(ask: VisualCheckAsk): number;
   /** Closes every connection with `code`; resolves once they're gone or after `timeoutMs`. */
   closeAll(code?: number, reason?: string, timeoutMs?: number): Promise<void>;
 }
@@ -121,6 +124,7 @@ export function attachWsServer(o: WsServerOptions): WsServer {
     notice(n) {
       for (const session of live.keys()) session.notice(n);
     },
+    visualCheck: (ask) => [...live.keys()].filter((session) => session.visualCheck(ask)).length,
     closeAll(code = WS_CLOSE_CODES.engineDraining, reason = "engine stopping", timeoutMs = 2_000) {
       if (live.size === 0) return Promise.resolve();
       return new Promise<void>((done) => {

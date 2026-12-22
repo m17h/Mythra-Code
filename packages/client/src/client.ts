@@ -1,6 +1,12 @@
 // `connect()`: the client the desktop UI and the phone view use. It wires the connection, typed
 // calls, topic subscriptions and the store together.
-import { type MethodName, ThreadId, type TopicName, TopicRef } from "@mythra/protocol";
+import {
+  type MethodName,
+  ThreadId,
+  type TopicName,
+  TopicRef,
+  VisualCheckAsk,
+} from "@mythra/protocol";
 import { type CallArgs, type CallOptions, type CallResult, Calls } from "./calls.ts";
 import { Connection, type ConnectionOptions, type HelloAuth } from "./connection.ts";
 import { CallError } from "./errors.ts";
@@ -70,6 +76,8 @@ export interface MythraClient {
   ): TopicSubscription;
   /** Fetches the page of items before the oldest one held. Needs the thread topic open. */
   loadOlderItems(threadId: string, limit?: number): Promise<void>;
+  /** Hears when the engine wants a picture of a page (`visual.check`); returns how to stop. */
+  onVisualCheck(listener: (ask: VisualCheckAsk) => void): () => void;
   /** A fresh command id, for callers that want to keep it before sending (to re-send later). */
   newCommandId(): string;
   /** Reconnects now: after `unauthorized` (with a new ticket), or to skip the backoff wait. */
@@ -85,6 +93,8 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
   const uuid = opts.uuid ?? (() => globalThis.crypto.randomUUID());
   const client = { ...opts.client, instanceId: opts.client.instanceId ?? uuid() };
   const store = new Store({ phase: "connecting", attempt: 0, hello: null });
+
+  const checkListeners = new Set<(ask: VisualCheckAsk) => void>();
 
   // The hooks are bound below; the connection doesn't call them before `start()`.
   let calls: Calls;
@@ -105,7 +115,11 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
       },
       onReady: () => subs.onReady(),
       onDisconnected: () => subs.onDisconnected(),
-      onNotification: (method, params) => subs.onNotification(method, params),
+      onNotification: (method, params) => {
+        if (method !== "visual.check") return subs.onNotification(method, params);
+        const ask = VisualCheckAsk.safeParse(params);
+        if (ask.success) for (const hear of checkListeners) hear(ask.data);
+      },
       onAnswer: () => subs.flush(),
     },
     log,
@@ -173,6 +187,10 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
     call,
     subscribe: (topic, ...params) => subs.acquire(TopicRef.parse({ ...(params[0] ?? {}), topic })),
     loadOlderItems,
+    onVisualCheck(listener) {
+      checkListeners.add(listener);
+      return () => checkListeners.delete(listener);
+    },
     newCommandId: uuid,
     reconnect: () => conn.reconnect(),
     close: () => conn.close(),

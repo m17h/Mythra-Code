@@ -2,6 +2,8 @@
 // HTML, SVG, Mermaid or a chart spec that clients render only inside a sandboxed frame; an image is a
 // raster picture the engine stored as a blob. Both are timeline items of the turn that made them.
 import { z } from "zod";
+import { ThreadId } from "../ids.ts";
+import { BlobRef } from "../primitives.ts";
 
 const KiB = 1024;
 const MiB = 1024 * KiB;
@@ -110,3 +112,52 @@ export const ATTACHMENT_LIMITS = {
   imageBytes: 6 * MiB,
   perMessage: 10,
 } as const;
+
+/**
+ * A picture of a page as it came out, for the agent that made it (`mythra_show`'s `check`). It costs
+ * the agent about a token per 750 pixels, so it's one column wide and cut at a height.
+ */
+export const VISUAL_CHECK = {
+  width: 720,
+  height: 1_600,
+  /** How long the engine waits for a window to draw it. */
+  waitMs: 15_000,
+  pngBytes: 4 * MiB,
+  messages: 10,
+  messageChars: 500,
+} as const;
+
+export const VisualMode = z.enum(["light", "dark"]);
+export type VisualMode = z.infer<typeof VisualMode>;
+
+/** Engine → every connected client: draw this once more, out of sight, and picture it. */
+export const VisualCheckAsk = z.object({
+  checkId: z.string().min(1),
+  threadId: ThreadId,
+  kind: VisualKind,
+  title: z.string(),
+  /** Inline when small, a blob when not, as in the item. */
+  content: z.string().optional(),
+  blob: BlobRef.optional(),
+  /** Unset: the mode the app is in. */
+  mode: VisualMode.optional(),
+});
+export type VisualCheckAsk = z.infer<typeof VisualCheckAsk>;
+
+const CheckMessages = z.array(z.string().max(VISUAL_CHECK.messageChars)).max(VISUAL_CHECK.messages);
+
+/** How the page came out: what the picture shows, and what went wrong in it. */
+export const VisualCheckFacts = z.object({
+  mode: VisualMode,
+  /** The page's own size in CSS pixels; the picture can be cut or scaled. */
+  width: z.int().min(1),
+  height: z.int().min(0),
+  /** The picture stops before the page does. */
+  cut: z.boolean(),
+  blank: z.boolean(),
+  /** Script errors, `console.error` and `console.warn`, oldest first. */
+  errors: CheckMessages,
+  /** What the page asked the network for and didn't get. */
+  blocked: CheckMessages,
+});
+export type VisualCheckFacts = z.infer<typeof VisualCheckFacts>;

@@ -158,7 +158,7 @@ export class ItemMapper {
   #images(toolId: string, content: unknown): NormalizedEvent[] {
     if (!Array.isArray(content)) return [];
     const tool = this.#toolNames.get(toolId);
-    // Mythra's own tools never return pictures: mythra_show already made its item.
+    // A picture from Mythra's own tools is the agent's own page, already shown: mythra_show made its item.
     if (!tool || tool.name.startsWith("mcp__mythra__")) return [];
     const source = /screenshot/i.test(tool.name) ? "screenshot" : "toolResult";
     const out: NormalizedEvent[] = [];

@@ -5,6 +5,7 @@ import type { HostId, ThreadId } from "@mythra/protocol";
 import type { LiveTrees } from "../evidence/live-trees.ts";
 import { withFreshness } from "../evidence/read.ts";
 import type { Store, TransactionResult } from "../store/store.ts";
+import { VisualChecks } from "../visuals/check.ts";
 import { type ActorHost, type CommandMeta, ThreadActor } from "./actor.ts";
 import { checkRev } from "./errors.ts";
 import { featureLease } from "./feature-leases.ts";
@@ -45,6 +46,8 @@ export class EngineCore implements ActorHost {
   readonly worktreeRoots: WorktreeRoots;
   readonly chatsRoot: string;
   readonly bus: PublishBus;
+  /** Pictures of pages, asked of the connected windows. */
+  readonly checks: VisualChecks;
   /** Commands that aren't about one thread (projects, settings, thread creation). */
   readonly global = new Mailbox();
   readonly log: (message: string, err?: unknown) => void;
@@ -64,6 +67,7 @@ export class EngineCore implements ActorHost {
     this.worktreeRoots = o.worktreeRoots;
     this.chatsRoot = o.chatsRoot;
     this.log = o.log;
+    this.checks = new VisualChecks(o.ports.clock);
     const ctx = {
       store: o.store,
       hostId: o.hostId,

@@ -24,14 +24,15 @@ const UNREADABLE = { contrast: 1.8, share: 0.04 };
  *   a box: it loses the gutter, and text or a card that would touch its edge gets padding.
  * - **Asking.** A button that says Allow or Deny, or a password field, is reported: the app then says all
  *   the time whose it is (VisualFrame.tsx).
+ * - **Console.** Errors and warnings are told too: they go to an agent that checks its page, never to the user.
  * - **Pointer.** Over the frame, the app doesn't always hear of it, so the frame says when it comes and goes.
  * - **Storage.** localStorage throws in an opaque origin, which stops the whole script. Here it's a
  *   plain in-memory one that ends with the frame.
  * - **Links** and `window.open` never navigate: they ask the app, which asks the user (links.ts). `#id`
  *   scrolls to it, and a click the page handled itself (preventDefault) is the page's.
  * - **Snapshot.** Asked by the parent (`askForSnapshot`), it answers with the page as it looks once its
- *   fonts are in and a chart is drawn: each canvas as a picture, each stylesheet as it is now, and only
- *   the fonts it uses.
+ *   fonts are in and a chart is drawn: each canvas as a picture, each stylesheet and field as it is now,
+ *   and only the fonts it uses.
  */
 export function prelude(frameId: string, theme: "light" | "dark", page: boolean): string {
   return `<script>(()=>{const id=${scriptJson(frameId)},root=document.documentElement;let theme=${scriptJson(theme)};
@@ -54,6 +55,8 @@ const fail=(m)=>{if(!/^ResizeObserver loop/.test(m))post({type:"error",message:m
 addEventListener("error",(e)=>{if(e instanceof ErrorEvent)fail(String(e.message||"Script error"));});
 addEventListener("unhandledrejection",(e)=>fail(String(e.reason&&e.reason.message||e.reason||"Script error")));
 addEventListener("securitypolicyviolation",(e)=>post({type:"blocked",url:String(e.blockedURI||""),directive:String(e.effectiveDirective||"")}));
+for(const name of ["error","warn"]){const say=console[name];console[name]=(...a)=>{say.apply(console,a);
+post({type:"console",message:a.map((v)=>{if(typeof v==="string")return v;if(v instanceof Error)return String(v);try{return JSON.stringify(v)??String(v);}catch{return String(v);}}).join(" ").slice(0,1000)});};}
 globalThis.__mythraFail=(m)=>{fail(String(m));const p=document.createElement("pre");p.className="mythra-error";p.textContent=String(m);document.body.append(p);};
 for(const on of [true,false])root.addEventListener(on?"pointerenter":"pointerleave",()=>post({type:"pointer",on}));
 let blank=()=>false;
@@ -73,6 +76,8 @@ const snapshot = `addEventListener("message",async(e)=>{if(e.source!==parent||!e
 await globalThis.__mythraDrawn;await document.fonts.ready;
 const page=root.cloneNode(true),to=page.querySelectorAll("canvas");
 document.querySelectorAll("canvas").forEach((c,i)=>{try{const p=document.createElement("img"),r=box(c);p.src=c.toDataURL();p.width=Math.round(r.width);p.height=Math.round(r.height);p.style.cssText=c.style.cssText;to[i].replaceWith(p);}catch{}});
+const FIELDS="input,textarea,option",fields=page.querySelectorAll(FIELDS);
+document.querySelectorAll(FIELDS).forEach((f,i)=>{const c=fields[i],is=(n,on)=>on?c.setAttribute(n,""):c.removeAttribute(n);if(f.localName==="option")is("selected",f.selected);else if(f.localName==="textarea")c.textContent=f.value;else{if(f.type!=="password")c.setAttribute("value",f.value);is("checked",f.checked);}});
 const sheets=page.querySelectorAll("style"),name=(f,w,s)=>[f.replace(/["']/g,""),w,s].join();
 const used=new Set([...document.fonts].filter((f)=>f.status==="loaded").map((f)=>name(f.family,f.weight,f.style)));
 document.querySelectorAll("style").forEach((s,i)=>{if(s.sheet)sheets[i].textContent=[...s.sheet.cssRules].filter((r)=>s.id!=="mythra-fonts"||used.has(name(...["family","weight","style"].map((p)=>r.style.getPropertyValue("font-"+p))))).map((r)=>r.cssText).join(" ");});
@@ -119,7 +124,7 @@ let boxed=false,padded=false,asked=false;
 const fill=()=>{const base=surface().join(),filled=(e)=>{const s=css(e),c=rgba(s.backgroundColor);return s.backgroundImage!=="none"||c[3]>0&&c.join()!==base;};
 const on=shown!==theme||filled(root)||filled(document.body);if(on&&!padded){padded=true;padding();}
 if(on===boxed)return;boxed=on;if(on)root.style.setProperty("border-width","0","important");else root.style.removeProperty("border-width");post({type:"filled",on});};
-const ASKS=/^s*(alwayss+)?(allow|approve|deny|grant|permit|authori[sz]e)\b/i;
+const ASKS=/^\\s*(always\\s+)?(allow|approve|deny|grant|permit|authori[sz]e)\\b/i;
 const asks=()=>{if(!asked&&[...document.querySelectorAll("button,a,[role=button],[onclick],input")].some((e)=>e.type==="password"||ASKS.test(e.localName==="input"?e.value:e.textContent))){asked=true;post({type:"asks"});}};
 let soon=0;const settle=()=>{if(!document.body)return;judge();fill();asks();if(document.querySelector(CONTROLS))uses();size();};
 listen.call(globalThis,"load",()=>{settle();new MutationObserver(()=>{soon||=setTimeout(()=>{soon=0;asks();if(document.querySelector(CONTROLS))uses();},200);}).observe(document.body,{subtree:true,childList:true,characterData:true});

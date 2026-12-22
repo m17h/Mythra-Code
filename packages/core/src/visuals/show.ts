@@ -82,7 +82,13 @@ async function prepareImage(
   };
 }
 
-export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Promise<ShowResult> {
+/** What the tool answers, and the picture that goes beside it when the agent asked for one. */
+export interface Shown {
+  result: ShowResult;
+  pngBase64?: string;
+}
+
+export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Promise<Shown> {
   const turn = await requireRun(ctx, c);
   let visual: NewVisual | null = null;
   const notes: string[] = [];
@@ -132,7 +138,7 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
     return { item, bytes, left: remaining(usage, bytes) };
   });
   const kind = value.item.type === "visual" ? value.item.kind : "image";
-  return {
+  const result: ShowResult = {
     shown: true,
     itemId: value.item.id,
     kind,
@@ -140,4 +146,16 @@ export async function show(ctx: DelegationCtx, c: AgentCaller, a: ShowArgs): Pro
     remaining: value.left,
     ...(notes.length ? { notes } : {}),
   };
+  if (!a.check || !visual) return { result };
+  const { content, blob } = visual.stored;
+  const seen = await ctx.core.checks.ask({
+    threadId: c.threadId,
+    kind: visual.kind,
+    title: visual.title,
+    ...(content === undefined ? {} : { content }),
+    ...(blob ? { blob } : {}),
+    mode: a.check === "current" ? undefined : a.check,
+  });
+  if ("failed" in seen) return { result: { ...result, check: seen } };
+  return { result: { ...result, check: seen.facts }, pngBase64: seen.pngBase64 };
 }
