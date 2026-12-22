@@ -10,8 +10,8 @@ Cargo.toml            workspace: mythra-spawn + src-tauri (shared CARGO_TARGET_D
 mythra-spawn/         --detach trampoline, run-in-Job-Object, --secure-dir
 src-tauri/            the shell: window, tray and counts, notifications, open-in-editor/terminal,
                       single instance, engine bootstrap, engine_connection, setup's drain helper,
-                      the app-drawn window frame on Windows (chrome.rs, snap.rs), the agent
-                      visuals' frame origin (frame_host.rs)
+                      updates (updater.rs), the app-drawn window frame on Windows (chrome.rs,
+                      snap.rs), the agent visuals' frame origin (frame_host.rs)
 src-tauri/nsis/       hooks.nsh: drain-then-install and drain-then-uninstall (M7.3)
 scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; perf; build (NSIS)
 ```
@@ -24,6 +24,13 @@ scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; perf; buil
 | `pnpm desktop:build` | Stages the sidecars, deletes this product's older installers, then `tauri build`: `<CARGO_TARGET_DIR>\release\bundle\nsis\Mythra Code Beta_<version>_x64-setup.exe`. |
 | `pnpm --filter @mythra/desktop run stage` | Only the staging step (`run` is needed: pnpm 12 has its own `stage` command). |
 | `node scripts/desktop.mjs perf` | The shell `pnpm perf` measures in: the built UI in a debug shell with `tauri.perf.conf.json`, without the sidecars (the harness starts its own engine) and never as an installer. `pnpm perf` runs it for you. |
+| `pnpm release:*` | Builds, signs and publishes a release: [releasing](../../docs/operations/releasing.md). |
+| `pnpm staging:drill` | Installs a staging build of 1.x and lets it update itself to this checkout, twice more after that, then installs fresh: [update drill](../../docs/operations/update-drill.md). |
+
+`desktop.mjs build` takes the identity from `--flavor` (`beta`, `release` or `staging`), whose config files
+are merged over `tauri.conf.json`. The release and staging scripts call it that way. Only one packaging run
+goes at a time on a machine: a second one waits, because Tauri's bundler works at fixed paths in the
+shared Cargo target.
 
 Staging puts everything in `src-tauri/binaries/` (git-ignored, removed by `pnpm clean`):
 
@@ -33,8 +40,8 @@ Staging puts everything in `src-tauri/binaries/` (git-ignored, removed by `pnpm 
   against `nodejs/release-keys`, signer `5BE8A3F6…B168D356`). The cached copy is re-hashed on
   every stage.
 - `mythra-spawn-<triple>.exe`: `cargo build -p mythra-spawn --release` (about 220 KB).
-- `engine/engine.mjs`: esbuild bundle of `apps/engine/src/main.ts`. The engine's version is
-  defined from `src-tauri/tauri.conf.json`, so a shell and its engine always agree.
+- `engine/engine.mjs`: esbuild bundle of `apps/engine/src/main.ts`. The engine's version and
+  identifier are defined from the same merged config as the shell's, so the two always agree.
 
 ## Identities
 
@@ -42,19 +49,22 @@ Staging puts everything in `src-tauri/binaries/` (git-ignored, removed by `pnpm 
 | --- | --- | --- | --- | --- |
 | `desktop:dev` | `com.mythra.code.dev` | Mythra Code Dev | `mythra-code-dev` | `~/.mythra/code-dev` |
 | `desktop:build` (Alpha) | `com.mythra.code.beta` | Mythra Code Beta | `mythra-code-beta` | `~/.mythra/code-beta` |
+| `release:build` | `com.kiwi.harness` | Mythra Code | `mythra-code` | `~/.mythra/code` |
+| `staging:drill` | `com.mythra.code.staging` | Mythra Code Staging | `mythra-code-staging` | `~/.mythra/code-staging` |
 | `perf` (never installed) | `com.mythra.code.perf` | Mythra Code Perf | `mythra-code-perf` | the run's own folder; `~/.mythra/code-perf` if started by hand |
-| 2.0 release (not yet) | `com.kiwi.harness` | Mythra Code | `mythra-code` | `~/.mythra/code` |
 
-The beta installs per user into `%LOCALAPPDATA%\Mythra Code Beta\`, next to 1.x. The production
-continuity values (PLAN.md section 4) are not used anywhere yet. `MYTHRA_HOME` overrides the data
-root, for QA. Icons come from `legacy/brand/icons` (referenced, not copied).
+The beta installs per user into `%LOCALAPPDATA%\Mythra Code Beta\`, next to 1.x. The release has 1.x's
+identity, so it replaces 1.x in place. Its values (PLAN.md section 4) are in
+`tauri.release*.conf.json`, and `scripts/continuity.test.mjs` checks them. `MYTHRA_HOME` overrides the
+data root, for QA. The engine's keychain service is the identifier, so no build sees another's keys.
+Icons come from `legacy/brand/icons` (referenced, not copied).
 
 ## Setup: install, update, uninstall (M7.3)
 
 The NSIS installer comes from Tauri's template plus `src-tauri/nsis/hooks.nsh`
 (`bundle.windows.nsis.installerHooks`). Before any file is replaced or removed, the hooks drain the
 engine, because a running engine locks `mythra-node.exe`, `mythra-spawn.exe` and the native modules
-in `engine\node_modules`. Nothing is ever killed.
+in `engine\node_modules`, and then take the old program files away. Nothing is ever killed.
 
 1. **Ask.** The installer extracts the *new* shell binary to its temp folder as
    `mythra-setup-helper.exe` (the uninstaller copies the installed one there) and runs
@@ -66,7 +76,7 @@ in `engine\node_modules`. Nothing is ever killed.
    reinstall page treats a cancelled uninstaller as cancelled). Escape and the close button give
    Cancel. With no work, there is no prompt. A **silent** install or uninstall (`/S`) with work
    running stops with exit code 2 and changes nothing: work is never stopped without asking.
-3. **Drain.** `--installer-drain <identifier> <wait|stop> <seconds> <exe>...`:
+3. **Drain.** `--installer-drain <identifier> <wait|stop> <seconds> <shell exe>`:
    - Signals the running shell to quit through the named event `Local\<identifier>.quit-for-setup`
      (the shell listens from start-up, `installer.rs`), then waits up to 20 s for the shell's exe to
      come free. The shell goes first because it would otherwise start a new engine the moment the
@@ -74,17 +84,24 @@ in `engine\node_modules`. Nothing is ever killed.
    - `POST /admin/drain` with the chosen mode (a stop upgrades a wait already under way), then waits
      for the **verified** exit of the PID in `engine.json` (start time and image path), printing
      progress into setup's details every 10 s.
-   - Waits up to 15 s for the given executables to come free (PLATFORM-025).
    - Exit codes: 0 done; 20 the app is still open (an older shell without the event: quit it from
-     the tray); 21 the engine doesn't answer; 22 still working at the limit; 23 files still in use.
-     Each has its own message, and setup stops with nothing changed. After a wait times out, setup
-     offers to stop the work instead. The hard limits are 600 s (wait) and 90 s (stop), with an
-     `nsExec` timeout 60 s above each as a backstop.
-4. **Install.** Only then does Tauri's template replace the files. Its own "app is running" check
+     the tray); 21 the engine doesn't answer; 22 still working at the limit. Each has its own message,
+     and setup stops with nothing changed. After a wait times out, setup offers to stop the work
+     instead. The hard limits are 600 s (wait) and 90 s (stop), with an `nsExec` timeout 60 s above
+     each as a backstop.
+4. **Clear.** `--installer-clear <identifier> <path>...` moves the old program files (the three
+   executables, `engine\` and, for setup, the old uninstaller) into a folder beside them,
+   `mythra-old-<pid>`, and deletes it. Setup then writes every file new.
+   - Waiting for the files to come free isn't enough: Windows' own scanners open them again a moment
+     later, and setup then stops halfway on an error box (PLATFORM-025).
+   - An update never runs the old uninstaller, so this is also what removes the files that the new
+     version doesn't have (PLATFORM-041).
+   - If a file stays in use for 15 s, all of them go back, and setup says so and stops (exit code 23).
+5. **Install.** Only then does Tauri's template write the new files. Its own "app is running" check
    (Restart Manager on the shell's exe path) finds nothing left to close.
 
-**Uninstall** drains the same way, then removes the program folder, the Start menu and desktop
-shortcuts and the uninstall entry. It leaves the user's data alone and says so in its details:
+**Uninstall** drains and clears the same way, then removes the program folder, the Start menu and
+desktop shortcuts and the uninstall entry. It leaves the user's data alone and says so in its details:
 
 - the data root, `~/.mythra/code-beta` for the beta (threads, settings, logs, outputs);
 - the voice key in Credential Manager (service `com.mythra.code.beta`, account `voice-api-key`);
@@ -109,12 +126,34 @@ The voice key's Windows target name is `voice-api-key.com.mythra.code.beta` (che
 **Beta identity** (PLAN.md section 4): installs per user (`currentUser`) into
 `%LOCALAPPDATA%\Mythra Code Beta\`; Start menu `Mythra Code Beta.lnk` with the AppUserModelID
 `com.mythra.code.beta` (so toasts say "Mythra Code Beta"); uninstall entry
-`HKCU\...\Uninstall\Mythra Code Beta`; no updater plugin and no update feed. 1.x (`com.kiwi.harness`,
+`HKCU\...\Uninstall\Mythra Code Beta`; no update feed, so no updates. 1.x (`com.kiwi.harness`,
 `%LOCALAPPDATA%\Mythra Code\`, uninstall entry `Mythra Code`) shares none of these, so neither
 installer nor 1.x's updater sees the other. The shell, the installer hooks and the engine agree on
 the data root: the shell maps the identifier to `~/.mythra/code-beta` (`paths::data_root`) and passes
 it to the engine as `MYTHRA_HOME`; the setup helper uses the same function with the identifier the
 hooks pass (`${BUNDLEID}`).
+
+## Updates (M7.5)
+
+Only a build whose config has `plugins.updater` updates itself: the release and the staging kit's builds.
+`updater.rs` registers Tauri's updater plugin only then. Dev builds and betas have no tray entry for it
+and no Updates group in Settings, and ask nobody.
+
+- **Checking** (decisions/0015): one second after the app opens, every six hours, and when the user asks
+  from the tray or Settings › General. A check has a 30 s limit and downloads nothing. A background check
+  that fails is only logged.
+- **A newer version** turns the tray entry and the Settings button into "Update to <version>…", and shows
+  a toast, once per version each time the app runs, unless notifications are off.
+- **Updating** goes the same way from the tray, Settings and the toast (`updater::ask`): a native question,
+  the download (progress on the taskbar button, 10 min limit), then the order in
+  [lifecycle.md §10.3](../../docs/spec/lifecycle.md#103-update-2x--2x). The plugin refuses a file the
+  build's public key didn't sign, and one signed as another version (`requireSignedVersion`).
+- **Handing over.** The plugin starts the downloaded setup with `/P /UPDATE /R` and ends the shell. Setup
+  runs the hooks above and opens the new version. From 1.x there's no engine to drain, so the hooks only
+  wait for 1.x to close.
+- **`<exe> --update`**, run while the app is open, does what the tray entry does. The drill uses it.
+- **Leftovers.** The plugin leaves every setup it downloads in the temp folder; the app deletes them a
+  minute after its first check (PLATFORM-040).
 
 ## How the pieces fit
 
@@ -207,6 +246,13 @@ hooks pass (`${BUNDLEID}`).
   - Tauri treats the scheme's pages as the app's own, and on Windows its IPC script runs in every
     frame. So the scheme must never serve app content or anything a visual supplies (PLATFORM-033).
 - **Single instance**: a second launch focuses the running window.
+- **After a crash of the web view** (`revive.rs`, PLATFORM-021). The window comes back by itself: a new one
+  when WebView2's browser process ended, a reload when only the page's did. The engine and its agents
+  don't notice.
+  - It opens like the app does: on the last thread, whose draft the engine has, at the default size and
+    place.
+  - After two crashes in two minutes it closes the window and asks. With "Not now", the app stays in the
+    tray, and opening it from there or the Start menu makes a new window.
 - **Engine bootstrap** (`apps/engine/src/bootstrap/`): the singleton lock, the state folder's DACL,
   `engine.json`, `/health`, tickets and shutdown. `createEngineHttpServer()` is the seam for the
   WebSocket server (M1.5): attach to `RunningEngine.http.server`, call `checkHostAndOrigin` on
@@ -269,6 +315,9 @@ bar's `--caption-zone` (layout.md › Platform). The window is built in code
   - `engine.json` is at the data root itself, per protocol.md, not in 0001's `run\` subfolder.
 - B7's "Restart engine" button isn't built. An unresponsive engine is an error in `shell.log`,
   and nothing is killed.
+- A toast works while it's on screen. Clicked later, in Windows' notification center, it does nothing
+  (seen 2026-12-21 with the update toast): `tauri-winrt-notification` lets go of a toast once it's shown,
+  and the shell registers no COM activator. That holds for every toast.
 - macOS: `mythra-spawn` type-checks for `aarch64-apple-darwin`, using process groups, `setsid` and
   mode 0700. The shell can't be checked from this PC (no `cc` for objc2). Neither has run on a Mac,
   and the Mac PID check is liveness only. The window keeps its native title bar there; layout.md's
@@ -342,7 +391,7 @@ started over the engine's WebSocket (`project.add`, `thread.create` without a me
 
 Not checked: the "app still open" (20) and "engine not answering" (21/201) paths, which need an
 old shell without the quit event or a hung engine; the reinstall page's "uninstall before
-installing" on a real upgrade between two versions, and `/UPDATE` (no updater yet, M7.2/M7.5); the
+installing" on a real upgrade between two versions, and `/UPDATE` (checked in M7.5, below); the
 wait-timeout prompt inside setup (only the helper's exit code, at a 5 s limit). An installer window
 left open on its Finish page keeps `%LOCALAPPDATA%\Mythra Code Beta` as its working directory, so an
 uninstall run meanwhile leaves the empty folder behind (PLATFORM-028); that only happened in QA.
@@ -387,3 +436,28 @@ Checks inside the frames went through WebView2's debugging port. Shots in light 
 | Theme switch | ✔ Switching light to dark live rebuilt each visual in a new frame. |
 | Browser fallback | ✔ The same UI in headless Chrome, with Vite started the way `pnpm dev:ui` starts it: the three visuals draw from `srcdoc` with `sandbox="allow-scripts"`. |
 | Quit | ✔ The app-drawn Close, then "Stop them and quit": the engine drained and exited, and no process was left. |
+
+## Verified on the PC for M7.5 (2026-12-21)
+
+Windows 11 Home 10.0.26300, WebView2 159.0.4402.72, with RivaTuner's overlay running. The builds are the
+staging kit's (about 30.2 MB each), next to an installed 1.37.3 and beta. Shots of the real app, light and
+dark, and of its questions are in `%LOCALAPPDATA%\mythra-dev\shots\updates\`.
+
+| Check | Result |
+| --- | --- |
+| `pnpm staging:drill` ([what it proves](../../docs/operations/update-drill.md)) | ✔ Passed 10 times out of 11 on this code, twice with fresh builds, the last time merged with M4 and M5. The one failure was 1.37.3's: the overlay crashed its web view before it offered the update, and 1.x doesn't recover (PLATFORM-021). The drill opens it again now, and passed 7 times out of 7 since. From the click to a working new version: 11–19 s from 1.37.3 to 2.0.0, 15–27 s from 2.0.0 to 2.0.1 with its files being scanned, 17–28 s to 2.0.2 with work to stop. Setup leaves exactly the files of a fresh install. |
+| Settings › General › Updates | ✔ "You have the latest version."; without the feed, "Couldn't check for updates. Check your connection and try again."; "Version 2.0.2 is available." with "Update to 2.0.2…". That button opens the question: "Not now" changes nothing, "Update and restart" installed 2.0.2. |
+| Tray | ✔ "Check for updates…" turns into "Update to 2.0.2…". |
+| Toast | ✔ It arrives in the notification center. Its popup never showed on this PC (probably Do Not Disturb), so clicking it wasn't tried. |
+| "Wait, then update" with a Run that ends by itself | ✔ The old version went on until the command ended by itself. Then 2.0.2 installed and opened, with the thread still there. |
+| Nothing newer, and a download that isn't there | ✔ "You have the latest version, 2.0.1." and "The update couldn't be downloaded. Check your connection and try again." |
+| The downloaded setup | ✔ Gone from `%TEMP%` a minute after the new version had started (PLATFORM-040). |
+| Uninstalling right after the app closed, 10 times | ✔ Nothing was left, 10 times out of 10 (PLATFORM-025). |
+| WebView2's browser process ended (PLATFORM-021) | ✔ A new window within seconds, 9 times, 6 of them while the app was starting. The shell and the engine were the same processes, the new page reached both, the Snap Layouts target was over the maximize button, and the taskbar button kept its dot. One of the 6 was a real crash in the overlay (`RTSSHooks64.dll`). |
+| The page's process ended | ✔ Reloaded in place, still in Settings. |
+| The third crash in two minutes | ✔ The window closed and the app asked. After "Not now" the app stayed in the tray, and starting it again made a new window. "Open it again" did too. |
+| A crash while the window is hidden | ✔ Nothing appeared until the app was opened again. |
+
+Not checked: a click on the toast's popup; a click on the tray's entry (the drill uses `--update`, which
+calls the same function); an engine that doesn't stop during an update, which shows an error and changes
+nothing; a download that breaks off halfway.

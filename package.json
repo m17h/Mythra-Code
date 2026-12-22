@@ -23,6 +23,12 @@
     "build:web": "pnpm --filter @mythra/web build",
     "desktop:dev": "pnpm --filter @mythra/desktop dev",
     "desktop:build": "pnpm --filter @mythra/desktop build",
+    "release:build": "node scripts/release/build.mjs",
+    "release:status": "node scripts/release/status.mjs",
+    "release:publish": "node scripts/release/publish.mjs",
+    "release:promote": "node scripts/release/promote.mjs",
+    "staging:drill": "node scripts/staging/drill.mjs",
+    "staging:clean": "node scripts/staging/clean.mjs",
     "clean": "node scripts/clean.mjs",
     "clean:deep": "node scripts/clean.mjs --deep"
   },

@@ -26,6 +26,7 @@ Record a decision here when:
 | 0012 | [Usage history: all of the user's AI usage, any date range, estimated API cost](0012-usage-history.md) | 2026-12-21 |
 | 0013 | [More than one Claude or Codex account, switched by the user](0013-multiple-accounts.md) | 2026-12-21 |
 | 0014 | [The release path: build everything now, Morgan tests once, the Mac comes last](0014-release-path.md) | 2026-12-21 |
+| 0015 | [App updates: a check one second after opening, and a button in Settings](0015-app-updates.md) | 2026-12-21 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.

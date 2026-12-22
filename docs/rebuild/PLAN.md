@@ -380,8 +380,8 @@ and the UI says so honestly.
   - A **continuity test** checks these values byte for byte.
 - **Dev builds and betas run alongside 1.x.**
   - Dev builds use their own identity and data root and have no update feed.
-  - Betas use `com.mythra.code.beta` with their own data root and a staging feed, so Morgan can dogfood 2.0
-    while 1.x keeps working.
+  - Betas use `com.mythra.code.beta` with their own data root, so Morgan can dogfood 2.0 while 1.x keeps
+    working. They have no update feed either: a newer beta's installer is run over the old one.
 - **Release tooling** has each machine sign its own half, so there's no Windows build over SSH.
   - `release:build` runs on the Mac (sign, notarize, staple) and on the PC (NSIS plus updater signature).
   - `release:publish` merges `latest.json`, verifies both signatures against the public keys in the repo, and
@@ -389,10 +389,13 @@ and the UI says so honestly.
   - `release:promote` makes it the latest release.
 - **Updating the 2.x engine** first stops new dispatch, then drains work and waits for the engine PID it
   has verified, and only then installs. It never kills a process by its name.
-- **The update drill runs at release time, not first.** A staging 1.37.3 build points at a
-  `Mythra-Code-Staging` repo and is installed in a separate user account or a disposable VM. The drill checks
-  six things: the update installs, the app relaunches, the engine starts, a second update
-  works, and a fresh install works.
+- **The update drill** checks that installs move to the next version by themselves: the update installs, the
+  app relaunches, the engine starts, a second update works, and a fresh install works. It has two parts.
+  - **The staging drill** (M7.5) runs whenever something it covers has changed, and before every release. Its
+    builds have an identity and a data root of their own, 1.37.3 is rebuilt from this repo's history, and the
+    feed is on the same machine, so it needs no staging repo, second account or VM.
+  - **The release-time drill** (M7.10) runs on the published files, between publish and promote. They have the
+    real identity, so it needs a separate user account.
   - **Fallback if it fails:** a final 1.38.0 banner saying "Download Mythra Code 2", released from the Mac,
     while `latest.json` keeps serving the 1.x bridge.
 - **1.x data isn't imported** (decisions/0011). 2.0 starts empty, and 1.x's data stays on disk, untouched.
@@ -635,9 +638,17 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
 
 - ~~M7.1 Import 1.x automatically on first run~~ Dropped by decisions/0011; M3.33 removes the importer.
 - [ ] M7.2 [P] Release tooling (PC now, Mac halves after the green light): `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
+  - [x] (PC) All four commands, with the Windows half built and signed, and both platforms checked and put in
+    one feed ([releasing.md](../operations/releasing.md)). Tried as dry runs only. The hook for signing for
+    Windows too is there and off, until D6 is decided.
+  - [ ] (Mac) The Mac's half: `HALVES.macos` in `scripts/release/build.mjs`, with M7.4.
 - [x] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
 - [ ] M7.4 [P] (Mac, after the green light) Signing, notarizing and stapling the app with its sidecars, and the DMG.
 - [ ] M7.5 Staging kit and update drill on (PC) now and (Mac) after the green light, plus the fallback 1.38.0 bridge if needed.
+  - [x] (PC) `pnpm staging:drill`: a staging 1.37.3 updates itself to 2.0, 2.0 updates itself twice, then a fresh
+    install ([update-drill.md](../operations/update-drill.md)). It passes, so nothing calls for the bridge yet; the
+    drill on the published files (M7.10) has the last word.
+  - [ ] (Mac) The same drill with a staging `.app`.
 - [ ] M7.6 [P] Performance: 8 parallel streams and a 10,000-message thread on both webviews; input p95 under 100 ms.
 - [ ] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
 - [ ] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light.
