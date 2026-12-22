@@ -11,6 +11,8 @@ const PAGES = 5;
 interface Listed {
   threads: readonly Thread[];
   loading: boolean;
+  /** They were read at least once, so an empty list means there are none. */
+  read: boolean;
   error?: string;
 }
 
@@ -36,37 +38,40 @@ async function listAll(client: MythraClient): Promise<Thread[]> {
 
 /**
  * Every open thread in every project, newest activity first (`threads.list` without a project),
- * read each time the palette opens. A newer live revision from the store wins over the listed one,
- * so a title or state that changed since shows as it is now.
+ * read each time the palette opens (and the Inbox does, which reads them again whenever `version`
+ * changes). A newer live revision from the store wins over the listed one, so a title or state that
+ * changed since shows as it is now.
  */
-export function useAllThreads(active: boolean) {
+export function useAllThreads(active: boolean, version = 0) {
   const client = useClient();
   const connection = useSelector(selectConnection);
   const [listed, setListed] = useState<Listed>(() => ({
     threads: lastListed.get(client) ?? [],
     loading: false,
+    read: lastListed.has(client),
   }));
 
   useEffect(() => {
+    void version;
     if (!active || connection.phase !== "ready") return;
     let current = true;
-    setListed((l) => ({ threads: l.threads, loading: true }));
+    setListed((l) => ({ threads: l.threads, read: l.read, loading: true }));
     listAll(client).then(
       (threads) => {
         if (!current) return;
         lastListed.set(client, threads);
-        setListed({ threads, loading: false });
+        setListed({ threads, loading: false, read: true });
       },
       (err) => {
         if (!current) return;
         const error = err instanceof Error ? err.message : String(err);
-        setListed((l) => ({ threads: l.threads, loading: false, error }));
+        setListed((l) => ({ threads: l.threads, read: l.read, loading: false, error }));
       },
     );
     return () => {
       current = false;
     };
-  }, [active, client, connection]);
+  }, [active, client, connection, version]);
 
   const live = useSelector((s) => s.entities.thread);
   const threads = useMemo(
@@ -79,5 +84,5 @@ export function useAllThreads(active: boolean) {
         .filter((t) => t.state !== "archived"),
     [listed.threads, live],
   );
-  return { threads, loading: listed.loading, error: listed.error };
+  return { threads, loading: listed.loading, read: listed.read, error: listed.error };
 }

@@ -1,12 +1,16 @@
 // What the Inbox reads besides the Desk: the threads of entries that need you (for the request
 // itself, the agent's name and the revision held results are delivered at), kept open only while
 // those entries are on screen.
-import type { ProviderId, ThreadId } from "@mythra/protocol";
-import { useEffect, useMemo } from "react";
+import type { EntityOf } from "@mythra/client";
+import { attemptTitle, type ProviderId, type ThreadId } from "@mythra/protocol";
+import { useEffect, useMemo, useRef } from "react";
 import { agentName } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
-import { useCommand } from "../data/commands.ts";
+import { useCanCall, useCommand } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
+import { bumpThreads } from "../frame/clock.ts";
+import { callFailure } from "../settings/data.ts";
+import { useToast } from "../ui/Toast.tsx";
 
 /** Opens the thread topic of each id (shared with any other view that has it open). */
 export function useThreadTopics(threadIds: readonly string[]) {
@@ -70,4 +74,43 @@ export function useHeldActions(): HeldActions {
     dismiss: (id) => act(dismiss, id),
     error: deliver.error ?? dismiss.error,
   };
+}
+
+/**
+ * Archives a thread at the revision on screen, with Undo. Resolves to why it wasn't, or nothing. One
+ * press, one command: a second one while it's on its way does nothing.
+ */
+export function useArchive() {
+  const client = useClient();
+  const allowed = useCanCall("thread.archive");
+  const toast = useToast();
+  const busy = useRef(false);
+  const run = async (thread: EntityOf<"thread">): Promise<string | undefined> => {
+    if (busy.current) return;
+    busy.current = true;
+    const threadId = thread.id as ThreadId;
+    const title = attemptTitle(thread);
+    try {
+      await client.call("thread.archive", { threadId, archived: true }, { expectRev: thread.rev });
+      bumpThreads();
+      toast({
+        text: `Archived “${title}”`,
+        action: {
+          label: "Undo",
+          run: () =>
+            void client
+              .call("thread.archive", { threadId, archived: false })
+              .then(bumpThreads, (err) =>
+                toast({ text: `“${title}” is still archived. ${callFailure(err)}` }),
+              ),
+        },
+      });
+      return;
+    } catch (err) {
+      return `Not archived. ${callFailure(err)}`;
+    } finally {
+      busy.current = false;
+    }
+  };
+  return { allowed, run };
 }

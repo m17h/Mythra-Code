@@ -1,94 +1,71 @@
 import { topicKey } from "@mythra/client";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useDesk, useProjects, useSelector } from "../data/hooks.ts";
+import { useNavigate } from "@tanstack/react-router";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useProjects, useSelector } from "../data/hooks.ts";
 import { useMinute } from "../frame/clock.ts";
-import { receiptPath } from "../receipt/path.ts";
-import { threadPath } from "../routes/nav.ts";
+import { landRunning } from "../receipt/land.ts";
 import { Button, Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { matches, typingTarget } from "../ui/keys.ts";
+import { type CurrentInbox, offerInbox } from "./current.ts";
 import { useAgentNames, useHeldActions, useThreadTopics } from "./data.ts";
+import flow from "./Flow.module.css";
 import styles from "./Inbox.module.css";
-import { type RowContext, Section } from "./InboxList.tsx";
-import {
-  type DeskEntry,
-  inboxSections,
-  nextSelection,
-  primarySurface,
-  runningThreads,
-  step,
-} from "./model.ts";
+import { Fold, type RowContext, Section } from "./InboxList.tsx";
+import { KeysDialog } from "./KeysDialog.tsx";
+import { HELP_KEY, ROW_KEYS } from "./keys.ts";
+import type { InboxRow, SectionKind } from "./order.ts";
 import type { CardKeys } from "./RequestCard.tsx";
+import { PAGE_ROWS, stopsOf } from "./stops.ts";
+import { useRowActions } from "./useActions.ts";
+import { useInboxKeys } from "./useInboxKeys.ts";
+import { useInboxRows } from "./useRows.ts";
+import { useOpenFolds, useSelection } from "./view.ts";
 
-/**
- * Remembered across visits, so coming back from a Receipt you just kept lands on the entry after it
- * (answering or acting advances), and the Running and Follow-ups folds stay as you left them.
- */
-const memory = {
-  ids: [] as readonly string[],
-  selected: null as string | null,
-  open: { running: false, followUps: false },
+const LandHost = lazy(() => import("./LandHost.tsx").then((m) => ({ default: m.LandHost })));
+
+const TITLES: Record<SectionKind, string> = {
+  pinned: "Pinned",
+  needs: "Needs you",
+  failed: "Failed checks",
+  review: "Ready to review",
+  land: "Ready to land",
+  running: "Running",
+  followUps: "Follow-ups waiting",
+  idle: "Idle",
 };
+const WAITING = ["needs", "failed", "review", "land"] as const;
+const FOLDS = ["running", "followUps", "idle"] as const;
 
 /**
- * Everything waiting on you, across projects (screens.md › Inbox, product.md §2.8). J/K or ↓/↑ move
- * the selection at once; the selected request opens in place as its card; Enter opens the entry's
- * primary surface (its Receipt, else its thread). Opening never accepts anything.
+ * Every task across projects (screens.md › Inbox, product.md §2.8): what needs you, what failed, what
+ * is ready to review and to land, then what runs, waits and idles. The whole page works from the
+ * keyboard (keys.ts); the selected request opens in place as its card. Opening never accepts
+ * anything, and landing always asks how first.
  */
 export function InboxPage() {
-  const { entries, status } = useDesk();
+  const rows = useInboxRows();
+  const { base, shown } = rows;
   const { projects } = useProjects();
   const navigate = useNavigate();
   const now = useMinute();
-  const { settings } = useSearch({ strict: false }) as { settings?: string };
-  const sections = useMemo(() => inboxSections(entries), [entries]);
-  const [open, setOpen] = useState(memory.open);
-  memory.open = open;
+  const page = useRef<HTMLDivElement>(null);
+  const folds = useOpenFolds();
+  const stops = useMemo(() => stopsOf(shown, folds.open, folds.limit), [shown, folds]);
+  const selected = useSelection(stops);
+  const row = stops.find((s) => s.id === selected.id)?.row;
+  const { act, off, note, reset, landing, closeLanding } = useRowActions(page, rows, selected.id);
+  const [help, setHelp] = useState(false);
 
-  const visible = useMemo(
-    () => [
-      ...sections.needs,
-      ...sections.failed,
-      ...sections.review,
-      ...(open.running ? sections.running : []),
-      ...(open.followUps ? sections.followUps : []),
-    ],
-    [sections, open],
-  );
-  const selected = useSelection(visible.map((e) => e.id));
-
-  const needsThreads = useMemo(
-    () => sections.needs.flatMap((e) => (e.threadId && e.refs.requestId ? [e.threadId] : [])),
-    [sections.needs],
-  );
-  // Held results are delivered at the thread's revision, so their threads are open too.
-  const heldThreads = useMemo(
-    () =>
-      sections.needs.flatMap((e) =>
-        e.threadId && e.kind === "childResultsHeld" ? [e.threadId] : [],
-      ),
-    [sections.needs],
-  );
-  useThreadTopics([...needsThreads, ...heldThreads]);
+  const { asking, followed } = useFollowed(base);
+  useThreadTopics(followed);
   const held = useHeldActions();
-  const names = useAgentNames(needsThreads);
+  const names = useAgentNames(asking);
   const requests = useSelector((s) => s.entities.request);
   const topics = useSelector((s) => s.topics);
-
   const cardKeys = useRef<CardKeys | null>(null);
   const bindKeys = useCallback((k: CardKeys | null) => {
     cardKeys.current = k;
   }, []);
-
-  const openEntry = useCallback(
-    (e: DeskEntry) => {
-      const to = primarySurface(e);
-      if (to.kind === "receipt") void navigate(receiptPath(to.projectId, to.threadId, "inbox"));
-      else if (to.kind === "thread") void navigate(threadPath(to.projectId, to.threadId));
-    },
-    [navigate],
-  );
 
   const ctx: RowContext = {
     selected: selected.id,
@@ -101,85 +78,42 @@ export function InboxPage() {
         ? topics.get(topicKey({ topic: "thread", threadId: e.threadId }))?.phase === "live"
         : false,
     select: selected.set,
-    open: openEntry,
+    act,
+    off,
+    isPinned: rows.isPinned,
+    note,
     bindKeys,
     held,
+    onPage: rows.onPage,
   };
 
-  const movedByKey = useRef(false);
-  // The page's keys, while no layer, menu or dialog is over it.
-  const live = useRef({ visible, selected, openEntry, settings });
-  live.current = { visible, selected, openEntry, settings };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return;
-      const { visible, selected, openEntry, settings } = live.current;
-      const target = e.target as HTMLElement | null;
-      if (settings || target?.closest('[role="dialog"], [role="menu"], [role="alertdialog"]'))
-        return;
-      const ids = visible.map((v) => v.id);
-      const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
-      const move = (by: 1 | -1) => {
-        e.preventDefault();
-        movedByKey.current = true;
-        selected.set(step(ids, selected.id, by));
-      };
-      // A held key never answers two requests: the next one has to be read first.
-      if (matches(e, "Ctrl+Enter")) {
-        if (!e.repeat && cardKeys.current?.allow) {
-          e.preventDefault();
-          cardKeys.current.allow();
-        }
-        return;
-      }
-      if (matches(e, "Ctrl+Backspace")) {
-        if (!typingTarget(target) && !e.repeat && cardKeys.current?.deny) {
-          e.preventDefault();
-          cardKeys.current.deny();
-        }
-        return;
-      }
-      if (typingTarget(target) || !plain) return;
-      if (e.key === "j" || e.key === "ArrowDown") return move(1);
-      if (e.key === "k" || e.key === "ArrowUp") return move(-1);
-      if (e.key === "Enter" && !target?.closest("button, a, input, textarea, select")) {
-        const entry = visible.find((v) => v.id === selected.id);
-        if (entry) {
-          e.preventDefault();
-          openEntry(entry);
-        }
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  useInboxKeys(page, {
+    stops,
+    selected: selected.id,
+    move: selected.move,
+    fold: folds.set,
+    isOpen: (kind) => folds.open.has(kind),
+    more: folds.more,
+    act: (action) => row && act(row, action),
+    card: () => cardKeys.current,
+    help: () => setHelp(true),
+  });
+  useOffered({
+    row,
+    pinned: row !== undefined && rows.isPinned(row),
+    off,
+    act,
+    showKeys: () => setHelp(true),
+  });
 
-  // Keep the selection on screen as it moves. Focus goes with it when the keys moved it or focus
-  // was already in the list: the selected row is the list's one Tab stop.
-  useEffect(() => {
-    if (!selected.id) return;
-    const row = document.getElementById(`inbox-row-${selected.id}`);
-    row?.scrollIntoView({ block: "nearest", behavior: "auto" });
-    const byKey = movedByKey.current;
-    movedByKey.current = false;
-    if (byKey || document.activeElement?.closest('[role="listbox"]')) {
-      row?.focus({ preventScroll: true });
-    }
-  }, [selected.id]);
-
-  const waiting = sections.needs.length + sections.failed.length + sections.review.length;
-  const loading = status?.phase !== "live" && status?.phase !== "stale";
-  const running = runningThreads(sections);
+  const waiting = WAITING.reduce((n, k) => n + base[k].length, 0);
 
   return (
     <div className={styles.scroll}>
-      <div className={styles.page} data-flip="page" data-flip-x="center">
-        <h1 className={styles.title}>Inbox</h1>
-        <p className={styles.sub}>
-          What's waiting on you, from every project: questions and approvals, failed checks, and
-          work that's ready to review.
-        </p>
-        {loading && entries.length === 0 ? (
+      <div ref={page} className={styles.page} data-flip="page" data-flip-x="center">
+        <Head reset={reset} showKeys={() => setHelp(true)} />
+        <Section kind="pinned" title={TITLES.pinned} rows={shown.pinned} ctx={ctx} />
+        {rows.loading && waiting === 0 ? (
           <div
             className={styles.skeleton}
             role="status"
@@ -187,127 +121,149 @@ export function InboxPage() {
             aria-label="Loading the Inbox"
           />
         ) : waiting === 0 ? (
-          <div className={styles.calm}>
-            <Icon name="inbox" size={32} />
-            <h2 className={styles.calmTitle}>Nothing is waiting on you</h2>
-            <p>
-              {running === 0
-                ? "No threads are working."
-                : `${running === 1 ? "One thread is" : `${running} threads are`} working.`}{" "}
-              When one asks you something, finishes, or fails a check, it lands here.
-            </p>
-            <Button icon="compose" onClick={() => void navigate({ to: "/new" })}>
-              New thread
-            </Button>
-          </div>
+          <Calm running={base.running} start={() => void navigate({ to: "/new" })} />
         ) : (
-          <>
-            <Section kind="needs" title="Needs you" entries={sections.needs} ctx={ctx} />
-            <Section kind="failed" title="Failed checks" entries={sections.failed} ctx={ctx} />
-            <Section kind="review" title="Ready to review" entries={sections.review} ctx={ctx} />
-          </>
+          WAITING.map((k) => (
+            <Section key={k} kind={k} title={TITLES[k]} rows={shown[k]} ctx={ctx} />
+          ))
         )}
-        <Folds sections={sections} open={open} setOpen={setOpen} ctx={ctx} />
-        {status?.reason && <p className={styles.error}>{status.reason}</p>}
-        <div className={styles.keys} aria-hidden="true">
-          <span>
-            <Kbd keys="J" />
-            <Kbd keys="K" /> move
-          </span>
-          <span>
-            <Kbd keys="Enter" /> open
-          </span>
-          <span>
-            <Kbd keys="Ctrl+Enter" /> allow
-          </span>
-          <span>
-            <Kbd keys="Ctrl+Backspace" /> deny
-          </span>
+        <div className={flow.folds}>
+          {FOLDS.map((k) => (
+            <Fold
+              key={k}
+              kind={k}
+              title={TITLES[k]}
+              rows={shown[k]}
+              max={folds.limit.get(k) ?? PAGE_ROWS}
+              open={folds.open.has(k)}
+              toggle={() => folds.set(k, !folds.open.has(k))}
+              more={() => folds.more(k)}
+              ctx={ctx}
+            />
+          ))}
         </div>
+        {rows.problems.map((p) => (
+          <p key={p} className={styles.error} role="alert">
+            {p}
+          </p>
+        ))}
+        <Hints />
+        <KeysDialog open={help} onClose={() => setHelp(false)} />
+        {landing?.row.thread && (
+          <Suspense fallback={null}>
+            <LandHost
+              key={landing.row.thread.id}
+              thread={landing.row.thread}
+              open={landing.open}
+              onClose={closeLanding}
+            />
+          </Suspense>
+        )}
       </div>
     </div>
   );
 }
 
-/** Running and waiting follow-ups: folded by default, one click (and J/K) away. */
-function Folds({
-  sections,
-  open,
-  setOpen,
-  ctx,
-}: {
-  sections: ReturnType<typeof inboxSections>;
-  open: typeof memory.open;
-  setOpen: (o: typeof memory.open) => void;
-  ctx: RowContext;
-}) {
-  const running = sections.running.length;
-  const follow = sections.followUps.length;
-  if (running === 0 && follow === 0) return null;
+/**
+ * The threads the page keeps open: a request needs its thread to be answered, held results the
+ * revision they're delivered at, and a Land that runs is followed until it's done.
+ */
+function useFollowed(base: ReturnType<typeof useInboxRows>["base"]) {
+  return useMemo(() => {
+    const threads = (rows: readonly InboxRow[], which: (r: InboxRow) => boolean) =>
+      rows.flatMap((r) => (r.threadId && which(r) ? [r.threadId] : []));
+    const asking = threads(base.needs, (r) => r.entry?.refs.requestId !== undefined);
+    return {
+      asking,
+      followed: [
+        ...asking,
+        ...threads(base.needs, (r) => r.entry?.kind === "childResultsHeld"),
+        ...threads(base.land, (r) => landRunning(r.thread?.land)),
+      ],
+    };
+  }, [base.needs, base.land]);
+}
+
+/** Ctrl+K reads the selected row from here while the page is open (current.ts). */
+function useOffered(inbox: CurrentInbox) {
+  const now = useRef(inbox);
+  now.current = inbox;
+  useEffect(() => {
+    offerInbox(() => now.current);
+    return () => offerInbox(null);
+  }, []);
+}
+
+/** The title, how the list is ordered, and the way back when the user changed that. */
+function Head({ reset, showKeys }: { reset: (() => void) | undefined; showKeys: () => void }) {
   return (
-    <>
-      <div className={styles.toggles}>
-        {running > 0 && (
-          <button
-            type="button"
-            className={styles.toggle}
-            aria-expanded={open.running}
-            onClick={() => setOpen({ ...open, running: !open.running })}
-          >
-            <Icon name="chevron-right" size={12} />
-            Running<span className={styles.count}>{running}</span>
-          </button>
-        )}
-        {follow > 0 && (
-          <button
-            type="button"
-            className={styles.toggle}
-            aria-expanded={open.followUps}
-            onClick={() => setOpen({ ...open, followUps: !open.followUps })}
-          >
-            <Icon name="chevron-right" size={12} />
-            Follow-ups waiting<span className={styles.count}>{follow}</span>
-          </button>
-        )}
+    <header className={flow.head}>
+      <div>
+        <h1 className={styles.title}>Inbox</h1>
+        <p className={styles.sub}>
+          From every project: what needs you, then failed checks, then work to review and to land,
+          the oldest first. Pin what you want on top.
+          {reset && (
+            <button type="button" className={flow.reset} onClick={reset}>
+              Back to the default order
+            </button>
+          )}
+        </p>
       </div>
-      {open.running && (
-        <Section kind="running" title="Running" entries={sections.running} ctx={ctx} head={false} />
-      )}
-      {open.followUps && (
-        <Section
-          kind="followUps"
-          title="Follow-ups waiting"
-          entries={sections.followUps}
-          ctx={ctx}
-          head={false}
-        />
-      )}
-    </>
+      <Button
+        variant="ghost"
+        icon="keyboard"
+        className={flow.shortcuts}
+        tip="Inbox shortcuts"
+        kbd={HELP_KEY}
+        onClick={showKeys}
+      >
+        Shortcuts
+      </Button>
+    </header>
   );
 }
 
-/**
- * The selected entry, kept across changes to the list: when it leaves, the selection moves to the
- * entry that followed it (nextSelection). Derived during render, so the moved selection and the
- * shorter list draw in the same frame.
- */
-function useSelection(ids: readonly string[]) {
-  const key = ids.join("\n");
-  const [state, setState] = useState(() => ({
-    key,
-    ids,
-    id: nextSelection(memory.ids, memory.selected, ids),
-  }));
-  let current = state;
-  if (state.key !== key) {
-    current = { key, ids, id: nextSelection(state.ids, state.id, ids) };
-    setState(current);
-  }
-  memory.ids = current.ids;
-  memory.selected = current.id;
-  const set = useCallback(
-    (id: string | null) => setState((s) => (s.id === id ? s : { ...s, id })),
-    [],
+/** Nothing waiting: calm, centred, one way forward. */
+function Calm({ running, start }: { running: readonly InboxRow[]; start: () => void }) {
+  const working = new Set(running.map((r) => r.threadId ?? r.id)).size;
+  return (
+    <div className={styles.calm}>
+      <Icon name="inbox" size={32} />
+      <h2 className={styles.calmTitle}>Nothing is waiting on you</h2>
+      <p>
+        {working === 0
+          ? "No threads are working."
+          : `${working === 1 ? "One thread is" : `${working} threads are`} working.`}{" "}
+        When one asks you something, finishes, or fails a check, it lands here.
+      </p>
+      <Button icon="compose" onClick={start}>
+        New thread
+      </Button>
+    </div>
   );
-  return { id: current.id, set };
+}
+
+/** The keys used most, at the end of the list; the rest are under Shortcuts. */
+function Hints() {
+  const hint = (does: string, ...keys: string[]) => (
+    <span>
+      {keys.map((k) => (
+        <Kbd key={k} keys={k} />
+      ))}{" "}
+      {does}
+    </span>
+  );
+  return (
+    <div className={styles.keys} aria-hidden="true">
+      {hint("move", "J", "K")}
+      {hint("open", ROW_KEYS.open)}
+      {hint("allow", "Ctrl+Enter")}
+      {hint("deny", "Ctrl+Backspace")}
+      {hint("land", ROW_KEYS.land)}
+      {hint("archive", ROW_KEYS.archive)}
+      {hint("pin", ROW_KEYS.pin)}
+      {hint("all shortcuts", HELP_KEY)}
+    </div>
+  );
 }

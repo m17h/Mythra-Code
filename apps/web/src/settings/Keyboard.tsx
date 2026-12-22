@@ -1,11 +1,12 @@
 // Settings › Keyboard: docs/design/system/keyboard.md, read-only and in its order. A shortcut is
 // added there first, then here.
 import { Fragment } from "react";
+import { INBOX_KEYS } from "../inbox/keys.ts";
 import { Kbd } from "../ui/Button.tsx";
 import { Group, Row, SectionHead } from "./parts.tsx";
 import styles from "./Settings.module.css";
 
-type Entry = [does: string, ...keys: string[]];
+type Entry = readonly [does: string, ...keys: string[]];
 
 const GLOBAL: Entry[] = [
   ["Search and commands", "Ctrl+K"],
@@ -34,8 +35,6 @@ const COMPOSER: Entry[] = [
 ];
 
 const LISTS: Entry[] = [
-  ["Inbox: move the selection", "J", "K", "↓", "↑"],
-  ["Inbox: open the selected item's thread", "Enter"],
   ["Agents panel: move between agents", "↓", "↑", "J", "K"],
   ["Plan: pick the item, or let it go", "Space", "Enter"],
   ["Plan: send the picked items", "Ctrl+Enter"],
@@ -45,7 +44,7 @@ const LISTS: Entry[] = [
   ["Resize a focused handle by 16 px", "↑", "↓", "←", "→"],
 ];
 
-function Keys({ entries }: { entries: Entry[] }) {
+function Keys({ entries }: { entries: readonly Entry[] }) {
   return entries.map(([does, ...keys]) => (
     <Row key={does} title={does}>
       <span className={styles.keys}>
@@ -72,6 +71,9 @@ export function Keyboard() {
       </Group>
       <Group title="Composer">
         <Keys entries={COMPOSER} />
+      </Group>
+      <Group title="Inbox">
+        <Keys entries={INBOX_KEYS.flatMap((g) => g.keys)} />
       </Group>
       <Group title="Lists and panels">
         <Keys entries={LISTS} />

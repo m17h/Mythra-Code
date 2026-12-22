@@ -48,10 +48,6 @@
   margin-top: var(--sp-24);
 }
 
-.folded {
-  margin-top: var(--sp-8);
-}
-
 .sectionHead {
   display: flex;
   align-items: center;
@@ -186,6 +182,7 @@
 
 .row:hover .acts,
 .row:focus-within .acts,
+.row:has([aria-expanded="true"]) .acts,
 .row[aria-selected="true"] .acts {
   opacity: 1;
   pointer-events: auto;
@@ -289,40 +286,6 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
   color: var(--negative);
-}
-
-/* ── Running and follow-ups, folded ── */
-
-.toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-8);
-  margin-top: var(--sp-32);
-}
-
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-6);
-  height: var(--control-h);
-  padding: 0 var(--sp-12) 0 var(--sp-8);
-  border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-  font-size: var(--fs-ui);
-  color: var(--text-2);
-}
-
-.toggle:hover {
-  background: var(--fill-hover);
-  color: var(--text-1);
-}
-
-.toggle > svg {
-  transition: transform var(--dur-3) var(--spring-snap);
-}
-
-.toggle[aria-expanded="true"] > svg {
-  transform: rotate(90deg);
 }
 
 /* ── Keys, empty, loading ── */
