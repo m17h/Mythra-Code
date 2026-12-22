@@ -658,6 +658,10 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
     drill on the published files (M7.10) has the last word.
   - [ ] (Mac) The same drill with a staging `.app`.
 - [ ] M7.6 [P] Performance: 8 parallel streams and a 10,000-message thread on both webviews; input p95 under 100 ms.
+  - [x] (PC) `pnpm perf` measures it in the real window on WebView2 (opt-in, never in `pnpm check`). The
+    numbers before and after are in PROGRESS.md.
+  - [ ] (Mac, after the green light) The same on WKWebView. `pnpm perf` drives WebView2 over its debugging
+    port, which WKWebView doesn't have, so the Mac needs another way to drive the page.
 - [x] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
 - [ ] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.

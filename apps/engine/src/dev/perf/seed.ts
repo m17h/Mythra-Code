@@ -114,9 +114,11 @@ export async function seed(e: Engine, projectsDir: string, dataDir: string): Pro
       message: { text: `${title}. Keep the change small and run the tests.` },
     });
     ids.push(threadId);
-    await until(async () =>
-      (await threadOf(e, threadId)).turns.some((t) => t.status === "completed"),
-    );
+    await until(async () => (await threadOf(e, threadId)).thread.latestReceiptId !== null);
+    // Seen by the user, as it were: the app opens on the Inbox instead when something there is new.
+    const { thread } = await threadOf(e, threadId);
+    const receiptId = thread.latestReceiptId;
+    await call(e, "attempt.markReviewed", { threadId, receiptId }, thread.rev);
   }
   await fillThread(e, ids[0] as string, dataDir);
   await fillUsage(e);

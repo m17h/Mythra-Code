@@ -108,10 +108,13 @@ const result = await startComposedEngine({
       voice: { backend: memoryBackend(), keyChanged: ctx.keyChanged },
       pricing: ctx.pricing,
       relay: { env: { home: join(run, "user-home"), platform: process.platform }, watch: false },
-      // Its own empty folders: the harness never reads this computer's logs.
+      // Its own empty folders: the harness never reads this computer's logs. Opening Usage also
+      // looks at them again when the last look is a minute old, as it mostly is. A run gets there at
+      // about a minute, some a little earlier; at 20 s, every run times the same thing.
       usageHistory: {
         accountsRoot: paths.accounts,
         roots: { claude: [join(run, "no-logs")], codex: [join(run, "no-logs")] },
+        staleAfterMs: 20_000,
       },
     }),
 });

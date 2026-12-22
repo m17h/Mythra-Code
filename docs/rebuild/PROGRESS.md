@@ -3945,3 +3945,146 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       more now that agents can go on without the window.
   - **`pnpm check`:** passed in 46.9 s, merged with `main` at `cbfe205a` (247 test files, 1858 tests). The shell's
     tests: 33 passed.
+- **M7.6 Performance, the PC half (2026-12-22, branch `t3/m7-6-perf-harness-pc`; decisions/0014):** every
+  budget holds in the real window on this PC, also with the page slowed to stand in for a common laptop. The
+  Mac half comes after the green light, so the plan's box stays open.
+  - **What you notice:**
+    - Your last thread shows 0.2 s after the window's page starts to load, not 0.4 s.
+    - The first thread you open from New thread no longer waits a third of a second.
+    - Usage opens in 0.2 s instead of 0.4 s. While it adds up a long history, agents' output goes on; before,
+      it stood still for a second or two.
+    - Scrolling a very long thread stays smooth, also while the graphics card is saving power.
+  - **`pnpm perf`** (`apps/engine/src/dev/perf/`): opt-in, never part of `pnpm check`, Windows only. It builds
+    the desktop shell under an identity of its own (`com.mythra.code.perf`), fills a throwaway folder through
+    the engine and the fake providers, and drives the real window, WebView2, over its debugging port.
+    - The folder holds a 10,000-message thread (tool calls, diffs, visuals, images), seven more that stream,
+      30 idle ones and 244,000 usage requests. All eight stream at once, each from its own process, at about
+      130 tokens a second.
+    - Each run gets a fresh engine, window and copy of the store. It types 160 keys and scrolls for 5 s on the
+      last page, then again with all 10,000 messages loaded, opens threads, and opens Usage. The first run
+      isn't counted: it warms the caches.
+    - It prints each number's median, range and budget
+      ([motion.md](../design/system/motion.md#performance-budget)), and what the run was up against: how busy
+      the PC was, and the graphics card's clock. An idle card runs at a tenth of its speed, which shows in the
+      scroll numbers. A run in which no text streamed is an error, and a run whose window died starts again,
+      with what WebView2's crash report names.
+    - The default, five runs, takes about 8 minutes. `--slow 2` makes the page run about 2.1 times slower;
+      `--shell <exe>` measures a shell built before, to compare two; `--json` keeps every run.
+  - **Before and after:** medians of 5 runs each of `main` at `99459a3a` and of this branch, merged with `main`
+    at `cc5b255c`, with the same harness, on an i9-14900KF with a 240 Hz screen that did nothing else (8% to
+    15% busy), its graphics card saving power. Bold is over the budget; "slower" is `--slow 2`. The browser
+    reports a keypress in steps of 8 ms, and none under 16. Three runs after the last merge (`a65e2617`) gave
+    the same numbers.
+
+    | What | Budget | Before | After | Before, slower | After, slower |
+    |---|---|---|---|---|---|
+    | Keypress to paint p95, last page | 50 ms | 16 ms | 16 ms | 16 ms | 16 ms |
+    | Keypress to paint p95, all 10,000 loaded | 50 ms | 16 ms | 16 ms | 16 ms | 16 ms |
+    | A key's work on the page p95, all loaded | | 8.5 ms | 5.4 ms | 17.0 ms | 7.8 ms |
+    | Scroll frame p95, last page | 16.7 ms | **20.7 ms** | 8.3 ms | 8.4 ms | 8.4 ms |
+    | Scroll frame p95, all loaded | 16.7 ms | 16.7 ms | 8.2 ms | 16.8 ms | 8.3 ms |
+    | Longest scroll frame, last page | 50 ms | 37.7 ms | 20.8 ms | 33.5 ms | 21.0 ms |
+    | Longest scroll frame, all loaded | 50 ms | 37.6 ms | 16.7 ms | 37.6 ms | 16.7 ms |
+    | Scrolling time below 60 fps, last page | | 20.6% | 1.2% | 2.4% | 1.2% |
+    | Scrolling time below 60 fps, all loaded | | 19.4% | 0.0% | 21.1% | 0.0% |
+    | App start: first paint | 500 ms | 148 ms | 136 ms | | |
+    | App start: the last thread shows | 500 ms | 440 ms | 196 ms | | |
+    | Open the long thread, first time | 100 ms | 34 ms | 35 ms | 97 ms | 93 ms |
+    | Open it again, eight streaming | 100 ms | 24 ms | 24 ms | 57 ms | 56 ms |
+    | Open a one-turn thread | 100 ms | 14 ms | 15 ms | 33 ms | 22 ms |
+    | Load all 10,000 messages | | 2.1 s | 1.9 s | 5.2 s | 4.1 s |
+    | Page's main thread busy, eight streaming | | 5.2% | 3.4% | 12.4% | 7.2% |
+    | Open Usage, 30 days | | 433 ms | 191 ms | 528 ms | 275 ms |
+    | Usage, all time by day | | 1,164 ms | 502 ms | 1,324 ms | 580 ms |
+    | Longest wait for the engine's store, on Usage | | 1,055 ms | 20 ms | 1,176 ms | 20 ms |
+    | Page memory (JS): last page / all loaded / after leaving | | 10.5 / 18.4 / 17.0 MB | 10.4 / 18.5 / 11.9 MB | 10.5 / 18.5 / 17.0 MB | 10.5 / 18.5 / 11.9 MB |
+    | Shell and WebView2 memory, same moments | | 482 / 533 / 567 MB | 508 / 536 / 571 MB | 479 / 535 / 567 MB | 510 / 530 / 591 MB |
+    | Engine memory: eight streaming / after Usage | | 142 / 206 MB | 170 / 220 MB | 139 / 203 MB | 168 / 214 MB |
+
+    - **The engine** takes about a sixth of one core while eight threads stream, as before (16% and 17%, over 10
+      and 20 runs). Single runs say 6% to 44%: it depends on the core Windows gives it.
+    - **On a busy PC** the budgets hold too, at normal speed: the long thread opened in 44 ms with the PC half
+      busy with other agents' work, and in 82 ms with it 80% busy. On the slowed page that was 125 ms with the
+      PC half busy (`main`: 138), over the 100, and there `main`'s scrolling was over as well.
+    - The first counted run of a set mostly has one scroll frame of 58 to 100 ms, in both versions, with no
+      script running. A trace shows WebView2's graphics process at work, most likely compiling a shader: a
+      profile's first start or two have such a frame, later ones don't.
+  - **What was slow, and is fixed:**
+    - **Pages waited 300 ms.** `React.lazy` showed the Suspense fallback, and React holds back whatever
+      replaces one for 300 ms. The router now loads a page's code before it switches (`lazyRouteComponent`).
+      The first thread opened from New thread: 351 to 359 ms before, 58 to 97 ms after.
+    - **Every scroll step drew all the rows in view again.** Below 150% scaling the browser gives the
+      conversation no layer of its own. While the graphics card saved power (210 MHz of 2,625, usual here), 42
+      frames of a 2.5 s pass came late, and none do now (p95 20.2 ms before, 7.3 ms after). Each row is a
+      layer now (`timeline.module.css`; motion.md, performance rule 5), for about 20 MB more memory. Text
+      looks as it did: in four places, in light and dark, at most 68 pixels changed, by at most 3 levels of 255.
+    - **Spinners kept the page drawing.** As each iteration of a CSS animation ends, the browser runs the page
+      at the display's full rate for about 40 ms, and a spinner's iteration was one turn of 800 ms. Now it's
+      3,600 turns (motion.md, performance rule 1).
+    - **Streamed text cost more in a longer thread.** Every bit of it copied a table of all items and rebuilt
+      every row. Items are now kept per thread, in order (`threadItems`, `selectItem`), and only the turn that
+      changed is rebuilt (`timeline/rowList.ts`). With all 10,000 messages loaded, a key now costs the page
+      what it does on the last page.
+    - **Every update was a render of its own.** The client applies what arrived since the last frame together
+      (`schedule` in `packages/client`, `beforeNextFrame` in the app).
+    - **A thread you left stayed in memory,** in a selector's cache.
+    - **Usage held up the store.** One statement added up all 244,000 requests, with 2 MB of page cache. It
+      takes 10,000 at a time now, with 32 MB, which is where the engine's extra memory goes.
+    - **Opening Usage also read the logs again at the same moment,** if the last look was over a minute ago, and
+      that doubled the wait. It waits for the page's answer now. It also starts only the workers it has changed
+      logs for: always six cost 0.2 s of CPU time, after every turn too.
+    - **Git started twice.** The PATH's `git` is a launcher that starts the real one (GIT-027): 64 to 71 ms a
+      command through it, 45 to 51 without. Each command also got a console of its own (PLATFORM-004): 62 ms
+      against 35. A turn runs about 20 commands, and a snapshot now takes 7 instead of 9. Commands that write
+      still outlive the engine, as M1.9 made them (PLATFORM-038); that costs nothing extra.
+  - **The test suite** takes a third less time and half the processes. The first two rows were measured in turns,
+    with the PC at least 70% busy. The last is later, on a quieter PC (15%), with what other items added since.
+
+    | | Suite | CPU time | Processes | `pnpm check` |
+    |---|---|---|---|---|
+    | `main` at `23f3b9f7` (1,529 tests) | 76, 79, 79 s | 487 to 490 s | about 10,630 | 84, 76 s |
+    | This branch then (1,537 tests) | 53, 52, 45 s | 324 to 339 s | about 5,515 | 52, 45 s |
+    | Merged with `main` at `cc5b255c` (1,822 tests) | 47, 46, 46 s | 419 to 426 s | about 8,980 | 52 s; 75 s beside a staging build |
+
+    - **Test files outside `apps/web` share processes** instead of getting one each. `vitest.setup.ts` gives
+      each file fresh modules and puts the environment, folder, clock and stubbed globals back. A new rule in
+      `AGENTS.md` asks a test to undo anything else it changes.
+    - **Checked that no test leans on another's leftovers:** a look after every file found nothing left behind
+      outside `apps/web`. Without the setup file, those tests also passed in four random orders and once all
+      in one process. UI tests keep a process per file, because their page and React outlive a file.
+    - **Less waiting:** a fake turn stays in a step until the test lets it go (`hold()`), instead of sleeping
+      long enough for a busy PC. The fake Claude leaves shorter gaps, and test repositories write their config
+      instead of running `git config` for each line. The Git fixes above did the rest.
+    - No test was removed. The biggest single file now is `kill-reopen-land.test.ts`: 46 s of CPU time.
+  - **Decided here:** Git gets no hidden console of its own, unlike the engine's other children. What those
+    send to theirs (Ctrl+C, a new title) must not reach the engine's (PLATFORM-004).
+  - **Tests** (8 new): the rows match a full rebuild whatever changes, and the rest of a long thread is left
+    alone while text streams in (`timeline/rowList.test.ts`); every thread's items stay in order through any
+    mix of changes (`client/store.test.ts`); waiting text is applied as one change, before whatever arrives
+    after it (`client/subscriptions.test.ts`), also when the window gets no frames (`data/connect.test.ts`);
+    the history adds up the same however it's sliced (`usage-history.test.ts`); Git itself is started, not
+    the launcher (`git/run.test.ts`); and the staged state survives the user's `git gc`
+    (`git/snapshots.test.ts`). The rows' layers, Usage's slices and when the logs are read again show only in
+    `pnpm perf`.
+  - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\performance\`: `long-thread-streaming` and
+    `usage-30-days`, from the real window.
+  - **For other branches:** `entities.item` is gone. Use `selectItem` or `threadItems`, and `itemOf(s, id)` in
+    tests.
+  - **Found on the way, not changed:** with the pointer beside the conversation, the wheel does nothing. The
+    scroll area is as narrow as the text column (`.column` in `ThreadPage.module.css`), not as wide as the main
+    area, which `timeline.module.css` says it is. Widening it makes the rows' layers wider too, so run
+    `pnpm perf` after.
+  - **Left open:**
+    - **Closest to its budget:** opening the 10,000-message thread for the first time, on the slowed page: 93 of
+      100 ms, and over it on a busy PC. A profile shows layout, rendering and paint, and no single cheap cause.
+    - **Between 100% and 150% scaling** the rows aren't layers: an opaque row's edge would show there as a faint
+      line. Scrolling still draws them again at every step. So do the other long pages (the Inbox, a Receipt's
+      diffs) on any screen below 150%.
+    - **Not measured:** an integrated GPU at 150% scaling (motion.md, performance rule 9). This PC has none
+      switched on; its own card at 210 MHz is the nearest thing here.
+    - **The window died in 4 of about 160 runs.** The last one's crash report names RivaTuner's overlay
+      (`RTSSHooks64.dll`, PLATFORM-021). The three before looked the same, but their reports are gone.
+    - Code blocks have no syntax colours yet. Run `pnpm perf` again when they land.
+    - By reading: a Git filter or a `pre-push` hook that sends Ctrl+Break to its whole console would reach the
+      engine, because the commands that start them share its console.
+  - **`pnpm check`:** passed in 45.8 s, merged with `main` at `a65e2617` (247 test files, 1858 tests).

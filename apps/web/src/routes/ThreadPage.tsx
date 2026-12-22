@@ -6,6 +6,7 @@ import { Drawer } from "../frame/Drawer.tsx";
 import { useFrame } from "../frame/state.tsx";
 import { Thread } from "../Thread.tsx";
 import { usePresence } from "../ui/presence.ts";
+import { forwardMarginWheel } from "./marginWheel.ts";
 import styles from "./ThreadPage.module.css";
 
 /**
@@ -53,6 +54,7 @@ export function ThreadPage() {
           data-pushed={pushed ? "" : undefined}
           inert={pushed !== undefined}
           aria-hidden={pushed ? true : undefined}
+          onWheel={marginWheel}
           data-flip={pushed ? undefined : "thread"}
           data-flip-x="center"
           data-flip-y="bottom"
@@ -64,6 +66,7 @@ export function ThreadPage() {
             key={shownAgent}
             className={`${styles.view} ${styles.agent}`}
             data-state={agentView.state}
+            onWheel={marginWheel}
             data-flip={pushed ? "agent" : undefined}
             data-flip-x="center"
             data-flip-y="bottom"
@@ -77,10 +80,17 @@ export function ThreadPage() {
   );
 }
 
+const marginWheel = (e: React.WheelEvent<HTMLElement>) =>
+  forwardMarginWheel(
+    e.currentTarget,
+    e.currentTarget.querySelector<HTMLElement>("[data-thread-column]"),
+    e.nativeEvent,
+  );
+
 /** The conversation column, centred at --measure. The timeline inside it is M2.8's. */
 function ThreadColumn({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
   return (
-    <div className={styles.column}>
+    <div className={styles.column} data-thread-column="">
       <Thread key={threadId} projectId={projectId} threadId={threadId} />
     </div>
   );
