@@ -448,6 +448,10 @@ It opens from the project's ⋯ menu (Plan, first) and from the palette. The too
   (sends into the running turn); Ctrl+Enter with an empty field allows the request in front of you;
   Esc in a sub-agent with a draft leaves the field.
 - Pickers: model and effort, access. Their contents are in [primitives.md › Pickers](primitives.md#pickers).
+- **The model picker** (decisions/0017, F3) is two panes in one fixed size, the same component wherever a
+  model is picked: the composer, a plan's send bar, Hand off, Try another, Second opinion, a project's Roles and
+  Settings › Thread titles. What it holds and its keys are in
+  [primitives.md › The model picker](primitives.md#the-model-picker).
 - **Another provider's model in a thread that has a conversation** (product.md §2.12) changes nothing yet. A
   [dialog](primitives.md#dialogs) asks "Continue on Codex?" and says who the conversation is with and what
   each choice gives Codex: **Cancel** (focused) · **Start fresh on Codex** · **Hand off…** (the key; it

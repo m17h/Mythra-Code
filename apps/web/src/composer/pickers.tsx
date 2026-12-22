@@ -1,21 +1,12 @@
 // The composer's two chips (screens.md › Composer, primitives.md › Pickers): model and effort, and
 // access. Built from what the engine reports: providers' capabilities, their models, the binding.
 import type { AccessLevel, BindingInput } from "@mythra/protocol";
-import { useState } from "react";
-import {
-  Picker,
-  PickerFoot,
-  PickerItem,
-  PickerSearch,
-  PickerSection,
-  PickerSegmented,
-  PickerSeparator,
-} from "../ui/Picker/index.ts";
+import { ModelPopover } from "../model-picker/ModelPopover.tsx";
+import { Picker, PickerFoot, PickerItem } from "../ui/Picker/index.ts";
 import {
   ACCESS,
   accessChoices,
   accessSub,
-  accountLabel,
   agentName,
   effortLabel,
   effortsFor,
@@ -23,12 +14,10 @@ import {
   type Model,
   modeAtMost,
   type Provider,
-  unavailable,
 } from "./binding.ts";
 import styles from "./Composer.module.css";
 import { Icon } from "./icons.tsx";
-import { SEARCH_FROM, searchModels } from "./modelSearch.ts";
-import { ProviderLogo, providerName } from "./ProviderLogo.tsx";
+import { ProviderLogo } from "./ProviderLogo.tsx";
 
 export interface ModelValue {
   provider: string;
@@ -58,12 +47,25 @@ export function ModelPicker({
   const efforts = effortsFor(model, provider);
   const name = agentName(list, value.model);
   const effort = value.effort && efforts.includes(value.effort) ? value.effort : undefined;
-  // One search for every provider whose list is long (OpenRouter's has hundreds).
-  const [query, setQuery] = useState("");
   return (
-    <Picker
+    <ModelPopover
       label="Model and effort"
       disabled={!!disabled}
+      providers={providers}
+      models={models}
+      value={value}
+      effort={value.effort}
+      onEffort={(e) => onChange({ effort: e })}
+      onPick={(pick) => onChange({ ...pick, provider: pick.provider as BindingInput["provider"] })}
+      foot={
+        subAgent
+          ? "Applies to this sub-agent only."
+          : efforts.some((e) => e.toLowerCase() === "max")
+            ? "Higher effort thinks longer before it acts. Max is slower and uses more of your plan."
+            : efforts.length
+              ? "Higher effort thinks longer before it acts."
+              : undefined
+      }
       opener={(props) => (
         <button
           {...props}
@@ -79,75 +81,7 @@ export function ModelPicker({
           </span>
         </button>
       )}
-    >
-      {providers.map((p) => {
-        const why = unavailable(p);
-        const options = models.get(p.id) ?? [];
-        const long = !why && options.length > SEARCH_FROM;
-        const mine = p.id === value.provider ? value.model : undefined;
-        const { shown, matches } = long
-          ? searchModels(options, query, mine)
-          : { shown: options, matches: options.length };
-        return (
-          <PickerSection key={p.id} label={`${providerName(p)} · ${accountLabel(p)}`}>
-            {long && (
-              <PickerSearch
-                label={`Search ${options.length} models`}
-                value={query}
-                onChange={setQuery}
-              />
-            )}
-            {shown.map((m) => (
-              <PickerItem
-                key={m.id}
-                checked={p.id === value.provider && m.id === value.model}
-                disabled={!!why}
-                reason={why}
-                icon={<ProviderLogo provider={p} />}
-                sub={p.auth.billing === "apiKey" ? "API key" : undefined}
-                onSelect={() => {
-                  const next = effortsFor(m, p);
-                  onChange({
-                    provider: p.id as BindingInput["provider"],
-                    model: m.id,
-                    ...(value.effort && !next.includes(value.effort) ? { effort: null } : {}),
-                  });
-                }}
-              >
-                {m.label}
-              </PickerItem>
-            ))}
-            {long && matches > shown.length && (
-              <PickerFoot>
-                Showing {shown.length} of {matches}. Type to narrow the list.
-              </PickerFoot>
-            )}
-            {long && matches === 0 && <PickerFoot>No model matches “{query.trim()}”.</PickerFoot>}
-            {!options.length && <PickerFoot>{why ?? "Loading models…"}</PickerFoot>}
-          </PickerSection>
-        );
-      })}
-      {efforts.length > 0 && (
-        <>
-          <PickerSeparator />
-          <PickerSection label="Effort">
-            <PickerSegmented
-              label="Effort"
-              options={efforts.map((e) => ({ value: e, label: effortLabel(e) }))}
-              value={effort}
-              onChange={(e) => onChange({ effort: e })}
-            />
-          </PickerSection>
-        </>
-      )}
-      <PickerFoot>
-        {subAgent
-          ? "Applies to this sub-agent only."
-          : efforts.some((e) => e.toLowerCase() === "max")
-            ? "Higher effort thinks longer before it acts. Max is slower and uses more of your plan."
-            : "Higher effort thinks longer before it acts."}
-      </PickerFoot>
-    </Picker>
+    />
   );
 }
 

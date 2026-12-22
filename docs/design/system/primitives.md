@@ -80,7 +80,7 @@ checked and gets focus when the menu opens.
 
 | Picker | Where | Choices |
 | --- | --- | --- |
-| **Model and effort** | composer | models grouped by provider with the account as the group label ("Claude Code · Claude Max", "Codex · ChatGPT Pro"), each with its provider logo and a billing note when it differs ("API key"); then **Effort** as one segmented row (Low, Medium, High, Max); a footnote on what effort costs. In a sub-agent: "Applies to this sub-agent only" |
+| **Model and effort** | composer | [the model picker](#the-model-picker), with **Favorites** and the providers in its rail; under it **Effort** as one segmented row (Low, Medium, High, Max); a footnote on what effort costs. In a sub-agent: "Applies to this sub-agent only" |
 | **Access** | composer | Read only · Ask first · Edit files · Full access. Notes come from each mode's `enforcement`, never a provider name: Edit files says "commands sandboxed" (`osSandbox`) or "asks before commands" (`approvalOnly`), Full access says "never asks" (`none`), and a mode that reports nothing gets no note. The footnote starts with what holds the levels below Full access. When they agree: "Commands run in a sandbox: they can read most of your disk but write only in this checkout, its Git data and your temp folder. Full access has no sandbox." or "There's no sandbox: a command you allow runs with your account's full access." When they differ, it names them, levels without a sandbox first (Codex since decisions/0009): "Ask first has no sandbox: what you allow can act anywhere your account can. Read only and Edit files run commands in a sandbox: they can read most of your disk but write only in this checkout, its Git data and your temp folder. Full access has no sandbox." A level that reports nothing, or no limit, leaves the footnote out. Then "Applies to this thread and the agents it starts. Project default: Ask first." In a sub-agent: only **Same as <agent>** or **Read only**, footnote "Its requests and questions go to <agent>, never to you" |
 | **Checkout** | toolbar | the thread's worktree or the main checkout, with its actions (a popover) |
 | **New thread** | every New thread button | Chat ("no project"), the projects, then "Add project…" |
@@ -88,6 +88,27 @@ checked and gets focus when the menu opens.
 | **Where it works** | new thread | New worktree from main · This checkout (main) · Existing worktree…; footnote on what a worktree is |
 | **New terminal** | drawer + | the installed shells, then "Default shell…" |
 | **Select** [`.select`] | Settings | 180 px minimum, hairline, value and chevron; opens a menu |
+
+### The model picker
+
+One component everywhere a model is picked (decisions/0017): a dialog of one size (`--picker-w` ×
+`--picker-h`), so it never jumps as the list changes.
+
+- **The rail** (left): **Favorites** (a star), a hairline, then each provider's logo with its name as the
+  tooltip. A provider without a bundled logo shows its initial. One that can't be used now is dimmed but still
+  opens, and its pane says why.
+- **The search field** (top right, focused on open) finds models in every provider by name, id or provider.
+  Each result says which provider it's from; Enter picks the first, which is filled.
+- **The pane:** the provider and account ("Claude Code · Claude Max"), then its models, the current one ticked. At
+  most 40 rows of a provider at once ("Showing 40 of 243. Search to narrow the list."). A choice that isn't a
+  model ("Same as Threads") leads the list.
+- **The star** ends each row: on hover or focus, and always when starred. It's ink, never the accent. Starring
+  neither picks the model nor closes the picker. Favorites keep the order they were starred in and are saved by
+  the engine (`settings.favoriteModels`). A starred model its provider no longer lists is greyed, "Not offered
+  right now", and can be unstarred.
+- **It opens** on Favorites when the current model is starred, otherwise on its provider, so the current model
+  is always in view.
+- Under both panes: **Effort** and the footnote, where the picker has them.
 
 Provider logos: waiting on round 3.2 (see the [README](README.md#waiting-on-round-32)). Read the logo
 from provider metadata, never from a provider name.

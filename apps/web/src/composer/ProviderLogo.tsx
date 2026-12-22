@@ -28,6 +28,11 @@ export function providerName(provider: ProviderRef | undefined): string {
   return provider?.displayName ?? (String(provider?.id ?? "") || "Unknown provider");
 }
 
+/** Whether this build bundles the provider's logo; without one, a client says which provider it is. */
+export function hasLogo(provider: ProviderRef): boolean {
+  return MARKS[provider.logo ?? ""] !== undefined;
+}
+
 export function ProviderLogo({
   provider,
   size = 14,

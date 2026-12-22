@@ -31,6 +31,9 @@ function gearPath() {
   return `M${pts.join("L")}Z`;
 }
 
+const STAR =
+  "m8 2.1 1.8 3.7 4.05.58-2.93 2.86.7 4.03L8 11.36l-3.62 1.91.7-4.03-2.93-2.86 4.05-.58z";
+
 const ICONS = {
   search: [{ c: [7, 7, 4.25] }, { d: "m10.2 10.2 3.3 3.3" }],
   compose: [
@@ -128,6 +131,8 @@ const ICONS = {
   pencil: [{ d: "M10.6 2.6a1.5 1.5 0 0 1 2.1 2.1L5.5 11.9l-2.9.8.8-2.9z" }],
   undo: [{ d: "M6 3.25 2.75 6.5 6 9.75" }, { d: "M2.75 6.5h6.75a3.5 3.5 0 0 1 0 7H7.25" }],
   /** Pin to Done when (M4.1), its Re-run and its Sign off (round 3.2, icons.js). */
+  star: [{ d: STAR }],
+  "star-filled": [{ d: STAR }, { d: STAR, fill: true }],
   pin: [{ d: "M5.5 2.25h5M6.5 2.25v4l-2 2.5h7l-2-2.5v-4M8 8.75v5" }],
   restart: [{ d: "M2.75 8a5.25 5.25 0 1 0 1.6-3.8M2.75 2.75v2.75H5.5" }],
   signoff: [

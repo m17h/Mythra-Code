@@ -1,28 +1,30 @@
 // A chip or button that opens a menu of choices (primitives.md › Menus, Pickers). The current value
 // is checked and takes focus when the menu opens. Keys: Enter, Space or ↓ on the opener open it;
-// ↑/↓ move, Home/End jump, a letter jumps to the next row starting with it (or, in a menu with a
-// search field, starts a search there), Enter or Space choose, ←/→ move within an inline segmented
-// row, Esc or Tab close and focus returns to the opener. A menu taller than the room it has scrolls.
+// ↑/↓ move, Home/End jump, a letter jumps to the next row starting with it, Enter or Space choose,
+// ←/→ move within an inline segmented row, Esc or Tab close and focus returns to the opener. A menu
+// taller than the room it has scrolls.
+// A `panel` (the model picker) is a dialog instead: its content lays itself out and handles its own
+// keys, focus starts on `data-autofocus`, Tab stays inside, and Esc closes.
 import {
-  createContext,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useCallback,
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { timing } from "../../theme/tokens.ts";
+import { PickerContext } from "./context.ts";
 import styles from "./Picker.module.css";
 
 export interface OpenerProps {
   ref: RefObject<HTMLButtonElement | null>;
   type: "button";
-  "aria-haspopup": "menu";
+  "aria-haspopup": "menu" | "dialog";
   "aria-expanded": boolean;
   "aria-controls"?: string | undefined;
   disabled?: boolean | undefined;
@@ -30,12 +32,8 @@ export interface OpenerProps {
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-interface PickerContextValue {
-  close: (returnFocus?: boolean) => void;
-}
-const PickerContext = createContext<PickerContextValue>({ close: () => {} });
-
 const STOP = "[data-pick-stop]";
+const TABBABLE = 'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled)';
 
 function stops(menu: HTMLElement | null): HTMLElement[] {
   return menu ? [...menu.querySelectorAll<HTMLElement>(STOP)] : [];
@@ -47,6 +45,7 @@ export function Picker({
   children,
   disabled,
   align = "start",
+  panel = false,
 }: {
   /** The menu's accessible name, e.g. "Model and effort". */
   label: string;
@@ -54,6 +53,8 @@ export function Picker({
   children: ReactNode;
   disabled?: boolean | undefined;
   align?: "start" | "end" | undefined;
+  /** A dialog whose content has its own layout and keys, instead of a menu of rows. */
+  panel?: boolean | undefined;
 }) {
   const id = useId();
   const openerRef = useRef<HTMLButtonElement>(null);
@@ -66,6 +67,10 @@ export function Picker({
     maxHeight: number;
     origin: string;
   }>();
+
+  // In a dialog the menu is drawn beside the dialog's box, not in it: the box is what fixed positions
+  // count from there, and it clips.
+  const [layer, setLayer] = useState<Element | null>(null);
 
   const close = useCallback((returnFocus = true) => {
     setPhase((p) => (p === "open" ? "closing" : p));
@@ -96,7 +101,7 @@ export function Picker({
   }, [phase]);
 
   // Anchor to the opener's corner; open upward when there's no room below (the composer sits low).
-  // An upward menu is held by its bottom edge, so a list that shrinks (a search) stays on its chip.
+  // An upward menu is held by its bottom edge, so it stays on its chip.
   useLayoutEffect(() => {
     if (phase !== "open") return;
     const anchor = openerRef.current?.getBoundingClientRect();
@@ -115,9 +120,19 @@ export function Picker({
       maxHeight: (up ? above : below) - gap,
       origin: `${up ? "bottom" : "top"} ${align === "end" ? "right" : "left"}`,
     });
-    const list = stops(menu);
-    (list.find((el) => el.getAttribute("aria-checked") === "true") ?? list[0])?.focus();
   }, [phase, align]);
+
+  // Once it's placed: until then it's hidden, and a hidden element can't take focus.
+  const placed = phase === "open" && place !== undefined;
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!placed || !menu) return;
+    const list = stops(menu);
+    const first = panel
+      ? menu.querySelector<HTMLElement>("[data-autofocus]")
+      : (list.find((el) => el.getAttribute("aria-checked") === "true") ?? list[0]);
+    first?.focus();
+  }, [placed, panel]);
 
   useEffect(() => {
     if (phase !== "open") return;
@@ -135,17 +150,27 @@ export function Picker({
     if (phase === "open") close();
     else {
       setPlace(undefined);
+      setLayer(openerRef.current?.closest('[aria-modal="true"]')?.parentElement ?? null);
       setPhase("open");
     }
+  }
+
+  function onPanelKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Escape" && event.key !== "Tab") return;
+    // Handled here, so a dialog around the picker neither closes nor moves focus itself.
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") return close();
+    const list = [...(menuRef.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? [])];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const next = event.shiftKey ? (at < 0 ? -1 : at - 1) : at + 1;
+    list.at(next % list.length)?.focus();
   }
 
   function onMenuKey(event: KeyboardEvent<HTMLDivElement>) {
     const list = stops(menuRef.current);
     const at = list.indexOf(document.activeElement as HTMLElement);
     const focus = (i: number) => list[(i + list.length) % list.length]?.focus();
-    // In the search field, keys edit the search; only ↑/↓, Esc and Tab leave it.
-    const typing = event.target instanceof HTMLInputElement;
-    if (typing && (event.key === "Home" || event.key === "End")) return;
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
@@ -165,11 +190,7 @@ export function Picker({
         event.stopPropagation();
         return close();
     }
-    if (typing) return;
     if (event.key.length === 1 && /\S/.test(event.key) && !event.ctrlKey && !event.metaKey) {
-      // A menu with a search field searches instead: the letter lands there.
-      const search = menuRef.current?.querySelector<HTMLInputElement>("[data-pick-search]");
-      if (search) return search.focus();
       const letter = event.key.toLowerCase();
       for (let step = 1; step <= list.length; step++) {
         const el = list[(at + step) % list.length];
@@ -184,12 +205,38 @@ export function Picker({
   }
 
   const open = phase === "open";
+  const menu = phase !== "closed" && (
+    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: the role is menu or dialog
+    <div
+      ref={menuRef}
+      id={id}
+      role={panel ? "dialog" : "menu"}
+      aria-label={label}
+      tabIndex={-1}
+      className={panel ? `${styles.menu} ${styles.panel}` : styles.menu}
+      data-phase={phase}
+      style={
+        place
+          ? {
+              top: place.top,
+              bottom: place.bottom,
+              left: place.left,
+              maxHeight: place.maxHeight,
+              transformOrigin: place.origin,
+            }
+          : { visibility: "hidden" }
+      }
+      onKeyDown={panel ? onPanelKey : onMenuKey}
+    >
+      {children}
+    </div>
+  );
   return (
-    <PickerContext value={{ close }}>
+    <PickerContext value={{ close, panel }}>
       {opener({
         ref: openerRef,
         type: "button",
-        "aria-haspopup": "menu",
+        "aria-haspopup": panel ? "dialog" : "menu",
         "aria-expanded": open,
         ...(open ? { "aria-controls": id } : {}),
         ...(disabled ? { disabled } : {}),
@@ -201,166 +248,7 @@ export function Picker({
           }
         },
       })}
-      {phase !== "closed" && (
-        <div
-          ref={menuRef}
-          id={id}
-          role="menu"
-          aria-label={label}
-          tabIndex={-1}
-          className={styles.menu}
-          data-phase={phase}
-          style={
-            place
-              ? {
-                  top: place.top,
-                  bottom: place.bottom,
-                  left: place.left,
-                  maxHeight: place.maxHeight,
-                  transformOrigin: place.origin,
-                }
-              : { visibility: "hidden" }
-          }
-          onKeyDown={onMenuKey}
-        >
-          {children}
-        </div>
-      )}
+      {menu && layer ? createPortal(menu, layer) : menu}
     </PickerContext>
-  );
-}
-
-export function PickerItem({
-  checked,
-  disabled,
-  reason,
-  icon,
-  sub,
-  onSelect,
-  children,
-}: {
-  checked: boolean;
-  disabled?: boolean | undefined;
-  /** Why it's disabled, shown in its tooltip. */
-  reason?: string | undefined;
-  icon?: ReactNode | undefined;
-  sub?: ReactNode | undefined;
-  onSelect: () => void;
-  children: ReactNode;
-}) {
-  const { close } = useContext(PickerContext);
-  return (
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={checked}
-      aria-disabled={disabled || undefined}
-      title={disabled ? reason : undefined}
-      tabIndex={-1}
-      data-pick-stop=""
-      className={styles.item}
-      onClick={() => {
-        if (disabled) return;
-        if (!checked) onSelect();
-        close();
-      }}
-    >
-      {icon && <span className={styles.icon}>{icon}</span>}
-      <span className={styles.label}>{children}</span>
-      {sub && <span className={styles.sub}>{sub}</span>}
-      {checked && <Tick />}
-    </button>
-  );
-}
-
-export function PickerSection({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a group of items inside role="menu" (ARIA menu pattern)
-    <div role="group" aria-labelledby={id}>
-      <div id={id} className={styles.section}>
-        {label}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-/** A row of choices inside the menu (effort): one click, not a second menu. */
-export function PickerSegmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  options: readonly { value: T; label: string }[];
-  value: T | undefined;
-  onChange: (value: T) => void;
-  disabled?: boolean | undefined;
-}) {
-  const { close } = useContext(PickerContext);
-  const stop = options.some((o) => o.value === value) ? value : options[0]?.value;
-  function onKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const at = options.findIndex((o) => o.value === value);
-    const next =
-      options[(at + (event.key === "ArrowRight" ? 1 : -1) + options.length) % options.length];
-    if (!next || disabled) return;
-    onChange(next.value);
-    const row = event.currentTarget;
-    requestAnimationFrame(() =>
-      row.querySelector<HTMLElement>(`[data-value="${CSS.escape(next.value)}"]`)?.focus(),
-    );
-  }
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: an inline radio row inside role="menu" (ARIA menu pattern)
-    <div role="group" aria-label={label} className={styles.seg} onKeyDown={onKey}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="menuitemradio"
-          aria-checked={o.value === value}
-          aria-disabled={disabled || undefined}
-          tabIndex={-1}
-          data-value={o.value}
-          data-pick-stop={o.value === stop ? "" : undefined}
-          data-pick-text={label}
-          onClick={() => {
-            if (disabled) return;
-            if (o.value !== value) onChange(o.value);
-            close();
-          }}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function PickerFoot({ children }: { children: ReactNode }) {
-  return <div className={styles.foot}>{children}</div>;
-}
-
-export function PickerSeparator() {
-  return <hr className={styles.sep} />;
-}
-
-function Tick() {
-  return (
-    <svg className={styles.tick} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M3.5 8.5l3 3 6-7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

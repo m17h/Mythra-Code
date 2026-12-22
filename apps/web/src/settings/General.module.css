@@ -39,8 +39,3 @@
   font-weight: var(--fw-medium);
   color: var(--text-1);
 }
-
-.pairInLabel {
-  margin-right: var(--sp-8);
-  vertical-align: -2px;
-}

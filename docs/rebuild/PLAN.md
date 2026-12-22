@@ -667,7 +667,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - Findings from Morgan's look at the dev build, 2026-12-22 ([0017](../decisions/0017-dev-build-findings-round-1.md)):
   - [x] F1 A new project is always a Git repository; a switch makes a private GitHub repository, named after the project unless the user renames it.
   - [ ] F2 The sidebar footer shows the plan left, and dollars only for API-key billing; never a meaningless $0.00.
-  - [ ] F3 A two-pane model picker (providers, then their models) with starred Favorites at the top, kept by the engine.
+  - [x] F3 A two-pane model picker (providers, then their models) with starred Favorites at the top, kept by the engine.
   - [x] F4 No Project/Chat switch on the new-thread screen; New thread offers Chat or a project.
   - [x] F5 The first send glides the composer down while the logo and heading fade.
   - [x] F6 OS settings never change the app: motion, light or dark, contrast, fonts, and date and number formats are Mythra's own.

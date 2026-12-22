@@ -1,0 +1,212 @@
+/* The model picker (primitives.md › The model picker). Tokens only. One size for every pane, so the
+   box never jumps as the rail or a search changes the list. */
+.panes {
+  display: flex;
+  flex: 0 1 var(--picker-h);
+  min-height: 0;
+  width: var(--picker-w);
+  max-width: 100%;
+}
+.foot {
+  box-sizing: border-box;
+  flex: none;
+  width: var(--picker-w);
+  max-width: 100%;
+  padding: 0 var(--sp-4) var(--sp-4);
+  border-top: 1px solid var(--line-1);
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: var(--sp-2);
+  padding: var(--sp-6);
+  border-right: 1px solid var(--line-1);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.railSep {
+  flex: none;
+  height: 1px;
+  margin: var(--sp-4) 0;
+  background: var(--line-1);
+}
+.tab {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-h-lg);
+  height: var(--control-h-lg);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-2);
+}
+.tab:hover {
+  background: var(--fill-hover);
+}
+.tab[aria-selected="true"] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}
+.tab[data-off] > * {
+  opacity: var(--ghost);
+}
+.initial {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+}
+
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.search {
+  flex: none;
+  padding: var(--sp-6);
+  border-bottom: 1px solid var(--line-1);
+}
+.search input {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--sp-6);
+  border: 0;
+  border-radius: var(--r-sm);
+  outline: none;
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-ui);
+}
+.search input::placeholder {
+  color: var(--text-3);
+}
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--sp-4) var(--sp-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.title,
+.note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+.title {
+  padding: var(--sp-8) var(--sp-8) var(--sp-4);
+}
+.note {
+  padding: var(--sp-4) var(--sp-8);
+}
+.note:empty {
+  display: none;
+}
+
+.list,
+.lead {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lead {
+  padding-top: var(--sp-4);
+}
+.row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-sm);
+}
+.row:hover,
+.row:focus-within,
+.row[data-next] {
+  background: var(--fill-hover);
+}
+.main,
+.star {
+  border: 0;
+  background: none;
+  font: inherit;
+}
+.main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-4) 0 var(--sp-8);
+  color: var(--text-1);
+  font-size: var(--fs-row);
+  text-align: left;
+  white-space: nowrap;
+}
+/* The row's fill shows where the focus is, as in every menu. */
+.main:focus-visible {
+  outline: none;
+}
+.main[aria-disabled="true"] {
+  opacity: var(--ghost);
+}
+.logo {
+  display: flex;
+  flex: none;
+  color: var(--text-2);
+}
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sub {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+.tick {
+  flex: none;
+  margin-left: auto;
+}
+.star {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-h);
+  height: var(--control-h-sm);
+  padding: 0;
+  border-radius: var(--r-xs);
+  color: var(--text-3);
+  opacity: 0;
+}
+.row:hover .star,
+.row:focus-within .star,
+.star[data-on] {
+  opacity: 1;
+}
+.star[data-on],
+.star:hover {
+  color: var(--text-1);
+}
+@media (hover: none) {
+  .star {
+    opacity: 1;
+  }
+}

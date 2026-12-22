@@ -153,8 +153,16 @@ const sent = (method: string) =>
 async function pick(name: string) {
   const chip = await until(() => host.querySelector<HTMLElement>('[aria-label^="Model: "]'));
   await act(async () => chip.click());
-  const item = await until(() => withText('[role="menuitemradio"]', name));
-  await act(async () => item.click());
+  // Found by searching, whatever provider the picker opened on; Enter picks the first match.
+  const search = await until(() => host.querySelector<HTMLInputElement>("[data-mp-search]"));
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, name);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await until(() => host.querySelector("[data-next]"));
+  await act(async () => {
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
 }
 
 /** The question picking led to; a thread that changed instead of asking fails here at once. */
