@@ -69,7 +69,8 @@ export function Picker({
   }>();
 
   // In a dialog the menu is drawn beside the dialog's box, not in it: the box is what fixed positions
-  // count from there, and it clips.
+  // count from there, and it clips. A composer's is drawn beside the composer, for the same reason:
+  // it moves when a notice comes or goes (frame/composerGlide.ts).
   const [layer, setLayer] = useState<Element | null>(null);
 
   const close = useCallback((returnFocus = true) => {
@@ -150,7 +151,12 @@ export function Picker({
     if (phase === "open") close();
     else {
       setPlace(undefined);
-      setLayer(openerRef.current?.closest('[aria-modal="true"]')?.parentElement ?? null);
+      const opener = openerRef.current;
+      setLayer(
+        opener?.closest('[aria-modal="true"]')?.parentElement ??
+          opener?.closest("[data-composer-room]") ??
+          null,
+      );
       setPhase("open");
     }
   }

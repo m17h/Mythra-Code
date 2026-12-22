@@ -93,7 +93,7 @@ export function NewThreadPage() {
   };
 
   return (
-    <div ref={page} className={styles.scroll}>
+    <div ref={page} className={styles.scroll} data-composer-room="">
       <div className={styles.center} data-flip="new-thread" data-flip-x="center">
         <div data-glide-part="lift">
           <AnimatedMythraLogo className={styles.mark} />

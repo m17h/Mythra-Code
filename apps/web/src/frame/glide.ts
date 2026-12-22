@@ -25,7 +25,7 @@ const GLIDE_MS = 480;
  * Eases in and out, so the composer is seen to travel. The app's --ease-glide starts fast, which
  * over this distance covered most of the way in the first 60 ms and read as a jump.
  */
-const GLIDE_EASE = "cubic-bezier(0.45, 0, 0.15, 1)";
+export const GLIDE_EASE = "cubic-bezier(0.45, 0, 0.15, 1)";
 const FADE_MS = 220;
 /** The conversation comes in once the mark and heading are mostly gone, not on top of them. */
 const ARRIVE_DELAY_MS = 180;

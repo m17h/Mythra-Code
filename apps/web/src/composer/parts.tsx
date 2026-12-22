@@ -53,7 +53,7 @@ export function QueueRow({
   const text = String((entry.input as { text?: unknown }).text ?? "");
   const why = held ? heldReason(entry) : undefined;
   return (
-    <div className={styles.queue} title={why}>
+    <div className={styles.queue} title={why} data-composer-notice="">
       <span className={styles.queueIcon}>
         <Icon name={held ? "clock" : "queue"} size={14} />
       </span>
@@ -120,7 +120,7 @@ export function Thumbs({
 }) {
   if (!attached.length && !uploads.length) return null;
   return (
-    <ul className={styles.thumbs} aria-label="Attached images">
+    <ul className={styles.thumbs} aria-label="Attached images" data-composer-notice="box">
       {attached.map((blob) => (
         <Attached key={blob.digest} blob={blob} remove={() => detach(blob.digest)} />
       ))}
@@ -255,6 +255,18 @@ export function UploadFailed({
     <Note tone="error" dismiss={() => dismiss(failed.key)}>
       Couldn't attach {failed.name}: {failed.error}
     </Note>
+  );
+}
+
+/**
+ * The notes under the box, each a direct child. The composer glides when one comes or goes
+ * (frame/composerGlide.ts), so this stays on the page while it's empty.
+ */
+export function Notices({ children }: { children: ReactNode }) {
+  return (
+    <div className={styles.notes} data-composer-notices="">
+      {children}
+    </div>
   );
 }
 
