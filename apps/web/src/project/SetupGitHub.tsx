@@ -1,13 +1,14 @@
-// "Make a private repository on GitHub" for a new folder (decisions/0017, F1). Off by default. The
-// engine says whether the user's GitHub CLI can do it; the repository's name follows the project's
-// until the user types one of their own.
+// "Make a private repository on GitHub" for a new folder (decisions/0017, F1 and F7). Off by default.
+// It runs on Mythra's own sign-in to GitHub, offered here when there's none; the repository's name
+// follows the project's until the user types one of their own.
 import type { CallResult } from "@mythra/client";
 import { repoNameProblem, suggestRepoName } from "@mythra/protocol";
-import { useState } from "react";
-import { Button } from "../ui/Button.tsx";
+import { useEffect, useState } from "react";
+import { SignInButtons, signInNote, useGitHub } from "../github/GitHubSignIn.tsx";
 import { TextField } from "../ui/Field.tsx";
 import { useEngineQuery } from "./data.ts";
-import { Group, Problem, parts, Row, Rows, Switch } from "./parts.tsx";
+import layer from "./Layer.module.css";
+import { Group, Problem, Row, Rows, Switch } from "./parts.tsx";
 
 /** What became of the repository, as the engine said. */
 export type GitHubResult = NonNullable<CallResult<"project.create">["result"]["github"]>;
@@ -15,18 +16,17 @@ export type GitHubResult = NonNullable<CallResult<"project.create">["result"]["g
 const LABEL = "Make a private repository on GitHub";
 
 export function useGitHubRepo(projectName: string, shown: boolean) {
-  const status = useEngineQuery("github.status", shown ? {} : null);
+  const github = useGitHub(shown);
+  const signedIn = github.status?.state === "signedIn";
   const [wanted, setWanted] = useState(false);
   /** What the user typed; null while the name follows the project's. */
   const [typed, setTyped] = useState<string | null>(null);
-  const state = status.error ? "error" : status.data?.state;
-  const on = wanted && state === "ready";
+  const on = wanted && signedIn;
   const name = typed ?? suggestRepoName(projectName);
   const problem = on ? repoNameProblem(name) : null;
   return {
-    state,
-    checking: status.loading,
-    recheck: status.refresh,
+    github,
+    signedIn,
     on,
     setOn: setWanted,
     name,
@@ -38,37 +38,28 @@ export function useGitHubRepo(projectName: string, shown: boolean) {
   };
 }
 
-const code = (text: string) => <code className={parts.mono}>{text}</code>;
-
-function why(state: string | undefined) {
-  switch (state) {
-    case "ready":
-      return "On your account, connected to this folder. Only you can see it.";
-    case "missing":
-      return "This needs the GitHub CLI. Install it from cli.github.com, then restart Mythra.";
-    case "signedOut":
-      return <>The GitHub CLI isn't signed in. Run {code("gh auth login")} in a terminal.</>;
-    case undefined:
-      return "Checking your GitHub sign-in…";
-    default:
-      return "Mythra couldn't check your GitHub sign-in. Check your internet connection.";
-  }
-}
-
 export function GitHubRepoFields({ repo }: { repo: ReturnType<typeof useGitHubRepo> }) {
-  const ready = repo.state === "ready";
+  const { github, signedIn } = repo;
+  const { status } = github;
+  if (!github.served) return null;
+  const why = signedIn
+    ? `On @${status?.account?.login}, connected to this folder. Only you can see it.`
+    : signInNote(status);
   return (
     <>
-      <Rows>
-        <Row title={LABEL} desc={why(repo.state)}>
-          {repo.state && !ready && (
-            <Button size="sm" variant="ghost" busy={repo.checking} onClick={repo.recheck}>
-              Check again
-            </Button>
-          )}
-          <Switch on={repo.on} label={LABEL} disabled={!ready} onChange={repo.setOn} />
-        </Row>
-      </Rows>
+      <div>
+        <Rows>
+          <Row title={LABEL} desc={why}>
+            {signedIn ? (
+              <Switch on={repo.on} label={LABEL} onChange={repo.setOn} />
+            ) : (
+              <SignInButtons github={github} />
+            )}
+          </Row>
+        </Rows>
+        {github.problem && <Problem text={github.problem} />}
+        {status && <CommitName signedIn={signedIn} canSignIn={status.available} />}
+      </div>
       {repo.on && (
         <TextField
           label="Repository name"
@@ -83,6 +74,20 @@ export function GitHubRepoFields({ repo }: { repo: ReturnType<typeof useGitHubRe
       )}
     </>
   );
+}
+
+/** Who the project's commits will be from, when Git itself has no name and email for them. */
+function CommitName({ signedIn, canSignIn }: { signedIn: boolean; canSignIn: boolean }) {
+  const { data, refresh } = useEngineQuery("github.status", {});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: signing in or out changes the answer
+  useEffect(refresh, [signedIn, refresh]);
+  const text =
+    data?.identity === "github" && signedIn
+      ? "Git has no name and email on this computer, so this project's commits use your GitHub name and GitHub's no-reply address."
+      : data?.identity === "none" && !signedIn && canSignIn
+        ? "Git has no name and email on this computer, so the project can't get its first commit. Sign in to GitHub and Mythra uses your GitHub name for it."
+        : null;
+  return text && <p className={layer.note}>{text}</p>;
 }
 
 /** Said at the top of the new project's Folder step when its repository didn't work out. */

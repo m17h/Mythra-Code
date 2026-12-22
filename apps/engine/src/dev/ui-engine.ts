@@ -26,6 +26,7 @@ import { createFeaturePorts } from "../features/index.ts";
 import { withDevAccounts } from "./account-slot.ts";
 import { withBillingChoice } from "./billing-slot.ts";
 import { fakeGh } from "./fake-gh.ts";
+import { fakeGitHub } from "./fake-github.ts";
 import { openRouterDevAdapter } from "./openrouter-slot.ts";
 import { RoutedSlot } from "./routed-adapter.ts";
 import { DEFAULT_TURN } from "./scripts.ts";
@@ -165,6 +166,12 @@ const adapters = {
   openrouter,
 };
 
+// Signing in to GitHub and a new project's repository go to a stand-in on this computer. No browser
+// opens: the user approves by themselves after 2 seconds, or never with MYTHRA_DEV_GITHUB=wait.
+// MYTHRA_DEV_GITHUB=off is a build without Mythra's OAuth App.
+const github = await fakeGitHub(join(run, "github"));
+shutdown.onShutdown(() => github.close());
+
 const result = await startComposedEngine({
   paths,
   version: "0.0.0-dev-ui",
@@ -191,6 +198,15 @@ const result = await startComposedEngine({
       voice: { backend: keyStore, keyChanged: ctx.keyChanged },
       providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
       accounts: { changed: ctx.accountChanged },
+      github: {
+        backend: memoryBackend(),
+        app: process.env.MYTHRA_DEV_GITHUB === "off" ? null : github.app,
+        site: github.site,
+        open: async (url) => {
+          if (process.env.MYTHRA_DEV_GITHUB === "wait") return;
+          setTimeout(() => void github.browse(url).catch(() => {}), 2_000);
+        },
+      },
       pricing: ctx.pricing,
       relay: { env: { home: join(run, "user-home"), platform: process.platform }, watch: false },
       // The usage history reads no logs unless `--real-usage` asked for this computer's own.

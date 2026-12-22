@@ -7,6 +7,7 @@ import { DiskUsage } from "./disk.ts";
 import { EngineStatus, ProviderInfo, Settings } from "./engine.ts";
 import { Finding } from "./findings.ts";
 import { FollowUp, ThreadLaunch } from "./follow-ups.ts";
+import { GitHubStatus } from "./github.ts";
 import { CheckDefinition, Checkout, CheckRun, Project } from "./projects.ts";
 import { Receipt } from "./receipts.ts";
 import { Draft, Item, Request } from "./requests.ts";
@@ -26,6 +27,7 @@ export * from "./engine.ts";
 export * from "./files.ts";
 export * from "./findings.ts";
 export * from "./follow-ups.ts";
+export * from "./github.ts";
 export * from "./land.ts";
 export * from "./plans.ts";
 export * from "./project-config.ts";
@@ -45,8 +47,8 @@ export * from "./visuals.ts";
  * The full entity carried by `{op:"upsert", ref:{type}}`. `ref.id` is the entity's own `id`, except for
  * entities without one (see NOTES.md): `engine` → hostId, `runConfig` → projectId, `draft` → threadId,
  * `providerLimit` → `<provider>:<window>` (`<provider>@<account>:<window>` for an extra sign-in),
- * and the singletons `settings`, `usageSummary`, `relayStatus`, `usageHistoryStatus`, `diskUsage`
- * → hostId.
+ * and the singletons `settings`, `usageSummary`, `relayStatus`, `usageHistoryStatus`, `diskUsage`,
+ * `githubStatus` → hostId.
  */
 export const ENTITY_SCHEMAS = {
   engine: EngineStatus,
@@ -87,6 +89,8 @@ export const ENTITY_SCHEMAS = {
   relayStatus: RelayStatus,
   /** Singleton. */
   diskUsage: DiskUsage,
+  /** Singleton. */
+  githubStatus: GitHubStatus,
 } as const satisfies Record<EntityType, z.ZodType>;
 
 export type EntityMap = { [K in EntityType]: z.infer<(typeof ENTITY_SCHEMAS)[K]> };

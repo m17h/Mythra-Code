@@ -8,6 +8,7 @@ import { cleanupCommands, cleanupQueries } from "./methods/cleanup.ts";
 import type { CommandSpec, MethodSpec, QuerySpec, StreamSpec } from "./methods/define.ts";
 import { diskCommands, diskQueries } from "./methods/disk.ts";
 import { findingCommands, findingQueries } from "./methods/findings.ts";
+import { githubCommands, githubQueries } from "./methods/github.ts";
 import { planCommands, planQueries } from "./methods/plans.ts";
 import { projectCommands } from "./methods/projects.ts";
 import { queries } from "./methods/queries.ts";
@@ -36,6 +37,7 @@ export const COMMANDS = {
   ...diskCommands,
   ...accountCommands,
   ...planCommands,
+  ...githubCommands,
 } as const;
 
 export const QUERIES = {
@@ -45,6 +47,7 @@ export const QUERIES = {
   ...cleanupQueries,
   ...diskQueries,
   ...planQueries,
+  ...githubQueries,
 } as const;
 export const STREAMS = streamCommands;
 

@@ -38,6 +38,7 @@ const SECTION_WORDS: Record<SettingsSection, readonly string[]> = {
   general: ["close window", "thread titles", "tray"],
   appearance: ["theme", "accent", "font", "density", "dark", "light", "motion", "text size"],
   providers: ["models", "accounts", "sign in"],
+  github: ["account", "sign in", "repository"],
   subagents: ["agents", "guidance", "delegation"],
   relay: ["skills", "instructions", "sync"],
   keyboard: ["shortcuts", "keys"],

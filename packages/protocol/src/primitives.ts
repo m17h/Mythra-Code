@@ -84,6 +84,8 @@ export const EngineCapability = z.enum([
   "findings",
   /** What Mythra's folders take, and safe cleanup: the `disk` topic and `disk.*` (M4.6). */
   "disk",
+  /** `github.*`: signing in to GitHub in Mythra (decisions/0017, 7). */
+  "github",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 
@@ -131,6 +133,7 @@ export const EntityType = z.enum([
   "settings",
   "relayStatus",
   "diskUsage",
+  "githubStatus",
 ]);
 export type EntityType = z.infer<typeof EntityType>;
 

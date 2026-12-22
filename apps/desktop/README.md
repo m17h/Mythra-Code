@@ -60,6 +60,13 @@ identity, so it replaces 1.x in place. Its values (PLAN.md section 4) are in
 data root, for QA. The engine's keychain service is the identifier, so no build sees another's keys.
 Icons come from `legacy/brand/icons` (referenced, not copied).
 
+**Mythra's GitHub OAuth App** (decisions/0017): its ID and secret are in one file on the building computer,
+`%USERPROFILE%\.mythra-dev\github-oauth.json` (`~/.mythra-dev/github-oauth.json` on a Mac), and never in this repo:
+`{"clientId": "…", "clientSecret": "…"}`. `desktop.mjs` puts them into the engine bundle in the git-ignored
+`src-tauri/binaries/`. Without the file the build goes on with a loud warning, and signing in to GitHub is off in
+it. `MYTHRA_GITHUB_CLIENT_ID` and `MYTHRA_GITHUB_CLIENT_SECRET` replace them. An engine run from source reads the same
+places when it starts; `pnpm dev:ui` and the tests use a stand-in for GitHub and neither.
+
 The window's files are WebView2's: its caches, and the page's storage with the theme, the layout and what was
 open last. Tauri keeps them in `%LOCALAPPDATA%\<identifier>`. For the release that would be 1.x's folder, so its
 window has one beside the data root instead, `~/.mythra/code-window`, and so has staging's (PLATFORM-044).
@@ -115,7 +122,7 @@ and **Cancel** to change nothing, and then these go too:
 | --- | --- |
 | Threads, settings, logs, outputs | the data root, `~/.mythra/code` |
 | Worktrees, chats, added accounts, and the providers' own folders | beside it: `code-worktrees`, `code-chats`, `code-accounts`, `code-reviews`, `code-codex-server`, `code-cursor` |
-| API keys | Credential Manager: `voice-api-key.<identifier>`, `claude-api-key.…`, `codex-api-key.…` |
+| API keys and the GitHub sign-in | Credential Manager: `voice-api-key.<identifier>`, `claude-api-key.…`, `codex-api-key.…`, `github-token.…` |
 | The installer's own registry key | `HKCU\Software\<publisher>\<product name>` |
 | The window's files | beside the data root too: `code-window`. The beta's are in `%LOCALAPPDATA%\com.mythra.code.beta` |
 

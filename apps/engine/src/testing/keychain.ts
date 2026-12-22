@@ -2,15 +2,17 @@
 // does to them (PLATFORM-043).
 import {
   DEFAULT_ACCOUNT,
+  GITHUB_ACCOUNT,
   keyringBackend,
   PROVIDER_KEY_ACCOUNTS,
   type SecretBackend,
 } from "@mythra/voice";
 
-/** Every key the engine has, as main.ts opens them. */
+/** Every entry the engine has, as main.ts opens them. */
 export const KEY_ACCOUNTS: readonly string[] = [
   DEFAULT_ACCOUNT,
   ...Object.values(PROVIDER_KEY_ACCOUNTS),
+  GITHUB_ACCOUNT,
 ];
 
 export const keychainEntry = (identifier: string, account: string): SecretBackend =>

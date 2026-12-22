@@ -14,13 +14,13 @@ import {
 import { upsertRow } from "../../store/sql.ts";
 import { applyBillingChoices, billingChoices } from "../billing-choice.ts";
 import { insideChats } from "../chats.ts";
-import { checkRev, EngineError, invalidState, notFound } from "../errors.ts";
+import { checkRev, EngineError, invalidState, notFound, unsupported } from "../errors.ts";
 import { hasCommit } from "../first-commits.ts";
 import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
 import { patch } from "../support.ts";
 import { putAggregate, putSettings, type Tx } from "../tx.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal } from "./context.ts";
-import { createProjectFolder, createProjectRepo } from "./project-folder.ts";
+import { createProjectFolder } from "./project-folder.ts";
 
 async function project(ctx: HandlerCtx, id: string): Promise<Project> {
   const p = await loadProject(ctx.core.store, id);
@@ -134,16 +134,18 @@ export const projectHandlers: HandlerTable = {
   /**
    * M3.16: a new folder and repository with a first commit, then adopted like `project.add`. A GitHub repository that
    * couldn't be made never fails the command. If the engine dies on the way, a resend finds a folder
-   * that isn't empty and is refused, so `gh` never runs twice for one command.
+   * that isn't empty and is refused, so GitHub is never asked twice for one command.
    */
   "project.create": async (ctx, a: { parent: string; name: string; github?: { name: string } }) => {
     refuseChatsFolder(ctx, a.parent);
     const problem = a.github && repoNameProblem(a.github.name);
     if (problem) throw new EngineError("INVALID_PARAMS", `GitHub repository: ${problem}`);
-    const made = await createProjectFolder(ctx.core.ports.git, a, ctx.core.log);
-    const github = a.github
-      ? await createProjectRepo(ctx.core.ports.land, made, a.github.name)
-      : undefined;
+    const { git, features } = ctx.core.ports;
+    const hub = features.github;
+    if (a.github && !hub?.makeRepository) throw unsupported("making a GitHub repository");
+    const identity = async () => (await hub?.identity?.()) ?? null;
+    const made = await createProjectFolder(git, a, identity, ctx.core.log);
+    const github = a.github && (await hub?.makeRepository?.({ ...made, name: a.github.name }));
     return onGlobal(ctx, async (tx, at) => {
       const p = await adopt(ctx, tx, at, made.folder, a.name);
       tx.result = { projectId: p.id, path: p.path, ...(github ? { github } : {}) };

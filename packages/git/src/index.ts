@@ -37,11 +37,9 @@ export {
   type ListFilesOptions,
   listFiles,
 } from "./files.ts";
-export { makeFirstCommit, pushFirstCommit } from "./first-commit.ts";
+export { addOrigin, makeFirstCommit, pushFirstCommit } from "./first-commit.ts";
 export {
-  type CreatedRepo,
   createGh,
-  createPrivateRepo,
   createPullRequest,
   findPullRequest,
   type Gh,
@@ -54,6 +52,7 @@ export {
   viewPullRequest,
 } from "./gh.ts";
 export { type HiddenWork, hiddenWork } from "./hidden-work.ts";
+export { fillIdentity, type GitIdentity, hasIdentity } from "./identity.ts";
 export {
   applyTreeChanges,
   type CommitInfo,

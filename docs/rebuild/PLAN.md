@@ -78,7 +78,7 @@ Run the same exercise in T3 Code for comparison.
   - Nothing else on the market does this well, and Morgan loves it. It's a signature feature, not a
     leftover.
 - **Voice input.** Dictation into the composer, using Morgan's own OpenAI or OpenRouter API key. That key is
-  the one secret Mythra stores, in the OS keychain. It's a short key, so the old Windows credential-size
+  kept in the OS keychain, like every secret Mythra stores. It's a short key, so the old Windows credential-size
   problem doesn't apply.
 - **Managed sub-agents across all providers.** This is a fundamental feature. An agent, during its own
   run, can start child agents on any provider and model, for example "have two Opus agents review this and
@@ -671,6 +671,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] F4 No Project/Chat switch on the new-thread screen; New thread offers Chat or a project.
   - [x] F5 The first send glides the composer down while the logo and heading fade.
   - [x] F6 OS settings never change the app: motion, light or dark, contrast, fonts, and date and number formats are Mythra's own.
+  - [x] F7 Sign in to GitHub in Mythra: the browser opens, GitHub asks to authorize Mythra Code, and it's done. New projects' private repositories use it instead of `gh`, and a new project gets the account's name and no-reply address when Git has none.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 

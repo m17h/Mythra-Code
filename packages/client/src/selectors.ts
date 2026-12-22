@@ -193,6 +193,10 @@ export const selectRelayStatus = (s: ClientState): EntityOf<"relayStatus"> | nul
 export const selectDiskUsage = (s: ClientState): EntityOf<"diskUsage"> | null =>
   s.entities.diskUsage.get(SINGLETON_ID) ?? null;
 
+/** Mythra's sign-in to GitHub (the `github` topic). */
+export const selectGitHubStatus = (s: ClientState): EntityOf<"githubStatus"> | null =>
+  s.entities.githubStatus.get(SINGLETON_ID) ?? null;
+
 export const selectEngineStatus = (s: ClientState): EntityOf<"engine"> | null =>
   s.entities.engine.get(SINGLETON_ID) ?? null;
 

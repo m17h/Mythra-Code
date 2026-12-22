@@ -1,6 +1,6 @@
 // Where the voice API key lives: the OS credential store (Windows Credential Manager, macOS
-// Keychain, Secret Service on Linux) through @napi-rs/keyring. It is the one secret Mythra stores.
-// The native module is imported lazily, so an engine whose bundle lacks it still starts and only
+// Keychain, Secret Service on Linux) through @napi-rs/keyring. Every secret Mythra
+// stores is there, an entry each: this key, the providers' API keys and the GitHub sign-in. The native module is imported lazily, so an engine whose bundle lacks it still starts and only
 // voice reports `keychain` errors.
 import { VoiceError } from "./errors.ts";
 
@@ -133,6 +133,9 @@ export async function readOpenRouterKey(backend: SecretBackend): Promise<OpenRou
  */
 export const PROVIDER_KEY_ACCOUNTS = { claude: "claude-api-key", codex: "codex-api-key" } as const;
 export type KeyedProvider = keyof typeof PROVIDER_KEY_ACCOUNTS;
+
+/** Mythra's sign-in to GitHub (decisions/0017, 7), under the build's own service like the keys. */
+export const GITHUB_ACCOUNT = "github-token";
 
 /** A pasted key, trimmed; obviously wrong text is refused before it reaches the keychain. */
 export function validateApiKey(key: string): string {

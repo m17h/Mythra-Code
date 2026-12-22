@@ -42,8 +42,8 @@ A project is a folder you work in.
 
 1. Press **Add project** in the sidebar.
 2. Choose **A folder you have** or **A new folder**. A new one is a
-   Git repository from the start. **Make a private repository on GitHub** also puts it on your GitHub account;
-   it needs the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+   Git repository from the start. **Make a private repository on GitHub** also puts it on your GitHub account.
+   If you aren't signed in, press **Sign in to GitHub** right there, or in **Settings › GitHub**.
 3. Go through the other steps, or skip them:
    - **Instructions**: notes every agent reads before it starts.
    - **Agents**: how much agents may do on their own, and which model starts a thread.

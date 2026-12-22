@@ -1,7 +1,7 @@
 // A fake `gh` for the UI dev harness and Land's tests (M4.8): never the real GitHub. A Node script
-// answers `auth status`, `repo create`, `pr create`, `pr list` and `pr view` from a JSON file
-// (`signedOut`, the `repos` made, the pull requests) and logs every call; `merge(n)` marks one merged, as GitHub would. `pr create` for a head and
-// base that already have an open one answers as gh does: "already exists", with its URL (GIT-026).
+// answers `auth status`, `pr create`, `pr list` and `pr view` from a JSON file (`signedOut`, the pull
+// requests) and logs every call; `merge(n)` marks one merged, as GitHub would. `pr create` for a head
+// and base that already have an open one answers as gh does: "already exists", with its URL (GIT-026).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createGh, type Gh } from "@mythra/git";
@@ -16,7 +16,6 @@ export interface FakeGh {
 }
 
 const SCRIPT = (state: string, log: string, repo: string) => `
-import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
@@ -27,19 +26,6 @@ const out = (s) => process.stdout.write(s + "\\n");
 if (db.signedOut) {
   process.stderr.write("You are not logged into any GitHub hosts. To log in, run: gh auth login\\n");
   process.exit(args[0] === "auth" ? 1 : 4);
-}
-if (args[0] === "repo") {
-  const name = args[2];
-  if (db.repos.includes(name)) {
-    process.stderr.write("GraphQL: Name already exists on this account (createRepository)\\n");
-    process.exit(1);
-  }
-  db.repos.push(name);
-  writeFileSync(${JSON.stringify(state)}, JSON.stringify(db));
-  const url = "https://github.com/sam-example/" + name;
-  out(url);
-  execFileSync("git", ["remote", "add", opt("--remote"), url + ".git"], { windowsHide: true });
-  process.exit(0);
 }
 if (args[0] === "auth") { out("Logged in to github.com"); process.exit(0); }
 if (args[1] === "create") {
@@ -75,7 +61,7 @@ export function fakeGh(dir: string, repo = "acme/web"): FakeGh {
   const state = join(dir, "state.json");
   const log = join(dir, "calls.log");
   const script = join(dir, "gh.mjs");
-  writeFileSync(state, JSON.stringify({ signedOut: false, repos: ["taken"], prs: [] }));
+  writeFileSync(state, JSON.stringify({ signedOut: false, prs: [] }));
   writeFileSync(log, "");
   writeFileSync(script, SCRIPT(state, log, repo));
   return {

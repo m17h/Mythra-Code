@@ -3,6 +3,7 @@
 import type { SettingsSection } from "../routes/settings-sections.ts";
 import { Appearance } from "./Appearance.tsx";
 import { General } from "./General.tsx";
+import { GitHub } from "./GitHub.tsx";
 import { Keyboard } from "./Keyboard.tsx";
 import { Providers } from "./Providers.tsx";
 import { Relay } from "./Relay.tsx";
@@ -12,6 +13,7 @@ const SECTIONS: Record<SettingsSection, () => React.JSX.Element> = {
   general: General,
   appearance: Appearance,
   providers: Providers,
+  github: GitHub,
   subagents: Subagents,
   relay: Relay,
   keyboard: Keyboard,
