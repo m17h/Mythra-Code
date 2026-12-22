@@ -696,6 +696,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] G10 The project menu has Show in File Explorer and Remove from Mythra (the folder stays).
   - [x] G11 In a thread, the usage footer shows that thread's provider unless the user switches it.
   - [ ] G12 A welcoming first-run flow: connect a provider, optionally GitHub, a first project, and a short tour of how to work in Mythra; skippable, resumable, rerunnable.
+  - [ ] G13 The animated logo's `>` blinks in light mode too, and every so often the logo's pieces drift apart and back together, as on the original website; hover stays as it is.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 

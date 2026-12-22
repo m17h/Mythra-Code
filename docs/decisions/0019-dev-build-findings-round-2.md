@@ -1,9 +1,9 @@
-# 0019 · Twelve changes from Morgan's second look at the dev build
+# 0019 · Thirteen changes from Morgan's second look at the dev build
 
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Decided by:** Morgan (the asks); the coordinator filled in the details below, and Morgan may overrule any of them
-- **Changes:** M7.8 findings G1–G12 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
+- **Changes:** M7.8 findings G1–G13 in [PLAN.md](../rebuild/PLAN.md); screens.md (the model picker, the Agents
   panel, the sidebar project menu, Inbox, the sidebar footer, adding a project); Settings › Updates
 
 ## Context
@@ -73,6 +73,10 @@ recorded under each.
     through what matters most: connecting a provider, optionally GitHub, a first project, then a short look at
     how to work in Mythra. Every step after providers can be skipped, the flow resumes after a restart, can be run
     again later, and isn't forced on people upgrading.
+
+13. **G13 · The animated logo.** Added by Morgan later on 2026-12-22. The `>` blinks in light mode as it does in
+    dark. Every so often the logo's pieces drift gently apart and settle back together, as the original logo
+    animation on the Mythra website did; the hover animation stays as it is.
 
 ## What it rules out
 
