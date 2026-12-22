@@ -9,6 +9,7 @@ import { Fragment, useState } from "react";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useProviders } from "../data/hooks.ts";
+import { byText } from "../locale.ts";
 import { Button } from "../ui/Button.tsx";
 import { Accounts } from "./Accounts.tsx";
 import { Billing } from "./Billing.tsx";
@@ -107,7 +108,7 @@ function ProviderRow({ provider }: { provider: Provider }) {
 export function Providers() {
   const { status, providers } = useProviders();
   const { settings } = useEngineSettings();
-  const list = [...providers.values()].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const list = [...providers.values()].sort((a, b) => byText(String(a.id), String(b.id)));
   return (
     <>
       <SectionHead title="Providers" sub="The agents Mythra runs, and how each one is paid for." />

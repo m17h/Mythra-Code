@@ -12,6 +12,7 @@ mod engine_http;
 mod erase;
 mod frame_host;
 mod installer;
+mod mode;
 mod notify;
 mod open;
 mod paths;
@@ -67,6 +68,7 @@ fn main() {
             chrome::shell_window_close,
             chrome::shell_window_start_drag,
             chrome::shell_window_caption,
+            mode::shell_window_mode,
         ])
         // Closing the window quits the app and the engine, or hides it to the tray when the user
         // chose that in Settings (M3.23). Either way the shell decides, so the close is held here.

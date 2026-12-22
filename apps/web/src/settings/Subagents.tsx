@@ -7,6 +7,7 @@ import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { useModels } from "../composer/useModels.ts";
 import { useCanCall } from "../data/commands.ts";
 import { useClient, useProviders } from "../data/hooks.ts";
+import { count } from "../locale.ts";
 import { Tag } from "../ui/Badge.tsx";
 import { Button } from "../ui/Button.tsx";
 import { callFailure, useEngineSettings } from "./data.ts";
@@ -23,7 +24,6 @@ import s from "./Subagents.module.css";
 
 /** How long typing has to pause before the text is saved. */
 const SAVE_AFTER_MS = 800;
-const count = new Intl.NumberFormat("en-US");
 
 function ModelsHint() {
   const { providers } = useProviders();
@@ -109,13 +109,13 @@ function Guidance() {
         </p>
         <span className={over ? s.countOver : s.count} aria-live="polite">
           {state.status === "saving" ? "Saving… · " : ""}
-          {count.format(state.draft.length)} / {count.format(GUIDANCE_MAX)}
+          {count(state.draft.length)} / {count(GUIDANCE_MAX)}
         </span>
       </div>
       {over > 0 && (
         <p className={s.problem} role="alert">
-          {count.format(over)} {over === 1 ? "character" : "characters"} over the limit. Shorten it
-          to save.
+          {count(over)} {over === 1 ? "character" : "characters"} over the limit. Shorten it to
+          save.
         </p>
       )}
       {state.status === "failed" && (

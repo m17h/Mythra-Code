@@ -101,8 +101,7 @@ export function AnimatedMythraLogo({ className, motionSnapshot }: AnimatedMythra
   useLayoutEffect(() => {
     const host = buttonRef.current;
     if (!host || motionSnapshot) return;
-    // The app's motion setting (data-motion on <html>, resolved from the OS when it is System),
-    // so the mark keeps still under Reduced even when the OS allows motion.
+    // The app's motion setting (data-motion on <html>), never the OS's.
     const root = document.documentElement;
     const reduced = () => root.getAttribute("data-motion") === "reduced";
     const watch = new MutationObserver(() => {

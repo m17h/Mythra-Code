@@ -1,4 +1,4 @@
-// Runs before the first paint, so a forced light or dark mode never flashes the other one.
+// Runs before the first paint, so the saved light or dark mode never flashes the other one.
 // It is a file, not an inline script, because the desktop CSP allows no inline script.
 // It copies only what decides the first frame's colours; src/theme/persist.ts applies the rest
 // (and validates everything) as soon as the app loads. Keep the key in step with persist.ts.
@@ -13,6 +13,6 @@
       el.setAttribute("data-motion", saved.motion);
     }
   } catch {
-    // Nothing saved, or storage is blocked: CSS follows the OS.
+    // Nothing saved, or storage is blocked: index.html's default mode stays.
   }
 })();

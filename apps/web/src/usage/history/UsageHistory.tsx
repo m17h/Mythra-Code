@@ -2,6 +2,7 @@ import type { UsageHistoryGrouping } from "@mythra/protocol";
 import { useMemo, useState } from "react";
 import { providerName } from "../../composer/ProviderLogo.tsx";
 import { useProviders } from "../../data/hooks.ts";
+import { localTimeZone } from "../../locale.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Segmented } from "../../ui/Field.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -65,7 +66,7 @@ export function UsageHistorySection() {
       saveView(next);
       return next;
     });
-  const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  const timeZone = useMemo(localTimeZone, []);
   const query = useMemo(() => queryOf(view, timeZone), [view, timeZone]);
   const h = useUsageHistory(supported ? query : null);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());

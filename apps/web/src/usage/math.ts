@@ -3,12 +3,13 @@
 // key's credits. Pure, so it is tested alone.
 import type { EntityOf } from "@mythra/client";
 import type { Billing, BudgetInput, ThreadId, UsageAmount } from "@mythra/protocol";
+import { count, numberFormat } from "../locale.ts";
 
 /** A budget as the client holds it: an engine newer than this build may send an unknown scope. */
 export type Budget = EntityOf<"budget">;
 type KnownScope = BudgetInput["scope"];
 
-const usd = new Intl.NumberFormat("en-US", {
+const usd = numberFormat({
   style: "currency",
   currency: "USD",
   minimumFractionDigits: 2,
@@ -28,13 +29,13 @@ export function formatUsd(n: number | null): string {
   if (n === null) return "unknown";
   const c = cents(n);
   if (c === 0 && n > 0) return "<$0.01";
-  return usd.format(c / 100);
+  return usd(c / 100);
 }
 
 /** A limit as people type it: "$100", "$12.50". */
 export function formatLimit(n: number): string {
   const c = cents(n);
-  return c % 100 === 0 ? `$${(c / 100).toLocaleString("en-US")}` : usd.format(c / 100);
+  return c % 100 === 0 ? `$${count(c / 100)}` : usd(c / 100);
 }
 
 /** "312K", "2.41M". Rounds at the unit's edge, so 999,600 is "1.00M", never "1000K". */

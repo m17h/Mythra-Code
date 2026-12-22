@@ -670,6 +670,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [ ] F3 A two-pane model picker (providers, then their models) with starred Favorites at the top, kept by the engine.
   - [ ] F4 No Project/Chat switch on the new-thread screen; New thread offers Chat or a project.
   - [ ] F5 The first send glides the composer down while the logo and heading fade.
+  - [x] F6 OS settings never change the app: motion, light or dark, contrast, fonts, and date and number formats are Mythra's own.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 

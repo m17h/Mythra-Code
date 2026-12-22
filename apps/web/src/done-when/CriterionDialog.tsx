@@ -12,6 +12,7 @@ import {
 import { type FormEvent, useMemo, useState } from "react";
 import { useCommand } from "../data/commands.ts";
 import { useSelector } from "../data/hooks.ts";
+import { byText } from "../locale.ts";
 import { useThreadEntity } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
@@ -46,7 +47,7 @@ function useProjectChecks(projectId: string | undefined): readonly CheckDef[] {
     () =>
       [...defs.values()]
         .filter((d) => d.projectId === projectId && !d.taskId && d.state !== "disabled")
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => byText(a.name, b.name)),
     [defs, projectId],
   );
 }

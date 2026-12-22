@@ -2,12 +2,12 @@
  * Appearance: the hooks Settings › Appearance (M3.20) writes. Each setting is one attribute on
  * <html>; styles/tokens.css does the rest, so a change is one style recalculation and never animates.
  *
- * Mode "system" removes data-mode and lets CSS follow the OS (color-scheme: light dark), so the first
- * paint is already right with no script. Motion is always resolved to data-motion="full" | "reduced"
- * here, because CSS modules and Web Animations both read it.
+ * Only these settings change how Mythra looks; the OS never does (decisions/0017, decision 6). So
+ * there is no "system" value: index.html starts in the default mode, and public/appearance-boot.js
+ * puts the saved one in its place before the first paint.
  */
 
-export const MODES = ["system", "light", "dark"] as const;
+export const MODES = ["light", "dark"] as const;
 export const THEMES = ["mythra", "warm", "slate", "contrast"] as const;
 export const ACCENTS = [
   "orange",
@@ -20,9 +20,9 @@ export const ACCENTS = [
 ] as const;
 export const DENSITIES = ["compact", "default", "comfortable"] as const;
 export const UI_FONTS = ["segoe-var", "segoe", "bahnschrift"] as const;
-export const CODE_FONTS = ["cascadia-mono", "cascadia-code", "consolas", "system"] as const;
+export const CODE_FONTS = ["cascadia-mono", "cascadia-code", "consolas"] as const;
 export const TEXT_SIZES = [13, 14, 15, 16, 17] as const;
-export const MOTIONS = ["system", "full", "reduced"] as const;
+export const MOTIONS = ["full", "reduced"] as const;
 
 export type Mode = (typeof MODES)[number];
 export type Theme = (typeof THEMES)[number];
@@ -56,18 +56,16 @@ export interface Appearance {
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  mode: "system",
+  mode: "dark",
   theme: "mythra",
   accent: "orange",
   density: "default",
   uiFont: "segoe-var",
   codeFont: "cascadia-mono",
   textSize: 15,
-  motion: "system",
+  motion: "full",
 };
 
-const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
-const DARK_QUERY = "(prefers-color-scheme: dark)";
 const CUSTOM_ACCENT_PROPS = [
   "--accent-h",
   "--accent-c",
@@ -102,15 +100,12 @@ function applyAccent(el: HTMLElement, accent: Accent | CustomAccent) {
   });
 }
 
-/**
- * Writes the appearance onto <html> (or a preview element) and keeps "system" motion in step with
- * the OS. Returns a cleanup that stops listening. Call it again with new settings to change them.
- */
+/** Writes the appearance onto <html> (or a preview element). Call it again to change it. */
 export function applyAppearance(
   appearance: Appearance,
   el: HTMLElement = document.documentElement,
-): () => void {
-  setOrRemove(el, "data-mode", appearance.mode === "system" ? null : appearance.mode);
+): void {
+  el.setAttribute("data-mode", appearance.mode);
   el.setAttribute("data-theme", appearance.theme);
   applyAccent(el, appearance.accent);
   setOrRemove(el, "data-density", appearance.density === "default" ? null : appearance.density);
@@ -125,21 +120,11 @@ export function applyAppearance(
     "data-text-size",
     appearance.textSize === 15 ? null : String(appearance.textSize),
   );
-
-  if (appearance.motion !== "system") {
-    el.setAttribute("data-motion", appearance.motion);
-    return () => {};
-  }
-  const query = matchMedia(REDUCED_QUERY);
-  const sync = () => el.setAttribute("data-motion", query.matches ? "reduced" : "full");
-  sync();
-  query.addEventListener("change", sync);
-  return () => query.removeEventListener("change", sync);
+  el.setAttribute("data-motion", appearance.motion);
 }
 
 /** The mode on screen right now, for code that must pick a palette itself (Shiki, chart canvases). */
-export function resolvedMode(el: HTMLElement = document.documentElement): "light" | "dark" {
-  const forced = el.closest("[data-mode]")?.getAttribute("data-mode");
-  if (forced === "light" || forced === "dark") return forced;
-  return matchMedia(DARK_QUERY).matches ? "dark" : "light";
+export function resolvedMode(el: HTMLElement = document.documentElement): Mode {
+  const mode = el.closest("[data-mode]")?.getAttribute("data-mode");
+  return mode === "light" || mode === "dark" ? mode : DEFAULT_APPEARANCE.mode;
 }

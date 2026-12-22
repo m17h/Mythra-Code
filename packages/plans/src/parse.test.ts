@@ -25,6 +25,8 @@ describe("parsePlan", () => {
       // An ID here names its milestone: `M5.1` is under `M5 · Plans`, and no other item has it.
       if (item.id === null) continue;
       expect(item.key).toBe(item.id);
+      // A finding (`F1`) is filed under the item it came from.
+      if (parent) continue;
       const heading = plan.sections[item.section ?? -1]?.title;
       expect(heading?.split(" ")[0]).toBe(item.id.split(".")[0]);
     }

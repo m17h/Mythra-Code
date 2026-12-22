@@ -208,7 +208,9 @@ export async function resolveSkills(opts: ResolveSkillsOptions = {}): Promise<Sk
       .filter((o) => PROVIDERS.some((p) => sees(s, p) && sees(o, p)))
       .map((o) => o.path);
   }
-  skills.sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+  skills.sort(
+    (a, b) => a.name.localeCompare(b.name, "en-US") || a.path.localeCompare(b.path, "en-US"),
+  );
   return {
     skills,
     roots,

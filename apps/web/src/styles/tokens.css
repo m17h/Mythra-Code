@@ -6,11 +6,12 @@
  * that a token already names.
  *
  * Appearance flips attributes on <html> (theme/appearance.ts); every value follows:
- *   data-mode     (absent) = System · light · dark      resolved by CSS, so no first-paint flash
+ *   data-mode     light · dark             set in index.html, so no first-paint flash
  *   data-theme    mythra | warm | slate | contrast       the canvas tint
  *   data-accent   orange | amber | teal | blue | violet | magenta | graphite
  *   data-density  compact | default | comfortable
- *   data-ui-font, data-code-font, data-text-size, data-motion (full | reduced, always resolved)
+ *   data-ui-font, data-code-font, data-text-size, data-motion (full | reduced)
+ * Nothing here reads the OS: no prefers-* query and no system colour or font (decisions/0017).
  * A custom accent sets --accent-h and --accent-c inline (M3.20).
  *
  * Colour: every colour token is light-dark(<light>, <dark>), so the two values sit side by side and
@@ -35,10 +36,10 @@
 
   --font-ui:
     "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont,
-    "SF Pro Text", system-ui, sans-serif;
+    "SF Pro Text", sans-serif;
   --font-display:
     "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont,
-    "SF Pro Display", system-ui, sans-serif;
+    "SF Pro Display", sans-serif;
   /* Cascadia Mono is bundled (fonts.css), so code looks the same on every machine */
   --font-mono: "Cascadia Mono", "SF Mono", ui-monospace, Consolas, monospace;
 }
@@ -292,7 +293,9 @@
  * Declared on :root and on any [data-scope] element, so a theme preview re-derives its palette.
  * light-dark(light, dark): the element's color-scheme picks one. */
 :root {
-  color-scheme: light dark; /* System */
+  color-scheme: dark; /* the default mode; data-mode decides */
+  /* Windows' contrast themes never repaint the app: its own High contrast theme is the only one */
+  forced-color-adjust: none;
 }
 [data-mode="light"],
 [data-scope="light"] {
@@ -575,16 +578,7 @@
 }
 
 /* Shadows differ in shape, not only colour, so dark mode restates them (deeper and blacker: a lighter
- * surface already says "raised"). Kept in step by hand: System-dark, forced dark and dark previews. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-mode="light"]),
-  :root:not([data-mode="light"]) [data-scope]:not([data-scope="light"]) {
-    --shadow-1: 0 1px 2px oklch(0 0 0 / 0.25);
-    --shadow-2: 0 2px 6px oklch(0 0 0 / 0.28), 0 12px 32px oklch(0 0 0 / 0.36);
-    --shadow-3: 0 4px 12px oklch(0 0 0 / 0.3), 0 28px 72px oklch(0 0 0 / 0.5);
-    --shadow-composer: 0 1px 2px oklch(0 0 0 / 0.2);
-  }
-}
+ * surface already says "raised"). */
 [data-mode="dark"],
 [data-mode="dark"] [data-scope]:not([data-scope="light"]),
 [data-scope="dark"] {
@@ -621,19 +615,16 @@
 }
 
 [data-ui-font="segoe"] {
-  --font-ui: "Segoe UI", -apple-system, system-ui, sans-serif;
+  --font-ui: "Segoe UI", -apple-system, sans-serif;
 }
 [data-ui-font="bahnschrift"] {
-  --font-ui: Bahnschrift, "Segoe UI", system-ui, sans-serif;
+  --font-ui: Bahnschrift, "Segoe UI", sans-serif;
 }
 [data-code-font="cascadia-code"] {
   --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
 }
 [data-code-font="consolas"] {
   --font-mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
-}
-[data-code-font="system"] {
-  --font-mono: "SF Mono", ui-monospace, Consolas, "Cascadia Mono", monospace;
 }
 
 [data-text-size="13"] {

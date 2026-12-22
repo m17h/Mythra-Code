@@ -50,11 +50,6 @@ export function useTerminalTheme(scope: () => Element | null) {
       attributes: true,
       attributeFilter: ["data-mode", "data-theme", "data-accent", "style", "class"],
     });
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    mq.addEventListener("change", apply);
-    return () => {
-      mo.disconnect();
-      mq.removeEventListener("change", apply);
-    };
+    return () => mo.disconnect();
   }, [scope]);
 }

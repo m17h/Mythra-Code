@@ -62,6 +62,7 @@ export function chartConfig(
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
+      locale: "en-US", // the app's own (locale.ts), not the computer's
       color: text,
       ...(horizontal ? { indexAxis: "y" } : {}),
       plugins: {

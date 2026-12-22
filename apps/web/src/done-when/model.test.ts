@@ -2,13 +2,13 @@
 // they are now (an accepted failure, the agent's own claim, an old pass, one not looked at yet)
 // drawn with the green tick or counted as met.
 import { expect, it } from "vitest";
+import { clock } from "../locale.ts";
 import type { Verdict } from "./model.ts";
 import { type CheckRun, type Criterion, looksLikeCommand, metLine, standingOf } from "./model.ts";
 
 const now = new Date(2026, 11, 21, 12, 0);
 const at = (h: number, m: number) => new Date(2026, 11, 21, h, m).toISOString();
-const time = (h: number, m: number) =>
-  new Date(at(h, m)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const time = (h: number, m: number) => clock(new Date(at(h, m)));
 
 const lint = {
   id: "crt_1",

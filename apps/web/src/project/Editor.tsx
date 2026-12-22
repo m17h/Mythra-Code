@@ -5,6 +5,7 @@ import type { ProjectId } from "@mythra/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useCommand } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { clock } from "../locale.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { matches } from "../ui/keys.ts";
@@ -194,7 +195,7 @@ export function Editor({
                   : dirty
                     ? "Not saved"
                     : state.kind === "saved"
-                      ? `Saved ${state.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                      ? `Saved ${clock(state.at)}`
                       : ""}
           </span>
           {editable && (

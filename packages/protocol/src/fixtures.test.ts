@@ -14,6 +14,7 @@ import {
   ShellError,
   ShellNavigate,
   ShellUpdates,
+  ShellWindowMode,
   ShellWindowState,
 } from "./shell.ts";
 import { DeltaBatch, DeltaOp, isOpAllowedForTopic, NOTIFICATIONS } from "./subscriptions.ts";
@@ -140,6 +141,7 @@ describe(`wire fixtures v${PROTOCOL_VERSION}`, () => {
     expectParses(ShellError, readJson(join(current, "shell", "error.json")), "shell error");
     expectParses(ShellWindowState, readJson(join(current, "shell", "window.json")), "window");
     expectParses(ShellCaptionLayout, readJson(join(current, "shell", "caption.json")), "caption");
+    expectParses(ShellWindowMode, readJson(join(current, "shell", "mode.json")), "mode");
     expectParses(ShellUpdates, readJson(join(current, "shell", "updates.json")), "updates");
     const runs = z.record(z.string(), z.array(z.array(DeltaOp)));
     expectParses(runs, readJson(join(current, "shell", "desk-runs.json")), "desk runs");

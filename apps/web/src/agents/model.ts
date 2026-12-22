@@ -2,6 +2,7 @@
 // functions of what the engine reported (child tasks, threads, items). Nothing here reads a clock to
 // decide a state (AGENTS.md: the UI never infers state from timers).
 import type { EntityOf } from "@mythra/client";
+import { byText } from "../locale.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 
 export type Child = EntityOf<"childTask">;
@@ -135,7 +136,7 @@ export function agentGroups(
   return groups.sort(
     (a, b) =>
       rank(a) - rank(b) ||
-      String(b.parent?.updatedAt ?? "").localeCompare(String(a.parent?.updatedAt ?? "")),
+      byText(String(b.parent?.updatedAt ?? ""), String(a.parent?.updatedAt ?? "")),
   );
 }
 

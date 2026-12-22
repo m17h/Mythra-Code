@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { count } from "../../locale.ts";
 import { formatTokens, formatUsd } from "../math.ts";
 import styles from "./History.module.css";
 import type { History, Stack } from "./historyData.ts";
@@ -307,7 +308,7 @@ export function HistoryChart({
                 <i />
                 <b>{formatValue(amountValue(tipBucket.amount, measure), measure)}</b>
                 <span>
-                  Total, {tipBucket.amount.requests.toLocaleString()}{" "}
+                  Total, {count(tipBucket.amount.requests)}{" "}
                   {tipBucket.amount.requests === 1 ? "request" : "requests"}
                 </span>
               </div>

@@ -12,10 +12,12 @@ use tauri::{
     AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
 };
 
+use crate::engine::Engine;
+use crate::mode::Mode;
 use crate::tray;
 use crate::watch::Watch;
 #[cfg(windows)]
-use crate::{engine::Engine, paths::window_files};
+use crate::{mode::BROWSER_ARGS, paths::window_files};
 
 pub const MAIN: &str = "main";
 /// `SHELL_EVENTS.window`.
@@ -82,14 +84,21 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .find(|w| w.label == MAIN)
         .cloned()
         .ok_or(tauri::Error::WindowNotFound)?;
+    let mode = Mode::saved(&app.state::<Engine>().home);
     let builder = WebviewWindowBuilder::from_config(app, &config)?
         .title(&app.package_info().name)
+        // The app's own mode, never the system's, and no flash of the other one before the page paints.
+        .theme(Some(mode.theme()))
+        .background_color(mode.background())
         // Where agent visuals load their frame from (frame_host.rs), on every platform.
         .initialization_script(crate::frame_host::init_script());
     // No title bar; Tauri keeps the resize borders, and the default `shadow` keeps the system's
     // shadow and Windows 11's rounded corners.
     #[cfg(windows)]
-    let builder = builder.decorations(false).initialization_script(APP_CHROME);
+    let builder = builder
+        .decorations(false)
+        .additional_browser_args(BROWSER_ARGS)
+        .initialization_script(APP_CHROME);
     // Not `dataDirectory` in tauri.conf.json: Tauri reads that as a path below `%LOCALAPPDATA%\main`.
     #[cfg(windows)]
     let builder = match window_files(&app.config().identifier, &app.state::<Engine>().home) {

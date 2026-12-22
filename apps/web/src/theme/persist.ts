@@ -15,7 +15,7 @@ import {
 
 /**
  * The saved appearance. public/appearance-boot.js reads the same key before the first paint (the
- * desktop CSP allows no inline script), so a forced mode never flashes the other one. Keep the two
+ * desktop CSP allows no inline script), so the saved mode never flashes the other one. Keep the two
  * in step: the boot script only copies mode, theme and a named accent, and this module does the rest.
  */
 export const APPEARANCE_KEY = "mythra.appearance.v1";
@@ -48,7 +48,10 @@ function parseAccent(v: unknown): Appearance["accent"] {
   return DEFAULT_APPEARANCE.accent;
 }
 
-/** Whatever is stored (an older shape, a hand edit, garbage), the result is a valid Appearance. */
+/**
+ * Whatever is stored (an older shape, a hand edit, garbage), the result is a valid Appearance. The
+ * "system" that mode, motion and the code font once had becomes the default the same way.
+ */
 export function parseAppearance(raw: string | null): Appearance {
   let v: Record<string, unknown> = {};
   try {
@@ -79,14 +82,12 @@ function storage(): Storage | null {
 }
 
 let current: Appearance = DEFAULT_APPEARANCE;
-let stop = () => {};
 const listeners = new Set<() => void>();
 
 /** Reads the saved appearance and applies it. main.tsx calls this once, before the first render. */
 export function startAppearance(): Appearance {
   current = parseAppearance(storage()?.getItem(APPEARANCE_KEY) ?? null);
-  stop();
-  stop = applyAppearance(current);
+  applyAppearance(current);
   return current;
 }
 
@@ -100,8 +101,7 @@ export function getAppearance(): Appearance {
  */
 export function setAppearance(patch: Partial<Appearance>) {
   current = { ...current, ...patch };
-  stop();
-  stop = applyAppearance(current);
+  applyAppearance(current);
   try {
     storage()?.setItem(APPEARANCE_KEY, JSON.stringify(current));
   } catch {
