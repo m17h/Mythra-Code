@@ -185,21 +185,45 @@ describe("managed worktrees", () => {
 
   // quirk: GIT-028
   it("clears a worktree whose making was cut short, so it can be made again, but never commits", async () => {
-    const o = { repo: repo.dir, slug: "cut" };
+    const o = { repo: repo.dir, root, slug: "cut" };
     await clearCutWorktree(git, o); // Nothing was made yet.
-    // Git made it and the engine died before it knew: no marker, half its files, locked by Git.
+    // Git made it and the engine died before it knew: no marker, half its files. That Git goes on:
+    // when first looked at it has the worktree locked, then its index, and the third time it's done.
     const half = path.join(root, "half");
     repo.git(["worktree", "add", "-q", "-b", "mythra/cut", half, "main"]);
     rmSync(path.join(half, "a.txt"));
     repo.git(["worktree", "lock", half]);
-    setTimeout(() => repo.git(["worktree", "unlock", half]), 100);
-    await clearCutWorktree(git, o);
+    const index = path.join(repo.dir, ".git", "worktrees", "half", "index.lock");
+    const looks: boolean[] = [];
+    const run: Git["run"] = async (args, at) => {
+      const list = args[0] === "worktree" && args[1] === "list";
+      if (list && looks.push(existsSync(half)) === 2) {
+        writeFileSync(index, "");
+        repo.git(["worktree", "unlock", half]);
+      } else if (list && looks.length === 3) rmSync(index);
+      return git.run(args, at);
+    };
+    await clearCutWorktree({ run, text: git.text }, o);
+    expect(looks).toEqual([true, true, true]);
     expect(existsSync(half)).toBe(false);
 
-    const wt = await createWorktree(git, { ...o, root, base: "main" });
+    const wt = await createWorktree(git, { ...o, base: "main" });
     writeFileSync(path.join(wt.path, "a.txt"), "changed\n");
     repo.git(["commit", "-q", "-am", "work"], wt.path);
     expect(isGitError(await rejection(clearCutWorktree(git, o)), "unmerged")).toBe(true);
     expect(readFileSync(path.join(wt.path, "a.txt"), "utf8")).toBe("changed\n");
+  });
+
+  it("never clears a folder that isn't Mythra's, the project's own included, for having the branch", async () => {
+    const o = { repo: repo.dir, root, slug: "elsewhere" };
+    const theirs = path.join(tempDir(), "theirs");
+    repo.git(["worktree", "add", "-q", "-b", "mythra/elsewhere", theirs, "main"]);
+    expect(isGitError(await rejection(clearCutWorktree(git, o)), "not-owned")).toBe(true);
+    expect(existsSync(path.join(theirs, "a.txt"))).toBe(true);
+    repo.git(["worktree", "remove", theirs]);
+    repo.git(["switch", "-q", "mythra/elsewhere"]);
+    expect(isGitError(await rejection(clearCutWorktree(git, o)), "not-owned")).toBe(true);
+    expect(existsSync(path.join(repo.dir, "a.txt"))).toBe(true);
+    repo.git(["switch", "-q", "main"]);
   });
 });

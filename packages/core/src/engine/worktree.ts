@@ -54,7 +54,7 @@ export async function setupWorktree(
     const { settings } = await loadSettings(core.store, core.worktreeRoots);
     const { git } = core.ports;
     const where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
-    if (again) await git.clearCutWorktree({ repo: where.repo, slug: where.slug });
+    if (again) await git.clearCutWorktree(where);
     const made =
       typeof base === "string"
         ? await git.createWorktree({ ...where, base })

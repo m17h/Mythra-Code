@@ -27,10 +27,11 @@ export interface GitPort {
     base: string;
   }): Promise<{ path: string; branch: string; baseCommit: string }>;
   /**
-   * Removes what making `slug`'s worktree left when the engine died in it (the worktree, whole or
-   * half made, and its branch), so it can be made again. Only for one nothing has worked in.
+   * Removes what making `slug`'s worktree under `root` left when the engine died in it (the
+   * worktree, whole or half made, and its branch), so it can be made again. Only for one nothing has
+   * worked in.
    */
-  clearCutWorktree(o: { repo: string; slug: string }): Promise<void>;
+  clearCutWorktree(o: { repo: string; root: string; slug: string }): Promise<void>;
   /**
    * A new managed worktree holding `from`'s current snapshot (tracked, staged and non-ignored
    * untracked files): a worktree child that starts from its parent's uncommitted edits.

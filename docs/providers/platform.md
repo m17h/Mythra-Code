@@ -665,8 +665,9 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   whole step, which recovery knows how to put right. The few that leave nothing half done
   (`ENDS_WITH_ENGINE` in run.ts) still end with the engine. A command may still be writing when the next
   engine starts, so recovery waits for it first: `undoCutMove` for the folder's `index.lock` (up to
-  10 s), `clearCutWorktree` for the lock Git holds on a worktree it's making (up to 60 s). Every ref
-  moves by compare-and-set, and a push or pull request is only ever looked up (GIT-015, GIT-026).
+  10 s), `clearCutWorktree` for the lock Git holds on a worktree it's making, or on the index of one
+  it's filling (up to 60 s). Every ref moves by compare-and-set, and a push or pull request is only
+  ever looked up (GIT-015, GIT-026).
 - Proof: apps/engine/src/kill-reopen-land.test.ts, "Land, with Git still moving the project folder's
   files", where Git is in the middle of writing a file when the engine dies; packages/git/src/land.test.ts,
   "a move cut short is undone once, after the Git still at it, and never over later edits";

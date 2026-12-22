@@ -17,7 +17,10 @@ export const BRANCH_PREFIX = "mythra/";
 const MARKER_FILE = "mythra-worktree.json";
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const SLUG = /^[a-z0-9][a-z0-9._-]{0,47}$/;
-/** How long `clearCutWorktree` waits for a Git command that outlived the engine: its own limit. */
+/**
+ * How long `clearCutWorktree` waits for a Git command that outlived the engine. A lock that is there
+ * for longer counts as one left by a Git that was killed.
+ */
 const GIT_BUSY_MS = 60_000;
 
 /** What Mythra records when it creates a worktree; its presence is the ownership proof. */
@@ -157,19 +160,28 @@ export async function createWorktree(git: Git, o: CreateWorktreeOptions): Promis
 /**
  * Removes what a `createWorktree` for `slug` left when the engine died in it, so it can be made
  * again: the worktree on its branch, whole or half made, and the branch. Only for one that nothing
- * has worked in; commits no other branch holds still refuse it (`unmerged`).
+ * has worked in; commits no other branch holds still refuse it (`unmerged`), and so does the branch
+ * being checked out anywhere but under `root` (`not-owned`).
  */
-export async function clearCutWorktree(git: Git, o: { repo: string; slug: string }): Promise<void> {
+export async function clearCutWorktree(
+  git: Git,
+  o: Pick<CreateWorktreeOptions, "repo" | "root" | "slug">,
+): Promise<void> {
   validateSlug(o.slug);
   const repo = normalizePath(o.repo);
   const branch = `refs/heads/${BRANCH_PREFIX}${o.slug}`;
   const find = async () => (await listWorktrees(git, repo)).find((e) => e.branch === branch);
   let left = await find();
-  // quirk: PLATFORM-038
-  // The Git command that was making it may still run, and keeps it locked until it's done.
-  for (const until = Date.now() + GIT_BUSY_MS; left?.locked && Date.now() < until; ) {
+  for (const until = Date.now() + GIT_BUSY_MS; (await gitIsIn(left)) && Date.now() < until; ) {
     await sleep(250);
     left = await find();
+  }
+  if (left) {
+    // It has no marker yet, so where it is says whose it is.
+    const root = await resolveRealPath(o.root).catch(() => normalizePath(o.root));
+    if (left.main || !samePath(path.dirname(left.path), root)) {
+      throw new GitError("not-owned", `Mythra didn't make the folder with ${branch}: ${left.path}`);
+    }
   }
   const tip = await branchTip(git, repo, branch);
   const own = tip ? await unmergedCount(git, repo, [tip], "HEAD", branch) : 0;
@@ -186,6 +198,18 @@ export async function clearCutWorktree(git: Git, o: { repo: string; slug: string
     });
   }
   if (tip) await git.run(["update-ref", "-d", branch, tip], { cwd: repo });
+}
+
+/**
+ * Whether a Git command is still making or filling a worktree: it keeps the worktree, or its index,
+ * locked until it's done.
+ * quirk: PLATFORM-038
+ */
+async function gitIsIn(w: WorktreeEntry | undefined): Promise<boolean> {
+  if (!w) return false;
+  if (w.locked) return true;
+  const adminDir = await adminDirOf(w.path);
+  return adminDir !== null && existsSync(path.join(adminDir, "index.lock"));
 }
 
 /** Run a caller-supplied setup hook under its own deadline; a failure is reported, not thrown. */
@@ -217,16 +241,16 @@ export async function runSetup(
   }
 }
 
+/** Where Git keeps a linked worktree's own files; null for the main one, or one that has no folder. */
+async function adminDirOf(wtPath: string): Promise<string | null> {
+  const dotGit = await readFile(path.join(wtPath, ".git"), "utf8").catch(() => "");
+  const match = /^gitdir: (.+?)\r?\n?$/.exec(dotGit);
+  return match?.[1] ? path.resolve(wtPath, match[1]) : null;
+}
+
 async function readMarker(record: WorktreeRecord): Promise<WorktreeMarker | null> {
-  try {
-    const dotGit = await readFile(path.join(record.path, ".git"), "utf8");
-    const match = /^gitdir: (.+?)\r?\n?$/.exec(dotGit);
-    if (!match?.[1]) return null;
-    const adminDir = path.resolve(record.path, match[1]);
-    return await loadMarker(adminDir, record.path);
-  } catch {
-    return null;
-  }
+  const adminDir = await adminDirOf(record.path);
+  return adminDir ? loadMarker(adminDir, record.path) : null;
 }
 
 async function loadMarker(adminDir: string, wtPath: string): Promise<WorktreeMarker | null> {
