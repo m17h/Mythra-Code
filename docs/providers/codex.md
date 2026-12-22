@@ -1285,7 +1285,8 @@ Edit files has writable roots.
   `parser.test.ts` "a tool that calls itself harmless runs unasked, and a second opinion doesn't have
   it". `session.test.ts` "a second opinion starts without the user's own MCP servers, apps and
   plugins". A probe with seven labels at the four levels, and one with a thread before and after the
-  second opinion in the same app-server: both threads had the servers, and it had none.
+  second opinion in the same app-server: both threads had the servers, and it had none. Nor did it get a
+  plugin of the ChatGPT account, not even one that arrived late (offline probe, 2026-12-22).
 - Last known versions: Codex 0.177.1
 - Removal condition: Codex can start a thread without the user's MCP servers, or asks about every tool.
 - Source: `packages/provider-codex/src/config.ts` (`readingConfig`), `own-tools.ts`, `runtime.ts`
