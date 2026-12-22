@@ -1,9 +1,17 @@
 // Commands: attempts, handoff, land and criteria (protocol.md §4.3).
 import { z } from "zod";
-import { BindingInput, CriterionKind, LandMode, LandState, ReviewRef } from "../entities/index.ts";
+import {
+  BindingInput,
+  CRITERION_TEXT_MAX,
+  CriterionKind,
+  LandMode,
+  LandState,
+  ReviewRef,
+} from "../entities/index.ts";
 import {
   CheckId,
   CriterionId,
+  EvaluationId,
   ItemId,
   QueueEntryId,
   ReceiptId,
@@ -107,25 +115,34 @@ export const attemptCommands = {
     z.object({ state: LandState }),
   ),
 
+  /**
+   * Done criteria (M4.1, protocol.md §5.4). They belong to the task, so every attempt shares them.
+   * Refused for an agent, whatever its scopes. Pinning a `command` links the check that proves it,
+   * or makes one, which approves the command to run here and so needs scope `host`.
+   */
   "criteria.pin": command(
     "send",
     req("task"),
     z.object({
       taskId: TaskId,
       kind: CriterionKind,
-      text: z.string().min(1),
+      text: z.string().min(1).max(CRITERION_TEXT_MAX),
+      /** The message, or the command in the Work log, it comes from. */
       sourceItemId: ItemId.optional(),
+      /** `command` only: the check that proves it. */
       checkId: CheckId.optional(),
     }),
     z.object({ criterionId: CriterionId }),
     "M4",
   ),
+  /** A new version when the text or the check differs; older verdicts then read as stale. */
   "criteria.edit": command(
     "send",
     req("criterion"),
     z.object({
       criterionId: CriterionId,
-      text: z.string().min(1),
+      text: z.string().min(1).max(CRITERION_TEXT_MAX),
+      /** Null: find or make the check for `text`. */
       checkId: CheckId.nullable().optional(),
     }),
     z.object({ version: z.int().positive() }),
@@ -138,6 +155,7 @@ export const attemptCommands = {
     Empty,
     "M4",
   ),
+  /** The user's own word, for the files in `tree`. STALE_EVIDENCE when they have changed since. */
   "criteria.signOff": command(
     "host",
     req("criterion"),
@@ -145,11 +163,12 @@ export const attemptCommands = {
       criterionId: CriterionId,
       threadId: ThreadId,
       tree: GitOid,
-      note: z.string().optional(),
+      note: z.string().max(CRITERION_TEXT_MAX).optional(),
     }),
-    z.object({ evaluationId: z.string() }),
+    z.object({ evaluationId: EvaluationId }),
     "M4",
   ),
+  /** Accepts a failing check, with a reason. It's recorded as an override and never as a pass. */
   "criteria.override": command(
     "host",
     req("criterion"),
@@ -157,15 +176,16 @@ export const attemptCommands = {
       criterionId: CriterionId,
       threadId: ThreadId,
       tree: GitOid,
-      reason: z.string().min(1),
+      reason: z.string().min(1).max(CRITERION_TEXT_MAX),
     }),
-    z.object({ evaluationId: z.string() }),
+    z.object({ evaluationId: EvaluationId }),
     "M4",
   ),
+  /** Takes back a sign-off or an override. `expectRev` is the criterion's revision. */
   "criteria.revoke": command(
     "host",
     req("criterion"),
-    z.object({ evaluationId: z.string().min(1) }),
+    z.object({ evaluationId: EvaluationId }),
     Empty,
     "M4",
   ),

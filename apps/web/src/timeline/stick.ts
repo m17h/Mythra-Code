@@ -5,6 +5,7 @@
 // - Only the user unsticks it: a wheel or key that scrolls up, or a drag of the scrollbar that lands
 //   above the end. A scroll the browser or the virtualizer makes (clamping after content shrinks,
 //   keeping an item in place while one above it is measured) never does.
+// - So does asking for something further up (Show, in About this thread).
 // - Reaching the end again, by any means, sticks it again; "Jump to latest" sticks it at once.
 
 export interface StickState {
@@ -24,6 +25,7 @@ export type StickEvent =
   | { type: "key"; key: string }
   | { type: "pointer"; down: boolean }
   | { type: "scroll"; metrics: ScrollMetrics; previousTop: number }
+  | { type: "leave" }
   | { type: "jump" };
 
 /** How close to the end counts as at the end, in CSS px (a fraction of a line). */
@@ -39,6 +41,8 @@ export function stick(state: StickState, event: StickEvent): StickState {
   switch (event.type) {
     case "jump":
       return { ...state, stuck: true };
+    case "leave":
+      return state.stuck ? { ...state, stuck: false } : state;
     case "wheel":
       return event.deltaY < 0 && state.stuck ? { ...state, stuck: false } : state;
     case "key":

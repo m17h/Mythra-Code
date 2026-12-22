@@ -1,10 +1,16 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { GitError, isGitError } from "./errors.ts";
 import { toGitEnvPath } from "./paths.ts";
-import { type HeadLocation, locateHead, locateRepo, type ObjectFormat } from "./repo.ts";
+import {
+  type HeadLocation,
+  locateHead,
+  locateRepo,
+  type ObjectFormat,
+  type RepoLocation,
+} from "./repo.ts";
 import type { Git } from "./run.ts";
 
 export const SNAPSHOT_REF_PREFIX = "refs/mythra/snapshots/";
@@ -38,6 +44,11 @@ export interface Snapshot extends CapturedTrees {
   label: string | null;
 }
 
+export interface HashOptions {
+  /** Only the ids are wanted: the objects the hash makes go to a temporary folder. */
+  discard?: boolean;
+}
+
 export interface CaptureOptions {
   /** Groups refs, e.g. per attempt: `refs/mythra/snapshots/<scope>/<id>`. */
   scope?: string;
@@ -57,6 +68,18 @@ export function snapshotRef(id: string, scope?: string): string {
 }
 
 /**
+ * An object store that goes away with `tmp`, reading everything else from the repository's own.
+ * quirk: GIT-030
+ */
+async function scratchObjects(tmp: string, loc: RepoLocation) {
+  const dir = path.join(tmp, "objects");
+  await mkdir(dir);
+  // Quoted, because the list's separator (`;` or `:`) may be part of the path.
+  const real = JSON.stringify(toGitEnvPath(path.join(loc.commonDir, "objects")));
+  return { GIT_OBJECT_DIRECTORY: toGitEnvPath(dir), GIT_ALTERNATE_OBJECT_DIRECTORIES: real };
+}
+
+/**
  * Hash HEAD, the index and the working tree without touching any of them.
  *
  * quirk: GIT-001
@@ -68,10 +91,15 @@ export function snapshotRef(id: string, scope?: string): string {
  * quirk: GIT-024
  * Runs with the repository's own autocrlf/eol/filemode settings, so trees match what Git sees.
  */
-export async function captureTrees(git: Git, loc: HeadLocation): Promise<CapturedTrees> {
+export async function captureTrees(
+  git: Git,
+  loc: HeadLocation,
+  o: HashOptions = {},
+): Promise<CapturedTrees> {
   const { root: cwd, head } = loc;
   const tmp = await mkdtemp(path.join(os.tmpdir(), "mythra-snap-"));
   try {
+    const objects = o.discard ? await scratchObjects(tmp, loc) : {};
     // A copy, so even write-tree's cache-tree update lands in the copy, not the user's index.
     const indexCopy = path.join(tmp, "staged.index");
     const stagedTree = async () => {
@@ -79,7 +107,10 @@ export async function captureTrees(git: Git, loc: HeadLocation): Promise<Capture
         if (e.code !== "ENOENT") throw e; // no index file means an empty index
       });
       return git
-        .text(["write-tree"], { cwd, env: { GIT_INDEX_FILE: toGitEnvPath(indexCopy) } })
+        .text(["write-tree"], {
+          cwd,
+          env: { ...objects, GIT_INDEX_FILE: toGitEnvPath(indexCopy) },
+        })
         .catch((e: unknown) => {
           if (isGitError(e, "git-failed")) return null; // unmerged entries
           throw e;
@@ -87,7 +118,7 @@ export async function captureTrees(git: Git, loc: HeadLocation): Promise<Capture
     };
     const indexTree = await stagedTree();
 
-    const work = { GIT_INDEX_FILE: toGitEnvPath(path.join(tmp, "work.index")) };
+    const work = { ...objects, GIT_INDEX_FILE: toGitEnvPath(path.join(tmp, "work.index")) };
     const seed = indexTree ?? head;
     // read-tree from a tree object records no stat data, so `add` re-hashes every file.
     await git.run(["read-tree", ...(seed ? [seed] : ["--empty"])], { cwd, env: work });
@@ -185,11 +216,12 @@ export function treeIdentity(t: Pick<CapturedTrees, "objectFormat" | "tree">): s
   return `${t.objectFormat}:${t.tree}`;
 }
 
-/** The identity of what's on disk now, without creating a ref. */
-export async function currentTreeIdentity(git: Git, at: string): Promise<string> {
-  return treeIdentity(await captureTrees(git, await locateHead(git, at)));
+/** The tree on disk now, by its id alone: nothing is written to the repository. */
+export async function hashTree(git: Git, at: string): Promise<string> {
+  return (await captureTrees(git, await locateHead(git, at), { discard: true })).tree;
 }
 
-export function isStale(boundIdentity: string, currentIdentity: string): boolean {
-  return boundIdentity !== currentIdentity;
+/** The identity of what's on disk now, without creating a ref. */
+export async function currentTreeIdentity(git: Git, at: string): Promise<string> {
+  return treeIdentity(await captureTrees(git, await locateHead(git, at), { discard: true }));
 }

@@ -11,6 +11,8 @@ import {
   folderBytes,
   type Git,
   GitError,
+  hashTree,
+  ignoredPaths,
   isGitError,
   keepTree,
   listFiles,
@@ -101,6 +103,8 @@ export function createGitPort(git: Git = createGit()): GitPort {
     async liveTree(p) {
       return (await captureTrees(git, await locateHead(git, p))).tree;
     },
+    hashTree: (p) => hashTree(git, p),
+    ignoredPaths: (p, files) => ignoredPaths(git, p, files),
     diff: (p, from, to) => diffTrees(git, p, from, to, { untrackedIn: null }),
     filePatch: (p, from, to, file, contextLines) =>
       filePatch(git, p, from, to, file, { contextLines }),

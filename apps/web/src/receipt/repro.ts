@@ -1,20 +1,19 @@
 // What a reproduction check says about an attempt (product.md §2.7, M4.4), read from its two runs:
 // the task's starting files and what the attempt left. A pass counts only against a start that
-// failed, and never when the attempt changed the tests that judge it. Also what an attempt did to
-// tests at all, which the ordinary checks need said beside their passes. Pure, so it is tested alone.
+// failed, never when the attempt changed the tests that judge it, and only while the files are the
+// ones that passed (M4.2). Also what an attempt did to tests at all, which the ordinary checks need
+// said beside their passes. Pure, so it is tested alone.
 import type { EntityOf } from "@mythra/client";
+import { isLive, staleWords } from "../done-when/model.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 
 type CheckRun = EntityOf<"checkRun">;
 type CheckDefinition = EntityOf<"checkDefinition">;
 type Receipt = EntityOf<"receipt">;
-type Ran = Pick<CheckRun, "status" | "needsReview">;
+type Ran = Pick<CheckRun, "status" | "needsReview" | "freshness">;
 
-const LIVE = new Set<string>(["queued", "preparing", "running", "verifying"]);
 /** A check that hangs shows its problem too. */
 const FAILS = new Set<string>(["failed", "timedOut"]);
-
-export const isLive = (r: Pick<CheckRun, "status"> | undefined) => !!r && LIVE.has(r.status);
 
 /** A run that ended without a result, and on which files. */
 const noResult = (r: Ran, files: string) =>
@@ -34,6 +33,11 @@ export function verdict(base: Ran | undefined, own: Ran | undefined): Verdict {
   const ownFails = FAILS.has(own.status);
   if (own.status !== "passed" && !ownFails) {
     return { glyph: "unverified", text: noResult(own, "this attempt's files") };
+  }
+  const old = staleWords(own.freshness);
+  if (old) {
+    const text = `Not proven now: it ran here ${old}. The next Receipt runs it again.`;
+    return { glyph: "unverified", text };
   }
   if (base.status === "passed") {
     return ownFails

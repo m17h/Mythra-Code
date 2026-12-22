@@ -6,20 +6,24 @@ import type { EntityOf } from "@mythra/client";
 import type { CheckId, CheckRunId, ProjectId, ThreadId } from "@mythra/protocol";
 import { type FormEvent, useState } from "react";
 import { useCommand } from "../data/commands.ts";
+import { isLive } from "../done-when/model.ts";
 import { Button, IconButton } from "../ui/Button.tsx";
 import { TextField } from "../ui/Field.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Menu, MenuItem } from "../ui/Menu.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
+import { isStale } from "./evidence.ts";
 import { useOutput } from "./output.tsx";
 import { Paths } from "./Paths.tsx";
 import rc from "./Receipt.module.css";
 import styles from "./Repro.module.css";
-import { isLive, type ReproCheck, reasonText, verdict } from "./repro.ts";
+import { type ReproCheck, reasonText, verdict } from "./repro.ts";
 import { checkFacts, checkGlyph, checkWord } from "./words.ts";
 
 type Thread = EntityOf<"thread">;
 type CheckRun = EntityOf<"checkRun">;
+
+const OLD_FILES = "Runs on this Receipt's files, not on later changes";
 
 export function Reproduction({
   thread,
@@ -130,6 +134,7 @@ function Check({ check, thread }: { check: ReproCheck; thread: Thread }) {
               variant="ghost"
               busy={run.pending}
               disabled={run.disabled || save.pending || def.state !== "approved"}
+              {...(own && isStale(own) ? { tip: OLD_FILES } : {})}
               onClick={() => void run.run({ threadId, checkIds })}
             >
               {own ? "Run again" : "Run"}
@@ -194,7 +199,7 @@ function Side({ where, run }: { where: string; run: CheckRun }) {
   const output = useOutput(run);
   return (
     <>
-      <div className={styles.side}>
+      <div className={styles.side} data-ghost={isStale(run) || undefined}>
         <span className={styles.where}>{where}</span>
         <StateGlyph kind={checkGlyph(run.status)} label="" />
         <span className={rc.checkResult} data-status={checkGlyph(run.status)}>

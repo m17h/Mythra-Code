@@ -1,4 +1,5 @@
 // The engine: command bus, thread actors, provider event pipeline and publish bus (M1.4).
+export { type Asker, type Pin, pinCriterion } from "../criteria/pin.ts";
 export type { AgentApi } from "../delegation/agent.ts";
 export { type AgentCaller, ToolError } from "../delegation/context.ts";
 export { GUIDANCE_INTRO, guidanceBlock } from "../delegation/guidance.ts";

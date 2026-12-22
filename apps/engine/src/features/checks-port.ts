@@ -67,7 +67,7 @@ export class ChecksFeature {
       settled: (threadId, tree) => this.#settled(threadId, tree),
     });
     this.repro = new Reproductions(a, outputs, this.defs, d);
-    this.receipts = new Receipts(a);
+    this.receipts = new Receipts(a, this.defs);
     this.finder = new RunFinder(a, {
       scratchDir: d.scratchDir,
       budgetReached: d.budgetReached,
@@ -130,7 +130,7 @@ export class ChecksFeature {
       case "receipt.get":
         return this.#receipt(p.receiptId as string);
       case "receipt.list":
-        return this.receipts.list(p.threadId as string, (p.limit as number | undefined) ?? 20);
+        return this.#receipts(p.threadId as ThreadId, (p.limit as number | undefined) ?? 20);
       default:
         return undefined;
     }
@@ -200,11 +200,17 @@ export class ChecksFeature {
   }
 
   async #receipt(id: string) {
-    const r = await this.receipts.get(id);
-    return {
-      ...r,
-      checkRuns: await Promise.all(r.checkRuns.map((c) => this.runs.withFreshness(c))),
-    };
+    const { receipt, checkRuns } = await this.receipts.get(id);
+    const now = await this.#a.host.withFreshness(receipt.threadId, {
+      receipts: [receipt],
+      checkRuns,
+    });
+    return { receipt: now.receipts[0] ?? receipt, checkRuns: now.checkRuns };
+  }
+
+  async #receipts(threadId: ThreadId, limit: number) {
+    const { receipts } = await this.receipts.list(threadId, limit);
+    return { receipts: (await this.#a.host.withFreshness(threadId, { receipts })).receipts };
   }
 
   /** Core calls the receipt hook, then the checks hook, in one go: both are handled together. */
@@ -259,13 +265,14 @@ export class ChecksFeature {
         });
       }
       if (receipt) {
-        let r = { ...receipt, checkRunIds: runs.map((x) => x.id) };
+        const all = [...(planned?.standing ?? []), ...runs];
+        let r = { ...receipt, checkRunIds: all.map((x) => x.id) };
         if (repro) {
           r = await nameReproductions(this.#a.store, r, repro.runs);
           await this.repro.insert(s.tx, repro, s.at);
           s.tx.afterCommit(() => this.repro.launch(repro, batch));
         }
-        this.receipts.insert(s.tx, r, s, [...runs, ...(repro?.runs ?? [])]);
+        this.receipts.insert(s.tx, r, s, [...all, ...(repro?.runs ?? [])]);
       } else {
         for (const run of runs) s.checkRunChanged(run);
       }

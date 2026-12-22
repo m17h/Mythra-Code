@@ -3,9 +3,10 @@
 // failed, waiting on an approval or a question; running; a parent with sub-agents), chats with
 // no project (an answer, one with a diagram, one waiting on a question), a second account each for
 // Claude and Codex with a thread stopped at a plan limit (seed-accounts.ts), this repo's plan with
-// items at work (seed-plan.ts), a task with three attempts (seed-attempts.ts), and Land's scenes
-// (seed-land.ts). Threads are created one at a time, so each session takes the script queued for
-// it. Agent tools are called through `/mcp` with the session's own credential, as a provider would.
+// items at work (seed-plan.ts), Done when in each of its states (seed-criteria.ts), a task with
+// three attempts (seed-attempts.ts), and Land's scenes (seed-land.ts). Threads are created one at a
+// time, so each session takes the script queued for it. Agent tools are called through `/mcp` with
+// the session's own credential, as a provider would.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -19,6 +20,7 @@ import type { RoutedSlot } from "./routed-adapter.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
 import { seedAttempts } from "./seed-attempts.ts";
+import { seedCriteria } from "./seed-criteria.ts";
 import { seedLand } from "./seed-land.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
 
@@ -96,6 +98,10 @@ export class Seeder {
     });
     await this.#send(router.threadId, "Also update the docs when you're done.");
     await this.#chats();
+    const doneWhen = { ...this.#scene(), projectId: web, dir: join(projectsDir, "acme-web") };
+    await seedCriteria(doneWhen).catch((err: Error) =>
+      this.#log(`seed: Done when scenes cut short: ${err.message}`),
+    );
     // Claude's Personal 5-hour window resets in 2 hours (ui-engine.ts).
     const retryAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
     await seedAccounts({ e: this.#e, slots: this.#slots, projectId: api, retryAt, log: this.#log });

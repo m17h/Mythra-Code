@@ -11,7 +11,7 @@ import type {
   LandPreview,
   PlanBoard,
   PlanTickPreview,
-  Task,
+  SnapshotOf,
   ThreadSnapshot,
 } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
@@ -147,10 +147,8 @@ const tickPreview = (taskId: string) => h.query<PlanTickPreview>("plan.tickPrevi
 const notices = async (threadId: string) =>
   (await snap(threadId)).items.flatMap((i) => (i.type === "notice" ? [i.text] : []));
 
-const planItemOf = async (taskId: string) => {
-  const { snapshot } = await h.engine.snapshot("task", { taskId });
-  return (snapshot as { task: Task }).task.planItem;
-};
+const taskOf = async (taskId: string) =>
+  (await h.engine.snapshot("task", { taskId })).snapshot as SnapshotOf<"task">;
 
 describe("Plans", () => {
   it("sends a batch: each item alone in its own worktree from one commit, and once for a double click", async () => {
@@ -220,6 +218,12 @@ describe("Plans", () => {
     const projectId = await start();
     // Another item's line changed on main meanwhile, and the user has unrelated work in the folder.
     const item = await landItem(projectId, "M1.1", "summary.md", true);
+    // The engine's own seeder pinned what the item asks for (M4.1). A refused pin only leaves a log line.
+    const asked = await until(async () => {
+      const { criteria } = await taskOf(item.taskId);
+      return criteria.length > 1 ? criteria.map((c) => c.text) : null;
+    });
+    expect(asked).toEqual(["Write the summary", "Keep it short"]);
     commitPlan(PLAN.replace("Print them", "Print them all"), "all of them");
     writeFileSync(join(h.projectDir, "notes.txt"), "not committed\n");
     const before = planNow();
@@ -245,7 +249,8 @@ describe("Plans", () => {
     // The folder followed, with the user's own edit still in it.
     expect(git(h.projectDir, "status", "--porcelain")).toBe("M notes.txt");
     const tick = git(h.projectDir, "rev-parse", "main");
-    expect((await planItemOf(item.taskId))?.settled).toMatchObject({ as: "ticked", commit: tick });
+    const { planItem } = (await taskOf(item.taskId)).task;
+    expect(planItem?.settled).toMatchObject({ as: "ticked", commit: tick });
     const [link] = (await readBoard(projectId)).links;
     expect(link).toMatchObject({ item: "M1.1", state: "done", taskId: item.taskId });
     expect((await tickPreview(item.taskId)).state).toBe("ticked");

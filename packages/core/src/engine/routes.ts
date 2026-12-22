@@ -10,7 +10,6 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   ["runConfig.", "checks"],
   ["receipt.", "receipts"],
   ["attempt.", "receipts"],
-  ["criteria.", "receipts"],
   ["runSession.", "runSessions"],
   ["output.", "runSessions"],
   ["terminal.", "terminal"],

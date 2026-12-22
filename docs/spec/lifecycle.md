@@ -27,6 +27,7 @@ Timers (defaults; settings may not lower them below these):
 | `T_runStopGrace` | 5 s | Run session `stopping` before killing the job |
 | `T_checkTimeout` | per check, default 600 s | Check run |
 | `T_treeDebounce` | 300 ms | Tree hash recomputation after file events |
+| `T_treeMaxWait` | 2 s | The same, when file events never pause |
 | `T_idle` | 10 min | Engine idle exit |
 | `T_quarantinePoll` | 5 s | Checkout quarantine re-check |
 | `T_ticket` | 60 s | Client ticket validity |
@@ -77,7 +78,8 @@ States: `queued → starting → running → stopping → {completed, failed, in
 4. If the thread is a child: advance its child task (C6/C7).
 5. Leave the writer group (L3); the lease frees when no member of the group is active.
 6. Build a `Receipt` for `completed`/`interrupted`/`failed` when the checkout is Git and the turn was accepted.
-7. Trigger post-run checks (K1) when the tree differs from the last checked tree.
+7. Trigger post-run checks (K1): each check whose latest result isn't for this tree and its current
+   version. The Receipt lists those that already have one beside the new runs.
 8. `thread.activeTurnId = null`; dispatch the next queue entry (Q3).
 
 ### 2.2 Invariants
@@ -388,24 +390,62 @@ result comes from the attempt's changes.
 version instead) or a file listed in `inputs` changes hash in the project's base. `needsReapproval →
 approved` by `checks.reapprove`. `approved ⇄ disabled` by `checks.setEnabled`.
 
-### 9.3 Freshness [M4]
+### 9.3 Freshness [M4.2]
 
-Freshness is a **pure function**, recomputed on every input change and cached:
+Freshness is a **pure function** of trees and versions, computed whenever a result is served and never stored:
 
 ```
 freshness(result, attempt) =
-  unknown                         if attempt.liveTree is being recomputed
   stale[treeChanged]              if attempt.liveTree ≠ result.tree
-  stale[definitionChanged]        if check.version ≠ result.checkVersion or check.state ≠ approved
+  stale[definitionChanged]        if (check runs, and verdicts from one) check.version ≠ result.checkVersion or check.state ≠ approved
   stale[criterionChanged]         if (evaluations) criterion.version ≠ evaluation.criterionVersion
   stale[baseChanged]              if (reproduction) base result tree ≠ task.base.tree
+  unknown                         if attempt.liveTree isn't known, and nothing above already says stale
   current                         otherwise
 ```
 
-`liveTree` is recomputed from a temporary index (tracked + non-ignored untracked files) `T_treeDebounce` after
-the last file event in the checkout, and before any receipt is served.
+Every reason that applies is listed. A Receipt depends on its tree alone.
 
-Invariants:
+**The live tree** is hashed from a temporary index (tracked + non-ignored untracked files), and hashing leaves
+nothing behind in the repository (GIT-030). The engine watches a checkout while a client is subscribed to one
+of its threads or their task, and for a minute after:
+
+- `T_treeDebounce` after the last file event (`T_treeMaxWait` after the first, if they never pause) it hashes
+  the checkout again and publishes what changed. Without any result on it, there's nothing to hash for.
+- Events inside `.git`, and for paths Git ignores, don't count, so a build or a dev server doesn't cause a hash.
+- While everything is stale already, only putting the files back can change an answer, so it hashes less often:
+  it rests four times as long as the last hash took. While a turn runs too, only the turn's end can, so it
+  waits for that. The end snapshot is the live tree; it isn't hashed twice.
+- Asked for while an edit hasn't been hashed yet, a result that matched reads `unknown`, never `current`.
+- Before Mythra removes a worktree it stops watching it. The files of a removed checkout are what its newest
+  Receipt describes, so that Receipt and its verdicts stay as they were.
+- `receipt.get`, `receipt.list`, `checkRun.get`, `criteria.history` and the commands that name a tree read the
+  live tree first; they never answer from an old one.
+
+### 9.4 Done criteria and verdicts [M4.1]
+
+A criterion is `{version, removed}` on its task. A verdict (`CriterionEvaluation`) is written once, for one
+attempt, criterion version and tree. protocol.md §5.4 has the wire rules.
+
+| # | Event | Guard | Effects |
+| --- | --- | --- | --- |
+| V1 | `criteria.pin` | the project is a Git repository; for `command`, a check to link, or a trusted project and scope `host` to make one | version 1. A check that already has a result on an attempt gives its verdict now (V4) |
+| V2 | `criteria.edit` | not removed; the text or the check differs (else nothing happens) | version + 1; the old text is kept; older verdicts read `criterionChanged`; V4 for the new version |
+| V3 | `criteria.remove` | not removed | `removed`; the verdicts stay; a check made only for it is disabled (a reproduction check never is) |
+| V4 | the newest result of the linked check on an attempt has no verdict for the current version | the run `passed` or `failed` on the attempt, at the check's current version; a pass that `needsReview` [M4.4] doesn't count | `passed` / `failed`, for the run's tree, at the run's end |
+| V5 | `criteria.signOff` | `statement` or `manual`; the attempt is open; `tree` is the live tree | `signedOff` |
+| V6 | `criteria.override` | `command`; the attempt is open; `tree` is the live tree; the verdict that counts is `failed` and current | `overridden`, with the reason |
+| V7 | `criteria.revoke` | a sign-off or an override, not revoked yet | `revokedAt`; the verdict before it counts again |
+| V8 | an attempt's newest Receipt has no claim for the current version | the agent's report names the criterion's text under `verified` | `claimed`, for the Receipt's tree |
+
+V4 and V8 are comparisons, not events: they run after a check run ends, after a Receipt, after V1 and V2, and
+at engine start, and write only what's missing. So a crash between a run's end and its verdict loses nothing.
+
+**The verdict that counts** for a criterion on an attempt: leave out revoked ones; leave out claims unless
+there's nothing else; take the current ones if there are any; take the latest. **Met** = that verdict is
+`passed` or `signedOff`, and current.
+
+Invariants (checks, freshness and verdicts):
 - **I-K1** Every check result records tree, command, cwd, toolchain, exit code and bounded output.
 - **I-K2** Only `approved` definitions run; a changed definition or input needs re-approval first.
 - **I-K3** Candidate checks never run while an agent (or a shared child) can write the same checkout.
@@ -413,7 +453,9 @@ Invariants:
 - **I-K5** [M4] Overrides and sign-offs are bound to a tree and go stale by the same rule; an override never
   renders as a pass.
 - **I-K6** Agent claims (`mythra_report`) never produce a check result or a criterion status other than
-  `claimed`.
+  `claimed`, and an agent can't pin, edit, remove, sign off, override or revoke.
+- **I-K7** [M4] A verdict's version, tree, status and evidence never change once written, and it's never
+  deleted: revoking adds `revokedAt`, and freshness is computed beside it.
 - **I-K8** [M4.4] A disposable tree holds one run and is deleted when that run ends, however it ends. What a
   crash or a file still in use left behind is deleted before the next reproduction run, and when the engine
   starts.
@@ -541,7 +583,9 @@ is absent.
 | 10 | otherwise | `idle` |
 
 Desk bucket mapping (protocol `DeskEntry.bucket`): 1 ← `unresolved`, `waitingOnYou`, `held`, quarantined
-checkout, reached budget, provider signed out, held child results or follow-ups (`childResultsHeld`); 2 ← latest receipt has a `failed`/`errored`/`timedOut` check;
+checkout, reached budget, provider signed out, held child results or follow-ups (`childResultsHeld`); 2 ← latest receipt has a `failed`/`errored`/`timedOut` check
+(a check that ran again since counts by its newest run on the attempt, unless that was cancelled; so
+does one that first ran after the receipt);
 3 ← `review = unreviewed` and `idle`; 4 ← `starting`, `running`, `stopping`, `queued`, `checking`,
 `waitingChildren`, and a thread with nothing else on the Desk that owns waiting follow-ups
 (`followUpWaiting`). Waiting follow-ups never add a bucket of their own to a thread that has an

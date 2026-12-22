@@ -126,8 +126,12 @@ export const StaleReason = z.enum([
   "criterionChanged",
   "baseChanged",
 ]);
+export type StaleReason = z.infer<typeof StaleReason>;
 
-/** [M4] */
+/**
+ * Whether a result still describes the files as they are (M4.2). Computed when served, never
+ * stored. `unknown`: the files are being read, or can't be.
+ */
 export const Freshness = z.discriminatedUnion("state", [
   z.object({ state: z.literal("current") }),
   z.object({ state: z.literal("stale"), reasons: z.array(StaleReason).min(1) }),
@@ -192,6 +196,7 @@ export const CheckRun = z.object({
    * until the user has looked. Absent when there's nothing to look at.
    */
   needsReview: z.array(ReviewReason).min(1).optional(),
+  /** On `passed` and `failed` runs (M4.2). */
   freshness: Freshness.optional(),
   startedAt: Iso.optional(),
   endedAt: Iso.optional(),

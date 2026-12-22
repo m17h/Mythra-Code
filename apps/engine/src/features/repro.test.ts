@@ -5,7 +5,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CheckRun, Receipt, SnapshotOf, ThreadSnapshot } from "@mythra/protocol";
+import {
+  type CheckRun,
+  type Receipt,
+  type SnapshotOf,
+  type ThreadSnapshot,
+  verdictOf,
+} from "@mythra/protocol";
 import { afterEach, expect, it } from "vitest";
 import { FeatureHarness, until } from "./test-harness.ts";
 
@@ -47,13 +53,14 @@ async function attempt(projectId: string): Promise<string> {
 }
 
 /** Saves the reproduction check for the thread's task and runs it on the latest Receipt's files. */
-async function reproduce(projectId: string, threadId: string): Promise<void> {
+async function reproduce(projectId: string, threadId: string): Promise<string> {
   const { checkId } = await h.ok<{ checkId: string }>("checks.save", {
     projectId,
     threadId,
     draft: { name: "adds", command: "node repro.mjs", kind: "reproduction" },
   });
   await h.ok("checks.run", { threadId, checkIds: [checkId] });
+  return checkId;
 }
 
 async function snap(threadId: string): Promise<ThreadSnapshot> {
@@ -97,7 +104,7 @@ it("compares each attempt with the task's own start, and can't be passed by edit
   writeFileSync(join(h.projectDir, "add.mjs"), "export const add = () => 3;\n");
   git("commit", "-qam", "something else");
 
-  await reproduce(projectId, a);
+  const checkId = await reproduce(projectId, a);
   const own = await ended(first.receipt.id);
   expect(own.checkRuns.map((r) => [r.target, r.status, r.needsReview])).toEqual([
     ["base", "failed", undefined],
@@ -107,6 +114,18 @@ it("compares each attempt with the task's own start, and can't be passed by edit
   const { taskId } = (await snap(a)).thread;
   const task = async () =>
     (await h.engine.snapshot("task", { taskId })).snapshot as SnapshotOf<"task">;
+  // It proves a done criterion too (M4.1), from the result it already has.
+  const { criterionId } = await h.ok<{ criterionId: string }>(
+    "criteria.pin",
+    { taskId, kind: "command", text: "node repro.mjs", checkId },
+    { expectRev: (await task()).task.rev },
+  );
+  const verdict = async (threadId: string) => {
+    const s = await task();
+    const c = s.criteria.find((x) => x.id === criterionId);
+    return c && verdictOf(c, s.evaluations, threadId)?.status;
+  };
+  await until(async () => (await verdict(a)) === "passed");
   const { threadId: b } = await h.ok<{ threadId: string }>(
     "attempt.tryAnother",
     { sourceThreadId: a, binding: BINDING },
@@ -134,6 +153,15 @@ it("compares each attempt with the task's own start, and can't be passed by edit
   expect(all.threads.map((t) => t.label)).toEqual(["A", "B"]);
   expect(all.receipts.map((r) => r.threadId)).toEqual([a, b]);
   expect(all.checkRuns).toHaveLength(3);
+  // B on its own has the run on the base too, though A made it.
+  expect((await snap(b)).checkRuns.map((r) => r.threadId).sort()).toEqual([a, b].sort());
+
+  // A's pass says nothing about B, and letting go of the criterion leaves the check running.
+  await until(async () => (await verdict(b)) === "failed");
+  await h.ok("criteria.remove", { criterionId }, { expectRev: 0 });
+  const { checks } = (await h.engine.snapshot("project", { projectId }))
+    .snapshot as SnapshotOf<"project">;
+  expect(checks.map((d) => [d.id, d.state])).toEqual([[checkId, "approved"]]);
 
   await until(() => copies().length === 0);
   const listed = git("worktree", "list", "--porcelain").toString();

@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
+import { selectItem } from "./selectors.ts";
 import { type EntityOf, entityIdOf, Store } from "./store.ts";
 
 // Each thread's order is patched on every change, never rebuilt while text streams. A patch that
-// went wrong would show messages out of order, twice, or not at all.
+// went wrong would show messages out of order, twice, or not at all, or find another item by an id.
 it("keeps every thread's items in order through any mix of changes", () => {
   type Item = EntityOf<"item">;
   let seed = 7;
@@ -19,7 +20,8 @@ it("keeps every thread's items in order through any mix of changes", () => {
   /** What each thread should hold, by `seq`. */
   const model = { a: new Map<number, { text: string }>(), b: new Map<number, { text: string }>() };
   for (let n = 0; n < 400; n++) {
-    const before = state().threadItems;
+    const old = state();
+    const before = old.threadItems;
     const [changed, other] = below(2) ? (["a", "b"] as const) : (["b", "a"] as const);
     const held = model[changed];
     store.update((tx) => {
@@ -45,12 +47,19 @@ it("keeps every thread's items in order through any mix of changes", () => {
           tx.replaceHolder(changed, page);
           held.clear();
           for (const { value } of page) held.set(value.seq, value);
-        } else upsert(100 + n);
+        } else upsert(100 + 4 * n + op); // at the end, sometimes several at once
       }
     });
     for (const id of ["a", "b"] as const) {
       const inOrder = [...model[id]].sort(([a], [b]) => a - b).map(([, value]) => value);
       expect(state().threadItems.get(id) ?? []).toEqual(inOrder);
+      // An id finds its own item, or nothing once it's gone, also in the state from before.
+      const lists = [state(), old].map((s) => [s, s.threadItems.get(id) ?? []] as const);
+      const ids = [...new Set(lists.flatMap(([, items]) => items.map((i) => i.id)))];
+      for (const [s, items] of lists) {
+        const found = ids.map((itemId) => selectItem(s, id, itemId));
+        expect(found).toEqual(ids.map((itemId) => items.find((i) => i.id === itemId)));
+      }
     }
     // The other thread's page has nothing to render.
     expect(state().threadItems.get(other)).toBe(before.get(other));

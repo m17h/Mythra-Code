@@ -3,7 +3,7 @@
 // doesn't re-render on unrelated updates. Order is the engine's where it has one (Desk: bucket, then
 // `since`); everything else is sorted here for display only, never to infer state.
 import type { ClientState, EntityOf, ItemPaging, OutputBuffer, TopicStatus } from "./store.ts";
-import { SINGLETON_ID } from "./store.ts";
+import { itemById, SINGLETON_ID } from "./store.ts";
 
 type Thread = EntityOf<"thread">;
 type Item = EntityOf<"item">;
@@ -101,6 +101,10 @@ export function selectThreadItems(s: ClientState, threadId: string): ThreadItems
   transcripts.set(items ?? paging, value);
   return value;
 }
+
+/** One of a thread's items, by id. Cheap in a long thread, also while text streams into it. */
+export const selectItem = (s: ClientState, threadId: string, id: string): Item | undefined =>
+  itemById(s.threadItems.get(threadId) ?? NO_ITEMS, id);
 
 const OPEN_REQUEST_STATES: ReadonlySet<string> = new Set(["open", "claimed"]);
 

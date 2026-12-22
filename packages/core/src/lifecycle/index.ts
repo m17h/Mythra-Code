@@ -3,6 +3,7 @@ export * from "./activity.ts";
 export * from "./budget.ts";
 export * from "./check-run.ts";
 export * from "./child-task.ts";
+export * from "./criterion.ts";
 export * from "./delivery.ts";
 export * from "./engine.ts";
 export * from "./lease.ts";

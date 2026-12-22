@@ -77,6 +77,13 @@ export interface GitPort {
   ): Promise<{ files: string[]; truncated: boolean }>;
   /** The working tree's tree id right now, without pinning it. */
   liveTree(path: string): Promise<string>;
+  /**
+   * The same id and nothing else: the tree itself can't be read afterwards, and the repository
+   * doesn't grow, however often it's asked (GIT-030). Default `liveTree`.
+   */
+  hashTree?(path: string): Promise<string>;
+  /** Which of these paths, relative to `path`, Git ignores. Without it, every change counts. */
+  ignoredPaths?(path: string, files: readonly string[]): Promise<ReadonlySet<string>>;
   diff(path: string, fromTree: string, toTree: string): Promise<GitDiffSummary>;
   filePatch(
     path: string,

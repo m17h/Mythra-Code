@@ -89,6 +89,20 @@ export function entityIdOfRef(type: EntityType, refId: string): string {
   return SINGLETONS.has(type) ? SINGLETON_ID : refId;
 }
 
+/**
+ * Where each item is in its thread's list, for the lists something was looked up in. A thread's
+ * lists share one until its order changes: new text leaves every item where it is, and an item
+ * added at the end is past the end of the older lists.
+ */
+const places = new WeakMap<readonly Item[], Map<string, number>>();
+
+/** An item of a thread's list, by id. */
+export function itemById(items: readonly Item[], id: string): Item | undefined {
+  const at = places.get(items) ?? new Map(items.map((item, i) => [item.id, i]));
+  places.set(items, at);
+  return items[at.get(id) ?? -1];
+}
+
 const OUTPUT_TAIL_MAX = 256 * 1024;
 
 export interface Entry {
@@ -351,7 +365,14 @@ class Draft implements Tx {
       else unsorted.add(threadId);
     }
     const next = new Map(this.base.threadItems);
-    for (const [threadId, list] of lists) next.set(threadId, list);
+    for (const [threadId, list] of lists) {
+      next.set(threadId, list);
+      const old = this.base.threadItems.get(threadId) ?? [];
+      const at = places.get(old);
+      if (!at) continue;
+      list.slice(old.length).forEach((item, i) => void at.set(item.id, old.length + i));
+      places.set(list, at);
+    }
     for (const threadId of unsorted) {
       const list = [...this.items.values()].filter((i) => i.threadId === threadId);
       list.sort((a, b) => a.seq - b.seq);

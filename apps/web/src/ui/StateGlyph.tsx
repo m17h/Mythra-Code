@@ -13,6 +13,7 @@ export type GlyphKind =
   | "review" // ready to review
   | "failed" // a check or a run failed
   | "passed" // a check passed
+  | "accepted" // a check failed and you accepted it (M4.1): a failure still, never a pass
   | "queued" // queued; a follow-up waiting
   | "unverified" // a statement nobody has proven yet
   | "done" // a sub-agent is done (grey, never green)
@@ -25,6 +26,7 @@ export const GLYPH_LABEL: Record<GlyphKind, string> = {
   review: "Ready to review",
   failed: "Failed",
   passed: "Passed",
+  accepted: "Failed, accepted by you",
   queued: "Queued",
   unverified: "Not proven yet",
   done: "Done",
@@ -52,6 +54,12 @@ function Mark({ kind, size, pop }: { kind: GlyphKind; size: IconSize; pop: strin
       return (
         <span className={`${styles.passed} ${pop}`}>
           <Icon name="check-circle" size={size} />
+        </span>
+      );
+    case "accepted":
+      return (
+        <span className={`${styles.quiet} ${pop}`}>
+          <Icon name="x-circle" size={size} />
         </span>
       );
     case "queued":

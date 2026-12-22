@@ -34,6 +34,12 @@
   color: var(--text-3);
 }
 
+/* From before the files changed: its glyph and result are ghosts, as on the other checks. */
+.side[data-ghost] > :nth-child(2),
+.side[data-ghost] > :nth-child(3) {
+  opacity: var(--ghost);
+}
+
 .facts {
   margin-left: auto;
   font-size: var(--fs-meta);
