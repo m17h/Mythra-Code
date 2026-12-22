@@ -71,6 +71,15 @@ export function NewThreadPage() {
     return () => holdGlide(el);
   }, []);
 
+  // Picking Chat or a project (New thread's menu, the chip, Ctrl+N) leaves you ready to type. A frame
+  // later, so it lands after the menu hands focus back to its opener.
+  const choice = chat ? CHAT : project?.id;
+  useEffect(() => {
+    if (!choice) return;
+    const frame = requestAnimationFrame(() => page.current?.querySelector("textarea")?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [choice]);
+
   const choose = (p: Project) =>
     void navigate({ to: "/new", search: { project: p.id }, replace: true });
   const opened = (threadId: string, projectId: string) => {
