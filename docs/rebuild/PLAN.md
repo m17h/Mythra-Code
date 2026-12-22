@@ -679,7 +679,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [ ] F12 The Inbox drops its list of keyboard shortcuts; the shortcuts button shows them.
   - [ ] F13 The top favorite is the default model for new threads (drag to reorder, marked Default); the picker shows only providers that are set up, each with its real logo.
   - [ ] F14 Choosing an effort keeps the model picker open; right-click sets the default effort (Medium to start).
-  - [ ] F15 The composer glides up or down when a notice under it appears or closes (the voice key notice first).
+  - [x] F15 The composer glides up or down when a notice under it appears or closes (the voice key notice first).
   - [ ] F16 The right-click menu drops Back, Refresh, Save as, Print, Inspect and Share; editing and spelling stay.
   - [ ] F17 Share saves a thread as one self-contained HTML file that looks like the thread in the app.
   - [ ] F18 Feedback: select part of an agent's answer and attach it to the next message as quoted context; copy and paste work everywhere.
