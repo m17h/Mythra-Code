@@ -1,5 +1,6 @@
 // One perf run: what a user does with eight threads working at once and a very long conversation
 // open, timed in the page (probe.js) and, for its CPU and memory, in the engine.
+import { execFile } from "node:child_process";
 import { cpus } from "node:os";
 import type { EngineOp, EngineStats } from "./messages.ts";
 import { BIG_TITLE, SMALL_TITLE } from "./seed.ts";
@@ -8,7 +9,8 @@ import type { Webview } from "./webview.ts";
 export type Ask = <T = unknown>(op: EngineOp) => Promise<T>;
 /**
  * A metric's name → its value this run. Lower is better, but for the ones that say what the run was
- * up against: this PC's load, how much slower the page ran and how much text streamed.
+ * up against: this PC's load, its graphics card's clock, how much slower the page ran and how much
+ * text streamed.
  */
 export type Values = Record<string, number>;
 
@@ -44,6 +46,20 @@ function cpuTime(): { busy: number; all: number } {
     t.busy += all - times.idle;
   }
   return t;
+}
+
+/**
+ * The graphics card's clock in MHz, or null without an NVIDIA card. Drawing depends on it: an idle card
+ * runs at about a tenth of its speed, and wakes when any program on the PC needs it.
+ */
+function gpuClock(): Promise<number | null> {
+  const query = ["--query-gpu=clocks.gr", "--format=csv,noheader,nounits"];
+  return new Promise((done) => {
+    execFile("nvidia-smi", query, { windowsHide: true }, (err, out) => {
+      const mhz = Number.parseInt(out, 10);
+      done(err || Number.isNaN(mhz) ? null : mhz);
+    });
+  });
 }
 
 const seconds = (ms: number) => ms / 1000;
@@ -139,8 +155,9 @@ export class Run {
       (100 * (after.cpuMs - before.cpuMs)) / wall;
     this.values["page main thread busy, 8 streaming (%)"] =
       (100 * (now.TaskDuration - page.TaskDuration)) / (now.Timestamp - page.Timestamp);
-    this.values["text flushes per second (load check)"] =
-      (after.flushes - before.flushes) / seconds(wall);
+    const flushes = after.flushes - before.flushes;
+    if (flushes === 0) throw new Error("no text streamed: this would time an idle app");
+    this.values["text flushes per second (load check)"] = flushes / seconds(wall);
     this.values["engine memory, 8 streaming (MB)"] = after.rss / MB;
   }
 
@@ -172,7 +189,9 @@ export class Run {
     await v.run("__perf.long()");
     await v.run("__perf.startFrames()");
     const sent: Promise<void>[] = [];
+    const clocks: Promise<number | null>[] = [];
     for (const deltaY of [-150, 150]) {
+      clocks.push(gpuClock());
       const end = performance.now() + SCROLL_MS / 2;
       while (performance.now() < end) {
         sent.push(v.wheel(at, deltaY));
@@ -187,6 +206,8 @@ export class Run {
     this.values[`scroll longest frame, ${where} (ms)`] = Math.max(...gaps);
     this.values[`scroll time in frames under 60 fps, ${where} (%)`] = (100 * late) / total;
     this.values[`scroll frames with a gap, ${where} (%)`] = (100 * blank) / (gaps.length + 1);
+    const clock = (await Promise.all(clocks)).filter((mhz) => mhz !== null);
+    if (clock.length) this.values[`graphics card clock, ${where} (MHz)`] = Math.min(...clock);
     await this.#note(`scroll, ${where}`);
     await v.run("__perf.jump()");
     await sleep(500);

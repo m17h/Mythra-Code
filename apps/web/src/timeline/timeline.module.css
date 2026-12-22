@@ -47,6 +47,24 @@
   contain: layout style;
 }
 
+/* Each row is a layer of its own: drawn once, and only moved from then on. Otherwise every scroll step
+ * draws all the rows in view again, and a graphics card that is saving power misses frames over it.
+ * It mustn't change how text looks. At 100% scaling text has subpixel antialiasing, which only lasts
+ * with `opacity` and an opaque row; from 150% up it has none, and `transform` keeps it that way. In
+ * between, an opaque row's edge would show as a faint line, so there the rows aren't layers. */
+@media (resolution: 1dppx) {
+  .row {
+    background: var(--bg-content);
+    will-change: opacity;
+  }
+}
+
+@media (min-resolution: 1.5dppx) {
+  .row {
+    will-change: transform;
+  }
+}
+
 .measure {
   width: 100%;
   max-width: calc(var(--measure) + 2 * var(--sp-24));

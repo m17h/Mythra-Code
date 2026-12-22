@@ -130,9 +130,10 @@ tokens, so most components need nothing:
 
 How to stay inside it:
 
-1. `transform` and `opacity` only; `will-change` only while something moves, then removed. A spinner
-   that can turn for hours takes thousands of turns per iteration (`ui/Icon.module.css`): as each
-   iteration ends, the browser runs the whole page at the display's full rate for a moment.
+1. `transform` and `opacity` only; `will-change` only while something moves, then removed (timeline rows
+   keep theirs, rule 5). A spinner that can turn for hours takes thousands of turns per iteration
+   (`ui/Icon.module.css`): as each iteration ends, the browser runs the whole page at the display's
+   full rate for a moment.
 2. **Read, then write:** measure every rect first, change the DOM once, then start animations. Never
    interleave measuring and writing in a loop.
 3. **Virtualize everything that grows:** the timeline, the sidebar, Run output and terminal scrollback,
@@ -141,6 +142,8 @@ How to stay inside it:
    incrementally; Shiki highlights in a worker.
 5. `content-visibility: auto` for off-screen blocks with a `contain-intrinsic-size` from their last
    height; `contain: layout paint` on the sidebar, the Agents panel, the drawer and each timeline item.
+   Timeline rows are layers of their own, so scrolling moves them instead of drawing them again at every
+   step. `timeline.module.css` says how that leaves the text's antialiasing as it is.
 6. **Timers update text, not trees:** "Running 4:13" changes one text node once a second. Relative ages
    update once a minute, all together; the Agents panel's ages are coarse ("3m").
 7. No blur or `backdrop-filter` on large surfaces; shadows only on small floating things.
