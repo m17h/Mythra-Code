@@ -191,3 +191,28 @@ it("without work details, keeps the conversation and leaves out the work", async
     expect(page.html, type).not.toMatch(KINDS[type].shows);
   expect(engine.requests.some((r) => r.method === "output.read")).toBe(false);
 });
+
+it("shows the passages a message gave feedback on: whole, once, redacted, with their model", async () => {
+  // The key crosses the 200th character, where the app's own card stops.
+  const text = `See C:\\Users\\sam\\notes.\n${"word ".repeat(34)}${key} and the end`;
+  engine.put("turn", {
+    ...{ id: "trn_1", rev: 1, threadId, seq: 1, input: { text: "Go" }, origin: "user" },
+    ...{ binding: { ...thread.binding, provider: "claude", model: "opus" } },
+    ...{ runtime: { generation: 1 }, stopRequested: false, status: "completed" },
+    ...{ delivery: "accepted", createdAt: TEST_TIME },
+  });
+  engine.handle("providers.models", () => ({ models: [{ id: "opus", label: "Opus 5.5" }] }));
+  const feedback = [{ itemId: "itm_1", text }];
+  const sent = { type: "user", text: "Shorter", origin: "user", attachments: [], feedback };
+  engine.put("item", makeItem({ id: "itm_99", threadId, seq: 99, ...sent } as never));
+
+  const page = await share({ work: false, mode: "light", hideHome: true });
+  const doc = new DOMParser().parseFromString(page.html, "text/html");
+  const [card, ...more] = doc.querySelectorAll('ul[aria-label="Feedback on"] details > summary');
+  expect(more).toEqual([]);
+  expect(card?.textContent).toMatch(
+    /^See ~\\notes\.\n(word ){34}‹removed› and the endOpus 5\.5's reply, /,
+  );
+  expect(page.html).not.toMatch(/sk-proj|sam/);
+  expect(page.secrets).toBe(2); // this one and the first message's
+});

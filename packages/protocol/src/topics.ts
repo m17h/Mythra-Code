@@ -45,7 +45,7 @@ import { Count, type EntityType, type Tag } from "./primitives.ts";
 
 export const ThreadSnapshot = z.object({
   thread: Thread,
-  /** Non-terminal turns + the last 20 terminal ones. */
+  /** Non-terminal turns, the last 20 terminal ones, and those of `items` (newest first, to 1 MiB). */
   turns: z.array(Turn),
   /** Ordered. */
   queue: z.array(QueueEntry),

@@ -62,8 +62,15 @@ export const queries = {
       afterSeq: Count.optional(),
       /** Default 100. */
       limit: z.int().min(1).max(200).optional(),
+      /** Only these, wherever they are in the thread; the rest is then ignored. */
+      itemIds: z.array(ItemId).min(1).max(20).optional(),
     }),
-    z.object({ items: z.array(Item), hasMore: z.boolean() }),
+    z.object({
+      items: z.array(Item),
+      hasMore: z.boolean(),
+      /** The turns of `items`, newest first up to 1 MiB, in order. Absent from an older engine. */
+      turns: z.array(Turn).optional(),
+    }),
   ),
   "thread.turns": query(
     z.object({

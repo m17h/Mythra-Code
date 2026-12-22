@@ -35,6 +35,7 @@ import { deskEntriesFor, sortDesk } from "./desk.ts";
 import { followUpDeskReadsFor, parseFollowUpDesk } from "./desk-follow-ups.ts";
 import { notFound, unsupported } from "./errors.ts";
 import type { RecentlyFinished } from "./finished-work.ts";
+import { turnsWithin } from "./item-turns.ts";
 import type { FeaturePorts, ProviderPort } from "./ports.ts";
 import type { TopicSnapshotRead } from "./publish.ts";
 import { parseReview, reviewReadsFor } from "./review.ts";
@@ -201,8 +202,10 @@ async function threadSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSn
     turns: {
       sql: `SELECT doc FROM turns WHERE thread_id = ? AND (status IN ${LIVE_TURN_STATUSES} OR id IN
               (SELECT id FROM turns WHERE thread_id = ? AND status NOT IN ${LIVE_TURN_STATUSES}
-               ORDER BY seq DESC LIMIT ${TERMINAL_TURNS_IN_SNAPSHOT})) ORDER BY seq`,
-      params: [id, id],
+               ORDER BY seq DESC LIMIT ${TERMINAL_TURNS_IN_SNAPSHOT}) OR id IN
+              (${turnsWithin(`SELECT turn_id FROM (SELECT turn_id FROM items WHERE thread_id = ?
+                 ORDER BY seq DESC LIMIT ${ITEMS_IN_SNAPSHOT})`)})) ORDER BY seq`,
+      params: [id, id, id],
     },
     queue: {
       sql: `SELECT doc FROM queue_entries WHERE thread_id = ?

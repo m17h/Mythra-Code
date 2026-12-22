@@ -10,6 +10,7 @@ import { previewLand } from "../land/facts.ts";
 import { readBoard } from "../plans/board.ts";
 import { listPlans } from "../plans/files.ts";
 import { previewTick } from "../plans/tick-facts.ts";
+import type { Row } from "../store/messages.ts";
 import { previewUndo } from "../undo/plan.ts";
 import { readBlob } from "../visuals/blob-read.ts";
 import { agentContext } from "./agent-context.ts";
@@ -17,6 +18,7 @@ import { cleanupPreview } from "./cleanup/preview.ts";
 import type { EngineCore } from "./core.ts";
 import { type DiffScope, diffFile, diffSummary } from "./diffs.ts";
 import { unsupported } from "./errors.ts";
+import { turnsWithin } from "./item-turns.ts";
 import { featureFor } from "./routes.ts";
 import { parseDocs } from "./rows.ts";
 
@@ -29,14 +31,32 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
     case "thread.items": {
       const limit = p.limit ?? 100;
       const after = p.afterSeq !== undefined;
+      const page = async (rows: Row[], more: boolean, newestFirst = false) => {
+        const items = parseDocs<Item>(rows);
+        const turnIds = JSON.stringify([...new Set(items.flatMap((i) => i.turnId ?? []))]);
+        const turns = await store.all(
+          `SELECT doc FROM turns WHERE id IN (${turnsWithin("SELECT value FROM json_each(?)")})
+             ORDER BY seq`,
+          [turnIds],
+        );
+        if (newestFirst) items.reverse();
+        return { items, hasMore: more, turns: parseDocs<Turn>(turns) };
+      };
+      if (p.itemIds) {
+        const found = await store.all(
+          `SELECT doc FROM items WHERE thread_id = ? AND id IN (SELECT value FROM json_each(?))
+             ORDER BY seq`,
+          [p.threadId, JSON.stringify(p.itemIds)],
+        );
+        return page(found, false);
+      }
       const rows = await store.all(
         after
           ? "SELECT doc FROM items WHERE thread_id = ? AND seq > ? ORDER BY seq LIMIT ?"
           : "SELECT doc FROM items WHERE thread_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?",
         [p.threadId, after ? p.afterSeq : (p.beforeSeq ?? Number.MAX_SAFE_INTEGER), limit + 1],
       );
-      const items = parseDocs<Item>(rows.slice(0, limit));
-      return { items: after ? items : items.reverse(), hasMore: rows.length > limit };
+      return page(rows.slice(0, limit), rows.length > limit, !after);
     }
     case "thread.turns": {
       const limit = p.limit ?? 20;

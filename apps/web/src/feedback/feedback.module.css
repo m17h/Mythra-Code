@@ -125,6 +125,36 @@
   color: var(--text-3);
 }
 
+/* On a shared page: a fold with the whole passage in it (Chips.tsx, SavedChip) */
+.saved {
+  flex: 1;
+  min-width: 0;
+  border-radius: inherit;
+}
+
+.saved .lines {
+  flex: 1;
+}
+
+.saved .chev {
+  flex: none;
+  height: var(--lh-ui);
+  color: var(--text-3);
+}
+
+.saved[open] .chev {
+  transform: rotate(90deg);
+}
+
+.saved[open] .excerpt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chip:has(> .saved[open]) {
+  width: 440px; /* as wide as the app's card with all of it */
+}
+
 .x {
   position: absolute;
   top: var(--sp-6);
