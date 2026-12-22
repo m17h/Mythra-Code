@@ -4,7 +4,7 @@ import type { FolderBytes, Gh, Git, DiffSummary as GitDiffSummary, TreeChange } 
 /** Land (src/land) drives @mythra/git's land, remote and gh functions with these runners. */
 export interface LandTools {
   git: Git;
-  /** The GitHub CLI; tests point it at a fake. */
+  /** The GitHub CLI, also for a new project's repository; tests point it at a fake. */
   gh: Gh;
 }
 

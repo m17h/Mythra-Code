@@ -6,6 +6,7 @@ export * from "./disk.ts";
 export * from "./downgrade/index.ts";
 export * from "./entities/index.ts";
 export * from "./errors.ts";
+export * from "./github-name.ts";
 export * from "./http.ts";
 export * from "./ids.ts";
 export { ProjectConfigFile } from "./methods/agent-config.ts";
@@ -18,6 +19,7 @@ export type {
   StreamSpec,
 } from "./methods/define.ts";
 export { DISK_CLEAN_MAX } from "./methods/disk.ts";
+export { ProjectGitHub } from "./methods/projects.ts";
 export { ThreadCheckoutChoice } from "./methods/threads.ts";
 export * from "./primitives.ts";
 export * from "./registry.ts";

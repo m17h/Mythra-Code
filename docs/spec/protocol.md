@@ -390,8 +390,11 @@ interface Commands {
   // ── Projects [A1] ───────────────────────────────────────────── target       exp   scope
   "project.add":        { args: { path: string; name?: string };                                       // —      —    host
                           result: { projectId: ProjectId } };
-  "project.create":     { args: { parent: string; name: string; git?: boolean };                       // —      —    host
-                          result: { projectId: ProjectId; path: string } };                          // new empty folder `name` in `parent` (absolute, existing), `git init` if asked, then adopted; an existing target only when empty
+  "project.create":     { args: { parent: string; name: string; github?: { name: string } };           // —      —    host
+                          result: { projectId: ProjectId; path: string; github?: ProjectGitHub } };  // new empty folder `name` in `parent` (absolute, existing), `git init`, then adopted; an existing target only when empty
+                          // `github` also makes a private repository with the user's `gh`, as `origin` (decisions/0017). When it
+                          // fails the project is still made. ProjectGitHub = { state: "created" | "notCreated" | "unsure";
+                          // url: string | null; problem: string | null /* a sentence to show */ }; `unsure`: gh never answered (GIT-035)
   "project.update":     { args: { projectId: ProjectId; patch: Partial<Pick<Project,
                             "name" | "worktreeSetupCommand" | "defaultProvider" | "defaultModel">> };   // project opt  host
                           result: {} };
@@ -679,6 +682,7 @@ interface Queries {
   "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
+  "github.status":      { params: {}; result: { state: "ready" | "missing" | "signedOut" | "error" } }; // the user's `gh`, on github.com (decisions/0017)
   "plan.list":          { params: { projectId: ProjectId }; result: { plans: PlanFile[] /* ≤ 50, the likeliest first */ } }; // [M5] §5.12
   "plan.read":          { params: { projectId: ProjectId; path: string }; result: PlanBoard };
   "plan.tickPreview":   { params: { taskId: TaskId; item?: string /* a key from `choices` */ }; result: PlanTickPreview };

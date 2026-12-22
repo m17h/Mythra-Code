@@ -6,6 +6,7 @@ import {
   DEFAULT_USAGE_SHOW,
   DEFAULT_WINDOW_CLOSE,
   type Project,
+  repoNameProblem,
   type Settings,
   type SettingsPatch,
   type Task,
@@ -18,7 +19,7 @@ import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
 import { patch } from "../support.ts";
 import { putAggregate, putSettings, type Tx } from "../tx.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal } from "./context.ts";
-import { createProjectFolder } from "./project-folder.ts";
+import { createProjectFolder, createProjectRepo } from "./project-folder.ts";
 
 async function project(ctx: HandlerCtx, id: string): Promise<Project> {
   const p = await loadProject(ctx.core.store, id);
@@ -123,13 +124,22 @@ export const projectHandlers: HandlerTable = {
       tx.result = { projectId: (await adopt(ctx, tx, at, a.path, a.name)).id };
     }),
 
-  /** M3.16: a new folder (and repository), then adopted like `project.add`. */
-  "project.create": async (ctx, a: { parent: string; name: string; git?: boolean }) => {
+  /**
+   * M3.16: a new folder and repository, then adopted like `project.add`. A GitHub repository that
+   * couldn't be made never fails the command. If the engine dies on the way, a resend finds a folder
+   * that isn't empty and is refused, so `gh` never runs twice for one command.
+   */
+  "project.create": async (ctx, a: { parent: string; name: string; github?: { name: string } }) => {
     refuseChatsFolder(ctx, a.parent);
+    const problem = a.github && repoNameProblem(a.github.name);
+    if (problem) throw new EngineError("INVALID_PARAMS", `GitHub repository: ${problem}`);
     const folder = await createProjectFolder(ctx.core.ports.git, a);
+    const github = a.github
+      ? await createProjectRepo(ctx.core.ports.land.gh, folder, a.github.name)
+      : undefined;
     return onGlobal(ctx, async (tx, at) => {
       const p = await adopt(ctx, tx, at, folder, a.name);
-      tx.result = { projectId: p.id, path: p.path };
+      tx.result = { projectId: p.id, path: p.path, ...(github ? { github } : {}) };
     });
   },
 

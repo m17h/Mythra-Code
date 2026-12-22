@@ -38,12 +38,15 @@ export {
   listFiles,
 } from "./files.ts";
 export {
+  type CreatedRepo,
   createGh,
+  createPrivateRepo,
   createPullRequest,
   findPullRequest,
   type Gh,
   GhError,
   type GhOptions,
+  type GhResult,
   type GhStatus,
   ghStatus,
   type PullRequest,

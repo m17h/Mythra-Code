@@ -5,6 +5,20 @@ import { CheckId, CheckoutId, CheckRunId, ProjectId, RunFindId, ThreadId } from 
 import { Count, Empty, ProviderId } from "../primitives.ts";
 import { command, none, opt, req } from "./define.ts";
 
+/**
+ * What became of the GitHub repository asked for with a new project (decisions/0017). `created` with
+ * a `problem`: it exists, but the folder isn't connected to it. `unsure`: the answer never came, so
+ * it may exist.
+ */
+export const ProjectGitHub = z.object({
+  state: z.enum(["created", "notCreated", "unsure"]),
+  /** The repository's page, when `gh` gave it. */
+  url: z.string().nullable(),
+  /** What went wrong, as a sentence to show. */
+  problem: z.string().nullable(),
+});
+export type ProjectGitHub = z.infer<typeof ProjectGitHub>;
+
 export const projectCommands = {
   "project.add": command(
     "host",
@@ -13,8 +27,10 @@ export const projectCommands = {
     z.object({ projectId: ProjectId }),
   ),
   /**
-   * Creates the empty folder `name` in `parent` (absolute, existing), optionally runs `git init`
-   * in it, and adopts it as `project.add` would. An existing folder is used only when it's empty.
+   * Creates the empty folder `name` in `parent` (absolute, existing), runs `git init` in it, and
+   * adopts it as `project.add` would. An existing folder is used only when it's empty. With
+   * `github`, also makes a private repository of that name with the user's `gh`, as `origin`; when
+   * that fails the project is still made, and the result's `github` says so.
    */
   "project.create": command(
     "host",
@@ -22,9 +38,9 @@ export const projectCommands = {
     z.object({
       parent: z.string().min(1),
       name: z.string().min(1).max(255),
-      git: z.boolean().optional(),
+      github: z.object({ name: z.string().min(1).max(100) }).optional(),
     }),
-    z.object({ projectId: ProjectId, path: z.string() }),
+    z.object({ projectId: ProjectId, path: z.string(), github: ProjectGitHub.optional() }),
   ),
   "project.update": command(
     "host",

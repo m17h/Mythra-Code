@@ -41,7 +41,9 @@ OpenRouter and Cursor work too. See [Providers, accounts and API keys](providers
 A project is a folder you work in.
 
 1. Press **Add project** in the sidebar.
-2. Choose **A folder you have** or **A new folder**. For a new one, leave **Start a Git repository** on.
+2. Choose **A folder you have** or **A new folder**. A new one is a
+   Git repository from the start. **Make a private repository on GitHub** also puts it on your GitHub account;
+   it needs the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
 3. Go through the other steps, or skip them:
    - **Instructions**: notes every agent reads before it starts.
    - **Agents**: how much agents may do on their own, and which model starts a thread.

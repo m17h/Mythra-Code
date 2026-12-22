@@ -200,6 +200,11 @@ export const queries = {
   "undo.preview": query(z.object({ threadId: ThreadId, turnId: TurnId }), UndoPreview),
   /** What `land.start` would do for this kept attempt right now (protocol.md §6 "Land"). */
   "land.preview": query(z.object({ threadId: ThreadId }), LandPreview),
+  /** Whether the user's GitHub CLI can make a repository on github.com now (decisions/0017). */
+  "github.status": query(
+    Empty,
+    z.object({ state: z.enum(["ready", "missing", "signedOut", "error"]) }),
+  ),
   "relay.preview": query(
     z.union([
       z.object({ threadId: ThreadId }),

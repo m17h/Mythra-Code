@@ -6,7 +6,9 @@
     "args": {
       "parent": "C:\\Users\\morgan\\code",
       "name": "new-app",
-      "git": true
+      "github": {
+        "name": "new-app"
+      }
     }
   },
   "result": {
@@ -19,7 +21,12 @@
     },
     "result": {
       "projectId": "prj_01JFX0PR0JECT0000000000002",
-      "path": "C:\\Users\\morgan\\code\\new-app"
+      "path": "C:\\Users\\morgan\\code\\new-app",
+      "github": {
+        "state": "created",
+        "url": "https://github.com/morgan/new-app",
+        "problem": null
+      }
     }
   }
 }
