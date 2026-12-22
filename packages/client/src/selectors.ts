@@ -183,6 +183,10 @@ export const selectUsage = (s: ClientState) => usageMemo(s, "");
 export const selectRelayStatus = (s: ClientState): EntityOf<"relayStatus"> | null =>
   s.entities.relayStatus.get(SINGLETON_ID) ?? null;
 
+/** What Mythra's folders take (the `disk` topic, M4.6). */
+export const selectDiskUsage = (s: ClientState): EntityOf<"diskUsage"> | null =>
+  s.entities.diskUsage.get(SINGLETON_ID) ?? null;
+
 export const selectEngineStatus = (s: ClientState): EntityOf<"engine"> | null =>
   s.entities.engine.get(SINGLETON_ID) ?? null;
 

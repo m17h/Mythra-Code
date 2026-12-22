@@ -1,0 +1,51 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7072-8a5b-3c9d2e1f0a62"
+    },
+    "args": {
+      "worktrees": [
+        {
+          "checkoutId": "cko_01JFX0CHECK0UT0000000001",
+          "rev": 4
+        },
+        {
+          "checkoutId": "cko_01JFX0CHECK0UT0000000002",
+          "rev": 9
+        }
+      ]
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7072-8a5b-3c9d2e1f0a62",
+    "duplicate": false,
+    "appliedAt": "2026-12-21T10:09:00.000Z",
+    "watermark": "inst-7f3a.1106",
+    "revs": {},
+    "result": {
+      "inventory": {
+        "removed": [
+          {
+            "kind": "worktree",
+            "label": "Tidy the footer",
+            "detail": "C:\\mw\\k3x9q2",
+            "bytes": 1288490188
+          }
+        ],
+        "kept": [
+          {
+            "kind": "branch",
+            "label": "Branch mythra/tidy-the-footer",
+            "detail": "1 commit(s) on refs/heads/mythra/tidy-the-footer aren't on any other branch"
+          },
+          {
+            "kind": "worktree",
+            "label": "Fix the login redirect",
+            "detail": "It has uncommitted changes (src/login.ts)."
+          }
+        ]
+      },
+      "freedBytes": 1288490188
+    }
+  }
+}

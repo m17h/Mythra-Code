@@ -169,7 +169,7 @@ export class LandJob {
       await this.stop({ state: "conflict", conflicts }, landWords.conflict(target, conflicts));
       return;
     }
-    const into = { into: `refs/heads/${target}`, intoName: target };
+    const into = { into: { ref: `refs/heads/${target}`, name: target } };
     if (plan.kind === "upToDate") {
       await this.tickPlan(tip);
       const done = await this.cleanup(into);

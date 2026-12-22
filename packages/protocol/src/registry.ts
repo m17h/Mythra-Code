@@ -6,6 +6,7 @@ import { agentConfigCommands, agentConfigQueries } from "./methods/agent-config.
 import { attemptCommands } from "./methods/attempts.ts";
 import { cleanupCommands, cleanupQueries } from "./methods/cleanup.ts";
 import type { CommandSpec, MethodSpec, QuerySpec, StreamSpec } from "./methods/define.ts";
+import { diskCommands, diskQueries } from "./methods/disk.ts";
 import { planCommands, planQueries } from "./methods/plans.ts";
 import { projectCommands } from "./methods/projects.ts";
 import { queries } from "./methods/queries.ts";
@@ -28,6 +29,7 @@ export const COMMANDS = {
   ...systemCommands,
   ...agentConfigCommands,
   ...cleanupCommands,
+  ...diskCommands,
   ...accountCommands,
   ...planCommands,
 } as const;
@@ -36,6 +38,7 @@ export const QUERIES = {
   ...queries,
   ...agentConfigQueries,
   ...cleanupQueries,
+  ...diskQueries,
   ...planQueries,
 } as const;
 export const STREAMS = streamCommands;

@@ -1,6 +1,6 @@
 // Engine, providers, settings (protocol.md §5.2).
 import { z } from "zod";
-import { HostId } from "../ids.ts";
+import { HostId, ThreadId } from "../ids.ts";
 import { AccessLevel, Billing, BillingChoice, Count, ProviderId, Rev } from "../primitives.ts";
 import { AccountId, AccountName, AccountRecord } from "./accounts.ts";
 
@@ -245,6 +245,21 @@ export const UsageShow = z.enum(["remaining", "used"]);
 export type UsageShow = z.infer<typeof UsageShow>;
 export const DEFAULT_USAGE_SHOW: UsageShow = "remaining";
 
+/** At most this many threads pinned in the Inbox, and this many put in an order by hand. */
+export const INBOX_PINS_MAX = 50;
+export const INBOX_ORDER_MAX = 200;
+/**
+ * How the user arranged their Inbox (M4.6, product.md §2.8), by thread: `pinned` stay on top, in this
+ * order; `order` holds the threads they moved, which come first in their sections, in this order.
+ * Everything else follows the default order.
+ */
+export const InboxSettings = z.object({
+  pinned: z.array(ThreadId).max(INBOX_PINS_MAX),
+  order: z.array(ThreadId).max(INBOX_ORDER_MAX),
+});
+export type InboxSettings = z.infer<typeof InboxSettings>;
+export const DEFAULT_INBOX_SETTINGS: InboxSettings = { pinned: [], order: [] };
+
 const VoiceProvider = z.enum(["openai", "openrouter"]);
 export const VoiceProviderId = VoiceProvider;
 
@@ -259,6 +274,7 @@ const settingsShape = {
     pushToTalkKey: z.string().optional(),
   }),
   relay: z.object({ hintDismissed: z.boolean() }),
+  /** `diskBudgetBytes`: what Mythra's folders may take before it warns (M4.6). Absent = no budget. */
   worktrees: z.object({ root: z.string(), diskBudgetBytes: Count.optional() }),
   /** [M6] */
   remote: z.object({ hosts: z.array(z.string()), origins: z.array(z.string()) }),
@@ -272,6 +288,8 @@ const settingsShape = {
   subagentGuidance: SubagentGuidance.optional(),
   /** Limits read as remaining or used (M3.37). Absent (older stored settings) = remaining. */
   usage: z.object({ show: UsageShow }).optional(),
+  /** Pins and order in the Inbox (M4.6). Absent (older stored settings) = the default order. */
+  inbox: InboxSettings.optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -286,13 +304,16 @@ export const SettingsPatch = z
     terminal: settingsShape.terminal.partial(),
     voice: settingsShape.voice.partial(),
     relay: settingsShape.relay.partial(),
-    worktrees: settingsShape.worktrees.partial(),
+    /** `diskBudgetBytes` null: no budget any more. */
+    worktrees: z.object({ root: z.string(), diskBudgetBytes: Count.nullable() }).partial(),
     remote: settingsShape.remote.partial(),
     notifications: z.object({ enabled: z.boolean() }).partial(),
     titles: TitleSettings.partial(),
     window: z.object({ onClose: WindowCloseBehavior }).partial(),
     subagentGuidance: SubagentGuidance,
     usage: z.object({ show: UsageShow }).partial(),
+    /** Each list replaces the stored one. */
+    inbox: InboxSettings.partial(),
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;

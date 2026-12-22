@@ -10,6 +10,7 @@ import {
   Criterion,
   CriterionEvaluation,
   DeskEntry,
+  DiskUsage,
   Draft,
   EngineStatus,
   FollowUp,
@@ -226,6 +227,14 @@ export const TOPICS = {
     ops: ENTITY_OPS,
     tag: "A1",
   },
+  /** [M4.6] What Mythra's folders take. While it's open, the engine keeps the sizes up to date. */
+  disk: {
+    ref: ref("disk"),
+    snapshot: z.object({ usage: DiskUsage }),
+    entityTypes: ["diskUsage"],
+    ops: ENTITY_OPS,
+    tag: "M4",
+  },
 } as const satisfies Record<string, TopicSpec>;
 
 export type TopicName = keyof typeof TOPICS;
@@ -244,6 +253,7 @@ export const TopicRef = z.discriminatedUnion("topic", [
   TOPICS.agents.ref,
   TOPICS.settings.ref,
   TOPICS.relay.ref,
+  TOPICS.disk.ref,
 ]);
 export type TopicRef = z.infer<typeof TopicRef>;
 
@@ -261,6 +271,7 @@ export const TopicSnapshot = z.union([
   TOPICS.agents.snapshot,
   TOPICS.settings.snapshot,
   TOPICS.relay.snapshot,
+  TOPICS.disk.snapshot,
 ]);
 export type TopicSnapshot = z.infer<typeof TopicSnapshot>;
 

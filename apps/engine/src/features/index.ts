@@ -115,12 +115,13 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     disabledSkills: async (projectId) =>
       (await agentConfig.resolved(projectId)).effective.skills.disabled,
   });
+  const treesDir = path.join(deps.dataDir, "trees");
   const checks = new ChecksFeature(a, outputs, {
     spawner: deps.spawner,
     git: deps.git ?? createGit(),
     env: deps.env,
     scratchDir: path.join(deps.dataDir, "run-find"),
-    treesDir: path.join(deps.dataDir, "trees"),
+    treesDir,
     setupTimeoutMs: deps.worktreeSetupTimeoutMs,
     budgetReached: (billing) => usage.reachedBudgetId({ billing, threadId: null }) !== null,
     usageRecorded: () => usage.usageRecorded(),
@@ -286,6 +287,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     turnEnded: (e) => checks.checksTurnEnded(e),
     supersede: (e) => checks.supersede(e),
     landChecks: (e) => checks.landChecks(e),
+    copiesDir: treesDir,
     checkFor: (e, tx) => checks.defs.checkFor(e, tx),
     releaseCheck: (checkId, tx) => checks.defs.release(checkId, tx),
 

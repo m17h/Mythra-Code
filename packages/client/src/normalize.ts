@@ -78,6 +78,7 @@ const SNAPSHOT_FIELDS: Record<TopicName, Record<string, EntityType>> = {
   agents: { children: "childTask", threads: "thread" },
   settings: { settings: "settings" },
   relay: { status: "relayStatus" },
+  disk: { usage: "diskUsage" },
 };
 
 /** Parses a topic snapshot. Returns null (and logs) when it isn't readable even tolerantly. */

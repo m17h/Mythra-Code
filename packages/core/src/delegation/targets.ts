@@ -3,6 +3,8 @@
 import {
   type Billing,
   type ModelInfo,
+  overBudgetText,
+  type ProjectId,
   ProviderId,
   type ProviderInfo,
   type SubagentLimits,
@@ -110,6 +112,20 @@ export function refuseOverBudget(
     `New paid turns are paused: spending limit ${budgetId} is reached, and ${run.provider} bills an API key.`,
     "Use a subscription target, or ask Morgan to raise the limit.",
     { budgetId },
+  );
+}
+
+/**
+ * M4.6: a child's own worktree isn't made when it would go over the disk budget the user set (its
+ * size guessed from the project's other worktrees). The user can free space or raise the budget.
+ */
+export async function refuseOverDiskBudget(core: EngineCore, projectId: ProjectId): Promise<void> {
+  const over = await core.ports.features.disk.overBudget?.({ projectId, count: 1 });
+  if (!over) return;
+  throw new ToolError(
+    "disk_budget",
+    `${overBudgetText(over)} The user can free space or raise the budget in the Inbox.`,
+    'Use isolation:"shared": the child works in the same folder.',
   );
 }
 

@@ -78,6 +78,8 @@ export const EngineCapability = z.enum([
   "fileMentions",
   /** More than one sign-in per provider: `accounts.*` and `thread.continueOnAccount` (M3.38). */
   "accounts",
+  /** What Mythra's folders take, and safe cleanup: the `disk` topic and `disk.*` (M4.6). */
+  "disk",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 
@@ -121,6 +123,7 @@ export const EntityType = z.enum([
   "usageHistoryStatus",
   "settings",
   "relayStatus",
+  "diskUsage",
 ]);
 export type EntityType = z.infer<typeof EntityType>;
 
