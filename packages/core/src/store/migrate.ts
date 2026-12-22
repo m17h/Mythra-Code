@@ -144,7 +144,7 @@ export function backupDatabase(
 // quirk: PLATFORM-029
 // Whatever looks at new files (an indexer, a virus scanner) can hold the copy for a moment.
 function renameWhole(partial: string, path: string): void {
-  for (const until = Date.now() + 3_000; ; ) {
+  for (const until = Date.now() + 10_000; ; ) {
     try {
       renameSync(partial, path);
       return;

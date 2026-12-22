@@ -4,7 +4,8 @@ export default defineConfig({
   test: {
     environment: "node",
     // Fails a test file that leaves a process running, and ends the process.
-    globalSetup: ["scripts/leak-guard/global-setup.mjs"],
+    // The second bundles the programs the tests start, once, so each of them starts faster.
+    globalSetup: ["scripts/leak-guard/global-setup.mjs", "scripts/test-bundles/global-setup.mjs"],
     setupFiles: ["scripts/leak-guard/setup.mjs"],
     // The whole suite has to stay under 90 s (PLAN.md section 6), and `pnpm check` enforces that.
     // The per-test limit is the one hang detector: test waits poll engine state with no clock of
@@ -13,23 +14,24 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // The engine, core, Git and exec tests drive real Git repositories, worktrees and processes.
-    // With a worker per core (31 here) they slowed each other so much that single tests took 30 s
-    // on a quiet PC; a few workers finish sooner, and leave room for the other agents' checks.
+    // Windows starts only so many processes a second however many cores there are, so past about ten
+    // workers each test just gets slower (with one per core, single tests took 30 s on a quiet PC),
+    // and other agents' checks need room too.
     // Vitest starts the slowest files first, so the heavy files lead and the cheap ones fill in.
-    maxWorkers: Number(process.env.MYTHRA_TEST_WORKERS ?? 8),
+    maxWorkers: Number(process.env.MYTHRA_TEST_WORKERS ?? 10),
     // Flaky tests are deleted or quarantined the same day, never retried.
     retry: 0,
-    // Vitest runs the projects in the order of their names, so the heavy one comes first.
+    // Vitest empties CSS files; this one's text is read by apps/web's theme/fontFaces.ts.
+    css: { include: [/fonts\.css/] },
     projects: [
       {
         test: {
           name: "node",
           include: [
-            "apps/*/src/**/*.test.{ts,tsx}",
+            "apps/*/src/**/*.test.ts",
             "packages/*/src/**/*.test.{ts,tsx}",
             "scripts/**/*.test.mjs",
           ],
-          exclude: [...configDefaults.exclude, "apps/web/**"],
           // Files share the workers, and the setup file gives each one a clean start in them.
           isolate: false,
           setupFiles: ["./vitest.setup.ts"],
@@ -37,11 +39,14 @@ export default defineConfig({
       },
       {
         test: {
-          // A process per file: these tests share a page, whose listeners and React outlive a file.
+          // The tests that need a page are the `.test.tsx` files of apps/web. Each gets a page
+          // and modules of its own (a VM context), because listeners and React outlive a file. They
+          // run after the others, and only compute, so a worker for every other core does finish sooner.
           name: "web",
-          include: ["apps/web/src/**/*.test.{ts,tsx}"],
-          // Vitest empties CSS files; this one's text is read by theme/fontFaces.ts.
-          css: { include: [/fonts\.css/] },
+          include: ["apps/web/src/**/*.test.tsx"],
+          sequence: { groupOrder: 1 },
+          pool: "vmThreads",
+          maxWorkers: 16,
         },
       },
     ],

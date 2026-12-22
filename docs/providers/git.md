@@ -22,9 +22,12 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Handling: `GIT_INDEX_FILE=<temp>` → `git read-tree HEAD` (or `--empty` on an unborn branch) →
   `git add -A -- .` → `git write-tree`, then `commit-tree` and `update-ref` under a private namespace.
   Accept the hashing cost; make it cheaper only with a proof that covers restored mtimes. Delete the temp
-  index and its `.lock` afterwards.
+  index and its `.lock` afterwards. While the user's index is byte for byte what it was at a capture
+  with nothing staged, and HEAD has the same tree, the `read-tree` result of that capture is used again
+  (`clean-index.ts`): it holds no stat data, so every file is still hashed.
 - Proof: Git safety test on a temp repo: snapshot, rewrite a file with the same size and restore its mtime
-  with `utimes`, snapshot again → trees differ.
+  with `utimes`, snapshot again → trees differ. `packages/git/src/snapshots.test.ts`, "sees what's staged
+  when HEAD moves under an index that stays the same".
 - Last known versions: Git 2.4x, 1.x 1.37.3
 - Removal condition: Never, unless a faster path passes that test.
 - Source: project_git.rs:533-557 (`current_worktree_tree`), :559-600 (`capture_checkpoint_snapshot`);

@@ -106,6 +106,7 @@ export {
   type RepoLocation,
   readBranch,
   readHead,
+  readHeadState,
   readStatus,
   resolveCommit,
 } from "./repo.ts";

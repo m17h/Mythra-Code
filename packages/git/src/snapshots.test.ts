@@ -162,6 +162,20 @@ describe("snapshots", () => {
     await reachable(); // staged, then edited: in neither
   });
 
+  // What an index with nothing staged came to is remembered (clean-index.ts).
+  it("sees what's staged when HEAD moves under an index that stays the same", async () => {
+    const repo = makeRepo();
+    repo.write("a.txt", "one\n");
+    const first = repo.commitAll("init");
+    repo.write("a.txt", "two\n");
+    repo.commitAll("second");
+    const clean = await captureSnapshot(git, repo.dir);
+    expect(clean.indexTree).toBe(clean.tree);
+    repo.git(["reset", "-q", "--soft", first]);
+    const moved = await captureSnapshot(git, repo.dir);
+    expect(moved).toMatchObject({ head: first, indexTree: clean.tree, tree: clean.tree });
+  });
+
   // quirk: GIT-030
   it("hashes the files again and again without growing the repository", async () => {
     const repo = makeRepo();

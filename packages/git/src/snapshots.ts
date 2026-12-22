@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { indexDigest, knownClean, rememberClean } from "./clean-index.ts";
 import { GitError, isGitError } from "./errors.ts";
 import { toGitEnvPath } from "./paths.ts";
 import {
@@ -11,7 +12,7 @@ import {
   type ObjectFormat,
   type RepoLocation,
 } from "./repo.ts";
-import type { Git } from "./run.ts";
+import type { Env, Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
 
 export const SNAPSHOT_REF_PREFIX = "refs/mythra/snapshots/";
@@ -99,6 +100,23 @@ async function scratchObjects(tmp: string, loc: RepoLocation) {
   return { GIT_OBJECT_DIRECTORY: toGitEnvPath(dir), GIT_ALTERNATE_OBJECT_DIRECTORIES: real };
 }
 
+/** The tree of an index with this content, or null while it has unmerged entries. */
+async function stagedTree(
+  git: Git,
+  cwd: string,
+  copy: string,
+  content: Uint8Array | null,
+  objects: Env,
+): Promise<string | null> {
+  // A copy, so even write-tree's cache-tree update lands in the copy, not the user's index.
+  if (content) await writeFile(copy, content);
+  const env = { ...objects, GIT_INDEX_FILE: toGitEnvPath(copy) };
+  return storing(() => git.text(["write-tree"], { cwd, env })).catch((e: unknown) => {
+    if (isGitError(e, "git-failed")) return null;
+    throw e;
+  });
+}
+
 /**
  * Hash HEAD, the index and the working tree without touching any of them.
  *
@@ -119,26 +137,31 @@ export function captureTrees(
   const { root: cwd, head } = loc;
   return withScratch(async (tmp) => {
     const objects = o.discard ? await scratchObjects(tmp, loc) : {};
-    // A copy, so even write-tree's cache-tree update lands in the copy, not the user's index.
-    const indexCopy = path.join(tmp, "staged.index");
-    const stagedTree = async () => {
-      await copyFile(loc.indexFile, indexCopy).catch((e: NodeJS.ErrnoException) => {
-        if (e.code !== "ENOENT") throw e; // no index file means an empty index
-      });
-      const env = { ...objects, GIT_INDEX_FILE: toGitEnvPath(indexCopy) };
-      return storing(() => git.text(["write-tree"], { cwd, env })).catch((e: unknown) => {
-        if (isGitError(e, "git-failed")) return null; // unmerged entries
-        throw e;
-      });
-    };
-    const indexTree = await stagedTree();
-
-    const work = { ...objects, GIT_INDEX_FILE: toGitEnvPath(path.join(tmp, "work.index")) };
-    const seed = indexTree ?? head;
-    // read-tree from a tree object records no stat data, so `add` re-hashes every file.
-    await git.run(["read-tree", ...(seed ? [seed] : ["--empty"])], { cwd, env: work });
-    await storing(() => git.run(["add", "-A", "--", "."], { cwd, env: work }));
-    const tree = await storing(() => git.text(["write-tree"], { cwd, env: work }));
+    const work = path.join(tmp, "work.index");
+    const env = { ...objects, GIT_INDEX_FILE: toGitEnvPath(work) };
+    const content = await readFile(loc.indexFile).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return null; // no index file means an empty index
+      throw e;
+    });
+    const digest = content && indexDigest(content);
+    const clean = digest && knownClean(loc.indexFile, digest, loc.headTree);
+    let indexTree: string | null;
+    if (clean) {
+      indexTree = clean.tree;
+      await writeFile(work, clean.seed);
+    } else {
+      indexTree = await stagedTree(git, cwd, path.join(tmp, "staged.index"), content, objects);
+      const seed = indexTree ?? head;
+      // read-tree from a tree object records no stat data, so `add` re-hashes every file. One whole
+      // file, whatever the user's config says, as it may be used again.
+      const read = ["-c", "core.splitIndex=false", "read-tree"];
+      await git.run([...read, ...(seed ? [seed] : ["--empty"])], { cwd, env });
+      if (digest && indexTree !== null && indexTree === loc.headTree) {
+        rememberClean(loc.indexFile, { digest, tree: indexTree, seed: await readFile(work) });
+      }
+    }
+    await storing(() => git.run(["add", "-A", "--", "."], { cwd, env }));
+    const tree = await storing(() => git.text(["write-tree"], { cwd, env }));
     return { objectFormat: loc.objectFormat, head, indexTree, tree };
   });
 }

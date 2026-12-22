@@ -5,6 +5,7 @@
   "description": "Worktrees, snapshots, diffs, keep/land and the checks runner.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/repo-template.ts"
   }
 }

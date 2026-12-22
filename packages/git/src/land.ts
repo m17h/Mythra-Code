@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { GitError } from "./errors.ts";
 import { identityEnv } from "./keep.ts";
 import { splitNul } from "./parse.ts";
-import { readBranch, readHead, resolveCommit } from "./repo.ts";
+import { readHead, readHeadState, resolveCommit } from "./repo.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 /** `upToDate`: the target has it all; `fastForward`: only the source moved; `merge`: both did. */
@@ -57,23 +57,42 @@ export async function mergeTrees(
   return { tree, conflicts: r.code === 0 ? [] : [...new Set(paths.filter((p) => p !== ""))] };
 }
 
+/** Both sides' commits, each with its tree. */
+async function commitsAndTrees(
+  git: Git,
+  cwd: string,
+  o: { target: string; source: string },
+): Promise<[string, string, string, string]> {
+  const sides = [o.target, o.source];
+  const optionLike = sides.find((s) => s === "" || s.startsWith("-"));
+  if (optionLike !== undefined) throw new GitError("invalid", `Not a revision: ${optionLike}`);
+  const r = await git.run(
+    ["rev-parse", ...sides.flatMap((s) => [`${s}^{commit}`, `${s}^{tree}`])],
+    { cwd, okCodes: [0, 128] },
+  );
+  const [target, targetTree, source, sourceTree] = r.stdout.toString("utf8").trim().split("\n");
+  if (r.code === 0 && target && targetTree && source && sourceTree) {
+    return [target, targetTree, source, sourceTree];
+  }
+  // One of them isn't there; this says which.
+  for (const side of sides) await resolveCommit(git, cwd, side);
+  throw new GitError("not-found", `No such commits: ${sides.join(", ")}`);
+}
+
 /** What landing `source` on `target` would do, from their commits alone. */
 export async function planLand(
   git: Git,
   cwd: string,
   o: { target: string; source: string },
 ): Promise<LandPlan> {
-  const [target, source] = await Promise.all([
-    resolveCommit(git, cwd, o.target),
-    resolveCommit(git, cwd, o.source),
-  ]);
+  const [target, targetTree, source, sourceTree] = await commitsAndTrees(git, cwd, o);
   const out = await git.text(["rev-list", "--left-right", "--count", `${target}...${source}`], {
     cwd,
   });
   const [behind = 0, ahead = 0] = out.trim().split(/\s+/).map(Number);
   const plan = { target, source, behind, ahead, conflicts: [] as string[] };
-  if (ahead === 0) return { ...plan, kind: "upToDate", tree: await treeOf(git, cwd, target) };
-  if (behind === 0) return { ...plan, kind: "fastForward", tree: await treeOf(git, cwd, source) };
+  if (ahead === 0) return { ...plan, kind: "upToDate", tree: targetTree };
+  if (behind === 0) return { ...plan, kind: "fastForward", tree: sourceTree };
   // quirk: GIT-017
   // Computed with `merge-tree` before anything moves; a conflict stops Land with nothing changed.
   const m = await mergeTrees(git, cwd, target, source);
@@ -87,7 +106,6 @@ export async function commitTree(
   cwd: string,
   o: { tree: string; parents: readonly string[]; message: string },
 ): Promise<string> {
-  await git.run(["cat-file", "-e", `${o.tree}^{tree}`], { cwd });
   const message = o.message.endsWith("\n") ? o.message : `${o.message}\n`;
   return git.text(["commit-tree", o.tree, ...o.parents.flatMap((p) => ["-p", p]), "-F", "-"], {
     cwd,
@@ -136,7 +154,7 @@ export async function fastForwardCheckout(
   git: Git,
   o: { cwd: string; from: string; to: string; message: string },
 ): Promise<void> {
-  const [head, branch] = await Promise.all([readHead(git, o.cwd), readBranch(git, o.cwd)]);
+  const { head, branch } = await readHeadState(git, o.cwd);
   if (head !== o.from) {
     throw new GitError("head-moved", `HEAD is ${head ?? "unborn"}, not ${o.from}`);
   }

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildProviderEnv,
+  builtScript,
   type ContractHarness,
   type ContractScenario,
   createProcessLauncher,
@@ -66,7 +67,7 @@ export interface FakeAcpScript {
   lingerOnEof?: boolean;
 }
 
-export const FAKE_ACP_PATH = fileURLToPath(new URL("./fake-acp.ts", import.meta.url));
+export const FAKE_ACP_PATH = builtScript(new URL("./fake-acp.ts", import.meta.url));
 export const FIXTURES_DIR = fileURLToPath(new URL("../../fixtures/cursor/", import.meta.url));
 export const FAKE_VERSION = "2026.08.11-fake";
 export const FAKE_SESSION = "0b7c7f3e-6d0e-4c43-9a51-6f1f0d2a9c11";

@@ -5,7 +5,8 @@
   "description": "Store, migrations, thread actors, lifecycle reducer, tasks/attempts/receipts.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/store/testing/new-store.ts"
   },
   "dependencies": {
     "@mythra/git": "workspace:*",

@@ -153,7 +153,8 @@ describe("engine start-up", () => {
     const home = newHome();
     const file = enginePaths(home).engineJson;
     writeFileSync(file, "{}");
-    // A poller like the shell's or a client's, only much busier: about half of plain renames fail.
+    // A poller like the shell's or a client's, only much busier: about half of plain renames fail,
+    // so ten writes without the retry can't all pass.
     const reader = spawn(
       process.execPath,
       [
@@ -174,8 +175,8 @@ describe("engine start-up", () => {
         instanceId: "",
         bootstrapSecret: "s".repeat(43),
       };
-      for (let n = 0; n < 40; n++) writeEngineJson(file, { ...info, instanceId: `i${n}` });
-      expect(readEngineJson(file)?.instanceId).toBe("i39");
+      for (let n = 0; n < 10; n++) writeEngineJson(file, { ...info, instanceId: `i${n}` });
+      expect(readEngineJson(file)?.instanceId).toBe("i9");
     } finally {
       reader.kill();
     }

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildProviderEnv,
+  builtScript,
   type ContractHarness,
   type ContractScenario,
   createProcessLauncher,
@@ -67,7 +68,7 @@ export interface FakeServerScript {
   crashOnceFile?: string;
 }
 
-export const FAKE_SERVER_PATH = fileURLToPath(new URL("./fake-server.ts", import.meta.url));
+export const FAKE_SERVER_PATH = builtScript(new URL("./fake-server.ts", import.meta.url));
 export const FIXTURES_DIR = fileURLToPath(new URL("../../fixtures/codex/", import.meta.url));
 
 /** The app-server processes a recording holds, each from its `initialize` on. */

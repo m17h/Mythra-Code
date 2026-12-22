@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createGit, currentTreeIdentity } from "@mythra/git";
+import { initRepo } from "@mythra/git/testing";
 import { afterAll, describe, expect, it } from "vitest";
 import { createNodeSpawner } from "../spawner.ts";
 import { computeInputHashes, verifyInputHashes } from "./definition.ts";
@@ -28,23 +28,7 @@ function write(dir: string, rel: string, content: string): void {
 
 function repo(files: Record<string, string>): string {
   const dir = project(files);
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    GIT_AUTHOR_NAME: "T",
-    GIT_AUTHOR_EMAIL: "t@e.invalid",
-  };
-  env.GIT_COMMITTER_NAME = "T";
-  env.GIT_COMMITTER_EMAIL = "t@e.invalid";
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "commit.gpgSign=false", ...args], {
-      cwd: dir,
-      env,
-      stdio: "ignore",
-    });
-  git("init", "-q", "--template=", "-b", "main");
-  git("config", "core.autocrlf", "false");
-  git("add", "-A");
-  git("commit", "-q", "--no-verify", "-m", "init");
+  initRepo(dir);
   return dir;
 }
 

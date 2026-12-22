@@ -1,11 +1,11 @@
 // Engine test harness: a real engine on a temp data dir, the scripted fake provider (a real child
 // process) behind the adapter port, and helpers to dispatch commands and wait for state.
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Gh } from "@mythra/git";
+import { initRepo } from "@mythra/git/testing";
 import {
   type BillingChoice,
   type CommandName,
@@ -27,6 +27,7 @@ import {
   type TurnSend,
 } from "@mythra/provider-kit";
 import { TestRunner } from "vitest";
+import { DB_WORKER, newStore } from "../../store/testing/new-store.ts";
 import type { DispatchReply } from "../bus.ts";
 import { createEngine, type Engine } from "../engine.ts";
 import { type AdapterProviderPort, createAdapterProviderPort } from "../providers.ts";
@@ -191,8 +192,10 @@ export class Harness {
     } = {},
   ): Promise<Harness> {
     const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o);
-    if (o.git) initRepo(h.projectDir);
-    else writeFileSync(join(h.projectDir, "notes.txt"), "hello\n");
+    if (o.git) {
+      writeFileSync(join(h.projectDir, "README.md"), "# test\n");
+      initRepo(h.projectDir, { config: "" });
+    } else writeFileSync(join(h.projectDir, "notes.txt"), "hello\n");
     await h.boot();
     return h;
   }
@@ -219,11 +222,13 @@ export class Harness {
     });
     await providers.refresh();
     this.providers = providers;
+    await newStore(this.dataDir);
     this.engine = await createEngine({
       dataDir: this.dataDir,
       providers,
       land: { gh: this.#gh },
       exec: { isAlive: async () => false, killTree: async () => {} },
+      storeWorkerUrl: DB_WORKER,
       onError: (message, err) => this.errors.push({ message, err }),
     });
   }
@@ -342,22 +347,4 @@ export async function until<T>(
     if (Date.now() > end) throw new Error(`timed out; last value: ${JSON.stringify(last)}`);
     await new Promise((r) => setTimeout(r, 15));
   }
-}
-
-function initRepo(dir: string): void {
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: dir,
-      stdio: "pipe",
-      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-    });
-  git("init", "-q", "--template=", "-b", "main");
-  // Written directly: each `git config` would be one more process to start.
-  appendFileSync(
-    join(dir, ".git", "config"),
-    "[user]\n\temail = test@example.invalid\n\tname = Test\n[commit]\n\tgpgsign = false\n",
-  );
-  writeFileSync(join(dir, "README.md"), "# test\n");
-  git("add", ".");
-  git("commit", "-q", "-m", "init");
 }

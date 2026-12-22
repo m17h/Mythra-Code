@@ -7,7 +7,7 @@
 import path from "node:path";
 import { GitError } from "./errors.ts";
 import { toGitEnvPath } from "./paths.ts";
-import { readBranch, readHead, resolveCommit } from "./repo.ts";
+import { readHead, readHeadState, resolveCommit } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
 
@@ -146,19 +146,20 @@ export interface KeptTree {
 /** Command-local identity, used only when the user's own isn't complete. Never written to config. */
 const FALLBACK = { name: "Mythra Code", email: "mythra-code@localhost" };
 
-async function configValue(git: Git, cwd: string, key: string): Promise<string> {
-  const r = await git.run(["config", "--get", key], { cwd, okCodes: [0, 1] });
-  return r.code === 0 ? r.stdout.toString("utf8").trim() : "";
-}
-
 // quirk: GIT-018
 // A commit needs an identity: the user's when it's complete, else a command-local one.
 export async function identityEnv(git: Git, cwd: string): Promise<Env> {
-  const [name, email] = await Promise.all([
-    configValue(git, cwd, "user.name"),
-    configValue(git, cwd, "user.email"),
-  ]);
-  if (name && email) return {};
+  const r = await git.run(["config", "-z", "--get-regexp", "^user\\.(name|email)$"], {
+    cwd,
+    okCodes: [0, 1],
+  });
+  // `<key>\n<value>` for each time it's set; the last one counts.
+  const set = new Map<string, string>();
+  for (const entry of r.stdout.toString("utf8").split("\0")) {
+    const [key = "", ...value] = entry.split("\n");
+    set.set(key, value.join("\n").trim());
+  }
+  if (set.get("user.name") && set.get("user.email")) return {};
   return {
     GIT_AUTHOR_NAME: FALLBACK.name,
     GIT_AUTHOR_EMAIL: FALLBACK.email,
@@ -172,8 +173,8 @@ export async function keepTree(git: Git, o: KeepTreeOptions): Promise<KeptTree> 
   if (head !== o.expectedHead) {
     throw new GitError("head-moved", `HEAD is ${head ?? "unborn"}, not ${o.expectedHead}`);
   }
-  // The tree must exist as an object here (a snapshot pinned it under a private ref).
-  await git.run(["cat-file", "-e", `${o.tree}^{tree}`], { cwd: o.cwd });
+  // The tree is an object here (a snapshot pinned it under a private ref); `commit-tree` refuses one
+  // that isn't.
   const message = o.message.endsWith("\n") ? o.message : `${o.message}\n`;
   const commit = await git.text(["commit-tree", o.tree, "-p", o.expectedHead, "-F", "-"], {
     cwd: o.cwd,
@@ -186,7 +187,7 @@ export async function keepTree(git: Git, o: KeepTreeOptions): Promise<KeptTree> 
   });
   // quirk: GIT-005
   // Read HEAD and the branch again rather than trusting the exit codes.
-  const [after, branch] = await Promise.all([readHead(git, o.cwd), readBranch(git, o.cwd)]);
+  const { head: after, branch } = await readHeadState(git, o.cwd);
   if (after !== commit) {
     throw new GitError("head-moved", `Kept ${commit}, but HEAD is now ${after ?? "unborn"}`);
   }

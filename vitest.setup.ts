@@ -1,4 +1,4 @@
-// Runs before each test file outside apps/web. Those files share a few processes: starting one per
+// Runs before each test file that needs no page (vitest.config.ts). Those files share a few processes: starting one per
 // file took a fifth of the suite's CPU time. So each file gets here what a process of its own would
 // give it: fresh copies of our modules and, whatever the file before it did, the environment,
 // folder, clock and globals the process started with. No test can depend on what another file left.

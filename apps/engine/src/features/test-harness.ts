@@ -7,7 +7,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engine } from "@mythra/core";
+import { DB_WORKER, newStore } from "@mythra/core/testing";
 import { createNodeSpawner } from "@mythra/exec";
+import { initRepo } from "@mythra/git/testing";
 import { type CommandName, type Principal, type ProviderId, Scope } from "@mythra/protocol";
 import {
   buildProviderEnv,
@@ -23,7 +25,6 @@ import {
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend, type SecretBackend } from "@mythra/voice";
 import { TestRunner } from "vitest";
-import { initRepo } from "../testing/repo.ts";
 import type { GitHubDeps } from "./github.ts";
 import type { Launcher } from "./host-open.ts";
 import { createFeaturePorts } from "./index.ts";
@@ -186,6 +187,7 @@ export class FeatureHarness {
       this.host = host;
       await attach?.(host);
     };
+    await newStore(this.dataDir);
     this.engine = await engine.createEngine({
       dataDir: this.dataDir,
       providers,
@@ -194,6 +196,7 @@ export class FeatureHarness {
       ...(this.#o.agentTools ? { agentTools: this.#o.agentTools } : {}),
       ...(this.#o.land ? { land: this.#o.land } : {}),
       ...(this.#o.criteria ? { criteria: this.#o.criteria } : {}),
+      storeWorkerUrl: DB_WORKER,
       onError: (message, err) => this.errors.push({ message, err }),
     });
   }
