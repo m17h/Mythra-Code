@@ -11,9 +11,12 @@ in one plane: the mark and the steps along the top, one centred step, and a bar 
 its start and the way on at its end, always in the same place. Each step has one heading, a line or two
 and one thing to do.
 
-1. **Welcome.** The animated mark at 168 px over a soft light in the brand's own colours (never the accent) and the
-   mark's outline, larger than the window. "Welcome to Mythra Code", what it does in two short sentences, **Get
-   started**, and **Look around first** under it.
+1. **Welcome.** A scene over the whole window, which comes to rest on the logo, a third of the way down. Once it has
+   settled (6 s at most) the words appear over its lower part: "Welcome to Mythra Code", what it does in two short
+   sentences, **Get started**, and **Look around first** under it. **Skip** is in the top corner all along and goes
+   to the next step, as Enter does before the words are there. The scene is chosen in `onboarding/welcome/Scene.tsx`;
+   until the welcome scene is in, a stand-in shows the animated mark at 168 px over a soft light in the brand's
+   own colours (never the accent) and the mark's outline, larger than the window.
 2. **Agents.** The provider rows of Settings › Providers. The heading says how things stand: "Claude Code and
    Codex are ready", or "Connect your first agent". With none ready, **How to set one up** opens the guide's page,
    coming back to the window checks again, and **Continue** waits. This is the only step without a skip; **Finish later** still leaves.

@@ -95,7 +95,7 @@ is one switch.
 
 | Moment | Motion |
 | --- | --- |
-| The welcome | the mark assembles itself (1.3 s, as on New thread) while the light blooms and the large outline closes in behind it (1.4 s, out). The heading's words rise 70 ms apart from 620 ms, then the line and the buttons; all is there by 1.8 s. Buttons work from the first frame. Once per visit |
+| The welcome | the mark assembles itself (1.3 s, as on New thread) while the light blooms and the large outline closes in behind it (1.4 s, out); this is the stand-in scene, which settles at 620 ms. When a scene settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Skip works from the first frame. Coming back to the welcome shows the words at once |
 | Welcome → first step | the big mark travels to the top corner and becomes the small one (560 ms, eased in and out): a long way, so slower than a step |
 | Step to step | the old step fades and moves `--nudge`; the new one comes in from `--push`, `--dur-4` glide, its parts `--stagger` apart. Back mirrors it. The top and the foot stay still |
 | A tour stop | the names make room with FLIP; the picture plays once, on 260 ms beats, and rests on a frame that says it all. Nothing loops |

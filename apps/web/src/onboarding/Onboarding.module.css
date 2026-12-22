@@ -26,6 +26,8 @@
 }
 
 .box {
+  --head: var(--sp-48);
+  --foot: var(--sp-64);
   position: absolute;
   inset: 0;
   display: flex;
@@ -40,7 +42,7 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  height: var(--sp-48);
+  height: var(--head);
   padding: 0 var(--sp-12) 0 var(--sp-16);
 }
 
@@ -141,20 +143,20 @@
 
 /* ── The steps, one over the other while one leaves ── */
 .stage {
-  position: relative;
   flex: 1;
   min-height: 0;
 }
 
 .pane {
   position: absolute;
-  inset: 0;
+  inset: var(--head) 0 var(--foot);
   display: flex;
   overflow-y: auto;
 }
 
-/* The welcome's glow and outline reach behind the bars */
+/* The welcome's scene has the whole window; the top bar lies over it */
 .pane[data-step="welcome"] {
+  inset: 0;
   overflow: visible;
 }
 
@@ -439,7 +441,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  min-height: 64px;
+  height: var(--foot);
   padding: var(--sp-12) var(--sp-24);
   box-shadow: inset 0 1px 0 var(--line-1);
 }

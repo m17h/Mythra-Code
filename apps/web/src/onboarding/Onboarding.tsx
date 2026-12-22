@@ -30,7 +30,7 @@ import styles from "./Onboarding.module.css";
 import { ProjectStep } from "./ProjectStep.tsx";
 import type { useOnboarding } from "./progress.ts";
 import { Tour } from "./tour/Tour.tsx";
-import { Welcome } from "./Welcome.tsx";
+import { Welcome } from "./welcome/Welcome.tsx";
 
 const STEPS: Record<OnboardingStep, (p: { current: boolean }) => ReactNode> = {
   welcome: Welcome,
@@ -126,7 +126,8 @@ export function Onboarding({
   useLayoutEffect(() => {
     const to = mark.current;
     if (slide.from !== "welcome" || !to || motionReduced()) return;
-    const from = box.current?.querySelector("[data-big-mark] svg")?.getBoundingClientRect();
+    const big = box.current?.querySelector("[data-big-mark]");
+    const from = (big?.querySelector("svg") ?? big)?.getBoundingClientRect();
     const end = to.getBoundingClientRect();
     if (!from?.width || !end.width) return;
     const x = from.left + from.width / 2 - (end.left + end.width / 2);
@@ -164,7 +165,8 @@ export function Onboarding({
         else leave.current();
       } else if (e.key === "Enter" && !on?.closest(PRESSABLE)) {
         e.preventDefault();
-        box.current?.querySelector<HTMLElement>("[data-primary]:not(:disabled)")?.click();
+        const main = box.current?.querySelector<HTMLElement>("[data-primary]:not(:disabled)");
+        (main ?? box.current?.querySelector<HTMLElement>("[data-skip]"))?.click();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -212,6 +214,11 @@ export function Onboarding({
               </nav>
             )}
             <div className={styles.headEnd}>
+              {welcome && (
+                <Button variant="ghost" data-skip="" onClick={next}>
+                  Skip
+                </Button>
+              )}
               {kind !== "first" ? (
                 <IconButton icon="x" label="Close" kbd="Esc" onClick={at.leave} />
               ) : (
