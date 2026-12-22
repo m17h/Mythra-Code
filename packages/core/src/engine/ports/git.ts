@@ -27,6 +27,8 @@ export interface GitPort {
   firstCommit?(path: string, message: string): Promise<void>;
   /** HEAD's commit, or null while its branch has none (a worktree can't start there). */
   headCommit?(path: string): Promise<string | null>;
+  /** The Git folder a repository's worktrees share, where its branches are kept. */
+  gitFolder?(path: string): Promise<string>;
   createWorktree(o: {
     repo: string;
     root: string;

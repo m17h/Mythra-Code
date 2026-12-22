@@ -612,6 +612,7 @@ Desk, in notifications, in the shell's tray count or as approval cards ([lifecyc
   retention inventory.
 
 **A non-Git project** allows only `shared`. A `worktree` request fails with `isolation_unavailable`.
+So it does in a repository without a commit, which has nothing to make a worktree from (GIT-019).
 
 ### 5.2 Permission ceiling
 

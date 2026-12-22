@@ -66,8 +66,8 @@ export interface FixtureOptions {
   parent: FakeScript;
   child: FakeScript;
   limits?: Partial<SubagentLimits>;
-  /** Make the project a Git repository with one commit (worktree isolation). */
-  git?: boolean;
+  /** Make the project a Git repository with one commit (worktree isolation), or with none. */
+  git?: boolean | "noCommit";
   /** The engine's clock; a TestClock moves follow-up timers forward without waiting. */
   clock?: TestClock;
   followUps?: Partial<FollowUpPolicy>;
@@ -146,7 +146,7 @@ export class McpFixture {
     this.#checks = o.checks === true;
     mkdirSync(this.projectDir, { recursive: true });
     writeFileSync(join(this.projectDir, "notes.txt"), "hello\n");
-    if (o.git) initRepo(this.projectDir);
+    if (o.git) initRepo(this.projectDir, { commit: o.git !== "noCommit" });
     this.endpoint = createMcpEndpoint({ url: () => this.url || null, version: "test" });
     this.#server = createServer((req, res) => void this.endpoint.route.handler(req, res));
     await new Promise<void>((r) => this.#server.listen(0, "127.0.0.1", r));

@@ -98,6 +98,12 @@ async function tryAnother(ctx: HandlerCtx, s: ThreadStep, a: TryArgs): Promise<v
 
 /** The snapshot the task's first attempt started from: every attempt starts there and is diffed to it. */
 async function originalBase(core: EngineCore, task: Task, first: Thread) {
+  if (await startedWithoutCommit(core, first.id)) {
+    throw invalidState(
+      "unborn",
+      "This task started before its repository had a commit, so there's no starting point another attempt could go back to.",
+    );
+  }
   const id = task.baseSnapshotId ?? (await firstStart(core.store, first.id));
   if (!id) {
     throw invalidState("noBase", `Attempt ${first.label} hasn't started yet, so there's no base.`);
@@ -110,6 +116,22 @@ async function originalBase(core: EngineCore, task: Task, first: Thread) {
     throw invalidState("baseGone", "The files this task started from aren't kept any more.");
   }
   return { id, head: snap.head, tree: snap.tree };
+}
+
+// quirk: GIT-019
+/**
+ * Whether an attempt's first run started in a repository without commits: nothing was pinned then, and
+ * a later run's snapshot already holds what the attempt changed. (A worktree has its base pinned.)
+ */
+async function startedWithoutCommit(core: EngineCore, threadId: ThreadId): Promise<boolean> {
+  const row = await core.store.get<{ pinned: number }>(
+    `SELECT json_extract(t.doc, '$.startSnapshotId') IS NOT NULL AS pinned FROM turns t
+       JOIN threads x ON x.id = t.thread_id
+       JOIN checkouts c ON c.id = x.checkout_id AND c.kind = 'projectFolder'
+       WHERE t.thread_id = ? AND t.started_at IS NOT NULL ORDER BY t.seq LIMIT 1`,
+    [threadId],
+  );
+  return row?.pinned === 0;
 }
 
 /** The task's first message as it was sent (or is still queued), with its images and skills. */

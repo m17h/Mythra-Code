@@ -50,8 +50,8 @@ export function attemptState(t: Thread, desk: readonly DeskEntry[] = []): string
 }
 
 /**
- * Whether Try another approach is offered for a thread, and open to this window. It needs Git: the
- * new attempt gets its own worktree. The engine has the last word.
+ * Whether Try another approach is offered for a thread, and open to this window. It needs Git and a
+ * commit: the new attempt gets its own worktree. The engine has the last word.
  */
 export function useCanTryAnother(thread: Thread | undefined): {
   offered: boolean;
@@ -59,9 +59,8 @@ export function useCanTryAnother(thread: Thread | undefined): {
 } {
   const served = useCapability("tryAnother");
   const allowed = useCanCall("attempt.tryAnother");
-  const git = useSelector(
-    (s) => !!thread && s.entities.project.get(thread.projectId)?.kind === "git",
-  );
+  const project = useSelector((s) => thread && s.entities.project.get(thread.projectId));
+  const git = project?.kind === "git" && project.hasCommit !== false;
   return {
     offered: served && git && !!thread && thread.lineage.kind !== "child",
     disabled: !allowed,

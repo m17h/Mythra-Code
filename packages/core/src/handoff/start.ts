@@ -12,6 +12,7 @@ import type { ThreadActor } from "../engine/actor.ts";
 import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { checkRev, EngineError, invalidState } from "../engine/errors.ts";
+import { NO_COMMIT } from "../engine/first-commits.ts";
 import { type HandlerCtx, type HandlerTable, onThread } from "../engine/handlers/context.ts";
 import { applyLease, leaseState, loadLeaseRow } from "../engine/leases.ts";
 import { queueCommand } from "../engine/queue.ts";
@@ -75,7 +76,7 @@ async function start(
   const snap = git ? await core.ports.git.snapshot(git.path, "handoff") : null;
   if ((snap?.tree ?? null) !== a.sourceTree) throw stale("files");
   if (a.checkout === "newWorktree" && !snap?.head) {
-    throw invalidState("unborn", "The repository has no commit to start a worktree from.");
+    throw invalidState("unborn", NO_COMMIT);
   }
   if (a.checkout === "same") await requireFreeLease(core, v);
   let snapshotId: SnapshotId | null = null;

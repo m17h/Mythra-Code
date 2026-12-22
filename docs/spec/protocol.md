@@ -428,7 +428,8 @@ interface Commands {
                                     | { kind: "projectFolder" } | { kind: "existing"; checkoutId: CheckoutId };
                             title?: string; message?: TurnInput };                                     // —      —    send
                           result: { taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
-                          // newWorktree without baseRef, while HEAD has no commit: the project folder instead, and a notice says so
+                          // newWorktree without baseRef, while HEAD has no commit: the project folder instead, and a notice says so.
+                          // A baseRef that doesn't exist there either: INVALID_STATE `unborn`
   "chat.create":        { args: { binding: BindingInput; title?: string; message?: TurnInput };       // —      —    send
                           result: { projectId: ProjectId; taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
                           // a chat (§5.3a): a thread in the chats project, made on first use, in a new private folder
@@ -833,6 +834,8 @@ type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 interface Project {
   id: ProjectId; rev: number; name: string; path: string; hostId: HostId;
   kind: "git" | "folder"; state: "ready" | "missing" | "removed"; trusted: boolean;
+  hasCommit?: boolean;                                     // git: HEAD has a commit. False: nothing to make a worktree from (GIT-019).
+                                                           // The engine keeps it current; absent when it can't be read
   worktreeSetupCommand: string | null; defaultProvider?: ProviderId; defaultModel?: string;
   createdAt: Iso;
   builtin?: "chats";                                       // the engine's own chats project (§5.3a)
@@ -1388,7 +1391,7 @@ To point the agent at a file, a message mentions it: `@path`, or `@"path"` when 
 
 `files.search` finds the files to offer. With `threadId`, the folder the thread works in: its worktree,
 the project folder, or a chat's own folder. With `projectId`, what a new thread of that project starts
-with: for a Git project only the tracked files (it starts in a new worktree from HEAD), otherwise the
+with: for a Git project with a commit only the tracked files (it starts in a new worktree from HEAD), otherwise the
 project folder's files. The chats project is refused (`INVALID_STATE`, `state: "chats"`): its folder
 holds every chat's own folder, and a new chat's doesn't exist yet. So is a removed project or worktree.
 
@@ -1853,7 +1856,7 @@ interface PlanBoard {
   path: string; title: string | null; revision: string /* of the whole file */;
   sections: PlanSection[]; items: PlanItem[];
   links: PlanLink[];                                       // the latest first, at most one per item
-  blocked: string | null;                                  // why nothing here can be sent (not a Git project), in words
+  blocked: string | null;                                  // why nothing here can be sent (not a Git project, no commit yet), in words
 }
 interface PlanLink {                                       // an item and the task that does it
   taskId: TaskId; thread: Thread;                          // the attempt that landed, else the one that moved last
@@ -1923,7 +1926,8 @@ interface PlanTickPreview {                                // a pure read: pins 
   writer lease free (`LEASE_BUSY` otherwise), transfers it to the new thread's turn atomically, sets the source
   `handedOff` and moves the source's queued messages out (the briefing lists them). `checkout:"newWorktree"`
   restores the pinned snapshot, uncommitted edits included, into a new managed worktree and leaves the source
-  open. Child threads can't be handed off (`INVALID_STATE`).
+  open; without a commit there it's `INVALID_STATE` (`unborn`), and the preview says `newWorktreeAllowed: false`.
+  Child threads can't be handed off (`INVALID_STATE`).
 - **`attempt.tryAnother`** (capability `tryAnother`, M4.3) starts a sibling attempt at the source thread's task.
   Its `expectRev` is the **task's** revision, which the command always moves, so of two clicks one starts an
   attempt and the other gets `REVISION_CONFLICT`. The new thread has the next letter no attempt of the task ever
@@ -1933,7 +1937,7 @@ interface PlanTickPreview {                                // a pure read: pins 
   pinned, so nothing is read from the source's checkout, no lease is taken on it, and the source may still
   run. Criteria are the task's, so nothing is copied. A task everybody gave up on (`abandoned`) is open again.
   Refused: a project without Git (`NOT_GIT`), and `INVALID_STATE` for a sub-agent's thread (`child`), a task whose
-  first attempt hasn't started (`noBase`) or has no message (`noRequest`), and a base whose files aren't kept
+  first attempt hasn't started (`noBase`), started before the repository had a commit (`unborn`) or has no message (`noRequest`), and a base whose files aren't kept
   any more (`baseGone`).
 - **Reproduction checks** (capability `reproChecks`, M4.4; the runs are lifecycle.md §9.1 K11–K15).
   - **Saving one** needs `threadId` (`INVALID_PARAMS`): the check is for that thread's task, which

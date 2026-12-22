@@ -22,14 +22,18 @@ export function usePlans(projectId: ProjectId | undefined) {
 
 export function useBoard(projectId: ProjectId, path: string | undefined) {
   const read = useEngineQuery("plan.read", path === undefined ? null : { projectId, path });
-  useReread(read.refresh);
+  // A first commit lifts what `blocked` says.
+  useReread(
+    read.refresh,
+    useSelector((s) => s.entities.project.get(projectId)?.hasCommit),
+  );
   const threads = useLinkedThreads(read.data, read.refresh);
   return { ...read, threads };
 }
 
 /** Reads again when threads moved (the sidebar's lists do the same) and when the user comes back. */
-function useReread(again: () => void) {
-  const version = useThreadsVersion();
+function useReread(again: () => void, also?: boolean) {
+  const version = `${useThreadsVersion()} ${also}`;
   const seen = useRef(version);
   useEffect(() => {
     if (seen.current === version) return;

@@ -15,6 +15,7 @@ import { upsertRow } from "../../store/sql.ts";
 import { applyBillingChoices, billingChoices } from "../billing-choice.ts";
 import { insideChats } from "../chats.ts";
 import { checkRev, EngineError, invalidState, notFound } from "../errors.ts";
+import { hasCommit } from "../first-commits.ts";
 import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
 import { patch } from "../support.ts";
 import { putAggregate, putSettings, type Tx } from "../tx.ts";
@@ -102,7 +103,11 @@ async function adopt(
       probe.root,
     ]),
   );
-  if (existing) return existing;
+  const has = probe.kind === "git" ? await hasCommit(git, probe.root) : undefined;
+  if (existing) {
+    if (has === undefined || has === existing.hasCommit) return existing;
+    return putAggregate(tx, "project", { ...existing, hasCommit: has }, existing.rev);
+  }
   const p: Project = {
     id: ids.next("ProjectId"),
     rev: 0,
@@ -110,6 +115,7 @@ async function adopt(
     path: probe.root,
     hostId: ctx.core.hostId,
     kind: probe.kind,
+    ...(has === undefined ? {} : { hasCommit: has }),
     state: "ready",
     trusted: false,
     worktreeSetupCommand: null,

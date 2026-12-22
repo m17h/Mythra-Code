@@ -105,6 +105,10 @@
   font-size: var(--fs-ui);
 }
 
+.why {
+  color: var(--text-3);
+}
+
 .where > svg {
   color: var(--text-3);
 }

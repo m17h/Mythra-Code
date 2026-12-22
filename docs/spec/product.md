@@ -157,7 +157,8 @@ unknown), `checking` (post-run checks running), `waitingChildren` (run ended, ch
 Checkout kinds: **managed worktree** (default for every attempt in a Git project, branch
 `mythra/<task-slug>-<label>`, pinned to the displayed base commit), **project folder** (shared; one writer
 at a time), **conversation only** (non-Git). While a repository has no commits there is nothing to make a
-worktree from, so a new thread works in the project folder and says so once (decisions/0017).
+worktree from, so a new thread works in the project folder, the new-thread screen says so (decisions/0017), and what
+needs a worktree is refused with the reason.
 
 ### 2.5 Run (turn) [A1]
 

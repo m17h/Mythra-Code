@@ -28,6 +28,9 @@ Morgan added a sixth later the same day.
      worktree needs a commit and `git init` makes none. A new project now gets an empty first commit, "Start
      <name>", under the user's own Git identity, and it's pushed to the GitHub repository when there is one. With
      no identity, or in any repository without commits, a new thread works in the project folder and says so.
+   - Also fixed then: the new-thread screen says "Project folder, no commits yet" for such a repository instead of
+     "New worktree", and changes by itself when the first commit lands. Everything else that needs a copy (plan
+     items, a hand-off to a new worktree, another attempt, an agent's worktree) refuses up front and says why.
 2. **F2 · The sidebar footer stops showing "$0.00 today".** Turns run on a Claude or ChatGPT plan cost nothing by
    the token, so that figure was always $0 for them, and it was the same for Codex. Instead:
    - The footer shows how much of the plan is left, for the tightest limit Mythra knows (for example

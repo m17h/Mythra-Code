@@ -21,7 +21,8 @@ Centred in the main area, nothing else on screen:
 2. **"What should we build?"** in `--fs-display` semibold, `--font-display`, tight tracking.
 3. **The composer** (below) with an 88 px minimum field and the placeholder "Describe a task, or ask
    about the code".
-4. **The context row** under it: the project chip, the where-it-works chip ("New worktree from main"),
+4. **The context row** under it: the project chip, the where-it-works chip ("New worktree from main"; "Project
+   folder" for a plain folder, and with "no commits yet" in `--text-3` for a repository without a commit),
    and on the right, in `--text-3` `--fs-meta`, what the agent will read ("Reads AGENTS.md and 2 skills
    · Claude Max", tooltip "Instructions and skills this thread starts with").
 5. **A chat** (M3.27) has no chip. The heading is "What should we talk about?", the placeholder "Ask a

@@ -20,6 +20,11 @@ export async function readBoard(
     sections: sections.map(({ title, level, path, intro }) => ({ title, level, path, intro })),
     items: items.map(({ body: _, endLine: __, mark: ___, ...item }) => item),
     links: await planLinks(core.store, project.id, read),
-    blocked: project.kind === "git" ? null : planWords.notGit,
+    blocked:
+      project.kind !== "git"
+        ? planWords.notGit
+        : project.hasCommit === false
+          ? planWords.noCommit
+          : null,
   };
 }

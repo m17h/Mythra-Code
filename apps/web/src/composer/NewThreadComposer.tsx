@@ -13,6 +13,7 @@ import { unavailable } from "./binding.ts";
 import styles from "./Composer.module.css";
 import { BindingChips, useNewBinding } from "./NewBinding.tsx";
 import { Note, SendButton, Thumbs, UploadFailed } from "./parts.tsx";
+import { startsIn } from "./startsIn.ts";
 import { describe, Gate, isEmpty, toInput } from "./submit.ts";
 import { useUploads } from "./uploads.ts";
 import { useVoice } from "./voice/useVoice.ts";
@@ -77,7 +78,7 @@ export function NewThreadComposer({
           const { result } = await client.call("thread.create", {
             projectId: project.id,
             binding,
-            checkout: project.kind === "git" ? { kind: "newWorktree" } : { kind: "projectFolder" },
+            checkout: { kind: startsIn(project) },
             message,
           });
           open(result.threadId, project.id);
@@ -136,7 +137,7 @@ export function NewThreadComposer({
       <div className={styles.notes}>
         <VoiceNote voice={voice} />
         {!live && <Note>Reconnecting to the engine. Nothing you type is lost.</Note>}
-        {project?.kind === "git" && <DiskNote projectId={project.id} />}
+        {project && startsIn(project) === "newWorktree" && <DiskNote projectId={project.id} />}
         {error && (
           <Note tone="error" dismiss={() => setError(undefined)}>
             {error}

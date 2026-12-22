@@ -2,6 +2,7 @@ import type { EntityOf } from "@mythra/client";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AnimatedMythraLogo } from "../brand/AnimatedMythraLogo.tsx";
+import { startsIn } from "../composer/startsIn.ts";
 import { CHAT_NOTE, userProjects } from "../data/chats.ts";
 import { useProjects } from "../data/hooks.ts";
 import { useAddProject } from "../frame/AddProject.tsx";
@@ -17,6 +18,8 @@ import styles from "./NewThreadPage.module.css";
 import { threadPath } from "./nav.ts";
 
 type Project = EntityOf<"project">;
+const NO_COMMITS_TIP =
+  "A worktree starts from a commit. After the first one, new threads get their own.";
 const LAST_PROJECT = "mythra.newThread.project.v1";
 /** What LAST_PROJECT holds when the last new thread was a chat. */
 const CHAT = "chat";
@@ -218,7 +221,12 @@ function ProjectContext({
       </Menu>
       <span className={styles.where}>
         <Icon name="folder" size={14} />
-        {project.kind === "git" ? "New worktree" : "The project folder"}
+        {startsIn(project) === "newWorktree" ? "New worktree" : "Project folder"}
+        {project.kind === "git" && project.hasCommit === false && (
+          <span className={styles.why} data-tip={NO_COMMITS_TIP}>
+            no commits yet
+          </span>
+        )}
       </span>
       <span className={styles.path} data-tip-overflow="">
         {project.path}
