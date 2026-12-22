@@ -71,7 +71,21 @@ export function findCuts(text: string, home: boolean): Cut[] {
   return out;
 }
 
+/** A file inside a page. Its letters mean nothing, and taking any out would break the picture. */
+const FILE = /(data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+)/;
+
 export function redact(text: string, home: boolean): { text: string; secrets: number } {
+  let secrets = 0;
+  const clean = text.split(FILE).map((part, i) => {
+    if (i % 2) return part;
+    const done = redactPart(part, home);
+    secrets += done.secrets;
+    return done.text;
+  });
+  return { text: clean.join(""), secrets };
+}
+
+function redactPart(text: string, home: boolean): { text: string; secrets: number } {
   let out = "";
   let at = 0;
   let secrets = 0;

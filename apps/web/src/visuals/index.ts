@@ -2,7 +2,6 @@
 // frame gets its document, the pinned renderer libraries, and the finder for fenced
 // html/svg/mermaid blocks in markdown. No styling lives here; the timeline UI wraps these.
 export { frameTokens } from "./base.ts";
-export { chartConfig, DEFAULT_PALETTE } from "./chart.ts";
 export {
   type FencedKind,
   findFencedVisuals,
@@ -32,3 +31,4 @@ export {
   sendFrameDocument,
 } from "./host.ts";
 export { loadFrameLibraries } from "./libraries.ts";
+export { LinkGate, type PageLink, readPageLink } from "./links.ts";

@@ -13,7 +13,6 @@ import {
   type ReportArgs,
   type RequestAnswerArgs,
   type ShowArgs,
-  type ShowResult,
   type TaskCancelArgs,
   type TaskCancelOutcome,
   type TaskStatusArgs,
@@ -32,7 +31,7 @@ import { createFollowUpApi, type FollowUpApi, sendToLaunched } from "../followup
 import { launchedBy } from "../followups/records.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
-import { show } from "../visuals/show.ts";
+import { type Shown, show } from "../visuals/show.ts";
 import { accessRank } from "./access.ts";
 import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
 import { ask } from "./ask.ts";
@@ -62,7 +61,7 @@ export interface AgentApi extends FollowUpApi {
   threadRead(c: AgentCaller, a: ThreadReadArgs): Promise<ThreadReadOutcome>;
   report(c: AgentCaller, a: ReportArgs): Promise<{ recorded: true; report: AgentReport }>;
   /** mythra_show: a visual or image on the caller's running turn (decisions/0007). */
-  show(c: AgentCaller, a: ShowArgs): Promise<ShowResult>;
+  show(c: AgentCaller, a: ShowArgs): Promise<Shown>;
   /** mythra_ask: asks, or keeps waiting for an answer; waits at most 45 s. */
   ask(c: AgentCaller, a: AskArgs, signal?: AbortSignal): Promise<AskOutcome>;
   /** The caller's running turn, or `parent_not_active` (for tools that dispatch commands). */

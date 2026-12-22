@@ -2,9 +2,10 @@
 // provider child process. Guards: a visual and its blob survive a restart, size limits hold, an
 // image path outside the checkout is refused (through a junction too), and provider image events
 // become image items.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Item, type ThreadSnapshot, VISUAL_LIMITS } from "@mythra/protocol";
+import { type Item, type ItemId, type ThreadSnapshot, VISUAL_LIMITS } from "@mythra/protocol";
 import type { ShowArgs } from "@mythra/protocol/mcp";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,7 +40,7 @@ async function runningThread(harness: Harness) {
 }
 
 const show = (c: AgentCaller, a: Partial<ShowArgs> & { title: string }) =>
-  (h as Harness).engine.agent.show(c, a as ShowArgs);
+  (h as Harness).engine.agent.show(c, a as ShowArgs).then((r) => r.result);
 
 const items = async (threadId: string) =>
   ((await h?.snapshot<ThreadSnapshot>("thread", { threadId }))?.items ?? []) as Item[];
@@ -114,6 +115,113 @@ describe("mythra_show", () => {
       '<a href="https://example.com">docs</a><svg xmlns="http://www.w3.org/2000/svg"></svg>';
     expect(await show(caller, { title: "Fine", html: fine })).not.toHaveProperty("notes");
     expect((await items(threadId)).filter((i) => i.type === "visual")).toHaveLength(2);
+  });
+
+  it("keeps every version of a page it updates, and refuses to replace what isn't one", async () => {
+    h = await Harness.start({ turns: [blocked()] });
+    const { threadId, caller } = await runningThread(h);
+    const first = await show(caller, { title: "Plan", html: "<p>1</p>" });
+    const second = await show(caller, { title: "Plan", html: "<p>2</p>", replaces: first.itemId });
+    // An older id still leads to the page: the new version follows the newest.
+    const third = await show(caller, { title: "Plan", html: "<p>3</p>", replaces: first.itemId });
+    expect([second.version, third.version]).toEqual([2, 3]);
+    const visuals = (await items(threadId)).filter((i) => i.type === "visual");
+    expect(visuals.map((v) => v.type === "visual" && [v.content, v.update])).toEqual([
+      ["<p>1</p>", undefined],
+      ["<p>2</p>", { of: first.itemId, version: 2, replaces: first.itemId }],
+      ["<p>3</p>", { of: first.itemId, version: 3, replaces: second.itemId }],
+    ]);
+    const other = await h.newThread(await h.project(), "elsewhere");
+    const theirs = (await items(other.threadId)).find((i) => i.type === "user");
+    await expect(
+      show(caller, { title: "No", html: "<p/>", replaces: theirs?.id as ItemId }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("hands the agent a window's picture of its page, and says so when no window is open", async () => {
+    h = await Harness.start({ turns: [blocked()] });
+    const { caller } = await runningThread(h);
+    const { engine } = h;
+    const args = { title: "Plan", html: "<p>x</p>", check: "dark" } as ShowArgs;
+    const alone = await engine.agent.show(caller, args);
+    expect(alone.pngBase64).toBeUndefined();
+    expect(alone.result.check).toMatchObject({ failed: expect.stringContaining("window") });
+
+    const facts = {
+      mode: "dark",
+      width: 720,
+      height: 90,
+      cut: false,
+      blank: false,
+      errors: ["boom"],
+      blocked: [],
+    };
+    engine.onVisualCheck((ask) => {
+      expect(ask).toMatchObject({ kind: "html", content: "<p>x</p>", mode: "dark" });
+      const answer = (pngBase64: string) => ({
+        method: "visual.checked",
+        params: {
+          cmd: { id: randomUUID() },
+          args: { checkId: ask.checkId, outcome: { pngBase64, facts } },
+        },
+      });
+      void engine
+        .dispatch(principal(), answer(PNG_B64))
+        .then(() => engine.dispatch(principal("late"), answer("AAAA")));
+      return 2;
+    });
+    const seen = await engine.agent.show(caller, args);
+    expect(seen).toMatchObject({ pngBase64: PNG_B64, result: { shown: true, check: facts } });
+  });
+
+  it("puts the project's pictures in a page, and never one from outside the checkout", async () => {
+    h = await Harness.start({ turns: [blocked()] });
+    const { threadId, caller } = await runningThread(h);
+    const png = Buffer.from(PNG_B64, "base64");
+    mkdirSync(join(h.projectDir, "img"), { recursive: true });
+    writeFileSync(join(h.projectDir, "img", "a b.png"), png);
+    writeFileSync(join(h.projectDir, "logo.svg"), "<svg onload='alert(1)'></svg>");
+    writeFileSync(join(h.projectDir, "keys.png"), "TOKEN=abc");
+    const outside = join(h.dataDir, "..", "outside");
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, "secret.png"), png);
+    symlinkSync(outside, join(h.projectDir, "linked"), "junction");
+    const data = `data:image/png;base64,${PNG_B64}`;
+    const page = async (html: string) => {
+      const { notes } = await show(caller, { title: "Page", html });
+      const item = (await items(threadId)).findLast((i) => i.type === "visual");
+      return { html: item?.type === "visual" ? item.content : undefined, notes: notes ?? [] };
+    };
+
+    const good = await page(
+      `<img src="img/a%20b.png" srcset="img/a%20b.png 2x" alt="A"><div style="background:url('./img/a b.png')"></div>` +
+        `<svg><image href="/logo.svg"/></svg><!-- <img src="old.png"> --><script>x='<img src="img/a b.png">';y='<img src="\${z}.png">'</script>`,
+    );
+    const svg = `data:image/svg+xml;base64,${Buffer.from("<svg onload='alert(1)'></svg>").toString("base64")}`;
+    expect(good).toEqual({
+      html:
+        `<img src="${data}" alt="A"><div style="background:url(${data})"></div>` +
+        `<svg><image href="${svg}"/></svg><!-- <img src="old.png"> --><script>x='<img src="${data}">';y='<img src="\${z}.png">'</script>`,
+      notes: [],
+    });
+
+    const refused = [
+      join(outside, "secret.png"),
+      "../outside/secret.png",
+      "linked/secret.png",
+      `file:///${join(outside, "secret.png").replaceAll("\\", "/")}`,
+      "keys.png",
+      "nothing.png",
+      "\\\\share.example\\x\\a.png",
+      "%5C%5Cshare.example%5Cx%5Ca.png",
+      "file:////share.example/x/a.png",
+    ];
+    for (const src of refused) {
+      const bad = await page(`<p>x</p><img src="${src}"><i style="background:url(${src})"></i>`);
+      expect(bad.html, src).not.toContain("data:");
+      expect(bad.html, src).toContain("mythra-missing");
+      expect(bad.notes.join(), src).toContain(src);
+    }
   });
 
   it("shows an image inside the checkout and refuses one outside it, also through a junction", async () => {

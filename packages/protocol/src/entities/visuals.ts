@@ -2,6 +2,8 @@
 // HTML, SVG, Mermaid or a chart spec that clients render only inside a sandboxed frame; an image is a
 // raster picture the engine stored as a blob. Both are timeline items of the turn that made them.
 import { z } from "zod";
+import { ItemId, ThreadId } from "../ids.ts";
+import { BlobRef } from "../primitives.ts";
 
 const KiB = 1024;
 const MiB = 1024 * KiB;
@@ -19,6 +21,10 @@ export const VISUAL_LIMITS = {
   chartBytes: 256 * KiB,
   chartPoints: 20_000,
   imageBytes: 10 * MiB,
+  /** Project pictures inside a page: each, together and how many. They come on top of the page's own size. */
+  pageImageBytes: 2 * MiB,
+  pageImagesBytes: 5 * MiB,
+  pageImages: 20,
   /** Visuals and images together, per turn. */
   perTurnItems: 24,
   perTurnBytes: 40 * MiB,
@@ -28,6 +34,20 @@ export const VISUAL_LIMITS = {
 
 export const VisualKind = z.enum(["html", "svg", "mermaid", "chart"]);
 export type VisualKind = z.infer<typeof VisualKind>;
+
+/**
+ * Which visual this is a newer version of. Every version is an item of its own, so the older ones stay
+ * readable; clients show the newest where the others were (protocol.md §5.5a).
+ */
+export const VisualUpdate = z.object({
+  /** The first version: what all of them share. */
+  of: ItemId,
+  /** 2 for the first update. */
+  version: z.int().min(2),
+  /** The version right before this one. */
+  replaces: ItemId,
+});
+export type VisualUpdate = z.infer<typeof VisualUpdate>;
 
 /** The MIME type a visual's content is stored under. */
 export const VISUAL_MIME: Record<VisualKind, string> = {
@@ -110,3 +130,52 @@ export const ATTACHMENT_LIMITS = {
   imageBytes: 6 * MiB,
   perMessage: 10,
 } as const;
+
+/**
+ * A picture of a page as it came out, for the agent that made it (`mythra_show`'s `check`). It costs
+ * the agent about a token per 750 pixels, so it's one column wide and cut at a height.
+ */
+export const VISUAL_CHECK = {
+  width: 720,
+  height: 1_600,
+  /** How long the engine waits for a window to draw it. */
+  waitMs: 15_000,
+  pngBytes: 4 * MiB,
+  messages: 10,
+  messageChars: 500,
+} as const;
+
+export const VisualMode = z.enum(["light", "dark"]);
+export type VisualMode = z.infer<typeof VisualMode>;
+
+/** Engine → every connected client: draw this once more, out of sight, and picture it. */
+export const VisualCheckAsk = z.object({
+  checkId: z.string().min(1),
+  threadId: ThreadId,
+  kind: VisualKind,
+  title: z.string(),
+  /** Inline when small, a blob when not, as in the item. */
+  content: z.string().optional(),
+  blob: BlobRef.optional(),
+  /** Unset: the mode the app is in. */
+  mode: VisualMode.optional(),
+});
+export type VisualCheckAsk = z.infer<typeof VisualCheckAsk>;
+
+const CheckMessages = z.array(z.string().max(VISUAL_CHECK.messageChars)).max(VISUAL_CHECK.messages);
+
+/** How the page came out: what the picture shows, and what went wrong in it. */
+export const VisualCheckFacts = z.object({
+  mode: VisualMode,
+  /** The page's own size in CSS pixels; the picture can be cut or scaled. */
+  width: z.int().min(1),
+  height: z.int().min(0),
+  /** The picture stops before the page does. */
+  cut: z.boolean(),
+  blank: z.boolean(),
+  /** Script errors, `console.error` and `console.warn`, oldest first. */
+  errors: CheckMessages,
+  /** What the page asked the network for and didn't get. */
+  blocked: CheckMessages,
+});
+export type VisualCheckFacts = z.infer<typeof VisualCheckFacts>;
