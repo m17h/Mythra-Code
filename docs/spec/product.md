@@ -368,8 +368,9 @@ what's free on that drive, the budget and what can go.
   never deletes anything.
 - **Cleanup** lists every worktree Mythra made. "Done with" (landed, handed off, discarded, archived) is picked
   already, "Not finished" only when the user picks it, and "These stay" says why. It removes by Land's rules
-  (§2.10): never one with uncommitted changes, never one something works in, never a branch with commits no
-  other branch has, and nothing without Mythra's own marker. It ends by saying what went and what stayed.
+  (§2.10): never one with uncommitted changes, commits that are on no branch or somebody else's worktree inside
+  it, never one something works in, never a branch with commits no other branch has, and nothing without
+  Mythra's own marker. It ends by saying what went and what stayed.
 
 ### 2.9 Keep [A1]
 
@@ -398,9 +399,9 @@ other still works.
   were. The Receipt names the files both sides change and offers to hand the conflict to the agent.
 - **Once the pull request merges**, the local branch fast-forwards to it (never a reset) when you come
   back to the thread or choose Check pull request. Nothing polls.
-- **Then cleanup.** The worktree and its branch are removed only when nothing in it is uncommitted, the
-  branch is really merged (squash and rebase merges count) and nothing works in the folder. The
-  **retention inventory** lists what was removed (and the space freed) and what was kept, and why.
+- **Then cleanup.** The worktree and its branch are removed only when nothing in it is uncommitted or
+  saved only there, the branch is really merged (squash and rebase merges count) and nothing works in the
+  folder. The **retention inventory** lists what was removed (and the space freed) and what was kept, and why.
 
 States: `checking` → `landing` → `landed` | `prOpen` (→ `landed` or `prClosed`) | `conflict` (nothing
 changed) | `checksFailed` | `failed` (reason shown) | `interrupted` (the engine stopped; nothing is

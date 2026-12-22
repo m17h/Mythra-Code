@@ -109,8 +109,6 @@ async function stays(core: EngineCore, w: Worktree): Promise<string | null> {
   if (!existsSync(w.repo)) return "Its project folder isn't there.";
   const busy = await inUse(core.store, w.checkout);
   if (busy) return busy;
-  // Deleted by hand: there's nothing to lose, and cleanup records that it's gone.
-  if (!existsSync(w.checkout.path)) return null;
   return folderReason(core, w.checkout).catch((err: unknown) => {
     core.log(`reading ${w.checkout.path} for cleanup failed`, err);
     return "Git couldn't read it.";

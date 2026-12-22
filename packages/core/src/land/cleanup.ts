@@ -1,11 +1,14 @@
 // After Land: the attempt's worktree and branch go, but only when that's safe, and the retention
-// inventory records what was removed and what was kept. Safe means: nothing uncommitted, the branch
-// really merged (an ancestor, or its work there by squash or rebase), no turn, sub-agent or queued
-// send in the folder, no Run session or terminal open in it. The lease is checked by resolved path
-// (the checkout's identity); Land holds its Git-op lease, so no turn or sub-agent works there
-// meanwhile (lifecycle.md I-L6). Anything else keeps both, and says why. The disk budget's cleanup
-// (disk/clean.ts, M4.6) removes worktrees by the same rules, for work that didn't land here.
-import { isGitError, mergedInto, readStatus, resolveCommit } from "@mythra/git";
+// inventory records what was removed and what was kept. Safe means: nothing uncommitted and no work
+// its status hides, the branch really merged (an ancestor, or its work there by squash or rebase), no
+// turn, sub-agent or queued send in the folder, no Run session or terminal open in it. The lease is
+// checked by resolved path (the checkout's identity); Land holds its Git-op lease, so no turn or
+// sub-agent works there meanwhile (lifecycle.md I-L6). Anything else keeps both, and says why. The
+// disk budget's cleanup (disk/clean.ts, M4.6) removes worktrees by the same rules, for work that
+// didn't land here.
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { hiddenWork, isGitError, mergedInto, readStatus, resolveCommit } from "@mythra/git";
 import type { Checkout, LandInventory, LandInventoryEntry, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
 import { leaseState, loadLeaseRow } from "../engine/leases.ts";
@@ -36,7 +39,7 @@ export async function keepReason(
   x: Landable,
   t: CleanupTarget,
 ): Promise<string | null> {
-  const why = await folderReason(core, x.checkout);
+  const why = await folderReason(core, x.checkout, t.into?.ref);
   if (why || !t.into) return why;
   const git = core.ports.land.git;
   const tip = await resolveCommit(git, x.repo, `refs/heads/${x.branch}`).catch(() => null);
@@ -46,8 +49,12 @@ export async function keepReason(
   return null;
 }
 
-/** Why a worktree's folder has to stay, whatever became of its branch. */
-export async function folderReason(core: EngineCore, c: Checkout): Promise<string | null> {
+/** Why a worktree's folder has to stay, whatever became of its branch. `into`: where it landed. */
+export async function folderReason(
+  core: EngineCore,
+  c: Checkout,
+  into?: string,
+): Promise<string | null> {
   const lease = leaseState(await loadLeaseRow(core.store, c.identity));
   if (lease.shared.runSessions + lease.shared.terminals > 0) {
     return "A Run session or terminal is open in it.";
@@ -60,12 +67,27 @@ export async function folderReason(core: EngineCore, c: Checkout): Promise<strin
     [c.identity],
   );
   if (queued) return "A message is waiting to run in it.";
-  const dirty = await readStatus(core.ports.land.git, c.path);
+  if (!existsSync(c.path)) {
+    // Deleted by hand: there's nothing left to lose, and cleaning up records that it's gone. With
+    // the folder around it gone too, it may be on a drive that isn't connected now.
+    const around = dirname(c.path);
+    return existsSync(around) ? null : `Mythra can't look in it: ${around} isn't there.`;
+  }
+  const git = core.ports.land.git;
+  const dirty = await readStatus(git, c.path);
   if (dirty.length > 0) {
     const names = dirty.slice(0, 3).map((e) => e.path);
     return `It has uncommitted changes (${names.join(", ")}${dirty.length > 3 ? ", …" : ""}).`;
   }
-  return null;
+  const hidden = await hiddenWork(git, c.path);
+  if (hidden?.kind === "submodules")
+    return "It has submodules, and their commits would go with it.";
+  if (hidden?.kind === "worktree") return `Another worktree is inside it (${hidden.path}).`;
+  if (!hidden || (into && (await mergedInto(git, c.path, { tip: "HEAD", target: into })))) {
+    return null;
+  }
+  const { count } = hidden;
+  return `It has ${plural(count, "commit")} that ${count === 1 ? "isn't" : "aren't"} on any branch.`;
 }
 
 /**

@@ -3469,17 +3469,24 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - Deliver and Dismiss on held sub-agent results could only be clicked. They have the keys of Allow and Deny now.
     - Git's reason for a kept branch read "1 commit(s) on … aren't on any other branch". It says "It has 1 commit no
       other branch has."
+    - Removing a worktree could lose work a clean `git status` hides: commits on a detached HEAD, which its branch
+      doesn't have, and somebody else's worktree in an ignored folder inside it (Claude Code makes them in
+      `.claude/worktrees`). Such a worktree stays now and says why, for Land's cleanup and for removing a thread too
+      (`packages/git/src/hidden-work.ts`, GIT-034). One with submodules says that as well: Land merged, and then
+      called itself failed because of them.
   - **Tests:** 94 in 11 new files, about 4 s together. `inbox/order.test.ts` (13: the default order, pins, moves, and
     rows that stay put), `useInboxKeys.test.tsx` (15: each key, nothing taken from fields and dialogs, moves saved
     in turn), `view.test.tsx` and `palette/inbox.test.tsx` (1 each), `usage/start-check.test.ts` (22: windows, old
     figures, resets, keys, cloud), `StartCheck.test.tsx` (3: the real dialog on an API key starts nothing until it's
     ticked), `disk/words.test.ts` (17), `protocol/disk.test.ts` (10: the budget), `core/disk/sizes.test.ts` (7),
     `core/disk/disk.test.ts` (1, with a real engine and Git: cleanup keeps what has changes, is in use or changed
-    since you looked, and the sizes survive a restart) and `git/disk.test.ts` (4).
+    since you looked, and the sizes survive a restart) and `git/disk.test.ts` (4). One more in
+    `git/worktrees.test.ts`: the work a clean status hides.
   - **Shots** (light and dark) in `%LOCALAPPDATA%\mythra-dev\shots\desk\`: `inbox`, `keys`, `palette`, `disk`,
     `headroom-attempt`, `headroom-plan`.
   - **Left open:** the first measurement of many big worktrees can take minutes (nothing waits for it, and the numbers
     fill in). A file some program holds open can leave a worktree half deleted, as with Land's cleanup (M4.8).
     Discarding an attempt doesn't commit its changes, so its worktree stays until its thread is removed (Edit in the
-    sidebar, which asks first); Disk space says so.
+    sidebar, which asks first); Disk space says so. That removal, once you agree to lose the uncommitted changes it
+    counts, still takes what the status hides: it doesn't count it.
   - **`pnpm check`:** passed in 43.6 s, merged with `main` at `ee694d28` (224 test files, 1727 tests, 1 skipped).

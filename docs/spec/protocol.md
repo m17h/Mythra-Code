@@ -1766,9 +1766,10 @@ interface DiskFolder {                                     // one worktree Mythr
   the new worktrees should take, by their project's usual size, to what's used. Clients ask before
   `attempt.tryAnother` and `plan.dispatch`; the engine doesn't refuse those. It does refuse a sub-agent's new
   worktree (`disk_budget`, subagents.md §6), because nobody is there to ask.
-- **`disk.clean`** removes worktrees by the rules of Land's cleanup (§6 "Land"): one with uncommitted changes, or
-  that something works in, stays; a branch with commits no other branch has is kept when its folder goes; Git
-  removes only a folder with Mythra's marker. Each goes under its own Git-op lease with a check of its revision,
+- **`disk.clean`** removes worktrees by the rules of Land's cleanup (§6 "Land"): one with uncommitted changes or
+  with work its status hides, or that something works in, stays; a branch with commits no other branch has is
+  kept when its folder goes; Git removes only a folder with Mythra's marker. One whose folder was deleted by
+  hand is recorded as gone, unless the folder around it isn't there either (a drive that isn't connected). Each goes under its own Git-op lease with a check of its revision,
   so a resend after a crash finds what's gone and goes on. A thread whose folder went says so, and nothing can
   be sent in it any more.
 
@@ -1861,7 +1862,7 @@ interface PlanTickPreview {                                // a pure read: pins 
   when HEAD already holds the receipt's changes (the agent committed them) HEAD is recorded as kept.
 - **`checkout.remove`** removes a Mythra-created worktree only: refused while a turn, check, Run session or
   terminal is live (`THREAD_BUSY` / `LEASE_BUSY`) and, unless `discardUncommitted`, while it has uncommitted
-  changes (`INVALID_STATE dirty`). Its branch is deleted only when every commit on it is on another branch;
+  changes (`INVALID_STATE dirty`) or work its status hides (`GIT_FAILED`; Land's cleanup says which). Its branch is deleted only when every commit on it is on another branch;
   otherwise `branch.keptReason` says why it stayed. The checkout row stays with `removedAt`.
 - **`cleanup.remove`** never deletes a user's folder and never stops work: see §5.3b.
 - **`disk.clean`** never deletes uncommitted work, nor a folder Mythra didn't make: see §5.10b.
@@ -1969,8 +1970,9 @@ interface PlanTickPreview {                                // a pure read: pins 
     local target fast-forwards to it (never a reset; `baseUpdate.state` `skipped`, with the reason, when the
     local branch has its own commits, is gone or its folder is busy), then cleanup, and `landed`.
   - **Cleanup and the retention inventory.** The worktree and its branch are removed only when nothing in
-    it is uncommitted, the branch's work is on the target (an ancestor, or there by rebase or squash, which
-    `git cherry` and a tree comparison find), Land holds the checkout's Git-op lease (so no turn,
+    it is uncommitted, its status hides no work that would go with it (commits on a detached HEAD that no
+    branch or tag has, another worktree inside it, submodules), the branch's work is on the target (an
+    ancestor, or there by rebase or squash, which `git cherry` and a tree comparison find), Land holds the checkout's Git-op lease (so no turn,
     sub-agent, check or other Git op), no Run session or terminal is open there and no message waits to run
     there. Otherwise both stay. `Thread.land.inventory` lists what was removed (with the bytes freed) and
     what was kept and why: a worktree or branch that had to stay, the remote branch and the pull request

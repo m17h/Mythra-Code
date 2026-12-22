@@ -48,6 +48,7 @@ export {
   type PullRequest,
   viewPullRequest,
 } from "./gh.ts";
+export { type HiddenWork, hiddenWork } from "./hidden-work.ts";
 export {
   applyTreeChanges,
   type CommitInfo,

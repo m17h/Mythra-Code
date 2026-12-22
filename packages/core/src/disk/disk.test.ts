@@ -2,7 +2,7 @@
 // what Mythra's worktrees take is measured in the background and kept across a restart, and cleanup
 // removes only what's safe to remove, and says why the rest stays.
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DiskFolder, DiskUsage, LandInventory } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
@@ -107,11 +107,25 @@ describe("the disk budget", () => {
       text: expect.stringMatching(/free disk space/),
     });
 
+    // Committed, but on a detached HEAD: its branch wouldn't have it once the folder is gone.
+    const dirtyNow = async () => (await folders(x)).find((f) => f.threadId === dirty.threadId);
+    git(dirty.path, "checkout", "-q", "--detach");
+    git(dirty.path, "add", ".");
+    git(dirty.path, "commit", "-q", "-m", "on no branch");
+    expect((await dirtyNow())?.stays).toBe("It has 1 commit that isn't on any branch.");
+
     // The last sizes show at once after a restart, before anything is measured again.
     sub.subscription.close();
     await x.crashAndRestart();
     const later = await usage(x);
     expect(later.worktrees).toMatchObject({ count: 2 });
     expect(later.worktrees.bytes).toBeGreaterThan(3 * MB);
+
+    // Deleted by hand meanwhile: cleaning up records that, and it isn't listed any more.
+    rmSync(dirty.path, { recursive: true, force: true });
+    const gone = await dirtyNow();
+    expect(gone?.stays).toBe(null);
+    await x.ok("disk.clean", { worktrees: [{ checkoutId: gone?.checkoutId, rev: gone?.rev }] });
+    expect(await dirtyNow()).toBe(undefined);
   });
 });
