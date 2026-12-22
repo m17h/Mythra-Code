@@ -4,6 +4,7 @@ import type { EntityType } from "../primitives.ts";
 import { ChildTask } from "./children.ts";
 import { DeskEntry, RelayStatus } from "./desk.ts";
 import { EngineStatus, ProviderInfo, Settings } from "./engine.ts";
+import { Finding } from "./findings.ts";
 import { FollowUp, ThreadLaunch } from "./follow-ups.ts";
 import { CheckDefinition, Checkout, CheckRun, Project } from "./projects.ts";
 import { Receipt } from "./receipts.ts";
@@ -20,6 +21,7 @@ export * from "./children.ts";
 export * from "./desk.ts";
 export * from "./engine.ts";
 export * from "./files.ts";
+export * from "./findings.ts";
 export * from "./follow-ups.ts";
 export * from "./land.ts";
 export * from "./plans.ts";
@@ -50,6 +52,7 @@ export const ENTITY_SCHEMAS = {
   task: Task,
   criterion: Criterion,
   criterionEvaluation: CriterionEvaluation,
+  finding: Finding,
   thread: Thread,
   turn: Turn,
   queueEntry: QueueEntry,

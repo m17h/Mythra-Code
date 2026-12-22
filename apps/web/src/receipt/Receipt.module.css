@@ -1,5 +1,5 @@
-/* The Receipt (screens.md › Receipt; round 3.2 pages.css › Receipt), one attempt for alpha 1.
- * Sections are plain heads over one bordered list each, never cards in cards. */
+/* The Receipt (screens.md › Receipt; round 3.2 pages.css › Receipt). Sections are plain heads over
+ * one bordered list each, never cards in cards. The attempts side by side are Matrix.module.css's. */
 
 .scroll {
   position: absolute;
@@ -112,6 +112,11 @@
   font-size: var(--fs-ui);
   line-height: var(--lh-ui);
   color: var(--text-3);
+}
+
+/* On its own under the head, or under the attempts side by side */
+.none {
+  margin-top: var(--sp-16);
 }
 
 /* The files changed since. Checks and Done when say so for themselves */
@@ -310,60 +315,7 @@
   color: var(--text-2);
 }
 
-/* ── Changes ── */
-
-.files {
-  overflow: hidden;
-  border-radius: var(--r-md);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-}
-
-.file {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-8);
-  width: 100%;
-  height: 34px;
-  padding: 0 var(--sp-12);
-  box-shadow: inset 0 -1px 0 var(--line-1);
-  font: var(--fs-code) / 1 var(--font-mono);
-  color: var(--text-1);
-  text-align: left;
-}
-
-.file:hover {
-  background: var(--fill-hover);
-}
-
-.file[aria-expanded="true"] {
-  background: var(--fill-selected);
-}
-
-.file > svg {
-  flex: none;
-  color: var(--text-3);
-}
-
-.file > svg:first-child {
-  transition: transform var(--dur-3) var(--spring-snap);
-}
-
-.file[aria-expanded="true"] > svg:first-child {
-  transform: rotate(90deg);
-}
-
-.path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.status {
-  font: var(--fs-meta) / 1 var(--font-ui);
-  color: var(--text-3);
-}
+/* ── Lines added and removed ── */
 
 .pos {
   color: var(--positive);
@@ -373,56 +325,6 @@
 .neg {
   color: var(--negative);
   font-variant-numeric: tabular-nums;
-}
-
-.diff {
-  padding: var(--sp-4) 0;
-  overflow-x: auto;
-  background: var(--bg-sunken);
-  box-shadow: inset 0 -1px 0 var(--line-1);
-  font: var(--fs-code) / var(--lh-code) var(--font-mono);
-}
-
-.diffNote {
-  padding: var(--sp-8) var(--sp-12);
-  background: var(--bg-sunken);
-  box-shadow: inset 0 -1px 0 var(--line-1);
-  font-size: var(--fs-meta);
-  color: var(--text-3);
-}
-
-.dl {
-  display: grid;
-  grid-template-columns: 52px 18px 1fr;
-  padding-right: var(--sp-16);
-  white-space: pre;
-  color: var(--text-prose);
-}
-
-.n {
-  padding-right: var(--sp-12);
-  text-align: right;
-  color: var(--text-4);
-  user-select: none;
-}
-
-.s {
-  color: var(--text-3);
-  user-select: none;
-}
-
-.add {
-  background: var(--diff-add);
-  color: var(--text-1);
-}
-
-.del {
-  background: var(--diff-del);
-  color: var(--text-1);
-}
-
-.hunk {
-  color: var(--text-3);
 }
 
 /* ── The action bar ── */

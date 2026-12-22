@@ -89,6 +89,8 @@ export const queries = {
       threadId: ThreadId,
       scope: DiffScope,
       path: z.string().min(1),
+      /** Where a renamed file was (`DiffFileEntry.from`): the patch then says only what changed. */
+      from: z.string().min(1).optional(),
       /** Default 3. */
       contextLines: Count.optional(),
     }),

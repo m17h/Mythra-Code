@@ -10,6 +10,7 @@ import type {
   ThreadId,
   TurnId,
   TurnInput,
+  TurnOrigin,
 } from "@mythra/protocol";
 import {
   enqueue,
@@ -110,6 +111,23 @@ export function enqueueInStep(
   step.setQueueEntry(entry);
   holdAttachments(step.tx, owner(id), input.attachments, step.at);
   return entry;
+}
+
+/**
+ * A message the user sends: a run now (T1), or a queue entry while the thread is busy, held or has a
+ * queue (Q1), or is over a reached API-key budget (Q1b).
+ */
+export function sendInStep(
+  step: ThreadStep,
+  io: ActorIo,
+  m: { input: TurnInput; origin: TurnOrigin; binding: Binding },
+): { turnId: TurnId } | { queueEntryId: QueueEntryId } {
+  const v = step.view;
+  const reached = reachedBudget(io.ports, m.binding, v.thread.id);
+  if (v.activeTurn || v.thread.hold || v.queue.length > 0 || reached !== null) {
+    return { queueEntryId: enqueueInStep(step, m.input, m.binding, reached).id };
+  }
+  return { turnId: createTurnInStep(step, io, m).id };
 }
 
 const owner = (id: QueueEntryId) => ({ type: ATTACHMENT_OWNER.queueEntry, id });

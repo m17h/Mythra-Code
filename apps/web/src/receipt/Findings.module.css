@@ -1,0 +1,115 @@
+/* Findings on the Receipt: every one on this attempt, wherever its lines went. */
+
+.finding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-2) var(--sp-12);
+  padding: var(--sp-8) var(--sp-12);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-8);
+  min-width: 0;
+  min-height: var(--control-h-sm);
+}
+
+.severity {
+  flex: none;
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.severity[data-severity="blocker"] {
+  color: var(--negative);
+}
+
+.severity[data-severity="note"] {
+  color: var(--text-2);
+}
+
+.source {
+  flex: none;
+  color: var(--text-2);
+}
+
+.place {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-3);
+}
+
+.place code {
+  font: var(--fs-code) / 1 var(--font-mono);
+  color: var(--text-2);
+}
+
+.acts {
+  display: flex;
+  gap: var(--sp-4);
+}
+
+.body {
+  grid-column: 1;
+  max-width: var(--measure);
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-1);
+}
+
+/* The lines it was about, as they were: gone from the files, so drawn as a ghost */
+.quote {
+  grid-column: 1 / -1;
+  max-height: calc(var(--lh-code) * 6);
+  margin: var(--sp-4) 0 0;
+  padding-left: var(--sp-12);
+  overflow: auto;
+  box-shadow: inset 2px 0 0 var(--line-2);
+  font: var(--fs-code) / var(--lh-code) var(--font-mono);
+  color: var(--text-3);
+}
+
+.error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--negative);
+}
+
+/* The resolved ones rest behind their count */
+.fold {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 var(--sp-12);
+  font-size: var(--fs-ui);
+  text-align: left;
+  color: var(--text-2);
+}
+
+.fold:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.fold > svg {
+  color: var(--text-3);
+  transition: transform var(--dur-3) var(--spring-snap);
+}
+
+.fold[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+.finding[data-resolved] .severity,
+.finding[data-resolved] .body {
+  color: var(--text-3);
+}

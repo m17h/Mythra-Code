@@ -171,6 +171,14 @@ function combine(rows: readonly Rollup[]): UsageAmount {
   };
 }
 
+/** All of these records as one amount; null when there are none. */
+export function totalUsage(
+  records: readonly UsageRecord[],
+  opts: RollupOptions,
+): UsageAmount | null {
+  return records.length === 0 ? null : combine(rollup(records, [], opts));
+}
+
 /** protocol `UsageSummary` for the usage topic snapshot. */
 export function summarize(
   records: readonly UsageRecord[],

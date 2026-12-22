@@ -179,6 +179,37 @@
         "startedAt": "2026-12-19T10:03:00.000Z",
         "endedAt": "2026-12-19T10:04:00.000Z"
       }
+    ],
+    "findings": [
+      {
+        "id": "fnd_01JFX0F1ND1NG000000000001",
+        "taskId": "tsk_01JFX0TASK00000000000000A1",
+        "attemptThreadId": "thr_01JFX0THREAD0000000000001",
+        "path": "src/auth/callback.ts",
+        "startLine": 41,
+        "endLine": 43,
+        "side": "new",
+        "severity": "shouldFix",
+        "body": "What if the session expired?",
+        "source": "user",
+        "createdAt": "2026-12-19T10:06:00.000Z",
+        "receiptId": "rcp_01JFX0RECE1PT00000000001",
+        "quote": "const next = params.get(\"next\");"
+      },
+      {
+        "id": "fnd_01JFX0F1ND1NG000000000002",
+        "taskId": "tsk_01JFX0TASK00000000000000A1",
+        "attemptThreadId": "thr_01JFX0THREAD0000000000001",
+        "path": "src/auth/callback.ts",
+        "startLine": 12,
+        "endLine": 12,
+        "side": "old",
+        "severity": "note",
+        "body": "This check is gone; is that on purpose?",
+        "source": "review",
+        "reviewRunId": "rvw_1",
+        "createdAt": "2026-12-19T10:06:30.000Z"
+      }
     ]
   },
   "deltas": [
@@ -280,6 +311,30 @@
             "outputId": "out_01JFX0OVTPVT000000000002",
             "outputTruncated": false,
             "startedAt": "2026-12-19T10:03:00.000Z"
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "finding",
+            "id": "fnd_01JFX0F1ND1NG000000000001"
+          },
+          "value": {
+            "id": "fnd_01JFX0F1ND1NG000000000001",
+            "taskId": "tsk_01JFX0TASK00000000000000A1",
+            "attemptThreadId": "thr_01JFX0THREAD0000000000001",
+            "path": "src/auth/callback.ts",
+            "startLine": 41,
+            "endLine": 43,
+            "side": "new",
+            "severity": "shouldFix",
+            "body": "What if the session expired?",
+            "source": "user",
+            "createdAt": "2026-12-19T10:06:00.000Z",
+            "receiptId": "rcp_01JFX0RECE1PT00000000001",
+            "quote": "const next = params.get(\"next\");",
+            "outdated": true,
+            "resolvedAt": "2026-12-19T10:09:00.000Z"
           }
         }
       ]

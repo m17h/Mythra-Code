@@ -12,15 +12,8 @@ import type {
 import { addUserMessage, requireImages, verifyInput } from "../../visuals/attachments.ts";
 import { bindingInput, mergeBindingInput, refuseAccountMove, resolveBinding } from "../binding.ts";
 import { checkRev, invalidState, unsupported } from "../errors.ts";
-import {
-  enqueueInStep,
-  type QueueAction,
-  queueCommand,
-  reachedBudget,
-  steerQueuedInStep,
-} from "../queue.ts";
+import { type QueueAction, queueCommand, sendInStep, steerQueuedInStep } from "../queue.ts";
 import { answerInStep } from "../requests.ts";
-import { createTurnInStep } from "../turn-create.ts";
 import { turnEvent } from "../turns.ts";
 import { type HandlerCtx, type HandlerTable, onOwner, onThread } from "./context.ts";
 import { firstMessageTitle } from "./threads.ts";
@@ -62,15 +55,7 @@ export const turnHandlers: HandlerTable = {
       // A thread made without a message takes its first message's title now (M3.22).
       const first = s.thread.titleSource === "placeholder" ? firstMessageTitle(a.input.text) : null;
       if (first) s.view.thread = { ...s.view.thread, title: first, titleSource: "firstMessage" };
-      const v = s.view;
-      const reached = reachedBudget(ctx.core.ports, binding, s.thread.id);
-      if (v.activeTurn || v.thread.hold || v.queue.length > 0 || reached !== null) {
-        const entry = enqueueInStep(s, a.input, binding, reached);
-        s.tx.result = { queueEntryId: entry.id };
-        return;
-      }
-      const turn = createTurnInStep(s, actor, { input: a.input, origin: "user", binding });
-      s.tx.result = { turnId: turn.id };
+      s.tx.result = sendInStep(s, actor, { input: a.input, origin: "user", binding });
     });
   },
 
