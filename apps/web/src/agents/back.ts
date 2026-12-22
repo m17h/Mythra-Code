@@ -4,6 +4,7 @@
 // agent again); otherwise it replaces the agent's entry with its thread, so history stays clean and
 // a later Alt+← goes where you were before. Outside a sub-agent, Alt+← just retraces history.
 import type { RouterHistory } from "@tanstack/react-router";
+import { glow } from "../ui/glow.ts";
 
 const INDEX = "__TSR_index";
 
@@ -84,10 +85,6 @@ export function cameBack(agentId: string): void {
   const target = (from === "panel" && panelRow) || recordRow || panelRow;
   // The thread comes back where you left it: the row was on screen when you used it.
   target?.focus({ preventScroll: true });
-  const glow = recordRow ?? target;
-  if (!glow) return;
-  glow.removeAttribute("data-came");
-  void glow.offsetWidth;
-  glow.setAttribute("data-came", "");
-  glow.addEventListener("animationend", () => glow.removeAttribute("data-came"), { once: true });
+  const row = recordRow ?? target;
+  if (row) glow(row);
 }

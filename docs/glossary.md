@@ -33,7 +33,8 @@ and approvals, failed checks, attempts ready to review, then running work.
 **Disposable tree.** A throwaway copy of exactly one snapshot, made for one run and deleted after it.
 
 **Done criteria.** Sentences, commands or manual checks pinned to a task. Versioned and inherited by
-every attempt. Only Mythra's own observations or Morgan's explicit sign-off satisfy one.
+every attempt. Only Mythra's own observations or Morgan's explicit sign-off satisfy one. Each has a
+*verdict* per attempt.
 
 **Engine (`mythra-engine`).** The TypeScript process on Node 24 that owns all state and runs all
 work. It outlives the window. Every UI is a client of it.
@@ -80,6 +81,11 @@ the parent stops.
 
 **Task.** A request plus its pinned done criteria, anchored to a starting snapshot. An ordinary chat
 is a task with one implicit attempt and no criteria.
+
+**Verdict.** What was found for one done criterion on one attempt, bound to the exact files it judged and
+to the criterion's version. Goes *stale* when either changes, and is never deleted. A check run makes one
+(passed or failed); so does Morgan's *sign-off*, or an *override*: accepting a failure, with a reason. An
+override never counts as a pass ([protocol.md §5.4](spec/protocol.md)).
 
 **`mythra-spawn`.** The small Rust helper that owns provider process trees (Job Objects on Windows,
 process groups on macOS).

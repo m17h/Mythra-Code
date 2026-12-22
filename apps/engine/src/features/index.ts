@@ -286,6 +286,8 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     turnEnded: (e) => checks.checksTurnEnded(e),
     supersede: (e) => checks.supersede(e),
     landChecks: (e) => checks.landChecks(e),
+    checkFor: (e, tx) => checks.defs.checkFor(e, tx),
+    releaseCheck: (checkId, tx) => checks.defs.release(checkId, tx),
 
     reachedBudgetId: (turn) => usage.reachedBudgetId(turn),
     usageRecorded: () => usage.usageRecorded(),

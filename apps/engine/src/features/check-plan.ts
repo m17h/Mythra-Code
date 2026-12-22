@@ -20,6 +20,8 @@ const LIVE_TURN = "('queued', 'starting', 'running', 'stopping', 'unresolved')";
 export interface PlannedRuns {
   threadId: ThreadId;
   runs: CheckRun[];
+  /** Results this tree already has. Their checks don't run again, and the Receipt lists them too. */
+  standing: CheckRun[];
 }
 
 export interface PlanOptions {
@@ -99,7 +101,7 @@ export async function planRuns(
     return refuse(invalidState("checking", "checks are already running on this thread"));
   }
   if (o.tree === null) return refuse(invalidState("noTree", "couldn't read the checkout's tree"));
-  let defs = await defsStore.forProject(ctx.project.id);
+  let defs = await defsStore.forTask(ctx.project.id, ctx.thread.taskId);
   if (o.checkIds) {
     const want = new Set<string>(o.checkIds);
     for (const id of want) {
@@ -110,7 +112,8 @@ export async function planRuns(
     defs = defs.filter((d) => want.has(d.id));
   }
   defs = defs.filter((d) => d.state === "approved" && d.kind === "candidate");
-  if (!o.strict) defs = await uncheckedDefs(a, threadId, defs, o.tree);
+  const standing = o.strict ? [] : await standingResults(a, threadId, defs, o.tree);
+  defs = defs.filter((d) => !standing.some((r) => r.checkId === d.id));
   const ids = a.host.ports.ids;
   const tree = o.tree;
   const runs = defs.map(
@@ -130,16 +133,16 @@ export async function planRuns(
       outputTruncated: false,
     }),
   );
-  return { threadId, runs };
+  return { threadId, runs, standing };
 }
 
-/** Post-run checks only for definitions whose latest result isn't for this tree and version. */
-async function uncheckedDefs(
+/** The checks' latest results, where they're for this tree and the check's version now. */
+async function standingResults(
   a: Attached,
   threadId: ThreadId,
   defs: CheckDefinition[],
   tree: string,
-): Promise<CheckDefinition[]> {
+): Promise<CheckRun[]> {
   const latest = parseAll<CheckRun>(
     await a.store.all(
       `SELECT doc FROM check_runs WHERE thread_id = ? AND status IN ('passed', 'failed')
@@ -147,9 +150,9 @@ async function uncheckedDefs(
       [threadId],
     ),
   );
-  return defs.filter((d) => {
+  return defs.flatMap((d) => {
     const last = latest.find((r) => r.checkId === d.id);
-    return !last || last.tree !== tree || last.checkVersion !== d.version;
+    return last?.tree === tree && last.checkVersion === d.version ? [last] : [];
   });
 }
 
@@ -165,7 +168,7 @@ export async function checkSetPassed(
   tree: string,
 ): Promise<boolean | null> {
   const ctx = await loadThread(a.store, threadId);
-  const defs = (await defsStore.forProject(ctx.project.id)).filter(
+  const defs = (await defsStore.forTask(ctx.project.id, ctx.thread.taskId)).filter(
     (d) => d.state === "approved" && d.kind === "candidate",
   );
   if (defs.length === 0) return null;

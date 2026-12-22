@@ -103,7 +103,8 @@ export function usePresets() {
 
 /**
  * The `project` topic: the project, its Run config, the latest Run find and its checks. One task's
- * reproduction checks (M4.4) aren't the project's: they're made and managed on its Receipts.
+ * own checks aren't the project's: its reproductions (M4.4) are managed on its Receipts, and those
+ * made for its Done when (M4.1) come and go with the criteria.
  */
 export function useProjectTopic(projectId: ProjectId | undefined) {
   const client = useClient();
@@ -128,7 +129,7 @@ export function useProjectTopic(projectId: ProjectId | undefined) {
   const checks = useMemo(
     () =>
       [...defs.values()]
-        .filter((c) => c.projectId === projectId && c.kind !== "reproduction")
+        .filter((c) => c.projectId === projectId && !c.taskId)
         .sort((a, b) => a.name.localeCompare(b.name)),
     [defs, projectId],
   );

@@ -7,6 +7,7 @@ import { useAttempts } from "../attempts/data.ts";
 import { agentName } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
 import { useClient, useSelector, useThread } from "../data/hooks.ts";
+import { checkRunsOf } from "../done-when/data.ts";
 import { threadPath } from "../routes/nav.ts";
 import { useCapability, useTask } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
@@ -15,6 +16,8 @@ import { useToast } from "../ui/Toast.tsx";
 import { Actions } from "./Actions.tsx";
 import { Changes } from "./Changes.tsx";
 import { Checks } from "./Checks.tsx";
+import { DoneWhen } from "./DoneWhen.tsx";
+import { isStale, runsNow } from "./evidence.ts";
 import { LandStatus } from "./LandStatus.tsx";
 import { Paths } from "./Paths.tsx";
 import styles from "./Receipt.module.css";
@@ -70,11 +73,10 @@ function ReceiptFor({
     thread?.checkoutId ? s.entities.checkout.get(thread.checkoutId)?.lease : undefined,
   );
   const allRuns = useSelector((s) => s.entities.checkRun);
+  const ownRuns = useSelector((s) => checkRunsOf(s.entities.checkRun, threadId));
   const defs = useSelector((s) => s.entities.checkDefinition);
-  const runs = useMemo(
-    () => (receipt?.checkRunIds ?? []).flatMap((id) => allRuns.get(id) ?? []),
-    [receipt, allRuns],
-  );
+  const runs = useMemo(() => (receipt ? runsNow(receipt, ownRuns) : []), [receipt, ownRuns]);
+  // A run on the starting files may be another attempt's.
   const repro = useMemo(
     () => (receipt ? reproChecks(receipt, allRuns, defs) : []),
     [receipt, allRuns, defs],
@@ -134,7 +136,20 @@ function ReceiptFor({
         </div>
         <AttemptRow attempts={attempts} current={threadId} />
         <Outcome receipt={receipt} label={attempts.length > 1 ? "" : thread.label} />
-        <Checks runs={runs} names={names} risks={receipt.risks} />
+        {isStale(receipt) && (
+          <p className={styles.stale} role="status">
+            <Icon name="clock" size={14} className={styles.staleIcon} />
+            The files changed after this Receipt. Its risks and changes are from before that.
+          </p>
+        )}
+        <DoneWhen threadId={threadId} />
+        <Checks
+          runs={runs}
+          names={names}
+          risks={receipt.risks}
+          threadId={threadId}
+          open={thread.state === "open"}
+        />
         {reproOn && <Reproduction thread={thread} checks={repro} setup={setup} />}
         <Risks receipt={receipt} />
         <AgentSays receipt={receipt} />

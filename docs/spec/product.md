@@ -82,11 +82,14 @@ B, C, or B2 once B was handed off. A letter is never used twice in a task, not e
 
 ### 2.3 Done criteria [M4]
 
-**Sees:** a short list on the task, each with its status per attempt and the evidence behind it.
+**Sees:** a short list on the task, each with its status per attempt and the evidence behind it: under the
+message it was pinned from, in About this thread, and on the Receipt. Its history shows every verdict and
+the text it judged.
 
 **Does:** pin from any message (user or agent text selection, a command shown in the Work log, or typed);
 edit (creates a new version); remove; sign off a manual or statement criterion; override a failed command
-criterion with a reason.
+criterion with a reason; take a sign-off or an override back. Only in a Git project: a verdict is bound to
+the files it judged, so a chat has no done criteria.
 
 | Kind | Example | Satisfied only by |
 | --- | --- | --- |
@@ -107,7 +110,16 @@ Per-attempt evaluation status:
 | `claimed` | Only the agent's `mythra_report` says so. | **Never.** Shown under "Agent says". |
 
 Rules: criteria are versioned; every attempt inherits the current version; agent claims never change a
-status; there is no form before the first prompt.
+status, and an agent can't pin, sign off or override; there is no form before the first prompt.
+
+A pinned command uses the project's check with that command when there is one. Otherwise Mythra makes a check
+for this task only, which needs a trusted project: it runs after the task's own turns and never in another
+thread. Pinning runs nothing by itself; a result the check already has counts at once. A command can also be
+proven by one of the task's reproduction checks (§2.6): its run on the attempt decides, and a pass that needs
+a look first doesn't count.
+
+A sign-off covers the files the user looked at. If they changed in between, Mythra says so and records
+nothing. An override accepts a failure, so it's offered only while the failure is current.
 
 ### 2.4 Attempt (thread) [A1]
 
@@ -239,8 +251,9 @@ could have influenced them.
 on the starting files beside its run on this attempt's, and what the two show together. It counts as fixed
 only when the starting files fail and the attempt passes. Passing on both says the check doesn't show the
 problem. When the attempt changed a test, the check's own script or how tests run, a pass is no longer one: the
-Receipt names the files and says to look first. **Add a check** makes one: a command and a name, on the
-starting files' scripts. If the attempt wrote or fixed the script, one press approves its version instead.
+Receipt names the files and says to look first. Nor is one from before the files changed (§2.7). **Add a
+check** makes one: a command and a name, on the starting files' scripts. If the attempt wrote or fixed the
+script, one press approves its version instead.
 
 ### 2.7 Checks and staleness [A1 checks, M4 staleness]
 
@@ -265,7 +278,8 @@ Check run results: `passed`, `failed`, `errored` (could not start, missing toolc
 Staleness [M4]: a result is **current** only while the attempt's tree hash, the check definition version
 and (for criteria) the criterion version all still match. Edit a file and the affected verdict turns stale
 within a second. History is kept. Reverting the tree to the exact checked hash makes it current again
-(content-addressed). Overrides go stale the same way.
+(content-addressed). Overrides and sign-offs go stale the same way. A stale verdict keeps its own words
+("Passed 10:12") and says why it no longer counts; it's quieter, never a warning colour.
 
 ### 2.8 Desk [A1 basic, M4 full]
 
@@ -275,7 +289,7 @@ each:
 | Bucket | Entry kinds |
 | --- | --- |
 | 1 · Needs you | `question`, `approval`, `childLaunch`, `runControl`, `deliveryUnknown`, `queueHeld`, `checkoutQuarantined`, `spendingLimit`, `providerSignedOut`, `childResultsHeld` |
-| 2 · Failed checks | Attempts whose current receipt has a failed/errored check |
+| 2 · Failed checks | Attempts whose current receipt has a failed/errored check. A check run again since counts by its newest result |
 | 3 · Ready to review | Attempts with an `unreviewed` receipt |
 | 4 · Running | Attempts with an active run, children nested under their parent |
 

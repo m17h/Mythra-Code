@@ -5,7 +5,6 @@ import type {
   AgentReport,
   CheckDefinition,
   CheckRun,
-  Criterion,
   DiffSummary,
   Item,
   ItemId,
@@ -15,6 +14,7 @@ import type {
   Task,
   Turn,
 } from "@mythra/protocol";
+import { type Standing, standingOf } from "../criteria/read.ts";
 import { TERMINAL_SQL } from "../delegation/tasks.ts";
 import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
@@ -54,7 +54,8 @@ export interface SourceFacts {
   task: Task | null;
   /** The thread's first message, for a task created without one. */
   firstInput: string | null;
-  criteria: Criterion[];
+  /** Every done criterion of the task, and where the source stands on it now. */
+  criteria: Standing[];
   /** Oldest first, the last MAX_RUNS. */
   runs: RunFact[];
   runCount: number;
@@ -114,10 +115,6 @@ export async function gatherFacts(
   const { results } = await store.read([
     { sql: "SELECT doc FROM tasks WHERE id = ?", params: [view.thread.taskId] },
     {
-      sql: "SELECT doc FROM criteria WHERE task_id = ? AND removed = 0 ORDER BY id",
-      params: [view.thread.taskId],
-    },
-    {
       sql: "SELECT doc FROM turns WHERE thread_id = ? ORDER BY seq DESC LIMIT ?",
       params: [threadId, MAX_RUNS],
     },
@@ -174,21 +171,21 @@ export async function gatherFacts(
     { sql: "SELECT doc FROM turns WHERE thread_id = ? ORDER BY seq LIMIT 1", params: t },
   ]);
   const rows = (i: number) => results[i] ?? [];
-  const turns = parseDocs<Turn>(rows(2)).reverse();
+  const turns = parseDocs<Turn>(rows(1)).reverse();
   const seqOf = new Map(turns.map((x) => [x.id, x.seq]));
-  const receipts = new Map(parseDocs<Receipt>(rows(4)).map((r) => [r.turnId, r.stats]));
+  const receipts = new Map(parseDocs<Receipt>(rows(3)).map((r) => [r.turnId, r.stats]));
   const git = gitCheckoutOf(view);
   const { tree, changes } = git ? await treeAndChanges(core, threadId, git.path) : NO_TREE;
-  const defs = new Map(parseDocs<CheckDefinition>(rows(6)).map((d) => [d.id, d]));
-  const reportItem = parseDoc<Extract<Item, { type: "report" }>>(rows(7)[0]);
-  const message = parseDoc<Extract<Item, { type: "assistant" }>>(rows(8)[0]);
-  const run = parseDoc<RunSession>(rows(9)[0]);
+  const defs = new Map(parseDocs<CheckDefinition>(rows(5)).map((d) => [d.id, d]));
+  const reportItem = parseDoc<Extract<Item, { type: "report" }>>(rows(6)[0]);
+  const message = parseDoc<Extract<Item, { type: "assistant" }>>(rows(7)[0]);
+  const run = parseDoc<RunSession>(rows(8)[0]);
   const runSeq = (turnId: string | null) => (turnId ? (seqOf.get(turnId as never) ?? null) : null);
   return {
     view,
     task: parseDoc<Task>(rows(0)[0]),
-    firstInput: parseDoc<Turn>(rows(14)[0])?.input.text ?? null,
-    criteria: parseDocs<Criterion>(rows(1)),
+    firstInput: parseDoc<Turn>(rows(13)[0])?.input.text ?? null,
+    criteria: await standingOf(core, threadId, { tree, behind: false }),
     runs: turns.map((x) => ({
       id: x.id,
       seq: x.seq,
@@ -199,10 +196,10 @@ export async function gatherFacts(
       input: x.input.text,
       stats: receipts.get(x.id) ?? null,
     })),
-    runCount: Number(rows(3)[0]?.n ?? 0),
+    runCount: Number(rows(2)[0]?.n ?? 0),
     tree,
     changes,
-    checks: parseDocs<CheckRun>(rows(5))
+    checks: parseDocs<CheckRun>(rows(4))
       .map((r) => ({
         name: defs.get(r.checkId)?.name ?? r.command,
         command: r.command,
@@ -219,10 +216,10 @@ export async function gatherFacts(
     runSession: run
       ? { command: run.command, status: run.status, exitCode: run.exitCode ?? null }
       : null,
-    unanswered: parseDocs<Request>(rows(10)).filter((r) => r.expiredReason !== "unsupportedDenied"),
-    excerpts: parseDocs<Item>(rows(11)),
-    activeChildren: Number(rows(12)[0]?.n ?? 0),
-    leaseFree: (rows(13)[0]?.state ?? "free") === "free",
+    unanswered: parseDocs<Request>(rows(9)).filter((r) => r.expiredReason !== "unsupportedDenied"),
+    excerpts: parseDocs<Item>(rows(10)),
+    activeChildren: Number(rows(11)[0]?.n ?? 0),
+    leaseFree: (rows(12)[0]?.state ?? "free") === "free",
   };
 }
 

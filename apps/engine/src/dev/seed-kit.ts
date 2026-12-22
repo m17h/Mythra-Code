@@ -1,6 +1,6 @@
-// What the harness's scenes share (seed-land.ts, seed-plan.ts, seed-attempts.ts): commands sent as
-// the user, waiting on what the engine reports, and an attempt taken from its agent's edits to kept
-// or landed.
+// What the harness's scenes share (seed-land.ts, seed-plan.ts, seed-attempts.ts, seed-criteria.ts):
+// commands sent as the user, waiting on what the engine reports, and an attempt taken from its
+// agent's edits to kept or landed.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";

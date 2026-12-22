@@ -1,0 +1,51 @@
+{
+  "params": {
+    "criterionId": "crt_01JFX0CR1TER10N000000001",
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "limit": 50
+  },
+  "result": {
+    "criterion": {
+      "id": "crt_01JFX0CR1TER10N000000001",
+      "rev": 2,
+      "taskId": "tsk_01JFX0TASK00000000000000A1",
+      "kind": "statement",
+      "text": "Signing in lands on /home or ?next",
+      "version": 2,
+      "removed": false
+    },
+    "versions": [
+      {
+        "version": 2,
+        "text": "Signing in lands on /home or ?next",
+        "at": "2026-12-19T10:07:00.000Z"
+      },
+      {
+        "version": 1,
+        "text": "Signing in lands on /home",
+        "at": "2026-12-19T10:01:00.000Z"
+      }
+    ],
+    "evaluations": [
+      {
+        "id": "evl_01JFX0EVA1VAT10N00000002",
+        "criterionId": "crt_01JFX0CR1TER10N000000001",
+        "criterionVersion": 1,
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "tree": "23503d7adb268576bc8892fd4a05bec88840903a",
+        "status": "signedOff",
+        "evidence": {
+          "kind": "signOff",
+          "by": "local:hst_01JFX0H0ST0000000000000A1",
+          "note": "Checked by hand"
+        },
+        "freshness": {
+          "state": "stale",
+          "reasons": ["treeChanged", "criterionChanged"]
+        },
+        "at": "2026-12-19T10:05:00.000Z",
+        "revokedAt": "2026-12-19T10:06:00.000Z"
+      }
+    ]
+  }
+}

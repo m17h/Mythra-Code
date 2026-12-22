@@ -91,7 +91,7 @@ export const Receipt = z.object({
   durationMs: Count,
   provider: ProviderId,
   model: z.string(),
-  /** [M4] */
+  /** Whether the files are still the ones this Receipt describes (M4.2); its tree alone decides. */
   freshness: Freshness.optional(),
   /** A commit message drafted from the task and the agent's report, for Keep to start from. */
   keepMessage: z.string().optional(),

@@ -2,6 +2,8 @@
 // commits every transaction. Changes are published only after their transaction commits, and the
 // transaction's after-commit hooks (provider I/O, timers, wake-ups) run only then.
 import type { HostId, ThreadId } from "@mythra/protocol";
+import type { LiveTrees } from "../evidence/live-trees.ts";
+import { withFreshness } from "../evidence/read.ts";
 import type { Store, TransactionResult } from "../store/store.ts";
 import { type ActorHost, type CommandMeta, ThreadActor } from "./actor.ts";
 import { checkRev } from "./errors.ts";
@@ -19,6 +21,8 @@ export interface CoreOptions {
   store: Store;
   ports: EnginePorts;
   hostId: HostId;
+  /** The files of the checkouts clients have open (evidence/live-trees.ts). */
+  trees: LiveTrees;
   worktreeRoots: WorktreeRoots;
   /** Where chats' private folders go (chats.ts): beside the data folder, never inside it. */
   chatsRoot: string;
@@ -36,6 +40,7 @@ export class EngineCore implements ActorHost {
   readonly store: Store;
   readonly ports: EnginePorts;
   readonly hostId: HostId;
+  readonly trees: LiveTrees;
   readonly worktreeRoots: WorktreeRoots;
   readonly chatsRoot: string;
   readonly bus: PublishBus;
@@ -43,6 +48,8 @@ export class EngineCore implements ActorHost {
   readonly global = new Mailbox();
   readonly log: (message: string, err?: unknown) => void;
   state: EngineState = "ready";
+  /** Hears every transaction right after its changes were published (the evidence service). */
+  committed: (tx: Tx) => void = () => {};
   readonly #actors = new Map<ThreadId, ThreadActor>();
   readonly #waiters = new Map<string, Set<ThreadId>>();
   #halted = false;
@@ -51,12 +58,14 @@ export class EngineCore implements ActorHost {
     this.store = o.store;
     this.ports = o.ports;
     this.hostId = o.hostId;
+    this.trees = o.trees;
     this.worktreeRoots = o.worktreeRoots;
     this.chatsRoot = o.chatsRoot;
     this.log = o.log;
     const ctx = {
       store: o.store,
       hostId: o.hostId,
+      trees: o.trees,
       worktreeRoots: o.worktreeRoots,
       providers: o.ports.providers,
       features: o.ports.features,
@@ -111,6 +120,7 @@ export class EngineCore implements ActorHost {
     });
     if (r.duplicate) return r;
     this.bus.publish(r.changes.map((c, i) => ({ ...c, routes: tx.routes[i] ?? [] })));
+    this.committed(tx);
     this.#runHooks(tx);
     return r;
   }
@@ -158,6 +168,7 @@ export class EngineCore implements ActorHost {
       },
       lease: (req) => featureLease(this, req),
       thread: async (threadId, fn) => (await this.actor(threadId).step(fn)).value,
+      withFreshness: (threadId, r) => withFreshness(this, threadId, r),
       checksSettled: (threadId, passed) =>
         this.ports.features.delegation.checksSettled?.({ threadId, passed }),
       log: this.log,

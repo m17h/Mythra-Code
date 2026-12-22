@@ -383,6 +383,36 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: gh 2.97.0
 - Removal condition: gh makes `pr create` idempotent for an existing head and base.
 
+### GIT-029 — `check-ignore` refuses the literal pathspecs every other command runs with
+- Status: active (verified on Windows 11, 2026-12-21)
+- Seen in: building staleness (M4.2), Git 2.53.0.windows.1
+- Symptom: `git --literal-pathspecs check-ignore -z --stdin` exits 128 with
+  `fatal: … pathspec magic not supported by this command: 'literal'`, so nothing ever counts as
+  ignored: every file a build or a dev server writes looks like an edit.
+- Handling: `ignoredPaths` turns the option off for this one command. It takes paths, not patterns, so a
+  name like `out [1].bin` is still matched as it stands. If the command fails anyway, every path counts.
+- Proof: "tells an ignored path from one that counts, tracked files included" in
+  `packages/git/src/snapshots.test.ts`.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: `check-ignore` accepts literal pathspecs.
+- Source: `packages/git/src/files.ts`.
+
+### GIT-030 — Hashing the work tree writes objects into the repository
+- Status: active (verified on Windows 11, 2026-12-21)
+- Seen in: building staleness (M4.2), Git 2.53.0.windows.1
+- Symptom: `add -A` and `write-tree` into a temporary index still write every changed file and every new
+  tree as a loose object in `.git/objects`. Nothing refers to them, so a checkout whose tree is read
+  after every edit grows until the user's own `git gc` runs.
+- Handling: When only the tree's id is wanted (`hashTree`, `currentTreeIdentity`), Git writes to a
+  temporary folder (`GIT_OBJECT_DIRECTORY`) and reads the repository's objects through
+  `GIT_ALTERNATE_OBJECT_DIRECTORIES`. The folder goes away with the temporary index. A snapshot still
+  writes to the repository, because its ref needs the objects.
+- Proof: "hashes the files again and again without growing the repository" in
+  `packages/git/src/snapshots.test.ts`: the same id a snapshot gives, and no new object.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git can hash a work tree without writing objects.
+- Source: `packages/git/src/snapshots.ts`.
+
 ### GIT-031 — `git worktree remove` deletes the files a junction leads to
 - Status: active (verified on Windows 11, 2026-12-21)
 - Seen in: building the disposable trees (M4.4), Git 2.53.0.windows.1
