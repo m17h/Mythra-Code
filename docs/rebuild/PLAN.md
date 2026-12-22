@@ -680,7 +680,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] F13 The top favorite is the default model for new threads (drag to reorder, marked Default); the picker shows only providers that are set up, each with its real logo.
   - [x] F14 Choosing an effort keeps the model picker open; right-click sets the default effort (Medium to start).
   - [x] F15 The composer glides up or down when a notice under it appears or closes (the voice key notice first).
-  - [ ] F16 The right-click menu drops Back, Refresh, Save as, Print, Inspect and Share; editing and spelling stay.
+  - [x] F16 The right-click menu drops Back, Refresh, Save as, Print, Inspect and Share; editing and spelling stay.
   - [x] F17 Share saves a thread as one self-contained HTML file that looks like the thread in the app.
   - [ ] F18 Feedback: select part of an agent's answer and attach it to the next message as quoted context; copy and paste work everywhere.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.

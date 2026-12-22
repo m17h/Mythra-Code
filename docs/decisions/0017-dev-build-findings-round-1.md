@@ -156,6 +156,15 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
 16. **F16 · The right-click menu is Mythra's, not the browser's.** Added by Morgan later on 2026-12-22. Back,
     Refresh, Save as, Print, Inspect and Share are gone from it. What's useful stays: Cut, Copy, Paste, Select all,
     and spelling suggestions in text fields. Developer builds still open the inspector from the keyboard.
+    - As built: WebView2's own menu, filtered to a list of what stays (PLATFORM-045), so anything a later WebView2
+      adds stays out. A misspelled word gets suggestions, Add to dictionary, Cut, Copy and Paste; a text field
+      Cut, Copy, Paste and Select all; selected text Copy; an outside link Copy link; an image Copy image; anything
+      else no menu. Spell check is on in prose fields (composer, notes, answers, commit messages, briefings,
+      instruction files, titles) and off in code-like ones (commands, paths, keys, search, terminal), always in
+      US English whatever Windows' language is; Add to dictionary uses the Windows dictionary. Browser keys
+      (reload, print, save page, view source, back and forward, devtools) are off in every build; F12 and
+      Ctrl+Shift+I open the inspector in developer builds only. Find on page (Ctrl+F) stays. The Mac needs its own
+      pass.
 17. **F17 · Share a thread as a web page.** Added by Morgan later on 2026-12-22. A Share button saves the thread as
     one self-contained HTML file that looks like the thread in the app (fonts, colours, code, images), so it can be
     sent to anyone and opened in any browser, with nothing to install and nothing uploaded.
