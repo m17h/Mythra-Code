@@ -20,8 +20,15 @@ const HOLD_MS = 400;
  * (decisions/0017). So its times and distances stand here and don't come from the motion tokens,
  * which that setting shortens. Please don't "fix" it.
  */
-const GLIDE_MS = 336; // a shared element's --dur-4 × 1.2 (motion.md)
-const FADE_MS = 200;
+const GLIDE_MS = 480;
+/**
+ * Eases in and out, so the composer is seen to travel. The app's --ease-glide starts fast, which
+ * over this distance covered most of the way in the first 60 ms and read as a jump.
+ */
+const GLIDE_EASE = "cubic-bezier(0.45, 0, 0.15, 1)";
+const FADE_MS = 220;
+/** The conversation comes in once the mark and heading are mostly gone, not on top of them. */
+const ARRIVE_DELAY_MS = 180;
 const CLEAR_MS = 120;
 const LIFT_PX = 12;
 const RISE_PX = 8;
@@ -89,11 +96,15 @@ export function landGlide(threadId: string, root: HTMLElement) {
   const composer = to.closest<HTMLElement>("[data-docked]") ?? to;
   const old = box(copy)?.closest<HTMLElement>("[data-new]");
   if (old) old.style.visibility = "hidden";
-  slide(composer, from.x - (at.left + at.width / 2), from.bottom - at.bottom, GLIDE_MS);
+  slide(composer, from.x - (at.left + at.width / 2), from.bottom - at.bottom, GLIDE_MS, GLIDE_EASE);
   // The conversation arrives in the room the heading leaves.
   root
     .querySelector("[data-conversation-scroll]")
-    ?.animate([{ opacity: 0, transform: `translateY(${RISE_PX}px)` }, { opacity: 1 }], appear);
+    ?.animate([{ opacity: 0, transform: `translateY(${RISE_PX}px)` }, { opacity: 1 }], {
+      ...appear,
+      delay: ARRIVE_DELAY_MS,
+      fill: "backwards",
+    });
   if (typing && document.activeElement === document.body)
     to.querySelector("textarea")?.focus({ preventScroll: true });
 

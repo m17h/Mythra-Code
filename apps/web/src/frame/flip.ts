@@ -54,10 +54,16 @@ export function flip(root: HTMLElement, change: () => void) {
 /**
  * Slides an element that's already in its new place from `dx`, `dy` away.
  */
-export function slide(el: HTMLElement, dx: number, dy: number, ms = readNumber("dur-4")) {
+export function slide(
+  el: HTMLElement,
+  dx: number,
+  dy: number,
+  ms = readNumber("dur-4"),
+  easing = readToken("ease-glide"),
+) {
   const anim = el.animate(
     [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-    { duration: ms, easing: readToken("ease-glide"), fill: "none" },
+    { duration: ms, easing, fill: "none" },
   );
   running.set(el, anim);
   anim.onfinish = () => running.delete(el);

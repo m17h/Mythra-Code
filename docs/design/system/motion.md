@@ -95,7 +95,7 @@ is one switch.
 | Moment | Motion |
 | --- | --- |
 | Sending a message | the field clears in the same frame; the bubble rises 8 px (`--dur-3`, out). A queued message flies from its queue row to its place in the timeline (shared element, `--dur-4` × 1.2) |
-| New thread → first send | the composer glides from the middle to the bottom (shared element, 336 ms glide) and works from its first frame; the row under it clears (120 ms), the mark and heading rise 12 px and fade (200 ms), and the conversation rises 8 px into their place. The new-thread screen stays still until the thread is there to draw. It never reads the motion setting (decisions/0017; `frame/glide.ts`) |
+| New thread → first send | the composer glides from the middle to the bottom (shared element, 480 ms, eased in and out with `cubic-bezier(.45, 0, .15, 1)` so it's seen to travel) and works from its first frame; the row under it clears (120 ms), the mark and heading rise 12 px and fade (220 ms), and the conversation rises 8 px into their place once they're mostly gone (180 ms in). The new-thread screen stays still until the thread is there to draw. It never reads the motion setting (decisions/0017; `frame/glide.ts`) |
 | A request arriving (the thread's own agent) | room opens (`--dur-4`); the card drops in 12 px with snap after 90 ms; one accent ring pulses (1.1 s); the sidebar dot and Inbox count pop |
 | Answering a request | the card shrinks to 0.98 and fades (120 ms); the record line fades in where it was; the rest close the gap after 90 ms |
 | Checks running → passed | each spinner fades and its tick pops (`--dur-5`, pop), as the engine reports them |
