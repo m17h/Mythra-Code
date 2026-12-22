@@ -97,8 +97,7 @@ export function Tour({ current }: { current: boolean }) {
     e.currentTarget.querySelectorAll("button")[at + by]?.focus();
   };
 
-  const finish =
-    kind === "tour" ? "Done" : returning ? "Start working" : "Start your first thread";
+  const finish = kind === "tour" ? "Done" : returning ? "Start working" : "Start your first thread";
   const hasProject = userProjects(projects).length > 0;
   return (
     <div className={styles.tour}>
