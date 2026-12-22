@@ -2,6 +2,7 @@
 // order, sorted by code unit, with no clock and no locale, so the same facts give byte-identical
 // text. Every part has a bound, and whatever is cut says how much.
 import type { HandoffSectionId, Item, Request } from "@mythra/protocol";
+import { messageText } from "@mythra/provider-kit";
 import type { Standing } from "../criteria/read.ts";
 import type { CheckFact, RunFact, SourceFacts } from "./facts.ts";
 
@@ -200,7 +201,7 @@ function state(f: SourceFacts): string[] | null {
   if (queued.length > 0) {
     out.push("- Messages queued on the previous thread that were never sent:");
     const lines = queued.map((q, i) =>
-      indent(`${i + 1}. ${clip(norm(q.input.text), MAX_QUEUED)}`, "   "),
+      indent(`${i + 1}. ${clip(norm(messageText(q.input)), MAX_QUEUED)}`, "   "),
     );
     out.push(...list(lines, MAX_LIST, "queued messages"));
   }

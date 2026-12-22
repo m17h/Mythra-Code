@@ -75,8 +75,7 @@ export const turnHandlers: HandlerTable = {
       const info = ctx.core.ports.providers.info(t.binding.provider);
       if (!info?.capabilities.steer) throw unsupported("steering this provider");
       requireImages(ctx.core.ports, t.binding.provider, a.input);
-      const { text, attachments = [] } = a.input;
-      addUserMessage(s, { turnId: t.id, text, attachments, origin: "user" });
+      addUserMessage(s, { turnId: t.id, input: a.input, origin: "user" });
       s.tx.afterCommit(() => actor.steer(a.input));
     });
   },

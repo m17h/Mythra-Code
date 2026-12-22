@@ -137,6 +137,8 @@ export function Box({
           onBlur={() => m.setFocused(false)}
           onKeyDown={onKeyDown}
           onPaste={(event) => {
+            // Text copied from Word or Excel brings a picture of itself: the text is what's meant.
+            if (event.clipboardData.getData("text/plain")) return;
             if (take(filesIn(event.clipboardData.files))) event.preventDefault();
           }}
         />

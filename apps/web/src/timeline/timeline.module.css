@@ -213,6 +213,7 @@
   color: var(--text-3);
   text-align: left;
   cursor: pointer;
+  user-select: text;
 }
 
 .worked:hover {
@@ -280,6 +281,7 @@ details[open] > summary > .chev {
 
 button.wl {
   cursor: pointer;
+  user-select: text; /* what ran can be copied, like the rest of the conversation */
 }
 
 button.wl:hover {

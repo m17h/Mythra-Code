@@ -3,6 +3,7 @@
 // in @mythra/client (the same one M3.13's Run output and terminal use).
 import { detectTextLinks, type TextLink } from "@mythra/client";
 import { memo, type ReactNode, useMemo } from "react";
+import { unlessSelecting } from "../../ui/selecting.ts";
 import { type AnsiColor, parseAnsi, type Segment } from "./ansi.ts";
 import styles from "./output.module.css";
 
@@ -62,7 +63,7 @@ function renderLine(segs: Segment[], open: (l: TextLink) => void): ReactNode[] {
             title={
               link.kind === "url" ? `Open ${link.target}` : `Open ${link.target} in the editor`
             }
-            onClick={() => open(link)}
+            onClick={unlessSelecting(() => open(link))}
           >
             {linkParts}
           </button>,
@@ -80,7 +81,7 @@ function renderLine(segs: Segment[], open: (l: TextLink) => void): ReactNode[] {
 const Line = memo(function Line({ segs, open }: { segs: Segment[]; open: (l: TextLink) => void }) {
   return (
     <div className={styles.ln} data-share="line">
-      {segs.length ? renderLine(segs, open) : "​"}
+      {segs.length ? renderLine(segs, open) : <br />}
     </div>
   );
 });

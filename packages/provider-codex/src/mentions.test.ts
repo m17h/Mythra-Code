@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { TurnReader } from "@mythra/provider-kit";
 import { afterAll, describe, expect, it } from "vitest";
+import { userInput } from "./config.ts";
 import type { UserInput } from "./generated/v2/UserInput.ts";
 import { FakeCodex, fakeOpenOptions, started } from "./testing/fake-script.ts";
 
@@ -27,5 +28,18 @@ describe("codex file mentions", () => {
       .find((l) => l.startsWith("turn/start "));
     const input = JSON.parse(line?.slice("turn/start ".length) ?? "{}").input as UserInput[];
     expect(input).toEqual([{ type: "text", text, text_elements: [] }]);
+  });
+
+  it("sends feedback in the same text input, each passage quoted ahead of what the user wrote", () => {
+    const feedback = [{ text: "Tests pass.\n\nAll 7." }, { text: "Two files." }];
+    expect(userInput({ text: "No, one failed.", feedback })).toEqual([
+      {
+        type: "text",
+        text:
+          "Feedback on these 2 parts of your earlier replies:\n\nPart 1:\n\n> Tests pass.\n>\n> All 7." +
+          "\n\nPart 2:\n\n> Two files.\n\nNo, one failed.",
+        text_elements: [],
+      },
+    ]);
   });
 });

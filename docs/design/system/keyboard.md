@@ -19,6 +19,7 @@ same table. Keycaps in tooltips and menus come from this table; nothing else inv
 | Shift+F5 | stop the run |
 | Ctrl+. | stop the agent of the thread on screen (in a sub-agent's thread, that agent only) |
 | Ctrl+Enter | allow once: the request in front of you. In the composer with text: steer now instead |
+| Ctrl+Shift+F | with text selected in an agent's reply: quote it in your next message. Esc puts the Feedback button away and keeps the selection |
 | Ctrl+Backspace | deny the request in front of you (not while typing in a field) |
 | Esc | close the top thing: a tooltip, menu, sheet, dialog, the palette, a layer, the peeked sidebar. **In a sub-agent's thread, go back** (with a draft, the first Esc only leaves the field). Esc never stops anything |
 | Alt+← / Alt+→ | back / forward through the places you've been |

@@ -51,6 +51,7 @@ export function QueueRow({
 }) {
   const held = entry.state === "held";
   const text = String((entry.input as { text?: unknown }).text ?? "");
+  const passages = entry.input.feedback?.length ?? 0;
   const why = held ? heldReason(entry) : undefined;
   return (
     <div className={styles.queue} title={why} data-composer-notice="">
@@ -59,6 +60,11 @@ export function QueueRow({
       </span>
       <span className={styles.queueLabel}>{held ? "Held" : "Queued"}</span>
       <span className={styles.queueText}>{text || "Images"}</span>
+      {passages > 0 && (
+        <span className={styles.queueLabel}>
+          {passages === 1 ? "1 passage" : `${passages} passages`}
+        </span>
+      )}
       <Tip
         label={
           sendNow.why ??

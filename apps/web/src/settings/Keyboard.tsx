@@ -32,6 +32,7 @@ const COMPOSER: Entry[] = [
   ["Send; while the agent works, queue", "Enter"],
   ["New line", "Shift+Enter"],
   ["Steer now, into the running turn", "Ctrl+Enter"],
+  ["Give feedback on what's selected in a reply", "Ctrl+Shift+F"],
 ];
 
 const LISTS: Entry[] = [

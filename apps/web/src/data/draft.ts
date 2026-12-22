@@ -1,5 +1,5 @@
 import type { MythraClient } from "@mythra/client";
-import type { BlobRef, ThreadId } from "@mythra/protocol";
+import type { BlobRef, FeedbackPassage, ThreadId } from "@mythra/protocol";
 import { useEffect, useSyncExternalStore } from "react";
 import { useCanCall } from "./commands.ts";
 import { useClient, useSelector, useThreadStatus } from "./hooks.ts";
@@ -7,6 +7,7 @@ import { useClient, useSelector, useThreadStatus } from "./hooks.ts";
 interface Edit {
   text: string;
   attachments: BlobRef[];
+  feedback: FeedbackPassage[];
   savedRevision?: number;
   error?: string;
   /** Typed while the engine was away; saved once it's back (last writer wins). */
@@ -47,6 +48,7 @@ class Edits {
           threadId,
           text: current.text,
           attachments: current.attachments,
+          ...(current.feedback.length ? { feedback: current.feedback } : {}),
         });
         const latest = this.get(threadId);
         if (!latest) return;
@@ -96,20 +98,22 @@ export function useDraft(threadId: ThreadId) {
   const local = !echoed && edit ? edit : undefined;
   const text = local ? local.text : (draft?.text ?? "");
   const attachments = local ? local.attachments : (draft?.attachments ?? []);
+  const feedback = local ? local.feedback : (draft?.feedback ?? []);
 
   // Nothing typed while the engine was away is lost: it's saved as soon as saving works again.
   useEffect(() => {
     if (canSave && edit?.unsent) void edits.save(client, threadId, { ...edit, unsent: false });
   }, [canSave, client, edits, threadId, edit]);
 
-  function set(next: { text?: string; attachments?: BlobRef[] }) {
-    const value = { text: next.text ?? text, attachments: next.attachments ?? attachments };
+  function set(next: Partial<Pick<Edit, "text" | "attachments" | "feedback">>) {
+    const value = { text, attachments, feedback, ...next };
     if (canSave) void edits.save(client, threadId, value);
     else edits.update(threadId, { ...value, unsent: true });
   }
   return {
     text,
     attachments,
+    feedback,
     setText: (value: string) => set({ text: value }),
     set,
     canSave,

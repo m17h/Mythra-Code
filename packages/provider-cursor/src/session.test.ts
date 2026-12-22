@@ -57,6 +57,17 @@ const ask = (id: number, toolCall: Record<string, unknown>): FakeStep[] =>
   });
 const shell = (cmd: string) => ({ toolCallId: `c-${cmd}`, title: `\`${cmd}\``, kind: "execute" });
 
+it("sends feedback as quotes ahead of the text", async () => {
+  const logPath = fake.path("feedback.log");
+  const a = fake.adapter({ logPath, turns: [{ steps: [say("Right."), { end: "end_turn" }] }] });
+  const s = await a.open(fakeOpenOptions(fake));
+  const feedback = [{ text: "Tests pass." }];
+  await new TurnReader(s.send({ text: "One failed.", feedback })).finish(WAIT);
+  await s.close();
+  const text = "Feedback on this part of your earlier reply:\n\n> Tests pass.\n\nOne failed.";
+  expect(sent(logPath, "session/prompt")[0]?.params?.prompt).toEqual([{ type: "text", text }]);
+});
+
 describe("permission modes", () => {
   it("Read-only runs Cursor's Ask mode and denies requests without asking", async () => {
     // quirk: CURSOR-007

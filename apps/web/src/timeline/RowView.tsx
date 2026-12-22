@@ -5,6 +5,9 @@ import { AgentBrief, WakeLine } from "../agents/AgentLines.tsx";
 import dw from "../done-when/doneWhen.module.css";
 import { DoneWhenUnder } from "../done-when/Lines.tsx";
 import { PinAction, usePinBeside } from "../done-when/PinAction.tsx";
+import { SentPassages } from "../feedback/Chips.tsx";
+import { PassageLight } from "../feedback/PassageLight.tsx";
+import { REPLY } from "../feedback/passage.ts";
 import { MessageFootnotes } from "../thread-about/Footnotes.tsx";
 import { LaunchRecord } from "../thread-about/LaunchRecord.tsx";
 import { MessageLine } from "../undo/UndoAction.tsx";
@@ -65,6 +68,7 @@ function UserMessage({ item }: { item: ItemOf<"user"> }) {
   const pin = { threadId: env.threadId, itemId: item.id, text: () => item.text, from: bubble };
   return (
     <div className={styles.user}>
+      {item.feedback && <SentPassages threadId={env.threadId} passages={item.feedback} />}
       <MessageLine
         threadId={env.threadId}
         turnId={item.turnId}
@@ -94,7 +98,7 @@ function AssistantText({ item }: { item: ItemOf<"assistant"> }) {
   const { box, onPointerOver, beside } = usePinBeside();
   return (
     <div className={styles.reply}>
-      <div ref={box} className={dw.source} onPointerOver={onPointerOver}>
+      <div ref={box} className={dw.source} onPointerOver={onPointerOver} {...{ [REPLY]: item.id }}>
         <Markdown text={item.text} itemKey={item.id} openUrl={env.openUrl} />
         {!item.streaming && (
           <PinAction
@@ -105,6 +109,7 @@ function AssistantText({ item }: { item: ItemOf<"assistant"> }) {
             className={dw.gutter}
           />
         )}
+        <PassageLight itemId={item.id} box={box} />
       </div>
       <DoneWhenUnder threadId={env.threadId} itemIds={item.id} />
     </div>

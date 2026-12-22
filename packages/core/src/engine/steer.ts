@@ -37,6 +37,7 @@ export async function steerSession(
     const r = await session.steer({
       text: input.text,
       ...(images.length && input.attachments ? { attachments: input.attachments, images } : {}),
+      ...(input.feedback ? { feedback: input.feedback } : {}),
     });
     return r.accepted ? "accepted" : "refused";
   } catch (err) {

@@ -4,6 +4,7 @@
 import type { PermissionMode } from "@mythra/protocol";
 import {
   type McpServerConfig,
+  messageText,
   type OpenOptions,
   ProviderError,
   type TurnSend,
@@ -202,13 +203,13 @@ export function threadParams(o: OpenOptions, route?: ThreadRoute): JsonObject {
  * file itself: Codex's `mention` input names an app or a plugin, not a file.
  * quirk: CODEX-061
  */
-export function userInput(input: Pick<TurnSend, "text" | "images">): JsonObject[] {
+export function userInput(input: Pick<TurnSend, "text" | "images" | "feedback">): JsonObject[] {
   return [
     ...(input.images ?? []).map((i) => ({
       type: "image",
       url: `data:${i.mime};base64,${i.dataBase64}`,
     })),
-    { type: "text", text: input.text, text_elements: [] },
+    { type: "text", text: messageText(input), text_elements: [] },
   ];
 }
 

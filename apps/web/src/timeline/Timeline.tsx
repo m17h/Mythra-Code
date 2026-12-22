@@ -8,6 +8,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCommand } from "../data/commands.ts";
 import { useScrollToShown } from "../done-when/reveal.ts";
+import { FeedbackButton } from "../feedback/FeedbackButton.tsx";
+import { useScrollToPassage } from "../feedback/reveal.ts";
 import { Disclosure, TimelineContext, type TimelineEnv, Viewer as ViewerState } from "./context.ts";
 import { Icon } from "./icons.tsx";
 import { LiveLine, liveLine } from "./LiveLine.tsx";
@@ -15,6 +17,7 @@ import { RowView } from "./RowView.tsx";
 import type { Row } from "./rows.ts";
 import { initialStick, type StickEvent, stick } from "./stick.ts";
 import styles from "./timeline.module.css";
+import { ROW_KEY, useKeepSelected } from "./useKeepSelected.ts";
 import { useTimeline } from "./useTimeline.ts";
 import { Viewer } from "./visuals/Viewer.tsx";
 
@@ -53,6 +56,7 @@ export function Timeline({
   const { rows, keyAt, hasMore, loadingOlder, status, loadOlder, thread, activeTurn } = data;
   const live = thread ? liveLine(thread, data.childCount) : null;
   const count = rows.length + (live ? 1 : 0);
+  const view = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [olderError, setOlderError] = useState<string>();
 
@@ -112,6 +116,7 @@ export function Timeline({
     paddingEnd: PAD_END,
     anchorTo: "end",
     overscan: 6,
+    rangeExtractor: useKeepSelected(scroller, keyAt),
     initialOffset: () => Number.MAX_SAFE_INTEGER,
   });
 
@@ -173,7 +178,7 @@ export function Timeline({
     if (el.scrollTop < OLDER_AT && canLoadOlder && !olderError) void older();
   };
 
-  useScrollToShown({
+  const goTo = {
     threadId,
     rows,
     hasMore,
@@ -183,8 +188,10 @@ export function Timeline({
       // Nothing to scroll in a short thread: then it's still at the end, and follows it again.
       requestAnimationFrame(onScroll);
     },
-    scrollTo: (i) => list.scrollToIndex(i, { align: "center" }),
-  });
+    scrollTo: (i: number) => list.scrollToIndex(i, { align: "center" }),
+  };
+  useScrollToShown(goTo);
+  useScrollToPassage(goTo);
 
   const jump = () => {
     dispatch({ type: "jump" });
@@ -194,7 +201,7 @@ export function Timeline({
 
   return (
     <TimelineContext value={env}>
-      <section className={styles.conv} aria-label="Conversation">
+      <section ref={view} className={styles.conv} aria-label="Conversation">
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the handlers only watch for scrolling up */}
         <div
           ref={scroller}
@@ -235,6 +242,7 @@ export function Timeline({
                 <div
                   key={v.key}
                   data-index={v.index}
+                  {...{ [ROW_KEY]: v.key }}
                   ref={list.measureElement}
                   className={styles.row}
                   style={{ transform: `translateY(${v.start}px)` }}
@@ -267,6 +275,7 @@ export function Timeline({
           <Icon name="arrowDown" />
           Jump to latest
         </button>
+        <FeedbackButton threadId={threadId} view={view} scroller={scroller} />
         <Viewer rows={rows} />
       </section>
     </TimelineContext>

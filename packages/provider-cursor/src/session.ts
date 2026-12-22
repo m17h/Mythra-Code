@@ -4,6 +4,7 @@ import {
   AsyncQueue,
   type ExitInfo,
   type FrameRecorder,
+  messageText,
   type NormalizedEvent,
   type OpenOptions,
   type ProviderAnswer,
@@ -108,18 +109,19 @@ export class CursorSession implements ProviderSession, AcpSink {
     // quirk: CURSOR-006
     if (this.#turn) throw new ProviderError("busy", "a turn is already running; nothing was sent");
     const images = input.images ?? [];
+    const text = messageText(input);
     if (images.length > 0 && !this.init.capabilities.images) {
       throw new ProviderError(
         "unsupported",
         "this Cursor build doesn't take images; nothing was sent",
       );
     }
-    if (input.text.trim() === "" && images.length === 0) {
+    if (text.trim() === "" && images.length === 0) {
       throw new ProviderError("protocol", "the message is empty; nothing was sent");
     }
     const prompt = [
       ...images.map((i) => ({ type: "image", mimeType: i.mime, data: i.dataBase64 })),
-      { type: "text", text: input.text },
+      { type: "text", text },
     ];
     const turn: Turn = { queue: new AsyncQueue<NormalizedEvent>(), stopping: false };
     this.#turn = turn;

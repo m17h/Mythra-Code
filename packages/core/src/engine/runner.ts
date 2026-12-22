@@ -207,6 +207,7 @@ export class Runner implements PipelineHost {
             text: input.text,
             ...(input.attachments ? { attachments: input.attachments } : {}),
             ...(images.length ? { images } : {}),
+            ...(input.feedback ? { feedback: input.feedback } : {}),
             ...(input.skills ? { skills: input.skills } : {}),
             effort,
           })

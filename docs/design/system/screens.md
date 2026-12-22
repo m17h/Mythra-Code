@@ -133,6 +133,34 @@ Share is also in the command palette ("Share this thread…"); a sub-agent's too
 
 Starting a run opens the drawer on Run if it's closed. A sub-agent's toolbar has no Run control.
 
+### Selecting and copying
+
+All text in the conversation can be selected with the mouse and copied: messages, code, the work log's
+rows and output, records. A row that unfolds on a press still does; the click that ends a drag over it
+doesn't count. Rows between the two ends of a selection stay on the page while it's there, so scrolling
+away loses none of it. No key handler takes Ctrl+C or Ctrl+V. Pasting puts text in as plain text; a
+picture attaches, but when the clipboard has both (Word, Excel) the text is what's meant. A visual's
+text can be selected in its full-size view's source.
+
+### Feedback on a passage
+
+[decisions/0017, 18]
+
+- **The button.** Text selected inside an agent's reply brings a small **Feedback** button (quote glyph,
+  `--bg-overlay`, `--shadow-2`) once the pointer is let go: 6 px under the selection's end, or over its
+  start when it was dragged upward; the other side when there's no room, and the margin beside the text
+  when it's taller than the view. It never covers the selection and it follows it as the thread scrolls. Tooltip:
+  "Quote it in your next message", Ctrl+Shift+F.
+- **What counts.** Only what an agent wrote as its reply. A selection that strays into your own message
+  or the work log is cut to the reply; one over two replies offers nothing, since it isn't one passage.
+- **Pressing it** puts a [passage card](primitives.md#passage-cards) in the composer over the field, lets the
+  selection go and puts the cursor in the field. The same passage isn't added twice: the card that's
+  there glows once. Up to 20 passages of 8,000 characters. They're part of the thread's draft. Passages
+  alone can't be sent ("Say what you think of it first").
+- **Pressing a card** scrolls to the passage and lights it once (`--selection`, motion.md › Back).
+- **Sent**, the same cards stand over your message. The agent reads the passages as quotes ahead of your words
+  (protocol.md §5.5c). Shown only when the engine reports `feedback`.
+
 ## The condensed run and its work log
 
 [`#/thread/queue?log=1`]
@@ -480,6 +508,8 @@ It opens from the project's ⋯ menu (Plan, first) and from the palette. The too
   closes this and opens Hand off on the model that was picked). In a sub-agent's thread there's no Hand off,
   and Start fresh is the key. After a fresh start, a note under the box says so until the next
   message goes out; then the thread shows it as a warning line where the new agent began.
+- **Passages you give feedback on** are cards over the field, before attached images
+  ([Feedback on a passage](#feedback-on-a-passage)).
 - **@ file mentions** (M3.29, decisions/0010): `@` at the start of a word opens a menu of files over the
   box, anchored to its top-left corner: the folder the thread works in, or for a new thread its project's
   tracked files (none in a new chat). Each row has a file icon, the name, and the folder in `--text-3`

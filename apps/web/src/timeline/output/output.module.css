@@ -68,6 +68,7 @@
   text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
   text-underline-offset: 2px;
   cursor: pointer;
+  user-select: text; /* a button's isn't: a copied log would lose its links */
 }
 
 .link > span {

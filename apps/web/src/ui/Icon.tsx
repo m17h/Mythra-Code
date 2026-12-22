@@ -132,6 +132,11 @@ const ICONS = {
   ],
   pencil: [{ d: "M10.6 2.6a1.5 1.5 0 0 1 2.1 2.1L5.5 11.9l-2.9.8.8-2.9z" }],
   undo: [{ d: "M6 3.25 2.75 6.5 6 9.75" }, { d: "M2.75 6.5h6.75a3.5 3.5 0 0 1 0 7H7.25" }],
+  /** Feedback on a passage (decisions/0017, 18): a pair of quote marks. */
+  quote: [
+    { d: "M6.5 3.75C4.25 4.5 2.75 6.2 2.75 8.6v3h4v-4h-3.9" },
+    { d: "M13 3.75c-2.25.75-3.75 2.45-3.75 4.85v3h4v-4h-3.9" },
+  ],
   /** Pin to Done when (M4.1), its Re-run and its Sign off (round 3.2, icons.js). */
   star: [{ d: STAR }],
   "star-filled": [{ d: STAR }, { d: STAR, fill: true }],
