@@ -17,6 +17,7 @@ import {
 import { MythraMark } from "../brand/MythraMark.tsx";
 import { userProjects } from "../data/chats.ts";
 import { useProjects, useProviders } from "../data/hooks.ts";
+import { useFrame } from "../frame/state.tsx";
 import { useGitHub } from "../github/GitHubSignIn.tsx";
 import { useSettingsNav } from "../routes/nav.ts";
 import { motionReduced, readNumber, readToken } from "../theme/tokens.ts";
@@ -24,6 +25,7 @@ import { Button, IconButton } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { typingTarget } from "../ui/keys.ts";
 import { AgentsStep } from "./AgentsStep.tsx";
+import { enterApp } from "./enter.ts";
 import { type Flow, FlowContext, STEP_LABEL } from "./flow.ts";
 import { GitHubStep } from "./GitHubStep.tsx";
 import { LookStep } from "./LookStep.tsx";
@@ -77,6 +79,7 @@ export function Onboarding({
   step,
   kind,
   seen,
+  into,
 }: {
   flow: ReturnType<typeof useOnboarding>;
   state: "open" | "closed";
@@ -84,10 +87,14 @@ export function Onboarding({
   kind: Flow["kind"];
   /** The welcome's scene has played in this window. */
   seen: RefObject<boolean>;
+  /** Where the app goes as the setup is left for it, which plays the way in (enter.ts). */
+  into: RefObject<Promise<unknown> | null>;
 }) {
   const navigate = useNavigate();
+  const frame = useFrame();
   const { projects } = useProjects();
   const { providers } = useProviders();
+  const cover = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
@@ -109,12 +116,18 @@ export function Onboarding({
   };
   const back = () => at.go(steps[index - 1] ?? "welcome");
 
+  // A tour or a setup opened again goes back to what was under it: only its end leads on.
+  const leaving = () => {
+    if (kind === "first" && !motionReduced()) into.current = Promise.resolve();
+    at.leave();
+  };
   const done = () => {
-    at.finish();
-    if (kind === "tour") return;
+    if (kind === "tour") return at.finish();
     // The project just added, which is the newest one, or New thread's own welcome.
     const project = userProjects(projects).at(-1);
-    void navigate({ to: "/new", search: project ? { project: project.id } : {} });
+    const going = navigate({ to: "/new", search: project ? { project: project.id } : {} });
+    if (!motionReduced()) into.current = going;
+    at.finish();
   };
   const next = () => {
     const to = steps[index + 1];
@@ -134,7 +147,7 @@ export function Onboarding({
     next,
     welcomed,
     onWelcomed,
-    leave: at.leave,
+    leave: leaving,
     done,
   };
   const playing = step === "welcome" && !welcomed;
@@ -167,6 +180,13 @@ export function Onboarding({
     );
   }, [slide.from]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, as the setup closes
+  useLayoutEffect(() => {
+    const from = box.current?.querySelector("[data-big-mark]") ?? mark.current;
+    if (state === "closed" && into.current && cover.current && from)
+      enterApp(frame, cover.current, from, into.current);
+  }, [state]);
+
   // Each step is read from its heading, and Tab goes on from there.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the step changes
   useEffect(() => {
@@ -176,8 +196,8 @@ export function Onboarding({
       ?.focus({ preventScroll: true });
   }, [step, state]);
 
-  const leave = useRef(at.leave);
-  leave.current = at.leave;
+  const leave = useRef(leaving);
+  leave.current = leaving;
   useEffect(() => {
     if (state !== "open" || playing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -202,7 +222,13 @@ export function Onboarding({
   const panes = [slide.from, step].filter((s) => s !== null);
   return (
     <FlowContext value={value}>
-      <div className={styles.cover} data-state={state} inert={state === "closed"}>
+      <div
+        ref={cover}
+        className={styles.cover}
+        data-state={state}
+        data-into={state === "closed" && into.current ? "" : undefined}
+        inert={state === "closed"}
+      >
         <section
           ref={box}
           className={styles.box}
@@ -240,9 +266,9 @@ export function Onboarding({
             )}
             <div className={styles.headEnd}>
               {kind !== "first"
-                ? !playing && <IconButton icon="x" label="Close" kbd="Esc" onClick={at.leave} />
+                ? !playing && <IconButton icon="x" label="Close" kbd="Esc" onClick={leaving} />
                 : !welcome && (
-                    <Button variant="ghost" kbd="Esc" tip="Go on any time" onClick={at.leave}>
+                    <Button variant="ghost" kbd="Esc" tip="Go on any time" onClick={leaving}>
                       Finish later
                     </Button>
                   )}

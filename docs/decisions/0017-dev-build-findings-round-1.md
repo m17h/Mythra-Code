@@ -62,7 +62,7 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
    affect the app." Mythra looks and behaves the same on every computer, and only its own settings change it.
    - **Motion** is Full or Reduced, **Full** by default. "System" is gone. Windows' "Animation effects" switch does
      nothing in Mythra: the desktop window also tells WebView2 to ignore it, so scrolling stays smooth.
-   - **Mode** is Light or Dark, **Dark** by default (the design direction names no default). "System" is gone. The
+   - **Mode** is Light or Dark, **Light** by default since 2026-12-23 (Morgan; it was Dark: 0019, G12). "System" is gone. The
      window's own parts follow the app's mode, and the window opens in it with no flash of the other one.
    - **Contrast:** Windows' contrast themes don't repaint Mythra. Its own High contrast theme is the only one.
    - **Fonts** are named. "System monospace" is gone from the code fonts; Cascadia Mono stays the default.

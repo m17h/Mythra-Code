@@ -14,7 +14,7 @@ export const MODES = ["light", "dark"] as const;
 export const THEMES = ["mythra", "warm", "slate", "contrast"] as const;
 export const ACCENTS = [
   "orange",
-  "amber",
+  "green",
   "teal",
   "blue",
   "violet",
@@ -60,7 +60,7 @@ export interface Appearance {
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  mode: "dark",
+  mode: "light",
   theme: "mythra",
   accent: "orange",
   density: "default",

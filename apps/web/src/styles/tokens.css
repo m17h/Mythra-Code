@@ -8,7 +8,7 @@
  * Appearance flips attributes on <html> (theme/appearance.ts); every value follows:
  *   data-mode     light · dark             set in index.html, so no first-paint flash
  *   data-theme    mythra | warm | slate | contrast       the canvas tint
- *   data-accent   orange | amber | teal | blue | violet | magenta | graphite
+ *   data-accent   orange | green | teal | blue | violet | magenta | graphite
  *   data-density  compact | default | comfortable
  *   data-text-size, data-motion (full | reduced)
  *   --font-ui, --font-chat, --font-mono    set inline: any font in theme/fonts.ts
@@ -293,7 +293,7 @@
  * Declared on :root and on any [data-scope] element, so a theme preview re-derives its palette.
  * light-dark(light, dark): the element's color-scheme picks one. */
 :root {
-  color-scheme: dark; /* the default mode; data-mode decides */
+  color-scheme: light; /* the default mode; data-mode decides */
   /* Windows' contrast themes never repaint the app: its own High contrast theme is the only one */
   forced-color-adjust: none;
 }
@@ -520,7 +520,8 @@
 }
 
 /* ───────────────────────── 7. Accents ─────────────────────────
- * None sits on a status hue (passed is 165, failed is 28), so "needs you" never reads as either.
+ * None sits on a status hue (passed is 165, failed is 28), so "needs you" never reads as either: green
+ * is a leaf green, well short of the bluer "passed" and twice as strong.
  * Each preset sets the lightnesses that keep its text at 4.5:1 and its dots at 3:1, even on the
  * sidebar, in both modes. */
 [data-accent="orange"] {
@@ -531,13 +532,13 @@
   --accent-l-dk: 0.762;
   --accent-tl-dk: 0.815;
 }
-[data-accent="amber"] {
-  --accent-h: 72;
-  --accent-c: 0.15;
-  --accent-l-lt: 0.65;
-  --accent-tl-lt: 0.53;
-  --accent-l-dk: 0.8;
-  --accent-tl-dk: 0.84;
+[data-accent="green"] {
+  --accent-h: 142;
+  --accent-c: 0.17;
+  --accent-l-lt: 0.615;
+  --accent-tl-lt: 0.51;
+  --accent-l-dk: 0.77;
+  --accent-tl-dk: 0.82;
 }
 [data-accent="teal"] {
   --accent-h: 200;

@@ -72,7 +72,8 @@ Translucent tokens are shown flattened on `--bg-content`.
   a grey spinner.
 - **Focus and links share one blue** that is never an accent preset, so a ring can't read as "needs you".
 - **Lines and fills are translucent ink**, so they sit on any surface without new tokens.
-- No accent preset sits on a status hue (passed 165°, failed 28°). Graphite is the no-colour accent.
+- No accent preset sits on a status hue (passed 165°, failed 28°). Graphite is the no-colour accent. Green (142°)
+  is a leaf green with twice the chroma of "passed". It replaced amber, which was too close to orange; a saved amber becomes green.
 
 ### Contrast (measured, WCAG 2)
 
@@ -83,7 +84,7 @@ Text needs 4.5:1, dots and rings 3:1. Worst case across every theme and accent:
 | `text-3` on `bg-app` (the sidebar) | 4.6 | 6.0 | 4.6 |
 | `text-3` on `bg-panel` | 4.8 | 5.8 | 4.8 |
 | `accent-text` on the request card | 4.85 | 8.0 | 4.85 |
-| `accent` dot on the sidebar | 3.06 | 7.9 | 3.01 (amber) |
+| `accent` dot on the sidebar | 3.05 | 7.9 | 3.05 (orange) |
 | `positive` / `negative` on content | 5.7 / 5.6 | 9.0 / 7.7 | 5.6 |
 | `focus` ring on content | 4.8 | 8.8 | 4.8 |
 
@@ -206,9 +207,9 @@ attribute (or, for a font, one custom property), one style recalculation, no cro
 
 | Setting | Values | Hook |
 | --- | --- | --- |
-| Mode | Light, Dark (default) | `data-mode`. `index.html` starts in dark, and `public/appearance-boot.js` puts the saved mode in its place before the first paint |
+| Mode | Light (default), Dark | `data-mode`. `index.html` starts in light, as the desktop window does (`mode.rs`), and `public/appearance-boot.js` puts the saved mode in its place before the first paint |
 | Theme | Mythra, Warm, Slate, High contrast | `data-theme`: canvas hue and chroma; contrast also strengthens text and lines |
-| Accent | Orange, Amber, Teal, Blue, Violet, Magenta, Graphite, or custom | `data-accent`; a custom accent sets `--accent-h`, `--accent-c` and the four lightnesses inline. M3.20 must measure a custom accent (4.5:1 text, 3:1 dots on the sidebar, both modes) before offering it |
+| Accent | Orange (default), Green, Teal, Blue, Violet, Magenta, Graphite, or custom | `data-accent`; a custom accent sets `--accent-h`, `--accent-c` and the four lightnesses inline. M3.20 must measure a custom accent (4.5:1 text, 3:1 dots on the sidebar, both modes) before offering it |
 | Interface font | Figtree (default), Inter, Geist, Open Sans, IBM Plex Sans, Atkinson Hyperlegible Next, Source Serif 4, Literata, Cascadia Mono, Cascadia Code, JetBrains Mono, Fira Code, Geist Mono, IBM Plex Mono | `--font-ui`, set inline |
 | Chat font | Same as interface (default), or any font in that list | `--font-chat`, set inline |
 | Code font | Any font in that list; Cascadia Mono by default | `--font-mono`, set inline |

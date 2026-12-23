@@ -1510,3 +1510,17 @@ Edit files has writable roots.
 - Last known versions: codex-cli 0.177.1
 - Removal condition: Codex offers the tool in its Default mode by itself.
 - Source: `packages/provider-codex/src/config.ts`
+
+### CODEX-077 — The ChatGPT plan comes as an id that doesn't match its name
+- Status: active
+- Seen in: codex-cli 0.177.1 (a live `account/read`, 2026-12-23)
+- Symptom: `account/read` and `account/rateLimits/read` give the plan only as `planType`, with no name beside it. The
+  $100 Pro is `prolite`, and `pro` is the $200 one, so "ChatGPT (prolite)" was on screen.
+- Handling: A table from id to the name Codex's own interface shows (its program holds "Pro 200", "Pro 100", "Pro 500",
+  "Business Premium" and the rest, in the order of the ids). An id that isn't in it, or whose name isn't certain
+  (`business`), shows as "ChatGPT" alone.
+- Proof: `packages/provider-codex/src/recordings.test.ts` on `fixtures/codex/login.jsonl` (recorded with `prolite`);
+  `packages/provider-codex/src/units.test.ts` ("the plan's name").
+- Last known versions: codex-cli 0.177.1
+- Removal condition: Codex reports the plan's name.
+- Source: `packages/provider-codex/src/plan.ts`

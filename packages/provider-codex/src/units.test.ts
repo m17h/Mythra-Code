@@ -127,6 +127,19 @@ describe("account", () => {
   });
 });
 
+describe("the plan's name", () => {
+  // quirk: CODEX-077
+  it.each([
+    ["prolite", "ChatGPT Pro 100"],
+    ["pro", "ChatGPT Pro 200"],
+    ["plus", "ChatGPT Plus"],
+    ["a_plan_from_next_year", "ChatGPT"],
+    [undefined, "ChatGPT"],
+  ])("shows %s as %s", (planType, label) => {
+    expect(accountFromRead({ account: { type: "chatgpt", planType } }).auth?.label).toBe(label);
+  });
+});
+
 describe("approval choices", () => {
   // quirk: CODEX-040
   it("labels Codex-rule amendments and hides session-wide network approval", () => {

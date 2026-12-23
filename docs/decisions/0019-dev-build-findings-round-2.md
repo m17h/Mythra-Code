@@ -135,6 +135,19 @@ recorded under each.
       back" means a folder from before onboarding or a PC with 1.x's database (only its existence is checked).
       Quitting midway resumes on the same step; Finish later leaves "Finish setting up" in the sidebar, New
       thread and Ctrl+K; finished never returns. Settings › General has Take the tour and Open setup.
+    - Changed by Morgan, 2026-12-23, after going through it in the dev build. As built:
+      - **Plans by their real names.** ChatGPT read "ChatGPT (prolite)": the Codex adapter showed Codex's raw plan id. It's
+        now "ChatGPT Pro 100", the name Codex itself uses, everywhere the account shows, Usage included; a plan we don't know
+        is just "ChatGPT" (CODEX-077). Claude Code names its plan itself, "Claude Ultra", and that is shown as is (CLAUDE-086).
+      - **Light by default.** A new install starts in light from the window's first frame (`mode.rs`, `index.html`,
+        `tokens.css`, `DEFAULT_APPEARANCE`). A saved mode stays; someone who never changed anything in Appearance gets light.
+      - **Green instead of amber,** which was too close to orange: a leaf green (hue 142), 3.1:1 or better as a dot and 4.8:1 or
+        better as text in every theme and mode. A saved amber becomes green.
+      - **A way into the app.** The end of the setup, and leaving it, no longer cut to the app: the step recedes, the small
+        mark travels into New thread's, the sidebar slides in and the composer rises, focused, in 820 ms (motion.md › The
+        first run). The tour on its own still just fades back to where it was opened.
+      - Found on the way: the production build writes 170 ms as .17 s, and the app read that as 0.17 ms, so in a packaged
+        app every closing layer, dialog and menu, and every slide timed in code, was over at once. Fixed in `theme/tokens.ts`.
 
 13. **G13 · The animated logo.** Added by Morgan later on 2026-12-22. The `>` blinks in light mode as it does in
     dark. Every so often the logo's pieces drift gently apart and settle back together, as the original logo

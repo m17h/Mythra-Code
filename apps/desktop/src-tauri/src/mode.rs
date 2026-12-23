@@ -24,8 +24,8 @@ pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartSc
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
-    Light,
     #[default]
+    Light,
     Dark,
 }
 
@@ -33,7 +33,7 @@ impl Mode {
     /// The one the page last said, or the default before it ever did.
     pub fn saved(home: &Path) -> Mode {
         match std::fs::read_to_string(file(home)) {
-            Ok(text) if text.trim() == "light" => Mode::Light,
+            Ok(text) if text.trim() == "dark" => Mode::Dark,
             _ => Mode::default(),
         }
     }
@@ -93,5 +93,16 @@ mod tests {
         let fixture = include_str!("../../../../packages/protocol/fixtures/v1/shell/mode.json");
         let args: Args = serde_json::from_str(fixture).unwrap();
         assert_eq!(args.mode, Mode::Light);
+    }
+
+    #[test]
+    fn a_new_install_opens_light_and_a_saved_mode_stays() {
+        let home = std::env::temp_dir().join(format!("mythra-mode-{}", std::process::id()));
+        assert_eq!(Mode::saved(&home), Mode::Light);
+        for mode in [Mode::Dark, Mode::Light] {
+            mode.save(&home).unwrap();
+            assert_eq!(Mode::saved(&home), mode);
+        }
+        std::fs::remove_dir_all(&home).unwrap();
     }
 }

@@ -7,7 +7,7 @@ import { parseAppearance } from "./persist.ts";
 // unreadable app on every start); it falls back field by field instead.
 describe("parseAppearance", () => {
   it("restores what was saved", () => {
-    const saved = { ...DEFAULT_APPEARANCE, mode: "light", accent: "teal", textSize: 17 };
+    const saved = { ...DEFAULT_APPEARANCE, mode: "dark", accent: "teal", textSize: 17 };
     expect(parseAppearance(JSON.stringify(saved))).toEqual(saved);
   });
 
@@ -28,10 +28,15 @@ describe("parseAppearance", () => {
     });
   });
 
+  it("moves a saved amber accent to green, which took its place", () => {
+    const old = { ...DEFAULT_APPEARANCE, mode: "dark", accent: "amber" };
+    expect(parseAppearance(JSON.stringify(old))).toEqual({ ...old, accent: "green" });
+  });
+
   // The fonts offered before they were bundled can't ship with the app.
   it("turns a font no longer offered into the default and keeps the rest", () => {
-    const old = { uiFont: "bahnschrift", codeFont: "consolas", mode: "light", textSize: 16 };
-    const kept = { ...DEFAULT_APPEARANCE, mode: "light", textSize: 16 };
+    const old = { uiFont: "bahnschrift", codeFont: "consolas", mode: "dark", textSize: 16 };
+    const kept = { ...DEFAULT_APPEARANCE, mode: "dark", textSize: 16 };
     expect(parseAppearance(JSON.stringify(old))).toEqual(kept);
     const code = { ...old, uiFont: "segoe-var", codeFont: "cascadia-code" };
     expect(parseAppearance(JSON.stringify(code))).toEqual({ ...kept, codeFont: "cascadia-code" });

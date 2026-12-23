@@ -16,6 +16,7 @@ vi.mock("../brand/welcome-scene/index.ts", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {}, useSearch: () => ({}) }));
 vi.mock("../routes/nav.ts", () => ({ useSettingsNav: () => ({}) }));
+vi.mock("../frame/state.tsx", () => ({ useFrame: () => ({}) }));
 vi.mock("../data/chats.ts", () => ({ userProjects: () => [] }));
 vi.mock("../data/hooks.ts", () => ({
   useProjects: () => ({ projects: [] }),
@@ -44,6 +45,7 @@ it.each(["first", "setup"] as const)(
           step="welcome"
           kind={kind}
           seen={{ current: false }}
+          into={{ current: null }}
         />,
       ),
     );

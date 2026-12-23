@@ -1667,3 +1667,15 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Removal condition: drop a `MODEL_RELEASES` row once `MIN_CLAUDE_VERSION` reaches it; the rest when the
   CLI reads its model list from Anthropic at run time.
 - Source: `packages/provider-claude/src/version.ts`, `probe.ts`, `apps/engine/src/program-watch.ts`
+
+### CLAUDE-086 — The plan's name is in the session's account, not in `claude auth status`
+- Status: active
+- Seen in: CLI 2.1.346 (2026-12-23), signed in with an Ultra plan
+- Symptom: The initialize answer's account says `subscriptionType: "Claude Ultra"`. For the same sign-in, `claude auth
+  status` says `subscriptionType: "max"` with `planTier: "max_20x"`, so its plan id would name the wrong plan.
+- Handling: The label is the initialize answer's `subscriptionType`, as it is. Should that ever be a bare id, the label is
+  "Claude subscription", never a plan guessed from it. `auth status` isn't read for the plan.
+- Proof: `packages/provider-claude/src/billing.test.ts`; `fixtures/claude/stream.jsonl` holds the recorded account.
+- Last known versions: CLI 2.1.346
+- Removal condition: Never.
+- Source: `packages/provider-claude/src/billing.ts`

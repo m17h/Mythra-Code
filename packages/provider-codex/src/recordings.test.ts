@@ -21,7 +21,8 @@ it("reads a real ChatGPT sign-in, its models and its plan limits from the record
   const ctx = { ...fakeOpenOptions(), platform: process.platform, homeDir: tmpdir() };
   expect(await a.detect(ctx)).toMatchObject({
     status: "ready",
-    auth: { billing: "subscription", label: "ChatGPT (prolite)" },
+    // Recorded as `prolite`. quirk: CODEX-077
+    auth: { billing: "subscription", label: "ChatGPT Pro 100" },
   });
   const models = await a.models(ctx);
   expect(models.filter((m) => m.default)).toHaveLength(1);

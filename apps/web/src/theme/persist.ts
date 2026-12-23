@@ -27,6 +27,8 @@ const inRange = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
 function parseAccent(v: unknown): Appearance["accent"] {
+  // Green took amber's place: amber looked too much like orange (decisions/0019, G12).
+  if (v === "amber") return "green";
   if (typeof v === "string") return pick(ACCENTS, v, DEFAULT_APPEARANCE.accent);
   const c = v as Partial<CustomAccent> | null;
   if (
