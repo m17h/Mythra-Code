@@ -27,6 +27,8 @@
   (M3.30, quiet `--fs-meta` text at the end of the Projects label) swaps the nav for **Select all** ·
   **Cancel** and the foot for a count over a full-width **Remove N** key button until it's done or Esc;
   every row becomes a checkbox in front of its glyph, and the Chats label selects all chats.
+  Exactly one row is current: the page's, or the covering layer's (Settings, Add project, the project whose settings
+  are open). A folded project stands for the thread on screen inside it.
 - **Toolbar** (`--toolbar-h` 44): spans the conversation *and* the Agents panel, so showing the panel
   moves no button. In order: sidebar toggle · crumb (project / **title ⌄**) · checkout chip · Run
   control · terminal · ⋯ · hairline · **Agents** with its count. Its right end leaves `--caption-zone`

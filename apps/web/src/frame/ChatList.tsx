@@ -12,6 +12,7 @@ import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { PickAll, PickRow } from "./cleanup/EditBar.tsx";
 import { groupChecked, useCleanup } from "./cleanup/selection.tsx";
 import { useMinute, useProjectThreadsVersion } from "./clock.ts";
+import { useCover } from "./cover.ts";
 import { ThreadRow, useRovingRows } from "./ProjectList.tsx";
 import { glideBlock, LAST_BLOCK } from "./projectsGlide.tsx";
 import styles from "./Sidebar.module.css";
@@ -77,6 +78,7 @@ function Hint() {
 
 function ChatRows({ space, desk }: { space: EntityOf<"project">; desk: Desk }) {
   const params = useParams({ strict: false }) as { threadId?: string; agentId?: string };
+  const covered = useCover() !== undefined;
   const { threads, error, refresh } = useThreads(space.id as ProjectId);
   const version = useProjectThreadsVersion(space.id);
   const now = useMinute();
@@ -127,6 +129,7 @@ function ChatRows({ space, desk }: { space: EntityOf<"project">; desk: Desk }) {
           glyph={threadGlyph(t, desk.get(t.id))}
           age={age(t.updatedAt, now)}
           current={params.threadId === t.id && !params.agentId}
+          covered={params.threadId === t.id && covered}
           agentId={params.threadId === t.id ? params.agentId : undefined}
         />
       ))}
