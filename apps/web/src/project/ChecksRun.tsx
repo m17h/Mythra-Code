@@ -1,10 +1,11 @@
-// Checks & Run for a project (M3.16): the Run command (with the engine's Find run command), the
+// Checks & Run for a project (M3.16): the Run button's commands (with the engine's Find run command), the
 // checks that prove a thread is done, and how new worktrees are prepared. One Run control lives
 // in the thread's toolbar (rule 2); this page only sets what it runs.
 import type { CheckDraft, CheckId, ProjectId, ProviderId } from "@mythra/protocol";
 import { useMemo } from "react";
 import { useModels } from "../composer/useModels.ts";
 import { useCommand } from "../data/commands.ts";
+import { RunCommandList } from "../drawer/RunCommandList.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Spinner } from "../ui/Icon.tsx";
 import { EditableCommand } from "./Commands.tsx";
@@ -31,121 +32,90 @@ function useFinder(projectId: ProjectId) {
   }, [config.data, providers, models]);
 }
 
+/** The Run button's commands, and a model's help for a project whose files don't say how it starts. */
 export function RunGroup({ projectId }: { projectId: ProjectId }) {
-  const { project, runConfig, runFind } = useProjectTopic(projectId);
-  const set = useCommand("runConfig.set");
+  const { runConfig, runFind } = useProjectTopic(projectId);
+  const edit = useCommand("runConfig.edit");
   const find = useCommand("runConfig.find");
   const dismiss = useCommand("runConfig.dismissSuggestion");
   const finder = useFinder(projectId);
+  const commands = runConfig?.commands ?? [];
   const found = runFind?.status === "suggested" ? runFind.suggestion : undefined;
-  // A suggestion that is already the Run command (it was used) has nothing left to offer.
-  const suggestion =
-    found &&
-    (found.run !== runConfig?.run ||
-      (found.beforeEachRun ?? null) !== (runConfig?.beforeEachRun ?? null))
-      ? found
-      : undefined;
-  const save = async (v: Record<string, string | null>) =>
-    Boolean(
-      await set.run({
-        projectId,
-        run: v.run ?? null,
-        beforeEachRun: v.beforeEachRun ?? null,
-        ...(v.cwd ? { cwd: v.cwd } : {}),
-      }),
-    );
+  // One that is saved already (it was used) has nothing left to offer.
+  const suggestion = found && commands.some((c) => c.run === found.run) ? undefined : found;
+  const finding = runFind?.status === "finding";
+  const use = (s: NonNullable<typeof found>) => {
+    const taken = new Set(commands.map((c) => c.name.toLowerCase()));
+    let name = "App";
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `App ${n}`;
+    const command = { name, run: s.run, beforeEachRun: s.beforeEachRun };
+    void edit.run({ projectId, save: [{ ...command, ...(s.cwd ? { cwd: s.cwd } : {}) }] });
+  };
   return (
-    <Group title="Run">
-      <Rows>
-        <EditableCommand
-          title={
-            <>
-              Run <span className={parts.tag}>F5</span>
-            </>
+    <Group
+      title="Run"
+      meta={
+        <Button
+          size="sm"
+          variant="ghost"
+          busy={find.pending || finding}
+          disabled={!finder || find.disabled || finding}
+          tip={
+            finder ? "A model reads the project and suggests one" : "No provider is ready to look"
           }
-          empty="Not set yet. It starts your app from a thread's toolbar."
-          disabled={!project || set.disabled}
-          fields={[
-            { key: "run", label: "Run", value: runConfig?.run, placeholder: "pnpm dev" },
-            {
-              key: "beforeEachRun",
-              label: "Before each run",
-              value: runConfig?.beforeEachRun,
-              placeholder: "pnpm install",
-              hint: "Optional. Runs first, every time.",
-            },
-            {
-              key: "cwd",
-              label: "In folder",
-              value: runConfig?.cwd,
-              placeholder: "apps/web",
-              hint: "Optional, inside the checkout.",
-            },
-          ]}
-          extra={
-            <Button
-              size="sm"
-              variant="ghost"
-              busy={find.pending || runFind?.status === "finding"}
-              disabled={!finder || find.disabled || runFind?.status === "finding"}
-              {...(finder ? {} : { tip: "No provider is ready to look" })}
-              onClick={() => finder && void find.run({ projectId, ...finder })}
-            >
-              {!find.pending && runFind?.status !== "finding" && <PIcon name="search" />}
-              Find run command
-            </Button>
-          }
-          onSave={save}
-        />
-        {runFind?.status === "finding" && (
-          <Row
-            title={
-              <>
-                <Spinner size={14} /> Looking at the project…
-              </>
-            }
-            desc="Reading its manifests. Nothing is run or installed."
-          />
-        )}
-        {suggestion && runFind && (
-          <Row
-            title={
-              <>
-                Found <span className={parts.mono}>{suggestion.run}</span>
-              </>
-            }
-            desc={`${suggestion.reason}${suggestion.beforeEachRun ? ` · Before each run: ${suggestion.beforeEachRun}` : ""} · ${suggestion.confidence} confidence`}
-          >
-            <Button
-              size="sm"
-              variant="key"
-              disabled={set.disabled}
-              onClick={() =>
-                void set.run({
-                  projectId,
-                  run: suggestion.run,
-                  beforeEachRun: suggestion.beforeEachRun ?? null,
-                  ...(suggestion.cwd ? { cwd: suggestion.cwd } : {}),
-                })
+          onClick={() => finder && void find.run({ projectId, ...finder })}
+        >
+          {!find.pending && !finding && <PIcon name="search" />}
+          Find run command
+        </Button>
+      }
+    >
+      {(finding || (suggestion && runFind)) && (
+        <Rows>
+          {finding && (
+            <Row
+              title={
+                <>
+                  <Spinner size={14} /> Looking at the project…
+                </>
               }
+              desc="Reading its manifests. Nothing is run or installed."
+            />
+          )}
+          {suggestion && runFind && (
+            <Row
+              title={
+                <>
+                  Found <span className={parts.mono}>{suggestion.run}</span>
+                </>
+              }
+              desc={`${suggestion.reason}${suggestion.beforeEachRun ? ` · Before each run: ${suggestion.beforeEachRun}` : ""} · ${suggestion.confidence} confidence`}
             >
-              Use it
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={dismiss.disabled}
-              onClick={() => void dismiss.run({ runFindId: runFind.id })}
-            >
-              Dismiss
-            </Button>
-          </Row>
-        )}
-      </Rows>
+              <Button
+                size="sm"
+                variant="key"
+                disabled={edit.disabled}
+                onClick={() => use(suggestion)}
+              >
+                Use it
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={dismiss.disabled}
+                onClick={() => void dismiss.run({ runFindId: runFind.id })}
+              >
+                Dismiss
+              </Button>
+            </Row>
+          )}
+        </Rows>
+      )}
+      <RunCommandList projectId={projectId} />
       {runFind?.status === "failed" && (
         <Problem text={`Couldn't find one · ${runFind.error ?? "no reason given"}`} />
       )}
-      {(set.error || find.error) && <Problem text={(set.error ?? find.error) as string} />}
+      {(edit.error || find.error) && <Problem text={(edit.error ?? find.error) as string} />}
     </Group>
   );
 }

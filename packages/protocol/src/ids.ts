@@ -23,6 +23,7 @@ export const ID_PREFIXES = {
   ReviewRunId: "rvw",
   ChildTaskId: "dlg",
   RunSessionId: "rns",
+  RunCommandId: "rcm",
   RunFindId: "rnf",
   TerminalId: "trm",
   OutputId: "out",
@@ -66,6 +67,8 @@ export const ReviewRunId = idSchema("ReviewRunId");
 /** A delegated sub-agent task (`delegated_tasks` row). Agent tools call it `taskId`. */
 export const ChildTaskId = idSchema("ChildTaskId");
 export const RunSessionId = idSchema("RunSessionId");
+/** One saved command of a project's Run button. */
+export const RunCommandId = idSchema("RunCommandId");
 export const RunFindId = idSchema("RunFindId");
 export const TerminalId = idSchema("TerminalId");
 export const OutputId = idSchema("OutputId");
@@ -93,6 +96,7 @@ export type FindingId = z.infer<typeof FindingId>;
 export type ReviewRunId = z.infer<typeof ReviewRunId>;
 export type ChildTaskId = z.infer<typeof ChildTaskId>;
 export type RunSessionId = z.infer<typeof RunSessionId>;
+export type RunCommandId = z.infer<typeof RunCommandId>;
 export type RunFindId = z.infer<typeof RunFindId>;
 export type TerminalId = z.infer<typeof TerminalId>;
 export type OutputId = z.infer<typeof OutputId>;
@@ -120,6 +124,7 @@ export const ID_SCHEMAS = {
   ReviewRunId,
   ChildTaskId,
   RunSessionId,
+  RunCommandId,
   RunFindId,
   TerminalId,
   OutputId,

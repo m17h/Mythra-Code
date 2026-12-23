@@ -34,11 +34,7 @@ function alive(pid: number): boolean {
 }
 
 async function setRun(projectId: string, run: string, beforeEachRun: string | null) {
-  await h.ok(
-    "runConfig.set",
-    { projectId, run, beforeEachRun },
-    { expectRev: await h.rev("projects", projectId) },
-  );
+  await h.ok("runConfig.edit", { projectId, save: [{ name: "App", run, beforeEachRun }] });
 }
 
 describe("Run", () => {
@@ -85,6 +81,7 @@ describe("Run", () => {
       return r?.status === "running" && r.links.length > 0 ? r : null;
     });
     expect(running.links[0]).toMatchObject({ kind: "url", target: "http://localhost:5173/" });
+    expect(running.url).toBe("http://localhost:5173/");
     const out = await until(async () => {
       const snap = (await h.engine.snapshot("output", { outputId })).snapshot as { tail: string };
       return snap.tail.includes("listening on") ? snap : null;

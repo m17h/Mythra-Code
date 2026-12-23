@@ -1,23 +1,23 @@
 import { selectConnection } from "@mythra/client";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSelector } from "../data/hooks.ts";
 import { ticker } from "../frame/clock.ts";
 import { useFrame } from "../frame/state.tsx";
 import { Icon, Spinner } from "../ui/Icon.tsx";
 import { matches } from "../ui/keys.ts";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../ui/Menu.tsx";
-import { openLink, useRunConfig } from "./data.ts";
+import { errorText, openLink, useRunConfig } from "./data.ts";
 import { DrawerIcon } from "./icons.tsx";
-import type { Link } from "./links.ts";
 import { RunCommands } from "./RunCommands.tsx";
 import styles from "./RunControl.module.css";
-import { openRunCommands, runView, useRunActions, useRunShared } from "./runState.ts";
+import { openRunCommands, runName, runView, useRunActions, useRunShared } from "./runState.ts";
 
 /**
  * The Run control (screens.md › The Run control): one split button, the only Run control anywhere.
- * Idle: ▶ Run (F5). Starting or running: the state and its time, which shows or hides the output,
- * then ■ Stop (Shift+F5). Ended with a failure: the code, then ↻ Run again. The ⌄ menu holds the
- * commands, Restart, the run's localhost links, Show output and Edit commands. Every state is the
+ * Idle: ▶ Run (F5), which starts the project's default command, or offers to set one up. Starting or
+ * running: the state and its time, which shows or hides the output, Open for the page it serves, then
+ * ■ Stop (Shift+F5). Ended with a failure: the code, then ↻ Run again. The ⌄ menu lists every command
+ * (picking one while another runs switches to it), Show output and Edit commands. Every state is the
  * engine's; the clock only counts the time since the engine said it started.
  */
 export function RunControl({ threadId, projectId }: { threadId: string; projectId: string }) {
@@ -27,14 +27,18 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
   const { config } = useRunConfig(projectId);
   const shared = useRunShared();
   const ready = useSelector(selectConnection).phase === "ready";
-  const view = runView(run, shared.stopped);
+  const view = runView(run);
   const drawer = frame.drawer(threadId);
   const shown = drawer.open && drawer.tab === "run";
-  const command = config?.run ?? null;
+  const commands = config?.commands ?? [];
+  const command = commands[0];
+  const [openError, setOpenError] = useState<string>();
 
   const toggleOutput = () =>
     shown ? frame.toggleDrawer(threadId, false) : frame.toggleDrawer(threadId, true, "run");
-  const runNow = () => (command ? void actions.start() : openRunCommands(threadId));
+  // What failed runs again; otherwise the default starts.
+  const failed = view.phase === "ended" ? commands.find((c) => c.id === run?.commandId) : undefined;
+  const runNow = () => (command ? void actions.start(failed?.id) : openRunCommands(threadId));
 
   // F5 runs (restarts while running); Shift+F5 stops. F5 never reloads the window.
   const keys = useRef({ live, runNow, actions, ready });
@@ -46,7 +50,7 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
       if (matches(e, "F5")) {
         e.preventDefault();
         if (!k.ready) return;
-        if (k.live) void k.actions.restart();
+        if (k.live) void k.actions.start();
         else k.runNow();
       } else if (matches(e, "Shift+F5")) {
         e.preventDefault();
@@ -57,7 +61,13 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const links = run && live ? runLinks(run) : [];
+  const page = view.phase === "running" ? run?.url : undefined;
+  const openPage = async (url: string) => {
+    setOpenError(undefined);
+    await openLink({ kind: "url", text: url, target: url }).catch((err: unknown) =>
+      setOpenError(errorText(err)),
+    );
+  };
 
   if (!ready) {
     return (
@@ -94,42 +104,34 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
         </button>
       )}
     >
-      <MenuLabel>Commands</MenuLabel>
-      <MenuItem
-        icon="play"
-        {...(command ? { sub: command } : {})}
-        disabled={!command || !actions.canStart}
-        reason={command ? "Run isn't available" : "No Run command yet"}
-        onSelect={() => (live ? void actions.restart() : void actions.start())}
-      >
-        {live ? "Restart" : "Run"}
-      </MenuItem>
-      {config?.beforeEachRun && (
-        <MenuItem icon="clock" sub={config.beforeEachRun} disabled onSelect={() => {}}>
-          Before each run
-        </MenuItem>
-      )}
-      {links.length > 0 && <MenuSeparator />}
-      {links.map((l) => (
-        <MenuItem
-          key={l.target}
-          icon={<DrawerIcon name="external" />}
-          onSelect={() => void openLink(l).catch(() => {})}
-        >
-          Open {l.text.replace(/^https?:\/\//, "").replace(/\/$/, "")}
-        </MenuItem>
-      ))}
-      <MenuSeparator />
+      {commands.length > 0 && <MenuLabel>Commands</MenuLabel>}
+      {commands.map((c, i) => {
+        const again = live && c.id === run?.commandId;
+        return (
+          <MenuItem
+            key={c.id}
+            icon={again ? "restart" : "play"}
+            sub={c.run}
+            {...(i === 0 && !live ? { hint: "F5" } : {})}
+            disabled={!actions.canStart}
+            reason="This device can't start Run"
+            onSelect={() => void actions.start(c.id)}
+          >
+            {again ? `Restart ${c.name}` : c.name}
+          </MenuItem>
+        );
+      })}
+      {commands.length > 0 && <MenuSeparator />}
       <MenuItem icon="terminal" hint="Ctrl+J" onSelect={toggleOutput}>
         {shown ? "Hide output" : "Show output"}
       </MenuItem>
       <MenuItem icon="sliders" onSelect={() => openRunCommands(threadId)}>
-        {command ? "Edit commands…" : "Set the Run command…"}
+        {command ? "Edit commands…" : "Set up Run…"}
       </MenuItem>
     </Menu>
   );
 
-  const name = command ?? run?.command ?? null;
+  const name = run ? runName(run) : "Run";
   return (
     <>
       {/* biome-ignore lint/a11y/useSemanticElements: a split button is a group; a fieldset would bring form semantics */}
@@ -139,7 +141,7 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
             type="button"
             className={`${styles.part} ${styles.main}`}
             disabled={!actions.canStart}
-            data-tip={name ? `Run ${name}` : "Set a Run command"}
+            data-tip={command ? `Run ${command.name}` : "Set up Run"}
             data-kbd="F5"
             onClick={runNow}
           >
@@ -174,6 +176,20 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
                 <Elapsed since={run?.startedAt} />
               )}
             </button>
+            {page && (
+              <button
+                type="button"
+                className={`${styles.part} ${styles.second}`}
+                aria-label={`Open ${page}`}
+                data-tip={
+                  openError ?? `Open ${page.replace(/^https?:\/\//, "").replace(/\/$/, "")}`
+                }
+                onClick={() => void openPage(page)}
+              >
+                <DrawerIcon name="external" />
+                Open
+              </button>
+            )}
             {view.phase === "ended" ? (
               <button
                 type="button"
@@ -190,8 +206,8 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
               <button
                 type="button"
                 className={`${styles.part} ${styles.second}`}
-                aria-label={name ? `Stop ${name}` : "Stop"}
-                data-tip={name ? `Stop ${name}` : "Stop"}
+                aria-label={`Stop ${name}`}
+                data-tip={`Stop ${name}`}
                 data-kbd="Shift+F5"
                 disabled={view.phase === "stopping" || !actions.canStop}
                 onClick={() => void actions.stop()}
@@ -208,22 +224,10 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
         onClose={() => openRunCommands(null)}
         threadId={threadId}
         projectId={projectId}
+        runNow={live || !actions.canStart ? undefined : () => void actions.start()}
       />
     </>
   );
-}
-
-/** The URLs the run printed, newest first (the engine keeps the last 50), at most three. */
-function runLinks(run: { links: readonly { kind: string; text: string; target: string }[] }) {
-  const seen = new Set<string>();
-  const out: Link[] = [];
-  for (const l of [...run.links].reverse()) {
-    if (l.kind !== "url" || seen.has(l.target)) continue;
-    seen.add(l.target);
-    out.push({ kind: "url", text: l.text, target: l.target });
-    if (out.length === 3) break;
-  }
-  return out;
 }
 
 const second = ticker(1000);

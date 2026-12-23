@@ -30,6 +30,7 @@ import { ProgramUpdatesFeature } from "./program-updates.ts";
 import { ProviderKeys } from "./provider-keys.ts";
 import { RelayFeature } from "./relay.ts";
 import { RunSessions } from "./run.ts";
+import { RunConfigs } from "./run-config.ts";
 import { SecondOpinions } from "./second-opinion.ts";
 import { Terminals } from "./terminal.ts";
 import { TitleWriter } from "./titles.ts";
@@ -55,6 +56,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...(deps.env ? { env: deps.env } : {}),
     ...(deps.stopGraceMs === undefined ? {} : { stopGraceMs: deps.stopGraceMs }),
   });
+  const runConfigs = new RunConfigs(a);
   const terminals = new Terminals(a, outputs, {
     ...(deps.env ? { env: deps.env } : {}),
     ...deps.terminal,
@@ -142,7 +144,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
 
     async command(call, tx) {
       const m = call.method;
-      if (m === "runConfig.set") return run.setConfig(call, tx);
+      if (m === "runConfig.edit") return runConfigs.edit(call, tx);
       if (m === "runSession.start") return run.start(call, tx);
       if (m === "runSession.stop") return run.stop(call, tx);
       if (m === "runSession.restart") return run.restart(call, tx);
@@ -178,6 +180,8 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       switch (method) {
         case "output.read":
           return outputs.read(p.outputId as string, p.offset as number, p.length as number);
+        case "runConfig.suggest":
+          return runConfigs.suggest(p.projectId as string, p.threadId as string | undefined);
         case "voice.status":
           return voice.status();
         case "usage.query":
@@ -309,7 +313,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
   };
 
   return {
-    // `runConfig.*` routes to the checks port: `set` is Run's, `find` and `dismissSuggestion` checks'.
+    // `runConfig.*` routes to the checks port: `edit` and `suggest` are Run's, `find` and `dismissSuggestion` checks'.
     checks: port,
     receipts,
     reviews: port,

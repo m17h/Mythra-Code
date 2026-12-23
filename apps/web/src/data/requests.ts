@@ -47,6 +47,11 @@ function requestActions(request: Pending) {
     for (const approve of [false, true]) {
       choices.push({ label: approve ? "Approve" : "Deny", answer: { kind: prompt.kind, approve } });
     }
+    // Starting and stopping can be left to the agent; what the button runs is always asked.
+    if (prompt.kind === "runControl" && prompt.action !== "save") {
+      const answer: RequestAnswer = { kind: prompt.kind, approve: true, remember: "thread" };
+      choices.push({ label: "Allow for this thread", answer });
+    }
   } else if (!prompt || prompt.kind === "approval") {
     const ids = new Set(request.options.map((o) => o.id));
     // Conflicting meanings for the same id cannot be safely distinguished.
@@ -75,6 +80,30 @@ export function allowOnceAnswer(request: Pending): RequestAnswer | undefined {
   if (allow.length !== 1) return;
   return choices.find((c) => c.answer.kind === "approval" && c.answer.optionId === allow[0]?.id)
     ?.answer;
+}
+
+type RunAsk = Extract<RequestPrompt, { kind: "runControl" }>;
+
+/** What an agent wants of the Run button: "wants to start Dev server". */
+export const runPhrase = (p: RunAsk): string =>
+  p.action === "save"
+    ? "wants to change the Run button"
+    : `wants to ${p.action} ${p.name ?? "the project's Run command"}`;
+
+/** What saving would change, a line each: "Dev server: pnpm dev". */
+export function runChanges(p: RunAsk): { text: string; command?: string; more?: string }[] {
+  return [
+    ...(p.save ?? []).map((c) => {
+      const more = [
+        ...(c.beforeEachRun ? [`after ${c.beforeEachRun}`] : []),
+        ...(c.cwd ? [`in ${c.cwd}`] : []),
+        ...(c.url ? [`opens ${c.url}`] : []),
+      ];
+      return { text: c.name, command: c.run, ...(more.length ? { more: more.join(" · ") } : {}) };
+    }),
+    ...(p.remove ?? []).map((name) => ({ text: `Remove ${name}` })),
+    ...(p.makeDefault ? [{ text: `Run starts ${p.makeDefault}` }] : []),
+  ];
 }
 
 // Key cards by request id and revision so the form and submission guard belong

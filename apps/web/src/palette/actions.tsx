@@ -13,7 +13,7 @@ import { useProjects, useSelector } from "../data/hooks.ts";
 import { openDiskSpace } from "../disk/open.ts";
 import { useRunConfig } from "../drawer/data.ts";
 import { DrawerIcon } from "../drawer/icons.tsx";
-import { openRunCommands, useRunActions } from "../drawer/runState.ts";
+import { openRunCommands, runName, useRunActions } from "../drawer/runState.ts";
 import { openGuide } from "../frame/guide.ts";
 import { useFrame } from "../frame/state.tsx";
 import { openTour, useOnboarding } from "../onboarding/progress.ts";
@@ -71,35 +71,51 @@ function useRunItems(
       }),
     ];
   }
-  const command = config?.run ?? actions.run?.command;
+  const [first, ...others] = config?.commands ?? [];
   const cantStart = !ready ? AWAY : !actions.canStart ? "This device can't start Run" : undefined;
   const edit: PaletteCommand = { label: "edit the commands", run: () => openRunCommands(threadId) };
   const keywords = ["run", "start the app", "dev server", "launch"];
+  const named = (c: (typeof others)[number]) =>
+    action(`run-${c.id}`, `Run ${c.name}`, icon("play"), () => void actions.start(c.id), {
+      sub: c.run,
+      keywords: ["run"],
+      disabled: cantStart,
+      second: edit,
+    });
   if (actions.live) {
+    const running = actions.run && runName(actions.run);
+    const rest = (config?.commands ?? []).filter((c) => c.id !== actions.run?.commandId);
     return [
-      action("run", "Restart", <DrawerIcon name="restart" size={16} />, actions.restart, {
-        sub: command,
-        keys: "F5",
-        keywords: [...keywords, "restart"],
-        suggested: true,
-        verb: "restart",
-        disabled: cantStart,
-        second: edit,
-      }),
+      action(
+        "run",
+        "Restart",
+        <DrawerIcon name="restart" size={16} />,
+        () => void actions.start(),
+        {
+          sub: running,
+          keys: "F5",
+          keywords: [...keywords, "restart"],
+          suggested: true,
+          verb: "restart",
+          disabled: cantStart,
+          second: edit,
+        },
+      ),
       action("run-stop", "Stop the run", icon("stop"), actions.stop, {
-        sub: command,
+        sub: running,
         keys: "Shift+F5",
         keywords: ["run", "dev server", "kill"],
         suggested: true,
         verb: "stop",
         disabled: !ready ? AWAY : !actions.canStop ? "This device can't stop Run" : undefined,
       }),
+      ...rest.map(named),
     ];
   }
-  if (!config?.run) {
-    // F5 with no Run command opens the commands, with Find, as the Run control does.
+  if (!first) {
+    // F5 with no Run command opens the setup, as the Run control does.
     return [
-      action("run", "Set the Run command…", icon("play"), () => openRunCommands(threadId), {
+      action("run", "Set up Run…", icon("play"), () => openRunCommands(threadId), {
         keys: "F5",
         keywords,
         suggested: true,
@@ -108,14 +124,15 @@ function useRunItems(
     ];
   }
   return [
-    action("run", "Run", icon("play"), actions.start, {
-      sub: command,
+    action("run", "Run", icon("play"), () => void actions.start(), {
+      sub: first.name,
       keys: "F5",
       keywords,
       suggested: true,
       disabled: cantStart,
       second: edit,
     }),
+    ...others.map(named),
   ];
 }
 

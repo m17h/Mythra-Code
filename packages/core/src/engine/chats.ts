@@ -40,7 +40,7 @@ const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "project.remove",
   "project.restore",
   "project.relink",
-  "runConfig.set",
+  "runConfig.edit",
   "runConfig.find",
   "runSession.start",
   "checks.save",

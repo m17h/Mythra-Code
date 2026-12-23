@@ -1,0 +1,16 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT0000000000001",
+    "threadId": "thr_01JFX0THREAD0000000000001"
+  },
+  "result": {
+    "suggestions": [
+      {
+        "name": "Dev server",
+        "run": "pnpm run dev",
+        "beforeEachRun": "pnpm install",
+        "reason": "package.json has a \"dev\" script: vite"
+      }
+    ]
+  }
+}

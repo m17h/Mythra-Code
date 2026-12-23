@@ -268,11 +268,10 @@ describe("worktrees", () => {
   it("are never removed with uncommitted work or a live Run, and keep a branch with kept work", async () => {
     const projectId = await start();
     commitAll(h.projectDir, { "serve.js": "setInterval(() => {}, 1000);\n" });
-    await h.ok(
-      "runConfig.set",
-      { projectId, run: "node serve.js", beforeEachRun: null },
-      { expectRev: await h.rev("projects", projectId) },
-    );
+    await h.ok("runConfig.edit", {
+      projectId,
+      save: [{ name: "App", run: "node serve.js", beforeEachRun: null }],
+    });
     const { threadId, checkout: c } = await worktreeThread(projectId);
     const remove = (discardUncommitted: boolean) =>
       checkoutRev(threadId).then((rev) =>

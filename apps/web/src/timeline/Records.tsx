@@ -5,7 +5,9 @@ import type { EntityOf } from "@mythra/client";
 import { AnsweredNotice, AskedLine } from "../agents/AgentLines.tsx";
 import { useSelector } from "../data/hooks.ts";
 import { answeredWords } from "../data/requests.ts";
+import { openRunCommands } from "../drawer/runState.ts";
 import { NoticeFix, needsFix } from "../git/NoticeFix.tsx";
+import { Button } from "../ui/Button.tsx";
 import { RedoButton } from "../undo/RedoButton.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { LimitOffer } from "./LimitOffer.tsx";
@@ -26,6 +28,7 @@ const NOTICE_ICON: Record<string, IconName> = {
   accountSwitch: "agents",
   freshStart: "alert",
   snapshotFailed: "alert",
+  runCommands: "pencil",
 };
 
 /** An undo that may have left files half done (decisions/0010). */
@@ -64,6 +67,16 @@ function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
       </span>
       <span className={styles.meta}>
         {item.notice === "undo" && <RedoButton item={item} />}
+        {item.notice === "runCommands" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            data-share="skip"
+            onClick={() => openRunCommands(item.threadId)}
+          >
+            Edit
+          </Button>
+        )}
         {clockTime(item.at)}
       </span>
     </div>
@@ -136,6 +149,8 @@ function answerWords(request: EntityOf<"request">): { ok: boolean; words: string
     return { ok: option?.kind !== "deny", words };
   }
   if (answer.kind === "question") return { ok: true, words: "Answered" };
+  if (answer.kind === "runControl" && answer.approve && answer.remember)
+    return { ok: true, words: "Allowed for this thread" };
   if ("approve" in answer)
     return { ok: answer.approve, words: answer.approve ? "Approved" : "Denied" };
   return { ok: true, words: "Answered" };
@@ -156,7 +171,9 @@ export function RequestRecord({ item }: { item: ItemOf<"request"> }) {
       : prompt.kind === "question"
         ? (prompt.questions[0]?.text ?? "a question")
         : prompt.kind === "runControl"
-          ? `${prompt.action} Run`
+          ? prompt.action === "save"
+            ? "change the Run button"
+            : `${prompt.action} ${prompt.name ?? "Run"}`
           : prompt.kind === "childLaunch"
             ? prompt.taskPreview
             : "a request";

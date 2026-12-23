@@ -64,8 +64,14 @@
     ],
     "runConfig": {
       "projectId": "prj_01JFX0PR0JECT0000000000001",
-      "run": "pnpm dev",
-      "beforeEachRun": "pnpm install",
+      "commands": [
+        {
+          "id": "rcm_01JFX0RVNC0MMAND000000001",
+          "name": "Dev server",
+          "run": "pnpm dev",
+          "beforeEachRun": "pnpm install"
+        }
+      ],
       "updatedAt": "2026-12-19T10:00:00.000Z"
     },
     "runFind": {

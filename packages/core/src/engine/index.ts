@@ -5,6 +5,7 @@ export type { AgentCaller } from "../delegation/context.ts";
 export { GUIDANCE_INTRO, guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 export { DEFAULT_LIMITS as DEFAULT_SUBAGENT_LIMITS } from "../delegation/profile.ts";
 export { cutBytes } from "../delegation/results.ts";
+export type { RunAct, RunGate, RunGateAsk } from "../delegation/run-gate.ts";
 export { locateFiles } from "../files/locate.ts";
 export {
   addFinding,
@@ -32,6 +33,7 @@ export {
   createAdapterProviderPort,
 } from "./providers.ts";
 export type { SubItem, Subscription } from "./publish.ts";
+export { loadRunConfig } from "./run-config.ts";
 export { ownedScope } from "./snapshot-gc.ts";
 export { ulidIds } from "./support.ts";
 export { Tx } from "./tx.ts";

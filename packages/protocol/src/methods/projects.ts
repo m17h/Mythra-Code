@@ -1,7 +1,21 @@
 // Commands: projects, Run config, checks and checkouts (protocol.md §4.3).
 import { z } from "zod";
-import { CheckDraft, Project } from "../entities/index.ts";
-import { CheckId, CheckoutId, CheckRunId, ProjectId, RunFindId, ThreadId } from "../ids.ts";
+import {
+  CheckDraft,
+  MAX_RUN_COMMANDS,
+  Project,
+  RunCommandDraft,
+  RunConfig,
+} from "../entities/index.ts";
+import {
+  CheckId,
+  CheckoutId,
+  CheckRunId,
+  ProjectId,
+  RunCommandId,
+  RunFindId,
+  ThreadId,
+} from "../ids.ts";
 import { Count, Empty, ProviderId } from "../primitives.ts";
 import { command, none, opt, req } from "./define.ts";
 
@@ -73,17 +87,24 @@ export const projectCommands = {
     Empty,
   ),
 
-  "runConfig.set": command(
+  /**
+   * Changes the project's Run commands in one step: only the ones named here, so two edits at once
+   * don't undo each other. A command without an `id` is new, and its name must be free.
+   */
+  "runConfig.edit": command(
     "host",
-    req("project"),
+    none,
     z.object({
       projectId: ProjectId,
-      run: z.string().nullable(),
-      beforeEachRun: z.string().nullable(),
-      /** Relative to the checkout. */
-      cwd: z.string().optional(),
+      save: z
+        .array(RunCommandDraft.extend({ id: RunCommandId.optional() }))
+        .max(MAX_RUN_COMMANDS)
+        .optional(),
+      remove: z.array(RunCommandId).optional(),
+      /** The name of the command Run starts from now on. */
+      makeDefault: z.string().optional(),
     }),
-    Empty,
+    z.object({ config: RunConfig }),
   ),
   "runConfig.find": command(
     "host",

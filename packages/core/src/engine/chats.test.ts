@@ -99,7 +99,7 @@ describe("chats", () => {
       ["project.update", { projectId, patch: { name: "Mine" } }],
       ["project.trust", { projectId, trusted: true }],
       ["project.remove", { projectId }],
-      ["runConfig.set", { projectId, run: "pnpm dev", beforeEachRun: null }],
+      ["runConfig.edit", { projectId, makeDefault: "App" }],
       ["runSession.start", { threadId }],
       ["checks.save", { projectId, draft: { name: "t", command: "pnpm test", kind: "candidate" } }],
       ["checks.run", { threadId }],

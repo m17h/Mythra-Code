@@ -154,11 +154,10 @@ describe("Run's shared lease", () => {
   it("is held while Run runs and stops the checkout being removed", async () => {
     const projectId = await start({ git: false });
     writeFileSync(join(h.projectDir, "serve.js"), "setInterval(() => {}, 1000);\n");
-    await h.ok(
-      "runConfig.set",
-      { projectId, run: "node serve.js", beforeEachRun: null },
-      { expectRev: await h.rev("projects", projectId) },
-    );
+    await h.ok("runConfig.edit", {
+      projectId,
+      save: [{ name: "App", run: "node serve.js", beforeEachRun: null }],
+    });
     const { threadId } = await h.thread(projectId);
     const { runSessionId } = await h.ok<{ runSessionId: string }>("runSession.start", {
       threadId,

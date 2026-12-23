@@ -245,7 +245,7 @@ Spend counts only `billing = apiKey` usage. Running turns are never stopped by a
 | R11 | `open` (routed) | no parent agent can answer: the run it went to ended without answering, the parent's run failed or was stopped, the parent is archived or held, the deadline passed, or its wake would be held | — | `claimed` by `engine` with the provider's deny option (the reason as feedback; a question gets "No answer: *reason*") | then R6/R7; notice in the child's transcript with the reason. No deny option: the child's turn is stopped (R5) |
 
 `childLaunch` and `runControl` requests are answered by the engine itself (no provider RPC): R6 happens in the
-same transaction as R3 and triggers C3/C4 or S2.
+same transaction as R3 and triggers C3/C4, or wakes the tool call that asked (S3).
 
 Invariants:
 - **I-R1** A request is claimed at most once; the claim and the command receipt commit together.
@@ -316,25 +316,30 @@ Invariants:
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
-| S1 | — | `runSession.start` (user) | project trusted, `run` set, no active session on this checkout | `preparing` or `running` (no `beforeEachRun`) | spawn via `mythra-spawn` (Job Object) in checkout; take shared lease |
-| S2 | — | agent tool `run.start` | as S1 | `awaitingApproval` if `accessLevel ≠ full` and no thread grant; else as S1 | `runControl` request (R1) |
-| S3 | `awaitingApproval` | request approved / rejected | — | `preparing`/`running` / (removed, tool gets "rejected") | — |
+| S1 | — | `runSession.start` (user) | project trusted, the command saved (default: the first), no active session on this checkout | `preparing` or `running` (no `beforeEachRun`) | spawn via `mythra-spawn` (Job Object) in checkout; take shared lease |
+| S2 | — | agent tool `mythra_run_start` | as S1, plus `accessLevel = full`, a thread grant, or an approved `runControl` request | as S1 | `startedBy` = the agent's turn |
+| S3 | — | the agent needs approval | — | no session yet | `runControl` request (R1); the call waits up to 45 s, then answers `waiting` and the agent calls again with the request's id |
 | S4 | `preparing` | setup exits 0 | — | `running` | spawn `run` |
 | S5 | `preparing` | setup exits ≠ 0 or fails to spawn | — | `failed` (`setup`) | `run` never starts |
-| S6 | `preparing`/`running` | `runSession.stop` (user, or approved agent stop) | — | `stopping` | send CTRL_BREAK/SIGINT to the group; arm `T_runStopGrace` |
+| S6 | `preparing`/`running` | `runSession.stop` (user, or approved agent stop) | — | `stopping`, `stopped = true` | send CTRL_BREAK/SIGINT to the group; arm `T_runStopGrace` |
 | S7 | `stopping` | process exits | — | `exited` | release shared lease |
 | S8 | `stopping` | `T_runStopGrace` | — | `exited` (`exitCode` = kill) | close Job Object (kills tree) |
 | S9 | `running` | process exits by itself | — | `exited` | — |
 | S10 | `running` | spawn error | — | `failed` (`spawn`) | — |
 | S11 | `*` | engine stops (drain-stop, crash) | — | `lost` (recorded at next start) | Job Object already killed the tree |
-| S12 | `running`/`preparing` | `runSession.restart` | — | `stopping` → new session `preparing` | new `RunSession` id and output |
+| S12 | `running`/`preparing` | `runSession.restart` | — | `stopping` → new session `preparing` | new `RunSession` id and output; the same command, or `commandId` in its place |
 
 Invariants:
 - **I-S1** At most one non-terminal Run session per checkout identity.
 - **I-S2** Run commands execute only in trusted projects, with `cwd` inside the checkout.
 - **I-S3** Finding a run command (`runConfig.find`) never spawns the run or setup command and never installs
   anything; it is a read-only provider turn.
-- **I-S4** An agent starts or stops Run only with approval, unless its thread binding is `full`.
+- **I-S4** An agent starts, stops or changes the saved commands only with approval, unless its turn has full
+  access. "Allow for this thread" covers starting and stopping, never saving. One approval is good for one act, in
+  the turn that asked, and does what the user saw, whatever the agent's next call says. A Run this thread's own
+  agent started it may stop without asking. A sub-agent below full access is refused and tells its parent.
+- **I-S6** The commands live in the engine's database, never in the repository (decisions/0018). Saving runs nothing.
+- **I-S7** A session with `stopped` ended because someone stopped it: its exit code is never shown as a failure.
 - **I-S5** Run sessions survive window close; the engine does not idle-exit while one is running.
 
 **Terminal sessions:** `opening → open → exited(code) | closed`. `terminal.close` → `closed` (kill pty tree).

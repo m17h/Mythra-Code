@@ -53,7 +53,10 @@ export const addThread = (folder, step) =>
 export const startRun = ({ projectId, threadId }, step) =>
   withClient("project", { projectId }, step, async (client) => {
     const run = "ping -n 3600 127.0.0.1";
-    await client.call("runConfig.set", { projectId, run, beforeEachRun: null });
+    await client.call("runConfig.edit", {
+      projectId,
+      save: [{ name: "App", run, beforeEachRun: null }],
+    });
     await client.call("runSession.start", { threadId });
   });
 

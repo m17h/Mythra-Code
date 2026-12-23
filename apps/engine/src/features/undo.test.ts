@@ -232,11 +232,10 @@ describe("undo this turn", () => {
       projectId,
       draft: { name: "slow", command: "node slow-check.js", kind: "candidate" },
     });
-    await h.ok(
-      "runConfig.set",
-      { projectId, run: "node serve.js", beforeEachRun: null },
-      { expectRev: await h.rev("projects", projectId) },
-    );
+    await h.ok("runConfig.edit", {
+      projectId,
+      save: [{ name: "App", run: "node serve.js", beforeEachRun: null }],
+    });
     const { threadId } = await h.thread(projectId, "claude", "Edit the notes");
     const turn = await agentTurn(threadId, { "notes.txt": "the agent's\n" });
     const refused = async (blocked: UndoPreview["blocked"]) => {

@@ -4,28 +4,34 @@ Start your project with one button, right from a thread, to try what the agent m
 
 ## Set it up once
 
-1. Open a thread in the project, press the arrow beside **Run**, and choose **Set the Run command…**.
-2. Type the command that starts your app, such as `npm run dev`. Don't know it? Press **Find run command**.
-   Mythra looks through the project and suggests one. Press **Use this** if it looks right.
-3. If something has to happen first, such as `npm install`, put it under **Before each run**.
-4. Press **Save**.
+Open a thread in the project and press **Run**. Then either:
 
-Commands run only in projects you trust. You can say so in the project's **Checks & Run** settings, with
-**Trust this project to run its commands**.
+- Press **Add** beside a command Mythra found in the project, such as **Dev server** or **Tests**.
+- Press **Ask the agent to set it up**. The agent works out how your app starts and asks you before it saves.
+- Press **Add a command** and type your own.
+
+A project can have several commands. **Run** starts the one marked **Default**. To change them later, press the
+arrow beside **Run** and choose **Edit commands…**.
+
+Commands run only in projects you trust. The first time, Mythra asks: press **Trust and run**.
 
 ## Run it
 
 | Button | Keys | What it does |
 | --- | --- | --- |
 | **Run** | `F5` | Starts your app, or restarts it. |
+| **Open** | | Opens your app's page in your browser. |
 | **Stop** | `Shift+F5` | Stops it. |
 | **Show output** | `Ctrl+J` | Shows what your app prints. |
 
 It runs the thread's own copy of the project, so you see that agent's work, not your other files. If your app
-opens a web page, choose **Open** with its address in the menu beside **Run**. Links in the output open in
-your browser, and file names open in your editor.
+has a page, **Open** appears once it's ready. The arrow beside **Run** lists your other commands. Links in the
+output open in your browser, and file names open in your editor.
 
-Agents can start your app too, to check their work. They ask you first, unless they have **Full access**.
+If a command fails, Mythra shows what went wrong. Press **Ask the agent to fix it** to hand it the error.
+
+Agents can start your app too, and change what **Run** starts. They ask you first, unless they have
+**Full access**.
 
 ## Use the terminal
 

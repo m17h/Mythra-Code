@@ -242,8 +242,7 @@ export class World {
       checkouts: mine("checkout"),
       runConfig: this.get("runConfig", projectId) ?? {
         projectId,
-        run: null,
-        beforeEachRun: null,
+        commands: [],
       },
       runFind: mine("runFind").at(-1) ?? null,
     };

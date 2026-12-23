@@ -7,6 +7,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { engine } from "@mythra/core";
 import { MCP_INSTRUCTIONS_HEADER } from "@mythra/provider-kit";
 import { ALWAYS_LOAD, ALWAYS_LOAD_FOR_ALL, agentInstructions } from "./descriptions.ts";
+import type { McpEngine } from "./engine-calls.ts";
 import {
   bearerOf,
   createTokenRegistry,
@@ -14,7 +15,6 @@ import {
   type TokenRegistry,
 } from "./registry.ts";
 import { handleMessage, type JsonRpcReply, SERVER_NAME, SUPPORTED_VERSIONS } from "./rpc.ts";
-import type { McpEngine } from "./tools.ts";
 
 type McpHandler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 

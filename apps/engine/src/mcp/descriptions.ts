@@ -91,10 +91,19 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     'Example: <div class="m-grid"><div class="m-card m-stat"><span>Tests</span><b>212</b>' +
     "<small>all passing</small></div></div><table><tr><th>Route</th><th>p95</th></tr><tr><td>/pay" +
     '</td><td>184 ms <span class="m-badge good">-22 ms</span></td></tr></table>',
+  mythra_run_commands:
+    "List, save or remove the commands behind the project's Run button, so the user can start, " +
+    "test or build it with one click and no terminal. Save them as soon as you know how the project " +
+    "runs, and fix them when that changes: usually how to start it (default: true), its tests and " +
+    "its build. Each is one shell line that works in a fresh checkout; put an install in " +
+    "beforeEachRun. Nothing runs until Run is pressed or you call mythra_run_start. Without save or " +
+    "remove, it lists them. Unless you have full access the user approves the change first.",
   mythra_run_start:
-    "Start this thread's Run command (the project's dev server or app). Without full access, " +
-    "The user approves it in Mythra first and the status says so.",
-  mythra_run_stop: "Stop this thread's Run.",
+    "Run one of the project's saved Run commands (its app or dev server by default) where the user " +
+    "sees the output and can stop it. Use it, not your own shell, when the user asks to run, start or " +
+    "open the project. Returns the first output, any address it printed, or how it failed. Save the " +
+    "command with mythra_run_commands first. Unless you have full access the user approves it.",
+  mythra_run_stop: "Stop what the Run button runs in this checkout.",
   mythra_run_read:
     "Read the Run's output (newest bytes by default), its status, exit code and detected links.",
 };
@@ -124,6 +133,7 @@ export const PROJECT_ONLY: readonly AgentToolName[] = [
   "mythra_followup_create",
   "mythra_followup_list",
   "mythra_followup_cancel",
+  "mythra_run_commands",
   "mythra_run_start",
   "mythra_run_stop",
   "mythra_run_read",
@@ -194,6 +204,12 @@ export function agentInstructions(p: InstructionProfile): string {
       "- mythra_thread_launch starts a separate top-level thread the user can see and work in. Its",
       "  follow-up wakes you with the outcome (when it finishes, when its checks pass, or after a",
       "  delay); don't poll.",
+    );
+  }
+  if (p.depth === 0 && !p.chat) {
+    lines.push(
+      "- Once you know how to start, test or build this project, save it to the user's Run button with",
+      "  mythra_run_commands. Asked to run it, call mythra_run_start, not your own shell.",
     );
   }
   if (p.asks) {
