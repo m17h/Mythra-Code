@@ -68,6 +68,7 @@ export function LayerShell({
   };
 
   if (!mounted) return null;
+  const { sidebar } = frame.layout;
   return (
     <section
       ref={layer}
@@ -79,10 +80,10 @@ export function LayerShell({
       onKeyDown={onKey}
     >
       <header className={styles.head} data-window-drag>
-        {frame.layout.sidebar === "closed" && (
+        {sidebar !== "open" && (
           <IconButton
             icon="sidebar"
-            label="Show sidebar"
+            label={sidebar === "peek" ? "Hide sidebar" : "Show sidebar"}
             kbd="Ctrl+B"
             data-sidebar-toggle=""
             onClick={frame.toggleSidebar}

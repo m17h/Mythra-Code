@@ -48,7 +48,7 @@ export function SettingsLayer({ section }: { section?: SettingsSection | undefin
   }, [current]);
 
   if (!mounted) return null;
-  const sidebarShown = frame.layout.sidebar !== "closed";
+  const { sidebar } = frame.layout;
   return (
     <section
       ref={layer}
@@ -59,10 +59,10 @@ export function SettingsLayer({ section }: { section?: SettingsSection | undefin
       inert={!open}
     >
       <header className={styles.head} data-window-drag>
-        {!sidebarShown && (
+        {sidebar !== "open" && (
           <IconButton
             icon="sidebar"
-            label="Show sidebar"
+            label={sidebar === "peek" ? "Hide sidebar" : "Show sidebar"}
             kbd="Ctrl+B"
             data-sidebar-toggle=""
             onClick={frame.toggleSidebar}
