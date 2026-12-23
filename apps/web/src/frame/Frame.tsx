@@ -1,10 +1,9 @@
-import { Outlet, useLocation, useSearch } from "@tanstack/react-router";
+import { lazyRouteComponent, Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, Suspense, useEffect } from "react";
 import { DiskHost } from "../disk/DiskDialog.tsx";
 import { OnboardingHost } from "../onboarding/OnboardingHost.tsx";
 import { useOnboardingOpen } from "../onboarding/progress.ts";
 import { Palette } from "../palette/Palette.tsx";
-import { ProjectLayers } from "../project/ProjectLayers.tsx";
 import { rememberLocation } from "../routes/last.ts";
 import { SettingsLayer } from "../routes/SettingsLayer.tsx";
 import type { SettingsSection } from "../routes/settings-sections.ts";
@@ -19,8 +18,15 @@ import { useFrameKeys } from "./keys.ts";
 import { OnScreen } from "./notifications.ts";
 import { Opening } from "./opening.ts";
 import { Sidebar } from "./Sidebar.tsx";
+import { useSettled } from "./settled.ts";
 import { FrameProvider, useFrame } from "./state.tsx";
 import { Toolbar } from "./Toolbar.tsx";
+
+// Loaded once the app has opened, not to open it.
+const ProjectLayers = lazyRouteComponent(
+  () => import("../project/ProjectLayers.tsx"),
+  "ProjectLayers",
+);
 
 /**
  * The app frame (layout.md): sidebar · toolbar over the main area · the view · the Agents panel,
@@ -45,6 +51,7 @@ function FrameView() {
   const { settings } = useSearch({ strict: false }) as { settings?: SettingsSection };
   const { pathname } = useLocation();
   const cover = useCover();
+  const settled = useSettled();
   const onboarding = useOnboardingOpen();
   useFrameKeys();
 
@@ -84,7 +91,9 @@ function FrameView() {
             <AgentsPanel />
           </div>
           <ToastRegion />
-          <ProjectLayers />
+          <Suspense fallback={null}>
+            {(settled || cover !== undefined) && <ProjectLayers />}
+          </Suspense>
           <SettingsLayer section={settings} />
         </div>
       </div>

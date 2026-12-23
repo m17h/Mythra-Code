@@ -8,9 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { Frame } from "../frame/Frame.tsx";
 import { openingPlace } from "../frame/opening.ts";
-import { InboxPage } from "../inbox/InboxPage.tsx";
 import { type ProjectSearch, parseProjectSearch } from "../project/nav.ts";
-import { UsagePage } from "./pages.tsx";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts";
 
 /**
@@ -33,6 +31,8 @@ import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts"
 const NewThreadPage = lazyRouteComponent(() => import("./NewThreadPage.tsx"), "NewThreadPage");
 const ThreadPage = lazyRouteComponent(() => import("./ThreadPage.tsx"), "ThreadPage");
 const ReceiptPage = lazyRouteComponent(() => import("../receipt/ReceiptPage.tsx"), "ReceiptPage");
+const InboxPage = lazyRouteComponent(() => import("../inbox/InboxPage.tsx"), "InboxPage");
+const UsagePage = lazyRouteComponent(() => import("../usage/UsagePage.tsx"), "UsagePage");
 const PlanPage = lazyRouteComponent(() => import("../plan/PlanPage.tsx"), "PlanPage");
 
 interface RootSearch extends ProjectSearch {
