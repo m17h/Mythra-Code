@@ -320,7 +320,8 @@ const seeder = new Seeder(result.composed.engine, slots, say);
 shutdown.onShutdown(() => seeder.close());
 try {
   // `--first-run`: nothing is seeded, so the app opens on its first-run setup.
-  if (process.env.MYTHRA_DEV_FIRST_RUN !== "1") await seeder.run(join(run, "projects"));
+  if (process.env.MYTHRA_DEV_LONG === "1") await seeder.runLong(join(run, "projects"));
+  else if (process.env.MYTHRA_DEV_FIRST_RUN !== "1") await seeder.run(join(run, "projects"));
   say(`MYTHRA_DEV_UI_READY ${result.composed.running.info.port}`);
 } catch (err) {
   say(`MYTHRA_DEV_UI_FAILED ${(err as Error).stack ?? err}`);

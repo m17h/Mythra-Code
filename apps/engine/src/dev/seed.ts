@@ -26,6 +26,7 @@ import { seedAttempts, seedPair } from "./seed-attempts.ts";
 import { seedCriteria } from "./seed-criteria.ts";
 import { ORBIT_FILES, seedGit } from "./seed-git.ts";
 import { seedLand } from "./seed-land.ts";
+import { LONG_ASKS, LONG_BEFORE, LONG_NEXT } from "./seed-long.ts";
 import { writePictures } from "./seed-pictures.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
 import { seedSecondOpinions } from "./seed-second-opinion.ts";
@@ -138,6 +139,23 @@ export class Seeder {
     );
   }
 
+  /** `--long`: one long conversation whose next answers stream, and a short one to switch to. */
+  async runLong(projectsDir: string): Promise<void> {
+    await this.#codexOnKey();
+    const web = await this.#project(join(projectsDir, "acme-web"), WEB_FILES);
+    await this.#thread(web, "claude", "How should we name feature flags?", [S.CHAT_FLAGS_TURN]);
+    const asks = { worktree: true, wait: "request" } as const;
+    const port = await this.#thread(web, "codex", "Port the session store", [...LONG_ASKS], asks);
+    await this.#delegate(port.server, ["done", "Audit open issues for 2.1", "research"]);
+    await this.#send(port.threadId, "Then update the docs.");
+    const turns = [...LONG_BEFORE, ...LONG_NEXT];
+    const { threadId } = await this.#thread(web, "claude", "Walk me through the session", turns);
+    for (let n = 2; n <= LONG_BEFORE.length; n++) {
+      await this.#send(threadId, "And the next part?");
+      await this.#until(threadId, "completed", n);
+    }
+  }
+
   #scene() {
     return { e: this.#e, slots: this.#slots, log: this.#log };
   }
@@ -213,18 +231,23 @@ export class Seeder {
       ["running", "Draft the release notes", "general"],
       ["failed", "Check the bundle size", "test"],
     ] as const;
-    for (const [kind, title, role] of tasks) {
-      const opened = this.#slots.claude.slot.next({ turns: [S.CHILD_TURNS[kind]] });
-      await this.#tool(parent.server, "mythra_delegate", {
-        task: `${title}. Report what you find.`,
-        title,
-        role,
-        target: { providerId: "claude", model: this.#slots.claude.model },
-        clientRequestId: `dev-ui-${kind}`,
-      });
-      await opened;
-    }
+    for (const task of tasks) await this.#delegate(parent.server, task);
     await this.#allow(parent.threadId);
+  }
+
+  async #delegate(
+    server: McpServerConfig | null,
+    [kind, title, role]: readonly [keyof typeof S.CHILD_TURNS, string, string],
+  ): Promise<void> {
+    const opened = this.#slots.claude.slot.next({ turns: [S.CHILD_TURNS[kind]] });
+    await this.#tool(server, "mythra_delegate", {
+      task: `${title}. Report what you find.`,
+      title,
+      role,
+      target: { providerId: "claude", model: this.#slots.claude.model },
+      clientRequestId: `dev-ui-${kind}`,
+    });
+    await opened;
   }
 
   /**
