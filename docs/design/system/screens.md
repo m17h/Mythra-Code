@@ -161,7 +161,8 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
 4. **The agents record**, where the agent started sub-agents (below).
 5. **The request card**, only ever for the thread's own agent (decision 0006): `--accent-soft`, hairline
    `--accent-line`, `--r-lg`, 16 px padding. Head: the dot, "**Opus** wants to run a command", "just
-   now". Then why (`--fs-row`, `--text-2`), the exact command in a command well with its folder, and the
+   now". Then why (`--fs-row`, `--text-2`), the exact command in a command well with its folder (and
+   nowhere else on the card: the title a provider gives a command repeats it, so it isn't shown), and the
    answers: **Allow once** (key, lg, Ctrl+Enter), Allow for this thread, Deny (Ctrl+Backspace; "Deny and
    stop" when that's what it does), under the same names in the Inbox, in Ctrl+K and in the record, and
    Details ⌄ on the right (who asked, where it runs, what "for this thread" covers, the link that adds

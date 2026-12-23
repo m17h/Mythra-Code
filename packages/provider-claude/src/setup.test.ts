@@ -200,6 +200,11 @@ describe("permissions", () => {
     expect(autoDecision("default", "mcp__github__create_issue")).toBeNull();
   });
 
+  it("keeps what a command is for beside the command, when it's the title too", () => {
+    const ask = { ...req("Bash", { command: "pnpm test" }), description: "Run the tests" };
+    expect(promptFor(ask).prompt).toMatchObject({ command: "pnpm test", detail: "Run the tests" });
+  });
+
   it("maps question answers by label and denies anything it can't map (CLAUDE-031)", () => {
     const ask = req("AskUserQuestion", {
       questions: [

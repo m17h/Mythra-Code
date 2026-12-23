@@ -61,8 +61,8 @@ afterEach(async () => {
 const names = (within: string) =>
   [...host.querySelectorAll(`${within} button`)].map((b) => b.textContent);
 
-async function show(options: object[]) {
-  const request = makeRequest({ id: "req_R", threadId, options });
+async function show(options: object[], prompt?: object) {
+  const request = makeRequest({ id: "req_R", threadId, options, ...(prompt && { prompt }) });
   engine.put("request", request);
   client.subscribe("thread", { threadId });
   await act(() => waitFor(client, (s) => s.entities.request.has(request.id)));
@@ -96,6 +96,15 @@ it.each([
   expect(names("main")).toEqual(want);
   expect(names("aside")).toEqual([...want, "Open thread"]);
   expect([keys?.allow?.label, keys?.deny?.label]).toEqual([want[0], want.at(-1)]);
+});
+
+// Codex and Cursor put the command in the title as well, so the thread's card said it twice.
+it("shows a command once, in its well", async () => {
+  const prompt = { kind: "approval", action: "command", title: "Run pnpm test?" };
+  await show(CODEX, { ...prompt, command: "pnpm test" });
+  const card = host.querySelector("main")?.textContent ?? "";
+  expect(card).toContain("wants to run a command");
+  expect(card.split("pnpm test")).toHaveLength(2);
 });
 
 it("records an answer under the name it was given by", async () => {
