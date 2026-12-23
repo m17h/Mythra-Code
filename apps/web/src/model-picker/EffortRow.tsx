@@ -11,10 +11,13 @@ export function EffortRow({
   efforts,
   value,
   onChange,
+  model,
 }: {
   efforts: readonly string[];
   value: string | undefined;
   onChange: (effort: string) => void;
+  /** Whose levels these are. */
+  model: string;
 }) {
   const standard = useDefaultEffort();
   const [said, setSaid] = useState("");
@@ -52,6 +55,7 @@ export function EffortRow({
         value={value}
         onChange={onChange}
         onMenu={makeDefault}
+        scope={model}
       />
       {standard.canSave && (
         <p className={styles.note}>Right-click a level to make it the default everywhere</p>

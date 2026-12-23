@@ -77,6 +77,7 @@ export function ModelPopover({
               efforts={efforts}
               value={effort && efforts.includes(effort) ? effort : undefined}
               onChange={onEffort}
+              model={`${value?.provider}/${value?.model}`}
             />
           )}
           {foot && <PickerFoot>{foot}</PickerFoot>}
