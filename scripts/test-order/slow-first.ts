@@ -1,0 +1,64 @@
+// The order of a run in a new checkout. Vitest starts the files that took longest last time first, but a
+// new checkout has no last time: then it goes by file size, and small files that take long (they kill
+// engines) start last and are waited for alone. So the slow files lead by name there, slowest first.
+// A file that is gone does no harm here, and one that is missing only starts later.
+import { relative } from "node:path";
+import { BaseSequencer, type TestSpecification } from "vitest/node";
+
+const SLOW = [
+  "apps/engine/src/features/land.test.ts",
+  "apps/engine/src/features/review.test.ts",
+  "apps/engine/src/kill-reopen-land.test.ts",
+  "apps/engine/src/features/github.test.ts",
+  "apps/engine/src/features/repro.test.ts",
+  "apps/engine/src/features/plans.test.ts",
+  "apps/engine/src/mcp/followups.test.ts",
+  "apps/engine/src/mcp/mcp.test.ts",
+  "apps/engine/src/mcp/lease-group.test.ts",
+  "apps/engine/src/features/undo.test.ts",
+  "packages/git/src/worktrees.test.ts",
+  "packages/git/src/land.test.ts",
+  "apps/engine/src/features/criteria.test.ts",
+  "apps/engine/src/mcp/restart.test.ts",
+  "packages/git/src/snapshots.test.ts",
+  "apps/engine/src/features/checks.test.ts",
+  "packages/core/src/engine/project-create.test.ts",
+  "apps/engine/src/features/program-updates.test.ts",
+  "scripts/leak-guard/leak-guard.test.mjs",
+  "apps/engine/src/mcp/child-requests.test.ts",
+  "packages/core/src/handoff/handoff.test.ts",
+  "packages/core/src/engine/engine.test.ts",
+  "apps/engine/src/kill-shell.test.ts",
+  "apps/engine/src/features/findings.test.ts",
+  "apps/engine/src/kill-reopen.test.ts",
+  "apps/engine/src/features/finished-work.test.ts",
+  "apps/engine/src/features/second-opinion.test.ts",
+  "packages/core/src/engine/holds.test.ts",
+  "apps/engine/src/mcp/followup-checks.test.ts",
+  "apps/engine/src/kill-provider.test.ts",
+  "packages/provider-claude/src/contract.test.ts",
+  "packages/provider-kit/src/fake/fake.contract.test.ts",
+  "packages/exec/src/terminal.test.ts",
+  "apps/engine/src/lifecycle.test.ts",
+  "apps/engine/src/kill-migration.test.ts",
+  "packages/exec/src/checks/checks.test.ts",
+  "packages/core/src/visuals/visuals.test.ts",
+  "packages/provider-codex/src/session.test.ts",
+  "apps/engine/src/features/titles.test.ts",
+  "apps/engine/src/features/agent-context.test.ts",
+  "packages/git/src/restore-paths.test.ts",
+  "packages/core/src/disk/disk.test.ts",
+  "apps/engine/src/ws/ws.test.ts",
+];
+
+export class SlowFirst extends BaseSequencer {
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const sorted = await super.sort(files);
+    if (files.some((f) => this.ctx.cache.getTestSpecificationResult(f))) return sorted;
+    const rank = (f: TestSpecification) => {
+      const at = SLOW.indexOf(relative(this.ctx.config.root, f.moduleId).replaceAll("\\", "/"));
+      return at < 0 ? SLOW.length : at;
+    };
+    return sorted.sort((a, b) => rank(a) - rank(b));
+  }
+}

@@ -116,7 +116,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
       };
     },
     async snapshot(p, scope) {
-      const s = await captureSnapshot(git, p, { scope });
+      const s = await captureSnapshot(git, p, { scope, reuse: true });
       return { head: s.head, tree: s.tree };
     },
     listFiles: (p, o) => listFiles(git, p, o),

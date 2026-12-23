@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { indexDigest, knownClean, knownSeed, rememberClean, rememberSeed } from "./clean-index.ts";
 import { GitError, isGitError } from "./errors.ts";
+import { knownPin, rememberPin } from "./known-pin.ts";
 import { toGitEnvPath } from "./paths.ts";
 import {
   type HeadLocation,
@@ -55,6 +56,11 @@ export interface CaptureOptions {
   /** Groups refs, e.g. per attempt: `refs/mythra/snapshots/<scope>/<id>`. */
   scope?: string;
   label?: string;
+  /**
+   * A snapshot of the same state that this process pinned lately, for the same owner (what `scope` has
+   * up to its first "."), will do: its ref, id and label are that one's.
+   */
+  reuse?: boolean;
 }
 
 function checkSegment(s: string, what: string): void {
@@ -185,6 +191,8 @@ export async function captureSnapshot(
   const id = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
   const ref = snapshotRef(id, o.scope);
   const trees = await captureTrees(git, loc);
+  const pinned = o.reuse ? await knownPin(loc, o.scope, trees) : null;
+  if (pinned) return { ...pinned, objectFormat: loc.objectFormat };
   const cwd = loc.root;
   const env = SNAPSHOT_IDENTITY;
   const headParent = trees.head ? ["-p", trees.head] : [];
@@ -213,7 +221,9 @@ export async function captureSnapshot(
   );
   // An empty old value: create only, never overwrite.
   await git.run(["update-ref", "-m", "mythra snapshot", ref, commit, ""], { cwd });
-  return { ...trees, id, ref, commit, createdAt: Date.now(), label: o.label ?? null };
+  const snapshot = { ...trees, id, ref, commit, createdAt: Date.now(), label: o.label ?? null };
+  rememberPin(loc, o.scope, snapshot);
+  return snapshot;
 }
 
 /** Read a snapshot back from its id (with scope) or full ref. */

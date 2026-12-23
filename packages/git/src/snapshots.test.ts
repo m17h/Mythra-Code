@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { GitError } from "./errors.ts";
 import { ignoredPaths } from "./files.ts";
+import { REUSE_FOR_MS } from "./known-pin.ts";
 import { restoreSnapshot } from "./restore.ts";
 import { createGit, type Git } from "./run.ts";
 import { gcSnapshots, listSnapshotRefs, selectForDeletion } from "./snapshot-gc.ts";
@@ -230,6 +231,34 @@ describe("snapshot ref garbage collection", () => {
       now: 1_000_000,
     });
     expect(tight.map((r) => r.ref)).toEqual(["r3", "r4"]);
+  });
+
+  it("shares a ref between equal states, but only a recent one of the same owner that's still there", async () => {
+    const repo = makeRepo();
+    repo.write("a.txt", "a\n");
+    repo.commitAll("init");
+    const pin = (scope: string) => captureSnapshot(git, repo.dir, { scope, reuse: true });
+    const first = await pin("me.turnStart");
+    expect(await pin("me.turnEnd")).toEqual(first);
+    // Another engine's garbage collection knows nothing of this one's needs.
+    expect((await pin("other.turnStart")).ref).toMatch(/\/other\.turnStart\//);
+
+    repo.write("a.txt", "edited\n");
+    const edited = await pin("me.turnEnd");
+    expect(edited.tree).not.toBe(first.tree);
+
+    // Near the age at which garbage collection may take it, or gone already.
+    const now = vi.spyOn(Date, "now").mockReturnValue(edited.createdAt + REUSE_FOR_MS + 1);
+    const later = await pin("me.turnEnd");
+    now.mockRestore();
+    expect(later).toMatchObject({ tree: edited.tree });
+    expect(later.ref).not.toBe(edited.ref);
+    vi.spyOn(Date, "now").mockReturnValue(later.createdAt);
+    repo.git(["update-ref", "-d", later.ref]);
+    const again = await pin("me.turnEnd");
+    vi.restoreAllMocks();
+    expect(again.ref).not.toBe(later.ref);
+    expect(repo.git(["rev-parse", again.ref])).toBe(again.commit);
   });
 
   it("removes old refs from the repository in one transaction", async () => {

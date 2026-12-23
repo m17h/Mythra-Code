@@ -3,12 +3,15 @@
 // even a tiny TypeScript program, as long as the rest of its start takes, and far longer on an engine.
 // `builtScript` (provider-kit) finds a bundle by its source; a program without one, or anything
 // started outside a test run, runs its TypeScript as usual.
+// And the Git that tests start by name is the program itself, not the launcher in front of it, which
+// takes more than twice as long (GIT-027; the engine passes it by on its own).
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { gitProgram } from "../../packages/git/src/run.ts";
 
 const PROGRAMS = {
   "fake-provider": "packages/provider-kit/src/fake/child.ts",
@@ -41,6 +44,8 @@ const atItsSource = {
 };
 
 export default async function setup(project) {
+  const git = gitProgram(process.env);
+  if (git !== "git") process.env.PATH = `${dirname(git)}${delimiter}${process.env.PATH}`;
   // While watching, a program may change after it was bundled.
   if (project.config.watch) return;
   const dir = mkdtempSync(join(tmpdir(), "mythra-test-bundles-"));

@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { SlowFirst } from "./scripts/test-order/slow-first.ts";
 
 export default defineConfig({
   test: {
@@ -20,10 +21,13 @@ export default defineConfig({
     hookTimeout: 30_000,
     // The engine, core, Git and exec tests drive real Git repositories, worktrees and processes.
     // Windows starts only so many processes a second however many cores there are, so past about ten
-    // workers each test just gets slower (with one per core, single tests took 30 s on a quiet PC),
-    // and other agents' checks need room too.
-    // Vitest starts the slowest files first, so the heavy files lead and the cheap ones fill in.
-    maxWorkers: Number(process.env.MYTHRA_TEST_WORKERS ?? 10),
+    // at a time each one just takes longer (with a worker per core, single tests took 30 s on a quiet
+    // PC). Not every test is starting one all the time, so twelve workers keep that many going; 14 made
+    // the run 3 s shorter than 10 did but every test a fifth slower, and other agents' checks need room.
+    // Vitest starts the slowest files first, so the heavy files lead and the cheap ones fill in
+    // (`SlowFirst` does so in a new checkout too).
+    maxWorkers: Number(process.env.MYTHRA_TEST_WORKERS ?? 12),
+    sequence: { sequencer: SlowFirst },
     // Flaky tests are deleted or quarantined the same day, never retried.
     retry: 0,
     // Vitest empties CSS files; this one's text is read by apps/web's theme/fontFaces.ts.
