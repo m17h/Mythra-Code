@@ -9,6 +9,7 @@ import { type PtyLoader, type TerminalEvent, TerminalManager } from "@mythra/exe
 import type { ProviderId } from "@mythra/protocol";
 import { type Attached, EngineError, type Tx } from "./base.ts";
 import type { Outputs } from "./outputs.ts";
+import { ptyReader, streamToPty } from "./pty.ts";
 
 export interface SignInOptions {
   loadPty?: PtyLoader;
@@ -104,13 +105,8 @@ export class AccountSignIns {
   }
 
   stream(method: string, params: unknown): void {
-    const p = params as { terminalId: string; data?: string; cols?: number; rows?: number };
-    const mid = this.#live.get(p.terminalId)?.managerId;
-    if (!mid) return;
-    if (method === "terminal.input" && p.data !== undefined) this.#manager.input(mid, p.data);
-    else if (method === "terminal.resize" && p.cols && p.rows) {
-      this.#manager.resize(mid, p.cols, p.rows);
-    }
+    const { terminalId } = params as { terminalId: string };
+    streamToPty(this.#manager, this.#live.get(terminalId)?.managerId, method, params);
   }
 
   /** A sign-in waiting for the user keeps the engine from idling. */
@@ -146,14 +142,7 @@ export class AccountSignIns {
         if (!live.ended) this.#manager.input(st.id, "\u0003");
       }, SIGN_IN_LIMIT_MS);
       live.limit.unref?.();
-      this.#outputs.attachReader(live.outputId as never, {
-        tail: (max) => {
-          const b = this.#manager.scrollback(st.id);
-          const buf = Buffer.from(b.text, "utf8");
-          const text = buf.length > max ? buf.subarray(buf.length - max).toString("utf8") : b.text;
-          return { text, size: b.size, retainedFrom: b.retainedFrom };
-        },
-      });
+      this.#outputs.attachReader(live.outputId as never, ptyReader(this.#manager, st.id));
     } catch (err) {
       this.#a.log(`account sign-in didn't start: ${(err as Error).message}`);
       await this.#ended(live);

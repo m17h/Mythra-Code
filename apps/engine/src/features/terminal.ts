@@ -21,6 +21,7 @@ import {
   workDir,
 } from "./base.ts";
 import type { Outputs } from "./outputs.ts";
+import { ptyReader, streamToPty } from "./pty.ts";
 
 export interface TerminalOptions {
   loadPty?: PtyLoader;
@@ -138,13 +139,8 @@ export class Terminals {
   }
 
   stream(method: string, params: unknown): void {
-    const p = params as { terminalId: string; data?: string; cols?: number; rows?: number };
-    const mid = this.#live.get(p.terminalId)?.managerId;
-    if (!mid) return;
-    if (method === "terminal.input" && p.data !== undefined) this.#manager.input(mid, p.data);
-    else if (method === "terminal.resize" && p.cols && p.rows) {
-      this.#manager.resize(mid, p.cols, p.rows);
-    }
+    const { terminalId } = params as { terminalId: string };
+    streamToPty(this.#manager, this.#live.get(terminalId)?.managerId, method, params);
   }
 
   async dispose(): Promise<void> {
@@ -181,14 +177,7 @@ export class Terminals {
       });
       live.managerId = st.id;
       this.#byManagerId.set(st.id, id);
-      this.#outputs.attachReader(s.outputId, {
-        tail: (max) => {
-          const b = this.#manager.scrollback(st.id);
-          const buf = Buffer.from(b.text, "utf8");
-          const text = buf.length > max ? buf.subarray(buf.length - max).toString("utf8") : b.text;
-          return { text, size: b.size, retainedFrom: b.retainedFrom };
-        },
-      });
+      this.#outputs.attachReader(s.outputId, ptyReader(this.#manager, st.id));
       await this.#update(id, { status: "open", shell: st.shell });
     } catch (err) {
       const message = err instanceof TerminalUnavailableError ? err.message : String(err);
