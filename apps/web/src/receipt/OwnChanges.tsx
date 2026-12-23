@@ -26,7 +26,6 @@ export function OwnChanges({
   const others = othersLine(own);
   const n = own.files.length;
   if (n === 0) return others ? <p className={styles.checks}>{others}</p> : null;
-  const them = n === 1 ? "it" : "them";
   return (
     <fieldset className={styles.choices}>
       <legend className={styles.label}>Your uncommitted changes</legend>
@@ -53,7 +52,7 @@ export function OwnChanges({
         checked={as === "setAside"}
         available
         title="Set them aside, then put them back"
-        hint={`Moves ${them} out of the way while ${target} updates, and back right after. If yours no longer fit, they stay safe in a Git stash and you're told.`}
+        hint={`Moves your changes out of the way while ${target} updates, and back right after. If they no longer fit, they stay safe in a Git stash and you're told.`}
         onPick={() => onPick("setAside")}
       />
       <Choice

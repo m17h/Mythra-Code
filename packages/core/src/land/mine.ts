@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import {
   applyOwnCommit,
   finishKeep,
+  type Git,
   isAncestor,
   makeOwnCommit,
   makeStash,
@@ -20,12 +21,26 @@ import {
 import type { LandRecord, LandSetAside } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
 import { folderOfBranch, whileStill } from "./branch.ts";
+import type { Landable } from "./facts.ts";
 import { type LandPatch, LandStop, whyStopped } from "./record.ts";
-import type { LandJob } from "./run.ts";
 import { landWords } from "./words.ts";
 
+/** What the Land job (run.ts) gives this: its record and the steps that change it. */
+interface Job {
+  core: EngineCore;
+  git: Git;
+  x: Landable;
+  land: LandRecord;
+  /** What became of the user's own changes, for the last notice. */
+  said: string;
+  ready(): void;
+  update(patch: LandPatch, notice?: string): Promise<void>;
+  takeFolder(path: string, target: string): Promise<void>;
+  leaveFolder(): Promise<void>;
+}
+
 /** "Commit my changes": the files in the way, on the target, before anything else happens. */
-export async function commitMine(job: LandJob, message: string): Promise<void> {
+export async function commitMine(job: Job, message: string): Promise<void> {
   const { git } = job;
   const { repo } = job.x;
   const { target, source } = job.land;
@@ -64,7 +79,7 @@ export async function commitMine(job: LandJob, message: string): Promise<void> {
 
 /** "Set them aside": runs `move` with the files in the way in a stash, then puts them back. */
 export async function withMineAside(
-  job: LandJob,
+  job: Job,
   o: { folder: string; from: string; to: string },
   move: () => Promise<void>,
 ): Promise<void> {
