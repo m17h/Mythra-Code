@@ -1,14 +1,12 @@
-import { GitError } from "./errors.ts";
 import { splitNul } from "./parse.ts";
 import { normalizePath } from "./paths.ts";
 import { locateRepo } from "./repo.ts";
 import type { Git } from "./run.ts";
-import type { Snapshot } from "./snapshots.ts";
 
 export type FileStatus =
   "added" | "modified" | "deleted" | "renamed" | "copied" | "type-changed" | "unknown";
 
-export interface FileChange {
+interface FileChange {
   path: string;
   /** The source path of a rename or copy. */
   oldPath: string | null;
@@ -123,32 +121,6 @@ export async function diffTrees(
     binaryFiles: files.filter((f) => f.binary).length,
     truncated: files.length > max,
   };
-}
-
-/** One turn's changes: between the snapshot before it and the one after. */
-export function diffSnapshots(
-  git: Git,
-  at: string,
-  before: Snapshot,
-  after: Snapshot,
-  limits: DiffLimits = {},
-): Promise<DiffSummary> {
-  return diffTrees(git, at, before.tree, after.tree, { ...limits, untrackedIn: after.indexTree });
-}
-
-/** Everything an attempt changed so far: from its base commit to a snapshot. */
-export function diffAgainstBase(
-  git: Git,
-  at: string,
-  base: string,
-  snapshot: Snapshot,
-  limits: DiffLimits = {},
-): Promise<DiffSummary> {
-  if (base.startsWith("-")) throw new GitError("invalid", `Not a revision: ${base}`);
-  return diffTrees(git, at, `${base}^{tree}`, snapshot.tree, {
-    ...limits,
-    untrackedIn: snapshot.indexTree,
-  });
 }
 
 /** The patch of one file between two tree-ishes, cut at `maxBytes`. */

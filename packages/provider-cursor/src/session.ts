@@ -39,7 +39,7 @@ interface Turn {
 }
 
 /** MCP headers carry the session's bearer token: never recorded. */
-export function redactFrame(data: unknown): unknown {
+function redactFrame(data: unknown): unknown {
   if (!isObject(data) || !isObject(data.params) || !Array.isArray(data.params.mcpServers))
     return data;
   const mcpServers = data.params.mcpServers.map((s) =>

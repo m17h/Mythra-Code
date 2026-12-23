@@ -15,7 +15,7 @@ import { type ControlFrame, FakeParser } from "./parser.ts";
 import type { FakeScript } from "./script.ts";
 import { FakeSession } from "./session.ts";
 
-export const FAKE_CHILD_PATH = builtScript(new URL("./child.ts", import.meta.url));
+const FAKE_CHILD_PATH = builtScript(new URL("./child.ts", import.meta.url));
 
 export interface FakeAdapterOptions {
   script: FakeScript;
@@ -28,7 +28,7 @@ export interface FakeAdapterOptions {
   drainMs?: number;
 }
 
-export function fakeCapabilities(script: FakeScript): AdapterCapabilities {
+function fakeCapabilities(script: FakeScript): AdapterCapabilities {
   const steer = script.caps?.steer ?? true;
   return {
     steer: { supported: steer, midTurnSafe: steer && (script.caps?.midTurnSafe ?? true) },

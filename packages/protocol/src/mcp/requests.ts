@@ -73,4 +73,3 @@ export const RequestAnswerResult = z.object({
 });
 
 export type RequestAnswerArgs = z.output<typeof RequestAnswerInput>;
-export type RequestAnswerOutcome = z.infer<typeof RequestAnswerResult>;

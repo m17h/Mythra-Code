@@ -7,7 +7,7 @@ interface Line {
 }
 
 /** The lines of a one-file unified diff, each with its line number in the file it belongs to. */
-export function patchLines(patch: string): Line[] {
+function patchLines(patch: string): Line[] {
   const out: Line[] = [];
   let before = 0;
   let after = 0;

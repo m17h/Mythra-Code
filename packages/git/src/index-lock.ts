@@ -5,7 +5,7 @@ import { GitError } from "./errors.ts";
 import type { RunResult } from "./run.ts";
 
 /** How long another Git command may have the index. One that has it for longer was likely killed. */
-export const INDEX_BUSY_MS = 3_000;
+const INDEX_BUSY_MS = 3_000;
 
 const locked = (r: RunResult) =>
   r.code !== 0 && /Unable to create '.*index\.lock': File exists/.test(r.stderr);

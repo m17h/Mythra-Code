@@ -10,8 +10,9 @@ import {
   selectSettings,
 } from "@mythra/client";
 import { ONBOARDING_STEPS, type OnboardingState, type OnboardingStep } from "@mythra/protocol";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo } from "react";
 import { useClient, useSelector } from "../data/hooks.ts";
+import { newValue, useValue } from "../data/value.ts";
 import { useEngineSettings } from "../settings/data.ts";
 
 /** `setup`: every step, as on the first run. `tour`: only how the app works. */
@@ -25,17 +26,9 @@ interface Local {
   rerun: Rerun | null;
 }
 
-let local: Local = { moved: null, rerun: null };
-const listeners = new Set<() => void>();
-function set(next: Partial<Local>) {
-  local = { ...local, ...next };
-  for (const l of listeners) l();
-}
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => void listeners.delete(l);
-};
-const useLocal = () => useSyncExternalStore(subscribe, () => local);
+const local = newValue<Local>({ moved: null, rerun: null });
+const set = (next: Partial<Local>) => local.set({ ...local.get(), ...next });
+const useLocal = () => useValue(local);
 
 export const openTour = () => set({ rerun: { kind: "tour", step: "tour" } });
 export const openSetupAgain = () => set({ rerun: { kind: "setup", step: "welcome" } });
@@ -52,7 +45,7 @@ function known(saved: Saved): OnboardingState | null {
 }
 
 /** Finished anywhere is finished here. Before that, this window's own last move is the newest. */
-export function current(saved: Saved, moved: Move | null): OnboardingState | null {
+function current(saved: Saved, moved: Move | null): OnboardingState | null {
   const engine = known(saved);
   return !engine || engine.state === "finished" ? engine : { ...engine, ...moved };
 }

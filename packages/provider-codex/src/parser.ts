@@ -11,18 +11,12 @@ import type { RequestId } from "./generated/index.ts";
 import {
   describeStartFailure,
   exitMessage,
-  imageOf,
-  isToolItem,
   planUpdated,
-  reasoningSummary,
-  SummaryParts,
-  toolCompleted,
-  toolStarted,
   turnEnded,
   turnFailure,
   usageEvent,
 } from "./items.ts";
-import { NativeAgents } from "./native-agents.ts";
+import { OpenItems } from "./open-items.ts";
 import { classify, isObject, type JsonObject, str } from "./wire.ts";
 
 export interface CodexParsed {
@@ -51,11 +45,7 @@ export class CodexParser implements FrameParser {
   turnId: string | null = null;
   readonly #generation: number;
   readonly #sent = new Map<RequestId, { method: string; params: JsonObject }>();
-  readonly #tools = new Set<string>();
-  readonly #files = new Map<string, string[]>();
-  readonly #compactions = new Set<string>();
-  readonly #agents = new NativeAgents();
-  readonly #summaryParts = new SummaryParts();
+  readonly #items = new OpenItems();
   #lastError: JsonObject | null = null;
   #failing = false;
   #stderr = "";
@@ -209,10 +199,10 @@ export class CodexParser implements FrameParser {
       }
       case "item/started":
         if (!item) return { turn: [], outside: [] };
-        if (str(item.type) === "fileChange") this.#rememberFiles(item);
-        return forTurn(this.#agents.events(item) ?? this.#startTool(item));
+        return forTurn(this.#items.started(item));
       case "item/completed":
-        return item ? forTurn(this.#completed(item, turnId)) : { turn: [], outside: [] };
+        if (!item) return { turn: [], outside: [] };
+        return forTurn(this.#items.completed(item, turnId ?? this.turnId));
       case "item/agentMessage/delta":
       case "item/reasoning/summaryTextDelta": {
         const delta = str(p.delta) ?? "";
@@ -221,14 +211,14 @@ export class CodexParser implements FrameParser {
         if (method === "item/agentMessage/delta") {
           return forTurn([{ type: "text.delta", channel: "assistant", itemId, delta }]);
         }
-        const part = this.#summaryParts.delta(itemId, p.summaryIndex, delta); // quirk: CODEX-058
+        const part = this.#items.summaryDelta(itemId, p.summaryIndex, delta);
         return forTurn([{ type: "text.delta", channel: "reasoning", itemId, delta: part }]);
       }
       case "item/commandExecution/outputDelta":
       case "item/fileChange/outputDelta": {
         const itemId = str(p.itemId);
         const output = str(p.delta) ?? "";
-        if (!itemId || output === "" || !this.#tools.has(itemId)) return { turn: [], outside: [] };
+        if (!itemId || output === "" || !this.#items.has(itemId)) return { turn: [], outside: [] };
         return forTurn([{ type: "tool.updated", itemId, output }]);
       }
       case "turn/plan/updated":
@@ -264,7 +254,7 @@ export class CodexParser implements FrameParser {
       }
       case "thread/closed": {
         // Unloading kills the thread's terminals without completing their items. quirk: CODEX-013
-        const settled = this.#closeTools();
+        const settled = this.#items.closeTools();
         if (!this.guard.open) return { turn: [], outside: settled };
         return this.#route(
           this.#finish([
@@ -297,7 +287,7 @@ export class CodexParser implements FrameParser {
   #serverRequest(id: RequestId, method: string, p: JsonObject): CodexParsed {
     if (!this.#mine(p)) return { turn: [], outside: [] };
     const mapped = this.guard.open
-      ? mapServerRequest(this.#generation, id, method, p, (itemId) => this.#files.get(itemId))
+      ? mapServerRequest(this.#generation, id, method, p, (itemId) => this.#items.filesOf(itemId))
       : null;
     if (mapped) {
       this.requests.set(mapped.pending.requestId, mapped.pending);
@@ -311,69 +301,6 @@ export class CodexParser implements FrameParser {
       detail: "Mythra can't show this request, so it was refused.",
     };
     return { ...this.#route([event]), refuse: { rawId: id, method } };
-  }
-
-  #completed(item: JsonObject, turnId: string | undefined): NormalizedEvent[] {
-    const itemId = str(item.id);
-    const type = str(item.type);
-    if (type === "agentMessage") {
-      const text = str(item.text) ?? "";
-      // Text streams open with an empty item; nothing shows until there is text. quirk: CODEX-036
-      return text !== "" && itemId
-        ? [{ type: "text.completed", channel: "assistant", itemId, text }]
-        : [];
-    }
-    if (type === "reasoning") {
-      if (itemId) this.#summaryParts.done(itemId);
-      const text = reasoningSummary(item);
-      return text !== "" && itemId
-        ? [{ type: "text.completed", channel: "reasoning", itemId, text }]
-        : [];
-    }
-    if (type === "contextCompaction") {
-      // Compaction halves may lack an id; one marker per turn. quirk: CODEX-019
-      const key = itemId ?? `context-compaction-${turnId ?? this.turnId ?? "?"}`;
-      if (this.#compactions.has(key)) return [];
-      this.#compactions.add(key);
-      return [
-        { type: "diagnostic", level: "info", message: "Codex compacted the conversation context." },
-      ];
-    }
-    const agent = this.#agents.events(item);
-    if (agent) return agent;
-    if (!isToolItem(item) || !itemId) return [];
-    const start = this.#tools.has(itemId) ? [] : this.#startTool(item);
-    this.#tools.delete(itemId);
-    const image = imageOf(item);
-    return [...start, ...(image ? [image] : []), toolCompleted(item)];
-  }
-
-  #startTool(item: JsonObject): NormalizedEvent[] {
-    if (!isToolItem(item)) return [];
-    const e = toolStarted(item);
-    if (this.#tools.has(e.itemId)) return [];
-    this.#tools.add(e.itemId);
-    return [e];
-  }
-
-  #rememberFiles(item: JsonObject): void {
-    const id = str(item.id);
-    const changes = Array.isArray(item.changes) ? item.changes.filter(isObject) : [];
-    if (id)
-      this.#files.set(
-        id,
-        changes.flatMap((c) => (typeof c.path === "string" ? [c.path] : [])),
-      );
-  }
-
-  #closeTools(): NormalizedEvent[] {
-    const out: NormalizedEvent[] = [...this.#tools].map((itemId) => ({
-      type: "tool.completed",
-      itemId,
-      status: "cancelled",
-    }));
-    this.#tools.clear();
-    return out;
   }
 
   /**
@@ -390,8 +317,7 @@ export class CodexParser implements FrameParser {
   /** Settles per-turn state before a terminal event: open tools are cancelled. */
   #finish(end: NormalizedEvent[]): NormalizedEvent[] {
     if (end.length === 0) return end;
-    const tools = [...this.#agents.close(end), ...this.#closeTools()];
-    this.#summaryParts.done();
+    const tools = this.#items.close(end);
     this.turnId = null;
     this.#failing = false;
     return [...tools, ...end];

@@ -108,7 +108,7 @@ export function billingRefusal(
   );
 }
 
-export interface RateWindow {
+interface RateWindow {
   id: string;
   usedPercent: number;
   windowMinutes: number | null;

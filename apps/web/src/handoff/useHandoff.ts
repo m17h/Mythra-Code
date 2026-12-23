@@ -43,7 +43,7 @@ function describe(err: unknown): string {
 }
 
 /** What a refused `handoff.start` means, from the engine's code and details. */
-export function refusalOf(err: unknown): Refusal {
+function refusalOf(err: unknown): Refusal {
   if (err instanceof CallError) {
     if (err.code === "STALE_SOURCE") {
       const reason = (err.details as { reason?: unknown } | undefined)?.reason;

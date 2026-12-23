@@ -35,11 +35,7 @@ export interface CleanupTarget {
 }
 
 /** Why the worktree has to stay right now, or null when removing it is safe. */
-export async function keepReason(
-  core: EngineCore,
-  x: Landable,
-  t: CleanupTarget,
-): Promise<string | null> {
+async function keepReason(core: EngineCore, x: Landable, t: CleanupTarget): Promise<string | null> {
   const why = await folderReason(core, x.checkout, t.into?.ref);
   if (why || !t.into) return why;
   const git = core.ports.land.git;

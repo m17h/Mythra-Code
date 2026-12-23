@@ -15,19 +15,8 @@ import { REUSE_FOR_MS } from "./known-pin.ts";
 import { readStatus } from "./repo.ts";
 import { restoreSnapshot } from "./restore.ts";
 import { createGit, type Git } from "./run.ts";
-import {
-  gcSnapshots,
-  listSnapshotRefs,
-  pruneSnapshotRefs,
-  selectForDeletion,
-} from "./snapshot-gc.ts";
-import {
-  captureSnapshot,
-  currentTreeIdentity,
-  hashTree,
-  loadSnapshot,
-  treeIdentity,
-} from "./snapshots.ts";
+import { pruneSnapshotRefs } from "./snapshot-gc.ts";
+import { captureSnapshot, hashTree } from "./snapshots.ts";
 import { makeRepo, removeTempDirs, tempDir } from "./test-repo.ts";
 import { initRepo } from "./testing/repo-template.ts";
 
@@ -56,13 +45,6 @@ describe("snapshots", () => {
     expect(repo.git(["show", `${snap.indexTree}:a.txt`])).toBe("one staged");
     expect(repo.git(["show", `${snap.tree}:a.txt`])).toBe("one staged, then edited");
     expect(snap.head).toBe(head);
-    const loaded = await loadSnapshot(git, repo.dir, snap.ref);
-    expect(loaded).toMatchObject({
-      tree: snap.tree,
-      indexTree: snap.indexTree,
-      head,
-      label: "before turn",
-    });
   });
 
   // quirk: GIT-001
@@ -205,7 +187,7 @@ describe("snapshots", () => {
     ]);
     const status = repo.git(["status", "--porcelain"], wt.path).split("\n").sort();
     expect(status).toEqual([" M b.txt", "?? u.txt", "M  a.txt"]);
-    expect(treeIdentity(snap)).toBe(await currentTreeIdentity(git, wt.path));
+    expect(snap.tree).toBe(await hashTree(git, wt.path));
   });
 
   it("keeps the staged state reachable from its ref, so the user's git gc can't drop it", async () => {
@@ -274,30 +256,6 @@ describe("snapshots", () => {
 });
 
 describe("snapshot ref garbage collection", () => {
-  const ref = (n: number, ageMs: number) => ({
-    ref: `r${n}`,
-    commit: "c",
-    createdAt: 1_000_000 - ageMs,
-  });
-
-  it("deletes past the count and age budgets, never pinned refs", () => {
-    const refs = [ref(1, 0), ref(2, 10), ref(3, 20), ref(4, 30), ref(5, 500)];
-    const doomed = selectForDeletion(refs, {
-      maxCount: 3,
-      maxAgeMs: 100,
-      keep: ["r1"],
-      now: 1_000_000,
-    });
-    expect(doomed.map((r) => r.ref)).toEqual(["r5"]);
-    const tight = selectForDeletion(refs, {
-      maxCount: 2,
-      maxAgeMs: 100,
-      keep: ["r5"],
-      now: 1_000_000,
-    });
-    expect(tight.map((r) => r.ref)).toEqual(["r3", "r4"]);
-  });
-
   it("shares a ref between equal states, but only a recent one of the same owner that's still there", async () => {
     const repo = makeRepo();
     repo.write("a.txt", "a\n");
@@ -324,25 +282,6 @@ describe("snapshot ref garbage collection", () => {
     vi.restoreAllMocks();
     expect(again.ref).not.toBe(later.ref);
     expect(repo.git(["rev-parse", again.ref])).toBe(again.commit);
-  });
-
-  it("removes old refs from the repository in one transaction", async () => {
-    const repo = makeRepo();
-    repo.write("a.txt", "a\n");
-    repo.commitAll("init");
-    const s1 = await captureSnapshot(git, repo.dir, { scope: "attempt-1" });
-    const s2 = await captureSnapshot(git, repo.dir, { scope: "attempt-1" });
-    const s3 = await captureSnapshot(git, repo.dir, { scope: "attempt-1" });
-    const r = await gcSnapshots(git, repo.dir, {
-      maxCount: 1,
-      maxAgeMs: 3_600_000,
-      keep: [s1.ref],
-    });
-    expect(r.deleted).toHaveLength(1);
-    const left = (await listSnapshotRefs(git, repo.dir, "attempt-1")).map((x) => x.ref);
-    expect(left).toContain(s1.ref);
-    expect(left).toHaveLength(2);
-    expect([s2.ref, s3.ref]).toContain(r.deleted[0]);
   });
 
   it("clears an old unowned scope, but never the only ref that holds a needed tree", async () => {

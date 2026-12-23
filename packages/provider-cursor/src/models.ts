@@ -36,7 +36,7 @@ export function effortOption(options: readonly ConfigOption[]): ConfigOption | u
 }
 
 /** The model the user's own Cursor uses, from the settings copy, to mark as the default. */
-export function userModel(config: JsonObject | null): string | undefined {
+function userModel(config: JsonObject | null): string | undefined {
   if (!config) return undefined;
   const selected = config.selectedModel;
   if (typeof selected === "string") return selected;

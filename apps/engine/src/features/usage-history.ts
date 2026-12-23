@@ -51,7 +51,7 @@ const PROGRESS_MS = 1000;
 const LOG_FOLDERS = { claude: ["projects"], codex: ["sessions", "archived_sessions"] } as const;
 
 /** The logs of the user's own sign-in and of each extra account, and which account a log is. */
-export function accountRoots(
+function accountRoots(
   base: history.LogRoots,
   accountsRoot: string | undefined,
 ): { roots: history.LogRoots; accountOf: (path: string) => string | null } {

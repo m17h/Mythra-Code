@@ -3,7 +3,7 @@
 // on the page go, and so do animations; bundled fonts the page uses go in as data, whichever ones
 // the app has (styles/fonts.css).
 
-export interface Rule {
+interface Rule {
   /** A selector, an at-rule's head, or a whole statement (`@layer a, b`). */
   head: string;
   /** What's between the braces; null for a statement. */
@@ -11,7 +11,7 @@ export interface Rule {
 }
 
 /** Splits CSS into its top-level rules. */
-export function parseCss(css: string): Rule[] {
+function parseCss(css: string): Rule[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const out: Rule[] = [];
   let from = 0;

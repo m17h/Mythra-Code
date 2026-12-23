@@ -6,8 +6,8 @@
 // issue is a real error. Unknown object fields are harmless and ignored.
 
 /** What an enum or variant from a newer engine reads as. */
-export const UNKNOWN = "unknown" as const;
-export type Unknown = typeof UNKNOWN;
+const UNKNOWN = "unknown" as const;
+type Unknown = typeof UNKNOWN;
 
 /**
  * `T` with every string or number literal union widened by `"unknown"`. Branded ids and plain

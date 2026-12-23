@@ -115,10 +115,3 @@
   line-height: var(--lh-meta);
   color: var(--text-3);
 }
-
-.foot {
-  padding: var(--sp-8) var(--sp-8) var(--sp-4);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-  color: var(--text-3);
-}

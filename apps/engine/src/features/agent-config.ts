@@ -60,7 +60,7 @@ function inside(root: string, p: string): boolean {
 }
 
 /** The personal layer with the project's legacy default provider/model under `roles.main`. */
-export function withProjectDefaults(
+function withProjectDefaults(
   project: Project,
   layer: AgentSettingsLayer | null,
 ): AgentSettingsLayer | null {

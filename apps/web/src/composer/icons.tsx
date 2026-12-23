@@ -1,5 +1,7 @@
 // The composer's icons, from the round 3.1 icon family (16 px grid, 1.5 px strokes, round caps).
-// Private until M2.7 lands the shared icon primitive in src/ui/; then these move there.
+// Its own set: some of them are drawn differently from the shared one (src/ui/Icon.tsx).
+import { Glyph } from "../ui/Glyph.tsx";
+
 const PATHS = {
   plus: <path d="M8 3.25v9.5M3.25 8h9.5" />,
   chevron: <path d="M3.75 6.25 8 10.5l4.25-4.25" />,
@@ -44,20 +46,5 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: 12 | 14 | 16 }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      style={{ flex: "none" }}
-    >
-      {PATHS[name]}
-    </svg>
-  );
+  return <Glyph size={size}>{PATHS[name]}</Glyph>;
 }

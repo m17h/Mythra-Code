@@ -20,7 +20,7 @@ import { blobRef } from "../store/blobs.ts";
 import type { Store } from "../store/store.ts";
 import { type SniffedImage, sniffImage } from "./sniff.ts";
 
-export const BLOB_OWNER = "item";
+const BLOB_OWNER = "item";
 
 /** A visual's content as the item holds it: inline when small, a blob when not. */
 export interface StoredContent {

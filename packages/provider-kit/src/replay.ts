@@ -17,7 +17,7 @@ export interface Fixture {
   frames: RawFrame[];
 }
 
-export function parseFixture(text: string, source = "fixture"): Fixture {
+function parseFixture(text: string, source = "fixture"): Fixture {
   const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
   const [first, ...rest] = lines;
   if (first === undefined) throw new Error(`${source}: empty fixture`);

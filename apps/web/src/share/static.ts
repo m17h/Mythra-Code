@@ -11,7 +11,7 @@ const LOADS = new Set(["src", "srcset", "poster", "href", "xlink:href", "backgro
 const inside = (url: string) => /^\s*(?:data:(?!text\/html)|#)/i.test(url);
 
 /** CSS with everything it would load taken out; what's inside the file stays. */
-export function quietCss(css: string): string {
+function quietCss(css: string): string {
   return css
     .replace(/@import[^;]*(?:;|$)/gi, "")
     .replace(/url\(\s*(["']?)([^)]*?)\1\s*\)/gi, (all, _q, url: string) =>

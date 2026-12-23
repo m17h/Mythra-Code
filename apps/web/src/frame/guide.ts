@@ -3,7 +3,7 @@
 // loads it itself.
 import { openLink } from "../drawer/data.ts";
 
-export const GUIDE_URL = "https://github.com/m17h/Mythra-Code/blob/main/docs/guide/README.md";
+const GUIDE_URL = "https://github.com/m17h/Mythra-Code/blob/main/docs/guide/README.md";
 
 /** Opens the guide, or one of its pages ("providers"). */
 export const openGuide = (page = "README") =>

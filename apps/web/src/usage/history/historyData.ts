@@ -48,7 +48,7 @@ const PRESETS: readonly UsageHistoryPreset[] = [
 const day = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export function defaultView(now = new Date()): HistoryView {
+function defaultView(now = new Date()): HistoryView {
   const from = new Date(now);
   from.setDate(from.getDate() - 29);
   return {

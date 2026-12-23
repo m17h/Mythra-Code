@@ -27,7 +27,7 @@ type EngineState = HealthResponse["state"];
 export const EXIT_LOCKED = 3;
 export const EXIT_START_FAILED = 4;
 
-export interface PrepareContext {
+interface PrepareContext {
   http: EngineHttpServer;
   tickets: TicketStore;
   /** New per start: in `engine.json`, `/health`, and the prefix of every watermark. */
@@ -35,7 +35,7 @@ export interface PrepareContext {
 }
 
 /** What the admin endpoints talk to once the engine exists. */
-export interface Prepared {
+interface Prepared {
   state(): EngineState;
   status(): Promise<AdminStatus>;
   /** E7/E8: starts a drain; the engine exits when it ends. */

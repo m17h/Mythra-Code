@@ -3,7 +3,7 @@
 import type { AgentContextChange, AgentContextLayer, AgentContextSkill } from "@mythra/protocol";
 import { byText, clock } from "../locale.ts";
 
-export function baseName(path: string): string {
+function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 

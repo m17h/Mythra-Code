@@ -3,12 +3,12 @@
 // microphone and throws the chunks away, so nothing recorded can be sent afterwards.
 
 /** The containers `voice.transcribe` accepts (protocol.md §4.3). */
-export type VoiceMime = "audio/webm" | "audio/ogg" | "audio/wav" | "audio/mp4";
+type VoiceMime = "audio/webm" | "audio/ogg" | "audio/wav" | "audio/mp4";
 
 /** 6 MiB of decoded audio is the protocol's cap for one clip. */
 export const MAX_BYTES = 6 * 1024 * 1024;
 /** One recording stops at 5 minutes (product.md §2.16). */
-export const MAX_MS = 5 * 60_000;
+const MAX_MS = 5 * 60_000;
 /** Stop a little before the byte cap: the last chunk and the container's tail still have to fit. */
 const SIZE_MARGIN = 256 * 1024;
 /** Speech at 32 kbps Opus is about 1.2 MB in 5 minutes, far under the cap. */
@@ -47,7 +47,7 @@ function pickMime(): string | undefined {
 }
 
 /** The base container of a recorder's mime type ("audio/webm;codecs=opus" → "audio/webm"). */
-export function baseMime(type: string): VoiceMime | undefined {
+function baseMime(type: string): VoiceMime | undefined {
   const base = type.split(";")[0]?.trim().toLowerCase();
   return base === "audio/webm" ||
     base === "audio/ogg" ||

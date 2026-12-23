@@ -138,13 +138,3 @@ export function makeId<K extends IdKind>(kind: K, body: string): IdOf<K> {
 export function isId<K extends IdKind>(kind: K, value: unknown): value is IdOf<K> {
   return ID_SCHEMAS[kind].safeParse(value).success;
 }
-
-const KIND_BY_PREFIX = new Map<string, IdKind>(
-  (Object.entries(ID_PREFIXES) as [IdKind, IdPrefix][]).map(([kind, prefix]) => [prefix, kind]),
-);
-
-/** The kind of a prefixed ID, or null when the string is not a known, well-formed ID. */
-export function idKindOf(value: string): IdKind | null {
-  const kind = KIND_BY_PREFIX.get(value.slice(0, value.indexOf("_")));
-  return kind && isId(kind, value) ? kind : null;
-}

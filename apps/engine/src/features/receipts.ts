@@ -18,8 +18,6 @@ import type { CheckDefinitions } from "./check-defs.ts";
 import { loadRuns } from "./check-rows.ts";
 import { riskFlags } from "./risks.ts";
 
-export { checkInputRisks } from "./risks.ts";
-
 type Outcome = Receipt["outcome"];
 const OUTCOMES: readonly TurnStatus[] = ["completed", "interrupted", "failed"];
 const SUBJECT_MAX = 72;

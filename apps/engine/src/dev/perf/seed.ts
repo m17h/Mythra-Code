@@ -14,16 +14,15 @@ import {
   type ThreadSnapshot,
   type Turn,
 } from "@mythra/protocol";
-import { samplePng } from "../scripts.ts";
+import { samplePng } from "../sample-png.ts";
 import { paragraph, type Rng, reply, rng, toolPath, visual } from "./content.ts";
 
 const PRINCIPAL: Principal = { id: "local:perf", kind: "local", scopes: [...Scope.options] };
 
-export const STREAMS = 8;
-export const MESSAGES = 10_000;
+const MESSAGES = 10_000;
 const PER_TURN = 10;
 const IDLE_THREADS = 30;
-export const USAGE_REQUESTS = 244_000;
+const USAGE_REQUESTS = 244_000;
 const USAGE_DAYS = 285;
 
 export const BIG_TITLE = "Rework the billing pipeline";

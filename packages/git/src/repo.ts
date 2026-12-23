@@ -10,7 +10,7 @@ import {
   rememberTree,
 } from "./known-repo.ts";
 import { parseStatusZ, type StatusEntry } from "./parse.ts";
-import { normalizePath, resolveRealPath } from "./paths.ts";
+import { normalizePath } from "./paths.ts";
 import { failed, type Git } from "./run.ts";
 
 export type { ObjectFormat, RepoLocation };
@@ -22,14 +22,6 @@ export interface HeadLocation extends RepoLocation {
   headTree: string | null;
   /** Full ref HEAD points at (`refs/heads/main`), or null when detached. */
   branch: string | null;
-}
-
-export interface RepoInfo extends Omit<HeadLocation, "headTree"> {
-  dirty: boolean;
-  /** Tracked changes and non-ignored untracked files, exactly as `git status` counts them. */
-  changes: StatusEntry[];
-  /** The checkout's physical path, junctions and symlinks resolved: the writer-lease identity. */
-  realPath: string;
 }
 
 // quirk: GIT-019
@@ -167,13 +159,4 @@ export async function resolveCommit(git: Git, cwd: string, rev: string): Promise
   });
   if (r.code !== 0) throw new GitError("not-found", `No such commit: ${rev}`);
   return r.stdout.toString("utf8").trim();
-}
-
-export async function inspectRepo(git: Git, at: string): Promise<RepoInfo> {
-  const { headTree: _, ...loc } = await locateHead(git, at);
-  const [changes, realPath] = await Promise.all([
-    readStatus(git, loc.root),
-    resolveRealPath(loc.root),
-  ]);
-  return { ...loc, dirty: changes.length > 0, changes, realPath };
 }

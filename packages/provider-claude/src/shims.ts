@@ -11,7 +11,7 @@ export interface ShimFs {
   list(dir: string): string[];
 }
 
-export const nodeShimFs: ShimFs = {
+const nodeShimFs: ShimFs = {
   exists: (p) => existsSync(p),
   read: (p) => readFileSync(p, "utf8"),
   list: (d) => {

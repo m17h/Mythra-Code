@@ -196,7 +196,7 @@ const requestSpec: AggregateSpec<Request> = {
   routes: (r) => [`thread:${r.threadId}`],
 };
 
-export const AGGREGATES = {
+const AGGREGATES = {
   project: projectSpec,
   checkout: checkoutSpec,
   task: taskSpec,

@@ -74,7 +74,7 @@ export interface LandFacts {
 
 const NO_STATS: DiffStats = { files: 0, insertions: 0, deletions: 0, binary: 0 };
 
-export function shortBranch(ref: string | null): string | null {
+function shortBranch(ref: string | null): string | null {
   return ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
 }
 
@@ -203,7 +203,7 @@ export function attemptOf(v: ThreadView, branch: string): Landable | null {
 }
 
 /** The approved checks Land runs first (none in an untrusted project), by name. */
-export async function landCheckNames(core: EngineCore, v: ThreadView): Promise<string[]> {
+async function landCheckNames(core: EngineCore, v: ThreadView): Promise<string[]> {
   if (!v.project.trusted) return [];
   const checks = await approvedChecks(core.store, v.project.id, v.thread.taskId);
   return checks.map((d) => d.name);

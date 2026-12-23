@@ -10,7 +10,6 @@ import {
   type Draft,
   type OnboardingState,
   type Project,
-  type QueueEntry,
   type Request,
   type Settings,
   type Task,
@@ -56,7 +55,6 @@ export const loadCriterion = (s: Store, id: string) => loadDoc<Criterion>(s, "cr
 export const loadThread = (s: Store, id: string) => loadDoc<Thread>(s, "threads", id);
 export const loadTurn = (s: Store, id: string) => loadDoc<Turn>(s, "turns", id);
 export const loadRequest = (s: Store, id: string) => loadDoc<Request>(s, "requests", id);
-export const loadQueueEntry = (s: Store, id: string) => loadDoc<QueueEntry>(s, "queue_entries", id);
 
 export type Queries<K extends string> = Record<K, { sql: string; params?: SqlParams }>;
 
@@ -87,7 +85,7 @@ export async function threadOf(
   return row?.thread_id ?? null;
 }
 
-export function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
+function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
   return {
     providers: {},
     engine: { keepRunningInBackground: false, idleExitMinutes: 10 },

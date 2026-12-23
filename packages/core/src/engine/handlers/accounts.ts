@@ -20,7 +20,7 @@ import { continueOnAccount } from "./account-move.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal } from "./context.ts";
 
 /** Enough for "Work", "Personal" and a spare; each one is a signed-in provider process. */
-export const MAX_EXTRA_ACCOUNTS = 8;
+const MAX_EXTRA_ACCOUNTS = 8;
 
 type ProviderSettings = NonNullable<Settings["providers"][ProviderId]>;
 

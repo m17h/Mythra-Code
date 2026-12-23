@@ -13,7 +13,7 @@ import machines from "./machines.webp";
 import skills from "./skills.webp";
 
 /** Its own place on the site, with the downloads for Windows and macOS. */
-export const RELAY_URL = "https://mythra.work/#agent-relay";
+const RELAY_URL = "https://mythra.work/#agent-relay";
 
 const SHOTS = [
   {

@@ -14,7 +14,7 @@ export interface StickState {
   dragging: boolean;
 }
 
-export interface ScrollMetrics {
+interface ScrollMetrics {
   top: number;
   height: number;
   client: number;
@@ -29,13 +29,13 @@ export type StickEvent =
   | { type: "jump" };
 
 /** How close to the end counts as at the end, in CSS px (a fraction of a line). */
-export const END_SLOP = 24;
+const END_SLOP = 24;
 
 const UP_KEYS: ReadonlySet<string> = new Set(["ArrowUp", "PageUp", "Home"]);
 
 export const initialStick: StickState = { stuck: true, dragging: false };
 
-export const distanceFromEnd = (m: ScrollMetrics) => Math.max(0, m.height - m.client - m.top);
+const distanceFromEnd = (m: ScrollMetrics) => Math.max(0, m.height - m.client - m.top);
 
 export function stick(state: StickState, event: StickEvent): StickState {
   switch (event.type) {

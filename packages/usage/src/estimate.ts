@@ -1,7 +1,6 @@
 // Provider usage events → usage records → an estimated cost per record. A record is one usage
 // report, usually one per turn; it mirrors the `usage_records` table in core's store schema.
 import type { Billing, ProviderId } from "@mythra/protocol";
-import type { TokenUsage } from "@mythra/provider-kit";
 import { costUsd, findPrice, type PriceEntry, type PricingTable } from "./pricing.ts";
 
 /**
@@ -56,33 +55,4 @@ export function estimateRecord(r: UsageRecord, table: PricingTable): RecordCost 
   const price = findPrice(table, r.provider, r.model, new Date(r.at));
   if (!price) return { usd: null, basis: "unknown", price: null };
   return { usd: costUsd(r, price), basis: basisFor(r.billing), price };
-}
-
-const FIELDS = ["inputTokens", "outputTokens", "cachedInputTokens", "reasoningTokens"] as const;
-
-/**
- * This turn's share of a usage report. `turn` reports are already per turn. `cumulative` reports
- * total the whole process or session, so the previous total is subtracted; if any counter went
- * down, the process restarted and the report is this turn's alone.
- * quirk: CLAUDE-021, CODEX-018
- */
-export function turnTokens(usage: TokenUsage, previousCumulative: UsageTokens | null): UsageTokens {
-  const current: UsageTokens = {
-    inputTokens: usage.inputTokens,
-    outputTokens: usage.outputTokens,
-    cachedInputTokens: usage.cachedInputTokens,
-    ...(usage.reasoningTokens === undefined ? {} : { reasoningTokens: usage.reasoningTokens }),
-  };
-  if (usage.scope === "turn" || previousCumulative === null) return current;
-  const prev = previousCumulative;
-  const restarted = FIELDS.some((f) => (current[f] ?? 0) < (prev[f] ?? 0));
-  if (restarted) return current;
-  return {
-    inputTokens: current.inputTokens - prev.inputTokens,
-    outputTokens: current.outputTokens - prev.outputTokens,
-    cachedInputTokens: current.cachedInputTokens - prev.cachedInputTokens,
-    ...(current.reasoningTokens === undefined
-      ? {}
-      : { reasoningTokens: current.reasoningTokens - (prev.reasoningTokens ?? 0) }),
-  };
 }

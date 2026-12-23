@@ -25,7 +25,7 @@ const STATE: Record<string, AgentState> = {
   failed: "failed",
 };
 
-export const STATE_ORDER: readonly AgentState[] = [
+const STATE_ORDER: readonly AgentState[] = [
   "working",
   "waiting",
   "queued",

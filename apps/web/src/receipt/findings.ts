@@ -26,7 +26,7 @@ export const severityWord = (s: Severity): string => WORD[s] ?? String(s);
 
 const rank = (f: Finding) => (RANK.includes(f.severity) ? RANK.indexOf(f.severity) : RANK.length);
 
-export const byWeight = (a: Finding, b: Finding): number =>
+const byWeight = (a: Finding, b: Finding): number =>
   rank(a) - rank(b) ||
   byText(a.path, b.path) ||
   a.startLine - b.startLine ||

@@ -27,7 +27,7 @@ export class RpcReplyError extends ProviderError {
  * ends it. Starting a session cold-starts its MCP servers, so it gets longer than a plain call.
  * quirk: CURSOR-015
  */
-export function deadlineMs(method: string): number | null {
+function deadlineMs(method: string): number | null {
   switch (method) {
     case "session/prompt":
       return null;

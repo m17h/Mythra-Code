@@ -2,7 +2,7 @@
 // first answer, so the sidebar kept the figure it had when the app connected.
 import type { engine } from "@mythra/core";
 import type { UsageSummary } from "@mythra/protocol";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, it } from "vitest";
 import { FeatureHarness, until } from "./test-harness.ts";
 
 let h: FeatureHarness | undefined;

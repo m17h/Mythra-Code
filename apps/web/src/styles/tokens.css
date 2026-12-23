@@ -125,7 +125,6 @@
   --picker-w: 400px; /* the model picker: a rail of providers beside their models */
   --picker-h: 320px;
   --tip-max-w: 300px;
-  --fade-top: 16px; /* the conversation's top edge fade */
   --fade-composer: 24px; /* the fade above the composer */
   --fade-drawer: 14px; /* output fading under the drawer's tab row */
 
@@ -600,7 +599,6 @@
   --mark-b2: #e8480c;
   --mark-f1: #f96a16;
   --mark-f2: #d9480a;
-  --mark-caret: #fff4e6;
   /* The legacy AnimatedMythraLogo reads these names (src/brand/MythraMarkColors.css). */
   --mythra-mark-cyan-a: var(--mark-a1);
   --mythra-mark-cyan-b: var(--mark-a2);

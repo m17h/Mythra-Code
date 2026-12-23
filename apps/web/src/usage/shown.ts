@@ -111,7 +111,7 @@ export function windowLabel(window: string): string {
 }
 
 /** The order windows stand in, the same for every plan: short ones first, a model's after its week. */
-export function windowRank(window: string): number {
+function windowRank(window: string): number {
   if (/^\d+[mh]$/.test(window)) return 0;
   if (window === "daily" || /^\d+d$/.test(window)) return 1;
   if (window === "weekly") return 2;

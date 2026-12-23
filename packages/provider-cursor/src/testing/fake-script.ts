@@ -67,10 +67,10 @@ export interface FakeAcpScript {
   lingerOnEof?: boolean;
 }
 
-export const FAKE_ACP_PATH = builtScript(new URL("./fake-acp.ts", import.meta.url));
+const FAKE_ACP_PATH = builtScript(new URL("./fake-acp.ts", import.meta.url));
 export const FIXTURES_DIR = fileURLToPath(new URL("../../fixtures/cursor/", import.meta.url));
 export const FAKE_VERSION = "2026.08.11-fake";
-export const FAKE_SESSION = "0b7c7f3e-6d0e-4c43-9a51-6f1f0d2a9c11";
+const FAKE_SESSION = "0b7c7f3e-6d0e-4c43-9a51-6f1f0d2a9c11";
 
 export const FAKE_MODELS = [
   { value: "fake-fast", name: "Fake Fast", configOptions: [] },
@@ -95,7 +95,7 @@ export const FAKE_MODELS = [
 ];
 
 /** A fixture's first prompt as fake steps, and the session it ran in. */
-export function turnFromFixture(fx: Fixture): { sessionId: string; turn: FakeTurn } {
+function turnFromFixture(fx: Fixture): { sessionId: string; turn: FakeTurn } {
   let promptId: unknown = null;
   let sessionId = "";
   const steps: FakeStep[] = [];
@@ -133,7 +133,7 @@ const chunk = (sessionUpdate: string, text: string): FakeStep => ({
   update: { sessionUpdate, content: { type: "text", text } },
 });
 export const say = (text: string): FakeStep => chunk("agent_message_chunk", text);
-export const think = (text: string): FakeStep => chunk("agent_thought_chunk", text);
+const think = (text: string): FakeStep => chunk("agent_thought_chunk", text);
 export const request = (
   id: number,
   method: string,
@@ -143,7 +143,7 @@ export const request = (
   { awaitResponse: id },
 ];
 
-export function contractScripts(): Record<ContractScenario, FakeAcpScript> {
+function contractScripts(): Record<ContractScenario, FakeAcpScript> {
   const plain = fixtureTurn("plain");
   const approval = fixtureTurn("approval");
   const interrupt = fixtureTurn("interrupt");

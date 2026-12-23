@@ -103,7 +103,7 @@ const CAPTURES_BINDING: ReadonlySet<string> = new Set([
 ]);
 
 /** How long such a command waits for the first detection before it answers as before. */
-export const DETECT_WAIT_MS = 30_000;
+const DETECT_WAIT_MS = 30_000;
 
 /**
  * The port opens before provider detection ends (start-up stays under a second), so a send right

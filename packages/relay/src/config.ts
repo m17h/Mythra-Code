@@ -6,11 +6,11 @@ import { isAbsolute, join } from "node:path";
 import { type RelayEnv, relayConfigDir } from "./env.ts";
 import { asRecord, asString, expandTilde, readJson } from "./fsutil.ts";
 
-export type FileStatus = "missing" | "unreadable" | "ok";
+type FileStatus = "missing" | "unreadable" | "ok";
 export type Invocation = "auto" | "manual";
 /** `builtin`: by-name skills stay linked and the agents' own switch hides them.
  *  `instructions`: by-name skills are not linked; Relay's instructions block says where they are. */
-export type ManualMode = "builtin" | "instructions";
+type ManualMode = "builtin" | "instructions";
 
 export interface RelayAgentSettings {
   /** Relay's agent id (`claude`, `codex`). */
@@ -22,7 +22,7 @@ export interface RelayAgentSettings {
   globalFilePath: string | null;
 }
 
-export interface LinkRecord {
+interface LinkRecord {
   /** `<agent>/<skillId>` */
   key: string;
   agent: string;
@@ -49,7 +49,7 @@ export interface RelayConfig {
   instructionsBlockAgents: string[];
 }
 
-export interface LibraryManifestEntry {
+interface LibraryManifestEntry {
   /** Agents the skill goes to; null when library.json doesn't list it (Relay's default: all). */
   agents: string[] | null;
   machines: "all" | string[];
@@ -238,7 +238,7 @@ export function relayAgent(cfg: RelayConfig, id: string): RelayAgentSettings | n
 }
 
 /** The fields whose change makes Mythra re-point agents. Compared by `relaySettingsChanges`. */
-export function relayPathsKey(cfg: RelayConfig): Record<string, string> {
+function relayPathsKey(cfg: RelayConfig): Record<string, string> {
   const out: Record<string, string> = { libraryPath: cfg.libraryPath ?? "" };
   for (const a of cfg.agents) {
     out[`agents.${a.id}.enabled`] = String(a.enabled);

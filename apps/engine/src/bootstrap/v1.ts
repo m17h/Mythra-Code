@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /** Where 1.x (`com.kiwi.harness`) kept its threads and settings. */
-export function v1Database(
+function v1Database(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
   home = homedir(),

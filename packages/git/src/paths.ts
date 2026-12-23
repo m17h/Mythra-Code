@@ -28,7 +28,7 @@ export function toGitEnvPath(p: string): string {
  * `//host/x`, device paths and non-drive verbatim paths. Judged from the text alone.
  * quirk: PLATFORM-010
  */
-export function isNetworkPath(p: string): boolean {
+function isNetworkPath(p: string): boolean {
   if (process.platform !== "win32") return false;
   const s = toChildPath(p);
   return /^[\\/]{2}/.test(s);
@@ -98,12 +98,4 @@ export async function resolveRealPath(input: string): Promise<string> {
   }
   // Every link on the way is checked; the native call now fixes the on-disk case and 8.3 names.
   return normalizePath(await realpathNative(current));
-}
-
-/**
- * The writer-lease identity of a checkout (PLAN section 2, "Checkout leases"): two spellings of
- * one physical folder, through junctions or symlinks, give the same key.
- */
-export async function checkoutLeaseKey(checkout: string): Promise<string> {
-  return resolveRealPath(checkout);
 }

@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { type engine, insertRow } from "@mythra/core";
+import type { engine } from "@mythra/core";
 import {
   type Billing,
   DEFAULT_TITLE_SETTINGS,
@@ -26,6 +26,7 @@ import {
 import type { NormalizedEvent, TokenUsage } from "@mythra/provider-kit";
 import { findPrice, PRICING_TABLE, type PricingTable } from "@mythra/usage";
 import type { Attached } from "./base.ts";
+import { openOneShot, recordOneShot } from "./one-shot.ts";
 import { automaticTitleModel, type TitleModel } from "./title-default.ts";
 
 export interface TitleOptions {
@@ -253,20 +254,8 @@ export class TitleWriter {
       target = { ...by, ...writer };
       await mkdir(cwd, { recursive: true });
       if (stopped) throw new Error("stopped before the session opened");
-      session = (
-        await this.#a.host.ports.providers.open({
-          provider: target.provider,
-          model: target.model,
-          effort: null,
-          permissionMode: target.mode,
-          cwd,
-          // A throwaway session with no thread: no runtime generation and no `/mcp` tools, and
-          // ephemeral, so it never lands in the user's own provider history.
-          generation: 0,
-          ephemeral: true,
-          onSessionEvent: () => {},
-        })
-      ).session;
+      const { provider, model, mode } = target;
+      session = await openOneShot(this.#a, { provider, model, permissionMode: mode, cwd });
       if (stopped) throw new Error("stopped before the message was sent");
       for await (const e of session.send({ text: prompt(message), origin: "engine" })) {
         if (guardTrips(e)) {
@@ -283,7 +272,10 @@ export class TitleWriter {
       clearTimeout(timer);
       this.#live.delete(stop);
       await session?.close().catch(() => {});
-      if (usage && target) await this.#recordUsage(thread, target, usage);
+      if (usage && target) {
+        const by = { ...target, projectId: thread.projectId, threadId: thread.id };
+        await recordOneShot(this.#a, by, usage, this.#o.usageRecorded);
+      }
       await rm(cwd, { recursive: true, force: true }).catch(() => {});
     }
     if (violated) {
@@ -318,29 +310,6 @@ export class TitleWriter {
 
   #now(): Date {
     return new Date(this.#a.host.ports.clock.now());
-  }
-
-  async #recordUsage(thread: Thread, t: Target, u: TokenUsage): Promise<void> {
-    await this.#a.write((tx, at) => {
-      tx.write(
-        insertRow("usage_records", {
-          id: randomUUID(),
-          at,
-          day: at.slice(0, 10),
-          provider: t.provider,
-          model: t.model,
-          billing: t.billing,
-          project_id: thread.projectId,
-          thread_id: thread.id,
-          input_tokens: u.inputTokens,
-          output_tokens: u.outputTokens,
-          cached_input_tokens: u.cachedInputTokens,
-          reasoning_tokens: u.reasoningTokens ?? null,
-          estimated_cost_usd: u.costUsdHint,
-        }),
-      );
-      tx.afterCommit(() => this.#o.usageRecorded());
-    });
   }
 }
 

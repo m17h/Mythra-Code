@@ -25,7 +25,7 @@ export interface KeyCombo {
 }
 
 /** Ctrl+Space (keyboard.md › Global): hold to dictate. */
-export const DEFAULT_COMBO: KeyCombo = { ctrl: true, alt: false, shift: false, code: "Space" };
+const DEFAULT_COMBO: KeyCombo = { ctrl: true, alt: false, shift: false, code: "Space" };
 
 /**
  * Reads `settings.voice.pushToTalkKey` ("Ctrl+Space", "Ctrl+Shift+D", "Alt+F2"). Ctrl means ⌘ on

@@ -321,11 +321,6 @@ export const DELEGATION_TOOLS = {
 } as const;
 export type DelegationToolName = keyof typeof DELEGATION_TOOLS;
 
-/** The JSON Schema a tool advertises, generated from its Zod input so the two can't drift. */
-export function toolInputJsonSchema(name: DelegationToolName) {
-  return z.toJSONSchema(DELEGATION_TOOLS[name].input, { io: "input" });
-}
-
 // ── mapping to the client protocol ───────────────────────────────────────────
 
 const ACCESS_TO_MCP = {

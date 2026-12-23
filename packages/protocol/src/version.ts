@@ -15,10 +15,6 @@ export const SUPPORTED_PROTOCOLS: readonly number[] = Array.from(
 /** What a client built from this package offers in `hello.protocols`, newest first. */
 export const CLIENT_PROTOCOLS: readonly number[] = [...SUPPORTED_PROTOCOLS].reverse();
 
-export function isSupportedProtocol(version: number): boolean {
-  return SUPPORTED_PROTOCOLS.includes(version);
-}
-
 /**
  * `max(common(client, engine))`, or null when there is none (the engine then answers
  * `PROTOCOL_UNSUPPORTED` and closes with 4003; the client shows "Update this device").

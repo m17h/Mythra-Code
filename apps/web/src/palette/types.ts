@@ -3,7 +3,7 @@ import type { Rankable } from "./rank.ts";
 
 /** The palette's groups, in the order they show with nothing typed (keyboard.md › Ctrl+K). */
 export const GROUPS = ["Threads", "Agents", "Actions", "Projects", "Settings"] as const;
-export type PaletteGroup = (typeof GROUPS)[number];
+type PaletteGroup = (typeof GROUPS)[number];
 
 /** What Enter or Ctrl+Enter does on a row; the footer says it in these words. */
 export interface PaletteCommand {

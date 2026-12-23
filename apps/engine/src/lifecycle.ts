@@ -15,7 +15,7 @@ import {
   type Settings,
 } from "@mythra/protocol";
 
-export type ProcessState = AdminStatus["state"];
+type ProcessState = AdminStatus["state"];
 export type DrainMode = "wait" | "stop";
 
 export interface LifecycleTimings {
@@ -30,7 +30,7 @@ export interface LifecycleTimings {
   stopLimitMs: number;
 }
 
-export const DEFAULT_TIMINGS: LifecycleTimings = {
+const DEFAULT_TIMINGS: LifecycleTimings = {
   idleMs: 10 * 60_000,
   idleCheckMs: 30_000,
   drainPollMs: 250,

@@ -1,5 +1,4 @@
 // T1: creating a turn inside a thread step, from a send, the queue (Q4) or a retry (T25).
-import { createHash } from "node:crypto";
 import type {
   Binding,
   ItemId,
@@ -14,11 +13,6 @@ import { ATTACHMENT_OWNER, addUserMessage, holdAttachments } from "../visuals/at
 import { fromRejection } from "./errors.ts";
 import type { ActorIo } from "./io.ts";
 import type { ThreadStep, ThreadView } from "./view.ts";
-
-/** The reconciliation key when a provider gives no turn id (I-D4). */
-export function inputDigest(input: TurnInput): string {
-  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
-}
 
 /** §2.1 step 6: receipts and checks only for Git checkouts the turn can write. */
 export function isGitCheckout(v: ThreadView): boolean {
@@ -43,7 +37,6 @@ export function createTurnInStep(step: ThreadStep, io: ActorIo, n: NewTurn): Tur
     id,
     threadId: v.thread.id,
     origin: n.origin,
-    inputDigest: inputDigest(n.input),
     generation,
     isChild: v.thread.lineage.kind === "child",
     gitCheckout: isGitCheckout(v),

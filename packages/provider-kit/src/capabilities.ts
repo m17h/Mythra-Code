@@ -66,19 +66,3 @@ export function toProtocolCapabilities(c: AdapterCapabilities): Capabilities {
     skills: c.skills,
   };
 }
-
-/** The narrowest set: what an adapter that knows nothing yet may claim. */
-export const NO_CAPABILITIES: AdapterCapabilities = {
-  steer: { supported: false, midTurnSafe: false },
-  interrupt: false,
-  resume: false,
-  approvals: false,
-  questions: false,
-  images: false,
-  permissionModes: [],
-  efforts: null,
-  nativeSubagents: false,
-  mcp: { supported: false, injection: "none" },
-  skills: "none",
-  instructions: { injection: "none" },
-};

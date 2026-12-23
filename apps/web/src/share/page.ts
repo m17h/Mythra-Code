@@ -36,7 +36,7 @@ function fold(root: Element) {
 }
 
 /** Turns drawn rows into markup that stands on its own. Changes `root`. */
-export function makeStatic(root: Element): void {
+function makeStatic(root: Element): void {
   for (const el of root.querySelectorAll('[data-share="skip"], script, style, link')) el.remove();
   fold(root);
   for (const frame of root.querySelectorAll("iframe")) {

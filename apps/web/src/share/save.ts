@@ -4,7 +4,7 @@ import { SHELL_COMMANDS, ShellError, type ShellSavePage } from "@mythra/protocol
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 /** A file name from a thread's title: what Windows and macOS both accept, and not too long. */
-export function fileName(title: string): string {
+function fileName(title: string): string {
   const clean = title
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it takes out
     .replace(/[<>:"/\\|?*\x00-\x1f\x7f]+/g, " ")

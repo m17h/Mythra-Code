@@ -43,7 +43,7 @@ export type BootstrapOptions = Omit<ConnectOptions, "url" | "auth"> &
 type NoParams = Record<never, never>;
 
 /** Topic params as the caller writes them (protocol.md §3.4): plain id strings. */
-export interface TopicParamsMap extends Record<TopicName, object> {
+interface TopicParamsMap extends Record<TopicName, object> {
   engine: NoParams;
   providers: NoParams;
   projects: NoParams;
@@ -56,7 +56,7 @@ export interface TopicParamsMap extends Record<TopicName, object> {
   settings: NoParams;
   relay: NoParams;
 }
-export type TopicParams<T extends TopicName> = TopicParamsMap[T];
+type TopicParams<T extends TopicName> = TopicParamsMap[T];
 
 export interface MythraClient {
   /** For useSyncExternalStore: `getSnapshot` returns the same state until something changes. */

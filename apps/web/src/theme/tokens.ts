@@ -3,11 +3,11 @@
  * module gives code that can't use CSS (Web Animations, canvas charts, the virtualizer's row sizes)
  * typed names and readers, so nothing restates a value and drifts.
  *
- * In CSS and inline styles, write `var(--token)`, or `tokenVar("dur-4")` from TypeScript.
+ * In CSS and inline styles, write `var(--token)`.
  */
 
 /** Every token in styles/tokens.css that code reads, without the leading `--`. Add a token to both. */
-export const TOKENS = [
+const TOKENS = [
   // Surfaces and text
   "bg-app",
   "bg-panel",
@@ -136,11 +136,6 @@ export const TOKENS = [
   "pop-from",
 ] as const;
 export type Token = (typeof TOKENS)[number];
-
-/** `var(--token)`, for inline styles and Web Animations keyframes. */
-export function tokenVar(name: Token): string {
-  return `var(--${name})`;
-}
 
 function rootStyle(el?: Element): CSSStyleDeclaration {
   return getComputedStyle(el ?? document.documentElement);

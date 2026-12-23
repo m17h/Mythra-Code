@@ -32,10 +32,6 @@ export async function isFile(p: string): Promise<boolean> {
   return (await tryStat(p))?.isFile() ?? false;
 }
 
-export async function isDir(p: string): Promise<boolean> {
-  return (await tryStat(p))?.isDirectory() ?? false;
-}
-
 export type JsonRead =
   | { status: "missing" }
   | { status: "unreadable"; error: string }

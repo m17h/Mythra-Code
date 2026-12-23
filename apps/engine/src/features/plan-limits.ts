@@ -45,7 +45,7 @@ interface Kept {
  * One reported window merged into what was kept. In an update, what the provider didn't say stands;
  * the age moves only with the share, since the share is what "as of" dates.
  */
-export function mergeWindow(
+function mergeWindow(
   provider: ProviderId,
   w: LimitWindowReport,
   prev: ProviderLimit | undefined,

@@ -114,7 +114,6 @@ export const NOTIFICATIONS = {
   "visual.check": VisualCheckAsk,
 } as const;
 export type NotificationName = keyof typeof NOTIFICATIONS;
-export type NotificationParams<N extends NotificationName> = z.output<(typeof NOTIFICATIONS)[N]>;
 
 /** Whether `op` may appear in a delta batch for `topic` (§3.4 table). */
 export function isOpAllowedForTopic(topic: TopicName, op: DeltaOpInput): boolean {

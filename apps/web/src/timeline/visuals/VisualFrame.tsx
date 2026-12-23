@@ -57,7 +57,7 @@ export function VisualFrame({
   loadError?: string | undefined;
   /** It's a row of its own (`mythra_show`), not a block inside a reply's text. */
   row?: boolean;
-  /** More for its toolbar, and a line under it (Versions.tsx). */
+  /** More for its toolbar, and a line under it (VisualRow.tsx). */
   tools?: ReactNode;
   note?: ReactNode;
 }) {

@@ -6,9 +6,9 @@ import { detectRelay } from "./detect.ts";
 import { defaultRelayEnv, type RelayEnv } from "./env.ts";
 
 /** The helper waits up to ~45 s for the app to start, then for the sync itself. */
-export const SYNC_TIMEOUT_MS = 180_000;
+const SYNC_TIMEOUT_MS = 180_000;
 
-export interface RunResult {
+interface RunResult {
   exitCode: number | null;
   stdout: string;
   stderr: string;
@@ -24,7 +24,7 @@ export type SyncReport =
 const MAX_OUTPUT = 256 * 1024;
 
 /** Spawns a child it owns and, on timeout, stops only that child. */
-export const defaultRunner: Runner = (command, args, timeoutMs) =>
+const defaultRunner: Runner = (command, args, timeoutMs) =>
   new Promise((done) => {
     const child = spawn(command, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";

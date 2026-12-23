@@ -24,7 +24,7 @@ import type { EngineCore } from "./core.ts";
 import { type Periodic, periodic } from "./periodic.ts";
 import type { GitPort } from "./ports.ts";
 
-export const SNAPSHOT_GC = {
+const SNAPSHOT_GC = {
   firstAfterMs: 60_000,
   everyMs: 6 * 60 * 60_000,
   minAgeMs: 60 * 60_000,

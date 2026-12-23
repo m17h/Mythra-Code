@@ -305,7 +305,7 @@ export function survivors(recorded: ProcInfo[], table = processTable()): ProcInf
 }
 
 /** A cheap first look: is any recorded PID still a live process at all? */
-export function anyPidAlive(recorded: ProcInfo[]): boolean {
+function anyPidAlive(recorded: ProcInfo[]): boolean {
   return recorded.some((r) => {
     try {
       process.kill(r.pid, 0);

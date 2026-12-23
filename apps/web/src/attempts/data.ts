@@ -10,7 +10,7 @@ type Thread = EntityOf<"thread">;
 type DeskEntry = EntityOf<"deskEntry">;
 
 /** The threads that are attempts at one task, oldest first. A sub-agent's work is its parent's. */
-export function attemptsOf(threads: Iterable<Thread>, taskId: string | undefined): Thread[] {
+function attemptsOf(threads: Iterable<Thread>, taskId: string | undefined): Thread[] {
   return [...threads]
     .filter((t) => t.taskId === taskId && t.lineage.kind !== "child" && !t.removedAt)
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));

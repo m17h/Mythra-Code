@@ -15,11 +15,11 @@ import {
 import { createClaudeAdapter } from "../adapter.ts";
 import type { ClaudeKeyOptions } from "../api-key.ts";
 
-export const FAKE_CLI_PATH = builtScript(new URL("./fake-cli.ts", import.meta.url));
+const FAKE_CLI_PATH = builtScript(new URL("./fake-cli.ts", import.meta.url));
 export const FIXTURE_DIR = fileURLToPath(new URL("../../fixtures/claude/", import.meta.url));
 
 /** Recorded fixtures by contract scenario; the rest are synthetic. */
-export const RECORDED: Partial<Record<ContractScenario, string>> = {
+const RECORDED: Partial<Record<ContractScenario, string>> = {
   stream: "stream.jsonl",
   approval: "approval.jsonl",
   longTool: "interrupt.jsonl",

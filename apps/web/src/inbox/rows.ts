@@ -50,7 +50,7 @@ function idleWord(t: Thread): string {
  * The follow-ups a thread waits on, for the row of its first entry (followups.md §7). A
  * `followUpWaiting` entry says it itself, in its detail.
  */
-export function waitingLine(entry: DeskEntry): string {
+function waitingLine(entry: DeskEntry): string {
   const w = entry.waitingOn ?? [];
   if (w.length === 0 || entry.kind === "followUpWaiting") return "";
   return w.length === 1 ? `Waiting on “${w[0]?.title}”` : `Waiting on ${w.length} follow-ups`;

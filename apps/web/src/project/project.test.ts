@@ -1,13 +1,6 @@
 import { CallError } from "@mythra/client";
 import { describe, expect, it, vi } from "vitest";
-import {
-  applyPatch,
-  depthChoices,
-  depthFor,
-  MAX_DEPTH,
-  shownDepth,
-  unlinkClaude,
-} from "./config.ts";
+import { applyPatch, depthFor, MAX_DEPTH, shownDepth, unlinkClaude } from "./config.ts";
 import { saveInstructionFile } from "./data.ts";
 
 describe("saving an instruction file", () => {
@@ -30,9 +23,8 @@ describe("saving an instruction file", () => {
 });
 
 describe("sub-agent depth (decisions/0008)", () => {
-  it("is never offered or written above one level", () => {
+  it("is never shown or written above one level", () => {
     expect(MAX_DEPTH).toBe(1);
-    expect(Math.max(...depthChoices())).toBe(1);
     expect(depthFor(true)).toBe(1);
     expect(depthFor(false)).toBe(0);
     // A project file asking for more still shows as one level, and flipping writes 1, not 3.

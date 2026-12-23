@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@mythra/protocol": "workspace:*",
-    "@mythra/relay": "workspace:*",
-    "zod": "4.6.7"
+    "@mythra/relay": "workspace:*"
   }
 }

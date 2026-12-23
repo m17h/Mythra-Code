@@ -13,7 +13,7 @@ import type {
 import type { Row } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
 
-export interface HeldWakes {
+interface HeldWakes {
   /** When the oldest was held. */
   since: string;
   childResults: number;

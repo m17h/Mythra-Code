@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   type Budget,
   budgetPercent,
-  creditsNote,
   formatTokens,
   formatUsd,
   limitsOffered,
@@ -109,28 +108,5 @@ describe("spending limits", () => {
     expect(parseLimit("12.345")).toHaveProperty("error");
     expect(parseLimit("0")).toHaveProperty("error");
     expect(parseLimit("")).toHaveProperty("error");
-  });
-});
-
-describe("credits", () => {
-  const read = { provider: "openrouter", readAt: "2026-12-21T10:00:00.000Z" } as const;
-  it("say unavailable when the read failed, never a number, and name what bounds them", () => {
-    expect(creditsNote({ ...read, remainingUsd: null })).toEqual({
-      text: "Credits unavailable",
-      empty: false,
-    });
-    expect(creditsNote({ ...read, remainingUsd: 12.5, bound: "account" }).text).toBe(
-      "$12.50 in credits left",
-    );
-    expect(creditsNote({ ...read, remainingUsd: 4.25, bound: "key", resets: "monthly" }).text).toBe(
-      "$4.25 left on this key's limit · resets monthly",
-    );
-    expect(creditsNote({ ...read, remainingUsd: 0, bound: "account" })).toEqual({
-      text: "No credits left",
-      empty: true,
-    });
-    expect(creditsNote({ ...read, remainingUsd: 0.004, bound: "account" }).text).toBe(
-      "<$0.01 in credits left",
-    );
   });
 });

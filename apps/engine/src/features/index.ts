@@ -6,8 +6,7 @@
 // checks, finds and reviews are counted by `activeWork()` on that port, for idle exit.
 import path from "node:path";
 import type { engine } from "@mythra/core";
-import type { Env, Spawner } from "@mythra/exec";
-import { createGit, type Git } from "@mythra/git";
+import { createGit } from "@mythra/git";
 import type {
   ProjectId,
   ProviderId,
@@ -16,74 +15,28 @@ import type {
   UsageHistoryQuery,
   UsageQuery,
 } from "@mythra/protocol";
-import { PRICING_TABLE, type PricingTable } from "@mythra/usage";
-import { AccountSignIns, type SignInOptions } from "./account-signin.ts";
+import { PRICING_TABLE } from "@mythra/usage";
+import { AccountSignIns } from "./account-signin.ts";
 import { AgentConfigFeature } from "./agent-config.ts";
 import { Attached, unsupported } from "./base.ts";
 import { ChecksFeature } from "./checks-port.ts";
-import { type GitHubDeps, GitHubFeature } from "./github.ts";
+import type { FeatureDeps } from "./deps.ts";
+import { GitHubFeature } from "./github.ts";
 import { HostActions } from "./host-actions.ts";
-import { hostPlatform, type Launcher, nodeLauncher } from "./host-open.ts";
+import { hostPlatform, nodeLauncher } from "./host-open.ts";
 import { Outputs } from "./outputs.ts";
-import { type ProgramUpdatesDeps, ProgramUpdatesFeature } from "./program-updates.ts";
-import { ProviderKeys, type ProviderKeysDeps } from "./provider-keys.ts";
-import { RelayFeature, type RelayFeatureOptions } from "./relay.ts";
+import { ProgramUpdatesFeature } from "./program-updates.ts";
+import { ProviderKeys } from "./provider-keys.ts";
+import { RelayFeature } from "./relay.ts";
 import { RunSessions } from "./run.ts";
 import { SecondOpinions } from "./second-opinion.ts";
-import { type TerminalOptions, Terminals } from "./terminal.ts";
+import { Terminals } from "./terminal.ts";
 import { TitleWriter } from "./titles.ts";
 import { ToolOutputs } from "./tool-outputs.ts";
 import { UsageFeature } from "./usage.ts";
-import { UsageHistoryFeature, type UsageHistoryOptions } from "./usage-history.ts";
-import { type VoiceDeps, VoiceFeature } from "./voice.ts";
+import { UsageHistoryFeature } from "./usage-history.ts";
+import { VoiceFeature } from "./voice.ts";
 import { WorktreeSetups } from "./worktree-setup.ts";
-
-export interface FeatureDeps {
-  /** The engine's data folder; output spill files go under `outputs/`. */
-  dataDir: string;
-  /** Starts Run commands. The app passes mythra-spawn's Job Object spawner (Stop kills the tree). */
-  spawner: Spawner;
-  /** The base environment for Run commands and terminals (default: the engine's own). */
-  env?: Env | undefined;
-  /** How long Stop waits after a polite stop before it kills the tree. */
-  stopGraceMs?: number | undefined;
-  terminal?: TerminalOptions | undefined;
-  /** The app passes `keyringBackend()`; tests `memoryBackend()`. */
-  voice: VoiceDeps;
-  /** The keys Claude and Codex can bill, one keychain entry each (none: no key commands for them). */
-  providerKeys?: ProviderKeysDeps | undefined;
-  /** Mythra's sign-in to GitHub (decisions/0017). Off when absent, so tests never reach GitHub. */
-  github?: GitHubDeps | undefined;
-  /**
-   * Updating Claude Code and Codex (Settings › Updates). Off when absent, so tests never look at
-   * the installed ones or ask the network.
-   */
-  programUpdates?: ProgramUpdatesDeps | undefined;
-  relay?: Omit<RelayFeatureOptions, "disabledSkills"> | undefined;
-  /** The user's time zone for daily and monthly budgets (default: the system's). */
-  timeZone?: string | undefined;
-  /** Prices for cost estimates, limits and title models (default: the bundled table). */
-  pricing?: (() => PricingTable) | undefined;
-  /** Git for check runs' snapshots and second opinions (default: the `git` on PATH). */
-  git?: Git | undefined;
-  /** The Find run command's model turn time limit (default 90 s). */
-  findTimeoutMs?: number | undefined;
-  /** A worktree setup command's time limit (default 15 minutes). */
-  worktreeSetupTimeoutMs?: number | undefined;
-  /** Where second opinions read their copies (default: beside `dataDir`, never inside it). */
-  reviewsDir?: string | undefined;
-  /** A generated title call's time limit (default 30 s). */
-  titleTimeoutMs?: number | undefined;
-  /** Starts the browser or editor for `host.open*` (default: a detached child, no shell). */
-  launcher?: Launcher | undefined;
-  /**
-   * The usage history (decisions/0012): reads the provider programs' own logs. Off when absent,
-   * so tests never read the real ones; the app and `pnpm dev:ui --real-usage` turn it on.
-   */
-  usageHistory?: UsageHistoryOptions | undefined;
-  /** Signing extra Claude and Codex accounts in (M3.38): compose's `accountChanged`. */
-  accounts?: Pick<SignInOptions, "changed"> | undefined;
-}
 
 type Port = engine.ChecksPort &
   engine.UsagePort &

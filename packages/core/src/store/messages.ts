@@ -17,7 +17,7 @@ export interface Write {
 }
 
 /** A command receipt as the worker sees it; the main thread has already hashed the payload. */
-export interface ReceiptKey {
+interface ReceiptKey {
   principal: string;
   commandId: string;
   method: string;

@@ -5,7 +5,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { detectPackageManager, scriptCommand } from "@mythra/exec";
 
-export type Confidence = "low" | "medium" | "high";
+type Confidence = "low" | "medium" | "high";
 
 export interface RunCandidate {
   run: string;

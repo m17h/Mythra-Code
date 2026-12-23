@@ -11,7 +11,7 @@ import type { AuthSource } from "@mythra/protocol";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
 /** Larger than any real `cli-config.json` (the user's is about 5 KB); bigger ones aren't copied. */
-export const MAX_CONFIG_BYTES = 1024 * 1024;
+const MAX_CONFIG_BYTES = 1024 * 1024;
 const MAX_AUTH_BYTES = 4 * 1024 * 1024;
 
 export interface CursorHome {
@@ -89,7 +89,7 @@ export function hasStoredApiKey(authFile: string): boolean {
 }
 
 /** The user's `cli-config.json` as an object, or null when it's missing, too big or not JSON. */
-export function readUserConfig(userDir: string, platform: NodeJS.Platform): JsonObject | null {
+function readUserConfig(userDir: string, platform: NodeJS.Platform): JsonObject | null {
   const file = pathFor(platform).join(userDir, "cli-config.json");
   try {
     if (statSync(file).size > MAX_CONFIG_BYTES) return null;
@@ -107,7 +107,7 @@ export function readUserConfig(userDir: string, platform: NodeJS.Platform): Json
  * the user chose for their own Cursor.
  * quirk: CURSOR-016
  */
-export function sanitizeConfig(config: JsonObject): JsonObject {
+function sanitizeConfig(config: JsonObject): JsonObject {
   const sandbox = isObject(config.sandbox) ? config.sandbox : {};
   return { ...config, approvalMode: "allowlist", sandbox: { ...sandbox, mode: "disabled" } };
 }

@@ -87,12 +87,6 @@
   flex: none;
 }
 
-.section {
-  padding: var(--sp-8) var(--sp-8) var(--sp-4);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-  color: var(--text-3);
-}
 .foot {
   padding: var(--sp-8) var(--sp-8) var(--sp-4);
   font-size: var(--fs-meta);
@@ -101,13 +95,6 @@
   white-space: normal;
   max-width: calc(var(--menu-max-w) - var(--sp-16));
 }
-.sep {
-  border: 0;
-  height: 1px;
-  margin: var(--sp-4) calc(var(--sp-4) * -1);
-  background: var(--line-1);
-}
-
 /* The inline segmented row (effort) */
 .seg {
   display: flex;

@@ -15,7 +15,7 @@ import { snapshot, turnEvent } from "./turns.ts";
 import type { ThreadStep } from "./view.ts";
 
 /** Branch slugs are lower-case; a thread id's body is a ULID. */
-export function slugFor(threadId: string): string {
+function slugFor(threadId: string): string {
   return threadId.slice(threadId.indexOf("_") + 1).toLowerCase();
 }
 

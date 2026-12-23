@@ -34,7 +34,7 @@ export interface OutputSlice {
 }
 
 /** Older lines leave first past this many; the spill file still has them. */
-export const MAX_LINES = 20_000;
+const MAX_LINES = 20_000;
 
 const COLORS = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is the point

@@ -23,7 +23,7 @@ export const CODEX = {
   permissionMode: "ask",
 };
 
-export const TERMINAL = new Set(["completed", "failed", "interrupted", "cancelled", "abandoned"]);
+const TERMINAL = new Set(["completed", "failed", "interrupted", "cancelled", "abandoned"]);
 
 export function state(c: MythraClient) {
   return c.store.getSnapshot();
@@ -41,7 +41,7 @@ export function requestsOf(c: MythraClient, threadId: string): Req[] {
   return [...state(c).entities.request.values()].filter((r) => r.threadId === threadId);
 }
 
-export function waitTurn(
+function waitTurn(
   c: MythraClient,
   id: string,
   pred: (t: Turn) => boolean,

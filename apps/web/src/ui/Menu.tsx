@@ -217,8 +217,3 @@ export function MenuSeparator() {
 export function MenuLabel({ children }: { children: ReactNode }) {
   return <div className={styles.section}>{children}</div>;
 }
-
-/** Says what the choice means, under the rows. */
-export function MenuFootnote({ children }: { children: ReactNode }) {
-  return <div className={styles.foot}>{children}</div>;
-}

@@ -11,19 +11,16 @@ export {
   turnAt,
   uniform,
 } from "./billing.ts";
-export { type CodexState, codexProvider } from "./codex-log.ts";
-export { defaultRoots, guessProject, type LogFile, type LogRoots, projectOf } from "./discover.ts";
-export type { LogFamily, LoggedBilling, SessionFacts, UsageEvent } from "./events.ts";
-export { type BucketSpan, bucketOf, historyBuckets, historyPeriod, MAX_BUCKETS } from "./range.ts";
+export { defaultRoots, type LogFile, type LogRoots } from "./discover.ts";
+export type { LogFamily, LoggedBilling } from "./events.ts";
+export { type BucketSpan, bucketOf, historyBuckets, historyPeriod } from "./range.ts";
 export {
   buildHistory,
   type HistoryGroup,
-  type HistoryInput,
-  historyPrice,
   type ProjectName,
 } from "./report.ts";
 export type { FileCursor } from "./scan-file.ts";
-export type { HistoryRow, ScannedFile, ScanReply, ScanRequest } from "./worker.ts";
+export type { ScannedFile, ScanReply, ScanRequest } from "./worker.ts";
 
 /** The scan worker's entry, for `new Worker()`; the desktop bundle ships its own copy. */
 export const HISTORY_WORKER_URL = new URL("./worker.ts", import.meta.url);

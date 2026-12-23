@@ -16,7 +16,7 @@ export interface FollowUpHost extends DelegationCtx {
 }
 
 /** The built-in policy (project-config's defaults), used when no config port is wired (tests). */
-export const DEFAULT_FOLLOW_UP_POLICY: FollowUpPolicy = {
+const DEFAULT_FOLLOW_UP_POLICY: FollowUpPolicy = {
   agentsMayLaunch: true,
   defaultWhen: "finished",
   delayMinutes: 30,

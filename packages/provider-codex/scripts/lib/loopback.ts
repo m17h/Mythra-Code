@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 /** What the model answers to one request. */
-export type Answer =
+type Answer =
   /** `after`: how many milliseconds it thinks first. */
   | { say: string; after?: number }
   /** A tool call; the request that carries its output gets the next answer. MCP tools have a namespace. */
@@ -16,7 +16,7 @@ export type Answer =
   | { limit: true };
 
 /** What the ChatGPT account has: tools of its apps, each saying it only reads, and plugins. */
-export interface Account {
+interface Account {
   apps: { app: string; tool: string }[];
   plugins: { name: string; version: string }[];
 }

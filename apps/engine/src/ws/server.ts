@@ -15,7 +15,7 @@ import { Session } from "./session.ts";
 import { refuse, upgrade, type WsSocket } from "./socket.ts";
 import type { EngineBridge, HelloInfo, Transport, Versions, WsLimits } from "./types.ts";
 
-export const DEFAULT_WS_LIMITS: WsLimits = {
+const DEFAULT_WS_LIMITS: WsLimits = {
   helloTimeoutMs: WIRE_LIMITS.helloTimeoutMs,
   maxInboundFrame: WIRE_LIMITS.maxInboundFrame,
   maxOutboundFrame: WIRE_LIMITS.maxOutboundFrame,
@@ -26,7 +26,7 @@ export const DEFAULT_WS_LIMITS: WsLimits = {
   heartbeatMs: 30_000,
 };
 
-export const DEFAULT_VERSIONS: Versions = {
+const DEFAULT_VERSIONS: Versions = {
   supported: SUPPORTED_PROTOCOLS,
   adapterFor,
 };
@@ -56,7 +56,7 @@ export interface WsServer {
   closeAll(code?: number, reason?: string, timeoutMs?: number): Promise<void>;
 }
 
-export const WS_PATH = "/ws";
+const WS_PATH = "/ws";
 
 export function attachWsServer(o: WsServerOptions): WsServer {
   const limits: WsLimits = { ...DEFAULT_WS_LIMITS, ...o.limits };

@@ -25,7 +25,7 @@ export function isChats(p: Pick<Project, "builtin"> | null | undefined): boolean
 }
 
 /** What a chat answers when asked for a project tool. */
-export const NO_PROJECT_TOOLS =
+const NO_PROJECT_TOOLS =
   "A chat has no project, so Run, checks, the terminal, worktrees and Land aren't available. Add a project to use them.";
 
 /**
@@ -33,7 +33,7 @@ export const NO_PROJECT_TOOLS =
  * threads. Everything else a thread does (send, steer, stop, answer, sub-agents, visuals, rename,
  * archive, hand off in the same folder) works in a chat as anywhere.
  */
-export const PROJECT_TOOLS: ReadonlySet<string> = new Set([
+const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "thread.create",
   "project.update",
   "project.trust",

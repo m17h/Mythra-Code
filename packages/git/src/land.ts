@@ -15,7 +15,7 @@ import { locateHead, readHead, resolveCommit } from "./repo.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 /** `upToDate`: the target has it all; `fastForward`: only the source moved; `merge`: both did. */
-export type LandKind = "upToDate" | "fastForward" | "merge";
+type LandKind = "upToDate" | "fastForward" | "merge";
 
 export interface LandPlan {
   /** The target's commit the plan was worked out against. */

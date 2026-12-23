@@ -1,6 +1,6 @@
 // What goes in a picker's menu: rows, sections, an inline segmented row, notes (primitives.md ›
 // Menus, Pickers). In a panel the segmented row is a radio group, not menu items.
-import { type KeyboardEvent, type ReactNode, useContext, useId } from "react";
+import { type KeyboardEvent, type ReactNode, useContext } from "react";
 import { PickerContext } from "./context.ts";
 import styles from "./Picker.module.css";
 
@@ -44,19 +44,6 @@ export function PickerItem({
       {sub && <span className={styles.sub}>{sub}</span>}
       {checked && <Tick />}
     </button>
-  );
-}
-
-export function PickerSection({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a group of items inside role="menu" (ARIA menu pattern)
-    <div role="group" aria-labelledby={id}>
-      <div id={id} className={styles.section}>
-        {label}
-      </div>
-      {children}
-    </div>
   );
 }
 
@@ -149,10 +136,6 @@ export function PickerSegmented<T extends string>({
 
 export function PickerFoot({ children }: { children: ReactNode }) {
   return <div className={styles.foot}>{children}</div>;
-}
-
-export function PickerSeparator() {
-  return <hr className={styles.sep} />;
 }
 
 function Tick() {

@@ -75,9 +75,3 @@ export const FollowUp = z.object({
   endedAt: Iso.optional(),
 });
 export type FollowUp = z.infer<typeof FollowUp>;
-
-/** Statuses that never change again. */
-export const FOLLOW_UP_TERMINAL = [
-  "done",
-  "cancelled",
-] as const satisfies readonly FollowUpStatus[];

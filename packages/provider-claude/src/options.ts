@@ -48,7 +48,7 @@ export function argvValue(name: string, value: string): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function sessionIdValue(id: string): string {
+function sessionIdValue(id: string): string {
   if (!UUID.test(id)) throw new ProviderError("resumeFailed", `"${id}" is not a Claude session id`);
   return id;
 }
@@ -90,7 +90,7 @@ export function managedMcpPresent(platform: NodeJS.Platform): boolean {
  * SDK servers never leave the engine.
  * quirk: CLAUDE-049
  */
-export function mcpServers(input: SessionOptionsInput): Record<string, McpServerConfig> {
+function mcpServers(input: SessionOptionsInput): Record<string, McpServerConfig> {
   const out: Record<string, McpServerConfig> = {};
   for (const s of input.open.mcpServers ?? []) {
     out[s.name] = {

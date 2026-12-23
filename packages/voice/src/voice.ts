@@ -20,7 +20,7 @@ import {
   validateKey,
 } from "./key-store.ts";
 
-export const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_TIMEOUT_MS = 60_000;
 
 export interface VoiceOptions {
   readonly backend: SecretBackend;
@@ -32,12 +32,12 @@ export interface VoiceOptions {
 }
 
 /** Matches the `voice.status` result in protocol.md. */
-export interface VoiceStatus {
+interface VoiceStatus {
   readonly configured: boolean;
   readonly provider?: VoiceProvider;
 }
 
-export interface TranscribeInput {
+interface TranscribeInput {
   readonly audio: Uint8Array;
   /** The MediaRecorder type, codec parameters allowed (`audio/webm;codecs=opus`). */
   readonly mime: string;
@@ -47,7 +47,7 @@ export interface TranscribeInput {
   readonly signal?: AbortSignal;
 }
 
-export interface TestConnectionInput {
+interface TestConnectionInput {
   /** Test a key before saving it; omitted, the stored key is tested. */
   readonly candidate?: { readonly provider: VoiceProvider; readonly key: string };
   readonly signal?: AbortSignal;

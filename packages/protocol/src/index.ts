@@ -1,7 +1,5 @@
 // @mythra/protocol: the wire contract between the engine and every client (docs/spec/protocol.md).
 
-/** Package name; the skeleton packages import it to prove the workspace wiring. */
-export const packageName = "@mythra/protocol";
 export * from "./disk.ts";
 export * from "./downgrade/index.ts";
 export * from "./effort.ts";

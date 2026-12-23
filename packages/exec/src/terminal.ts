@@ -20,7 +20,7 @@ export class TerminalUnavailableError extends Error {
   readonly code = "terminalUnavailable";
 }
 
-export type TerminalStatus = TerminalSession["status"];
+type TerminalStatus = TerminalSession["status"];
 
 export interface TerminalState {
   id: string;
@@ -68,7 +68,7 @@ interface Live {
   links: LinkDetector;
 }
 
-export function defaultShell(env: Env = process.env): { file: string; args: string[] } {
+function defaultShell(env: Env = process.env): { file: string; args: string[] } {
   if (process.platform === "win32") return { file: "powershell.exe", args: ["-NoLogo"] };
   return {
     file: env.SHELL || (process.platform === "darwin" ? "/bin/zsh" : "/bin/sh"),

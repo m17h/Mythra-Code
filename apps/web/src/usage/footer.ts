@@ -17,7 +17,7 @@ const WINDOWS = [
   { window: "weekly", label: "Weekly" },
 ] as const;
 
-export interface PlanLine {
+interface PlanLine {
   /** The limit's entity id, which is what a pin keeps. */
   readonly id: string;
   readonly window: (typeof WINDOWS)[number]["window"];

@@ -1,5 +1,7 @@
 // Three icons the drawer needs that src/ui/Icon.tsx doesn't have yet, drawn from the same round 3.1
 // family (16 px grid, 1.5 px strokes, round caps). They can move into the shared set later.
+import { Glyph } from "../ui/Glyph.tsx";
+
 const PATHS = {
   restart: <path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.8M2.75 2.75v2.75H5.5" />,
   clear: (
@@ -17,19 +19,8 @@ export type DrawerIconName = keyof typeof PATHS;
 
 export function DrawerIcon({ name, size = 14 }: { name: DrawerIconName; size?: 12 | 14 | 16 }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      style={{ display: "block", flex: "none" }}
-    >
+    <Glyph size={size} style={{ display: "block" }}>
       {PATHS[name]}
-    </svg>
+    </Glyph>
   );
 }

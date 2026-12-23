@@ -19,6 +19,7 @@ import { type Principal, type ProviderInfo, Scope, type ThreadSnapshot } from "@
 import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
 import { CHAT_LINKS_TURN, CHAT_QUESTION_TURN } from "./chat-scripts.ts";
 import type { RoutedSlot } from "./routed-adapter.ts";
+import { samplePng } from "./sample-png.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
 import { seedAttempts, seedPair } from "./seed-attempts.ts";
@@ -56,7 +57,7 @@ export class Seeder {
     await this.#codexOnKey();
     const web = await this.#project(join(projectsDir, "acme-web"), WEB_FILES);
     const api = await this.#project(join(projectsDir, "billing-api"), API_FILES);
-    const png = S.samplePng();
+    const png = samplePng();
 
     const dark = await this.#thread(web, "codex", "Add a dark mode toggle", S.darkModeTurns(png), {
       wait: "request",

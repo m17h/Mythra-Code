@@ -3,7 +3,7 @@
 // it can't be cancelled, and a second call joins the first. (The lesson of 1.x's hung quit, kept
 // for the engine: bound every stop by the wall clock.)
 
-export type ShutdownHook = (reason: string) => void | Promise<void>;
+type ShutdownHook = (reason: string) => void | Promise<void>;
 
 export interface Shutdown {
   /** Register a hook. Returns a function that unregisters it. */

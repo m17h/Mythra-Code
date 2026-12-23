@@ -4,7 +4,7 @@
 import { errorFromResponse, redact, VoiceError } from "./errors.ts";
 import type { StoredKey, VoiceProvider } from "./key-store.ts";
 
-export const AUDIO_MIME = ["audio/webm", "audio/ogg", "audio/wav", "audio/mp4"] as const;
+const AUDIO_MIME = ["audio/webm", "audio/ogg", "audio/wav", "audio/mp4"] as const;
 export type AudioMime = (typeof AUDIO_MIME)[number];
 
 /** protocol.md `voice.transcribe`: at most 6 MiB of decoded audio. */

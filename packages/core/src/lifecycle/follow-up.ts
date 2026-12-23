@@ -124,7 +124,7 @@ export type FollowUpEvent =
   /** FU6: the agent or Morgan cancels it. */
   | { readonly type: "cancel"; readonly by: "agent" | "user"; readonly wake: ClaimingWake };
 
-export type FollowUpEffect =
+type FollowUpEffect =
   | { readonly type: "disarmTimer" }
   /** Wake the owner (held after a restart: Morgan delivers or dismisses it). */
   | { readonly type: "planWake"; readonly held: boolean }
@@ -134,10 +134,6 @@ export type FollowUpEffect =
 export type FollowUpStep = Step<FollowUpState, FollowUpEffect>;
 
 const M = "followUp";
-
-export function isFollowUpTerminal(s: FollowUpStatus): boolean {
-  return s === "done" || s === "cancelled";
-}
 
 export function reduceFollowUp(s: FollowUpState, e: FollowUpEvent): FollowUpStep {
   const bad = (code: "illegalTransition" | "INVALID_STATE" = "illegalTransition") =>

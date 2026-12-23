@@ -10,8 +10,8 @@ import {
   DELEGATION_TOOLS,
   type DelegationToolName,
   McpToolError,
-  toolInputJsonSchema,
 } from "./delegation.ts";
+import { agentToolJsonSchema } from "./tools.ts";
 
 const DIR = join(import.meta.dirname, "..", "..", "fixtures", "mcp");
 const read = (name: string): unknown => JSON.parse(readFileSync(join(DIR, `${name}.json`), "utf8"));
@@ -46,7 +46,7 @@ describe("/mcp delegation tools", () => {
     ["mythra_thread_read", ["threadId"]],
     ["mythra_request_answer", ["requestId"]],
   ] as const)("%s advertises a closed JSON Schema requiring %j", (tool, required) => {
-    const schema = toolInputJsonSchema(tool) as {
+    const schema = agentToolJsonSchema(tool) as {
       additionalProperties?: boolean;
       required?: string[];
     };

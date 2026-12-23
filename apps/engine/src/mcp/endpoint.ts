@@ -16,7 +16,7 @@ import {
 import { handleMessage, type JsonRpcReply, SERVER_NAME, SUPPORTED_VERSIONS } from "./rpc.ts";
 import type { McpEngine } from "./tools.ts";
 
-export type McpHandler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
+type McpHandler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
 export interface McpEndpointOptions {
   /** The endpoint's full URL once the server listens, e.g. `http://127.0.0.1:<port>/mcp`. */

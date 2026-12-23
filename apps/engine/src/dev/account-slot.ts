@@ -9,9 +9,9 @@ import { join } from "node:path";
 import type { LimitWindowReport, ProviderAdapter } from "@mythra/provider-kit";
 
 /** Names an extra account's folder for the fake provider, as `CLAUDE_CONFIG_DIR` does for Claude. */
-export const DEV_ACCOUNT_HOME = "MYTHRA_DEV_ACCOUNT_HOME";
+const DEV_ACCOUNT_HOME = "MYTHRA_DEV_ACCOUNT_HOME";
 
-export interface DevProfile {
+interface DevProfile {
   email: string;
   plan: string;
   windows: () => LimitWindowReport[];

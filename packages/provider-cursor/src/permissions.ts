@@ -31,7 +31,7 @@ export function acpMode(id: CursorModeId): "ask" | "agent" {
 
 // ── Permission requests ────────────────────────────────────────────────────────────────────────
 
-export interface PermissionOption {
+interface PermissionOption {
   optionId: string;
   name: string;
   kind: string;

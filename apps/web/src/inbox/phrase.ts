@@ -6,7 +6,7 @@ import type { DeskEntry } from "./model.ts";
 
 type Request = EntityOf<"request">;
 
-export function requestPhrase(prompt: RequestPrompt): string {
+function requestPhrase(prompt: RequestPrompt): string {
   switch (prompt.kind) {
     case "approval": {
       const n = prompt.paths?.length ?? 0;

@@ -2,7 +2,7 @@
 // HTTP endpoint (apps/engine/src/mcp) resolves a bearer token to an AgentCaller and calls these.
 // Each call runs once: nothing here retries a write, and a retried `clientRequestId` returns the
 // stored outcome instead of acting again (F7).
-import type { AgentReport, ThreadId, TurnId } from "@mythra/protocol";
+import type { AgentReport, TurnId } from "@mythra/protocol";
 import {
   type AskArgs,
   type AskOutcome,
@@ -23,16 +23,13 @@ import {
   type ThreadSendOutcome,
 } from "@mythra/protocol/mcp";
 import { freshBinding } from "../engine/binding.ts";
-import { enqueueInStep } from "../engine/queue.ts";
 import { loadProject, loadThread } from "../engine/rows.ts";
-import { createTurnInStep } from "../engine/turn-create.ts";
 import { Tx } from "../engine/tx.ts";
 import { createFollowUpApi, type FollowUpApi, sendToLaunched } from "../followups/agent.ts";
 import { launchedBy } from "../followups/records.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { type Shown, show } from "../visuals/show.ts";
-import { accessRank } from "./access.ts";
 import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
 import { ask } from "./ask.ts";
 import { closeRoute } from "./child-requests.ts";
@@ -41,6 +38,7 @@ import { delegate, taskIdFor } from "./launch.ts";
 import { limitsFor } from "./profile.ts";
 import { inSubtree, readThread } from "./read.ts";
 import { taskView } from "./results.ts";
+import { checkCeiling, type SendStep, sendToRunning, startIfIdle } from "./send.ts";
 import type { Delegation } from "./service.ts";
 import { cancelByAgent, viewFacts } from "./settle.ts";
 import { listTargets, refuseOverBudget } from "./targets.ts";
@@ -221,8 +219,6 @@ export function createAgentApi(d: Delegation): AgentApi {
   };
 }
 
-type SendStep = ThreadSendOutcome | { steer: { threadId: ThreadId; turnId: TurnId } };
-
 /** mythra_thread_send (lane): steer, queue, or start a follow-up task on a finished child. */
 async function send(
   d: Delegation,
@@ -243,9 +239,7 @@ async function send(
   }
   const target = await loadThread(d.core.store, a.threadId);
   if (!target) throw new ToolError("not_found", `No thread ${a.threadId}.`);
-  if (accessRank(target.binding.accessLevel) > accessRank(c.ceiling)) {
-    throw new ToolError("outside_ceiling", "The user gave this thread more access than you have.");
-  }
+  checkCeiling(target, c);
   // Before anything is sent: a retry finds the run it started busy, and would steer it.
   const commandId = sha256Hex(`send\0${c.threadId}\0${a.clientRequestId ?? callId}`);
   const digest = sha256Hex(canonicalJson({ threadId: a.threadId, message: a.message }));
@@ -260,30 +254,8 @@ async function send(
       delivery: "started",
     };
   }
-  const actor = d.core.actor(target.id);
-  const input = { text: a.message };
   const live = await activeTurn(d, target.id);
-  if (live) {
-    const steer = (a.mode === "steer" || a.mode === "auto") && live.status === "running";
-    if (steer && d.core.ports.providers.info(target.binding.provider)?.capabilities.steer) {
-      await actor.step((s) => {
-        s.addItem({
-          type: "user",
-          turnId: live.id,
-          text: a.message,
-          attachments: [],
-          origin: "user",
-        });
-      });
-      return { steer: { threadId: target.id, turnId: live.id } };
-    }
-    if (a.mode === "steer")
-      throw new ToolError("invalid_state", "That thread can't be steered right now.");
-    const q = await actor.step((s) =>
-      enqueueInStep(s, input, freshBinding(d.core.ports.providers, s.thread, s.view.checkout)),
-    );
-    return { threadId: target.id, runId: q.value.id, delivery: "queued" };
-  }
+  if (live) return sendToRunning(d, target, live, a);
   if (a.mode === "steer") throw new ToolError("invalid_state", "That thread isn't running.");
   const prev = await latestTaskOf(d.core.store, target.id);
   if (!prev || !isChildTerminal(prev.status)) {
@@ -308,15 +280,7 @@ async function send(
   ) {
     throw new ToolError("run_launch_limit", "This run already launched the most children allowed.");
   }
-  const started = await actor.step((s) => {
-    if (s.view.activeTurn || s.thread.hold || s.view.queue.length > 0) return null;
-    return createTurnInStep(s, actor, {
-      input,
-      origin: "delegated",
-      binding: freshBinding(d.core.ports.providers, s.thread, s.view.checkout),
-    });
-  });
-  const turn = started.value;
+  const turn = await startIfIdle(d, target.id, a.message);
   if (!turn) throw new ToolError("invalid_state", "That child just got busy; try again.");
   const at = new Date(d.core.ports.clock.now()).toISOString();
   const {

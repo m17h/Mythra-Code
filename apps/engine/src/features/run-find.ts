@@ -12,6 +12,7 @@ import { type engine, insertRow } from "@mythra/core";
 import type { Billing, ProjectId, ProviderId, RunFind, RunFindId } from "@mythra/protocol";
 import type { NormalizedEvent, TokenUsage } from "@mythra/provider-kit";
 import { type Attached, loadProject, notFound, parseAll, type Tx } from "./base.ts";
+import { openOneShot, recordOneShot } from "./one-shot.ts";
 import { type Detected, detectRunCommands, type RunCandidate } from "./run-detect.ts";
 
 type Suggestion = NonNullable<RunFind["suggestion"]>;
@@ -28,7 +29,7 @@ export interface RunFindOptions {
 
 const ALLOWED_TOOLS = new Set(["read", "search"]);
 
-export function parseSuggestion(text: string): Suggestion | null {
+function parseSuggestion(text: string): Suggestion | null {
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) return null;
   let v: Record<string, unknown>;
@@ -212,20 +213,8 @@ export class RunFinder {
     let usage: TokenUsage | null = null;
     let violated = false;
     try {
-      session = (
-        await providers.open({
-          provider: f.provider,
-          model: f.model,
-          effort: null,
-          permissionMode: mode.id,
-          cwd,
-          // A throwaway session with no thread: no runtime generation and no `/mcp` tools, and
-          // ephemeral, so it never lands in the user's own provider history.
-          generation: 0,
-          ephemeral: true,
-          onSessionEvent: () => {},
-        })
-      ).session;
+      const { provider, model } = f;
+      session = await openOneShot(this.#a, { provider, model, permissionMode: mode.id, cwd });
       if (closed) return null;
       for await (const e of session.send({ text: prompt(d), origin: "engine" })) {
         if (guardTrips(e)) {
@@ -239,34 +228,12 @@ export class RunFinder {
       clearTimeout(timer);
       this.#live.delete(f.id);
       await stop();
-      if (usage) await this.#recordUsage(f, usage);
+      if (usage) await recordOneShot(this.#a, f, usage, this.#o.usageRecorded);
       await rm(cwd, { recursive: true, force: true }).catch(() => {});
     }
     if (violated)
       this.#a.log(`run find ${f.id}: the model reached for a tool; its answer is dropped`);
     return violated || (closed && text === "") ? null : parseSuggestion(text);
-  }
-
-  async #recordUsage(f: RunFind, u: TokenUsage): Promise<void> {
-    await this.#a.write((tx, at) => {
-      tx.write(
-        insertRow("usage_records", {
-          id: randomUUID(),
-          at,
-          day: at.slice(0, 10),
-          provider: f.provider,
-          model: f.model,
-          billing: f.billing,
-          project_id: f.projectId,
-          input_tokens: u.inputTokens,
-          output_tokens: u.outputTokens,
-          cached_input_tokens: u.cachedInputTokens,
-          reasoning_tokens: u.reasoningTokens ?? null,
-          estimated_cost_usd: u.costUsdHint,
-        }),
-      );
-      tx.afterCommit(() => this.#o.usageRecorded());
-    });
   }
 
   #put(tx: Tx, f: RunFind): void {

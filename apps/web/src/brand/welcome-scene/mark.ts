@@ -8,16 +8,16 @@ import { CARET, FOLD, LEFT, MID, RIGHT } from "../markPaths.ts";
 export type Point = readonly [number, number];
 
 export const PIECES = { fold: 0, right: 1, mid: 2, left: 3, caret: 4 } as const;
-export const PIECE_COUNT = 5;
+const PIECE_COUNT = 5;
 
 /** 100 units of the mark are 1 in the scene; the middle of the mark is the scene's origin. */
-export const CENTRE: Point = [505, 505];
+const CENTRE: Point = [505, 505];
 export const world = (v: number, axis: 0 | 1) => (v - CENTRE[axis]) / 100;
 
 const CURVE_STEPS = 7;
 
 /** Flattens the subset of SVG paths the mark uses: M, L, H, V, Q, C and Z, absolute or relative. */
-export function flatten(path: string): Point[] {
+function flatten(path: string): Point[] {
   const out: Point[] = [];
   let x = 0;
   let y = 0;

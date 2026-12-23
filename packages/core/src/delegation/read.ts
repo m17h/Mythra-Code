@@ -41,7 +41,7 @@ const roleOf = (i: Item) =>
       ? "agent"
       : "system";
 
-export async function rootOf(ctx: DelegationCtx, threadId: string): Promise<string | null> {
+async function rootOf(ctx: DelegationCtx, threadId: string): Promise<string | null> {
   const r = await ctx.core.store.get<{ root_thread_id: string }>(
     "SELECT root_thread_id FROM threads WHERE id = ?",
     [threadId],

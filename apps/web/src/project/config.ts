@@ -23,11 +23,6 @@ export const ROLES: readonly { id: AgentRole; label: string; desc: string }[] = 
 /** One level, like T3 Code's sub-agents: the UI never offers more, whatever a file says. */
 export const MAX_DEPTH = 1;
 
-/** The depths the UI offers: none, or one level. Never above `MAX_DEPTH`. */
-export function depthChoices(): readonly number[] {
-  return Array.from({ length: MAX_DEPTH + 1 }, (_, i) => i);
-}
-
 /** What the switch shows for a stored depth: on for any depth ≥ 1 (a deeper file still means "on"). */
 export function shownDepth(stored: number): 0 | 1 {
   return stored >= 1 ? 1 : 0;
@@ -40,7 +35,7 @@ export function depthFor(on: boolean): number {
 
 // ── Layers and patches ─────────────────────────────────────────────────────────────────────────
 
-export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 /** A patch in the project file's format: `null` removes a key, objects merge. */
 export type Patch = { [k: string]: Json };
 
@@ -123,7 +118,7 @@ export function originLabel(
 // ── Instructions sync (decisions/0004) ─────────────────────────────────────────────────────────
 
 /** Whether a line of CLAUDE.md is the `@AGENTS.md` import the engine writes when it links them. */
-export function isAgentsImport(line: string): boolean {
+function isAgentsImport(line: string): boolean {
   return /^\s*@(\.\/)?AGENTS\.md\s*$/.test(line);
 }
 

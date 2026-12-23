@@ -112,12 +112,6 @@
   white-space: nowrap;
 }
 
-.origin {
-  font-size: var(--fs-meta);
-  color: var(--text-3);
-  white-space: nowrap;
-}
-
 .src {
   display: flex;
   align-items: center;
@@ -372,18 +366,6 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
   color: var(--text-1);
-}
-
-.inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--sp-8);
-}
-
-.inline > :first-child {
-  flex: 1;
-  min-width: 220px;
 }
 
 .segWide {

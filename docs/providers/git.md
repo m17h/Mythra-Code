@@ -485,7 +485,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Symptom: `add -A` and `write-tree` into a temporary index still write every changed file and every new
   tree as a loose object in `.git/objects`. Nothing refers to them, so a checkout whose tree is read
   after every edit grows until the user's own `git gc` runs.
-- Handling: When only the tree's id is wanted (`hashTree`, `currentTreeIdentity`), Git writes to a
+- Handling: When only the tree's id is wanted (`hashTree`), Git writes to a
   temporary folder (`GIT_OBJECT_DIRECTORY`) and reads the repository's objects through
   `GIT_ALTERNATE_OBJECT_DIRECTORIES`. The folder goes away with the temporary index. A snapshot still
   writes to the repository, because its ref needs the objects.

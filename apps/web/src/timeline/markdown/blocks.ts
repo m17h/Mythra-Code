@@ -3,7 +3,7 @@
 // nothing an agent writes reaches the DOM as markup (its html/svg/mermaid fences go to the sandboxed
 // frame instead). Each block keeps its source, so a streaming reply re-renders only its last block.
 
-export type Align = "left" | "center" | "right" | null;
+type Align = "left" | "center" | "right" | null;
 
 export type Block = { src: string } & (
   | { type: "paragraph"; text: string }

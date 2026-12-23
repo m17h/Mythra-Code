@@ -4,8 +4,8 @@
 // isn't a command (Read) gets none.
 import { TurnReader, turnStreamProblems } from "@mythra/provider-kit";
 import { expect, it } from "vitest";
+import { COMMAND_OUTPUT } from "./fake/frames.ts";
 import { fakeClaudeAdapter, fakeOpenOptions } from "./fake/harness.ts";
-import { COMMAND_OUTPUT } from "./fake/scenarios.ts";
 
 it("streams each command's result text as its output (CLAUDE-072)", async () => {
   const session = await fakeClaudeAdapter().open(fakeOpenOptions("scenario:commandOutput"));

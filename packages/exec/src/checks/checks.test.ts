@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createGit, currentTreeIdentity } from "@mythra/git";
+import { createGit, hashTree } from "@mythra/git";
 import { initRepo } from "@mythra/git/testing";
 import { afterAll, describe, expect, it } from "vitest";
 import { createNodeSpawner } from "../spawner.ts";
@@ -152,9 +152,9 @@ describe("runCheck", () => {
 
     // What a result's freshness compares: the files by their content, whatever wrote them.
     write(dir, "a.txt", "two\n");
-    expect(await currentTreeIdentity(git, dir)).not.toBe(r.treeIdentity);
+    expect(r.treeIdentity.endsWith(await hashTree(git, dir))).toBe(false);
     write(dir, "a.txt", "one\n");
-    expect(await currentTreeIdentity(git, dir)).toBe(r.treeIdentity);
+    expect(r.treeIdentity.endsWith(await hashTree(git, dir))).toBe(true);
   });
 
   it("detects a check that mutates the tree, and reports its failure", async () => {

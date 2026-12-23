@@ -46,7 +46,7 @@ const ISOLATED_ROOTS: Record<Provider, readonly SkillRootKind[]> = {
   codex: ["agents-user", "agents-project"],
 };
 
-export interface SkillRoot {
+interface SkillRoot {
   kinds: SkillRootKind[];
   path: string;
   real: string | null;
@@ -54,14 +54,14 @@ export interface SkillRoot {
   relayAgents: string[];
 }
 
-export interface SkillLocation {
+interface SkillLocation {
   root: SkillRootKind;
   rootPath: string;
   path: string;
   via: "direct" | "link" | "copy";
 }
 
-export interface RelayOrigin {
+interface RelayOrigin {
   id: string;
   /** Organising folder in the library ("" = top level). */
   folder: string;

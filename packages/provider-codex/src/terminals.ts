@@ -4,7 +4,7 @@
 import type { CodexRuntime, RuntimeSink } from "./runtime.ts";
 
 /** How long a stopped turn waits for its leftover commands (well under the engine's stop grace). */
-export const CLEANUP_MS = 5_000;
+const CLEANUP_MS = 5_000;
 
 interface BackgroundTerminal {
   itemId?: unknown;

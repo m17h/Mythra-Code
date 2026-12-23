@@ -22,14 +22,14 @@ export interface RiskInput {
 }
 
 /** Added lines are read from at most this many files. */
-export const SCAN_FILES = 40;
+const SCAN_FILES = 40;
 const MAX_PATHS = 50;
 const LARGE_LINES = 1000;
 const LARGE_FILES = 50;
 
 const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1).toLowerCase();
 
-export function isTestPath(path: string): boolean {
+function isTestPath(path: string): boolean {
   const p = path.toLowerCase();
   return (
     /(^|\/)(__tests__|__snapshots__|tests?|specs?|e2e)\//.test(p) ||
@@ -137,7 +137,7 @@ export function secretIn(line: string): string | null {
 }
 
 /** The added lines of a unified patch (headers skipped). */
-export function addedLines(patch: string): string[] {
+function addedLines(patch: string): string[] {
   const out: string[] = [];
   for (const line of patch.split("\n")) {
     if (line.startsWith("+") && !line.startsWith("+++ ")) out.push(line.slice(1));
@@ -155,7 +155,7 @@ const DEP_KEYS = [
 ];
 
 /** Whether a package.json patch (with the whole file as context) changed a dependency section. */
-export function packageDepsChanged(patch: string): boolean {
+function packageDepsChanged(patch: string): boolean {
   const before: string[] = [];
   const after: string[] = [];
   let inHunk = false;
@@ -179,7 +179,7 @@ export function packageDepsChanged(patch: string): boolean {
  * An approved check's pinned input (package.json, a Makefile) that the diff edited. A reproduction
  * check runs its approved scripts whatever the diff did, and has a flag of its own (M4.4).
  */
-export function checkInputRisks(defs: readonly CheckDefinition[], paths: string[]): RiskFlag[] {
+function checkInputRisks(defs: readonly CheckDefinition[], paths: string[]): RiskFlag[] {
   const changed = new Set(paths.map((p) => p.replaceAll("\\", "/")));
   const hit = new Set<string>();
   for (const d of defs) {

@@ -18,7 +18,7 @@ export interface Rankable {
 /** [start, end) of the label to mark, in UTF-16 units. */
 export type Mark = readonly [number, number];
 
-export interface Ranked<T> {
+interface Ranked<T> {
   item: T;
   score: number;
   marks: Mark[];
@@ -58,7 +58,7 @@ const IN_SUB = 0.6;
  * Case and accents folded away, one UTF-16 unit for one, so every index still points at the same
  * letter of the original (the marks are drawn on the original).
  */
-export function fold(text: string): string {
+function fold(text: string): string {
   if (/^\p{ASCII}*$/u.test(text)) return text.toLowerCase();
   let out = "";
   for (const c of text.split("")) {
@@ -126,7 +126,7 @@ function runs(points: readonly number[]): Mark[] {
  * start of a word, the initials of its words, anywhere inside, then its letters in order, kept
  * close together.
  */
-export function matchText(q: string, text: string): Hit | null {
+function matchText(q: string, text: string): Hit | null {
   if (!q) return null;
   const { t, starts } = prepare(text);
   if (q.length > t.length) return null;

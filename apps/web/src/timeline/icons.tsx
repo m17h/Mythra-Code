@@ -1,5 +1,5 @@
-// The timeline's icons and spinner. Private stand-ins until M2.7's `src/ui/` primitives land; the
-// coordinator swaps them then. 24-unit strokes, drawn at 12, 14 or 16 px (primitives.md).
+// The timeline's icons and spinner, a set of its own beside src/ui/Icon.tsx: 24-unit strokes, drawn
+// at 12, 14 or 16 px (primitives.md).
 import { useLayoutEffect, useRef } from "react";
 import styles from "./icons.module.css";
 

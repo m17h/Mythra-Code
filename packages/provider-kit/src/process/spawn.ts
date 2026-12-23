@@ -7,7 +7,7 @@ import { AsyncQueue } from "../queue.ts";
 import { LineSplitter } from "./lines.ts";
 
 /** `mythra-spawn run [--parent-pid PID] -- program args…` (decisions/0001 §2.5). */
-export const SPAWN_HELPER_SUBCOMMAND = "run";
+const SPAWN_HELPER_SUBCOMMAND = "run";
 const STDERR_TAIL_BYTES = 64 * 1024;
 const DEFAULT_DRAIN_MS = 2_000;
 const DEFAULT_WRITE_TIMEOUT_MS = 10_000;

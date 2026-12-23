@@ -18,7 +18,7 @@ import { FONT_IDS, preloadFonts } from "./fonts.ts";
  * desktop CSP allows no inline script), so the saved mode never flashes the other one. Keep the two
  * in step: the boot script only copies mode, theme and a named accent, and this module does the rest.
  */
-export const APPEARANCE_KEY = "mythra.appearance.v1";
+const APPEARANCE_KEY = "mythra.appearance.v1";
 
 const pick = <T>(list: readonly T[], v: unknown, fallback: T): T =>
   list.includes(v as T) ? (v as T) : fallback;

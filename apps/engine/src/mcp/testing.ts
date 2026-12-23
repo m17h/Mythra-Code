@@ -112,7 +112,7 @@ export class TestClock {
   }
 }
 
-export const FOLLOW_UP_POLICY: FollowUpPolicy = {
+const FOLLOW_UP_POLICY: FollowUpPolicy = {
   agentsMayLaunch: true,
   defaultWhen: "finished",
   delayMinutes: 30,

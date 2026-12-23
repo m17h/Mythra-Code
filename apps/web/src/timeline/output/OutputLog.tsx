@@ -8,7 +8,7 @@ import { type AnsiColor, parseAnsi, type Segment } from "./ansi.ts";
 import styles from "./output.module.css";
 
 /** Inline blocks show the end of long output; the Run drawer (M3.13) is for reading all of it. */
-export const MAX_LINES = 1000;
+const MAX_LINES = 1000;
 
 const COLOR_CLASS: Record<AnsiColor, string | undefined> = {
   red: styles.red,

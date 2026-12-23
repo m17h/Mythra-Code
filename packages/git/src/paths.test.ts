@@ -2,7 +2,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
-import { checkoutLeaseKey, resolveRealPath, toChildPath } from "./paths.ts";
+import { resolveRealPath, toChildPath } from "./paths.ts";
 import { removeTempDirs, tempDir } from "./test-repo.ts";
 
 afterAll(removeTempDirs);
@@ -15,14 +15,14 @@ describe("paths", () => {
     expect(toChildPath("C:\\plain")).toBe("C:\\plain");
   });
 
-  it("gives a checkout reached through a junction the same lease key", async () => {
+  it("gives a checkout reached through a junction the same path", async () => {
     const dir = tempDir();
     const real = path.join(dir, "real", "checkout");
     mkdirSync(real, { recursive: true });
     const link = path.join(dir, "link");
     symlinkSync(path.join(dir, "real"), link, process.platform === "win32" ? "junction" : "dir");
-    const viaLink = await checkoutLeaseKey(path.join(link, "checkout"));
-    expect(viaLink).toBe(await checkoutLeaseKey(real));
+    const viaLink = await resolveRealPath(path.join(link, "checkout"));
+    expect(viaLink).toBe(await resolveRealPath(real));
     expect(viaLink).not.toContain(`${path.sep}link${path.sep}`);
   });
 

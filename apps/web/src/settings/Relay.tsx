@@ -17,7 +17,7 @@ import styles from "./Settings.module.css";
 
 type RelayAgent = NonNullable<RelayStatus["agents"][ProviderId]>;
 
-export function syncedWhen(at: string, now = new Date()): string {
+function syncedWhen(at: string, now = new Date()): string {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return "";
   return d.toDateString() === now.toDateString()

@@ -243,11 +243,7 @@ export async function cancelTask(
 }
 
 /** Stop cascades depth-first to every active child of `threadId` (I-C2). */
-export async function cascadeChildren(
-  ctx: DelegationCtx,
-  fx: FollowUps,
-  threadId: string,
-): Promise<void> {
+async function cascadeChildren(ctx: DelegationCtx, fx: FollowUps, threadId: string): Promise<void> {
   const kids = await loadTasks(
     ctx.core.store,
     `parent_thread_id = ? AND status NOT IN ${TERMINAL_SQL}`,

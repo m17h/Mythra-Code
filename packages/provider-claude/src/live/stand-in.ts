@@ -14,7 +14,7 @@ export interface Step {
   input: Json;
 }
 
-export interface Script {
+interface Script {
   /** The main agent's calls, in order. */
   main: Step[];
   /** A sub-agent's calls, in order. */
@@ -31,7 +31,7 @@ export interface Upstream {
   kind: string;
 }
 
-export interface SubResult {
+interface SubResult {
   agent: "foreground" | "background";
   tool: string;
   input: Json;

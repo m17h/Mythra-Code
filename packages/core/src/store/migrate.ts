@@ -34,7 +34,7 @@ export function schemaVersion(db: DatabaseSync): number {
   return row.user_version;
 }
 
-export function latestVersion(migrations: readonly Migration[]): number {
+function latestVersion(migrations: readonly Migration[]): number {
   return migrations.length === 0 ? 0 : (migrations[migrations.length - 1]?.version ?? 0);
 }
 

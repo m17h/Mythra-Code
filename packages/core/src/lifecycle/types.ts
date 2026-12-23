@@ -7,14 +7,10 @@ import type { McpErrorCode } from "@mythra/protocol/mcp";
 export const TIMERS = {
   T_startAck: 120_000,
   T_stopGrace: 10_000,
-  T_runStopGrace: 5_000,
-  T_checkTimeout: 600_000,
   T_review: 1_800_000,
   T_treeDebounce: 300,
   T_treeMaxWait: 2_000,
-  T_idle: 600_000,
   T_quarantinePoll: 5_000,
-  T_ticket: 60_000,
 } as const;
 export type TimerName = keyof typeof TIMERS;
 

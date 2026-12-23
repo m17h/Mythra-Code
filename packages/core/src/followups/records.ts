@@ -29,7 +29,7 @@ export interface LaunchRecord extends ThreadLaunch {
   digest: string;
 }
 
-export const OPEN_SQL = "('waiting', 'fired')";
+const OPEN_SQL = "('waiting', 'fired')";
 
 const WHEN_TO_ROW = {
   finished: "finished",

@@ -1,10 +1,9 @@
 // Rollups and the estimator on the fixture records. Guards: local-day and local-month bucketing in
 // the user's zone (including a DST day), billing never mixing in one row, subscription usage priced
-// as "equivalent", unknown prices staying null, one turn counted once, and cumulative usage reports.
+// as "equivalent", unknown prices staying null, one turn counted once.
 import type { ThreadId } from "@mythra/protocol";
-import type { TokenUsage } from "@mythra/provider-kit";
 import { describe, expect, it } from "vitest";
-import { estimateRecord, turnTokens, type UsageRecord } from "./estimate.ts";
+import { estimateRecord, type UsageRecord } from "./estimate.ts";
 import fixture from "./fixtures/usage-records.json" with { type: "json" };
 import { PRICING_TABLE } from "./pricing.ts";
 import { queryUsage, rollup, summarize } from "./rollup.ts";
@@ -126,34 +125,5 @@ describe("time zones", () => {
       "2026-03-08T08:00:00.000Z",
       "2026-03-09T07:00:00.000Z",
     ]);
-  });
-});
-
-describe("turnTokens", () => {
-  const usage = (over: Partial<TokenUsage>): TokenUsage => ({
-    inputTokens: 0,
-    outputTokens: 0,
-    cachedInputTokens: 0,
-    costUsdHint: null,
-    scope: "cumulative",
-    ...over,
-  });
-
-  it("subtracts the previous cumulative total, and restarts when a counter drops", () => {
-    const prev = { inputTokens: 100, outputTokens: 50, cachedInputTokens: 1000 };
-    expect(
-      turnTokens(usage({ inputTokens: 130, outputTokens: 80, cachedInputTokens: 1500 }), prev),
-    ).toEqual({
-      inputTokens: 30,
-      outputTokens: 30,
-      cachedInputTokens: 500,
-    });
-    const fresh = usage({ inputTokens: 10, outputTokens: 5, cachedInputTokens: 2000 });
-    expect(turnTokens(fresh, prev)).toEqual({
-      inputTokens: 10,
-      outputTokens: 5,
-      cachedInputTokens: 2000,
-    });
-    expect(turnTokens({ ...fresh, scope: "turn" }, prev).inputTokens).toBe(10);
   });
 });

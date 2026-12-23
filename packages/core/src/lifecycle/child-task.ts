@@ -3,8 +3,8 @@ import type { Billing, ChildTask, TurnStatus } from "@mythra/protocol";
 import { type CommonEffect, ok, reject, type Step } from "./types.ts";
 
 export type ChildStatus = ChildTask["status"];
-export type ChildDelivery = ChildTask["delivery"];
-export type ChildStopCause = NonNullable<ChildTask["stopCause"]>;
+type ChildDelivery = ChildTask["delivery"];
+type ChildStopCause = NonNullable<ChildTask["stopCause"]>;
 /** The child thread's turn outcome, as §2 reports it. */
 export type ChildTurnOutcome = "completed" | "failed" | "interrupted" | "cancelled" | "abandoned";
 
@@ -22,7 +22,7 @@ export interface ChildTaskState {
   readonly turnOutcome?: ChildTurnOutcome;
 }
 
-export const CHILD_TERMINAL: readonly ChildStatus[] = [
+const CHILD_TERMINAL: readonly ChildStatus[] = [
   "completed",
   "failed",
   "cancelled",

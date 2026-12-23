@@ -10,7 +10,7 @@ import {
 } from "@mythra/protocol";
 import { type CommonEffect, ok, reject, type Step } from "./types.ts";
 
-export type QueueHold = NonNullable<QueueEntry["hold"]>;
+type QueueHold = NonNullable<QueueEntry["hold"]>;
 export type BindingDiff = NonNullable<QueueHold["diff"]>;
 
 export interface QueueEntryState {
@@ -79,7 +79,7 @@ export type QueueEvent =
       readonly threadHadNonTerminalTurn: boolean;
     };
 
-export type QueueEffect =
+type QueueEffect =
   | CommonEffect
   | { readonly type: "revalidate" }
   | { readonly type: "createTurn"; readonly origin: "queue"; readonly queueEntryId: QueueEntryId }

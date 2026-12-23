@@ -12,7 +12,7 @@ const SCRIPT_FLAGS = new Set(["-command", "-c", "-lc", "/c"]);
 const DOUBLE_ESCAPES = '\\"$`\n';
 
 /** The words of a POSIX-quoted command line; null when its quotes don't close. */
-export function shellWords(s: string): string[] | null {
+function shellWords(s: string): string[] | null {
   const words: string[] = [];
   let word = "";
   let inWord = false;

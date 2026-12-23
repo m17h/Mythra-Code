@@ -13,14 +13,12 @@ lifecycle.md §4.4). Pure functions over usage records; the engine stores the re
   changes), bump `tableDate`. Not modelled: long-context tiers (Claude Haiku 5.5 over 100K, OpenAI
   over 272K), fast/priority tiers, batch, regional and US-only multipliers. A model missing from the
   table is "unknown", never $0.
-- `estimateRecord`, `turnTokens`: per-record cost; `estimated` for API-key and cloud billing,
-  `equivalent` for subscriptions, `unknown` without a price. `turnTokens` turns cumulative reports
-  into per-turn ones (CLAUDE-021, CODEX-018).
+- `estimateRecord`: per-record cost; `estimated` for API-key and cloud billing,
+  `equivalent` for subscriptions, `unknown` without a price.
 - `rollup`, `queryUsage`, `summarize`: group by provider, model, project, thread, local day or local
   month in a given IANA zone; rows never mix billing sources.
-- `evaluateBudgets`, `reachedBudgetId`, `budgetEvent`, `budgetHeadroom`: only `apiKey` spend counts.
-  The results feed core's `reduceBudget` (`spend` / `periodRolled`), the queue's `reachedBudgetId`
-  (Q1b, Q7) and child launches. Budgets only gate new paid turns; nothing here stops a running one.
+- `evaluateBudgets`, `reachedBudgetId`: only `apiKey` spend counts.
+  They hold the queue (Q1b, Q7) and child launches. Budgets only gate new paid turns; nothing here stops a running one.
 
 **Token convention adapters must follow:** `inputTokens` is uncached input only. OpenAI and Codex count
 cached tokens inside `input_tokens`, so their adapter subtracts `cachedInputTokens`. Reasoning tokens

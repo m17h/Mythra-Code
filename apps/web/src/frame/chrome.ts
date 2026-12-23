@@ -12,6 +12,7 @@ import {
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
+import { newValue, useValue } from "../data/value.ts";
 
 /** The page draws the caption buttons and drags the window from its top bars. */
 export function appChrome(): boolean {
@@ -23,19 +24,14 @@ export const toggleMaximize = () => void invoke(SHELL_COMMANDS.windowToggleMaxim
 /** Like any other close: quit, or hide to the tray when the user chose that. */
 export const close = () => void invoke(SHELL_COMMANDS.windowClose);
 
-let state: ShellWindowState = {
+const state = newValue<ShellWindowState>({
   maximized: false,
   maximizeHover: false,
   maximizePressed: false,
   shown: true,
   // Until the shell has said: a window that never hears from it isn't held back.
   inFront: true,
-};
-const listeners = new Set<() => void>();
-const set = (next: ShellWindowState) => {
-  state = next;
-  for (const l of listeners) l();
-};
+});
 
 /** Follows the shell's window state: maximized, the pointer on the maximize button, and shown. */
 export async function followWindow(): Promise<void> {
@@ -44,23 +40,16 @@ export async function followWindow(): Promise<void> {
     const next = ShellWindowState.safeParse(e.payload);
     if (!next.success) return;
     heard = true;
-    set(next.data);
+    state.set(next.data);
   });
   // Every change comes as an event; this is for a window that hasn't changed yet.
   const first = ShellWindowState.safeParse(await invoke(SHELL_COMMANDS.windowState));
-  if (first.success && !heard) set(first.data);
+  if (first.success && !heard) state.set(first.data);
 }
 
-export const windowState = () => state;
-
-export function onWindowState(l: () => void): () => void {
-  listeners.add(l);
-  return () => void listeners.delete(l);
-}
-
-export function useWindowState(): ShellWindowState {
-  return useSyncExternalStore(onWindowState, windowState);
-}
+export const windowState = state.get;
+export const onWindowState = state.subscribe;
+export const useWindowState = () => useValue(state);
 
 /** The window is the active one: the caption glyphs dim when it isn't, as native ones do. */
 export function useWindowActive(): boolean {
@@ -78,7 +67,7 @@ export function useWindowActive(): boolean {
 }
 
 /** Marks a top bar: its empty space drags the window, and a double-click there maximizes it. */
-export const DRAG_ATTR = "data-window-drag";
+const DRAG_ATTR = "data-window-drag";
 
 /** What stays a control inside a top bar; `data-no-drag` marks anything else. */
 const CONTROL = [

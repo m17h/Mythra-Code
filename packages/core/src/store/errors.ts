@@ -73,9 +73,6 @@ export class StoreClosed extends Error {
   override readonly name = "StoreClosed";
 }
 
-export type StoreError =
-  StorageUnavailable | SchemaTooNew | MigrationFailed | CommandIdReused | GuardFailed | StoreClosed;
-
 // SQLite primary result codes (https://sqlite.org/rescode.html). node:sqlite reports extended codes
 // in `errcode`; the low byte is the primary code.
 const SQLITE_READONLY = 8;

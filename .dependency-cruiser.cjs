@@ -46,17 +46,10 @@ module.exports = {
       to: { path: "^(apps/|packages/(?!voice/|protocol/))" },
     },
     {
-      name: "usage-imports-only-protocol-and-kit-types",
-      comment: "Usage reads provider-kit's usage event shape, never its runtime.",
+      name: "usage-imports-only-protocol",
       severity: "error",
       from: { path: "^packages/usage/" },
-      to: { path: "^(apps/|packages/(?!usage/|protocol/|provider-kit/))" },
-    },
-    {
-      name: "usage-imports-provider-kit-types-only",
-      severity: "error",
-      from: { path: "^packages/usage/" },
-      to: { path: "^packages/provider-kit/", dependencyTypesNot: ["type-only"] },
+      to: { path: "^(apps/|packages/(?!usage/|protocol/))" },
     },
     {
       name: "only-core-and-engine-import-voice-and-usage",

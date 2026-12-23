@@ -180,7 +180,7 @@ function heldBack(script: FakeServerScript, ms: number): FakeServerScript {
 }
 
 /** Every contract scenario, played from a recording of the installed Codex (0.177.1). */
-export function contractScripts(): Record<ContractScenario, FakeServerScript> {
+function contractScripts(): Record<ContractScenario, FakeServerScript> {
   const plain = recordedScript("plain");
   return {
     stream: plain,

@@ -40,12 +40,12 @@ export function claudeImports(file: string, text: string): string[] {
   return out;
 }
 
-export function importsFile(claude: TextFile, target: string): boolean {
+function importsFile(claude: TextFile, target: string): boolean {
   return claude.exists && claudeImports(claude.path, claude.text).some((p) => samePath(p, target));
 }
 
 /** The import line for a CLAUDE.md at `claudePath` pointing at `agentsPath`. */
-export function importLine(claudePath: string, agentsPath: string): string {
+function importLine(claudePath: string, agentsPath: string): string {
   const rel = relative(dirname(claudePath), agentsPath).split(sep).join("/");
   return `@${rel}`;
 }
@@ -96,7 +96,7 @@ export async function readSyncFiles(dir: string): Promise<SyncFiles> {
  * For `diverged` files: `useAgents` drops CLAUDE.md's text; `useClaude` moves CLAUDE.md's text into
  * AGENTS.md; `keepBoth` keeps CLAUDE.md's text below the import, so Claude sees both and nothing is lost.
  */
-export type LinkResolution = "useAgents" | "useClaude" | "keepBoth";
+type LinkResolution = "useAgents" | "useClaude" | "keepBoth";
 
 export type LinkResult =
   | { status: "linked"; written: string[]; sync: InstructionsSyncStatus }

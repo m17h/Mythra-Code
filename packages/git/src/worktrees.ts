@@ -21,7 +21,7 @@ const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const SLUG = /^[a-z0-9][a-z0-9._-]{0,47}$/;
 
 /** What Mythra records when it creates a worktree; its presence is the ownership proof. */
-export interface WorktreeMarker {
+interface WorktreeMarker {
   v: 1;
   by: "mythra-code";
   id: string;

@@ -74,20 +74,6 @@ export const SAFE_READS: ReadonlySet<string> = new Set([
   "fuzzyFileSearch",
 ]);
 
-/**
- * Requests that can spend money; the account is checked before each one.
- * quirk: CODEX-003
- */
-export const BILLED: ReadonlySet<string> = new Set([
-  "thread/start",
-  "thread/resume",
-  "thread/fork",
-  "turn/start",
-  "turn/steer",
-  "review/start",
-  "thread/compact/start",
-]);
-
 /** Methods shared mode must never send: they change the user's own Codex. quirk: CODEX-003, CODEX-005 */
 export const SHARED_FORBIDDEN: ReadonlySet<string> = new Set([
   "account/logout",
@@ -131,10 +117,4 @@ export function malformedString(value: unknown): string | null {
     }
   }
   return null;
-}
-
-/** Truncates by code point, never splitting a surrogate pair. quirk: CODEX-017 */
-export function truncateCodePoints(s: string, max: number): string {
-  const cps = Array.from(s);
-  return cps.length <= max ? s : cps.slice(0, max).join("");
 }

@@ -6,13 +6,7 @@ import { indexDigest, knownClean, knownSeed, rememberClean, rememberSeed } from 
 import { GitError, isGitError } from "./errors.ts";
 import { knownPin, rememberPin } from "./known-pin.ts";
 import { toGitEnvPath } from "./paths.ts";
-import {
-  type HeadLocation,
-  locateHead,
-  locateRepo,
-  type ObjectFormat,
-  type RepoLocation,
-} from "./repo.ts";
+import { type HeadLocation, locateHead, type ObjectFormat, type RepoLocation } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
 import { markSkipped, maybeSparse } from "./sparse.ts";
@@ -207,42 +201,6 @@ export async function captureSnapshot(
   return snapshot;
 }
 
-/** Read a snapshot back from its id (with scope) or full ref. */
-export async function loadSnapshot(
-  git: Git,
-  at: string,
-  idOrRef: string,
-  scope?: string,
-): Promise<Snapshot> {
-  const loc = await locateRepo(git, at);
-  const ref = idOrRef.startsWith(SNAPSHOT_REF_PREFIX) ? idOrRef : snapshotRef(idOrRef, scope);
-  const r = await git.run(["rev-parse", "-q", "--verify", `${ref}^{commit}`], {
-    cwd: loc.root,
-    okCodes: [0, 1],
-  });
-  if (r.code !== 0) throw new GitError("not-found", `No snapshot at ${ref}`);
-  const commit = r.stdout.toString("utf8").trim();
-  const body = await git.text(["cat-file", "commit", commit], { cwd: loc.root });
-  const tree = /^tree (\S+)$/m.exec(body)?.[1];
-  const time = /^committer .* (\d+) [+-]\d{4}$/m.exec(body)?.[1];
-  const headField = /^Mythra-Head: (\S+)$/m.exec(body)?.[1];
-  const indexField = /^Mythra-Index: (\S+)$/m.exec(body)?.[1];
-  if (!tree || !time || !headField || !indexField) {
-    throw new GitError("invalid", `${ref} isn't a Mythra snapshot`);
-  }
-  return {
-    objectFormat: loc.objectFormat,
-    id: ref.slice(ref.lastIndexOf("/") + 1),
-    ref,
-    commit,
-    tree,
-    head: headField === "none" ? null : headField,
-    indexTree: indexField === "conflicted" ? null : indexField,
-    createdAt: Number(time) * 1000,
-    label: /^Mythra-Label: (.*)$/m.exec(body)?.[1] ?? null,
-  };
-}
-
 /**
  * A stable identity for a snapshot's content. Check results are bound to it; a result whose
  * identity differs from the current tree's is stale.
@@ -254,9 +212,4 @@ export function treeIdentity(t: Pick<CapturedTrees, "objectFormat" | "tree">): s
 /** The tree on disk now, by its id alone: nothing is written to the repository. */
 export async function hashTree(git: Git, at: string): Promise<string> {
   return (await captureTrees(git, await locateHead(git, at), { discard: true })).tree;
-}
-
-/** The identity of what's on disk now, without creating a ref. */
-export async function currentTreeIdentity(git: Git, at: string): Promise<string> {
-  return treeIdentity(await captureTrees(git, await locateHead(git, at), { discard: true }));
 }

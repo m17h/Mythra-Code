@@ -49,7 +49,7 @@ import type { Versions, WsLimits } from "./ws/types.ts";
 type FeaturePorts = core.FeaturePorts;
 
 /** An extra endpoint on the loopback server, any method. Host and Origin are checked first. */
-export interface ExtraRoute {
+interface ExtraRoute {
   /** "none" for routes that check their own credentials (e.g. `/mcp` with its per-run token). */
   auth: Auth;
   handler: Handler;
@@ -101,7 +101,7 @@ export interface ComposeOptions {
 }
 
 /** What a feature factory gets; everything is built before the engine itself. */
-export interface FeatureContext {
+interface FeatureContext {
   paths: EnginePaths;
   log: Log;
   providers: core.AdapterProviderPort;

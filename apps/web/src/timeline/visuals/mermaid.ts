@@ -14,7 +14,7 @@ import {
   MERMAID_CONFIG,
 } from "../../visuals/index.ts";
 
-export const RENDERER_ID = "mythra-mermaid-renderer";
+const RENDERER_ID = "mythra-mermaid-renderer";
 const READY_TIMEOUT_MS = 30_000;
 const RENDER_TIMEOUT_MS = 20_000;
 const CACHE_MAX = 100;

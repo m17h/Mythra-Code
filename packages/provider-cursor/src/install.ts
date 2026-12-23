@@ -40,7 +40,7 @@ export function installRoot(
 }
 
 /** `[date, time]` from a build folder name, for ordering; null when it isn't a build folder. */
-export function buildKey(name: string): [number, number] | null {
+function buildKey(name: string): [number, number] | null {
   const m = VERSION_DIR.exec(name);
   if (!m) return null;
   const pad = (s: string | undefined) => (s ?? "").padStart(2, "0");

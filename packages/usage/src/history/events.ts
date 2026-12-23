@@ -53,9 +53,6 @@ export interface SessionFacts {
 /** Where a parser reports what a log says about a session; the scan stores it with the requests. */
 export type FactSink = (session: string, facts: SessionFacts) => void;
 
-/** A parser's verdict on one line: an event, nothing to count, or a line that isn't JSON. */
-export type LineResult = UsageEvent | null | "malformed";
-
 /** A 53-bit integer key (it fits a JS number and SQLite's INTEGER PRIMARY KEY). */
 export function keyId(source: string): number {
   const h = createHash("sha1").update(source).digest();

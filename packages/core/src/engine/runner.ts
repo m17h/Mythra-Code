@@ -16,40 +16,18 @@ import type {
 } from "@mythra/protocol";
 import type { NormalizedEvent, ProviderError, TokenUsage, TurnImage } from "@mythra/provider-kit";
 import { isProviderError } from "@mythra/provider-kit";
-import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
-import { sessionProfile } from "../delegation/profile.ts";
 import { readTurnImages } from "../visuals/attachments.ts";
-import { sessionPlan, sessionStarted } from "./account-session.ts";
+import { sessionStarted } from "./account-session.ts";
 import { isResolved } from "./binding.ts";
-import { ensureChatFolder } from "./chats.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
+import { endSession, type LiveSession, openSession, wantedSession } from "./live-session.ts";
 import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipeline.ts";
-import type { AgentSessionTools, OpenedSession } from "./ports.ts";
 import { openRequestInStep, requestEvent } from "./requests.ts";
-import { recordSession, type SessionRecord, sessionContext } from "./session-record.ts";
+import type { SessionRecord } from "./session-record.ts";
 import { type SteerOutcome, steerSession } from "./steer.ts";
-import { iso } from "./support.ts";
 import { snapshot, turnEvent } from "./turns.ts";
-import { loadView, type ThreadStep, type ThreadView, workDir } from "./view.ts";
-
-interface LiveSession {
-  /** What the session was opened for; empty once it mustn't be used for another turn. */
-  key: string;
-  provider: ProviderId;
-  generation: number;
-  opened: OpenedSession;
-  closed: boolean;
-  usage: TokenUsage | null;
-  /** Its `/mcp` tools and their credential; null without them, and once the session ended. */
-  tools: AgentSessionTools | null;
-}
-
-function endSession(live: LiveSession): void {
-  live.closed = true;
-  live.tools?.release();
-  live.tools = null;
-}
+import { loadView, type ThreadStep, type ThreadView } from "./view.ts";
 
 export interface RunnerHost {
   readonly io: ActorIo;
@@ -310,107 +288,14 @@ export class Runner implements PipelineHost {
     });
   }
 
-  /**
-   * Reuses the live session when the binding, folder, injected context and sub-agent guidance
-   * match; otherwise opens (or resumes) one. A Relay folder change or new guidance thus reaches a
-   * thread on its next turn, never a running one. The binding is the turn's own, captured when it
-   * was sent: a billing or sign-in switched since then opens a session that bills the new one
-   * (decisions/0011), never reuses one that bills the old.
-   */
+  /** The live session when it's what this turn needs (`wantedSession`), else a new one. */
   async #session(v: ThreadView): Promise<LiveSession> {
-    const b = v.activeTurn?.binding ?? v.thread.binding;
-    const cwd = workDir(v);
-    await ensureChatFolder(v.project, cwd);
-    const context = await sessionContext(this.io, v, cwd, (m, e) => this.#host.log(m, e));
-    const guidance = await readGuidance(this.io.store);
-    const key = JSON.stringify([
-      b.provider,
-      b.model,
-      b.effort,
-      b.permissionMode,
-      b.billing,
-      b.authFingerprint,
-      b.account ?? null,
-      cwd,
-      context?.digest ?? null,
-      guidance,
-    ]);
+    const want = await wantedSession(this.io, v, (m, e) => this.#host.log(m, e));
     const cur = this.#live;
-    if (cur && !cur.closed && cur.key === key) return cur;
+    if (cur && !cur.closed && cur.key === want.key) return cur;
     this.drop();
-    const generation = (v.thread.providerSession?.runtimeGeneration ?? 0) + 1;
-    const holder: { live: LiveSession | null; usage: TokenUsage | null } = {
-      live: null,
-      usage: null,
-    };
-    // A session resumes only on its own provider and account, unless the user carried it over
-    // to another account (M3.38).
-    const { resume, carry } = sessionPlan(v.thread, b);
-    const profile = await sessionProfile(this.io, v, generation);
-    const tools = this.io.ports.agentTools?.sessionOpening(profile) ?? null;
-    // Only a session that can delegate gets the guidance (M3.24); a child at the limit can't.
-    const steer = guidanceBlock(guidance, profile);
-    const instructions = [
-      ...(context?.instructions ?? []),
-      ...(tools?.instructions ?? []),
-      ...(steer ? [steer] : []),
-    ];
-    let opened: OpenedSession;
-    try {
-      opened = await this.io.ports.providers.open({
-        threadId: v.thread.id,
-        provider: b.provider,
-        model: b.model,
-        effort: b.effort,
-        permissionMode: b.permissionMode,
-        ...(b.billing === "subscription" || b.billing === "apiKey" ? { billing: b.billing } : {}),
-        cwd,
-        generation,
-        ...(resume ? { resumeSessionId: resume } : {}),
-        ...(b.account ? { account: b.account } : {}),
-        ...(carry ? { carry } : {}),
-        ...(instructions.length ? { instructions } : {}),
-        ...(context?.skillRoots.length ? { skillRoots: context.skillRoots } : {}),
-        ...(tools ? { mcpServers: tools.mcpServers } : {}),
-        onSessionEvent: (e) => {
-          if (e.type === "exited" && holder.live) endSession(holder.live);
-          // What a resumed session had used before: earlier turns are billed already.
-          if (resume && e.type === "unsolicited" && e.event.type === "usage") {
-            if (holder.live) holder.live.usage ??= e.event.usage;
-            else holder.usage = e.event.usage;
-          }
-        },
-      });
-    } catch (err) {
-      tools?.release();
-      throw err;
-    }
-    if (this.#halted) {
-      tools?.release();
-      await opened.session.close().catch(() => {});
-      throw new Error("engine halted");
-    }
-    this.#record = recordSession({
-      at: iso(this.io.ports.clock.now()),
-      generation,
-      resumed: !!opened.resumed || opened.carried === "transcript",
-      view: v,
-      cwd,
-      profile,
-      context,
-      tools,
-      guidance: steer,
-    });
-    const live: LiveSession = {
-      key,
-      provider: b.provider,
-      generation,
-      opened,
-      closed: false,
-      usage: holder.usage,
-      tools,
-    };
-    holder.live = live;
+    const { live, record } = await openSession(this.io, v, want, () => this.#halted);
+    this.#record = record;
     this.#live = live;
     return live;
   }

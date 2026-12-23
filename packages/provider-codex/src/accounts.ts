@@ -15,7 +15,7 @@ import {
 import { expandHome, reconcileConfigToml } from "./home.ts";
 
 /** Copied from the user's folder whenever they change there. */
-export const CODEX_SHARED_FILES = ["config.toml", "AGENTS.md"] as const;
+const CODEX_SHARED_FILES = ["config.toml", "AGENTS.md"] as const;
 
 export const codexAccounts: AccountSupport = {
   homeEnv: "CODEX_HOME",

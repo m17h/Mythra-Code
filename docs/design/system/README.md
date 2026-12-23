@@ -27,7 +27,7 @@ docs disagree, these docs win, and the difference is called out. Never open or c
 
 | Plan item | Start from |
 | --- | --- |
-| M2.7 app frame | layout.md, motion.md (sidebar, panel, drawer, layers), primitives.md (toolbar controls, tooltips, menus), screens.md › New thread. Also delete `apps/web/src/style.css` (the M1.8 placeholder) |
+| M2.7 app frame | layout.md, motion.md (sidebar, panel, drawer, layers), primitives.md (toolbar controls, tooltips, menus), screens.md › New thread. |
 | M2.8 timeline | screens.md › Running thread, Condensed run, Sub-agent view; primitives.md › Code blocks, State glyphs; motion.md › arrivals and ride/room/gap |
 | M2.9 composer | screens.md › Composer and its pickers; primitives.md › Pickers, Inputs |
 | M3 UI items | screens.md for the screen; primitives.md for its parts; tokens.md › Appearance for M3.20 |

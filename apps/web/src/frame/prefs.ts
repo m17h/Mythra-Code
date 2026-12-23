@@ -22,7 +22,7 @@ export interface FramePrefs {
   drawers: Record<string, DrawerPref>;
 }
 
-export const DEFAULT_PREFS: FramePrefs = {
+const DEFAULT_PREFS: FramePrefs = {
   sidebarOpen: true,
   agentsOpen: false,
   sidebarW: null,

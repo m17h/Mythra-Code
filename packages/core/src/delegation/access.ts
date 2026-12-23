@@ -1,7 +1,7 @@
 // The permission ceiling (subagents.md §5.2): a child's access never exceeds its parent's (I-C1).
 import type { AccessLevel, Request, RequestAnswer } from "@mythra/protocol";
 
-export const ACCESS_LADDER: readonly AccessLevel[] = ["readOnly", "ask", "autoEdit", "full"];
+const ACCESS_LADDER: readonly AccessLevel[] = ["readOnly", "ask", "autoEdit", "full"];
 
 export const accessRank = (a: AccessLevel): number => ACCESS_LADDER.indexOf(a);
 

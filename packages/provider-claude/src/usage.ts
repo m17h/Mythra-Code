@@ -89,7 +89,7 @@ const AUTH_ERRORS = new Set([
  * `errors[]`, else a generic message; never a stringified object.
  * quirk: CLAUDE-023
  */
-export function errorText(result: Rec): string {
+function errorText(result: Rec): string {
   const r = typeof result.result === "string" ? result.result.trim() : "";
   if (r) return r;
   const errors = Array.isArray(result.errors)

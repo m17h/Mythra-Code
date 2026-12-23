@@ -199,7 +199,7 @@ export interface DiskPort extends FeaturePort {
 }
 
 /** Mythra's own sign-in to GitHub (decisions/0017, 7). Its token never comes out of the feature. */
-export interface GitHubPort extends FeaturePort {
+interface GitHubPort extends FeaturePort {
   /** Who commits in a new project when the user has no Git identity; null when not signed in. */
   identity?(): Promise<GitIdentity | null>;
   /**

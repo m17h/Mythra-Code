@@ -3,9 +3,10 @@
 // all, so while an agent works in it, nothing is removed.
 import type { CleanupTarget, ProjectId } from "@mythra/protocol";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useCommand } from "../../data/commands.ts";
 import { useClient } from "../../data/hooks.ts";
+import { newValue, useValue } from "../../data/value.ts";
 import { message } from "../../project/data.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
@@ -22,23 +23,15 @@ interface Asked {
   name: string;
 }
 
-let asked: Asked | null = null;
-const listeners = new Set<() => void>();
-function set(next: Asked | null) {
-  asked = next;
-  for (const l of listeners) l();
-}
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => listeners.delete(l);
-};
+const asked = newValue<Asked | null>(null);
 
-export const openRemoveProject = (project: Asked) => set({ id: project.id, name: project.name });
-export const closeRemoveProject = () => set(null);
+export const openRemoveProject = (project: Asked) =>
+  asked.set({ id: project.id, name: project.name });
+export const closeRemoveProject = () => asked.set(null);
 
 /** Mounted once, in the frame: the project's row, and its menu with it, go when it's removed. */
 export function RemoveProjectHost() {
-  const project = useSyncExternalStore(subscribe, () => asked);
+  const project = useValue(asked);
   // The dialog plays its exit with what it showed.
   const [shown, setShown] = useState<{ project: Asked; n: number } | null>(null);
   if (project && project !== shown?.project) setShown({ project, n: (shown?.n ?? 0) + 1 });

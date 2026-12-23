@@ -31,7 +31,7 @@ const error = (id: JsonRpcRequest["id"], code: number, message: string): JsonRpc
 const toolDefinitions = new Map<AgentToolName, object>();
 
 /** The advertised definition; JSON Schema generated from the Zod input, so the two can't drift. */
-export function toolDefinition(name: AgentToolName): object {
+function toolDefinition(name: AgentToolName): object {
   let def = toolDefinitions.get(name);
   if (!def) {
     const { $schema: _s, ...inputSchema } = agentToolJsonSchema(name) as Record<string, unknown>;
@@ -46,7 +46,7 @@ export function toolDefinition(name: AgentToolName): object {
   return def;
 }
 
-export function toolsFor(cred: Credential): AgentToolName[] {
+function toolsFor(cred: Credential): AgentToolName[] {
   return offeredTools(AGENT_TOOL_NAMES, cred);
 }
 

@@ -307,7 +307,7 @@ export function denyRoutedInStep(
 }
 
 /** A deny the provider understands: its own deny option, or every question declined with `reason`. */
-export function denialOf(request: Request, reason: string): RequestAnswer | null {
+function denialOf(request: Request, reason: string): RequestAnswer | null {
   const p = request.prompt;
   if (p.kind === "question") {
     const text = `No answer: ${reason}`;

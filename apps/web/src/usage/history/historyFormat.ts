@@ -6,7 +6,7 @@ import { dateFormat, dateRangeFormat, dayKey, numberFormat } from "../../locale.
 import type { HistoryAmount, HistoryBucket, HistoryGrouping, Stack } from "./historyData.ts";
 
 export type Measure = "cost" | "tokens";
-export type Kind = "input" | "output" | "cacheRead" | "cacheWrite";
+type Kind = "input" | "output" | "cacheRead" | "cacheWrite";
 
 export interface Series {
   /** A token kind, or a provider id. */
@@ -16,7 +16,7 @@ export interface Series {
   slot: number;
 }
 
-export const KINDS: readonly { key: Kind; label: string }[] = [
+const KINDS: readonly { key: Kind; label: string }[] = [
   { key: "input", label: "Input" },
   { key: "output", label: "Output" },
   { key: "cacheRead", label: "Cache reads" },

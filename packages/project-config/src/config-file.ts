@@ -16,7 +16,7 @@ import { AgentSettingsLayer } from "@mythra/protocol";
 import { readTextFile, type WriteResult, writeTextFile } from "./textfile.ts";
 
 export const PROJECT_CONFIG_FILE = join(".mythra", "project.json");
-export const PROJECT_CONFIG_VERSION = 1;
+const PROJECT_CONFIG_VERSION = 1;
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 export type JsonObject = { [k: string]: Json };
@@ -24,7 +24,7 @@ export type JsonObject = { [k: string]: Json };
 /** Upgrades a raw object from version `from` to `from + 1`. Must keep keys it doesn't touch. */
 export type Migration = (raw: JsonObject) => JsonObject;
 /** Keyed by the version each migration upgrades from. Empty until version 2 exists. */
-export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+const MIGRATIONS: Readonly<Record<number, Migration>> = {};
 
 export interface SectionProblem {
   path: string;
@@ -141,7 +141,7 @@ export async function readProjectConfig(projectRoot: string): Promise<ProjectCon
  */
 export type ConfigPatch = { [k: string]: Json | undefined };
 
-export function applyPatch(base: JsonObject, patch: ConfigPatch): JsonObject {
+function applyPatch(base: JsonObject, patch: ConfigPatch): JsonObject {
   const out: JsonObject = { ...base };
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined) continue;

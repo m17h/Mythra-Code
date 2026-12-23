@@ -11,7 +11,7 @@
 
 export const MIN_CLAUDE_VERSION = "2.1.326";
 
-export type Version = readonly [number, number, number];
+type Version = readonly [number, number, number];
 
 /** `2.1.346 (Claude Code)` → `2.1.346`. Banner text and anything without X.Y.Z → null. */
 export function parseVersion(text: string): string | null {

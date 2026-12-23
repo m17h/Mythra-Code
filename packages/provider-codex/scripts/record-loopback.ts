@@ -28,16 +28,13 @@ import {
   buildProviderEnv,
   createProcessLauncher,
   type OpenOptions,
-  type ProcessLauncher,
-  type ProviderSession,
   TurnReader,
-  turnStreamProblems,
 } from "@mythra/provider-kit";
 import { codexAccounts } from "../src/accounts.ts";
 import { type CodexAdapter, createCodexAdapter } from "../src/adapter.ts";
-import { delegationPins } from "../src/config.ts";
 import { prepareIsolatedHome } from "../src/home.ts";
 import { writePlugin } from "../src/testing/plugin.ts";
+import { answering, finish, turn, withoutPins } from "./lib/drive.ts";
 import { startLoopback } from "./lib/loopback.ts";
 import { FIXTURES, Recording } from "./lib/recording.ts";
 
@@ -145,28 +142,6 @@ async function windowsLogin(): Promise<void> {
   writeFileSync(join(FIXTURES, "windowslogin.json"), `${JSON.stringify(fixture, null, 2)}\n`);
 }
 
-async function turn(s: ProviderSession, text: string): Promise<void> {
-  await finish(new TurnReader(s.send({ text })));
-}
-
-/** A turn in which the user gives these answers, in turn, to what Mythra asks. */
-async function answering(s: ProviderSession, optionIds: readonly string[]): Promise<void> {
-  const r = new TurnReader(s.send({ text: "Use your tools." }));
-  const seen = new Set<string>();
-  for (const optionId of optionIds) {
-    const asked = await r.waitFor("request.opened", 60_000, (e) => !seen.has(e.requestId));
-    seen.add(asked.requestId);
-    await s.respond(asked.requestId, { kind: "approval", optionId });
-  }
-  await finish(r);
-}
-
-async function finish(r: TurnReader): Promise<void> {
-  const events = await r.finish(60_000);
-  console.log(`  ${events.map((e) => e.type).join(", ")}: ${JSON.stringify(r.terminal())}`);
-  for (const problem of turnStreamProblems(events)) console.log(`  PROBLEM: ${problem}`);
-}
-
 interface Scenario {
   /** Added to the end of the home's config.toml. */
   config?: string;
@@ -180,21 +155,6 @@ interface Scenario {
 
 const AGENTS_ON =
   "[agents]\nenabled = true\n\n[features]\nmulti_agent = true\nmulti_agent_v2 = true\n";
-
-/** Codex as it runs without Mythra's pins: they're taken out of what's sent to it. */
-function withoutPins(launcher: ProcessLauncher): ProcessLauncher {
-  // Each pin stands before something else (the question tool's feature), so its comma goes too.
-  const { agents, features } = delegationPins();
-  const pins = [`"agents":${JSON.stringify(agents)},`, `${JSON.stringify(features).slice(1, -1)},`];
-  const unpinned = (text: string) => pins.reduce((t, pin) => t.replace(pin, ""), text);
-  return {
-    ...launcher,
-    spawn(spec) {
-      const proc = launcher.spawn(spec);
-      return { ...proc, write: (text, o) => proc.write(unpinned(text), o) };
-    },
-  };
-}
 
 /** On two generations of models: which tools are offered, and what a call to start one does. */
 async function ownAgents(options: OpenOptions, adapter: () => CodexAdapter) {

@@ -20,7 +20,7 @@ import { requestsWakeText, requestView } from "./request-views.ts";
 import { latestTaskOf, loadTask } from "./tasks.ts";
 
 /** How long a parent has to answer before the engine denies the request. */
-export const ANSWER_WINDOW_MS = 10 * 60_000;
+const ANSWER_WINDOW_MS = 10 * 60_000;
 
 export interface RouteRow {
   request_id: string;
@@ -56,7 +56,7 @@ export const requestIdsOf = (w: { request_ids?: string }): string[] => list(w.re
  * Takes requests out of a wake that hasn't gone out (planned or held). A wake left with nothing
  * at all is superseded and never sent. One call per wake per transaction.
  */
-export async function dropRequestsFromWake(
+async function dropRequestsFromWake(
   ctx: DelegationCtx,
   tx: Tx,
   wakeId: string,
@@ -84,7 +84,7 @@ export async function dropRequestsFromWake(
 export const loadRoute = (store: Store, requestId: string) =>
   store.get<RouteRow>("SELECT * FROM child_requests WHERE request_id = ?", [requestId]);
 
-export const openRoutes = (store: Store, where: string, params: readonly unknown[]) =>
+const openRoutes = (store: Store, where: string, params: readonly unknown[]) =>
   store.all<RouteRow>(
     `SELECT * FROM child_requests WHERE state != 'closed' AND ${where} ORDER BY created_at`,
     params as never,
@@ -164,7 +164,7 @@ async function denyInChild(ctx: DelegationCtx, req: Request, reason: string): Pr
 }
 
 /** R11: no parent agent can answer this request, so it's denied with `reason` on the child. */
-export async function denyRoute(ctx: DelegationCtx, requestId: string, reason: string) {
+async function denyRoute(ctx: DelegationCtx, requestId: string, reason: string) {
   const req = await loadRequest(ctx.core.store, requestId);
   const denied = req?.state === "open" ? await denyInChild(ctx, req, reason) : false;
   await closeRoute(ctx, requestId, denied ? "denied" : settledAs(req), reason);

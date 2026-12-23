@@ -77,7 +77,7 @@ function code(r: Rng): string {
   return ["```ts", ...lines, "```"].join("\n");
 }
 
-export function diff(r: Rng): string {
+function diff(r: Rng): string {
   const file = pick(r, FILES);
   const at = between(r, 10, 400);
   const lines = Array.from({ length: between(r, 12, 36) }, (_, i) => {

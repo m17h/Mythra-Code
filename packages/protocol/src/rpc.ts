@@ -40,9 +40,6 @@ export const JsonRpcNotification = z.object({
 });
 export type JsonRpcNotification = z.infer<typeof JsonRpcNotification>;
 
-/** Any frame the engine sends. */
-export const EngineFrame = z.union([JsonRpcSuccess, JsonRpcFailure, JsonRpcNotification]);
-
 // ── hello ────────────────────────────────────────────────────────────────────
 
 export const ClientKind = z.enum(["desktop", "web", "phone", "test"]);
@@ -149,9 +146,4 @@ export interface CommandResult<R> {
   watermark: Watermark;
   revs: Record<string, number>;
   result: R;
-}
-
-/** The key used in `CommandResult.revs`. */
-export function revKey(type: string, id: string): string {
-  return `${type}:${id}`;
 }

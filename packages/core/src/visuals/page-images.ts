@@ -34,7 +34,7 @@ const escaped = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
 /** The paths a picture's address could mean, best first (none for a network share); null when it isn't a file's. */
-export function pathsOf(raw: string): string[] | null {
+function pathsOf(raw: string): string[] | null {
   let s = decoded(raw).trim();
   if (!s || s.startsWith("#") || s.startsWith("//") || /\$\{|\{\{|<%/.test(s)) return null;
   const file = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(s);

@@ -2,7 +2,8 @@
 // reply (loading older pages when it's further up), then the reply brings the passage to the middle
 // and lights it once. The request waits here until the reply is drawn.
 import type { FeedbackPassage } from "@mythra/protocol";
-import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { newValue, useValue } from "../data/value.ts";
 import type { Row } from "../timeline/rows.ts";
 import { findPassage, rectsOf } from "./passage.ts";
 
@@ -11,22 +12,12 @@ interface Wanted {
   passage: FeedbackPassage;
 }
 
-let wanted: Wanted | null = null;
-const listeners = new Set<() => void>();
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => listeners.delete(l);
-};
-
-function set(next: Wanted | null) {
-  wanted = next;
-  for (const l of listeners) l();
-}
+const wanted = newValue<Wanted | null>(null);
 
 export const showPassage = (threadId: string, passage: FeedbackPassage) =>
-  set({ threadId, passage });
+  wanted.set({ threadId, passage });
 
-const useWanted = () => useSyncExternalStore(subscribe, () => wanted);
+const useWanted = () => useValue(wanted);
 
 /** For the timeline, whose rows come and go as they scroll. */
 export function useScrollToPassage(t: {
@@ -44,11 +35,11 @@ export function useScrollToPassage(t: {
   useEffect(() => {
     if (want?.threadId !== t.threadId) return;
     t.leave();
-    if (wanted !== want) return; // on screen already: the reply took it
+    if (wanted.get() !== want) return; // on screen already: the reply took it
     const row = t.rows.findIndex((r) => r.key === want.passage.itemId);
     if (row >= 0) t.scrollTo(row);
     else if (t.loadOlder) t.loadOlder();
-    else if (!t.hasMore) set(null);
+    else if (!t.hasMore) wanted.set(null);
   });
 }
 
@@ -69,8 +60,8 @@ export function useLitPassage(itemId: string, box: RefObject<HTMLElement | null>
   const frame = useRef(0);
   useEffect(() => {
     const el = box.current;
-    if (!mine || !el || wanted !== mine) return;
-    set(null);
+    if (!mine || !el || wanted.get() !== mine) return;
+    wanted.set(null);
     const target = findPassage(el, mine.passage.text) ?? whole(el);
     cancelAnimationFrame(frame.current);
     // Two frames on, when the timeline's own scroll to the row has landed.

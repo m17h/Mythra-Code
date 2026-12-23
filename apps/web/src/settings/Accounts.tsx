@@ -25,7 +25,7 @@ type Provider = EntityOf<"provider">;
 export type Account = NonNullable<Provider["accounts"]>[number];
 
 /** An account's state, in words: who it's signed in as and on which plan, or the step that's left. */
-export function accountState(a: Account): { ok: boolean; todo?: boolean; text: string } {
+function accountState(a: Account): { ok: boolean; todo?: boolean; text: string } {
   if (a.status === "ready") {
     const plan = a.auth.billing === "subscription" && a.email ? a.auth.label : "";
     const who = a.email ?? a.auth.label;
