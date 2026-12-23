@@ -131,7 +131,8 @@ export function FrameProvider({ children }: { children: ReactNode }) {
       agentsEl,
       prefs,
       layout,
-      toggleSidebar: () =>
+      toggleSidebar: () => {
+        const focused = sidebarEl.current?.contains(document.activeElement);
         move(() => {
           const next = toggleSidebar(layoutRef.current, {
             sidebarOpen: prefsStore.get().sidebarOpen,
@@ -141,7 +142,13 @@ export function FrameProvider({ children }: { children: ReactNode }) {
           prefsStore.set((p) =>
             p.sidebarOpen === next.sidebarOpen ? p : { ...p, sidebarOpen: next.sidebarOpen },
           );
-        }),
+        });
+        // Closed, it can't hold the focus: its toggle takes it (a layer's own, with one open).
+        if (focused)
+          [...document.querySelectorAll<HTMLElement>("[data-sidebar-toggle]")]
+            .find((el) => !el.closest("[inert]"))
+            ?.focus({ preventScroll: true });
+      },
       closePeek,
       toggleAgents: () => move(() => prefsStore.set((p) => ({ ...p, agentsOpen: !p.agentsOpen }))),
       drawer: (threadId) => prefs.drawers[threadId] ?? CLOSED_DRAWER,
