@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rpcError } from "./errors.ts";
-import { isId } from "./ids.ts";
+import { ThreadId } from "./ids.ts";
 import { paramsSchema } from "./registry.ts";
 import { DeltaOp } from "./subscriptions.ts";
 import { negotiateProtocol } from "./version.ts";
@@ -19,9 +19,10 @@ describe("negotiateProtocol", () => {
 
 describe("ids", () => {
   it("rejects a wrong prefix and unsafe bodies", () => {
-    expect(isId("ThreadId", "thr_01JFX0THREAD0000000000001")).toBe(true);
-    expect(isId("ThreadId", "trn_01JFX0THREAD0000000000001")).toBe(false);
-    expect(isId("ThreadId", "thr_../etc")).toBe(false);
+    const ok = (id: string) => ThreadId.safeParse(id).success;
+    expect(ok("thr_01JFX0THREAD0000000000001")).toBe(true);
+    expect(ok("trn_01JFX0THREAD0000000000001")).toBe(false);
+    expect(ok("thr_../etc")).toBe(false);
   });
 });
 

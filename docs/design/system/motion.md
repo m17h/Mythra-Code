@@ -16,7 +16,7 @@ never in the way, and only `transform` and `opacity`. The round 3.1 clips
 | `--dur-exit` | 120 ms | every exit |
 | `--dur-layer-exit` | 170 ms | a layer closing: a 6 px drop and fade |
 | `--dur-sheen` | 900 ms | the one sweep of light across a landing card, once |
-| `--stagger` · `--stagger-line` | 40 · 24 ms | items arriving together · streamed output lines |
+| `--stagger` | 40 ms | items arriving together |
 | `--delay-room` | 90 ms | an arrival that waits for room (below) |
 | `--delay-push` | 72 ms | the arriving view starts this long after the leaving one |
 | `--tip-delay` · `--tip-warm` | 450 · 600 ms | tooltip delay · then instant while warm |

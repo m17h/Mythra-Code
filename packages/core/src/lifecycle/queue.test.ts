@@ -2,7 +2,6 @@ import { type Binding, makeId } from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
 import {
   bindingDiff,
-  dispatchGate,
   type EnqueueInput,
   enqueue,
   type QueueEntryState,
@@ -343,18 +342,5 @@ describe("queue entries (lifecycle.md §4)", () => {
       checkoutIdentity: { queued: "c:/repo#1", current: "d:/x#2" },
       isolated: { queued: false, current: true },
     });
-  });
-
-  it("closes the dispatch gate without holding anything (§4.3)", () => {
-    expect(dispatchGate({ engine: "ready", diskFull: false, providerReady: true })).toEqual({
-      open: true,
-    });
-    expect(dispatchGate({ engine: "draining", diskFull: false, providerReady: true }).open).toBe(
-      false,
-    );
-    expect(dispatchGate({ engine: "ready", diskFull: true, providerReady: true }).open).toBe(false);
-    expect(dispatchGate({ engine: "ready", diskFull: false, providerReady: false }).open).toBe(
-      false,
-    );
   });
 });

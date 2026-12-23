@@ -2,7 +2,7 @@
 
 Every value is in [`apps/web/src/styles/tokens.css`](../../../apps/web/src/styles/tokens.css). This page
 explains them. If a value you need isn't a token, ask whether the design needs it before adding one;
-if it does, add it to `tokens.css` (and to `TOKENS` in `src/theme/tokens.ts` if code reads it) in the
+if it does, add it to `tokens.css` (and to `Token` in `src/theme/tokens.ts` if code reads it) in the
 same change.
 
 ## Colour
@@ -59,7 +59,6 @@ Translucent tokens are shown flattened on `--bg-content`.
 | `--tip-bg` | tooltips (inverted in light, lifted in dark) | #24262b | #353739 |
 | `--caption-close` / `--on-caption-close` | the Windows close button under the pointer | #c42b1c / white | #c42b1c / white |
 | `--diff-add`, `--diff-del`, `--ansi-*` | diffs, terminal colours | | |
-| `--chart-bar` | the one neutral chart series | #ced1d8 | #45484d |
 
 ### Rules
 
@@ -144,10 +143,9 @@ gaps between ideas.
 | `--list-pad-y` | 10 | Inbox and table rows |
 | `--toolbar-h` | 44 | also a layer's header |
 | `--pane-head-h` | 40 | the drawer's tab row |
-| `--banner-h` | 36 | the engine-away banner |
 | `--caption-zone` | 138 | three Windows caption buttons; every header leaves it free |
 | `--glyph-col` | 16 | the status-glyph column in every list |
-| `--icon-xs` … `--icon-xl` | 12, 14, 16, 20, 32 | 12 dense metadata, 14 chips and menus, 16 rows and toolbars |
+| `--icon-sm` · `--icon-lg` | 14 · 20 | 14 chips and menus, 20 the model picker. An `Icon`'s `size` is 12 (dense metadata), 14, 16 (rows and toolbars), 20 or 32 |
 | `--dot-needs` / `--dot-review` / `--dot-live` | 7 / 6 / 6 | the three dots |
 | `--kbd-h`, `--badge-h`, `--tile` | 18, 18, 16 | keycaps, count pills, project tile |
 | `--mark-new` | 88 / 120 / 152 | the new-thread mark, by window height |

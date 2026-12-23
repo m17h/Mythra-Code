@@ -32,7 +32,6 @@ export const ID_PREFIXES = {
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
-export type IdPrefix = (typeof ID_PREFIXES)[IdKind];
 
 /** Body alphabet: ULID (Crockford base32), lowercase hex hashes, and nothing that needs escaping. */
 const ID_BODY = "[0-9A-Za-z]{1,64}";
@@ -137,9 +136,4 @@ export type IdOf<K extends IdKind> = z.infer<(typeof ID_SCHEMAS)[K]>;
 /** Builds an ID from a body the engine generated (a ULID or a hash). Throws on a bad body. */
 export function makeId<K extends IdKind>(kind: K, body: string): IdOf<K> {
   return ID_SCHEMAS[kind].parse(`${ID_PREFIXES[kind]}_${body}`) as IdOf<K>;
-}
-
-/** Type guard for an untrusted string. */
-export function isId<K extends IdKind>(kind: K, value: unknown): value is IdOf<K> {
-  return ID_SCHEMAS[kind].safeParse(value).success;
 }

@@ -170,11 +170,6 @@ export class RpcConnection {
     for (const id of [...this.#pending.keys()]) this.#lose(id, why);
   }
 
-  /** Owner and method of each request still waiting, for tests and diagnostics. */
-  pendingMethods(): string[] {
-    return [...this.#pending.values()].map((p) => p.method);
-  }
-
   #lose(id: RequestId, why: string): void {
     const p = this.#pending.get(id);
     if (!p) return;

@@ -97,7 +97,6 @@
   --list-pad-y: calc(10px * var(--density)); /* Inbox and table rows */
 
   --toolbar-h: 44px;
-  --banner-h: 36px; /* the engine-away banner */
   --pane-head-h: 40px; /* the drawer's tab row */
   --caption-w: 46px; /* one Windows caption button */
   --caption-zone: 138px; /* three of them: every header leaves this free */
@@ -136,13 +135,9 @@
   --r-xl: 16px; /* the composer, the palette */
   --r-full: 999px;
 
-  --icon-xs: 12px;
   --icon-sm: 14px;
-  --icon-md: 16px;
   --icon-lg: 20px;
-  --icon-xl: 32px;
 
-  --hairline: 1px;
   --dot-needs: 7px; /* needs you (accent) */
   --dot-review: 6px; /* ready to review (ink) */
   --dot-live: 6px; /* Run is up (positive) */
@@ -191,7 +186,6 @@
   --dur-sheen: 900ms; /* one sweep of light across a landing; never loops */
   --dur-came: 1400ms; /* the row you came back to glows once (opacity only) */
   --stagger: 40ms; /* between items that arrive together */
-  --stagger-line: 24ms; /* between streamed output lines */
   --delay-room: 90ms; /* an arrival in the middle of a list waits this long for room */
   --delay-push: 72ms; /* the arriving view starts this long after the leaving one */
   --tip-delay: 450ms;
@@ -280,7 +274,6 @@
   --dur-5: 1ms;
   --dur-sheen: 1ms;
   --stagger: 0ms;
-  --stagger-line: 0ms;
   --delay-room: 0ms;
   --delay-push: 0ms;
   --dur-2: 90ms;
@@ -457,10 +450,6 @@
   --ansi-cyan: light-dark(oklch(0.55 0.09 205), oklch(0.8 0.08 205));
 
   /* Charts: one neutral series, the current period in ink (the accent stays for "needs you") */
-  --chart-bar: light-dark(
-    oklch(0.86 var(--ink-c) var(--canvas-h)),
-    oklch(0.4 var(--ink-c) var(--canvas-h))
-  );
   --chart-grid: var(--line-1);
   /*
    * Charts with several series (the usage history): four hues in this fixed order, clear of the

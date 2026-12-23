@@ -22,11 +22,6 @@ export interface BudgetStatus extends Budget {
   readonly unpricedRecords: number;
 }
 
-/** Matches core's `BudgetEvent` for `reduceBudget` (core owns the type; usage can't import core). */
-export type BudgetSpendEvent =
-  | { readonly type: "spend"; readonly spentUsd: number }
-  | { readonly type: "periodRolled"; readonly spentUsd: number };
-
 const SCOPE_ORDER: Record<BudgetConfig["scope"], number> = { daily: 0, monthly: 1, thread: 2 };
 
 function budgetState(spentUsd: number, limitUsd: number | null): Budget["state"] {
