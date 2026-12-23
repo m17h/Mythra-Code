@@ -17,12 +17,19 @@
     visibility 0s;
 }
 
+/* It leaves as it came: over what it uncovers (an open layer included, so it isn't hidden from the
+ * first frame), and a peek keeps its shadow, which paint containment would cut, until it's gone. */
 .sidebar[data-state="closed"] {
+  z-index: var(--z-sidebar-peek);
   transform: translateX(-100%);
   visibility: hidden;
+  contain: layout style;
   transition:
     transform var(--dur-4) var(--ease-glide),
+    box-shadow 0s linear var(--dur-4),
     visibility 0s linear var(--dur-4);
+  /* The two shadows can't blend, and without this such a change takes no delay */
+  transition-behavior: allow-discrete;
 }
 
 /* A narrow window: it peeks over the content instead of pushing it */
