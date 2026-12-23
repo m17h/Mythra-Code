@@ -1,7 +1,7 @@
 // createEngine: opens the store, recovers from the last run (§10.4), then opens the dispatch gate.
 // The WebSocket server (M1.5) sits on top of `dispatch`, `subscribe` and `snapshot`.
 import { join, resolve } from "node:path";
-import { createGh, createGit } from "@mythra/git";
+import { createGh, createGit, withGitHub } from "@mythra/git";
 import type { HostId, Principal, TopicName, TopicRef } from "@mythra/protocol";
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
@@ -158,11 +158,15 @@ async function loadHostId(store: Store, ports: EnginePorts, usedBefore: boolean)
 export async function createEngine(o: EngineOptions): Promise<Engine> {
   const clock = o.clock ?? realClock;
   const agentConfig = o.agentConfig ?? o.features?.agentConfig?.agents;
+  // Every Git command that talks to GitHub is signed in as the user is in Mythra.
+  const plain = o.land?.git ?? createGit();
+  const access = o.features?.github?.access;
+  const git = access ? withGitHub(plain, access) : plain;
   const ports: EnginePorts = {
     providers: o.providers,
     exec: o.exec,
-    git: o.git ?? createGitPort(),
-    land: { git: o.land?.git ?? createGit(), gh: o.land?.gh ?? createGh() },
+    git: o.git ?? createGitPort(git),
+    land: { git, gh: o.land?.gh ?? createGh() },
     clock,
     ids: o.ids ?? ulidIds(clock),
     notify: o.notify ?? { notify: () => {} },

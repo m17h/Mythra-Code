@@ -24,7 +24,8 @@ export const landWords = {
   upToDate: (target: string) => `${target} already has everything in this attempt.`,
   noRemote: "This project has no remote to push to.",
   notGitHub: (remote: string) =>
-    `The remote ${remote} isn't on GitHub, so gh can't open a pull request there.`,
+    `The remote ${remote} isn't on GitHub, so there's no pull request to open there.`,
+  signIn: "Sign in to GitHub in Mythra to open pull requests.",
   noRemoteBase: (remote: string, base: string) =>
     `${remote} has no branch ${base} to open a pull request into.`,
   folderBusy: (target: string) =>
@@ -38,7 +39,8 @@ export const landWords = {
   pushUnknown: (remote: string) =>
     `The push didn't finish in time and ${remote} couldn't confirm it. Check again before pushing.`,
   prUnknown:
-    "gh didn't say whether it opened the pull request. Check again before opening another.",
+    "GitHub didn't say whether it opened the pull request. Check again before opening another.",
+  merging: "This pull request is being merged already.",
 
   // Timeline notices.
   conflict: (target: string, paths: readonly string[]) =>
@@ -55,6 +57,8 @@ export const landWords = {
       : `Opened pull request #${n} into ${base}.`,
   prMerged: (n: number, update: string, cleaned: boolean) =>
     `Pull request #${n} merged. ${update}${cleaned ? " The worktree and its branch were removed." : " The worktree was kept (see What was kept)."}`,
+  mergeUnknown: (n: number) =>
+    `GitHub didn't say whether it merged pull request #${n}. Check it again before you merge it.`,
   prClosed: (n: number) => `Pull request #${n} was closed without merging. Nothing was cleaned up.`,
   failed: (why: string) => `Land stopped: ${why}`,
   interrupted: "Land was interrupted when the engine stopped. Check the attempt, then Land again.",

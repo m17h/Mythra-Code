@@ -1,5 +1,7 @@
 // The feature ports and the engine's port bundle. They refer to each other (a feature is handed
 // the engine's ports), so they share one file.
+
+import type { GitHubAccess, GitHubRepo, PullRequests } from "@mythra/git";
 import type {
   Billing,
   CheckId,
@@ -198,15 +200,42 @@ export interface DiskPort extends FeaturePort {
   overBudget?(more: { projectId: ProjectId; count: number }): Promise<OverBudget | null>;
 }
 
-/** Mythra's own sign-in to GitHub (decisions/0017, 7). Its token never comes out of the feature. */
-interface GitHubPort extends FeaturePort {
+/** Pull requests with Mythra's own sign-in, or why not. */
+export type GitHubPulls =
+  | { state: "ready"; pulls: PullRequests }
+  /** `canSignIn`: false in a build without Mythra's OAuth App. */
+  | { state: "signedOut"; canSignIn: boolean }
+  /** Signed in, but not to this repository, or GitHub couldn't be asked. */
+  | { state: "refused"; reason: string };
+
+/**
+ * Mythra's own sign-in to GitHub (decisions/0017, 7). Its token leaves the feature only through `access`,
+ * for the environment of one Git command at a time.
+ */
+export interface GitHubPort extends FeaturePort {
+  /** Signs the engine's Git commands in (`withGitHub`). */
+  access?: GitHubAccess;
+  /** Null when the repository isn't where Mythra signs in (a company's own GitHub). */
+  pullRequests?(repo: GitHubRepo): Promise<GitHubPulls | null>;
   /** Who commits in a new project when the user has no Git identity; null when not signed in. */
   identity?(): Promise<GitIdentity | null>;
   /**
-   * Makes the private repository `name` as `folder`'s `origin`, pushes its first commit when it has
-   * one, and says what became of both. Asks GitHub once; never throws for what GitHub answers.
+   * Makes the repository `name`, adds it to `folder` as `remote`, pushes the folder's branch when it's
+   * `committed`, and says what became of each. Asks GitHub once; never throws for what GitHub answers.
    */
-  makeRepository?(e: { folder: string; name: string; committed: boolean }): Promise<ProjectGitHub>;
+  makeRepository?(e: {
+    folder: string;
+    name: string;
+    private: boolean;
+    remote: string;
+    committed: boolean;
+  }): Promise<ProjectGitHub>;
+  /**
+   * Clones `source` into the empty folder `target`, telling the `github` topic how far it is. Gives
+   * what's missing in it, in words, or null. Throws a GitError when it failed or was stopped; what's in
+   * `target` then is the caller's to remove.
+   */
+  clone?(e: { source: string; target: string }): Promise<string | null>;
 }
 
 /** Managed sub-agents (subagents.md); core's `delegation/` implements it. */

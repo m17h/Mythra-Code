@@ -1,13 +1,11 @@
 // Land (decisions/0010, protocol.md §6 "Land"): which kept attempt can land, where ("my branch" is
-// the branch checked out in the project folder), and what Git and gh say about it right now. Reads
+// the branch checked out in the project folder), and what Git and GitHub say about it right now. Reads
 // only: nothing here writes a file, a ref or a row.
 import {
   betweenCommits,
   type GitHubRepo,
-  ghStatus,
   type LandPlan,
   locateHead,
-  parseGitHubUrl,
   planLand,
   readHead,
   readStatus,
@@ -24,8 +22,10 @@ import { loadTask } from "../engine/rows.ts";
 import { loadView, type ThreadView } from "../engine/view.ts";
 import { approvedChecks } from "../evidence/checks.ts";
 import { tickFacts } from "../plans/tick-facts.ts";
+import { gitHubRepoAt } from "../remotes/status.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { BUSY_TEXT } from "../undo/plan.ts";
+import { type PullTools, pullTools } from "./pulls.ts";
 import { landWords } from "./words.ts";
 
 type DiffStats = LandPreview["patchStat"];
@@ -131,33 +131,35 @@ async function countPatch(core: EngineCore, cwd: string, plan: LandPlan): Promis
 }
 
 export interface PrFacts {
-  available: boolean;
+  /** Who opens it; null, with the reason, when nobody can. */
+  tools: Extract<PullTools, { via: string }> | null;
   reason: string | null;
+  /** Signing in to GitHub in Mythra is what's missing. */
+  signIn: boolean;
   repo: GitHubRepo | null;
   remote: string | null;
   /** The pull request's base: the target's upstream branch on the remote. */
   base: string | null;
 }
 
-/** Whether "Push and open a pull request" can run: a GitHub remote, and gh there and signed in. */
+/** Whether "Push and open a pull request" can run: a GitHub remote, and a sign-in for it. */
 export async function prFacts(
   core: EngineCore,
   repoPath: string,
   target: string | null,
 ): Promise<PrFacts> {
-  const { git, gh } = core.ports.land;
-  const none = { available: false, repo: null, remote: null, base: null };
+  const { git } = core.ports.land;
+  const none = { tools: null, signIn: false, repo: null, remote: null, base: null };
   if (!target) return { ...none, reason: landWords.detached };
   const up = await upstreamOf(git, repoPath, target);
   if (!up) return { ...none, reason: landWords.noRemote };
-  const url = await remoteUrl(git, repoPath, up.remote);
-  const repo = url ? parseGitHubUrl(url) : null;
+  const repo = gitHubRepoAt(git, await remoteUrl(git, repoPath, up.remote));
   const where = { remote: up.remote, base: up.branch };
   if (!repo) return { ...none, ...where, reason: landWords.notGitHub(up.remote) };
-  const status = await ghStatus(gh, repoPath, repo.host);
-  return status.state === "ready"
-    ? { available: true, reason: null, repo, ...where }
-    : { available: false, reason: status.reason, repo, ...where };
+  const tools = await pullTools(core, repoPath, repo);
+  return tools.pulls
+    ? { tools, reason: null, signIn: false, repo, ...where }
+    : { tools: null, reason: tools.reason, signIn: tools.signIn, repo, ...where };
 }
 
 /**
@@ -256,8 +258,10 @@ export async function previewLand(
     checks,
     merge,
     pr: {
-      available: pr.available,
+      available: pr.tools !== null,
       reason: pr.reason,
+      ...(pr.signIn ? { signIn: true } : {}),
+      ...(pr.tools ? { via: pr.tools.via } : {}),
       repo: pr.repo ? `${pr.repo.owner}/${pr.repo.name}` : null,
       remote: pr.remote,
       base: pr.base,

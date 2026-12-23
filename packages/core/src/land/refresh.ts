@@ -1,19 +1,16 @@
 // `land.refresh` (protocol.md §6 "Land"): looks again at a Land's pull request when the user comes
-// back to the thread or asks; never on a timer. It reads first (gh, `ls-remote`). Only a merged pull
+// back to the thread or asks; never on a timer. It reads first (GitHub, `ls-remote`). Only a merged pull
 // request writes: the local branch fast-forwards to the remote base (never a reset; skipped, with
 // the reason, when it can't), then cleanup and the retention inventory. It never pushes or opens a
 // pull request: a push or pull request that ended `unknown` is only ever looked up.
 import {
   fetchBranch,
-  findPullRequest,
   type GitHubRepo,
   isAncestor,
   type PullRequest,
-  parseGitHubUrl,
   remoteBranchTip,
   remoteUrl,
   resolveCommit,
-  viewPullRequest,
 } from "@mythra/git";
 import type { LandRecord, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
@@ -21,7 +18,9 @@ import { checkRev, EngineError, invalidState } from "../engine/errors.ts";
 import { acquireGitOp } from "../engine/git-ops.ts";
 import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
 import type { ThreadView } from "../engine/view.ts";
+import { gitHubRepoAt } from "../remotes/status.ts";
 import { ACTIVE_LAND, attemptOf } from "./facts.ts";
+import { pullTools } from "./pulls.ts";
 import { type LandPatch, LandStop, landNotice, patchLand } from "./record.ts";
 import { LandJob } from "./run.ts";
 import { landWords } from "./words.ts";
@@ -51,19 +50,19 @@ export async function refreshLand(ctx: HandlerCtx, a: { threadId: ThreadId }): P
 }
 
 /** The pull request's repository: from its URL, else from the pushed-to remote's URL. */
-async function repoOf(core: EngineCore, cwd: string, land: LandRecord): Promise<GitHubRepo> {
+export async function repoOf(core: EngineCore, cwd: string, land: LandRecord): Promise<GitHubRepo> {
   const m = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/\d+/.exec(land.pr?.url ?? "");
   if (m?.[1] && m[2] && m[3]) return { host: m[1].toLowerCase(), owner: m[2], name: m[3] };
-  const url = land.push ? await remoteUrl(core.ports.land.git, cwd, land.push.remote) : null;
-  const repo = url ? parseGitHubUrl(url) : null;
+  const { git } = core.ports.land;
+  const repo = land.push && gitHubRepoAt(git, await remoteUrl(git, cwd, land.push.remote));
   if (!repo) throw new LandStop("Couldn't tell which GitHub repository the pull request is in.");
   return repo;
 }
 
-/** What the remote and gh say now; reads only. */
+/** What the remote and GitHub say now; reads only. */
 async function look(core: EngineCore, v: ThreadView, land: LandRecord): Promise<Look> {
   if (land.mode !== "pr" || ACTIVE_LAND.has(land.state) || land.state === "landed") return null;
-  const { git, gh } = core.ports.land;
+  const { git } = core.ports.land;
   const cwd = v.project.path;
   const head = land.push?.branch ?? v.checkout?.branch ?? "";
   const push = land.push;
@@ -80,29 +79,34 @@ async function look(core: EngineCore, v: ThreadView, land: LandRecord): Promise<
   }
   const pr = land.pr;
   if (!pr) return null;
+  if (pr.state === "merged" && pr.number !== undefined) {
+    // Merged, but the engine stopped before the branch update and cleanup: finish them.
+    return { merged: { number: pr.number, url: pr.url ?? "", state: "MERGED" } };
+  }
   const repo = await repoOf(core, cwd, land);
+  const { pulls, ...none } = await pullTools(core, cwd, repo);
+  if (!pulls) throw invalidState("unavailable", "reason" in none ? none.reason : "");
   let now: PullRequest | null;
   if (pr.state === "intent" || pr.state === "unknown") {
-    now = await findPullRequest(gh, cwd, { repo, head, base: pr.base });
+    now = await pulls.find({ repo, head, base: pr.base });
     if (!now) {
       const error = "No pull request was opened. Land again to open one.";
       return { patch: { pr: undefined, error }, notice: null };
     }
   } else if (pr.state === "open" && pr.number !== undefined) {
-    now = await viewPullRequest(gh, cwd, { repo, number: pr.number });
-  } else if (pr.state === "merged" && pr.number !== undefined) {
-    // Merged, but the engine stopped before the branch update and cleanup: finish them.
-    return { merged: { number: pr.number, url: pr.url ?? "", state: "MERGED" } };
+    now = await pulls.view({ repo, number: pr.number });
   } else {
     return null;
   }
-  const seen = { ...pr, url: now.url, number: now.number };
+  const { merge, ...rest } = pr;
+  const seen = { ...rest, url: now.url, number: now.number };
   if (now.state === "MERGED") return { merged: now };
   if (now.state === "CLOSED") {
     const patch = { state: "prClosed" as const, pr: { ...seen, state: "closed" as const } };
     return { patch, notice: landWords.prClosed(now.number) };
   }
-  if (pr.state === "open") return null;
+  // Asked to merge it, and it isn't: the user can ask again.
+  if (pr.state === "open") return merge ? { patch: { pr: rest }, notice: null } : null;
   const patch = {
     state: "prOpen" as const,
     error: undefined,
@@ -115,7 +119,7 @@ async function look(core: EngineCore, v: ThreadView, land: LandRecord): Promise<
  * The pull request merged: claim the Land again (once: a second refresh finds it `landing`), take
  * the attempt's lease when nothing else holds it, update the local branch, clean up, settle.
  */
-async function merged(
+export async function merged(
   core: EngineCore,
   threadId: ThreadId,
   landId: string,
@@ -127,7 +131,8 @@ async function merged(
       if (land?.id !== landId || ACTIVE_LAND.has(land.state) || !land.pr) return null;
       const x = attemptOf(s.view, land.push?.branch ?? "");
       if (!x) return null;
-      const record = { ...land.pr, state: "merged" as const, url: pr.url, number: pr.number };
+      const { merge: _, ...was } = land.pr;
+      const record = { ...was, state: "merged" as const, url: pr.url, number: pr.number };
       const next = patchLand(s, landId, { state: "landing", step: "baseUpdate", pr: record });
       // Cleanup needs the checkout's lease: refused while the agent or its sub-agents work there.
       let busy: string | null = x.checkout.removedAt ? "It was already removed." : null;
