@@ -1,8 +1,9 @@
 // What goes in a picker's menu: rows, sections, an inline segmented row, notes (primitives.md ›
 // Menus, Pickers). In a panel the segmented row is a radio group, not menu items.
-import { type KeyboardEvent, type ReactNode, useContext } from "react";
+import { type KeyboardEvent, type ReactNode, useContext, useRef } from "react";
 import { PickerContext } from "./context.ts";
 import styles from "./Picker.module.css";
+import { useThumb } from "./thumb.ts";
 
 export function PickerItem({
   checked,
@@ -49,7 +50,7 @@ export function PickerItem({
 
 /**
  * A row of choices inside the menu (effort): one click, not a second menu. Choosing leaves the picker
- * open, so the choice can be seen and changed again.
+ * open, so the choice can be seen and changed again; the thumb glides to it.
  */
 export function PickerSegmented<T extends string>({
   label,
@@ -59,6 +60,7 @@ export function PickerSegmented<T extends string>({
   onChange,
   onMenu,
   disabled,
+  scope = "",
 }: {
   label: string;
   /** What a screen reader adds to the label. */
@@ -77,8 +79,13 @@ export function PickerSegmented<T extends string>({
   /** A right-click on a choice, or the menu key or Shift+F10 while it has focus. */
   onMenu?: ((value: T) => void) | undefined;
   disabled?: boolean | undefined;
+  /** What the choice is for (the model): when it changes, the thumb is put in its place, not glided. */
+  scope?: string | undefined;
 }) {
   const { panel } = useContext(PickerContext);
+  const row = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
+  useThumb(row, thumb, value, JSON.stringify([scope, ...options.map((o) => o.value)]));
   const stop = options.some((o) => o.value === value) ? value : options[0]?.value;
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -96,13 +103,16 @@ export function PickerSegmented<T extends string>({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: the role is radiogroup, or group in a menu (ARIA menu pattern)
     <div
+      ref={row}
       role={panel ? "radiogroup" : "group"}
       aria-label={label}
       aria-description={description}
       className={styles.seg}
       data-badged={options.some((o) => o.badge) ? "" : undefined}
+      data-disabled={disabled ? "" : undefined}
       onKeyDown={onKey}
     >
+      <span ref={thumb} className={styles.segThumb} aria-hidden="true" hidden />
       {options.map((o) => (
         // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is radio or menuitemradio
         <button

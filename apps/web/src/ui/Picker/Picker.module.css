@@ -97,6 +97,8 @@
 }
 /* The inline segmented row (effort) */
 .seg {
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: 2px;
   margin: 0 var(--sp-4) var(--sp-4);
@@ -136,10 +138,26 @@
   color: var(--text-1);
 }
 .seg button[aria-checked="true"] {
-  background: var(--bg-raised);
   color: var(--text-1);
   font-weight: var(--fw-medium);
+}
+/* Under the checked choice; thumb.ts places it and glides it. */
+.segThumb {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-xs);
+  background: var(--bg-raised);
   box-shadow: var(--shadow-1);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.segThumb[hidden] {
+  display: none;
+}
+.seg[data-disabled] .segThumb {
+  opacity: var(--ghost);
 }
 .seg button[aria-disabled="true"] {
   opacity: var(--ghost);
