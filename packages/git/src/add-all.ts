@@ -50,16 +50,19 @@ function leftOut(stderr: string): string[] | null {
   return never ? paths : null;
 }
 
+/** Folders that are repositories without a commit, which `git add` has nothing to link to for. */
+const NO_COMMIT = /'(.*)' does not have a commit checked out/g;
+
 /**
- * Sets every tracked and non-ignored file as it is on disk in the index `env` names. True when that
- * changed the index. `sparse`: that index has the user's skip-worktree marks (`markSkipped`), so what
+ * Sets every tracked and non-ignored file as it is on disk in the index `env` names. `changed`:
+ * whether that changed the index; `unborn`: repositories in there it left out. `sparse`: that index has the user's skip-worktree marks (`markSkipped`), so what
  * isn't in the checkout stays, and what was made outside its folders is taken along.
  * quirk: PLATFORM-060
  */
 export async function addAll(
   git: Git,
   o: { cwd: string; env: Env; sparse: boolean },
-): Promise<boolean> {
+): Promise<{ changed: boolean; unborn: string[] }> {
   const sparse = o.sparse ? ["--sparse"] : [];
   // `-v` names each entry it sets or removes.
   const args = ["add", "-A", "-v", "--ignore-errors", ...sparse, "--", "."];
@@ -77,6 +80,7 @@ export async function addAll(
   return storing(async () => {
     const r = await git.run(args, run);
     if (r.code !== 0 && !leftOut(r.stderr)) throw failed(args, r.code, r.stderr);
-    return r.stdout.length > 0;
+    const unborn = [...r.stderr.matchAll(NO_COMMIT)].map((m) => (m[1] ?? "").replace(/\/$/, ""));
+    return { changed: r.stdout.length > 0, unborn };
   });
 }

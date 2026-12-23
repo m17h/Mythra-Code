@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { GitError } from "./errors.ts";
+import { indexLocked, lockIn } from "./index-lock.ts";
 import { toChildPath } from "./paths.ts";
 
 export type Env = Record<string, string | undefined>;
@@ -291,6 +292,8 @@ function runGit(
 
 /** The error for a command that ended with `code`. */
 export function failed(args: readonly string[], code: number, stderr: string): GitError {
+  const lock = lockIn(stderr);
+  if (lock !== null) return indexLocked(lock, stderr, args);
   const firstLine = stderr.split(/\r?\n/).find((l) => l.trim() !== "") ?? `exit code ${code}`;
   const notRepo = /not a git repository/i.test(stderr);
   return new GitError(notRepo ? "not-a-repo" : "git-failed", `git ${args[0] ?? ""}: ${firstLine}`, {

@@ -5,7 +5,7 @@
 // commit changed are set as the commit has them, so `git status` shows later edits as uncommitted,
 // and whatever else the user had staged stays staged. Nothing is pushed or merged.
 import path from "node:path";
-import { GitError } from "./errors.ts";
+import { GitError, isGitError } from "./errors.ts";
 import { onceIndexIsFree } from "./index-lock.ts";
 import { rememberTree } from "./known-repo.ts";
 import { toGitEnvPath } from "./paths.ts";
@@ -92,12 +92,17 @@ async function changedEntries(git: Git, cwd: string, from: string, to: string): 
   return entries;
 }
 
+export interface IndexSync {
+  ok: boolean;
+  lock?: string;
+}
+
 /**
  * After Keep: the checkout's own index gets the kept commit's entries for exactly the paths that
  * commit changed (from its parent), so they no longer show as staged reversals. Every other entry,
  * including what the user staged before or during the task, is left as it was. A refresh then
- * restores stat data, so `git status` needn't re-hash the kept files. False when Git refused
- * (another Git command kept `index.lock` for seconds, say). Doing it again changes nothing, so a Keep that was
+ * restores stat data, so `git status` needn't re-hash the kept files. `ok` is false when Git refused;
+ * `lock` is the `index.lock` another Git command kept for seconds, when that was why. Doing it again changes nothing, so a Keep that was
  * cut short after its commit finishes with it.
  */
 export async function syncIndexToKept(
@@ -105,7 +110,7 @@ export async function syncIndexToKept(
   cwd: string,
   parent: string,
   commit: string,
-): Promise<boolean> {
+): Promise<IndexSync> {
   try {
     const entries = await changedEntries(git, cwd, parent, commit);
     if (entries.length > 0) {
@@ -113,16 +118,17 @@ export async function syncIndexToKept(
       const set = await onceIndexIsFree(() =>
         git.run(["update-index", "-z", "--index-info"], { cwd, input, okCodes: [0, 1, 128] }),
       );
-      if (set.code !== 0) return false;
+      if (set.code !== 0) return { ok: false };
     }
     // Exit 1 means some files differ from the index (later edits): expected, not a failure.
     const refresh = await git.run(["update-index", "-q", "--refresh"], {
       cwd,
       okCodes: [0, 1, 128],
     });
-    return refresh.code !== 128;
-  } catch {
-    return false;
+    return { ok: refresh.code !== 128 };
+  } catch (err) {
+    const lock = isGitError(err, "index-locked") ? err.lockFile : null;
+    return { ok: false, ...(lock === null ? {} : { lock }) };
   }
 }
 
@@ -142,6 +148,8 @@ export interface KeptTree {
   branch: string | null;
   /** False when the commit landed but updating the index for it failed (GIT-023). */
   indexReset: boolean;
+  /** The `index.lock` in the way, when that was why. */
+  lock?: string;
 }
 
 /** Command-local identity, used only when the user's own isn't complete. Never written to config. */
@@ -195,6 +203,6 @@ export async function keepTree(git: Git, o: KeepTreeOptions): Promise<KeptTree> 
   }
   // quirk: GIT-023
   // The commit landed; a failed index update is reported, not counted as a failed Keep.
-  const indexReset = await syncIndexToKept(git, o.cwd, o.expectedHead, commit);
-  return { commit, branch, indexReset };
+  const { ok, ...lock } = await syncIndexToKept(git, o.cwd, o.expectedHead, commit);
+  return { commit, branch, indexReset: ok, ...lock };
 }

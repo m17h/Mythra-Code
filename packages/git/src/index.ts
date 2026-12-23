@@ -56,6 +56,7 @@ export {
   undoCutMove,
 } from "./land.ts";
 export { mergedInto } from "./merged.ts";
+export { changedNested, type NestedRepos, readNested } from "./nested.ts";
 export { splitNul } from "./parse.ts";
 export {
   resolveRealPath,
@@ -95,6 +96,7 @@ export {
   hashTree,
   treeIdentity,
 } from "./snapshots.ts";
+export { type LockOptions, type LockRemoval, removeStaleLock } from "./stale-lock.ts";
 export { readTreeFiles } from "./tree-files.ts";
 export {
   createWorktree,
