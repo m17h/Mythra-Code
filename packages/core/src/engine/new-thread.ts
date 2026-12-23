@@ -1,11 +1,12 @@
 // The step that writes a thread that doesn't exist yet, shared by everything that makes one:
-// `thread.create`, a sub-agent (C1) and an agent's launched thread.
+// `thread.create`, a sub-agent (C1), an agent's launched thread and another attempt.
 import type {
   Binding,
   Checkout,
   Project,
   ProjectId,
   Task,
+  TaskId,
   Thread,
   ThreadId,
   ThreadLineage,
@@ -35,8 +36,10 @@ export function pendingWorktree(core: EngineCore, projectId: ProjectId, at: stri
 interface NewThread {
   id: ThreadId;
   project: Project;
-  /** Written with it. */
-  task: Task;
+  /** Its task: a new one, written with it, or the ID of the one it's another attempt at. */
+  task: Task | TaskId;
+  /** The attempt's letter: "A", unless the task has attempts already. */
+  label?: string;
   title: string;
   titleSource?: ThreadTitleSource;
   binding: Binding;
@@ -47,15 +50,18 @@ interface NewThread {
   at: string;
 }
 
-/** Its task, its checkout when new, and the thread itself, uncommitted: the caller adds the turn. */
+/**
+ * The thread, with its task and its checkout when they're new, uncommitted: the caller adds the
+ * turn.
+ */
 export function newThreadStep(core: EngineCore, o: NewThread): ThreadStep {
   const { ids } = core.ports;
   const thread: Thread = {
     id: o.id,
     rev: 0,
     projectId: o.project.id,
-    taskId: o.task.id,
-    label: "A",
+    taskId: typeof o.task === "string" ? o.task : o.task.id,
+    label: o.label ?? "A",
     title: o.title,
     ...(o.titleSource ? { titleSource: o.titleSource } : {}),
     binding: o.binding,
@@ -82,7 +88,7 @@ export function newThreadStep(core: EngineCore, o: NewThread): ThreadStep {
   const env = { hostId: core.hostId, next: ids.next.bind(ids) };
   const s = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, o.at, true);
   if (o.newCheckout && o.checkout) s.create("checkout", o.checkout);
-  s.create("task", o.task);
+  if (typeof o.task !== "string") s.create("task", o.task);
   return s;
 }
 

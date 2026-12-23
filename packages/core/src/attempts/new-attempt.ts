@@ -15,11 +15,10 @@ import type {
 } from "@mythra/protocol";
 import { resolveBinding } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
-import { leaseView } from "../engine/leases.ts";
+import { newThreadStep, pendingWorktree } from "../engine/new-thread.ts";
 import { enqueueInStep, reachedBudget } from "../engine/queue.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
-import { type NewItem, ThreadStep, type ThreadView } from "../engine/view.ts";
-import { FREE_LEASE } from "../lifecycle/lease.ts";
+import type { NewItem, ThreadStep, ThreadView } from "../engine/view.ts";
 import type { Store } from "../store/store.ts";
 import { requireImages } from "../visuals/attachments.ts";
 
@@ -50,64 +49,30 @@ export interface BuiltAttempt {
 
 /** The new attempt, its checkout and its first turn, unfinished. */
 export function buildAttempt(core: EngineCore, o: NewAttempt): BuiltAttempt {
-  const ids = core.ports.ids;
   const { source } = o;
-  let checkout = source.checkout;
   const isNew = o.checkout === "newWorktree";
-  if (isNew) {
-    const id = ids.next("CheckoutId");
-    checkout = {
-      id,
-      rev: 0,
-      projectId: source.project.id,
-      kind: "worktree",
-      path: "",
-      identity: `pending:${id}`,
-      setup: "pending",
-      lease: leaseView(FREE_LEASE),
-      createdAt: o.at,
-    };
-  }
+  const checkout = isNew ? pendingWorktree(core, source.project.id, o.at) : source.checkout;
   const binding = resolveBinding(core.ports.providers, o.binding, checkout);
   requireImages(core.ports, binding.provider, o.input);
-  const thread: Thread = {
-    id: ids.next("ThreadId"),
-    rev: 0,
-    projectId: source.project.id,
-    taskId: source.thread.taskId,
+  const step = newThreadStep(core, {
+    id: core.ports.ids.next("ThreadId"),
+    project: source.project,
+    task: source.thread.taskId,
     label: o.label,
     title: source.thread.title,
     binding,
-    checkoutId: checkout?.id ?? null,
-    lineage: o.lineage,
-    state: "open",
-    review: "unreviewed",
-    activity: "idle",
-    hold: null,
-    activeTurnId: null,
-    latestReceiptId: null,
-    createdAt: o.at,
-    updatedAt: o.at,
-  };
-  const view = {
-    thread,
-    project: source.project,
     checkout,
-    activeTurn: null,
-    requests: [],
-    queue: [],
-    latestTurn: null,
-  };
-  const env = { hostId: core.hostId, next: ids.next.bind(ids) };
-  const step = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, o.at, true);
-  if (isNew && checkout) step.create("checkout", checkout);
+    newCheckout: isNew,
+    lineage: o.lineage,
+    at: o.at,
+  });
   step.addItem(o.notice);
-  const reached = reachedBudget(core.ports, binding, thread.id);
+  const reached = reachedBudget(core.ports, binding, step.thread.id);
   if (reached !== null) {
     enqueueInStep(step, o.input, binding, reached);
     return { step, thread: step.thread, checkout, isNew, turn: null };
   }
-  const turn = createTurnInStep(step, core.actor(thread.id), {
+  const turn = createTurnInStep(step, core.actor(step.thread.id), {
     input: o.input,
     origin: o.origin,
     binding,
