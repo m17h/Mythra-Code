@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { deleteFolder } from "./disk.ts";
+import { deleteFolder, deleteWorktreeFolder } from "./disk.ts";
 import { GitError, isGitError } from "./errors.ts";
 import { hiddenWork } from "./hidden-work.ts";
 import { rememberWorktree } from "./known-repo.ts";
@@ -12,6 +12,7 @@ import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
 import { locateHead, locateRepo, readStatus, resolveCommit } from "./repo.ts";
 import { inRepoLane } from "./repo-lane.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
+import { lostWith } from "./unmerged.ts";
 
 export const BRANCH_PREFIX = "mythra/";
 /** Lives in the worktree's admin dir (`.git/worktrees/<name>/`), never in the working tree. */
@@ -118,8 +119,8 @@ export async function createWorktree(git: Git, o: CreateWorktreeOptions): Promis
 
   await inRepoLane(git, repo, async () => {
     // quirk: GIT-009
-    // A folder deleted outside Mythra leaves a registration that blocks its branch; prune first.
-    if (await hasGoneWorktree(git, repo)) await git.run(["worktree", "prune"], { cwd: repo });
+    // A folder deleted outside Mythra leaves a registration that blocks its branch; it goes first.
+    await dropGone(git, repo, branch);
     await git.run(["worktree", "add", "--quiet", "-b", shortBranch, wtPath, base], {
       cwd: repo,
       timeoutMs: CHECKOUT_TIMEOUT_MS,
@@ -232,31 +233,6 @@ async function readWorktrees(git: Git, repo: string): Promise<WorktreeEntry[]> {
   );
 }
 
-/** Commits reachable from `tips` that neither the base nor any other local branch holds. */
-export async function unmergedCount(
-  git: Git,
-  cwd: string,
-  tips: string[],
-  base: string,
-  branch: string,
-) {
-  if (tips.length === 0) return 0;
-  const out = await git.text(
-    // `--exclude` before `--branches` matches names without the `refs/heads/` prefix.
-    [
-      "rev-list",
-      "--count",
-      ...tips,
-      "--not",
-      base,
-      `--exclude=${branch.replace(/^refs\/heads\//, "")}`,
-      "--branches",
-    ],
-    { cwd },
-  );
-  return Number.parseInt(out, 10);
-}
-
 export async function branchTip(git: Git, cwd: string, ref: string): Promise<string | null> {
   return resolveCommit(git, cwd, ref).catch((e: unknown) => {
     if (isGitError(e, "not-found")) return null;
@@ -294,7 +270,7 @@ async function removeInLane(
 
   const keepUnmerged = o.unmerged === "keepBranch";
   let count =
-    !o.force || keepUnmerged ? await unmergedCount(git, repo, tips, marker.base, branch) : 0;
+    !o.force || keepUnmerged ? await lostWith(git, repo, { tips, base: marker.base, branch }) : 0;
   if (count > 0 && o.mergedInto !== undefined) {
     const into = o.mergedInto;
     const how = await Promise.all(tips.map((tip) => mergedInto(git, repo, { tip, target: into })));
@@ -322,15 +298,20 @@ async function removeInLane(
   }
 
   if (entry.prunable) {
-    await git.run(["worktree", "prune"], { cwd: repo });
+    // Not a checkout any more, so Git can't say what the files in it are.
+    const files = await readdir(entry.path).catch(() => []);
+    if (files.length > 0 && !o.force) {
+      throw new GitError("dirty", `Its .git file is gone, but not its files: ${entry.path}`);
+    }
+    await deleteFolder(entry.path);
   } else {
     if (entry.locked) throw new GitError("invalid", `This worktree is locked: ${entry.path}`);
     // quirk: GIT-031
     // Git would delete the files a junction leads to, so the folder goes without Git (checked above
     // like Git would) and Git only drops its registration.
-    await deleteFolder(entry.path);
-    await git.run(["worktree", "remove", "--force", entry.path], { cwd: repo });
+    await deleteWorktreeFolder(git, entry.path);
   }
+  await git.run(["worktree", "remove", "--force", entry.path], { cwd: repo });
 
   if (!o.deleteBranch) return { branch, branchDeleted: false };
   if (count > 0 && keepUnmerged) {
@@ -348,15 +329,29 @@ async function removeInLane(
     : { branch, branchDeleted: false, branchKept: "branch moved after it was checked" };
 }
 
-/** Whether any worktree is registered whose folder isn't there, or whose registration isn't whole. */
-async function hasGoneWorktree(git: Git, repo: string): Promise<boolean> {
+/**
+ * Drops the registrations that stand in the way of a new worktree on `branch`: one of Mythra's own on
+ * that branch whose folder is gone, and any that isn't whole. Never the user's own worktree whose folder
+ * isn't there now: it may be on a drive that isn't connected, and Git couldn't use it afterwards. Git
+ * forgets those itself after three months.
+ */
+async function dropGone(git: Git, repo: string, branch: string): Promise<void> {
   const admin = path.join((await locateRepo(git, repo)).commonDir, "worktrees");
+  let broken = false;
+  let gone = false;
   for (const name of await readdir(admin).catch(() => [] as string[])) {
     const dir = path.join(admin, name);
     const gitdir = await readFile(path.join(dir, "gitdir"), "utf8").catch(() => "");
-    if (!gitdir || !existsSync(path.resolve(dir, gitdir.trimEnd()))) return true;
+    if (!gitdir) broken = true;
+    else if (!existsSync(path.resolve(dir, gitdir.trimEnd()))) gone = true;
   }
-  return false;
+  if (broken) await git.run(["worktree", "prune", "--expire=3.months.ago"], { cwd: repo });
+  if (!gone) return;
+  for (const entry of await readWorktrees(git, repo)) {
+    if (!entry.prunable || entry.branch !== branch) continue;
+    if (!(await readMarkerFromCommonDir(git, repo, entry)) || existsSync(entry.path)) continue;
+    await git.run(["worktree", "remove", "--force", entry.path], { cwd: repo });
+  }
 }
 
 /** For a worktree whose folder is gone: find its admin dir by its recorded `gitdir`. */

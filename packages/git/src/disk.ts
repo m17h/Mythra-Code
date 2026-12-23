@@ -3,11 +3,11 @@
 // node_modules is counted until the entry or time budget runs out, and the answer says so. Links
 // (symlinks, and junctions, which Node reports as links on Windows) are never followed, to count or
 // to delete.
-import { lstat, readdir, rm, statfs } from "node:fs/promises";
+import { lstat, readdir, readFile, rm, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { GitError, isGitError } from "./errors.ts";
 import { normalizePath } from "./paths.ts";
-import type { Git } from "./run.ts";
+import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 import { SNAPSHOT_REF_PREFIX } from "./snapshots.ts";
 
 export interface FolderBytes {
@@ -29,16 +29,43 @@ export interface FolderBytesOptions {
 
 /**
  * Deletes a folder and everything in it; gone already is fine. A link in it goes as a link, and what
- * it leads to stays. A file some program still has open is retried for a moment, then this throws
- * and what's left can be deleted later.
+ * it leads to stays. What some program still has open is retried for a moment, then this throws and
+ * what's left can be deleted later.
  * quirk: GIT-031 (`git worktree remove` deletes the files a junction leads to)
  */
 export async function deleteFolder(dir: string): Promise<void> {
   try {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   } catch (cause) {
-    const why = cause instanceof Error ? cause.message : String(cause);
-    throw new GitError("git-failed", `Couldn't delete ${dir}: ${why}`, { cause });
+    const code = (cause as NodeJS.ErrnoException).code ?? "";
+    const why = ["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"].includes(code)
+      ? `A program still uses ${(cause as NodeJS.ErrnoException).path ?? "something in it"}. Close it, then try again.`
+      : String(cause instanceof Error ? cause.message : cause);
+    throw new GitError("git-failed", `Couldn't delete ${dir}. ${why}`, { cause });
+  }
+}
+
+/**
+ * Deletes a linked worktree's folder, or leaves it a worktree. Its `.git` file goes last. When something
+ * in the folder can't be deleted, the tracked files that already were come back from the index: half
+ * gone and without `.git`, no later try could tell it was Mythra's, and the rest would stay for good.
+ * quirk: PLATFORM-061
+ */
+export async function deleteWorktreeFolder(git: Git, dir: string): Promise<void> {
+  const dotGit = path.join(dir, ".git");
+  const link = await readFile(dotGit).catch(() => null);
+  if (!link) return deleteFolder(dir);
+  try {
+    for (const name of await readdir(dir)) {
+      if (name !== ".git") await deleteFolder(path.join(dir, name));
+    }
+    await deleteFolder(dir);
+  } catch (err) {
+    await writeFile(dotGit, link, { flag: "wx" }).catch(() => {});
+    await git
+      .run(["checkout-index", "-a", "-q"], { cwd: dir, timeoutMs: CHECKOUT_TIMEOUT_MS })
+      .catch(() => {}); // It exits with an error when a file is still there, which is fine.
+    throw err;
   }
 }
 

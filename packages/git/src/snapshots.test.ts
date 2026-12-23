@@ -1,9 +1,18 @@
-import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { GitError } from "./errors.ts";
 import { ignoredPaths } from "./files.ts";
 import { REUSE_FOR_MS } from "./known-pin.ts";
+import { readStatus } from "./repo.ts";
 import { restoreSnapshot } from "./restore.ts";
 import { createGit, type Git } from "./run.ts";
 import {
@@ -20,6 +29,7 @@ import {
   treeIdentity,
 } from "./snapshots.ts";
 import { makeRepo, removeTempDirs, tempDir } from "./test-repo.ts";
+import { initRepo } from "./testing/repo-template.ts";
 
 const git = createGit();
 afterAll(removeTempDirs);
@@ -88,9 +98,59 @@ describe("snapshots", () => {
     expect(tries).toBe(3);
 
     tries = 0;
-    const locked = 'error: open("new.txt"): Permission denied\nfatal: adding files failed\n';
-    await expect(captureSnapshot(failing(9, locked), repo.dir)).rejects.toThrow("git add");
+    const broken = "error: bad signature 0x00000000\nfatal: index file corrupt\n";
+    await expect(captureSnapshot(failing(9, broken), repo.dir)).rejects.toThrow("git add");
     expect(tries).toBe(1);
+
+    // A file that stays locked: never a snapshot that leaves it out as if it were deleted.
+    const locked = `error: open("new.txt"): Permission denied\nerror: unable to index file 'new.txt'\n`;
+    const skips: Git["run"] = async (args, o) =>
+      args[0] === "add"
+        ? { code: 1, stdout: Buffer.from(""), stderr: locked, truncated: false }
+        : git.run(args, o);
+    await expect(captureSnapshot({ ...git, run: skips }, repo.dir)).rejects.toThrow("new.txt");
+  });
+
+  // quirk: PLATFORM-060
+  it("leaves out only what Git can never hold, so one such file doesn't cost every snapshot", async () => {
+    const repo = makeRepo();
+    repo.write("a.txt", "a\n");
+    repo.commitAll("init");
+    // An agent ran `git init` in a folder of its own, and `> nul` in a Unix shell.
+    const inner = path.join(repo.dir, "inner");
+    mkdirSync(inner);
+    initRepo(inner, { commit: false });
+    if (process.platform === "win32") writeFileSync(`\\\\?\\${path.join(repo.dir, "nul")}`, "out");
+    const before = await captureSnapshot(git, repo.dir);
+    expect(before.tree).toBe(repo.git(["rev-parse", "HEAD^{tree}"]));
+    repo.write("z.txt", "z\n");
+    const snap = await captureSnapshot(git, repo.dir);
+    expect(repo.git(["ls-tree", "--name-only", snap.tree]).split("\n")).toEqual(["a.txt", "z.txt"]);
+    // Nothing a commit could hold, so it's no change that would keep a worktree or stop a Land.
+    expect((await readStatus(git, repo.dir)).map((e) => e.path)).toEqual(["inner/", "z.txt"]);
+  });
+
+  // quirk: GIT-024
+  it("keeps what a sparse checkout leaves out, takes along what's new outside it, and restores both", async () => {
+    const repo = makeRepo();
+    repo.write("a/1.txt", "1\n");
+    repo.write("b/2.txt", "2\n");
+    repo.commitAll("init");
+    repo.git(["sparse-checkout", "set", "a"]);
+    expect(existsSync(path.join(repo.dir, "b", "2.txt"))).toBe(false);
+    repo.write("b/new.txt", "made outside\n");
+    repo.write("a/1.txt", "edited\n");
+    const snap = await captureSnapshot(git, repo.dir);
+    const files = repo.git(["ls-tree", "-r", "--name-only", snap.tree]).split("\n");
+    expect(files).toEqual(["a/1.txt", "b/2.txt", "b/new.txt"]);
+    expect(repo.git(["show", `${snap.tree}:a/1.txt`])).toBe("edited");
+
+    const root = path.join(tempDir(), "wt");
+    const wt = await restoreSnapshot(git, { repo: repo.dir, snapshot: snap, root, slug: "sparse" });
+    const status = repo.git(["status", "--porcelain"], wt.path).split("\n");
+    expect(status.filter((l) => l.includes("2.txt"))).toEqual([]);
+    expect(status.some((l) => l.includes("a/1.txt"))).toBe(true);
+    expect(readFileSync(path.join(wt.path, "b", "new.txt"), "utf8")).toBe("made outside\n");
   });
 
   // quirk: GIT-011

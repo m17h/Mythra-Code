@@ -29,6 +29,8 @@ export interface ActorIo {
   waitForLease(identity: string): void;
   /** The lease on `identity` was freed (L4): wake whoever waits. */
   wakeLeaseWaiters(identity: string): void;
+  /** A line for the engine's own log. */
+  log(message: string, err?: unknown): void;
   /** Something of the thread's ended: if its work is over, announce that once (finished-work.ts). */
   workEnded(ended: WorkEnded): void;
 }

@@ -9,13 +9,13 @@ import { GitError } from "./errors.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
 import { inRepoLane } from "./repo-lane.ts";
 import type { Git } from "./run.ts";
+import { unmergedCount } from "./unmerged.ts";
 import {
   adminDirOf,
   BRANCH_PREFIX,
   branchTip,
   type CreateWorktreeOptions,
   listWorktrees,
-  unmergedCount,
   validateSlug,
   type WorktreeEntry,
 } from "./worktrees.ts";

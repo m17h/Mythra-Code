@@ -295,11 +295,12 @@ describe("Land", () => {
     }
   });
 
-  it("keeps the attempt when a terminal holds its lease, or it has uncommitted work, and says why", async () => {
+  it("keeps the attempt when a terminal holds its lease, or it has uncommitted work, or can't be removed, and says why", async () => {
     const projectId = await start();
-    const [held, dirty] = await Promise.all([
+    const [held, dirty, locked] = await Promise.all([
       keptAttempt(projectId, { "held.txt": "held\n" }),
       keptAttempt(projectId, { "dirty.txt": "dirty\n" }),
+      keptAttempt(projectId, { "locked.txt": "locked\n" }),
     ]);
     const { scratch } = await gateCheck(projectId);
 
@@ -314,6 +315,15 @@ describe("Land", () => {
     expect(existsSync(held.dir)).toBe(true);
     expect(git(h.projectDir, "branch", "--list", held.branch)).not.toBe("");
     expect(a.inventory?.kept[0]?.detail).toMatch(/Run session or terminal is open in it/);
+
+    // What landed stays landed when its folder can't go after that.
+    git(h.projectDir, "worktree", "lock", locked.dir);
+    await land(locked.threadId, "merge");
+    const c = await settled(locked.threadId, "landed", "failed", "checksFailed");
+    expect(c.state).toBe("landed");
+    expect(existsSync(join(locked.dir, "locked.txt"))).toBe(true);
+    expect(c.inventory?.kept[0]?.detail).toMatch(/worktree is locked/);
+    expect((await snap(locked.threadId)).checkout?.lease.state).toBe("free");
 
     // Something writes into the attempt's folder while its checks run.
     writeFileSync(scratch, "");

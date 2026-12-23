@@ -1,6 +1,7 @@
 // End-to-end through `dispatch`: the real engine, store and fake provider child process.
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Item, makeId, type ThreadSnapshot } from "@mythra/protocol";
 import { hold, turn } from "@mythra/provider-kit";
@@ -329,5 +330,22 @@ describe("engine", () => {
       to: { snapshotId: "live" },
       files: [{ path: "new.txt", status: "added", insertions: 1, deletions: 0 }],
     });
+  });
+
+  it("leaves nothing of a worktree it couldn't make: no folder and no branch", async () => {
+    const x = await Harness.start({ turns: [] }, { git: true });
+    h = x;
+    const { projectDir } = x;
+    // Git reports the hook's failure, though it made the branch and the folder.
+    mkdirSync(join(projectDir, ".git", "hooks"), { recursive: true });
+    writeFileSync(join(projectDir, ".git", "hooks", "post-checkout"), "#!/bin/sh\nexit 1\n", {
+      mode: 0o755,
+    });
+    const { threadId } = await x.newThread(await x.project(), "hello", { kind: "newWorktree" });
+    await until(async () => (await x.thread(threadId)).checkout?.setup === "failed");
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: projectDir, encoding: "utf8" });
+    await until(() => git("branch", "--list", "mythra/*") === "");
+    expect(git("worktree", "list").trim().split("\n")).toHaveLength(1);
   });
 });

@@ -2,8 +2,9 @@
 // one, read its state. It never signs in and never changes gh's or Git's config; prompts are off and
 // every call has a deadline. A missing or signed-out gh is a reason to show, not an error to throw.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import type { GitHubRepo } from "./remote.ts";
-import type { Env } from "./run.ts";
+import { type Env, gitChildEnv } from "./run.ts";
 
 export interface GhOptions {
   /** The program and its leading arguments; default `["gh"]` from PATH. Tests run a fake. */
@@ -32,23 +33,28 @@ export class GhError extends Error {
 }
 
 export interface Gh {
-  run(args: readonly string[], o: { cwd: string; timeoutMs?: number }): Promise<GhResult>;
+  run(
+    args: readonly string[],
+    o: { cwd: string; timeoutMs?: number; input?: string },
+  ): Promise<GhResult>;
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_OUTPUT = 1024 * 1024;
 
-/** gh's environment: no prompts, colour, spinners or update checks. */
+/**
+ * gh's environment: no prompts, colour, spinners or update checks, and nothing that points the Git it
+ * runs at another repository (GIT-003).
+ */
 function ghEnv(base: Env): Env {
   return {
-    ...base,
+    ...gitChildEnv(base),
     GH_PROMPT_DISABLED: "1",
     GH_NO_UPDATE_NOTIFIER: "1",
     GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
     GH_SPINNER_DISABLED: "1",
     NO_COLOR: "1",
     CLICOLOR: "0",
-    GIT_TERMINAL_PROMPT: "0",
     GCM_INTERACTIVE: "Never",
   };
 }
@@ -63,10 +69,17 @@ export function createGh(o: GhOptions = {}): Gh {
           cwd: r.cwd,
           env,
           windowsHide: true,
-          stdio: ["ignore", "pipe", "pipe"],
+          stdio: ["pipe", "pipe", "pipe"],
         });
-        let out = "";
-        let err = "";
+        const out: Buffer[] = [];
+        const err: Buffer[] = [];
+        const read = (into: Buffer[]) => {
+          let bytes = 0;
+          return (b: Buffer) => {
+            if (bytes < MAX_OUTPUT) into.push(b);
+            bytes += b.length;
+          };
+        };
         let failure: GhError | null = null;
         // Only ever the child this call spawned.
         const timer = setTimeout(
@@ -76,22 +89,26 @@ export function createGh(o: GhOptions = {}): Gh {
           },
           r.timeoutMs ?? o.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         );
-        child.stdout.on("data", (b: Buffer) => {
-          if (out.length < MAX_OUTPUT) out += b.toString("utf8");
-        });
-        child.stderr.on("data", (b: Buffer) => {
-          if (err.length < MAX_OUTPUT) err += b.toString("utf8");
-        });
+        child.stdout.on("data", read(out));
+        child.stderr.on("data", read(err));
+        // quirk: PLATFORM-015
+        child.stdin.on("error", () => {});
+        child.stdin.end(r.input);
         child.on("error", (e: NodeJS.ErrnoException) => {
-          failure ??=
-            e.code === "ENOENT"
-              ? new GhError("missing", "The GitHub CLI (gh) isn't installed.")
-              : new GhError("failed", `Couldn't run gh: ${e.message}`);
+          // A folder that's gone is reported the same way as a program that is.
+          if (e.code === "ENOENT" && !existsSync(r.cwd)) {
+            failure ??= new GhError("failed", `The project folder isn't there: ${r.cwd}`);
+          } else if (e.code === "ENOENT") {
+            failure ??= new GhError("missing", "The GitHub CLI (gh) isn't installed.");
+          } else failure ??= new GhError("failed", `Couldn't run gh: ${e.message}`);
         });
         child.on("close", (code) => {
           clearTimeout(timer);
           if (failure) reject(failure);
-          else resolve({ code: code ?? -1, stdout: out, stderr: err });
+          else {
+            const text = (parts: Buffer[]) => Buffer.concat(parts).toString("utf8");
+            resolve({ code: code ?? -1, stdout: text(out), stderr: text(err) });
+          }
         });
       }),
   };
@@ -208,10 +225,11 @@ export async function createPullRequest(
       o.base,
       "--title",
       o.title,
-      "--body",
-      o.body,
+      // Not as an argument: a long commit message wouldn't fit Windows' command line (PLATFORM-006).
+      "--body-file",
+      "-",
     ],
-    { cwd },
+    { cwd, input: o.body },
   );
   const url = /https?:\/\/\S+\/pull\/(\d+)/.exec(r.code === 0 ? r.stdout : r.stderr);
   if (url?.[1] && (r.code === 0 || /already exists/i.test(r.stderr))) {

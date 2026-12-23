@@ -309,7 +309,9 @@ export async function snapshot(
       }),
     );
     return id;
-  } catch {
+  } catch (err) {
+    // The turn has no Receipt and can't be undone then: at least the log says why.
+    io.log(`the ${kind} snapshot of ${step.thread.id} failed`, err);
     return null;
   }
 }

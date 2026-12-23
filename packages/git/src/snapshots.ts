@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { addAll, storing } from "./add-all.ts";
 import { indexDigest, knownClean, knownSeed, rememberClean, rememberSeed } from "./clean-index.ts";
 import { GitError, isGitError } from "./errors.ts";
 import { knownPin, rememberPin } from "./known-pin.ts";
@@ -15,6 +15,7 @@ import {
 } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
+import { markSkipped, maybeSparse } from "./sparse.ts";
 
 export const SNAPSHOT_REF_PREFIX = "refs/mythra/snapshots/";
 const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
@@ -73,25 +74,6 @@ export function snapshotRef(id: string, scope?: string): string {
   checkSegment(id, "id");
   if (scope !== undefined) checkSegment(scope, "scope");
   return `${SNAPSHOT_REF_PREFIX}${scope === undefined ? "" : `${scope}/`}${id}`;
-}
-
-/** What Git for Windows says when another process is just storing the same object. */
-const OBJECT_BUSY = /unable to write file \S*objects[\\/]\S+: Permission denied/;
-
-/**
- * Runs a Git command that only adds objects, and runs it again when it met another one storing the
- * same new file at that moment. What the other has stored is skipped then, so each try gets further.
- * quirk: GIT-033
- */
-async function storing<T>(run: () => Promise<T>): Promise<T> {
-  for (let again = 5; ; again--) {
-    try {
-      return await run();
-    } catch (e) {
-      if (again === 0 || !isGitError(e) || !OBJECT_BUSY.test(e.stderr)) throw e;
-      await sleep(20 + Math.random() * 60);
-    }
-  }
 }
 
 /**
@@ -168,11 +150,10 @@ export function captureTrees(
       await git.run([...read, ...(from ? [from] : ["--empty"])], { cwd, env });
       if (seedTree !== null) rememberSeed(loc.commonDir, seedTree, await readFile(work));
     }
-    // `-v` names each entry it sets or removes. When it names none, the files are exactly what the
-    // index was filled with, whose tree is known.
-    const args = ["add", "-A", "-v", "--", "."];
-    const run = { cwd, env, maxOutputBytes: Number.MAX_SAFE_INTEGER };
-    const changed = (await storing(() => git.run(args, run))).stdout.length > 0;
+    const sparse = indexTree !== null && maybeSparse(loc);
+    if (sparse) await markSkipped(git, { cwd, staged: {}, work: env });
+    // When nothing changes, the files are exactly what the index was filled with, whose tree is known.
+    const changed = await addAll(git, { cwd, env, sparse });
     const tree =
       changed || seedTree === null
         ? await storing(() => git.text(["write-tree"], { cwd, env }))

@@ -2,6 +2,7 @@
 // removal takes threads and projects out of Mythra and never deletes the user's folders; a worktree
 // with changes that weren't kept goes only with the user's consent; work still going on stays; and
 // what was removed stays removed across a restart.
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -95,6 +96,13 @@ describe("bulk cleanup", () => {
     expect(readFileSync(join(x.projectDir, "mine.txt"), "utf8")).toBe("not committed\n");
     expect(readFileSync(join(x.projectDir, "README.md"), "utf8")).toBe("edited by the user\n");
     expect(existsSync(join(x.projectDir, ".git", "HEAD"))).toBe(true);
+
+    // Nor does it leave its snapshots behind in the user's repository.
+    const refs = () =>
+      execFileSync("git", ["for-each-ref", "refs/mythra"], { cwd: x.projectDir, encoding: "utf8" });
+    expect(refs()).not.toBe("");
+    await x.engine.collectSnapshotGarbage({ minAgeMs: 0 });
+    expect(refs()).toBe("");
 
     // Removed stays removed after a restart: never listed and never unarchived.
     await x.crashAndRestart();

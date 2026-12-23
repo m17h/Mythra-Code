@@ -143,7 +143,11 @@ export async function readStatus(
     ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", ...only],
     { cwd },
   );
-  return parseStatusZ(r.stdout);
+  // quirk: PLATFORM-060
+  // `> nul` in a Unix shell makes a file no commit can hold, so it isn't a change to keep or lose.
+  const nul = (e: StatusEntry) => e.index === "?" && /(^|\/)nul$/i.test(e.path);
+  const entries = parseStatusZ(r.stdout);
+  return process.platform === "win32" ? entries.filter((e) => !nul(e)) : entries;
 }
 
 /** Resolve a commit-ish to a commit id. Refuses option-like input before running anything. */
