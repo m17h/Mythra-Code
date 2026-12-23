@@ -1,15 +1,20 @@
 /** The scene's score: where every front and the camera are at a second. Pure, so any moment can be drawn. */
 export const SETTLED_AT = 12;
 /** The clock starts below zero: a flower is drawn first, and wakes as one of the bunch by 0 (opening.ts). */
-export const STARTS_AT = -6;
+export const STARTS_AT = -8;
 /** The drawing's own times: each pencil's first and last touch. */
 export const DRAWN = {
-  graphite: [-5.6, -3.4],
-  coral: [-3.32, -2.48],
-  green: [-2.85, -2.1],
-  wine: [-2.4, -1.92],
+  graphite: [-7.6, -5.4],
+  coral: [-5.32, -4.48],
+  green: [-4.85, -4.1],
+  wine: [-4.4, -3.92],
 } as const;
 export const WAKES_AT = -1.9;
+/** Coloured in, it moves as an old animated film does, one drawing after another up to when it wakes:
+ *  how long each is held, in the film's 24ths of a second. Threes, and twos where it swings fastest. */
+export const HELD = [3, 3, 2, 2, 2, 3, 3, 2, 2, 2, 3, 3, 2, 2, 2, 2, 3] as const;
+export const FILM = 24;
+export const MOVES_AT = WAKES_AT - HELD.reduce<number>((sum, n) => sum + n, 0) / FILM;
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 /** 0 before `from`, 1 after `to`, straight between: the shaders ease each thing on its own. */
@@ -36,7 +41,7 @@ export interface Score {
   arc: number;
   enamel: number;
   garland: number;
-  /** The drawing on the paper, going as the flower drawn there turns real, from its heart outwards. */
+  /** The paper, going as the flower drawn on it turns real, from its heart outwards. */
   sketch: number;
   alive: number;
   /** The light on the ground, and the wind: a sheet of paper has neither. */

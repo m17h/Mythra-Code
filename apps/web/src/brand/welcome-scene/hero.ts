@@ -1,13 +1,14 @@
+import { LEANS, type Pose, poseAt, REST } from "./cel.ts";
 import type { Garden } from "./garden.ts";
-import { dot, LENS, type Mesh, normalize, type Stand, standAt, type Vec3 } from "./gl.ts";
+import { cross, dot, LENS, type Mesh, normalize, type Stand, standAt, type Vec3 } from "./gl.ts";
 import { INSTANCE_LAYOUT, type Instance, pack } from "./instances.ts";
 import { leafAt, leafMesh, POPPY, POPPY_EYE, petalAt, poppyMesh, tubeMesh } from "./meshes.ts";
-import { OVER_PAPER } from "./timeline.ts";
+import { OVER_PAPER, WAKES_AT } from "./timeline.ts";
 
 /**
  * The flower that is drawn at the start: the big poppy at the top of the bunch, its stem and two of
- * the bunch's leaves, held up beside it. The drawing is made from the same shapes at rest, seen by
- * the opening's camera, so when it turns real every line is already where the flower is.
+ * the bunch's leaves, held up beside it. Every drawing is made from the same shapes in the same pose
+ * (cel.ts), seen by the opening's camera, so when it turns real each line is already where the flower is.
  */
 export type Sheet = (u: number, v: number) => Vec3;
 
@@ -18,15 +19,31 @@ const PETALS = POPPY.map((ring, i) => ({
   cup: i ? 0.42 : 0.26,
 }));
 
-export interface Hero {
+/** Its shapes in one pose, for the drawing. */
+export interface Shapes {
   petals: Sheet[];
   eye: Sheet;
   leaves: Sheet[];
   /** The stem's middle, from the root (0) to the flower (1), and how thick it is there. */
   stem: (u: number) => { at: Vec3; radius: number };
   tube: Sheet;
+}
+/** A pose as THING_VERTEX takes it: how far the head goes, and how the petals or a leaf turn. */
+export interface Moved {
+  sway: Vec3;
+  /** Petals: how far they fold up, and how much more towards one side. A leaf: its pitch. */
+  fold: Vec3;
+}
+export interface Hero {
+  posed(pose: Pose): Shapes;
   /** What the scene draws of it, with each vertex's place in the drawing. */
-  things: { kind: "flower" | "stem" | "leaf"; mesh: Mesh; sketch: Float32Array; one: HeroOne }[];
+  things: {
+    kind: "flower" | "stem" | "leaf";
+    mesh: Mesh;
+    sketch: Float32Array;
+    one: HeroOne;
+    moved: (pose: Pose) => Moved;
+  }[];
 }
 interface HeroOne {
   data: Float32Array;
@@ -78,108 +95,139 @@ export function pickHero(garden: Garden): Hero {
     garden.stems.find((it) => it.from === head),
   );
 
-  // As THING_VERTEX places them, open and with no wind.
-  const up = normalize([head[0] * 0.36, 1, head[2] * 0.36]);
-  const [s, c] = [Math.sin(flower.yaw ?? 0), Math.cos(flower.yaw ?? 0)];
-  const lean = s * up[0] + c * up[2];
-  const z = normalize([s - up[0] * lean, -up[1] * lean, c - up[2] * lean]);
-  const x: Vec3 = [
-    up[1] * z[2] - up[2] * z[1],
-    up[2] * z[0] - up[0] * z[2],
-    up[0] * z[1] - up[1] * z[0],
-  ];
-  const size = flower.size[0];
-  const inFlower = (p: Vec3): Vec3 => [
-    head[0] + size * (x[0] * p[0] + up[0] * p[1] + z[0] * p[2]),
-    head[1] + size * (x[1] * p[0] + up[1] * p[1] + z[1] * p[2]),
-    head[2] + size * (x[2] * p[0] + up[2] * p[1] + z[2] * p[2]),
+  const yaw = [Math.sin(flower.yaw ?? 0), Math.cos(flower.yaw ?? 0)] as const;
+  const root = stalk.to;
+  /** The head goes across the picture, so it's the same way in the drawing as in the scene. */
+  const across = seen.right;
+  const swayed = ({ sway, bob }: Pose): Vec3 => [across[0] * sway, bob, across[2] * sway];
+  const folded = ({ fold, drag }: Pose): Vec3 => [
+    fold,
+    drag * (across[0] * yaw[1] - across[2] * yaw[0]),
+    drag * (across[0] * yaw[0] + across[2] * yaw[1]),
   ];
 
-  const root = stalk.to;
-  const middle = (u: number): Vec3 => {
+  // As THING_VERTEX places them, open and with no wind.
+  const inFlower = (pose: Pose) => {
+    const [sway, fold] = [swayed(pose), folded(pose)];
+    const at: Vec3 = [head[0] + sway[0], head[1] + sway[1], head[2] + sway[2]];
+    const up = normalize([head[0] * 0.36 + sway[0] * LEANS, 1, head[2] * 0.36 + sway[2] * LEANS]);
+    const lean = yaw[0] * up[0] + yaw[1] * up[2];
+    const z = normalize([yaw[0] - up[0] * lean, -up[1] * lean, yaw[1] - up[2] * lean]);
+    const x = cross(up, z);
+    const size = flower.size[0];
+    return ([px, py, pz]: Vec3, petal: boolean): Vec3 => {
+      let p: Vec3 = [px, py, pz];
+      if (petal) {
+        const r = Math.hypot(px, pz) || 1e-4;
+        const [ox, oz] = [px / r, pz / r];
+        const e = fold[0] + fold[1] * ox + fold[2] * oz;
+        const [c, s] = [Math.cos(e), Math.sin(e)];
+        const out = r * c - py * s;
+        p = [ox * out, r * s + py * c, oz * out];
+      }
+      const to = (i: 0 | 1 | 2) => at[i] + size * (x[i] * p[0] + up[i] * p[1] + z[i] * p[2]);
+      return [to(0), to(1), to(2)];
+    };
+  };
+  const middle = (u: number, sway: Vec3): Vec3 => {
+    const top: Vec3 = [head[0] + sway[0], head[1] + sway[1], head[2] + sway[2]];
     const mid: Vec3 = [
-      root[0] + (head[0] - root[0]) * 0.35,
-      head[1] * 0.62,
-      root[2] + (head[2] - root[2]) * 0.35,
+      root[0] + (top[0] - root[0]) * 0.35,
+      top[1] * 0.62,
+      root[2] + (top[2] - root[2]) * 0.35,
     ];
-    const at = (i: 0 | 1 | 2) =>
-      (1 - u) ** 2 * root[i] + 2 * u * (1 - u) * mid[i] + u * u * head[i];
+    const at = (i: 0 | 1 | 2) => (1 - u) ** 2 * root[i] + 2 * u * (1 - u) * mid[i] + u * u * top[i];
     return [at(0), at(1), at(2)];
   };
-  const onStem = (p: Vec3): Vec3 => {
-    const m = middle(p[1]);
+  const onStem = (p: Vec3, sway: Vec3): Vec3 => {
+    const m = middle(p[1], sway);
     return [m[0] + p[0] * stalk.size[0], m[1], m[2] + p[2] * stalk.size[0]];
   };
+  const leaves = LEAVES.map(({ yaw, up: height, size }, i) => {
+    const near = garden.bedLeaves
+      .filter((it) => (it.arrive ?? 0) <= 0.2 && Math.abs((it.yaw ?? 0) - yaw) < 0.05)
+      .sort((a, b) => Math.abs((a.yaw ?? 0) - yaw) - Math.abs((b.yaw ?? 0) - yaw))[0];
+    const leaf = take(garden.bedLeaves, near);
+    const round = leaf.yaw ?? 0;
+    const lifted = (pose: Pose) => pose.leaves[i as 0 | 1];
+    const posed = (pose: Pose) => {
+      const joint = middle(height, swayed(pose));
+      const pitch = (leaf.tilt?.[0] ?? 0) + lifted(pose);
+      const [cp, sp, cr, sr] = [Math.cos(pitch), Math.sin(pitch), Math.cos(round), Math.sin(round)];
+      return (p: Vec3): Vec3 => {
+        const lx = p[0] * size * leaf.size[0];
+        const ly = p[1] * size * leaf.size[1];
+        const lz = p[2] * size * leaf.size[2];
+        const out = lz * cp - ly * sp;
+        return [
+          joint[0] + lx * cr + out * sr,
+          joint[1] + ly * cp + lz * sp,
+          joint[2] - lx * sr + out * cr,
+        ];
+      };
+    };
+    const still = middle(height, swayed(REST));
+    const held: Vec3 = [still[0] - leaf.to[0], still[1] - leaf.to[1], still[2] - leaf.to[2]];
+    const moved = (pose: Pose): Moved => {
+      const joint = middle(height, swayed(pose));
+      const sway: Vec3 = [joint[0] - still[0], joint[1] - still[1], joint[2] - still[2]];
+      return { sway, fold: [lifted(pose), 0, 0] };
+    };
+    return { leaf, size, held, posed, moved };
+  });
 
+  // The drawing the real flower wears is the last one of the film.
+  const last = poseAt(WAKES_AT);
   const things: Hero["things"] = [];
   const add = (
     kind: Hero["things"][number]["kind"],
     mesh: Mesh,
     it: Instance,
-    pose: (p: Vec3) => Vec3,
+    pose: (p: Vec3, part: number) => Vec3,
+    moved: (pose: Pose) => Moved,
     held: Vec3 = [0, 0, 0],
     size = 1,
   ) => {
     const v = mesh.vertices;
     const sketch = new Float32Array((v.length / 9) * 2);
-    for (let i = 0; i * 9 < v.length; i++) {
-      const at = pose([v[i * 9] ?? 0, v[i * 9 + 1] ?? 0, v[i * 9 + 2] ?? 0]);
-      sketch.set(onPaper(at).slice(0, 2), i * 2);
+    for (let i = 0; i < v.length; i += 9) {
+      const at = pose([v[i] ?? 0, v[i + 1] ?? 0, v[i + 2] ?? 0], v[i + 8] ?? 0);
+      sketch.set(onPaper(at).slice(0, 2), (i / 9) * 2);
     }
-    things.push({
-      kind,
-      mesh,
-      sketch,
-      one: { data: pack([it]), layout: INSTANCE_LAYOUT, at: it.to, held, size },
-    });
+    const one = { data: pack([it]), layout: INSTANCE_LAYOUT, at: it.to, held, size };
+    things.push({ kind, mesh, sketch, one, moved });
   };
-  add("flower", poppyMesh(16, 14, PETALS), flower, inFlower);
-  add("stem", tubeMesh(28, 10), stalk, onStem);
+  const both = (pose: Pose): Moved => ({ sway: swayed(pose), fold: folded(pose) });
+  const wakes = inFlower(last);
+  add("flower", poppyMesh(16, 14, PETALS), flower, (p, part) => wakes(p, part < 0.5), both);
+  add("stem", tubeMesh(28, 10), stalk, (p) => onStem(p, swayed(last)), both);
+  for (const { leaf, size, held, posed, moved } of leaves)
+    add("leaf", leafMesh(14, 8), leaf, posed(last), moved, held, size);
 
-  const leaves = LEAVES.map(({ yaw, up: height, size }) => {
-    const near = garden.bedLeaves
-      .filter((it) => (it.arrive ?? 0) <= 0.2 && Math.abs((it.yaw ?? 0) - yaw) < 0.05)
-      .sort((a, b) => Math.abs((a.yaw ?? 0) - yaw) - Math.abs((b.yaw ?? 0) - yaw))[0];
-    const leaf = take(garden.bedLeaves, near);
-    const joint = middle(height);
-    const held: Vec3 = [joint[0] - leaf.to[0], joint[1] - leaf.to[1], joint[2] - leaf.to[2]];
-    const [pitch, round] = [leaf.tilt?.[0] ?? 0, leaf.yaw ?? 0];
-    const pose = (p: Vec3): Vec3 => {
-      const [lx, ly, lz] = p.map((v, i) => v * size * (leaf.size[i] ?? 1)) as [
-        number,
-        number,
-        number,
-      ];
-      const y = ly * Math.cos(pitch) + lz * Math.sin(pitch);
-      const out = lz * Math.cos(pitch) - ly * Math.sin(pitch);
-      return [
-        joint[0] + lx * Math.cos(round) + out * Math.sin(round),
-        joint[1] + y,
-        joint[2] - lx * Math.sin(round) + out * Math.cos(round),
-      ];
-    };
-    add("leaf", leafMesh(14, 8), leaf, pose, held, size);
-    return (u: number, v: number) => pose(leafAt(u, v));
-  });
-
-  return {
-    petals: PETALS.flatMap((ring) =>
-      Array.from({ length: ring.count }, (_, k): Sheet => {
-        const at = petalAt(ring, k);
-        return (u, v) => inFlower(at(u, v));
+  const posed = (pose: Pose): Shapes => {
+    const [flowerAt, sway] = [inFlower(pose), swayed(pose)];
+    return {
+      petals: PETALS.flatMap((ring) =>
+        Array.from({ length: ring.count }, (_, k): Sheet => {
+          const at = petalAt(ring, k);
+          return (u, v) => flowerAt(at(u, v), true);
+        }),
+      ),
+      eye: (u, v) => {
+        const [a, r] = [v * Math.PI * 2, POPPY_EYE.radius * Math.cos(u * Math.PI * 0.5)];
+        const y = POPPY_EYE.base + POPPY_EYE.height * Math.sin(u * Math.PI * 0.5);
+        return flowerAt([Math.cos(a) * r, y, Math.sin(a) * r], false);
+      },
+      leaves: leaves.map((it): Sheet => {
+        const at = it.posed(pose);
+        return (u, v) => at(leafAt(u, v));
       }),
-    ),
-    eye: (u, v) => {
-      const [a, r] = [v * Math.PI * 2, POPPY_EYE.radius * Math.cos(u * Math.PI * 0.5)];
-      const y = POPPY_EYE.base + POPPY_EYE.height * Math.sin(u * Math.PI * 0.5);
-      return inFlower([Math.cos(a) * r, y, Math.sin(a) * r]);
-    },
-    leaves,
-    stem: (u) => ({ at: middle(u), radius: stalk.size[0] * (1 - u * 0.3) }),
-    tube: (u, v) => {
-      const [a, r] = [v * Math.PI * 2, 1 - u * 0.3];
-      return onStem([Math.cos(a) * r, u, -Math.sin(a) * r]);
-    },
-    things,
+      stem: (u) => ({ at: middle(u, sway), radius: stalk.size[0] * (1 - u * 0.3) }),
+      tube: (u, v) => {
+        const [a, r] = [v * Math.PI * 2, 1 - u * 0.3];
+        return onStem([Math.cos(a) * r, u, -Math.sin(a) * r], sway);
+      },
+    };
   };
+  return { posed, things };
 }

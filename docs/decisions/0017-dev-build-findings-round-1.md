@@ -170,6 +170,8 @@ Morgan added F6 and F7 later the same day, and F8 to F18 after looking at the de
       (reload, print, save page, view source, back and forward, devtools) are off in every build; F12 and
       Ctrl+Shift+I open the inspector in developer builds only. Find on page (Ctrl+F) stays. The Mac needs its own
       pass.
+    - Changed by Morgan, 2026-12-23: Copy image is gone too, so images and canvases have no menu. An image from an
+      agent has a Copy button.
 17. **F17 · Share a thread as a web page.** Added by Morgan later on 2026-12-22. A Share button saves the thread as
     one self-contained HTML file that looks like the thread in the app (fonts, colours, code, images), so it can be
     sent to anyone and opened in any browser, with nothing to install and nothing uploaded.

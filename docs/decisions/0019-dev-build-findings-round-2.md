@@ -177,6 +177,16 @@ recorded under each.
     - The setup shows no controls and hears no keys until the scene has settled; the Skip button is gone for good.
       Back to Welcome, and Finish setting up in the same window, show it settled; a restart, or Open setup in Settings,
       plays it again. What can still end it early: a computer too slow for it (as above), or without WebGL2.
+    - Changed by Morgan, 2026-12-23: once drawn, the flower should move like an old-school animated film, at a lower
+      frame rate, for a second or two before it turns into the 3D flower and joins the others.
+    - As built: 2 s more, so 20 s in all. The coloured drawing dances on its stem for 1.7 s: it winds up to the left,
+      swings right and back, its petals fold and open and its leaves lift in turn. It's 17 separate drawings, each held for
+      two or three 24ths of a second (about 10 a second), every one lined and hatched afresh so it shimmers. The
+      real flower takes over in the middle of a swing with the drawing still on it, and the same dance runs out,
+      now in every frame, while the bunch comes up round it. From the bunch on nothing changed.
+    - Also Morgan's: no "Copy image" on a right-click. It was F16's own menu, which kept that item for images, and
+      WebView2 counts any canvas as one. The item is gone from the whole app, and nothing on the welcome can be
+      selected, so the welcome has no menu at all.
 15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
     inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
     updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a

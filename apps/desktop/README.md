@@ -381,8 +381,7 @@ against a short list of what stays, so it keeps its look and its spelling sugges
 | A text field | Cut, Copy, Paste, Select all |
 | Selected text | Copy |
 | A link that leads out of the app | Copy link |
-| An image | Copy image |
-| Anything else | None |
+| Anything else, pictures and canvases too | None |
 
 - **Keys.** Reload, print, save the page, view source, caret browsing and the inspector do nothing by
   themselves, in every build. The page still gets the keys, so F5 is Run and Ctrl+S saves in the instructions
