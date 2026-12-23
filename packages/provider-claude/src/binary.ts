@@ -4,7 +4,7 @@
 // quirk: CLAUDE-055, CLAUDE-056
 import { existsSync } from "node:fs";
 import { posix, win32 } from "node:path";
-import type { ProcessLauncher } from "@mythra/provider-kit";
+import { envValue, type ProcessLauncher } from "@mythra/provider-kit";
 import { isShim, resolveShim, type ShimFs } from "./shims.ts";
 import { parseVersion } from "./version.ts";
 
@@ -58,12 +58,6 @@ async function runCapture(
   return { code: outcome, stdout, timedOut: false };
 }
 
-function lookup(env: ResolveBinaryOptions["env"], name: string, win: boolean): string | undefined {
-  if (!win) return env[name];
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name.toUpperCase());
-  return key === undefined ? undefined : env[key];
-}
-
 /** Fixed candidates in priority order, each labelled with where it came from. */
 function fixedCandidates(
   o: Pick<ResolveBinaryOptions, "env" | "platform" | "homeDir" | "override">,
@@ -71,11 +65,11 @@ function fixedCandidates(
   const win = o.platform === "win32";
   const p = win ? win32 : posix;
   const out: { path: string; source: BinarySource }[] = [];
-  const custom = o.override ?? lookup(o.env, "MYTHRA_CODE_CLAUDE_PATH", win);
+  const custom = o.override ?? envValue(o.env, "MYTHRA_CODE_CLAUDE_PATH", win);
   if (custom) out.push({ path: custom, source: "custom" });
   if (win) {
     out.push({ path: p.join(o.homeDir, ".local", "bin", "claude.exe"), source: "native" });
-    const appData = lookup(o.env, "APPDATA", win);
+    const appData = envValue(o.env, "APPDATA", win);
     if (appData) {
       const pkg = p.join(appData, "npm", "node_modules", "@anthropic-ai");
       out.push({ path: p.join(pkg, "claude-code", "bin", "claude.exe"), source: "npm" });
@@ -118,7 +112,7 @@ function labelFor(path: string): BinarySource {
 /** PATH lookups: `where.exe` on Windows (honours app execution aliases), a login shell on macOS. */
 async function pathCandidates(o: ResolveBinaryOptions, timeoutMs: number): Promise<string[]> {
   if (o.platform === "win32") {
-    const root = lookup(o.env, "SYSTEMROOT", true) ?? "C:\\Windows";
+    const root = envValue(o.env, "SYSTEMROOT", true) ?? "C:\\Windows";
     const where = win32.join(root, "System32", "where.exe");
     const r = await runCapture(o.launcher, where, ["claude"], o.childEnv, o.homeDir, timeoutMs);
     return r.stdout.split(/\r?\n/).filter((l) => l.trim() !== "");
