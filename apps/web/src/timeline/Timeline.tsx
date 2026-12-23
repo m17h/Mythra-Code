@@ -96,11 +96,13 @@ export function Timeline({
   const scroll = useTranscriptScroll({
     scroller,
     threadId,
+    items: data.items,
     rows,
     keyAt,
     live: live?.text ?? null,
     hasMore,
     older: loadMore,
+    trim: data.trim,
   });
   const { list, atEnd } = scroll;
   const goTo = {

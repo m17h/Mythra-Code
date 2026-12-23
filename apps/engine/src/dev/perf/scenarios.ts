@@ -116,9 +116,9 @@ export class Run {
     await this.#note("load all");
     await v.run("__perf.jump()");
     await sleep(1_000);
-    await this.#type("all 10,000 loaded");
-    await this.#scroll("all 10,000 loaded");
-    await this.#memory("all 10,000 loaded");
+    await this.#type("back at the end after all 10,000");
+    await this.#scroll("back at the end after all 10,000");
+    await this.#memory("back at the end after all 10,000");
 
     await this.#usage();
     await this.#memory("after leaving the thread");

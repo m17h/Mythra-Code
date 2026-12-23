@@ -1,6 +1,7 @@
 // The conversation's scrolling, all of it: the virtualizer (TanStack Virtual), whether the view follows
 // the end (stick.ts), "Jump to latest", older pages as the top nears, and the scrollbar that fades
-// (scrollbar.ts). Timeline.tsx only draws what it's given.
+// (scrollbar.ts). At the end, useTranscriptWindow.ts lets go of old messages. Timeline.tsx only draws
+// what it's given.
 //
 // Exactly one thing decides whether the end is followed: `stuck`. The browser's own scroll anchoring is
 // off (timeline.module.css), and the virtualizer, which would follow the end by itself whenever the view
@@ -17,11 +18,19 @@ import {
   useState,
   type WheelEvent,
 } from "react";
-import type { Row } from "./rows.ts";
+import type { Item, Row } from "./rows.ts";
 import { ScrollbarFade } from "./scrollbar.ts";
 import { sent } from "./sent.ts";
-import { initialStick, lastWritten, type ScrollMetrics, type StickEvent, stick } from "./stick.ts";
+import {
+  initialStick,
+  isAtEnd,
+  lastWritten,
+  type ScrollMetrics,
+  type StickEvent,
+  stick,
+} from "./stick.ts";
 import { useKeepSelected } from "./useKeepSelected.ts";
+import { useTranscriptWindow } from "./useTranscriptWindow.ts";
 
 /** Column padding (screens.md: the column starts 32 px under the toolbar), and the older control. */
 export const PAD_TOP = 32;
@@ -60,14 +69,17 @@ const metricsOf = (el: HTMLElement): ScrollMetrics => ({
 export function useTranscriptScroll({
   scroller,
   threadId,
+  items,
   rows,
   keyAt,
   live,
   hasMore,
   older,
+  trim,
 }: {
   scroller: RefObject<HTMLDivElement | null>;
   threadId: string;
+  items: readonly Item[];
   rows: readonly Row[];
   keyAt: (index: number) => string;
   /** The live line's words, or null without one: it's the row after the last. */
@@ -75,6 +87,8 @@ export function useTranscriptScroll({
   hasMore: boolean;
   /** Loads the previous page; null while it can't. */
   older: (() => void) | null;
+  /** Lets go of all but the newest `keep` items. */
+  trim: (keep: number) => void;
 }) {
   // The state lives in a ref for the handlers; React only needs to know these two.
   const state = useRef(initialStick);
@@ -104,6 +118,20 @@ export function useTranscriptScroll({
     initialOffset: () => Number.MAX_SAFE_INTEGER,
   });
   const total = list.getTotalSize();
+  const { settle } = useTranscriptWindow({
+    scroller,
+    threadId,
+    items,
+    rows,
+    list,
+    stuck,
+    atEnd: () => {
+      const el = scroller.current;
+      return !!el && state.current.stuck && isAtEnd(metricsOf(el));
+    },
+    above: OLDER_AT,
+    trim,
+  });
 
   const toEnd = () => {
     const el = scroller.current;
@@ -169,6 +197,7 @@ export function useTranscriptScroll({
     dispatch({ type: "scroll", metrics, previousTop: lastTop.current });
     lastTop.current = metrics.top;
     if (metrics.top < OLDER_AT) older?.();
+    if (state.current.stuck) settle();
   };
 
   const jump = () => {

@@ -51,6 +51,7 @@ const UP_KEYS: ReadonlySet<string> = new Set(["ArrowUp", "PageUp", "Home"]);
 export const initialStick: StickState = { stuck: true, dragging: false, below: false };
 
 const distanceFromEnd = (m: ScrollMetrics) => Math.max(0, m.height - m.client - m.top);
+export const isAtEnd = (m: ScrollMetrics) => distanceFromEnd(m) <= END_SLOP;
 
 export function stick(state: StickState, event: StickEvent): StickState {
   switch (event.type) {
@@ -70,7 +71,7 @@ export function stick(state: StickState, event: StickEvent): StickState {
     case "pointer":
       return event.down === state.dragging ? state : { ...state, dragging: event.down };
     case "scroll": {
-      const atEnd = distanceFromEnd(event.metrics) <= END_SLOP;
+      const atEnd = isAtEnd(event.metrics);
       if (atEnd)
         return state.stuck && !state.below ? state : { ...state, stuck: true, below: false };
       // Away from the end: only a scrollbar drag upward is the user's doing. Wheel and keys already

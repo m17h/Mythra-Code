@@ -101,7 +101,7 @@ export function useTranscript(threadId: ThreadId) {
     status,
     loadOlder: () => client.loadOlderItems(threadId),
     /** Lets go of the older pages again, for a timeline that's back at the end. */
-    trim: () => client.trimItems(threadId),
+    trim: (keep: number) => client.trimItems(threadId, keep),
   };
 }
 
