@@ -4199,3 +4199,39 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     archived or their run is going, then collected like the others. Old `checks/` refs go once they're a day
     old, whichever engine made them: no engine's database ever pointed at one. Other refs from before refs
     named an engine (`turnStart/`, `turnEnd/`) still stay, as a database may need them.
+
+- **Performance audit: start, hot paths, sidebar, idle (2026-12-23, Opus 5.6 agent).** Measured with the perf
+  harness's engine and seed (10,000 messages, 244,000 usage rows), the bundled engine on its own Node, and the
+  built UI in headless Chrome; no window or Rust was built. Other agents were busy on the PC, so before and
+  after ran alternately and compare with each other, not with M7.6.
+  - **Engine start:** spawn to a healthy port took 843 ms before and 570 ms after with that database
+    (medians of 9; best 479 and 342), and 370 and 306 ms with an empty one. The Claude SDK, two fifths of the
+    bundle, loads when Claude is first used (`provider-claude/src/sdk.ts`): what the engine reads at start went
+    from 2,613 to 1,525 kB. And the start no longer counts the usage history by provider, a read of every row
+    that kept the database busy for 88 ms, here and after each scan; the Usage page asks for it.
+  - **Database:** statements are compiled once per connection (`store/tx.ts`). Replaying 3,366 recorded
+    messages of eight streams takes 544 ms instead of 1,209. The Desk's snapshot, read at every connect,
+    looked for busy threads up to nine times over; a read's queries can now take an earlier one's ids
+    (`idsOf`): 21.8 to 4.6 ms with 380 threads, 146 to 18.7 ms with 3,040, and the same entries.
+  - **Usage total:** each usage report (at most five a second) had the whole month read, sorted and priced.
+    SQLite adds it up now: with 11,264 records, 89 to 1.4 ms on the engine's main thread and 35 to 14 ms in the
+    database, and the same totals.
+  - **Disk:** `changes` and `command_receipts` were never pruned, and eight busy streams write about 46 kB a
+    second to the first. `engine/log-gc.ts` keeps a day of changes (nothing reads them back) and 7 days of
+    receipts (what protocol.md §4.1 promises), in batches of 2,000, hourly. The file stops growing; it isn't
+    shrunk. The three upkeep passes share `engine/periodic.ts`.
+  - **Window:** the first script went from 1,470 to 1,134 kB (459 to 373 kB gzipped), as xterm loads with the
+    first terminal (`drawer/terminalHost.ts`). A load runs 80 ms of script instead of 130.
+  - **Sidebar:** any Desk change re-read every project's threads and drew every row. Now only the projects it
+    was about are read, and an unchanged list or row isn't drawn again. With 20 projects and 380 threads, eight
+    agents starting: 260 to 16 requests and 991 to 162 ms of script; a load: 40 to 20 list requests.
+  - **Looked at and fine:** the engine's main thread with eight streams (2.6% of a core), its idle CPU (0.000%
+    over 20 s), the page while eight threads stream (4 to 7%), the publish queues' size count.
+  - **Tried and dropped:** starting provider detection after the port opens. No clear gain, and it would run
+    while the window connects.
+  - **Not done:** (1) appending to a streamed message rewrites its row: 18 µs at 2 kB, 0.6 ms at 100 kB,
+    3.5 ms at 400 kB; it needs text kept apart from the item. (2) The sidebar still asks once per project at
+    load; one request for all needs a protocol change. (3) The client's per-thread selector caches keep a small
+    entry for every thread opened. (4) The New thread logo's idle motion costs 2 to 4% of a core while that
+    page is on screen; it's Morgan's choice (2026-12-18). (5) Inbox, Usage and Settings are still in the first
+    script, about 140 kB before compression.
