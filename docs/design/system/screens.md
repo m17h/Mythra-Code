@@ -197,11 +197,16 @@ Share is also in the command palette ("Share this thread…"); a sub-agent's too
 
 | State | Main part | Second part | ⌄ menu |
 | --- | --- | --- | --- |
-| Idle | ▶ Run: starts the project's Run command (F5) | | commands, Show output, Edit commands |
+| Idle | ▶ Run: starts the project's default command (F5) | | every command by name, Show output, Edit commands |
+| Nothing saved | ▶ Run: opens Set up Run | | Show output, Set up Run |
 | Starting | ◌ Starting 0:02: shows or hides the output | ■ Stop | |
-| Running | ● Running 4:13 (`--live` dot): shows or hides the output | ■ Stop (Shift+F5) | Restart (F5), Open localhost:5173, … |
+| Running | ● Running 4:13 (`--live` dot): shows or hides the output | Open (once it serves a page), ■ Stop (Shift+F5) | Restart *name* (F5), the other commands (picking one switches to it), … |
 | Exited | ● Exited code 1: shows the output | ↻ Run again | |
 | Engine away | ▶ Run, disabled, "Waiting for the engine" | | |
+
+**Set up Run / Run commands** is one 640 px dialog: the commands in rows (name, the command in mono, Edit, ⋯ with
+Make default and Remove), then "Found in this project" with Add on each, then Add a command. With nothing
+saved it also has "Ask the agent to set it up". Checks & Run in the project's settings holds the same list.
 
 Starting a run opens the drawer on Run if it's closed. A sub-agent's toolbar has no Run control.
 
@@ -340,7 +345,7 @@ they are:
 
 | Tab | Shows | Opened by |
 | --- | --- | --- |
-| **● Run** `pnpm dev` | the Run command's output; the glyph is the run's state | the Run control's main part, F5, Ctrl+J |
+| **● Run** Dev server | the command's output, under a card when it failed (why, Ask the agent to fix it, Run again) or needs trust (Trust and run); the glyph is the run's state | the Run control's main part, F5, Ctrl+J |
 | **>_ Terminal** PowerShell | a shell in this thread's checkout; with two: "Terminal 2 · Git Bash", each with × | the toolbar's terminal button, Ctrl+`, + |
 
 Header: tabs · + (pick a shell) · Clear (on Run) · Hide ⌄ (Ctrl+J). The output is a virtualized mono

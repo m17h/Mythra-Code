@@ -418,8 +418,9 @@ interface Commands {
   "project.relink":     { args: { projectId: ProjectId; path: string }; result: {} };                 // project req  host
 
   // ── Run config [A1] ──
-  "runConfig.set":      { args: { projectId: ProjectId; run: string | null; beforeEachRun: string | null; cwd?: string /* relative to checkout */ };
-                          result: {} };                                                                // project req  host
+  "runConfig.edit":     { args: { projectId: ProjectId; save?: (RunCommandDraft & { id?: RunCommandId /* absent: new, with a free name */ })[];
+                                  remove?: RunCommandId[]; makeDefault?: string /* a command's name */ };
+                          result: { config: RunConfig } };       // changes only the commands it names // project —    host
   "runConfig.find":     { args: { projectId: ProjectId; provider: ProviderId; model: string };        // project —    host
                           result: { runFindId: RunFindId } };
   "runConfig.dismissSuggestion": { args: { runFindId: RunFindId }; result: {} };                      // —      —    host
@@ -596,9 +597,9 @@ interface Commands {
   "followUp.cancel":    { args: { followUpId: FollowUpId }; result: {} };                             // followUp opt stop  (followups.md §4, FU6)
 
   // ── Run sessions [A1] ──
-  "runSession.start":   { args: { threadId: ThreadId }; result: { runSessionId: RunSessionId; outputId: OutputId } }; // — — host
+  "runSession.start":   { args: { threadId: ThreadId; commandId?: RunCommandId /* default: the first */ }; result: { runSessionId: RunSessionId; outputId: OutputId } }; // — — host
   "runSession.stop":    { args: { runSessionId: RunSessionId }; result: {} };                         // session opt  stop
-  "runSession.restart": { args: { runSessionId: RunSessionId }; result: { runSessionId: RunSessionId; outputId: OutputId } }; // session req host
+  "runSession.restart": { args: { runSessionId: RunSessionId; commandId?: RunCommandId /* in its place */ }; result: { runSessionId: RunSessionId; outputId: OutputId } }; // session req host
 
   // ── Terminal [A1] ──
   "terminal.open":      { args: { threadId: ThreadId; cols: number; rows: number }; result: { terminalId: TerminalId; outputId: OutputId } }; // — — host
@@ -699,6 +700,8 @@ interface Queries {
   // Requests routed to a parent agent (decisions/0006), any state, oldest first: those a thread's
   // sub-agents sent it, or those a sub-agent sent. For the agents record's tally (M3.12).
   "child.requests":     { params: { threadId: ThreadId; limit?: number /* ≤ 500, default 200 */ }; result: { requests: Request[] } };
+  // From the project's files only (package.json, Cargo, Python…), best first, without what's saved.
+  "runConfig.suggest":  { params: { projectId: ProjectId; threadId?: ThreadId /* its checkout */ }; result: { suggestions: (RunCommandDraft & { reason: string })[] } };
   "checks.suggest":     { params: { projectId: ProjectId }; result: { suggestions: CheckDraft[] } };
   "checkRun.get":       { params: { checkRunId: CheckRunId }; result: { checkRun: CheckRun } };
   "criteria.history":   { params: { criterionId: CriterionId; threadId?: ThreadId; limit?: number /* ≤ 200, default 50 */ };
@@ -762,7 +765,7 @@ type CheckId = `chk_${string}`;  type CheckRunId = `ckr_${string}`; type Checkou
 type SnapshotId = `snp_${string}`; type CriterionId = `crt_${string}`; type EvaluationId = `evl_${string}`;
 type FindingId = `fnd_${string}`; type ReviewRunId = `rvw_${string}`;
 type ChildTaskId = `dlg_${string}`; /* delegated tasks; see subagents.md §3.2 */
-type RunSessionId = `rns_${string}`; type RunFindId = `rnf_${string}`; type TerminalId = `trm_${string}`;
+type RunSessionId = `rns_${string}`; type RunCommandId = `rcm_${string}`; type RunFindId = `rnf_${string}`; type TerminalId = `trm_${string}`;
 type OutputId = `out_${string}`;
 type Uuid = string; type Iso = string;
 type ProviderId = "claude" | "codex" | "openrouter" | "cursor"; // "openrouter" runs on Codex, Cursor through ACP (decisions/0010); "acp:<agent>" in 2.1
@@ -950,7 +953,7 @@ its own empty folder there, named after its thread id, as a `conversationOnly` c
 no snapshots. The engine makes the folder again before a session opens if someone deleted it.
 
 - **No project tools.** `thread.create`, `project.update|trust|remove|restore|relink`,
-  `runConfig.set|find`, `runSession.start`, `checks.save|run`, `terminal.open`, `host.openTerminal`,
+  `runConfig.edit|find`, `runSession.start`, `checks.save|run`, `terminal.open`, `host.openTerminal`,
   `instructions.write|link`, `projectConfig.update|setPersonal`, `checkout.remove`, `git.removeLock`,
   `attempt.keep|finishKeep|tryAnother`, `review.start` and `land.start` on the chats project or one of its threads fail with
   `INVALID_STATE` and one calm reason. Everything else works as in a project: streaming,
@@ -1342,7 +1345,8 @@ interface Request {
     | { kind: "approval"; action: "command" | "fileChange" | "network" | "mcpTool" | "outsideCheckout" | "other"; title: string; detail?: string; command?: string; cwd?: string; paths?: string[] }
     | { kind: "question"; questions: { id: string; header?: string /* "Database" */; text: string; options?: { id: string; label: string; description?: string }[]; multiSelect: boolean; allowText: boolean }[] }
     | { kind: "childLaunch"; childTaskId: ChildTaskId; provider: ProviderId; model: string; effort?: string; billing: AuthSource["billing"]; billingLabel: string; priceHint?: string; budgetHeadroom?: { budgetId: string; remainingUsd: number }[]; isolation: "shared" | "worktree"; checkoutPath: string; access: AccessLevel; depth: number; taskPreview: string /* first 300 chars */ }
-    | { kind: "runControl"; action: "start" | "stop" | "restart"; command?: string };
+    | { kind: "runControl"; action: "start" | "stop" | "restart" | "save"; command?: string; name?: string; commandId?: RunCommandId;
+        save?: RunCommandDraft[]; remove?: string[]; makeDefault?: string /* "save" only */ };
   options: { id: string; label: string; kind: "allow" | "allowSession" | "deny" | "other" }[];   // approval only
   claim?: { by: string; at: Iso; answer: RequestAnswer };   // by: a principal id, "agent:<parentThreadId>" or "engine"
   expiredReason?: "turnEnded" | "providerWithdrew" | "runtimeChanged" | "unsupportedDenied";
@@ -1366,7 +1370,7 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
       command?: { cmd: string; cwd?: string; exitCode?: number }; outputId?: OutputId; paths?: string[]; childTaskId?: ChildTaskId }
   | { type: "request"; requestId: RequestId }
   | { type: "report"; report: AgentReport }
-  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */ | "freshStart" /* the agent started without the conversation so far (product.md §2.12) */ | "snapshotFailed" /* a Git snapshot of the turn (`turnId`) failed: why, and what Undo can't do; once per turn */; text: string; refs?: EntityRef[];
+  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */ | "freshStart" /* the agent started without the conversation so far (product.md §2.12) */ | "snapshotFailed" /* a Git snapshot of the turn (`turnId`) failed: why, and what Undo can't do; once per turn */ | "runCommands" /* an agent changed the project's Run commands */; text: string; refs?: EntityRef[];
       lock?: string /* the Git lock file that stopped this, until git.removeLock takes it away */;
       unfinishedKeep?: { commit: string; parent: string; staged: string } /* a Keep whose index update is still to do, until attempt.finishKeep */;
       undo?: UndoRecord /* notice "undo" only (§5.6) */ }
@@ -1732,7 +1736,10 @@ or dropped with `child.deliverHeld` / `child.dismissHeld`.
 ### 5.8 Run sessions, Run find, terminal, outputs
 
 ```ts
-interface RunConfig { projectId: ProjectId; run: string | null; beforeEachRun: string | null; cwd?: string; updatedAt?: Iso }
+interface RunCommandDraft { name: string /* ≤ 60, unique whatever the case */; run: string /* one line */; beforeEachRun: string | null;
+  cwd?: string /* relative to the checkout */; url?: string /* http(s): the page Open opens */ }
+type RunCommand = RunCommandDraft & { id: RunCommandId };
+interface RunConfig { projectId: ProjectId; commands: RunCommand[] /* ≤ 20; the first is the default */; updatedAt?: Iso }
 interface RunFind {
   id: RunFindId; projectId: ProjectId; provider: ProviderId; model: string; billing: AuthSource["billing"];
   status: "finding" | "suggested" | "failed" | "dismissed";
@@ -1742,9 +1749,12 @@ interface RunFind {
 interface RunSession {
   id: RunSessionId; rev: number; checkoutId: CheckoutId; threadId: ThreadId;
   startedBy: { kind: "user"; principal: string } | { kind: "agent"; turnId: TurnId };
+  commandId?: RunCommandId; name?: string;                 // the saved command, by the name it had then
+  url?: string;                                            // the page it serves: the command's own, else the first local one printed
   command: string; beforeEachRun: string | null; cwd: string;
   status: "awaitingApproval" | "preparing" | "running" | "stopping" | "exited" | "failed" | "lost";
   failedPhase?: "setup" | "spawn"; exitCode?: number; pid?: number;
+  stopped?: boolean;                                       // someone stopped it: its exit code is no failure
   outputId: OutputId; links: DetectedLink[];               // most recent 50 detected
   startedAt?: Iso; endedAt?: Iso;
 }
@@ -2304,8 +2314,9 @@ interface PlanTickPreview {                                // a pure read: pins 
     (or takes it, if the target had the work already), and only when the preview is `ready` then.
     Otherwise nothing is written and a notice says why; the Land ends `landed` either way. `mode: "pr"`
     ignores `tickPlan`.
-- **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
-  unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.
+- **Agent-initiated Run** (via `/mcp`: `mythra_run_start`, `mythra_run_stop`, and `mythra_run_commands` when it
+  changes something) raises a `runControl` request unless the turn's access is `full`. A `remember:"thread"`
+  grant covers starting and stopping, never saving (lifecycle.md I-S4). No session exists until it's approved.
 - **Credentials, Keep, Land, settings, voice key, projects and checks** require scope `host`, which only the
   local principal has among connections.
 - **The `agent` principal** is never a connection's principal. The engine uses it when an agent's `/mcp`

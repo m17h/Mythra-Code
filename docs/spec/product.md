@@ -25,7 +25,7 @@ and phone.
 | Check | An approved command Mythra runs itself. | `CheckDefinition` / `CheckRun` |
 | Done criterion | A pinned sentence, command or manual check. | `Criterion` |
 | Desk | Home: the queue of what needs the user, across hosts. | `DeskEntry` |
-| Run button / Run session | The project's saved run command, executing in a checkout. | `RunSession` |
+| Run button / Run session | One of the project's saved Run commands, executing in a checkout. | `RunSession` |
 | Child | A managed sub-agent: a linked task + thread started by a parent run. | `ChildTask` |
 | Host | One machine's engine. Every entity lives on exactly one host. | `hostId` |
 | Chat | A thread with no project of the user's, in a private folder of its own (§2.21). | `Thread` in the `builtin: "chats"` `Project` |
@@ -204,7 +204,7 @@ Requests:
 | `approval` | Run `rm -rf build`; write outside checkout; network | Provider-native options, called the same wherever they're shown: **Allow once**, **Allow for this thread** (for the provider's session), **Deny**, or Codex's **Deny and stop**; with optional feedback |
 | `question` | Agent asks the user to choose | Options and/or free text |
 | `childLaunch` | Parent wants a paid child (API-key or unknown billing) | Approve / reject (shows cost source, scope, checkout) |
-| `runControl` | Agent wants to start/stop Run | Approve / reject (once, or for this thread) |
+| `runControl` | Agent wants to start/stop Run, or change its commands | Approve / reject (starting and stopping: once, or for this thread; a change: each time) |
 
 Unknown provider request types are denied automatically and shown as "denied: unsupported request".
 
@@ -559,16 +559,28 @@ and archive"); after an engine restart no wake starts a run by itself. Full rule
 
 ### 2.14 Run button [A1]
 
-**Sees:** per project, the saved **Run** command and optional **Before each run** command; a Run panel per
-checkout with live output (clickable links), status, exit code, and who started it (user or agent).
+Trying the app takes no terminal: the user presses Run, and an agent can put the right commands behind it.
 
-**Does:** Run / Stop / Restart; edit commands; **Find run command** (a model inspects the project read-only
-and suggests both commands with a reason; the user accepts or edits; finding never launches or installs
-anything).
+**Sees:** per project, up to 20 saved **Run commands**, each with a name and optionally a **Before each run**
+command, a folder and a page to open; the first is the default. A Run panel per checkout with live output
+(clickable links), status and exit code. When an agent changed the commands, a line in its thread says so, with
+**Edit**.
+
+**Does:** Run (the default) / Stop / Restart; pick another command, which takes the running one's place;
+**Open** the page it serves (the command's own address, else the first local one it printed); add, edit, remove
+and reorder the default. With nothing saved, Run opens **Set up Run**: commands the project's files point to
+(package.json, Cargo, Python and others), each added with one press, or **Ask the agent to set it up**, which
+sends a message in the thread. Neither starts a model by itself. In the project's settings, **Find run command**
+has a model inspect the project read-only and suggest one with a reason; finding never launches or installs
+anything.
+
+**A failed run** says so above its output, with the line that tells why, **Ask the agent to fix it** (a message
+with the command, folder, result and the end of the output), Run again and Edit commands. A run someone stopped
+isn't a failure. The first Run in an untrusted project asks for trust there: **Trust and run**.
 
 | Run session state | Meaning |
 | --- | --- |
-| `awaitingApproval` | Agent asked to start and thread lacks full access. |
+| `awaitingApproval` | Unused: an agent's start waits as a `runControl` request, before there is a session. |
 | `preparing` | "Before each run" executing. |
 | `running` | Run command executing. |
 | `stopping` | Stop sent; escalates to killing the process tree. |
@@ -577,8 +589,9 @@ anything).
 | `lost` | The engine stopped while it ran. |
 
 Runs in the thread's checkout (worktrees included); at most one active Run session per checkout; survives
-the window closing; requires a trusted project. Agents can start, stop and read Run through tools, needing
-approval (`runControl`) unless the thread has full access.
+the window closing; requires a trusted project. Agents can save the commands and start, stop and read Run
+through tools, needing approval (`runControl`) for all but reading unless the thread has full access
+(lifecycle.md I-S4). The commands stay in Mythra, never in the repository.
 
 Find run command states: `idle` → `finding` (shows provider/model and cost source) → `suggested` | `failed`.
 
