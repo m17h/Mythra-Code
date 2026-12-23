@@ -151,7 +151,13 @@ export class ProjectsGlide extends Component<Props> {
 
   override render() {
     return (
-      <div ref={this.box} className={this.props.className}>
+      <div
+        ref={this.box}
+        className={this.props.className}
+        onScroll={(e) =>
+          e.currentTarget.toggleAttribute("data-scrolled", e.currentTarget.scrollTop > 0)
+        }
+      >
         {this.props.children}
         <div ref={this.ghosts} className={styles.ghosts} aria-hidden="true" inert />
       </div>
