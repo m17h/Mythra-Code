@@ -28,6 +28,7 @@ import { ORBIT_FILES, seedGit } from "./seed-git.ts";
 import { seedLand } from "./seed-land.ts";
 import { writePictures } from "./seed-pictures.ts";
 import { planFiles, seedPlan } from "./seed-plan.ts";
+import { askToSave, RUN_SETUP_TURN, SHOP_FILES } from "./seed-run.ts";
 import { seedSecondOpinions } from "./seed-second-opinion.ts";
 import { LAST, SHOWN, SHOWN_TURNS, VISUALS_TURNS } from "./seed-visuals.ts";
 
@@ -130,6 +131,12 @@ export class Seeder {
     await seedGit({ ...this.#scene(), projectId: orbit, dir: orbitDir }).catch((err: Error) =>
       this.#log(`seed: Git scenes cut short: ${err.message}`),
     );
+    const shop = await this.#project(join(projectsDir, "corner-shop"), SHOP_FILES, false);
+    const setUp = await this.#thread(shop, "claude", "Set up the Run button", [RUN_SETUP_TURN], {
+      wait: "running",
+    });
+    const save = (args: unknown) => this.#tool(setUp.server, "mythra_run_commands", args);
+    void askToSave(save).catch(() => {});
     // Land's scenes last: they move acme-web's main. A failure there leaves the rest usable.
     const land = { ...this.#scene(), projectId: web, dir: join(projectsDir, "acme-web") };
     const apiAt = { projectId: api, dir: join(projectsDir, "billing-api") };
@@ -263,7 +270,7 @@ export class Seeder {
     );
   }
 
-  async #project(dir: string, files: Record<string, string>): Promise<string> {
+  async #project(dir: string, files: Record<string, string>, trusted = true): Promise<string> {
     for (const [rel, body] of Object.entries(files)) {
       mkdirSync(join(dir, rel, ".."), { recursive: true });
       writeFileSync(join(dir, rel), body);
@@ -281,6 +288,7 @@ export class Seeder {
     git("add", ".");
     git("commit", "-q", "-m", "Initial commit");
     const { projectId } = await this.#ok<{ projectId: string }>("project.add", { path: dir });
+    if (!trusted) return projectId; // as a project the user just added
     const row = await this.#e.store.get<{ rev: number }>("SELECT rev FROM projects WHERE id = ?", [
       projectId,
     ]);
