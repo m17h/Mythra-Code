@@ -167,7 +167,7 @@ opens, Home/End jump. A list is one Tab stop (roving focus), never one stop per 
 
 - **Closed:** at least 60 high in a group's bordered list: a 16 px icon · the name (`--fs-row`, medium) over one line of
   state (a glyph and a word in `--text-2`, then the detail in `--text-3`, cut with a tooltip) · up to two controls ·
-  a chevron. The controls work without opening it. Under 960 px wide they drop below the text.
+  a chevron. The whole row opens it, chevron included; nothing may sit over the chevron. The controls work without opening it. Under 960 px wide they drop below the text.
 - **Open:** lines (`Line`) indented to the name, in shared columns: label (152) · what it says · controls. No hairlines
   and no box inside. `head` lines are semibold and head what's under them; `fact` lines are quieter.
 - **Info mark** (`Help`): a 14 px mark in a 20 px button for help that isn't worth a line. Its text is the tooltip and the

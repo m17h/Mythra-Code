@@ -122,7 +122,8 @@
   flex: none;
   align-items: center;
   gap: var(--sp-8);
-  padding-right: var(--sp-40);
+  /* A margin, not padding: this box sits above the opener, and would take the chevron's clicks */
+  margin-right: var(--sp-40);
 }
 
 /* With controls at the end, they hold the room the chevron needs */
@@ -227,8 +228,7 @@
   }
 
   .end {
-    flex-basis: 100%;
-    padding: 0 var(--sp-16) var(--sp-12) calc(var(--sp-16) + 16px + var(--sp-12));
+    margin: 0 var(--sp-16) var(--sp-12) calc(var(--sp-16) + 16px + var(--sp-12));
   }
 
   .line {
