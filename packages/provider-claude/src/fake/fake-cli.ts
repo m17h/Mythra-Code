@@ -8,16 +8,9 @@
 // and the key's scrub starts it in the default mode until it's asked for another (CLAUDE-077).
 import { appendFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { FAKE_VERSION, REC_SESSION, say } from "./frames.ts";
 import { modeAskFrames } from "./mode-asks.ts";
-import {
-  describeContent,
-  echoKeyFrames,
-  FAKE_VERSION,
-  REC_SESSION,
-  refusalFrames,
-  say,
-  syntheticFrames,
-} from "./scenarios.ts";
+import { describeContent, echoKeyFrames, refusalFrames, syntheticFrames } from "./scenarios.ts";
 
 // `claude --version`, which detection runs before its probe.
 if (process.argv.includes("--version")) {

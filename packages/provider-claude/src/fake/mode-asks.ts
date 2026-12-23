@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { RawFrame } from "@mythra/provider-kit";
-import { canUseTool, permissionAnswer, say, toolResult, toolUse } from "./scenarios.ts";
+import { canUseTool, permissionAnswer, say, toolResult, toolUse } from "./frames.ts";
 
 const FIXTURE = new URL("../../fixtures/claude/permissions-on-key.json", import.meta.url);
 

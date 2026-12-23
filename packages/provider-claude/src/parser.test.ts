@@ -11,8 +11,8 @@ import {
   turnStreamProblems,
 } from "@mythra/provider-kit";
 import { describe, expect, it } from "vitest";
+import { lifecycle, result, say, user } from "./fake/frames.ts";
 import { FIXTURE_DIR } from "./fake/harness.ts";
-import { lifecycle, result, say, user } from "./fake/scenarios.ts";
 import { ClaudeParser } from "./parser.ts";
 
 const P = "00000000-0000-4000-8000-0000000000a1";

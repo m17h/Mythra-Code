@@ -8,37 +8,25 @@ import {
   type LimitsReport,
   type NormalizedEvent,
   type RawFrame,
-  type TokenUsage,
   TurnGuard,
 } from "@mythra/provider-kit";
-import { ItemMapper } from "./items.ts";
 import { rateLimitReport } from "./limits.ts";
 import { type CanUseToolRequest, promptFor } from "./permissions.ts";
-import { addUsage, classifyFailure, type FailureContext, resultUsage } from "./usage.ts";
+import {
+  allDone,
+  endEvents,
+  isWork,
+  missingResult,
+  newTurn,
+  type TurnState,
+} from "./turn-state.ts";
+import { addUsage, resultUsage } from "./usage.ts";
 
 type Rec = Record<string, unknown>;
 const obj = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
-type CommandState = "queued" | "started" | "done";
 const TERMINAL_LIFECYCLE = new Set(["completed", "cancelled", "discarded", "refused"]);
-
-interface TurnState {
-  prompt: string;
-  commands: Map<string, CommandState>;
-  steers: Set<string>;
-  started: boolean;
-  stop: boolean;
-  result: Rec | null;
-  usage: TokenUsage | null;
-  /** Running background local agents; each holds the parent's result.
-   * quirk: CLAUDE-037 */
-  agents: Set<string>;
-  /** The result was held for agents: the parent resumes by itself, so wait for its next result. */
-  awaitingWake: boolean;
-  items: ItemMapper;
-  failure: FailureContext;
-}
 
 export interface Parsed {
   turn: NormalizedEvent[];
@@ -66,16 +54,7 @@ export class ClaudeParser implements FrameParser {
   /** Whether the turn holds a result and waits only on lifecycle bookkeeping. */
   get holdingResult(): boolean {
     const t = this.#turn;
-    return !!t && t.agents.size === 0 && (!!t.result || this.#missingResult(t));
-  }
-
-  /**
-   * Claude finished every command of the run but wrote no `result`: a quiet spell then ends the
-   * turn as completed, never the missing envelope itself.
-   * quirk: CLAUDE-017
-   */
-  #missingResult(t: TurnState): boolean {
-    return !t.result && !t.stop && t.started && [...t.commands.values()].every((s) => s === "done");
+    return !!t && t.agents.size === 0 && (!!t.result || missingResult(t));
   }
 
   parse(frame: RawFrame): Parsed {
@@ -127,19 +106,7 @@ export class ClaudeParser implements FrameParser {
       if (!this.guard.open) {
         this.guard.begin();
         this.#idleReported = false;
-        this.#turn = {
-          prompt: uuid,
-          commands: new Map([[uuid, "queued"]]),
-          steers: new Set(),
-          started: false,
-          stop: false,
-          result: null,
-          usage: null,
-          agents: new Set(),
-          awaitingWake: false,
-          items: new ItemMapper(),
-          failure: { assistantError: null, rejected: false, rejectedResetsAt: null },
-        };
+        this.#turn = newTurn(uuid);
       } else if (this.#turn) {
         this.#turn.commands.set(uuid, "queued");
         this.#turn.steers.add(uuid);
@@ -211,15 +178,7 @@ export class ClaudeParser implements FrameParser {
    * quirk: CLAUDE-019
    */
   #idleActivity(f: Rec): NormalizedEvent[] {
-    if (this.#idleReported) return [];
-    const state = str(f.state);
-    const active =
-      f.type === "assistant" ||
-      f.type === "stream_event" ||
-      f.type === "result" ||
-      (f.type === "command_lifecycle" && (state === "queued" || state === "started")) ||
-      (f.type === "system" && f.subtype === "status" && f.status !== null);
-    if (!active) return [];
+    if (this.#idleReported || !isWork(f)) return [];
     this.#idleReported = true;
     return [
       {
@@ -375,34 +334,16 @@ export class ClaudeParser implements FrameParser {
   #maybeEnd(): NormalizedEvent[] {
     const t = this.#turn;
     if (!t) return [];
-    const allDone = [...t.commands.values()].every((s) => s === "done");
+    const done = allDone(t);
     // Stopped before Claude started the prompt: the command is cancelled and no result comes.
-    if (!t.result) return t.stop && allDone ? this.#finish(t) : [];
+    if (!t.result) return t.stop && done ? this.#finish(t) : [];
     // After agents report back, the parent's wake result ends the turn, or the quiet spell does.
-    if (!t.stop && (!allDone || t.agents.size > 0 || t.awaitingWake)) return [];
+    if (!t.stop && (!done || t.agents.size > 0 || t.awaitingWake)) return [];
     return this.#finish(t);
   }
 
   #finish(t: TurnState): NormalizedEvent[] {
-    const r = t.result ?? {};
     this.#turn = null;
-    const out: NormalizedEvent[] = [];
-    if (t.usage) out.push({ type: "usage", usage: t.usage });
-    const missing = !t.result && !t.stop;
-    if (missing) {
-      out.push({
-        type: "diagnostic",
-        level: "warn",
-        message: "Claude Code ended the run without a result.",
-      });
-    }
-    const ok = missing || (r.subtype === "success" && r.is_error !== true);
-    // A tool with no result when the run ends finished with it.
-    const status = t.stop ? "cancelled" : ok ? "done" : "failed";
-    for (const itemId of t.items.unfinished()) out.push({ type: "tool.completed", itemId, status });
-    if (ok) out.push({ type: "turn.ended", status: "completed" });
-    else if (t.stop) out.push({ type: "turn.ended", status: "interrupted" });
-    else out.push({ type: "turn.ended", status: "failed", error: classifyFailure(r, t.failure) });
-    return out;
+    return endEvents(t);
   }
 }
