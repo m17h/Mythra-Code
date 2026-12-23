@@ -29,6 +29,7 @@ import type {
   ProviderProgramsPort,
 } from "./ports.ts";
 import { ProviderAccounts } from "./provider-accounts.ts";
+import { ProviderModels } from "./provider-models.ts";
 import { ProviderPrograms } from "./provider-programs.ts";
 
 export interface AdapterProviderOptions {
@@ -81,6 +82,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
   const entries = () =>
     Object.entries(o.adapters).filter((e): e is [ProviderId, ProviderAdapter] => !!e[1]);
   const programs = new ProviderPrograms(entries, (id) => ctx(id));
+  const lists = new ProviderModels();
   // The first full detection; later refreshes keep the last result visible while they run.
   let first: Promise<void> | null = null;
 
@@ -125,45 +127,51 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
 
   async function detect(only?: ProviderId): Promise<void> {
     for (const [id, adapter] of entries()) {
-      if (only && only !== id) continue;
-      await programs.free(id);
-      let d: DetectResult;
-      let models: Awaited<ReturnType<ProviderAdapter["models"]>> = [];
-      try {
-        d = await adapter.detect(ctx(id));
-        if (d.status === "ready") models = await adapter.models(ctx(id));
-      } catch (err) {
-        // One provider that can't be read says so, and the others are still looked at.
-        d = { status: "error", error: err instanceof Error ? err.message : String(err) };
-      }
-      const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
-      const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
-      if (support(id)) {
-        const mine = detected.get(id) ?? new Map<string, DetectResult>();
-        mine.set(MAIN_ACCOUNT, d);
-        detected.set(id, mine);
-        for (const a of registry.records(id)) await detectAccount(id, a.id);
-      }
-      infos.set(id, {
-        id,
-        displayName: adapter.displayName,
-        ...(adapter.logo === undefined ? {} : { logo: adapter.logo }),
-        status: d.status,
-        ...(d.version === undefined ? {} : { version: d.version }),
-        minVersion: o.minVersion?.[id] ?? "0.0.0",
-        ...(d.binaryPath === undefined ? {} : { binaryPath: d.binaryPath }),
-        auth,
-        isolated: false,
-        capabilities: {
-          ...toProtocolCapabilities(adapter.capabilities(model, auth)),
-          ...(adapter.credits ? { credits: true } : {}),
-        },
-        ...(d.error === undefined ? {} : { error: d.error }),
-        ...(d.apiKey === undefined ? {} : { apiKey: d.apiKey }),
-        ...(d.billingOptions === undefined ? {} : { billingOptions: d.billingOptions }),
-      });
-      republish(id);
+      if (!only || only === id) await lists.detection(id, () => detectOne(id, adapter));
     }
+  }
+
+  async function detectOne(id: ProviderId, adapter: ProviderAdapter): Promise<void> {
+    await programs.free(id);
+    await lists.idle(id, billing[id]);
+    const on = ctx(id);
+    let d: DetectResult;
+    let models: Awaited<ReturnType<ProviderAdapter["models"]>> = [];
+    try {
+      d = await adapter.detect(on);
+      if (d.status === "ready") models = await adapter.models(on);
+    } catch (err) {
+      // One provider that can't be read says so, and the others are still looked at.
+      d = { status: "error", error: err instanceof Error ? err.message : String(err) };
+    }
+    lists.keep(id, on.billing, d.status === "ready" ? models : null);
+    const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
+    const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
+    if (support(id)) {
+      const mine = detected.get(id) ?? new Map<string, DetectResult>();
+      mine.set(MAIN_ACCOUNT, d);
+      detected.set(id, mine);
+      for (const a of registry.records(id)) await detectAccount(id, a.id);
+    }
+    infos.set(id, {
+      id,
+      displayName: adapter.displayName,
+      ...(adapter.logo === undefined ? {} : { logo: adapter.logo }),
+      status: d.status,
+      ...(d.version === undefined ? {} : { version: d.version }),
+      minVersion: o.minVersion?.[id] ?? "0.0.0",
+      ...(d.binaryPath === undefined ? {} : { binaryPath: d.binaryPath }),
+      auth,
+      isolated: false,
+      capabilities: {
+        ...toProtocolCapabilities(adapter.capabilities(model, auth)),
+        ...(adapter.credits ? { credits: true } : {}),
+      },
+      ...(d.error === undefined ? {} : { error: d.error }),
+      ...(d.apiKey === undefined ? {} : { apiKey: d.apiKey }),
+      ...(d.billingOptions === undefined ? {} : { billingOptions: d.billingOptions }),
+    });
+    republish(id);
   }
 
   async function openOn(adapter: ProviderAdapter, opts: OpenOptions, resume?: string) {
@@ -340,7 +348,12 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       const adapter = o.adapters[provider];
       if (!adapter) return [];
       await programs.free(provider);
-      return (await adapter.models(ctx(provider))).map((m) => ({ ...m, provider }));
+      const models = await lists.read(
+        provider,
+        () => billing[provider],
+        () => adapter.models(ctx(provider)),
+      );
+      return models.map((m) => ({ ...m, provider }));
     },
   };
 }
