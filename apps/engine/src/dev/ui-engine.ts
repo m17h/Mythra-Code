@@ -34,6 +34,7 @@ import { openRouterDevAdapter } from "./openrouter-slot.ts";
 import { RoutedSlot } from "./routed-adapter.ts";
 import { DEFAULT_TURN } from "./scripts.ts";
 import { Seeder } from "./seed.ts";
+import { slowAgent } from "./slow-agent.ts";
 
 const run = process.env.MYTHRA_DEV_UI_RUN;
 if (!run || !process.env.MYTHRA_HOME) {
@@ -217,6 +218,10 @@ if (process.env.MYTHRA_DEV_NO_AGENTS === "1") {
     error: "Claude Code isn't installed.",
   });
   adapters.codex = missing(adapters.codex, { status: "signedOut" });
+}
+if (process.env.MYTHRA_DEV_SLOW_AGENTS === "1") {
+  adapters.claude = slowAgent("claude", adapters.claude, say);
+  adapters.codex = slowAgent("codex", adapters.codex, say);
 }
 
 // Settings › Updates: programs of the harness's own, never the installed Claude Code and Codex. Codex
