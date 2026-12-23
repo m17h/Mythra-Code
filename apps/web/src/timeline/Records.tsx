@@ -5,6 +5,7 @@ import type { EntityOf } from "@mythra/client";
 import { AnsweredNotice, AskedLine } from "../agents/AgentLines.tsx";
 import { useSelector } from "../data/hooks.ts";
 import { answeredWords } from "../data/requests.ts";
+import { RemoveLock } from "../git/RemoveLock.tsx";
 import { RedoButton } from "../undo/RedoButton.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { LimitOffer } from "./LimitOffer.tsx";
@@ -24,6 +25,7 @@ const NOTICE_ICON: Record<string, IconName> = {
   redo: "redo",
   accountSwitch: "agents",
   freshStart: "alert",
+  snapshotFailed: "alert",
 };
 
 /** An undo that may have left files half done (decisions/0010). */
@@ -43,14 +45,23 @@ function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
     item.notice === "deliveryUnknown" ||
     item.notice === "limitWarning" ||
     item.notice === "freshStart" ||
+    item.notice === "snapshotFailed" ||
+    item.lock !== undefined ||
     UNSETTLED.has(item.undo?.state ?? "");
+  const tall = item.notice === "snapshotFailed" || item.lock !== undefined;
   return (
     <div
-      className={warn ? `${styles.rec} ${styles.recWarn}` : styles.rec}
+      className={`${styles.rec} ${warn ? styles.recWarn : ""} ${tall ? styles.recTall : ""}`}
       role={warn ? "status" : undefined}
     >
-      <Icon name={NOTICE_ICON[item.notice] ?? "info"} className={styles.recIcon} />
-      <span className={styles.recText}>{item.text}</span>
+      <Icon
+        name={item.lock !== undefined ? "alert" : (NOTICE_ICON[item.notice] ?? "info")}
+        className={styles.recIcon}
+      />
+      <span className={styles.recText}>
+        {item.text}
+        {item.lock !== undefined && <RemoveLock threadId={item.threadId} lock={item.lock} />}
+      </span>
       <span className={styles.meta}>
         {item.notice === "undo" && <RedoButton item={item} />}
         {clockTime(item.at)}

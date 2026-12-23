@@ -5,6 +5,7 @@ import { addAll, storing } from "./add-all.ts";
 import { indexDigest, knownClean, knownSeed, rememberClean, rememberSeed } from "./clean-index.ts";
 import { GitError, isGitError } from "./errors.ts";
 import { knownPin, rememberPin } from "./known-pin.ts";
+import { gitlinks } from "./nested.ts";
 import { toGitEnvPath } from "./paths.ts";
 import { type HeadLocation, locateHead, type ObjectFormat, type RepoLocation } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
@@ -32,6 +33,8 @@ export interface CapturedTrees {
   indexTree: string | null;
   /** The working tree: tracked files plus non-ignored untracked files, hashed from disk. */
   tree: string;
+  /** With `nested`: the folders in it that are repositories of their own, whose files no tree holds. */
+  nested?: string[];
 }
 
 export interface Snapshot extends CapturedTrees {
@@ -45,6 +48,8 @@ export interface Snapshot extends CapturedTrees {
 export interface HashOptions {
   /** Only the ids are wanted: the objects the hash makes go to a temporary folder. */
   discard?: boolean;
+  /** Also list the repositories inside the checkout. */
+  nested?: boolean;
 }
 
 export interface CaptureOptions {
@@ -56,6 +61,8 @@ export interface CaptureOptions {
    * up to its first "."), will do: its ref, id and label are that one's.
    */
   reuse?: boolean;
+  /** Also list the repositories inside the checkout. */
+  nested?: boolean;
 }
 
 function checkSegment(s: string, what: string): void {
@@ -138,8 +145,9 @@ export function captureTrees(
     if (seed) await writeFile(work, seed);
     else {
       // read-tree from a tree object records no stat data, so `add` re-hashes every file. One whole
-      // file, whatever the user's config says, as it may be used again.
-      const read = ["-c", "core.splitIndex=false", "read-tree"];
+      // file in the plain format, whatever the user's config says: it may be used again, and `gitlinks`
+      // reads it.
+      const read = ["-c", "core.splitIndex=false", "-c", "index.version=2", "read-tree"];
       const from = seedTree ?? head;
       await git.run([...read, ...(from ? [from] : ["--empty"])], { cwd, env });
       if (seedTree !== null) rememberSeed(loc.commonDir, seedTree, await readFile(work));
@@ -147,12 +155,14 @@ export function captureTrees(
     const sparse = indexTree !== null && maybeSparse(loc);
     if (sparse) await markSkipped(git, { cwd, staged: {}, work: env });
     // When nothing changes, the files are exactly what the index was filled with, whose tree is known.
-    const changed = await addAll(git, { cwd, env, sparse });
+    const { changed, unborn } = await addAll(git, { cwd, env, sparse });
     const tree =
       changed || seedTree === null
         ? await storing(() => git.text(["write-tree"], { cwd, env }))
         : seedTree;
-    return { objectFormat: loc.objectFormat, head, indexTree, tree };
+    const trees = { objectFormat: loc.objectFormat, head, indexTree, tree };
+    if (!o.nested) return trees;
+    return { ...trees, nested: [...gitlinks(await readFile(work), loc.objectFormat), ...unborn] };
   });
 }
 
@@ -165,9 +175,10 @@ export async function captureSnapshot(
   const loc = await locateHead(git, at);
   const id = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
   const ref = snapshotRef(id, o.scope);
-  const trees = await captureTrees(git, loc);
+  const { nested, ...trees } = await captureTrees(git, loc, { nested: o.nested === true });
+  const inside = nested ? { nested } : {};
   const pinned = o.reuse ? await knownPin(loc, o.scope, trees) : null;
-  if (pinned) return { ...pinned, objectFormat: loc.objectFormat };
+  if (pinned) return { ...pinned, objectFormat: loc.objectFormat, ...inside };
   const cwd = loc.root;
   const env = SNAPSHOT_IDENTITY;
   const headParent = trees.head ? ["-p", trees.head] : [];
@@ -198,7 +209,7 @@ export async function captureSnapshot(
   await git.run(["update-ref", "-m", "mythra snapshot", ref, commit, ""], { cwd });
   const snapshot = { ...trees, id, ref, commit, createdAt: Date.now(), label: o.label ?? null };
   rememberPin(loc, o.scope, snapshot);
-  return snapshot;
+  return { ...snapshot, ...inside };
 }
 
 /**

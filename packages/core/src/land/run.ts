@@ -123,9 +123,15 @@ export class LandJob {
         await this.stop({ state: "interrupted" }, landWords.interrupted);
         return;
       }
-      const why = whyStopped(err);
-      await this.stop({ state: "failed", error: why }, landWords.failed(why));
+      await this.fail(err);
     }
+  }
+
+  /** Settled as `failed` with the reason, and the Git lock when one was in the way. */
+  fail(err: unknown): Promise<void> {
+    const why = whyStopped(err);
+    const lock = isGitError(err, "index-locked") ? (err.lockFile ?? undefined) : undefined;
+    return this.stop({ state: "failed", error: why, lock }, landWords.failed(why));
   }
 
   /** Before each step that changes something: a closing engine stops the Land here. */
@@ -153,7 +159,7 @@ export class LandJob {
       const next = patchLand(s, this.land.id, { step: null, ...patch });
       if (!next) return;
       this.land = next;
-      landNotice(s, notice);
+      landNotice(s, notice, patch.lock);
       await releaseLand(this.core, s, this.x.checkout);
       if (folder) await releaseLand(this.core, s, folder);
     });

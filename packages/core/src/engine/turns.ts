@@ -1,7 +1,7 @@
 // The turn machine inside a thread step: the reducer's state is read from the Turn row, its result
 // written back, and its effects interpreted (lifecycle.md §2). Effects that touch the provider or a
 // timer run after commit; §2.1's terminal effects run inside the same transaction as the transition.
-import type { Item, SnapshotId, Turn } from "@mythra/protocol";
+import type { Item, Turn } from "@mythra/protocol";
 import {
   isTerminalTurn,
   reduceTurn,
@@ -9,7 +9,6 @@ import {
   type TurnEvent,
   type TurnState,
 } from "../lifecycle/turn.ts";
-import { insertRow } from "../store/sql.ts";
 import { bindingInput, isResolved, resolveBinding } from "./binding.ts";
 import { fromRejection } from "./errors.ts";
 import type { ActorIo } from "./io.ts";
@@ -20,6 +19,7 @@ import { requestEvent } from "./requests.ts";
 import { parseDocs } from "./rows.ts";
 import { clean } from "./support.ts";
 import { createTurnInStep, isGitCheckout } from "./turn-create.ts";
+import { endSnapshot } from "./turn-snapshots.ts";
 import type { ThreadStep } from "./view.ts";
 
 export interface TurnFailureInfo {
@@ -147,6 +147,7 @@ async function applyEffects(
 ): Promise<Turn> {
   let cur = turn;
   const ended: Partial<Record<"receipt" | "checks" | "child", boolean>> = {};
+  let nestedRepos: string[] | undefined;
   for (const e of effects) {
     switch (e.type) {
       case "acquireResources":
@@ -217,8 +218,9 @@ async function applyEffects(
         }
         break;
       case "captureEndSnapshot": {
-        const id = await snapshot(step, io, `turnEnd`);
-        if (id) cur = { ...cur, endSnapshotId: id };
+        const end = await endSnapshot(step, io, cur);
+        if (end.id) cur = { ...cur, endSnapshotId: end.id };
+        nestedRepos = end.nestedRepos;
         break;
       }
       case "leaveWriterGroup":
@@ -244,7 +246,7 @@ async function applyEffects(
     }
   }
   if (cur !== turn) step.setTurn(cur);
-  if (isTerminalTurn(cur.status)) announceEnd(step, io, cur, ended);
+  if (isTerminalTurn(cur.status)) announceEnd(step, io, cur, ended, nestedRepos);
   return cur;
 }
 
@@ -285,36 +287,6 @@ async function settleItems(step: ThreadStep, io: ActorIo, turn: Turn): Promise<v
   }
 }
 
-/** Pins the checkout's tree (§2.1 step 3). A failure here never blocks the turn from ending. */
-export async function snapshot(
-  step: ThreadStep,
-  io: ActorIo,
-  kind: "base" | "turnStart" | "turnEnd",
-): Promise<SnapshotId | null> {
-  const c = step.view.checkout;
-  if (!isGitCheckout(step.view) || !c || !isResolved(c)) return null;
-  try {
-    const snap = await io.ports.git.snapshot(c.path, kind);
-    if (!snap.head) return null;
-    const id = step.env.next("SnapshotId");
-    step.tx.write(
-      insertRow("snapshots", {
-        id,
-        checkout_id: c.id,
-        kind,
-        head: snap.head,
-        tree: snap.tree,
-        captured_at: step.at,
-      }),
-    );
-    return id;
-  } catch (err) {
-    // The turn has no Receipt and can't be undone then: at least the log says why.
-    io.log(`the ${kind} snapshot of ${step.thread.id} failed`, err);
-    return null;
-  }
-}
-
 /** L3/L4: the turn leaves its writer group; the lease frees only when it was the last member. */
 async function leaveGroup(step: ThreadStep, io: ActorIo, turn: Turn): Promise<void> {
   const c = step.view.checkout;
@@ -330,6 +302,7 @@ function announceEnd(
   io: ActorIo,
   turn: Turn,
   ended: Partial<Record<"receipt" | "checks" | "child", boolean>>,
+  nestedRepos: string[] | undefined,
 ): void {
   const e: TurnEndedEvent = clean({
     threadId: turn.threadId,
@@ -339,6 +312,7 @@ function announceEnd(
     gitCheckout: isGitCheckout(step.view),
     startSnapshotId: turn.startSnapshotId,
     endSnapshotId: turn.endSnapshotId,
+    nestedRepos,
   });
   const f = io.ports.features;
   step.tx.afterCommit(async () => {

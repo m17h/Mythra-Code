@@ -2,34 +2,38 @@
 // before it does anything then, so asking again is safe, and it isn't a change of the user's in the way.
 import { setTimeout as sleep } from "node:timers/promises";
 import { GitError } from "./errors.ts";
-import type { RunResult } from "./run.ts";
 
 /** How long another Git command may have the index. One that has it for longer was likely killed. */
 const INDEX_BUSY_MS = 3_000;
 
-const locked = (r: RunResult) =>
-  r.code !== 0 && /Unable to create '.*index\.lock': File exists/.test(r.stderr);
+/** The checkout's own index lock Git ran into, or null. A snapshot's index has another name. */
+export function lockIn(stderr: string): string | null {
+  return /Unable to create '(.*[\\/]index\.lock)': File exists/.exec(stderr)?.[1] ?? null;
+}
+
+/** The error for a command that found this lock: it did nothing. */
+export function indexLocked(lockFile: string, stderr: string, args?: readonly string[]): GitError {
+  return new GitError(
+    "index-locked",
+    `Another Git command is using this folder, or one that was stopped left its lock behind (${lockFile}).`,
+    { stderr, lockFile, ...(args ? { args } : {}) },
+  );
+}
 
 /**
  * Runs a command that writes the index, again while another one has it. Throws `index-locked`, with
  * nothing done, when that one doesn't end. `run` accepts Git's exit code 128.
  * quirk: PLATFORM-062
  */
-export async function onceIndexIsFree(
-  run: () => Promise<RunResult>,
+export async function onceIndexIsFree<T extends { code: number; stderr: string }>(
+  run: () => Promise<T>,
   busyMs = INDEX_BUSY_MS,
-): Promise<RunResult> {
+): Promise<T> {
   for (const until = Date.now() + busyMs; ; ) {
     const r = await run();
-    if (!locked(r)) return r;
-    if (Date.now() >= until) {
-      const file = /Unable to create '(.*index\.lock)'/.exec(r.stderr)?.[1] ?? "index.lock";
-      throw new GitError(
-        "index-locked",
-        `Another Git command is using this folder. If none is running, one that was stopped left ${file} behind: delete that file, then try again.`,
-        { stderr: r.stderr },
-      );
-    }
+    const lock = r.code === 0 ? null : lockIn(r.stderr);
+    if (lock === null) return r;
+    if (Date.now() >= until) throw indexLocked(lock, r.stderr);
     await sleep(50);
   }
 }

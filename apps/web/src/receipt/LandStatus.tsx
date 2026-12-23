@@ -5,6 +5,7 @@
 import type { EntityOf } from "@mythra/client";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { RemoveLock } from "../git/RemoveLock.tsx";
 import { PlanTickRow } from "../plan/PlanTickRow.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -27,10 +28,11 @@ export function LandStatus({ thread }: { thread: Thread }) {
         Land <span className={rc.meta}>{how}</span>
       </h2>
       <div className={rc.rows}>
-        <div className={styles.line}>
+        <div className={land.lock ? `${styles.line} ${styles.tall}` : styles.line}>
           <StateGlyph kind={line.glyph} label={line.word} />
           <span className={styles.lineText} role="status">
             {line.text}
+            {land.lock && <RemoveLock threadId={thread.id} lock={land.lock} />}
           </span>
           <PullRequestLink land={land} />
         </div>

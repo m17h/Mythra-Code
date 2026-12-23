@@ -94,6 +94,8 @@ export const LandRecord = z.object({
   tickPlan: z.literal(true).optional(),
   /** Why it stopped, in words the UI shows as they are. */
   error: z.string().optional(),
+  /** On `failed`: the Git lock file that stopped it, until `git.removeLock` takes it away. */
+  lock: z.string().optional(),
   startedAt: Iso,
   updatedAt: Iso,
 });

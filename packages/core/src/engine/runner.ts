@@ -27,7 +27,8 @@ import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipe
 import { openRequestInStep, requestEvent } from "./requests.ts";
 import type { SessionRecord } from "./session-record.ts";
 import { type SteerOutcome, steerSession } from "./steer.ts";
-import { snapshot, turnEvent } from "./turns.ts";
+import { startSnapshot } from "./turn-snapshots.ts";
+import { turnEvent } from "./turns.ts";
 import { loadView, type ThreadStep, type ThreadView } from "./view.ts";
 
 export interface RunnerHost {
@@ -189,7 +190,7 @@ export class Runner implements PipelineHost {
     const t = s.view.activeTurn;
     // A Stop while the session opened cancelled the turn (T7): nothing is sent.
     if (!t || t.id !== turnId || t.status !== "starting" || t.delivery !== "notSent") return false;
-    const startSnapshotId = await snapshot(s, this.io, "turnStart");
+    const startSnapshotId = await startSnapshot(s, this.io, t);
     const sessionId = live.opened.session.init.sessionId;
     sessionStarted(s, this.io.ports.providers, t.binding, live.generation, live.opened);
     const base = {

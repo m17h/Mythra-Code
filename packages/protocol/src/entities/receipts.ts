@@ -87,6 +87,11 @@ export const Receipt = z.object({
    */
   reproRunIds: z.array(CheckRunId).optional(),
   risks: z.array(RiskFlag),
+  /**
+   * Folders in the checkout that are Git repositories of their own (submodules included) and that
+   * this turn changed. No snapshot holds their files: they aren't in `files`, and undo leaves them.
+   */
+  nestedRepos: z.array(z.string()).optional(),
   agentReport: AgentReport.nullable(),
   /**
    * The run's last message, when its agent filed no report: then it's the only word there is from the

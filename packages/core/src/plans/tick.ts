@@ -59,7 +59,7 @@ export async function tickPlan(ctx: HandlerCtx, a: TickArgs): Promise<Handled> {
     if (held) await actor.step((s) => release(core, s, held));
     if (isGitError(err, "dirty")) throw invalidState("dirty", planWords.dirty(write?.path ?? ""));
     if (isGitError(err, "head-moved")) throw new EngineError("STALE_SOURCE", planWords.stale);
-    throw fromGitError(err);
+    throw fromGitError(err, landing.threadId);
   }
   return onThread(ctx, landing.threadId, async (s) => {
     if (held) await release(core, s, held);

@@ -119,8 +119,9 @@
   margin-top: var(--sp-16);
 }
 
-/* The files changed since. Checks and Done when say so for themselves */
-.stale {
+/* The files changed since (Checks and Done when say so for themselves), and what undo can't reach */
+.stale,
+.nested {
   display: flex;
   align-items: center;
   gap: var(--sp-6);
@@ -133,6 +134,12 @@
 .staleIcon {
   flex: none;
   color: var(--text-3);
+}
+
+.nested code {
+  font: var(--fs-code) / var(--lh-code) var(--font-mono);
+  color: var(--text-1);
+  overflow-wrap: anywhere;
 }
 
 .headEnd {

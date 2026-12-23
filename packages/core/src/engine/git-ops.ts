@@ -59,8 +59,11 @@ export async function releaseGitOp(
   }
 }
 
-/** A Git failure as the protocol reports it; refusals the user can act on keep their meaning. */
-export function fromGitError(err: unknown): EngineError {
+/**
+ * A Git failure as the protocol reports it; refusals the user can act on keep their meaning. With
+ * `threadId`, a lock in the way comes with the thread to remove it through (`git.removeLock`).
+ */
+export function fromGitError(err: unknown, threadId?: string): EngineError {
   if (!isGitError(err)) {
     return err instanceof EngineError
       ? err
@@ -78,6 +81,7 @@ export function fromGitError(err: unknown): EngineError {
         details: {
           command: `git ${err.args.find((a) => !a.startsWith("-")) ?? ""}`.trim(),
           stderrTail: err.stderr.slice(-2000),
+          ...(err.lockFile === null ? {} : { lock: err.lockFile, threadId }),
         },
         cause: err,
       });

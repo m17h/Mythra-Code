@@ -1,5 +1,6 @@
 // Error codes and the JSON-RPC error object (protocol.md §4.2), plus WebSocket close codes (§1.2).
 import { z } from "zod";
+import { ThreadId } from "./ids.ts";
 import { Iso, ProviderId } from "./primitives.ts";
 
 /**
@@ -66,7 +67,13 @@ export const ERROR_DETAILS = {
   LEASE_BUSY: z.object({ holder: z.unknown() }),
   /** `ran`: a run ended or started, or the queue changed; `files`: the checkout's tree changed. */
   STALE_SOURCE: z.object({ reason: z.enum(["ran", "files"]) }),
-  GIT_FAILED: z.object({ command: z.string(), stderrTail: z.string() }),
+  /** `lock`: the Git lock file in the way; with `threadId`, `git.removeLock` takes both. */
+  GIT_FAILED: z.object({
+    command: z.string(),
+    stderrTail: z.string(),
+    lock: z.string().optional(),
+    threadId: ThreadId.optional(),
+  }),
   SPENDING_LIMIT_REACHED: z.object({ budgetId: z.string() }).partial(),
   PROVIDER_UNAVAILABLE: z.object({ provider: ProviderId }).partial(),
 } as const satisfies Partial<Record<ErrorCode, z.ZodType>>;

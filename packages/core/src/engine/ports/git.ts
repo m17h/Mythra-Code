@@ -5,6 +5,8 @@ import type {
   Git,
   DiffSummary as GitDiffSummary,
   GitIdentity,
+  LockRemoval,
+  NestedRepos,
   TreeChange,
 } from "@mythra/git";
 
@@ -97,8 +99,17 @@ export interface GitPort {
       now: number;
     },
   ): Promise<{ deleted: number }>;
-  /** Hashes the working tree (tracked + non-ignored untracked) and pins it under a private ref. */
-  snapshot(path: string, scope: string): Promise<{ head: string | null; tree: string }>;
+  /**
+   * Hashes the working tree (tracked + non-ignored untracked) and pins it under a private ref. With
+   * `nested`, also what the repositories inside it hold now, which no tree does.
+   */
+  snapshot(
+    path: string,
+    scope: string,
+    o?: { nested?: boolean },
+  ): Promise<{ head: string | null; tree: string; nested?: NestedRepos }>;
+  /** Deletes an `index.lock` of the repository at `repo` that no running Git command can still hold. */
+  removeLock?(repo: string, lock: string): Promise<LockRemoval>;
   /**
    * What `git ls-files` lists from `path` (tracked plus untracked files the ignore rules don't
    * exclude, or with `tracked` only the tracked ones), relative to it, at most `maxFiles`: the files
@@ -157,12 +168,18 @@ export interface GitPort {
     /** Short branch name, or null when HEAD is detached. */
     branch: string | null;
     indexReset: boolean;
+    /** The `index.lock` that kept the index from being set, when that was why. */
+    lock?: string;
   }>;
   /**
    * Keep's index step by itself, for a `commit` on `parent` that an earlier Keep made before the
-   * engine died. False when Git refused.
+   * engine died. Not `ok` when Git refused.
    */
-  syncIndex(o: { path: string; parent: string; commit: string }): Promise<boolean>;
+  syncIndex(o: {
+    path: string;
+    parent: string;
+    commit: string;
+  }): Promise<{ ok: boolean; lock?: string }>;
   /** How many files in a worktree have changes that aren't committed (untracked ones included). */
   uncommitted(path: string): Promise<number>;
   /** What removing a folder would free, counted in the background until it's done (M4.6). */

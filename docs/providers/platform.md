@@ -902,7 +902,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   had no Receipt, no Undo and nothing to Keep, and the worktree counted as changed for good.
 - Handling: Snapshots use `add -A --ignore-errors` and accept its exit code 1 only when each file it left out is one of
   these. Any other file that couldn't be read still fails the snapshot, since it would look deleted. An untracked `nul`
-  isn't a change (`readStatus`). A snapshot that fails is in the engine's log.
+  isn't a change (`readStatus`). A snapshot that fails is in the engine's log, and the thread says so.
 - Proof: `packages/git/src/snapshots.test.ts`, "leaves out only what Git can never hold, so one such file doesn't cost
   every snapshot" and "goes on when another Git was storing the same new file, and fails at once on anything else".
 - Last known versions: Git 2.53.0.windows.1
@@ -933,10 +933,57 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Symptom: Editors run Git in the project folder all the time, and one that writes the index has `index.lock` meanwhile.
   Land then failed, and told the user that uncommitted changes of theirs were in the way (`…/index.lock`).
 - Handling: A command that writes the index is run again for up to 3 s when Git refused because of that file, since
-  it did nothing then (`onceIndexIsFree`). After that the error is `index-locked`: it says that another Git
-  command is using the folder, and which file to delete when none is. Mythra never deletes the lock itself.
+  it did nothing then (`onceIndexIsFree`). After that the error is `index-locked`, and names the file.
+  Mythra deletes the lock only when the user asks it to (PLATFORM-063).
 - Proof: `packages/git/src/land.test.ts`, "another Git command that has the index is waited for, and never reported as
   the user's changes".
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
 - Source: `packages/git/src/index-lock.ts`
+
+### PLATFORM-063 — A Git command that was stopped leaves `index.lock` behind for good
+- Status: active
+- Seen in: Git 2.53.0.windows.1, 2026-12-23
+- Symptom: Git makes `index.lock` when it's about to write the index, and nothing deletes it when that Git is ended or
+  the computer goes off. From then on every command that writes the index fails there: Land stops, Keep can't bring the
+  index up to date, a plan's tick isn't committed, and the user's own Git says `File exists`.
+- Handling: Where the lock stopped something, the record or error names it (`lock`) and the UI offers Remove lock
+  (`git.removeLock`). `removeStaleLock` takes only an `index.lock` of that repository or one of its worktrees, at least
+  5 s old, and only when no Git command may hold it (PLATFORM-064). It looks at the file again right before it deletes
+  it, and never ends a process. Git's file watcher (`fsmonitor--daemon`) doesn't count: it runs all the time and
+  never writes the index.
+- Proof: `packages/git/src/stale-lock.test.ts`; `apps/engine/src/features/land.test.ts`, "stops on a lock a dead Git
+  left, which goes when asked, but never while a Git runs there; then it lands".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/stale-lock.ts`, `packages/core/src/engine/index-lock.ts`
+
+### PLATFORM-064 — Windows doesn't say which folder a program runs in
+- Status: active
+- Seen in: Windows 11 (10.0.26300), 2026-12-23
+- Symptom: `Win32_Process` has a program's command line and start time, but not its working folder. Most Git commands
+  name no folder, so nothing shows that one runs in a given repository.
+- Handling: A command whose line names the repository counts as in use. One that names another folder (`-C`, absolute)
+  doesn't. One that names none counts only when it started before the lock was last written: a later one can't
+  have made it. When the list can't be read, the lock stays. On macOS `lsof` gives the folder.
+- Proof: `packages/git/src/stale-lock.test.ts`, both tests.
+- Last known versions: Windows 11 (10.0.26300)
+- Removal condition: `mythra-spawn` can read a program's working folder.
+- Source: `packages/git/src/git-processes.ts`, `packages/git/src/stale-lock.ts`
+
+### PLATFORM-065 — A repository inside the project is in no snapshot
+- Status: active
+- Seen in: Git 2.53.0.windows.1, 2026-12-23
+- Symptom: For a submodule, or a folder somebody ran `git init` or `git clone` in, `git add -A` records only the commit
+  it's at (nothing at all without one). A turn that edits files in there leaves the tree as it was: the Receipt showed
+  no change, and Undo left the edits without a word.
+- Handling: A turn's snapshots list these folders from the index they just filled (`gitlinks` looks for the mode's bytes,
+  so a project without one runs no extra command). For at most 16 of them, one `git status` at each end of the turn sums up
+  the commit and the changed files with their sizes and times. The Receipt names those that differ
+  (`Receipt.nestedRepos`). Repositories in ignored folders are left out, as ignored files are (GIT-011). Nothing is
+  said for a turn during which the engine stopped, since the first sum is only in memory.
+- Proof: `packages/git/src/nested.test.ts`; `apps/engine/src/features/undo.test.ts`, "names on the Receipt the
+  repository in the project that the turn changed, and only then".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Snapshots also take the repositories inside a checkout.
+- Source: `packages/git/src/nested.ts`, `packages/core/src/engine/turn-snapshots.ts`

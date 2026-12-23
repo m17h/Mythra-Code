@@ -84,6 +84,7 @@ export class Receipts {
       files: diff.files,
       checkRunIds: [],
       risks,
+      ...(e.nestedRepos ? { nestedRepos: e.nestedRepos } : {}),
       agentReport: report,
       ...(lastMessage ? { lastMessage } : {}),
       ...(turn.usage ? { usage: turn.usage } : {}),

@@ -26,7 +26,9 @@ import {
   pruneSnapshotRefs,
   readCommit,
   readHead,
+  readNested,
   readStatus,
+  removeStaleLock,
   removeWorktree,
   resolveRealPath,
   restorePaths,
@@ -115,10 +117,13 @@ export function createGitPort(git: Git = createGit()): GitPort {
         baseCommit: wt.base,
       };
     },
-    async snapshot(p, scope) {
-      const s = await captureSnapshot(git, p, { scope, reuse: true });
-      return { head: s.head, tree: s.tree };
+    async snapshot(p, scope, o = {}) {
+      const nested = o.nested === true;
+      const s = await captureSnapshot(git, p, { scope, reuse: true, nested });
+      const inside = s.nested?.length ? { nested: await readNested(git, p, s.nested) } : {};
+      return { head: s.head, tree: s.tree, ...inside };
     },
+    removeLock: (repo, lock) => removeStaleLock(git, repo, lock),
     listFiles: (p, o) => listFiles(git, p, o),
     async liveTree(p) {
       return (await captureTrees(git, await locateHead(git, p))).tree;

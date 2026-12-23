@@ -22,6 +22,8 @@ export interface GitErrorDetails {
   args?: readonly string[];
   exitCode?: number | null;
   stderr?: string;
+  /** On `index-locked`: the lock's path. */
+  lockFile?: string;
   cause?: unknown;
 }
 
@@ -30,6 +32,7 @@ export class GitError extends Error {
   readonly args: readonly string[];
   readonly exitCode: number | null;
   readonly stderr: string;
+  readonly lockFile: string | null;
 
   constructor(code: GitErrorCode, message: string, details: GitErrorDetails = {}) {
     super(message, details.cause === undefined ? undefined : { cause: details.cause });
@@ -38,6 +41,7 @@ export class GitError extends Error {
     this.args = details.args ?? [];
     this.exitCode = details.exitCode ?? null;
     this.stderr = details.stderr ?? "";
+    this.lockFile = details.lockFile ?? null;
   }
 }
 

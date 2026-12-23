@@ -166,6 +166,11 @@
   line-height: var(--lh-ui);
 }
 
+/* With a button under the words, the glyph stays with their first line */
+.tall {
+  align-items: flex-start;
+}
+
 .lineText {
   flex: 1;
   min-width: 0;
