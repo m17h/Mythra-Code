@@ -208,10 +208,14 @@ export interface AgentSessionProfile {
   asks?: boolean;
 }
 
-/** What a session gets from the `/mcp` server; `release` revokes its credential. */
+/**
+ * What a session gets from the `/mcp` server. `release` revokes its credential; `renew`, at each
+ * turn's start, restarts its idle time, since the running provider keeps the one it opened with.
+ */
 export interface AgentSessionTools {
   mcpServers: McpServerConfig[];
   instructions: string[];
+  renew?(): void;
   release(): void;
 }
 

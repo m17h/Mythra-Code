@@ -25,7 +25,7 @@ import { ensureChatFolder } from "./chats.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
 import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipeline.ts";
-import type { OpenedSession } from "./ports.ts";
+import type { AgentSessionTools, OpenedSession } from "./ports.ts";
 import { openRequestInStep, requestEvent } from "./requests.ts";
 import { recordSession, type SessionRecord, sessionContext } from "./session-record.ts";
 import { type SteerOutcome, steerSession } from "./steer.ts";
@@ -41,14 +41,14 @@ interface LiveSession {
   opened: OpenedSession;
   closed: boolean;
   usage: TokenUsage | null;
-  /** Revokes the session's `/mcp` credential; called once, when the session ends. */
-  release: () => void;
+  /** Its `/mcp` tools and their credential; null without them, and once the session ended. */
+  tools: AgentSessionTools | null;
 }
 
 function endSession(live: LiveSession): void {
   live.closed = true;
-  live.release();
-  live.release = () => {};
+  live.tools?.release();
+  live.tools = null;
 }
 
 export interface RunnerHost {
@@ -184,6 +184,7 @@ export class Runner implements PipelineHost {
       });
       return;
     }
+    live.tools?.renew?.();
     const go = (await this.step((s) => this.#writeBegin(s, turnId, live))) === true;
     if (!go) return;
     await this.#send(turnId, t.input, images, t.binding.effort, live);
@@ -384,9 +385,8 @@ export class Runner implements PipelineHost {
       tools?.release();
       throw err;
     }
-    const release = tools ? () => tools.release() : () => {};
     if (this.#halted) {
-      release();
+      tools?.release();
       await opened.session.close().catch(() => {});
       throw new Error("engine halted");
     }
@@ -408,7 +408,7 @@ export class Runner implements PipelineHost {
       opened,
       closed: false,
       usage: holder.usage,
-      release,
+      tools,
     };
     holder.live = live;
     this.#live = live;

@@ -48,7 +48,7 @@ PLAN §2 says "a session token for each run". Claude's SDK and Codex's config fi
     sent as `Authorization: Bearer <token>`.
   - The engine keeps only `sha256(token)`, **in memory**. It's never written to SQLite or logs.
   - It's revoked when the session closes, the thread is archived or deleted, or the engine restarts.
-  - It expires after 24 hours idle, measured as the larger of the wall-clock and monotonic elapsed times.
+  - It expires after 24 hours idle (no call with it and no turn started on its session), measured as the larger of the wall-clock and monotonic elapsed times.
 - **Authority is scoped to the run.** Every call resolves to the thread's **current active run owned by
   that session**. Mutating tools called with no such run fail with `parent_not_active`. This gives the
   per-run property PLAN asks for.
