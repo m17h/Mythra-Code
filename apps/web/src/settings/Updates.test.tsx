@@ -41,6 +41,16 @@ const PROGRAM: ProgramUpdate = {
   run: null,
 };
 
+const RUN: NonNullable<ProgramUpdate["run"]> = {
+  state: "running",
+  startedAt: "2026-12-22T09:00:30.000Z",
+  endedAt: null,
+  from: "0.177.1",
+  to: null,
+  problem: null,
+  log: "Current version: 0.177.1\n==> Downloading Codex CLI\n",
+};
+
 let root: Root;
 let host: HTMLDivElement;
 let engine: FakeEngine;
@@ -137,8 +147,11 @@ it("asks before an update while agents work, and doesn't offer one that would br
   expect(runs()).toHaveLength(0);
   await press("Update now");
   expect(runs()).toHaveLength(1);
+  const started = { ...RUN, state: "succeeded" as const, startedAt: "2026-12-22T09:01:00.000Z" };
 
-  await act(async () => engine.put("programUpdates", { checking: false, programs: [PROGRAM] }));
+  await act(async () =>
+    engine.put("programUpdates", { checking: false, programs: [{ ...PROGRAM, run: started }] }),
+  );
   await press("Update");
   expect(document.body.textContent).toContain("this update replaces its files");
   expect([...document.querySelectorAll("button")].map((b) => b.textContent)).not.toContain(
@@ -148,4 +161,31 @@ it("asks before an update while agents work, and doesn't offer one that would br
   running = 0;
   await press("Update");
   expect(runs()).toHaveLength(2);
+});
+
+it("shows an update as under way from the press on, and what it printed last", async () => {
+  engine.handle("updates.agents", () => ({ running: 0 }));
+  await mount();
+  const button = () =>
+    [...host.querySelectorAll("button")].find((b) =>
+      /^(Updat(e|ing…)|Try again)$/.test(b.textContent),
+    );
+  const put = (program: Partial<ProgramUpdate>) =>
+    act(async () =>
+      engine.put("programUpdates", { checking: false, programs: [{ ...PROGRAM, ...program }] }),
+    );
+  // The engine took it but hasn't reported it yet: never an "Update" with a spinner.
+  await press("Update");
+  expect(button()).toMatchObject({ textContent: "Updating…", disabled: true });
+  await put({ run: RUN });
+  expect(button()).toMatchObject({ textContent: "Updating…", disabled: true });
+  expect(host.textContent).toContain("0.177.1 to 0.179.0 · Downloading Codex CLI");
+  await put({ run: { ...RUN, state: "failed", problem: "The disk is full." } });
+  expect(button()).toMatchObject({ textContent: "Try again", disabled: false });
+
+  engine.handle("updates.run", () => {
+    throw new Error("refused");
+  });
+  await press("Try again");
+  expect(button()?.disabled).toBe(false);
 });

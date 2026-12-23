@@ -108,3 +108,41 @@ it("finds Codex again once another program is at its path", async () => {
   expect((await adapter.locate(ctx)).version).toBe("0.179.0");
   await adapter.dispose();
 });
+
+// quirk: PLATFORM-049
+it("gives a new version's first start the time the engine allows", async () => {
+  const exe = join(dir, "slow-codex.exe");
+  writeFileSync(exe, "new");
+  const launcher: ProcessLauncher = {
+    contained: false,
+    spawn: () => {
+      let resolve = () => {};
+      const promise = new Promise<void>((r) => {
+        resolve = r;
+      });
+      const timer = setTimeout(resolve, 50);
+      return {
+        pid: 1,
+        contained: false,
+        lines: (async function* () {
+          await promise;
+          yield "codex-cli 0.180.0";
+        })(),
+        exited: promise.then(() => ({ code: 0, signal: null })),
+        hasExited: () => false,
+        write: async () => {},
+        endInput: () => {},
+        stderrTail: () => "",
+        kill: () => {
+          clearTimeout(timer);
+          resolve();
+        },
+      } satisfies ProviderProcess;
+    },
+  };
+  const u = codexUpdates({ homeDir: dir, platform: process.platform, release: async () => {} });
+  const env = { MYTHRA_CODE_CODEX_PATH: exe };
+  const ctx = { env, platform: process.platform, homeDir: dir, launcher };
+  expect(await u.inspect({ ...ctx, startMs: 1 })).toBeNull();
+  expect((await u.inspect({ ...ctx, startMs: 60_000 }))?.version).toBe("0.180.0");
+});

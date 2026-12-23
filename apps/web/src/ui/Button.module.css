@@ -82,6 +82,12 @@
   pointer-events: none;
 }
 
+/* Under way isn't unavailable: its label and spinner stay readable. */
+.btn[aria-busy="true"]:disabled:not(.key) {
+  opacity: 1;
+  color: var(--text-2);
+}
+
 .ib {
   display: inline-grid;
   place-items: center;

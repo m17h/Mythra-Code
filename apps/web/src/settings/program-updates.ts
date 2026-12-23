@@ -39,12 +39,19 @@ export interface ProgramState {
   detail: string;
 }
 
+/** The last line an update printed, without its arrow: the closest it comes to saying how far it is. */
+function lastLine(log: string): string {
+  return (log.trimEnd().split("\n").at(-1) ?? "").replace(/^=+>\s*/, "").trim();
+}
+
 export function programState(p: Program, checking: boolean): ProgramState {
   const { run, installed, latest } = p;
   // "0.179.0 · npm": how it was installed is part of what's there now.
   const how = p.method ? ` · ${p.method.replace(/^(Its|The) /, (w) => w.toLowerCase())}` : "";
   if (run?.state === "running") {
-    return { tone: "todo", word: "Updating…", detail: `${run.from} to ${latest}` };
+    const said = lastLine(run.log);
+    const detail = `${run.from} to ${latest}${said ? ` · ${said}` : ""}`;
+    return { tone: "todo", word: "Updating…", detail };
   }
   if (run?.state === "failed" && (p.newer || !installed)) {
     return {

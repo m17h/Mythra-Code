@@ -1699,3 +1699,19 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Last known versions: unverified live; CLI 2.1.346 (variable present).
 - Removal condition: `RELEASES` is gone (CLAUDE-085), or the SDK reports the switch in a message.
 - Source: `packages/provider-claude/src/env.ts`, `usage.ts`
+
+### CLAUDE-088 — `claude update` can stay open long after it said it succeeded
+- Status: active
+- Seen in: CLI 2.1.346 updating itself to 2.1.357 from the dev build, 2026-12-23
+- Symptom: It printed "Successfully updated from 2.1.346 to version 2.1.357" 17 s after it started, with the new
+  launcher already in place, and went on for at least 44 s more without printing anything. It last changed its
+  `versions` folder 13 s after that line; what it waited for isn't known. Mythra waited for the exit, so an
+  update of 17 s took 71 s.
+- Handling: When that line arrives and the update installs beside the old version, Mythra looks at the program at
+  once, and the update is done if a newer version answers (CLAUDE-084 still holds: the line alone isn't
+  enough). The process stays the engine's until it exits: it has the same time limit and ends with the engine.
+- Proof: `packages/provider-claude/src/updates.test.ts` with `recorded` in `fixtures/claude/update.json` (what it
+  printed); `apps/engine/src/features/program-updates.test.ts` with a stand-in that stays open for a minute.
+- Last known versions: CLI 2.1.346
+- Removal condition: `claude update` exits when it's done.
+- Source: `packages/provider-claude/src/updates.ts`, `apps/engine/src/features/program-updates.ts`

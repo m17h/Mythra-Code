@@ -5,6 +5,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import type { engine } from "@mythra/core";
 import type { ProgramUpdates, ThreadSnapshot } from "@mythra/protocol";
 import { hold, npmMethod, type UpdateSupport } from "@mythra/provider-kit";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -134,6 +135,16 @@ it("says in plain words why an update failed, and keeps what it printed", async 
   expect(failed).toMatchObject({ installed: "0.177.1", newer: true, run: { state: "failed" } });
   expect(failed.run.problem).toMatch(/^Codex is still open somewhere/);
   expect(failed.run.log).toContain("EBUSY");
+});
+
+// quirk: CLAUDE-088, PLATFORM-049
+it("is done once the new version answers, however slowly the update exits or that one starts", async () => {
+  await start(codex({ sideBySide: true, lingerMs: 60_000, firstStartMs: 30_000 }));
+  await checked();
+  await h.ok("updates.run", { provider: "codex" });
+  expect((await ended()).run).toMatchObject({ state: "succeeded", to: "0.179.0", problem: null });
+  // Its process is still the engine's: it keeps the engine up, and ends with it.
+  expect((h.features.checks as engine.FeaturePort).activeWork?.()).toBe(1);
 });
 
 it("stops an update that takes too long", async () => {

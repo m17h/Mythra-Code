@@ -87,6 +87,20 @@ recorded under each.
      confirm (threads use it from their next message); npm, Homebrew and WinGet wait until agents finish. The
      engine then detects versions, abilities and models again (CLAUDE-083, CLAUDE-084, CODEX-074, CODEX-075,
      PLATFORM-046). No real update was run on Morgan's PC.
+   - Follow-up (Morgan, 2026-12-23, after updating Claude Code and Codex there): "The button still showed Update and it
+     was black like I had not clicked it but it showed the spinning circle". Between the press and the engine's
+     answer the row put a spinner in the unpressed button. Now the button turns into a quiet, disabled "Updating…"
+     at the press and stays so until the engine reports how the update went. The row's status shows the time
+     so far, the versions and the last line the program printed. "Check for updates" reads "Checking…" the same way.
+   - "They seem slow to update through the app right now": partly Mythra. From the dev build's own record, Claude Code
+     took 71 s: `claude update` said it succeeded after 17 s, then stayed open, and Mythra waited for it to exit. The
+     update is now done once that line arrived and the new version answers (CLAUDE-088). Codex took 63 s, all of
+     it in its own installer: 20 s before it printed anything, about 25 s to download (209 MB) and unpack, 17 s
+     for the first start of the new program (most likely the virus scanner); Mythra added under a second.
+     The sizes were ordinary: Claude Code 133 MB compressed (125 MB for 2.1.346), Codex 209 MB (202 MB for
+     0.177.1). Neither program prints anything while it downloads.
+   - Fixed on the way: the new version's first start can take about 10 s, Mythra's limit for it, so a good update
+     could have read as "no longer starts". It now gets 60 s (PLATFORM-049).
 7. **G7 · The Inbox loses its subtitle.**
    - As built: the title sits where other pages' titles do; "Back to the default order" moved beside it and shows
      only once something has been moved.

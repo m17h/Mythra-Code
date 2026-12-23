@@ -101,6 +101,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
       launcher: ctx.launcher,
       override: options.executablePath ?? null,
       childEnv,
+      ...(ctx.startMs === undefined ? {} : { timeoutMs: ctx.startMs }),
     });
     return binary;
   };

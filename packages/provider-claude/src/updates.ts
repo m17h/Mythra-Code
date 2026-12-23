@@ -123,5 +123,7 @@ export function claudeUpdates(
       return installedClaude(bin, { platform, parent, env, homeDir, configDir });
     },
     explain,
+    // It can stay open for most of a minute after this line. quirk: CLAUDE-088
+    finished: (log) => /^Successfully updated from \S+ to version \S/m.test(log),
   };
 }

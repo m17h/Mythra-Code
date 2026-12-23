@@ -874,3 +874,20 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: WebView2 159.0.4402.72, wry 0.58.2, Tauri 2.13.1, Windows 11 (10.0.26300)
 - Removal condition: The page's own visibility and focus are right in all of these cases.
 - Source: wry src/webview2/mod.rs (`MoveFocus` when the web view is made; minimizing leaves `IsVisible` alone)
+
+### PLATFORM-049 — The first start of a new program waits for the virus scanner
+- Status: active (Windows)
+- Seen in: Windows 11 (10.0.26300) with Defender on, claude.exe 2.1.357 (328 MB) and codex.exe 0.180.0 (412 MB),
+  2026-12-23
+- Symptom: The first `--version` of a fresh copy took 7 to 11 s for Claude Code and 4 to 11 s for Codex; the next ones
+  well under a second. Mythra's own limits are 10 s and 3 s, so right after an update the new version could
+  read as "no longer starts". Without `mythra-spawn` the wait is inside `spawn()` and stops the whole engine;
+  with it, only the helper waits.
+- Handling: The look after an update gives the program 60 s to answer (`DetectContext.startMs`). Everything else
+  keeps the short limits.
+- Proof: `packages/provider-codex/src/updates.test.ts` (the limit reaches the start);
+  `apps/engine/src/features/program-updates.test.ts` (a new version with a slow first start). The times were measured
+  by hand on copies in a temp folder.
+- Last known versions: Windows 11 (10.0.26300)
+- Removal condition: Never.
+- Source: `apps/engine/src/features/program-updates.ts`

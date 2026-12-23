@@ -115,9 +115,11 @@ export interface ProviderAccountsPort {
 export interface ProviderProgramsPort {
   /** Each program once: the provider it belongs to, its name, and every provider that runs on it. */
   list(): { provider: ProviderId; name: string; providers: ProviderId[] }[];
-  /** Finds a provider's program again. Null: not installed. */
-  inspect(provider: ProviderId): Promise<InstalledProgram | null>;
+  /** Finds a provider's program again, with `startMs` for its start. Null: not installed. */
+  inspect(provider: ProviderId, startMs?: number): Promise<InstalledProgram | null>;
   explain(provider: ProviderId, log: string): string | null;
+  /** Its update said the new version is in place, before it exited. */
+  finished(provider: ProviderId, log: string): boolean;
   /** Sessions open on these providers, one-off ones (a title, a second opinion) included. */
   openSessions(providers: readonly ProviderId[]): number;
   /**

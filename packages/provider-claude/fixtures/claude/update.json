@@ -1,5 +1,6 @@
 {
-  "note": "Not recordings: nothing was updated for these. The lines are the texts in claude.exe 2.1.346 (2026-12-22).",
+  "note": "`recorded` is what `claude update` printed on 2026-12-23, from the dev build's own record. The others aren't recordings: nothing was updated for them, and the lines are the texts in claude.exe 2.1.346 (2026-12-22).",
+  "recorded": "Current version: 2.1.346\nChecking for updates to latest version…\nUpdating to 2.1.357…\nSuccessfully updated from 2.1.346 to version 2.1.357\n",
   "busy": "Current version: 2.1.346\nChecking for updates to latest version...\nAnother Claude process is updating\n",
   "permission": "Current version: 2.1.346\nNo permission to install the update\n",
   "channel": "2.1.356\n"

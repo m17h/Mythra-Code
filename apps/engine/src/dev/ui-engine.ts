@@ -210,27 +210,32 @@ if (process.env.MYTHRA_DEV_NO_AGENTS === "1") {
 
 // Settings › Updates: programs of the harness's own, never the installed Claude Code and Codex. Codex
 // has a newer version and Update takes a few seconds; with MYTHRA_DEV_UPDATES=current both are up to
-// date, with `fail` the update stops with an error, and with `hang` it runs until the harness stops.
+// date (`checking` too, but each check takes 5 seconds), with `fail` the update stops with an error, and
+// with `hang` it runs until the harness stops.
 const updatesAs = process.env.MYTHRA_DEV_UPDATES;
+const upToDate = updatesAs === "current" || updatesAs === "checking";
+const checkMs = updatesAs === "checking" ? 5_000 : 0;
 const programs = {
   claude: fakeProgram(join(run, "programs"), {
     program: "claude",
     name: "Claude Code",
-    installed: updatesAs === "current" ? "2.1.356" : "2.1.346",
+    installed: upToDate ? "2.1.356" : "2.1.346",
     newest: "2.1.356",
     sideBySide: true,
     outcome: updatesAs === "hang" || updatesAs === "fail" ? updatesAs : "ok",
     error: "Error: getaddrinfo ENOTFOUND downloads.claude.ai",
     stepMs: 2_000,
+    checkMs,
   }),
   codex: fakeProgram(join(run, "programs"), {
     program: "codex",
     name: "Codex",
-    installed: updatesAs === "current" ? "0.179.0" : "0.177.1",
+    installed: upToDate ? "0.179.0" : "0.177.1",
     newest: "0.179.0",
     sideBySide: false,
     outcome: updatesAs === "hang" || updatesAs === "fail" ? updatesAs : "ok",
     stepMs: 1_000,
+    checkMs,
     method: "npm",
     command: "npm install -g @openai/codex@latest",
   }),

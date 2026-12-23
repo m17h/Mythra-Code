@@ -43,6 +43,7 @@ export function Updates() {
   const { engine } = useConnection();
   const { updates, check } = app;
   const available = updates?.available;
+  const checking = check.state === "busy" || programs.checking;
 
   let says = "This build doesn't update itself.";
   if (available) says = `Version ${available} is available.`;
@@ -61,14 +62,14 @@ export function Updates() {
             <Button
               variant="ghost"
               icon="restart"
-              busy={check.state === "busy" || programs.checking}
-              disabled={!updates && !programs.allowed}
+              busy={checking}
+              disabled={checking || (!updates && !programs.allowed)}
               onClick={() => {
                 void app.run();
                 programs.check();
               }}
             >
-              Check for updates
+              {checking ? "Checking…" : "Check for updates"}
             </Button>
           )
         }
