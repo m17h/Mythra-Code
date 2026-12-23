@@ -19,9 +19,22 @@ Install Mythra Code, connect an agent, and get your first piece of work done.
 
 Using 1.x already? Read [Coming from 1.x](updates.md#coming-from-1x) first.
 
-The first time you open Mythra Code 2, it takes you through the next steps: connecting an agent, GitHub if you
-want it, your first project and a short tour. Press **Finish later** to stop, and **Finish setting up** in the
-sidebar to go on. To see the tour again, open **Settings › General** and press **Take the tour**.
+### The first time you open it
+
+Mythra Code 2 takes you through a short setup, whether you're new or used 1.x before.
+
+![The setup, on its Agents step: Claude Code and Codex are ready](images/setup.png)
+
+1. **Agents**: shows which ones are ready. You need one to go on.
+2. **GitHub**: only if you want it. Press **Skip for now** if you don't.
+3. **Project**: your first one.
+4. **Look**: light or dark, an accent color, and the model new threads start with.
+5. **Tour**: how Mythra works, in six pictures.
+
+Press **Finish later** to stop, and **Finish setting up** in the sidebar to go on. To see it again, open
+**Settings › General** and press **Take the tour** or **Open setup**.
+
+The rest of this page explains the same steps in more detail.
 
 ## 2. Connect an agent
 

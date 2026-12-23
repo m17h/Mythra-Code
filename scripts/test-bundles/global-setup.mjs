@@ -3,7 +3,7 @@
 // even a tiny TypeScript program, as long as the rest of its start takes, and far longer on an engine.
 // `builtScript` (provider-kit) finds a bundle by its source; a program without one, or anything
 // started outside a test run, runs its TypeScript as usual.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -40,25 +40,10 @@ const atItsSource = {
   },
 };
 
-const PREFIX = "mythra-test-bundles-";
-
-/** Removes what runs that were stopped halfway left; a run ends long before an hour is over. */
-function sweep() {
-  for (const name of readdirSync(tmpdir()).filter((n) => n.startsWith(PREFIX))) {
-    const dir = join(tmpdir(), name);
-    try {
-      if (Date.now() - statSync(dir).mtimeMs > 3_600_000) rmSync(dir, { recursive: true });
-    } catch {
-      // Another run is removing it.
-    }
-  }
-}
-
 export default async function setup(project) {
   // While watching, a program may change after it was bundled.
   if (project.config.watch) return;
-  sweep();
-  const dir = mkdtempSync(join(tmpdir(), PREFIX));
+  const dir = mkdtempSync(join(tmpdir(), "mythra-test-bundles-"));
   await build({
     absWorkingDir: root,
     entryPoints: PROGRAMS,

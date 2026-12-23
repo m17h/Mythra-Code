@@ -86,6 +86,8 @@ These rules apply to every agent and every session, whatever the provider. `CLAU
   would take far longer (a sleep the stop should cut short), never as a bare budget.
 - **A test ends every process it starts.** `scripts/leak-guard` fails a test file that leaves one
   running, says which test started it, and ends it.
+- **Test folders go in `tmpdir()`,** which is a folder of the run's own (`scripts/test-temp`): it's deleted when
+  the run ends, or by a later run if this one was stopped. A test still removes what it makes.
 - Paid live tests against real providers are opt-in only and never part of `pnpm check`.
 - CI is advisory and never blocks a release.
 
