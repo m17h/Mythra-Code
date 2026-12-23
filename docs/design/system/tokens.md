@@ -190,8 +190,8 @@ Nothing sets a z-index above 1 except through these. Inside a component, use 0 a
 | --- | --- | --- |
 | `--z-sticky` | 5 | sticky headers in lists and the Receipt matrix |
 | `--z-panel` | 10 | sidebar, Agents panel |
-| `--z-sidebar-peek` | 20 | the sidebar peeking over content in a narrow window |
 | `--z-layer` | 30 | Settings, a project, Add project |
+| `--z-sidebar-peek` | 35 | the sidebar peeking over content, or a layer, in a narrow window |
 | `--z-dialog` | 40 | dialogs and their scrim |
 | `--z-popover` | 50 | menus, popovers, sheets |
 | `--z-palette` | 60 | Ctrl+K and its scrim |

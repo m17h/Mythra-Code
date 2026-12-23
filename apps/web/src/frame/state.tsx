@@ -13,6 +13,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { readNumber } from "../theme/tokens.ts";
+import { useCover } from "./cover.ts";
 import { flip } from "./flip.ts";
 import { type FrameLayout, frameLayout, toggleSidebar } from "./layout.ts";
 import { createPrefsStore, type DrawerPref, type FramePrefs, withDrawer } from "./prefs.ts";
@@ -67,8 +68,15 @@ export function FrameProvider({ children }: { children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const sidebarEl = useRef<HTMLElement>(null);
   const agentsEl = useRef<HTMLElement>(null);
+  const covered = useCover() !== undefined;
   const [peek, setPeek] = useState(false);
-  const [sizes, setSizes] = useState({ width: 0, sidebarW: 256, agentsW: 280, convMin: 520 });
+  const [sizes, setSizes] = useState({
+    width: 0,
+    sidebarW: 256,
+    agentsW: 280,
+    convMin: 520,
+    layerMin: 560,
+  });
 
   // Live widths: the window (the frame root), and the panels as their tokens resolve them (the
   // Agents panel's default is a clamp on the window's width). Measured after layout, before paint.
@@ -81,6 +89,7 @@ export function FrameProvider({ children }: { children: ReactNode }) {
           sidebarW: sidebarEl.current?.offsetWidth || s.sidebarW,
           agentsW: agentsEl.current?.offsetWidth || s.agentsW,
           convMin: readNumber("conv-min") || s.convMin,
+          layerMin: readNumber("layer-min") || s.layerMin,
         };
         return Object.entries(next).every(([k, v]) => s[k as keyof typeof s] === v) ? s : next;
       });
@@ -94,11 +103,12 @@ export function FrameProvider({ children }: { children: ReactNode }) {
     () =>
       frameLayout({
         ...sizes,
+        layerMin: covered ? sizes.layerMin : 0,
         sidebarOpen: prefs.sidebarOpen,
         agentsOpen: prefs.agentsOpen,
         peek,
       }),
-    [sizes, prefs.sidebarOpen, prefs.agentsOpen, peek],
+    [sizes, covered, prefs.sidebarOpen, prefs.agentsOpen, peek],
   );
 
   // A move is one layout change, made synchronously inside the FLIP.

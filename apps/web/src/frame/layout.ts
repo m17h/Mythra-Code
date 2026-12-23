@@ -7,7 +7,9 @@
  *    toggle then brings it back as a peek over the content.
  * 2. If 520 + Agents is wider than the window (below ~800 px), the Agents panel lies over the
  *    conversation instead of pushing it.
- * 3. The drawer takes height, never width, so it has no say here.
+ * 3. A layer (Settings, a project) has a section list beside its content, so while one is open the
+ *    sidebar also steps aside for `--layer-min` (560 px).
+ * 4. The drawer takes height, never width, so it has no say here.
  */
 export interface FrameInput {
   /** The window's inner width. */
@@ -20,12 +22,14 @@ export interface FrameInput {
   sidebarW: number;
   agentsW: number;
   convMin: number;
+  /** What an open layer needs; 0 with none open. */
+  layerMin: number;
 }
 
 export interface FrameLayout {
   sidebar: "open" | "closed" | "peek";
   agents: "docked" | "over" | "hidden";
-  /** The sidebar has room to dock next to a 520 px conversation. */
+  /** The sidebar has room to dock next to a 520 px conversation, or the open layer. */
   sidebarFits: boolean;
   /** The sidebar would be open but has no room (its toggle peeks instead of closing). */
   steppedAside: boolean;
@@ -38,7 +42,7 @@ export interface FrameLayout {
 export function frameLayout(i: FrameInput): FrameLayout {
   const agents = !i.agentsOpen ? "hidden" : i.convMin + i.agentsW > i.width ? "over" : "docked";
   const docked = agents === "docked" ? i.agentsW : 0;
-  const fits = i.sidebarW + i.convMin + docked <= i.width;
+  const fits = i.sidebarW + Math.max(i.convMin + docked, i.layerMin) <= i.width;
   const steppedAside = i.sidebarOpen && !fits;
   const sidebar = i.sidebarOpen && fits ? "open" : i.peek && !fits ? "peek" : "closed";
   const mainW = i.width - (sidebar === "open" ? i.sidebarW : 0);

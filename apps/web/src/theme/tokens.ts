@@ -108,6 +108,7 @@ const TOKENS = [
   "drawer-h",
   "drawer-min",
   "conv-min",
+  "layer-min",
   "measure",
   // Motion
   "dur-1",

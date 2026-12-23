@@ -4,7 +4,6 @@ import { DiskHost } from "../disk/DiskDialog.tsx";
 import { OnboardingHost } from "../onboarding/OnboardingHost.tsx";
 import { useOnboardingOpen } from "../onboarding/progress.ts";
 import { Palette } from "../palette/Palette.tsx";
-import { useProjectLayerOpen } from "../project/nav.ts";
 import { ProjectLayers } from "../project/ProjectLayers.tsx";
 import { rememberLocation } from "../routes/last.ts";
 import { SettingsLayer } from "../routes/SettingsLayer.tsx";
@@ -13,6 +12,7 @@ import { ToastProvider, ToastRegion } from "../ui/Toast.tsx";
 import { TooltipLayer } from "../ui/Tooltip.tsx";
 import { AgentsPanel } from "./AgentsPanel.tsx";
 import { RemoveProjectHost } from "./cleanup/RemoveProject.tsx";
+import { useCover } from "./cover.ts";
 import { EngineBanner } from "./EngineBanner.tsx";
 import styles from "./Frame.module.css";
 import { useFrameKeys } from "./keys.ts";
@@ -44,16 +44,15 @@ function FrameView() {
   const { layout, prefs } = frame;
   const { settings } = useSearch({ strict: false }) as { settings?: SettingsSection };
   const { pathname } = useLocation();
-  const projectLayer = useProjectLayerOpen();
+  const cover = useCover();
   const onboarding = useOnboardingOpen();
   useFrameKeys();
 
   // Going somewhere closes a peeked sidebar, and the app reopens where you were.
   const { closePeek } = frame;
-  useEffect(() => {
-    closePeek();
-    rememberLocation(pathname.replace(/\/agents\/.*$/, ""));
-  }, [pathname, closePeek]);
+  useEffect(() => rememberLocation(pathname.replace(/\/agents\/.*$/, "")), [pathname]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when you go to a page, a layer or the setup
+  useEffect(closePeek, [pathname, cover, onboarding, closePeek]);
 
   const sizes = {
     "--sidebar-w": px(prefs.sidebarW),
@@ -74,7 +73,7 @@ function FrameView() {
         <Sidebar />
         <div className={styles.main}>
           {/* Under a layer nothing takes focus or clicks; it stays mounted, so its place is kept. */}
-          <div className={styles.under} inert={settings !== undefined || projectLayer}>
+          <div className={styles.under} inert={cover !== undefined}>
             <Toolbar />
             <EngineBanner />
             <main className={styles.view} aria-label="Conversation">

@@ -60,6 +60,8 @@ export function LayerShell({
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    // The sidebar peeking over it closes first (frame/keys.ts).
+    if (frame.layout.sidebar === "peek") return;
     e.preventDefault();
     if (typingTarget(e.target)) (e.target as HTMLElement).blur();
     else onClose();

@@ -72,7 +72,9 @@ The frame isn't driven by fixed breakpoints but by one rule: **the conversation 
 2. If 520 + Agents is wider than the window (**below 800 px**), the **Agents panel lies over** the
    conversation with `--shadow-3` instead of pushing it, and clicking a row closes it so the agent's
    thread is in view.
-3. The drawer never takes width.
+3. While a layer (Settings, a project) is open the sidebar steps aside for it too, below sidebar +
+   `--layer-min` (560): with the sidebar at 256, under 816 px. The same toggle, in the layer's header, peeks it.
+4. The drawer never takes width.
 
 Compute these from the live widths (sidebar and panel are resizable), not from media queries. The
 fixed breakpoints (`w800`, `w1024`, `w1280`, `w1920`) are for things inside a surface:
