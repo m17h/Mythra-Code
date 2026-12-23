@@ -116,6 +116,17 @@ Enter by reflex allows nothing.
 | Tab, Esc (model picker) | move between the rail, the field, the list and the effort; close |
 | Tab (dialog) | trapped inside; Esc cancels; Enter activates the focused button only |
 
+## First run and tour
+
+| Keys | Does |
+| --- | --- |
+| any key, while the welcome scene plays | go to its end |
+| Enter | the step's main button, unless focus is on another control |
+| Esc | leave a text field; else finish later (or close, when it was opened again) |
+| ← / →, ↑ / ↓ (tour) | the stop before or after |
+
+The app's own shortcuts wait while it's open.
+
 ## Rules for new shortcuts
 
 - A shortcut is added to this table first, then to Settings › Keyboard and the palette.

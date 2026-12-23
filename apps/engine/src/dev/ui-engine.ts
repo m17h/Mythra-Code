@@ -8,12 +8,12 @@
 // exited or was killed), ending its own provider processes on the way out.
 //
 //   MYTHRA_HOME=<run>/home MYTHRA_DEV_UI_RUN=<run> node apps/engine/src/dev/ui-engine.ts
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PermissionMode } from "@mythra/protocol";
 import { CLAUDE_PERMISSION_MODES, newerModels } from "@mythra/provider-claude";
 import { PERMISSION_MODES as CODEX_PERMISSION_MODES } from "@mythra/provider-codex";
-import type { FakeScript, ProviderAdapter } from "@mythra/provider-kit";
+import type { DetectResult, FakeScript, ProviderAdapter } from "@mythra/provider-kit";
 import { memoryBackend } from "@mythra/voice";
 import {
   createFileLog,
@@ -191,6 +191,19 @@ const adapters = {
   openrouter,
   cursor,
 };
+// `--no-agents`: Claude Code isn't installed and Codex isn't signed in, until `<run>/agents-ready`
+// exists, as if the user had done both in another window.
+if (process.env.MYTHRA_DEV_NO_AGENTS === "1") {
+  const missing = (a: ProviderAdapter, found: DetectResult): ProviderAdapter => ({
+    ...a,
+    detect: async (ctx) => (existsSync(join(run, "agents-ready")) ? a.detect(ctx) : found),
+  });
+  adapters.claude = missing(adapters.claude, {
+    status: "notInstalled",
+    error: "Claude Code isn't installed.",
+  });
+  adapters.codex = missing(adapters.codex, { status: "signedOut" });
+}
 
 // Settings › Updates: programs of the harness's own, never the installed Claude Code and Codex. Codex
 // has a newer version and Update takes a few seconds; with MYTHRA_DEV_UPDATES=current both are up to
@@ -237,6 +250,7 @@ const result = await startComposedEngine({
   shutdown,
   log,
   spawnHelper: process.env.MYTHRA_SPAWN || null,
+  usedBefore: process.env.MYTHRA_DEV_RETURNING === "1",
   adapters: {
     ...adapters,
     claude: { ...adapters.claude, updates: programs.claude },
@@ -286,7 +300,8 @@ if (result.kind === "locked") process.exit(EXIT_LOCKED);
 const seeder = new Seeder(result.composed.engine, slots, say);
 shutdown.onShutdown(() => seeder.close());
 try {
-  await seeder.run(join(run, "projects"));
+  // `--first-run`: nothing is seeded, so the app opens on its first-run setup.
+  if (process.env.MYTHRA_DEV_FIRST_RUN !== "1") await seeder.run(join(run, "projects"));
   say(`MYTHRA_DEV_UI_READY ${result.composed.running.info.port}`);
 } catch (err) {
   say(`MYTHRA_DEV_UI_FAILED ${(err as Error).stack ?? err}`);

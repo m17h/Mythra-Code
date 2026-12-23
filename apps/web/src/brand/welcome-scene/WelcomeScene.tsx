@@ -7,7 +7,7 @@ import styles from "./WelcomeScene.module.css";
 interface WelcomeSceneProps {
   /** Called once: when the scene reaches its last frame, is skipped to it, or can't play here. */
   onSettled?: (() => void) | undefined;
-  /** The dev page's hold on the clock. */
+  /** The scene's clock: the dev page holds it, and onboarding ends it for someone coming back. */
   onPlayer?: ((player: Player) => void) | undefined;
 }
 

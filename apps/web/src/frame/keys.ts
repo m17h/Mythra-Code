@@ -2,6 +2,7 @@ import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-ro
 import { useEffect, useRef } from "react";
 import { goBack, trailOf } from "../agents/back.ts";
 import { useIsChat } from "../data/chats.ts";
+import { useOnboardingOpen } from "../onboarding/progress.ts";
 import { togglePalette } from "../palette/store.ts";
 import { useProjectLayerOpen, useProjectNav } from "../project/nav.ts";
 import { useSettingsNav } from "../routes/nav.ts";
@@ -31,9 +32,11 @@ export function useFrameKeys() {
   const { settings } = useSearch({ strict: false }) as { settings?: string };
   // A chat has no Run or terminal, so no drawer (decisions/0010).
   const chat = useIsChat(params.projectId);
+  // The first-run setup covers the app and has keys of its own.
+  const covered = useOnboardingOpen();
   const now = { frame, params, settings, projectLayer, navigate, router, settingsNav, projectNav };
-  const live = useRef({ ...now, chat });
-  live.current = { ...now, chat };
+  const live = useRef({ ...now, chat, covered });
+  live.current = { ...now, chat, covered };
 
   useEffect(() => {
     // Back from a sub-agent needs to know where you came from (agents/back.ts).
@@ -80,7 +83,7 @@ export function useFrameKeys() {
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || e.isComposing || live.current.covered) return;
       const { frame, navigate, router, settings, settingsNav } = live.current;
       const run = (fn: () => unknown) => {
         e.preventDefault();

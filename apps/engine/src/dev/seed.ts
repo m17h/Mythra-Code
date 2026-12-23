@@ -227,7 +227,11 @@ export class Seeder {
   async #codexOnKey(): Promise<void> {
     await this.#ok("providers.setKey", { provider: "codex", key: "sk-proj-dev-ui-harness" });
     const row = await this.#e.store.get<{ rev: number }>("SELECT rev FROM settings WHERE id = 1");
-    const patch = { providers: { codex: { billing: "apiKey" } } };
+    const patch = {
+      providers: { codex: { billing: "apiKey" } },
+      // Someone with all this has been through the first-run setup, unless `--returning` shows it.
+      ...(process.env.MYTHRA_DEV_RETURNING === "1" ? {} : { onboarding: { state: "finished" } }),
+    };
     await this.#ok("settings.update", { patch }, row?.rev ?? 0);
     const end = Date.now() + 30_000;
     for (;;) {

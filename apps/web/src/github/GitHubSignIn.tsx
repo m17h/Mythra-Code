@@ -91,7 +91,14 @@ export function signInNote(status: Status | null): string | null {
 }
 
 /** Sign in; or, while the browser has GitHub's page, open it again or stop. */
-export function SignInButtons({ github }: { github: GitHub }) {
+export function SignInButtons({
+  github,
+  primary,
+}: {
+  github: GitHub;
+  /** It's what the screen is for: the first-run setup's GitHub step. */
+  primary?: boolean;
+}) {
   const { status, busy } = github;
   const signIn = () => void github.signIn();
   if (!status || status.state === "signedIn") return null;
@@ -109,7 +116,13 @@ export function SignInButtons({ github }: { github: GitHub }) {
   }
   const off = !github.allowed || !status.available;
   return (
-    <Button size="sm" busy={busy} disabled={off} onClick={signIn}>
+    <Button
+      size={primary ? "lg" : "sm"}
+      variant={primary ? "key" : "default"}
+      busy={busy}
+      disabled={off}
+      onClick={signIn}
+    >
       Sign in to GitHub
     </Button>
   );

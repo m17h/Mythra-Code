@@ -1,0 +1,112 @@
+/* The tour (screens.md › First run): what's coming on the left, a picture of it on the right */
+.tour {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 560px);
+  gap: var(--sp-64);
+  align-items: center;
+  margin: auto;
+  padding: var(--sp-24) var(--sp-32);
+  animation:
+    push var(--dur-4) var(--ease-glide) var(--delay-push) backwards,
+    fade var(--dur-3) linear var(--delay-push) backwards;
+}
+
+@keyframes push {
+  from {
+    transform: translateX(calc(var(--dir) * var(--push)));
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.title {
+  margin: 0 0 var(--sp-20);
+  font-family: var(--font-display);
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-1);
+}
+
+.title:focus {
+  outline: none;
+}
+
+/* As tall as its longest stop, so nothing under or beside it moves */
+.list {
+  min-height: 356px;
+}
+
+.name {
+  width: 100%;
+  padding: var(--sp-8) 0;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  color: var(--text-3);
+  text-align: left;
+}
+
+.name:hover {
+  color: var(--text-1);
+}
+
+.name[aria-current="true"] {
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.about {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-12);
+  padding-bottom: var(--sp-12);
+  animation: fade var(--dur-3) linear var(--delay-push) backwards;
+}
+
+.about p {
+  margin: 0;
+  font-size: var(--fs-row);
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.picture {
+  position: relative;
+  display: grid;
+  height: 440px;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: var(--bg-panel);
+  box-shadow: inset 0 0 0 1px var(--line-1);
+  animation: fade var(--dur-2) linear backwards;
+}
+
+/* Narrow: the words over the picture, one stop at a time */
+@media (max-width: 980px) {
+  .tour {
+    grid-template-columns: minmax(0, 560px);
+    gap: var(--sp-16);
+  }
+
+  .title {
+    margin-bottom: var(--sp-8);
+  }
+
+  .list {
+    min-height: 140px;
+  }
+
+  .stop:not(:has([aria-current])) {
+    display: none;
+  }
+
+  .picture {
+    height: 380px;
+  }
+}

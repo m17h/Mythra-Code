@@ -50,7 +50,8 @@ function useAppearance(): AppearanceValue {
 }
 
 /** A small app in one mode: sidebar, a message, a reply, a request, the composer. */
-function Preview({ mode }: { mode: "light" | "dark" }) {
+/** `untagged`: without its corner label, where the mode is named beside it. */
+export function Preview({ mode, untagged }: { mode: "light" | "dark"; untagged?: boolean }) {
   return (
     <div className={a.pvw} data-scope={mode} aria-hidden="true">
       <div className={a.side}>
@@ -82,7 +83,7 @@ function Preview({ mode }: { mode: "light" | "dark" }) {
           <i />
         </div>
       </div>
-      <span className={a.modeTag}>{mode === "light" ? "Light" : "Dark"}</span>
+      {!untagged && <span className={a.modeTag}>{mode === "light" ? "Light" : "Dark"}</span>}
     </div>
   );
 }
@@ -117,7 +118,7 @@ function ThemeCards({ value }: { value: AppearanceValue["theme"] }) {
   );
 }
 
-function Swatches({ value }: { value: AppearanceValue["accent"] }) {
+export function Swatches({ value }: { value: AppearanceValue["accent"] }) {
   return (
     <div role="radiogroup" aria-label="Accent" className={a.swatches}>
       {ACCENTS.map((c) => (

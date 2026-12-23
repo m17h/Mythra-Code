@@ -19,6 +19,10 @@ Install Mythra Code, connect an agent, and get your first piece of work done.
 
 Using 1.x already? Read [Coming from 1.x](updates.md#coming-from-1x) first.
 
+The first time you open Mythra Code 2, it takes you through the next steps: connecting an agent, GitHub if you
+want it, your first project and a short tour. Press **Finish later** to stop, and **Finish setting up** in the
+sidebar to go on. To see the tour again, open **Settings › General** and press **Take the tour**.
+
 ## 2. Connect an agent
 
 Mythra uses the agents on your computer, with the sign-in they already have. You need at least one:

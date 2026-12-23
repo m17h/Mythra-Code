@@ -31,6 +31,7 @@ export function FolderStep({
   handle,
   onAdded,
   setBusy,
+  bare,
 }: {
   projectId: ProjectId | undefined;
   /** What became of the GitHub repository, for a project just made with one. */
@@ -38,6 +39,8 @@ export function FolderStep({
   handle: RefObject<StepHandle | null>;
   onAdded: (id: string, github?: GitHubResult) => void;
   setBusy: (busy: boolean) => void;
+  /** Without its heading, for a screen that has its own (the first-run setup). */
+  bare?: boolean;
 }) {
   useEffect(() => {
     handle.current = null;
@@ -45,7 +48,7 @@ export function FolderStep({
   return projectId ? (
     <Found projectId={projectId} github={github} />
   ) : (
-    <NewFolder onAdded={onAdded} setBusy={setBusy} />
+    <NewFolder onAdded={onAdded} setBusy={setBusy} bare={bare} />
   );
 }
 
@@ -67,9 +70,11 @@ const MODES: readonly CardOption<Mode>[] = [
 function NewFolder({
   onAdded,
   setBusy,
+  bare,
 }: {
   onAdded: (id: string, github?: GitHubResult) => void;
   setBusy: (busy: boolean) => void;
+  bare: boolean | undefined;
 }) {
   const [mode, setMode] = useState<Mode>("existing");
   const [path, setPath] = useState("");
@@ -98,10 +103,12 @@ function NewFolder({
   };
   return (
     <>
-      <SectionHead
-        title="Folder"
-        sub="A folder you work in. A Git repository gives each thread its own worktree; a plain folder works too. Mythra looks at it and fills in what it can."
-      />
+      {!bare && (
+        <SectionHead
+          title="Folder"
+          sub="A folder you work in. A Git repository gives each thread its own worktree; a plain folder works too. Mythra looks at it and fills in what it can."
+        />
+      )}
       <form id="setup-folder" className={`${styles.fields} ${styles.form}`} onSubmit={submit}>
         <Cards label="Which folder" options={MODES} value={mode} onChange={setMode} />
         {mode === "existing" ? (
