@@ -55,6 +55,8 @@ export const DICTIONARY_1 = Buffer.from(
 
 const DICTIONARIES: Readonly<Record<number, Buffer>> = { 1: DICTIONARY_1 };
 const CURRENT = 1;
+/** Instead of a dictionary's number: the bytes that follow aren't packed. */
+const PLAIN = 0;
 
 /** The packed bytes, or none when they'd hardly be smaller. */
 export function pack(text: string): Uint8Array {
@@ -65,9 +67,24 @@ export function pack(text: string): Uint8Array {
 }
 
 export function unpack(packed: Uint8Array): string {
-  const dictionary = DICTIONARIES[packed[0] as number];
-  if (!dictionary) throw new Error(`packed with unknown dictionary ${packed[0]}`);
-  return inflateRawSync(packed.subarray(1), { dictionary }).toString("utf8");
+  return unpackBytes(packed).toString("utf8");
+}
+
+/** Any bytes, packed when that's smaller and as they are (after `PLAIN`) when it isn't. */
+export function packBytes(bytes: Uint8Array): Uint8Array {
+  const packed = deflateRawSync(bytes, { dictionary: DICTIONARIES[CURRENT] as Buffer });
+  return packed.length < bytes.length
+    ? Buffer.concat([Buffer.of(CURRENT), packed])
+    : Buffer.concat([Buffer.of(PLAIN), bytes]);
+}
+
+export function unpackBytes(packed: Uint8Array): Buffer {
+  const [first] = packed;
+  const rest = packed.subarray(1);
+  if (first === PLAIN) return Buffer.from(rest);
+  const dictionary = DICTIONARIES[first as number];
+  if (!dictionary) throw new Error(`packed with unknown dictionary ${first}`);
+  return inflateRawSync(rest, { dictionary });
 }
 
 export function registerPacking(db: DatabaseSync): void {

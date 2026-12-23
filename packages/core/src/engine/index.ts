@@ -25,6 +25,7 @@ export { EngineError, toEngineError } from "./errors.ts";
 export { createGitPort } from "./git-port.ts";
 export { IDLE_CLOSE_MS } from "./idle-close.ts";
 export { heldByOwnGroup } from "./leases.ts";
+export { type Periodic, periodic } from "./periodic.ts";
 export type * from "./ports.ts";
 export {
   type AdapterProviderPort,

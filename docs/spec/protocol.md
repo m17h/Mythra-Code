@@ -1753,6 +1753,10 @@ interface OutputInfo { id: OutputId; source: { kind: "runSession" | "terminal" |
 interface DetectedLink { kind: "url" | "file"; text: string; target: string /* url, or absolute path */; line?: number; column?: number; offset: number }
 ```
 
+An output's text goes to a file under `outputs/<id>/` while it's written. Some minutes after it ended, upkeep
+moves it: short texts into the database, long ones among the blobs, both compressed and once per digest.
+`output.read` and the `output` topic answer the same either way.
+
 Link detection runs in `packages/client` (shared by every output view) and is mirrored on the engine for
 `RunSession.links` (so agents can read the URL). Activating a link calls `host.openUrl` or `host.openInEditor`.
 File paths are resolved against the output's checkout; a path outside every known checkout/project must be

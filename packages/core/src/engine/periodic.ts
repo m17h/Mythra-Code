@@ -7,7 +7,7 @@ export interface Periodic {
 }
 
 export function periodic(
-  core: EngineCore,
+  core: Pick<EngineCore, "log"> & { ports: Pick<EngineCore["ports"], "clock"> },
   name: string,
   when: { firstAfterMs: number; everyMs: number },
   pass: () => Promise<unknown>,
