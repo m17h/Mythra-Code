@@ -2,7 +2,7 @@
 // A pure library: it runs `git` with argument arrays and imports nothing from the engine.
 
 export { betweenCommits } from "./between-commits.ts";
-export { type Branches, branchTip, readBranches } from "./branches.ts";
+export { type Branches, branchTip, readBranches, shortBranch } from "./branches.ts";
 export { type CommittedChanges, commitChanges } from "./commit-changes.ts";
 export {
   type CommittedFile,

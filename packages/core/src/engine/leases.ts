@@ -98,15 +98,25 @@ export function leaseView(s: LeaseState, since?: string): CheckoutLease {
   return out;
 }
 
+/** What a lease change writes to: a thread's step, or a folder's own (folder-lease.ts). */
+export interface LeaseStep {
+  readonly tx: ThreadStep["tx"];
+  readonly at: string;
+  readonly view: { checkout: Checkout | null };
+  setCheckout(c: Checkout): void;
+  track(kind: "checkout", c: Checkout): unknown;
+  put(kind: "checkout", c: Checkout): unknown;
+}
+
 /**
  * Applies a lease event inside a thread step: writes the row (compare-and-set), mirrors the lease
  * onto every checkout with that identity, and returns the reducer's effects. Several events (L1
  * then L10 for a hand-off) are reduced in order and written once.
  */
 export async function applyLease(
-  step: ThreadStep,
+  step: LeaseStep,
   store: Store,
-  checkout: Checkout,
+  checkout: Pick<Checkout, "identity">,
   event: LeaseEvent | readonly LeaseEvent[],
 ): Promise<{ ok: boolean; effects: readonly LeaseEffect[]; state: LeaseState }> {
   if (!isResolved(checkout)) return { ok: false, effects: [], state: FREE_LEASE };

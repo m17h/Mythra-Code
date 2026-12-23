@@ -14,6 +14,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { engine as core } from "@mythra/core";
+import { leavesFolders } from "@mythra/core/testing";
 import { createGh, createGit } from "@mythra/git";
 import type { ProviderId } from "@mythra/protocol";
 import {
@@ -117,7 +118,7 @@ const result = await startComposedEngine({
     ? { storeWorkerUrl: new URL("./next-db-worker.ts", import.meta.url) }
     : {}),
   adapters,
-  git: core.createGitPort(holds.git(createGit())),
+  git: leavesFolders(core.createGitPort(holds.git(createGit()))),
   land: {
     git: holds.git(createGit()),
     ...(fakeGh ? { gh: holds.gh(createGh({ command: [process.execPath, fakeGh] })) } : {}),

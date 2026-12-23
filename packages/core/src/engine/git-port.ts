@@ -2,9 +2,12 @@
 import { existsSync } from "node:fs";
 import {
   applyTreeChanges,
+  branchTip,
   captureSnapshot,
   captureTrees,
   clearCutWorktree,
+  commitChanges,
+  commitFirstFiles,
   createGit,
   createWorktree,
   diffTrees,
@@ -20,11 +23,13 @@ import {
   ignoredPaths,
   isGitError,
   keepTree,
+  latestOf,
   listFiles,
   locateHead,
   locateRepo,
   makeFirstCommit,
   pruneSnapshotRefs,
+  readBranches,
   readCommit,
   readHead,
   readNested,
@@ -34,6 +39,7 @@ import {
   resolveRealPath,
   restorePaths,
   restoreSnapshot,
+  shortBranch,
   snapshotBytes,
   stagedPaths,
   syncIndexToKept,
@@ -60,13 +66,20 @@ export function createGitPort(git: Git = createGit()): GitPort {
     },
     async init(p) {
       // quirk: GIT-019
-      await git.run(["init", "-q", "--template="], { cwd: p });
+      await git.run(["init", "-q", "--template=", "-b", "main"], { cwd: p });
     },
-    hasIdentity: () => hasIdentity(git),
+    hasIdentity: (p) => hasIdentity(git, p),
     fillIdentity: (p, who) => fillIdentity(git, p, who),
     async firstCommit(p, message) {
       await makeFirstCommit(git, p, message);
     },
+    firstFiles: (p, o) => commitFirstFiles(git, p, o),
+    branches: (p) => readBranches(git, p),
+    currentBranch: async (p) => shortBranch((await locateHead(git, p)).branch),
+    branchTip: (p, branch) => branchTip(git, p, branch),
+    latest: (p, branch, o) => latestOf(git, p, branch, o),
+    commitChanges: (p, o) => commitChanges(git, p, o),
+    changedFiles: async (p) => (await readStatus(git, p)).map((e) => e.path),
     headCommit: (p) => readHead(git, p),
     gitFolder: async (p) => (await locateRepo(git, p)).commonDir,
     async createWorktree(o) {

@@ -21,6 +21,8 @@ export const landWords = {
   dirty: (paths: readonly string[]) =>
     `The attempt's folder has uncommitted changes (${list(paths)}). Keep or discard them first.`,
   detached: "Your project folder isn't on a branch, so there's no branch to merge into.",
+  targetGone: (target: string) =>
+    `This task started from ${target}, and that branch isn't here any more. Bring it back to land there.`,
   upToDate: (target: string) => `${target} already has everything in this attempt.`,
   noRemote: "This project has no remote to push to.",
   notGitHub: (remote: string) =>

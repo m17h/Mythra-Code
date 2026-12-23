@@ -138,6 +138,6 @@ export function bindingInput(b: Binding): BindingInput {
 }
 
 /** A worktree checkout is unresolved until Git has created it (setup `pending`). */
-export function isResolved(c: Checkout): boolean {
+export function isResolved(c: Pick<Checkout, "identity">): boolean {
   return !c.identity.startsWith("pending:");
 }

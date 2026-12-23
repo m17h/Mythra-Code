@@ -25,15 +25,16 @@ import { withoutAllowed } from "../account-session.ts";
 import { mergeBindingInput, rebind, refuseAccountMove, resolveBinding } from "../binding.ts";
 import type { EngineCore } from "../core.ts";
 import { checkRev, invalidState, notFound } from "../errors.ts";
-import { hasCommit, NO_COMMIT } from "../first-commits.ts";
+import { differs, NO_COMMIT, type RepoNow, repoNow } from "../first-commits.ts";
 import { leaseView } from "../leases.ts";
 import { newThreadStep, pendingWorktree } from "../new-thread.ts";
 import { dispatchQueue, enqueueInStep, reachedBudget } from "../queue.ts";
 import { loadCheckout, loadDraft, loadProject, parseDoc } from "../rows.ts";
+import { currentBranch } from "../start-point.ts";
 import { createTurnInStep } from "../turn-create.ts";
 import { turnEvent } from "../turns.ts";
 import { putAggregate, putDraft, type Tx } from "../tx.ts";
-import { setupWorktree } from "../worktree.ts";
+import { setupWorktree, type WorktreeBase } from "../worktree.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal, onThread } from "./context.ts";
 
 type CheckoutChoice =
@@ -91,31 +92,64 @@ export async function pickCheckout(
 const IN_THE_FOLDER =
   "Working in the project folder: this repository has no commits yet, so there's nothing to make a separate copy from.";
 
+interface Placed {
+  choice: CheckoutChoice;
+  note?: string;
+  /** What the project's folder is to Git, when it was read. */
+  repo?: RepoNow | null;
+  /** The task's (`Task.baseBranch`). */
+  branch?: string | null;
+  /** What a new worktree starts from. */
+  base?: WorktreeBase;
+}
+
 // quirk: GIT-019
 /**
- * Where a new thread can work now. A worktree starts from a commit, so in a repository without one
- * the thread gets the project folder, and `note` says so; a base named there has to exist, or it's
- * refused. A repository that can't be read is left for `setupWorktree` to report. `has`: whether there's
- * a commit, when it was read.
+ * Where a new thread can work now, and from which branch. A worktree starts from a commit, so in a
+ * repository without one the thread gets the project folder, and `note` says so; a base named there has
+ * to exist, or it's refused. A repository that can't be read is left for `setupWorktree` to report.
  */
 async function placeThread(
   core: EngineCore,
   projectId: string,
   choice: CheckoutChoice,
-): Promise<{ choice: CheckoutChoice; note?: string; has?: boolean | undefined }> {
+): Promise<Placed> {
   const { git } = core.ports;
-  if (choice.kind === "existing") return { choice };
-  const project = await loadProject(core.store, projectId);
-  if (project?.kind !== "git") return { choice };
-  const has = await hasCommit(git, project.path);
-  if (choice.kind !== "newWorktree" || has !== false) return { choice, has };
-  if (choice.baseRef === undefined) {
-    return { choice: { kind: "projectFolder" }, note: IN_THE_FOLDER, has };
+  if (choice.kind === "existing") {
+    return { choice, branch: await branchOfCheckout(core, choice.checkoutId) };
   }
-  await git.commitInfo(project.path, choice.baseRef).catch(() => {
-    throw invalidState("unborn", NO_COMMIT);
-  });
-  return { choice, has };
+  const project = await loadProject(core.store, projectId);
+  if (!project || project.builtin) return { choice };
+  const repo = await repoNow(git, project);
+  if (repo?.kind !== "git") return { choice, repo };
+  const asked = choice.kind === "newWorktree" ? choice.baseRef : undefined;
+  if (asked !== undefined && (await git.branchTip?.(project.path, asked))) {
+    return { choice, repo, branch: asked, base: { branch: asked } };
+  }
+  const current = await currentBranch(git, project.path);
+  if (asked !== undefined) {
+    const { id } = await git.commitInfo(project.path, asked).catch(() => {
+      if (repo.hasCommit === false) throw invalidState("unborn", NO_COMMIT);
+      throw invalidState("noBase", `There's no branch or commit ${asked} in this project.`);
+    });
+    return { choice, repo, branch: current, base: id };
+  }
+  if (choice.kind === "newWorktree" && repo.hasCommit === false) {
+    return { choice: { kind: "projectFolder" }, note: IN_THE_FOLDER, repo, branch: current };
+  }
+  return { choice, repo, branch: current, base: current ? { branch: current } : "HEAD" };
+}
+
+/** The branch the work already in a checkout started from. */
+async function branchOfCheckout(core: EngineCore, checkoutId: string): Promise<string | null> {
+  const task = parseDoc<Task>(
+    await core.store.get(
+      `SELECT k.doc FROM threads t JOIN tasks k ON k.id = t.task_id
+        WHERE t.checkout_id = ? ORDER BY t.created_at, t.id LIMIT 1`,
+      [checkoutId],
+    ),
+  );
+  return task?.baseBranch ?? null;
 }
 
 /** The first line of a message, as a thread's first title; null when it has none. */
@@ -149,6 +183,8 @@ export interface RootThread {
   threadId?: ThreadId;
   /** The plan item it does (`plan.dispatch`). */
   planItem?: TaskPlanItem;
+  /** The user's branch it starts from, where its work lands. */
+  baseBranch?: string | null | undefined;
   /** Something to say once in the new thread, after its first message. */
   note?: string;
 }
@@ -173,6 +209,7 @@ export function writeRootThread(core: EngineCore, tx: Tx, at: string, r: RootThr
     title,
     state: "open",
     baseSnapshotId: null,
+    ...(r.baseBranch ? { baseBranch: r.baseBranch } : {}),
     request: { itemId, text: r.message?.text ?? "" },
     ...(r.planItem ? { planItem: r.planItem } : {}),
     createdAt: at,
@@ -207,16 +244,24 @@ export function writeRootThread(core: EngineCore, tx: Tx, at: string, r: RootThr
 
 async function createThread(ctx: HandlerCtx, args: CreateArgs) {
   const message = await verifyInput(ctx.core.ports.blobs, args.message);
-  const { choice, note, has } = await placeThread(ctx.core, args.projectId, args.checkout);
+  const { choice, note, repo, branch, base } = await placeThread(
+    ctx.core,
+    args.projectId,
+    args.checkout,
+  );
   return onGlobal(ctx, async (tx, at) => {
     const { core } = ctx;
     let project = await loadProject(core.store, args.projectId);
     if (!project) throw notFound("project", args.projectId);
     if (project.state !== "ready") throw invalidState(project.state, "the project isn't ready");
-    if (has !== undefined && has !== project.hasCommit) {
-      project = putAggregate(tx, "project", { ...project, hasCommit: has }, project.rev);
+    if (repo && differs(project, repo)) {
+      project = putAggregate(tx, "project", { ...project, ...repo }, project.rev);
     }
-    const { checkout, isNew } = await pickCheckout(ctx, project, choice, at);
+    const picked = await pickCheckout(ctx, project, choice, at);
+    const { isNew } = picked;
+    // A commit named by the user is kept from the start: made again after a crash, it's still that one.
+    const fixed = isNew && typeof base === "string" && base !== "HEAD";
+    const checkout = fixed ? { ...picked.checkout, baseCommit: base } : picked.checkout;
     const made = writeRootThread(core, tx, at, {
       project,
       checkout,
@@ -225,10 +270,10 @@ async function createThread(ctx: HandlerCtx, args: CreateArgs) {
       ...(args.title === undefined ? {} : { title: args.title }),
       ...(message ? { message } : {}),
       ...(note ? { note } : {}),
+      baseBranch: branch,
     });
     if (choice.kind === "newWorktree") {
-      const base = choice.baseRef ?? "HEAD";
-      tx.afterCommit(() => setupWorktree(core, made.threadId, checkout.id, base));
+      tx.afterCommit(() => setupWorktree(core, made.threadId, checkout.id, base ?? "HEAD"));
     }
     tx.result = made;
   });

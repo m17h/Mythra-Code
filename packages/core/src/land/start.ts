@@ -37,6 +37,9 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
       "The attempt or your branch changed since this was shown; look again.",
     );
   }
+  if (a.mode === "merge" && !facts.targetTip) {
+    throw invalidState("targetGone", landWords.targetGone(a.target));
+  }
   if (a.mode === "merge" && facts.plan?.kind === "upToDate") {
     throw invalidState("upToDate", landWords.upToDate(a.target));
   }

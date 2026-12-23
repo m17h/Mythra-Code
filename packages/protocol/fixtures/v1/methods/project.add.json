@@ -16,7 +16,29 @@
       "project:prj_01JFX0PR0JECT0000000000001": 1
     },
     "result": {
-      "projectId": "prj_01JFX0PR0JECT0000000000001"
+      "projectId": "prj_01JFX0PR0JECT0000000000001",
+      "setup": {
+        "initialized": true,
+        "committed": true,
+        "files": 128,
+        "wroteIgnore": true,
+        "leftOut": [
+          {
+            "path": ".env",
+            "reason": "secret"
+          },
+          {
+            "path": "media/demo.mp4",
+            "reason": "large"
+          },
+          {
+            "path": "vendor/tool",
+            "reason": "repository"
+          }
+        ],
+        "leftOutCount": 3,
+        "problem": null
+      }
     }
   }
 }

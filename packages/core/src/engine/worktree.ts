@@ -9,8 +9,9 @@
 import type { CheckoutId, Item, Project, Task, Thread, ThreadId } from "@mythra/protocol";
 import type { ThreadActor } from "./actor.ts";
 import type { EngineCore } from "./core.ts";
-import type { WorktreeSetupResult } from "./ports.ts";
+import type { GitPort, WorktreeSetupResult } from "./ports.ts";
 import { loadSettings, loadTask, parseDoc } from "./rows.ts";
+import { startPoint } from "./start-point.ts";
 import { baseSnapshot } from "./turn-snapshots.ts";
 import { turnEvent } from "./turns.ts";
 import type { ThreadStep } from "./view.ts";
@@ -21,10 +22,11 @@ function slugFor(threadId: string): string {
 }
 
 /**
- * A commit-ish; `snapshotOf`, a folder whose current snapshot the worktree starts from; or a pinned
+ * A commit-ish; `branch`, a local branch's newest commit, here or on its remote; `snapshotOf`, a folder whose current snapshot the worktree starts from; or a pinned
  * snapshot's `head` and `tree` (a hand-off, a sibling attempt), restored exactly.
  */
-export type WorktreeBase = string | { snapshotOf: string } | { head: string; tree: string };
+export type WorktreeBase =
+  string | { branch: string } | { snapshotOf: string } | { head: string; tree: string };
 
 interface Made {
   path: string;
@@ -57,26 +59,23 @@ export async function setupWorktree(
     const { git } = core.ports;
     where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
     if (again) await git.clearCutWorktree(where);
-    const made =
+    const start =
       typeof base === "string"
-        ? await git.createWorktree({ ...where, base })
-        : "tree" in base
-          ? git.restoreWorktree
-            ? await git.restoreWorktree({ ...where, head: base.head, tree: base.tree })
-            : await Promise.reject(
-                new Error("this engine can't restore a snapshot into a worktree"),
-              )
-          : git.forkWorktree
-            ? await git.forkWorktree({ ...where, from: base.snapshotOf })
-            : await Promise.reject(new Error("this engine can't fork a worktree from a snapshot"));
+        ? { commit: base, note: null }
+        : "branch" in base
+          ? await startPoint(git, project.path, base.branch)
+          : null;
+    const made = start
+      ? await git.createWorktree({ ...where, base: start.commit })
+      : await restored(git, where, base as { snapshotOf: string } | { head: string; tree: string });
     const wt: Made = { path: made.path, branch: made.branch, baseCommit: made.baseCommit };
     const command = project.worktreeSetupCommand?.trim() || null;
-    const start = core.ports.features.host.startWorktreeSetup;
+    const canSetUp = core.ports.features.host.startWorktreeSetup !== undefined;
     let outcome: Outcome = { ok: true };
-    const notes = again?.note ? [again.note] : [];
+    const notes = [again?.note, start?.note].filter((n) => typeof n === "string");
     if (command && !project.trusted) {
       notes.push("The project isn't trusted, so its worktree setup command didn't run.");
-    } else if (command && start) {
+    } else if (command && canSetUp) {
       const placed = await actor.step((s) => {
         const c = s.view.checkout;
         if (!c || c.id !== checkoutId || c.setup !== "pending") return false;
@@ -101,6 +100,22 @@ export async function setupWorktree(
         .catch((e) => core.log(`clearing what's left of ${threadId}'s worktree failed`, e));
     }
   }
+}
+
+/** A worktree with exactly the files of a snapshot. */
+async function restored(
+  git: GitPort,
+  where: { repo: string; root: string; slug: string },
+  base: { snapshotOf: string } | { head: string; tree: string },
+): Promise<Made> {
+  if ("tree" in base) {
+    if (!git.restoreWorktree) {
+      throw new Error("this engine can't restore a snapshot into a worktree");
+    }
+    return git.restoreWorktree({ ...where, head: base.head, tree: base.tree });
+  }
+  if (!git.forkWorktree) throw new Error("this engine can't fork a worktree from a snapshot");
+  return git.forkWorktree({ ...where, from: base.snapshotOf });
 }
 
 /** Runs the setup command with a timeline item for it; never throws. */
@@ -200,7 +215,7 @@ export async function setupInterrupted(
 /**
  * What a pending worktree starts from when recovery makes it again, as when it was asked for: a
  * hand-off's pinned snapshot; a sibling attempt's original base (never the branch's tip, which may
- * have moved on); the folder of the thread that started a sub-agent or launched a thread; else HEAD.
+ * have moved on); the folder of the thread that started a sub-agent or launched a thread; else the task's branch, or HEAD.
  * Null when that snapshot is gone: the setup then fails rather than start from other files. A launch
  * doesn't record which of its launcher's files were meant, so `note` says which it got.
  */
@@ -235,7 +250,10 @@ export async function pendingBase(
       ORDER BY x.created_at LIMIT 1`,
     [thread.id, thread.id],
   );
-  if (!from?.path) return { base: "HEAD", note: null };
+  if (!from?.path) {
+    const branch = (await loadTask(core.store, thread.taskId))?.baseBranch;
+    return { base: branch ? { branch } : "HEAD", note: null };
+  }
   if (from.base === "head") {
     return { base: (await core.ports.git.commitInfo(from.path, "HEAD")).id, note: null };
   }
