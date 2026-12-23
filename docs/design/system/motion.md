@@ -96,7 +96,7 @@ is one switch.
 
 | Moment | Motion |
 | --- | --- |
-| The welcome | [the scene](#the-welcome-scene), 20 s, with no controls over it: nothing skips it. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Coming back shows the settled scene and the words at once |
+| The welcome | [the scene](#the-welcome-scene), 21.4 s, with no controls over it: nothing skips it. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Coming back shows the settled scene and the words at once |
 | Welcome → first step | the big mark travels to the top corner and becomes the small one (560 ms, eased in and out): a long way, so slower than a step |
 | Step to step | the old step fades and moves `--nudge`; the new one comes in from `--push`, `--dur-4` glide, its parts `--stagger` apart. Back mirrors it. The top and the foot stay still |
 | A tour stop | the names make room with FLIP; the picture plays once, on 260 ms beats, and rests on a frame that says it all. Nothing loops |
@@ -142,7 +142,7 @@ the motion setting (decisions/0017).
 
 ## The welcome scene
 
-`brand/welcome-scene/`, the first thing onboarding shows. It plays once, 20 s, then idles. It never reads the
+`brand/welcome-scene/`, the first thing onboarding shows. It plays once, 21.4 s, then idles. It never reads the
 motion setting (decisions/0017). `timeline.ts` holds every time below. Its clock starts at −8: a flower is drawn
 and dances before 0, and the bunch it becomes part of plays from there. The camera is still over the paper, then moves without a break.
 
@@ -157,12 +157,13 @@ and dances before 0, and the bunch it becomes part of plays from there. The came
 | 0 s | a bunch of flowers opens from bud, stirring in the wind | low and close, drifting round |
 | 2.2 s | the stems let go; the flowers lift and turn, each to the side it was already on | rises to look straight down |
 | 4.9 s | they land as the mark: amber sides, coral middle, wine fold, daisies for the caret | still |
-| 5.1 s | leaves unfurl through them, corner to corner | leans |
-| 6.6 s | grass grows out from the caret; gusts cross it | leans further, for its depth |
-| 8 s | a circuit board sweeps in from the left; parts drop on, copper draws itself, signals run | swings round |
-| 9.5 s | a blueprint comes down it; glyphs, a rule, a set square; a compass draws a circle | steps back |
-| 10.7 s | the mark's own enamel spreads from the caret; the tools leave; flowers grow round two corners | settles over it |
-| 12 s | the pieces breathe apart and back (5.6 s, as the animated mark's), a sheen every 7.5 s, the caret dims slowly | floats, a few degrees |
+| 5.1 s | autumn leaves (maple, oak, beech) drop turning onto them, corner to corner, until they cover the whole mark; a few lie over its edge. The caret's daisies lie on top | leans |
+| 6.2 s | they lie there; grass grows under them, held down and unseen | leans further, for its depth |
+| 7.1 s | a gust crosses from left to right in about 1.3 s: each leaf shivers, lifts at its windward side, and tumbles off the right of the screen. The grass springs up where it lay. The last is gone by about 9 | still leaning |
+| 9.35 s | a circuit board sweeps in from the left; parts drop on, copper draws itself, signals run | swings round |
+| 10.9 s | a blueprint comes down it; glyphs, a rule, a set square; a compass draws a circle | steps back |
+| 12.1 s | the mark's own enamel spreads from the caret; the tools leave; flowers grow round two corners | settles over it |
+| 13.4 s | the pieces breathe apart and back (5.6 s, as the animated mark's), a sheen every 7.5 s, the caret dims slowly | floats, a few degrees |
 
 - **The fold is always darkest, the middle deep and the sides bright,** in every living material and the drawing,
   so the mark is read before its outline is. Each change crosses it its own way.

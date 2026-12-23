@@ -1,5 +1,5 @@
 /** The scene's score: where every front and the camera are at a second. Pure, so any moment can be drawn. */
-export const SETTLED_AT = 12;
+export const SETTLED_AT = 13.4;
 /** The clock starts below zero: a flower is drawn first, and wakes as one of the bunch by 0 (opening.ts). */
 export const STARTS_AT = -8;
 /** The drawing's own times: each pencil's first and last touch. */
@@ -10,6 +10,13 @@ export const DRAWN = {
   wine: [-4.4, -3.92],
 } as const;
 export const WAKES_AT = -1.9;
+/** The gust that blows the leaves off the grass: when it reaches the mark, and how long it takes over it. */
+export const GUST_AT = 7.1;
+export const GUST_CROSSES = 1;
+/** The last leaf is off the screen. */
+export const LEAVES_GONE_AT = 9.35;
+/** How much longer the leaves take than they once did: all that comes after them is this much later. */
+const BLOWN = 1.4;
 /** Coloured in, it moves as an old animated film does, one drawing after another up to when it wakes:
  *  how long each is held, in the film's 24ths of a second. Threes, and twos where it swings fastest. */
 export const HELD = [3, 3, 2, 2, 2, 3, 3, 2, 2, 2, 3, 3, 2, 2, 2, 2, 3] as const;
@@ -29,8 +36,9 @@ export interface Score {
   settled: number;
   flowersOut: number;
   leavesIn: number;
-  leavesOut: number;
   grassIn: number;
+  /** The gust going over: the grass the leaves held down springs up behind it. */
+  gust: number;
   grassOut: number;
   board: number;
   parts: number;
@@ -54,6 +62,7 @@ export interface Score {
 }
 
 export function score(t: number): Score {
+  const later = t - BLOWN;
   // It opens faster before 0 and meets the pace it goes on at.
   const opened = (from: number) => {
     const u = over(t, from, 0);
@@ -69,18 +78,19 @@ export function score(t: number): Score {
     settled: over(t, 4.1, 5),
     flowersOut: over(t, 5.35, 6.35),
     leavesIn: over(t, 5.1, 6.2),
-    leavesOut: over(t, 6.75, 7.6),
-    grassIn: over(t, 6.6, 7.6),
-    grassOut: over(t, 8.05, 8.85),
-    board: over(t, 7.95, 8.8),
-    parts: over(t, 8.15, 9.15),
-    partsOut: over(t, 9.45, 10),
-    blueprint: over(t, 9.5, 10.15),
-    glyphs: over(t, 9.65, 10.4),
-    tools: over(t, 9.45, 10.2) * (1 - smooth(over(t, 10.7, 11.35))),
-    arc: smooth(over(t, 9.95, 10.75)),
-    enamel: over(t, 10.7, 11.5),
-    garland: over(t, 10.95, 12),
+    // It grows under the leaves, unseen.
+    grassIn: over(t, 6.15, 6.85),
+    gust: over(t, GUST_AT, GUST_AT + GUST_CROSSES + 0.6),
+    grassOut: over(later, 8.05, 8.85),
+    board: over(later, 7.95, 8.8),
+    parts: over(later, 8.15, 9.15),
+    partsOut: over(later, 9.45, 10),
+    blueprint: over(later, 9.5, 10.15),
+    glyphs: over(later, 9.65, 10.4),
+    tools: over(later, 9.45, 10.2) * (1 - smooth(over(later, 10.7, 11.35))),
+    arc: smooth(over(later, 9.95, 10.75)),
+    enamel: over(later, 10.7, 11.5),
+    garland: over(later, 10.95, 12),
     sketch: 1 - over(t, WAKES_AT, WAKES_AT + 0.25),
     alive: over(t, WAKES_AT, -1),
     light: smooth(over(t, -1.6, -0.2)),
@@ -111,9 +121,9 @@ const KEYS: readonly Key[] = [
   [4.5, { height: 89.5, turn: 0, fill: 0.76, target: 0, shift: 0 }],
   [5.6, { height: 88, turn: 0, fill: 0.78, target: 0, shift: 0 }],
   [6.5, { height: 74, turn: 6, fill: 0.84, target: 0, shift: 0 }],
-  [7.8, { height: 57, turn: 9, fill: 0.9, target: 0, shift: 0 }],
-  [9.1, { height: 60, turn: -9, fill: 0.92, target: 0, shift: 0 }],
-  [10.4, { height: 74, turn: -4, fill: 0.7, target: 0, shift: 0.02 }],
+  [7.8 + BLOWN, { height: 57, turn: 9, fill: 0.9, target: 0, shift: 0 }],
+  [9.1 + BLOWN, { height: 60, turn: -9, fill: 0.92, target: 0, shift: 0 }],
+  [10.4 + BLOWN, { height: 74, turn: -4, fill: 0.7, target: 0, shift: 0.02 }],
   [SETTLED_AT, { height: 85, turn: 0, fill: 0.54, target: 0, shift: 0.16 }],
 ];
 const PARTS = ["height", "turn", "fill", "target", "shift"] as const;

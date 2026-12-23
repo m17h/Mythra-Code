@@ -219,6 +219,15 @@ recorded under each.
     - Also Morgan's: no "Copy image" on a right-click. It was F16's own menu, which kept that item for images, and
       WebView2 counts any canvas as one. The item is gone from the whole app, and nothing on the welcome can be
       selected, so the welcome has no menu at all.
+    - Changed by Morgan, 2026-12-23: the leaves left parts of the logo bare. They should cover all of it, with a few
+      spilling over the edge, be autumn leaves instead of green ones, and blow away to the right, off the screen,
+      with the grass showing underneath as they go.
+    - As built: 1.4 s more, all of it in this stage, so 21.4 s in all; everything after it plays as before, 1.4 s later.
+      About 950 maple, oak and beech leaves, gold and orange on the sides, red in the middle, burgundy and brown on
+      the fold, each with its own veins, curl and turning. They drop in from 5.1 s, one laid wherever ground still showed
+      (99.6% of the mark, the rest slivers), then looser ones on top and a few over the edge in uneven groups. The
+      daisies of the `>` lie on them. The grass grows underneath, held down; from 7.1 s a gust crosses from left to
+      right, each leaf tumbles off the right of the screen, and the grass springs up where it lay. Nothing fades.
 15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
     inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
     updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a

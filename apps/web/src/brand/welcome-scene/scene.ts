@@ -1,6 +1,7 @@
+import { buildAutumn } from "./autumn.ts";
 import { etchCircuit } from "./circuit.ts";
 import { COMPASS, glyphSheet, SET_SQUARE, setTable } from "./drafting.ts";
-import { plantGarden } from "./garden.ts";
+import { plantGarden, SOWN } from "./garden.ts";
 import {
   cross,
   type Drawable,
@@ -66,6 +67,7 @@ interface Batch {
 
 const SUN = normalize([-0.62, 1, -0.5]);
 const STILL = turnAbout(0, 0, 0);
+const standing = (y: number) => Float32Array.from(STILL, (v, i) => (i === 13 ? y : v));
 const UNMOVED: Moved = { sway: [0, 0, 0], fold: [0, 0, 0] };
 const POLLEN = 70;
 const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -80,9 +82,10 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
   const sprite = program(gl, shaders.SPRITE_VERTEX, shaders.SPRITE_FRAGMENT);
   const ground = program(gl, shaders.GROUND_VERTEX, shaders.GROUND_FRAGMENT);
 
-  const random = seeded(20);
+  const random = seeded(SOWN);
   const field = buildField();
   const garden = plantGarden(field, random);
+  const autumn = buildAutumn(gl, field);
   const opening = buildOpening(gl, garden);
   const circuit = etchCircuit(field, random);
   const table = setTable(field, random);
@@ -113,9 +116,11 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
     });
   add(tubeMesh(), garden.stems, KIND.stem, (s) => [1, s.stems, 0]);
   add(leaf, garden.bedLeaves, KIND.leaf, (s) => [s.leafy, s.stems, 0]);
-  add(leaf, garden.leaves, KIND.leaf, (s) => [s.leavesIn, s.leavesOut, 0]);
-  add(bladeMesh(), garden.grass, KIND.blade, (s) => [s.grassIn, s.grassOut, 0]);
-  add(flowers.daisy, garden.meadow, KIND.flower, (s) => [s.leavesIn, s.grassOut, 1]);
+  add(bladeMesh(), garden.grass, KIND.blade, (s) => [s.grassIn, s.grassOut, s.gust]);
+  // The caret's daisies lie on the leaves, then come down into the grass as the gust passes them.
+  const lying = (s: Score) => standing(0.36 * (1 - Math.min(1, Math.max(0, s.gust * 3 - 1))));
+  const caret = (s: Score): Stage => [s.leavesIn, s.grassOut, 1];
+  add(flowers.daisy, garden.meadow, KIND.flower, caret, { model: lying });
   add(flowers.gerbera, garden.garland, KIND.flower, (s) => [s.garland, 0, 1]);
   add(flowers.dahlia, garden.garlandDahlias, KIND.flower, (s) => [s.garland, 0, 1]);
   add(leaf, garden.garlandLeaves, KIND.leaf, (s) => [s.garland, 0, 0]);
@@ -229,6 +234,7 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
     gl.viewport(0, 0, shadowSize, shadowSize);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     if (awake) things(thingDepth, light, s, t, true);
+    autumn.draw(autumn.depth, light, s, t, width / height);
     if (s.board > 0) pieces(slabDepth, light, s, t);
 
     const look = camera(t);
@@ -294,6 +300,8 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
     lighting(thing);
     if (awake) things(thing, view, s, t, false);
     opening.hold(thing, held, KIND.made);
+    if (s.leavesIn > 0) lighting(autumn.shown);
+    autumn.draw(autumn.shown, view, s, t, aspect);
     if (s.board > 0) {
       lighting(slab);
       pieces(slab, view, s, t);
@@ -327,6 +335,6 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
   return {
     draw,
     setShadowSize,
-    triangles: batches.reduce((sum, b) => sum + b.thing.triangles, 0),
+    triangles: batches.reduce((sum, b) => sum + b.thing.triangles, autumn.triangles),
   };
 }
