@@ -4,10 +4,13 @@
 // and nothing runs a hook. Every move re-reads what it moved rather than trusting exit codes.
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { betweenCommits } from "./between-commits.ts";
 import { GitError } from "./errors.ts";
 import { identityEnv } from "./keep.ts";
+import { knownLocation, knownTree } from "./known-repo.ts";
 import { splitNul } from "./parse.ts";
-import { readHead, readHeadState, resolveCommit } from "./repo.ts";
+import { normalizePath } from "./paths.ts";
+import { locateHead, readHead, resolveCommit } from "./repo.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 /** `upToDate`: the target has it all; `fastForward`: only the source moved; `merge`: both did. */
@@ -30,8 +33,10 @@ export interface LandPlan {
 
 /** True when `a` is `b` or one of its ancestors. */
 export async function isAncestor(git: Git, cwd: string, a: string, b: string): Promise<boolean> {
-  const r = await git.run(["merge-base", "--is-ancestor", a, b], { cwd, okCodes: [0, 1] });
-  return r.code === 0;
+  return betweenCommits(cwd, "isAncestor", [a, b], async () => {
+    const r = await git.run(["merge-base", "--is-ancestor", a, b], { cwd, okCodes: [0, 1] });
+    return r.code === 0;
+  });
 }
 
 export async function treeOf(git: Git, cwd: string, commit: string): Promise<string> {
@@ -66,6 +71,9 @@ async function commitsAndTrees(
   const sides = [o.target, o.source];
   const optionLike = sides.find((s) => s === "" || s.startsWith("-"));
   if (optionLike !== undefined) throw new GitError("invalid", `Not a revision: ${optionLike}`);
+  const loc = await knownLocation(normalizePath(cwd));
+  const trees = sides.map((s) => loc && knownTree(loc, s));
+  if (trees[0] && trees[1]) return [o.target, trees[0], o.source, trees[1]];
   const r = await git.run(
     ["rev-parse", ...sides.flatMap((s) => [`${s}^{commit}`, `${s}^{tree}`])],
     { cwd, okCodes: [0, 128] },
@@ -86,9 +94,8 @@ export async function planLand(
   o: { target: string; source: string },
 ): Promise<LandPlan> {
   const [target, targetTree, source, sourceTree] = await commitsAndTrees(git, cwd, o);
-  const out = await git.text(["rev-list", "--left-right", "--count", `${target}...${source}`], {
-    cwd,
-  });
+  const count = ["rev-list", "--left-right", "--count", `${target}...${source}`];
+  const out = await betweenCommits(cwd, "apart", [target, source], () => git.text(count, { cwd }));
   const [behind = 0, ahead = 0] = out.trim().split(/\s+/).map(Number);
   const plan = { target, source, behind, ahead, conflicts: [] as string[] };
   if (ahead === 0) return { ...plan, kind: "upToDate", tree: targetTree };
@@ -154,7 +161,7 @@ export async function fastForwardCheckout(
   git: Git,
   o: { cwd: string; from: string; to: string; message: string },
 ): Promise<void> {
-  const { head, branch } = await readHeadState(git, o.cwd);
+  const { head, branch } = await locateHead(git, o.cwd);
   if (head !== o.from) {
     throw new GitError("head-moved", `HEAD is ${head ?? "unborn"}, not ${o.from}`);
   }

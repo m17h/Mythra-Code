@@ -33,11 +33,9 @@ const copies = () => (existsSync(trees()) ? readdirSync(trees()) : []);
 async function start(files: Record<string, string>): Promise<string> {
   h = await FeatureHarness.start({
     git: true,
+    files,
     claude: { turns: [{ steps: [{ op: "approval", id: "a1", title: "Edit files?" }] }] },
   });
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(h.projectDir, name), text);
-  git("add", ".");
-  git("commit", "-q", "-m", "a project with a bug");
   return h.project();
 }
 

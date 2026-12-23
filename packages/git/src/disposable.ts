@@ -12,8 +12,9 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deleteFolder } from "./disk.ts";
 import { GitError, isGitError } from "./errors.ts";
+import { rememberWorktree } from "./known-repo.ts";
 import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
-import { locateHead } from "./repo.ts";
+import { locateHead, locateRepo } from "./repo.ts";
 import { inRepoLane } from "./repo-lane.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 import { captureTrees } from "./snapshots.ts";
@@ -96,6 +97,7 @@ export class DisposableTrees {
     // Without a checkout no hook runs either; the tree is written straight from its objects.
     const add = ["worktree", "add", "--quiet", "--detach", "--no-checkout", dir, at.head];
     await inRepoLane(git, at.repo, () => git.run(add, { ...o, cwd: at.repo }));
+    await rememberWorktree(await locateRepo(git, at.repo), dir);
     await git.run(["read-tree", "--reset", "-u", at.tree], { ...o, cwd: dir });
     // Hashed again from disk: what runs here is evidence about this exact tree.
     const now = await captureTrees(git, await locateHead(git, dir));

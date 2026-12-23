@@ -52,7 +52,10 @@ const write = (files: Record<string, string | null>) => {
   }
 };
 
-/** Answers the turn's approval after making `edits` as the agent, and waits until it ended. */
+/**
+ * Answers the turn's approval after making `edits` as the agent, and waits for the turn's receipt. It
+ * comes after the end and moves the thread's revision, so an undo asked for before it can conflict.
+ */
 async function agentTurn(threadId: string, edits: Record<string, string | null>): Promise<Turn> {
   const req = await until(async () =>
     (await snap(threadId)).requests.find((r) => r.state === "open"),
@@ -64,8 +67,9 @@ async function agentTurn(threadId: string, edits: Record<string, string | null>)
     { expectRev: req.rev },
   );
   return until(async () => {
-    const t = (await snap(threadId)).turns.find((x) => x.id === req.turnId);
-    return t?.endSnapshotId ? t : null;
+    const { turns, latestReceipt } = await snap(threadId);
+    const t = turns.find((x) => x.id === req.turnId);
+    return t?.endSnapshotId && latestReceipt?.turnId === t.id ? t : null;
   });
 }
 

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { indexDigest, knownClean, rememberClean } from "./clean-index.ts";
+import { indexDigest, knownClean, knownSeed, rememberClean, rememberSeed } from "./clean-index.ts";
 import { GitError, isGitError } from "./errors.ts";
 import { toGitEnvPath } from "./paths.ts";
 import {
@@ -144,24 +144,33 @@ export function captureTrees(
       throw e;
     });
     const digest = content && indexDigest(content);
-    const clean = digest && knownClean(loc.indexFile, digest, loc.headTree);
-    let indexTree: string | null;
-    if (clean) {
-      indexTree = clean.tree;
-      await writeFile(work, clean.seed);
-    } else {
-      indexTree = await stagedTree(git, cwd, path.join(tmp, "staged.index"), content, objects);
-      const seed = indexTree ?? head;
+    const clean = digest !== null && knownClean(loc.indexFile, digest, loc.headTree);
+    const indexTree = clean
+      ? loc.headTree
+      : await stagedTree(git, cwd, path.join(tmp, "staged.index"), content, objects);
+    if (!clean && digest !== null && indexTree !== null && indexTree === loc.headTree) {
+      rememberClean(loc.indexFile, digest, indexTree);
+    }
+    const seedTree = indexTree ?? loc.headTree;
+    const seed = seedTree === null ? null : knownSeed(loc.commonDir, seedTree);
+    if (seed) await writeFile(work, seed);
+    else {
       // read-tree from a tree object records no stat data, so `add` re-hashes every file. One whole
       // file, whatever the user's config says, as it may be used again.
       const read = ["-c", "core.splitIndex=false", "read-tree"];
-      await git.run([...read, ...(seed ? [seed] : ["--empty"])], { cwd, env });
-      if (digest && indexTree !== null && indexTree === loc.headTree) {
-        rememberClean(loc.indexFile, { digest, tree: indexTree, seed: await readFile(work) });
-      }
+      const from = seedTree ?? head;
+      await git.run([...read, ...(from ? [from] : ["--empty"])], { cwd, env });
+      if (seedTree !== null) rememberSeed(loc.commonDir, seedTree, await readFile(work));
     }
-    await storing(() => git.run(["add", "-A", "--", "."], { cwd, env }));
-    const tree = await storing(() => git.text(["write-tree"], { cwd, env }));
+    // `-v` names each entry it sets or removes. When it names none, the files are exactly what the
+    // index was filled with, whose tree is known.
+    const args = ["add", "-A", "-v", "--", "."];
+    const run = { cwd, env, maxOutputBytes: Number.MAX_SAFE_INTEGER };
+    const changed = (await storing(() => git.run(args, run))).stdout.length > 0;
+    const tree =
+      changed || seedTree === null
+        ? await storing(() => git.text(["write-tree"], { cwd, env }))
+        : seedTree;
     return { objectFormat: loc.objectFormat, head, indexTree, tree };
   });
 }

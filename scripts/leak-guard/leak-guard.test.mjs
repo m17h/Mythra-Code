@@ -34,8 +34,9 @@ it.skipIf(process.platform !== "win32")(
       expect(run.output).toMatch(
         /This test file left a process running[\s\S]*node\s+hold\.mjs \d+ .*\n\s*started by the test "ends the shell, but not what runs below it"/,
       );
+      // The shell may still be there too, or have ended with the worker.
       for (const file of ["broken-cleanup", "crash"]) {
-        const said = `${file}\\.fixture\\.mjs never finished, and left a process running.*\\n\\s*node\\s+hold\\.mjs`;
+        const said = `${file}\\.fixture\\.mjs never finished, and left (a process|2 processes) running.*\\n(.*cmd.*\\n)?\\s*node\\s+hold\\.mjs`;
         expect(run.output).toMatch(new RegExp(said));
       }
       expect(run.code).toBe(1);

@@ -38,6 +38,8 @@ const TURNS: FakeScript["turns"] = [];
 export interface HarnessOptions {
   /** The project folder is a Git repository with one commit. */
   git?: boolean;
+  /** More files in the project folder from the start, in that commit too. */
+  files?: Record<string, string>;
   /** Overrides for the claude fake's script (codex keeps the default "ok" turns). */
   claude?: Partial<FakeScript>;
   /** Overrides for the codex fake's script. */
@@ -107,6 +109,9 @@ export class FeatureHarness {
     this.#o = o;
     mkdirSync(this.projectDir, { recursive: true });
     writeFileSync(join(this.projectDir, "notes.txt"), "hello\n");
+    for (const [name, text] of Object.entries(o.files ?? {})) {
+      writeFileSync(join(this.projectDir, name), text);
+    }
     if (o.git) initRepo(this.projectDir);
     const home = join(this.root, "home");
     mkdirSync(home, { recursive: true });

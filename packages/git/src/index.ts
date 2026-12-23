@@ -3,6 +3,7 @@
 
 export const packageName = "@mythra/git";
 
+export { betweenCommits } from "./between-commits.ts";
 export {
   type CommittedFile,
   commitFile,
@@ -106,7 +107,6 @@ export {
   type RepoLocation,
   readBranch,
   readHead,
-  readHeadState,
   readStatus,
   resolveCommit,
 } from "./repo.ts";

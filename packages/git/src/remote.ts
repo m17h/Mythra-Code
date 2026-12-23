@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { GitError, isGitError } from "./errors.ts";
 import { isAncestor } from "./land.ts";
+import { splitNul } from "./parse.ts";
 import { resolveCommit } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
 
@@ -45,14 +46,23 @@ export async function upstreamOf(
   cwd: string,
   branch: string,
 ): Promise<RemoteBranch | null> {
-  const [remote, merge] = await Promise.all([
-    config(git, cwd, `branch.${branch}.remote`),
-    config(git, cwd, `branch.${branch}.merge`),
-  ]);
+  const r = await git.run(["config", "-z", "--get-regexp", "^(branch|remote)\\."], {
+    cwd,
+    okCodes: [0, 1],
+  });
+  // `<key>\n<value>` for each time it's set; the last one counts.
+  const set = new Map(
+    splitNul(r.stdout).map((entry) => {
+      const [key = "", ...value] = entry.toString("utf8").split("\n");
+      return [key, value.join("\n").trim()] as const;
+    }),
+  );
+  const remote = set.get(`branch.${branch}.remote`);
+  const merge = set.get(`branch.${branch}.merge`);
   if (remote && remote !== "." && merge?.startsWith("refs/heads/")) {
     return { remote, branch: merge.slice("refs/heads/".length) };
   }
-  const remotes = (await git.text(["remote"], { cwd })).split("\n").filter((r) => r !== "");
+  const remotes = [...set.keys()].flatMap((key) => /^remote\.(.+)\.url$/s.exec(key)?.[1] ?? []);
   const pick = remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : null;
   return pick ? { remote: pick, branch } : null;
 }

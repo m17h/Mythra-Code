@@ -58,7 +58,7 @@ describe.skipIf("skip" in helper)("the engine killed in the middle of a migratio
     await f.until("the first answer", () => f.turnRow(turnId)?.status === "completed");
     await f.client.call("turn.send", { threadId, input: { text: "go on" } });
     const request = await f.openRequest(threadId);
-    await f.crash();
+    await f.kill();
 
     const before = withDb(db, versionOf);
     f.env.MYTHRA_FAKE_UPDATE = "slow";

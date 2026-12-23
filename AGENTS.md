@@ -76,6 +76,10 @@ These rules apply to every agent and every session, whatever the provider. `CLAU
   Windows). Make a test's repository with `initRepo` from `@mythra/git/testing` and an engine's
   database with `newStore` from `@mythra/core/testing`: both copy one already made. A program many
   tests start gets a line in `scripts/test-bundles/global-setup.mjs`.
+- **A test over about 5 s on a quiet PC does too much.** Every Git command in it waits for the last, so on
+  a busy PC it's the first to hit the limit. Put its files in the first commit (`files` of `FeatureHarness`),
+  share a costly start between the tests that need the same one (`beforeAll`), and don't walk through again
+  what another test guards. If the engine itself runs a command more often than it needs to, fix that.
 - **A flaky test is deleted or quarantined the same day.** Never retry it and never wait on it.
 - **Waits poll state with no clock of their own** (the `until` helpers): the per-test limit is the one
   hang detector. Don't add a time budget per wait. Assert a duration only against something that
