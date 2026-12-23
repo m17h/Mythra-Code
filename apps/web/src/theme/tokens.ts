@@ -3,7 +3,7 @@
  * module gives code that can't use CSS (Web Animations, canvas charts, the virtualizer's row sizes)
  * typed names and readers, so nothing restates a value and drifts.
  *
- * In CSS and inline styles, write `var(--token)`, or `tokenVar("dur-4")` from TypeScript.
+ * In CSS and inline styles, write `var(--token)`.
  */
 
 /** Every token in styles/tokens.css that code reads, without the leading `--`. Add a token to both. */
