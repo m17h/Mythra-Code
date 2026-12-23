@@ -12,6 +12,7 @@ import { FindingFollower } from "../findings/follower.ts";
 import { drainLands } from "../land/run.ts";
 import { pinCriteria } from "../plans/criteria.ts";
 import { BlobStore } from "../store/blobs.ts";
+import { pruneBackups } from "../store/migrate.ts";
 import { packBackups } from "../store/pack-backups.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
@@ -80,6 +81,7 @@ export interface EngineOptions {
   onError?: (message: string, err?: unknown) => void;
 }
 
+const PRUNE_BACKUPS = { firstAfterMs: 0, everyMs: 24 * 60 * 60_000 };
 const PACK_BACKUPS = { firstAfterMs: 10 * 60_000, everyMs: 24 * 60 * 60_000 };
 
 /** A topic's parameters: `{ threadId }`, `{ projectId }`, `{ taskId }`, `{ outputId }` or none. */
@@ -217,6 +219,9 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     scheduleBlobGc(core),
     scheduleHistoryPacking(core),
     scheduleLogGc(core),
+    periodic(core, "backup pruning", PRUNE_BACKUPS, async () =>
+      pruneBackups(join(o.dataDir, "backups"), store.dbPath, new Date(clock.now())),
+    ),
     periodic(core, "backup packing", PACK_BACKUPS, () =>
       packBackups(join(o.dataDir, "backups"), () => core.state !== "ready"),
     ),

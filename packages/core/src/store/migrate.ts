@@ -107,6 +107,9 @@ export const BACKUP_SUFFIX = ".bak";
 export const PACKED_SUFFIX = ".gz";
 /** Added to a copy's name until it's whole. */
 export const PARTIAL_SUFFIX = ".partial";
+const MAX_BACKUP_AGE_MS = 30 * 24 * 60 * 60_000;
+/** What follows `<db name>.`: the stamp, `-<n>` for another copy of the same moment, the label. */
+const BACKUP_NAME = /^(\d{8})T(\d\d)(\d\d)(\d\d)(\d{3})Z(?:-(\d+))?\.[^.]+\.bak(?:\.gz)?$/;
 
 function stamp(d: Date): string {
   // 2026-12-19T10:15:00.123Z → 20261219T101500123Z: sorts by time and is a valid file name everywhere.
@@ -115,7 +118,7 @@ function stamp(d: Date): string {
 
 /**
  * Copies the live database with `VACUUM INTO` (consistent, includes the WAL) to
- * `<backupDir>/<db name>.<stamp>.<label>.bak`, then deletes all but the newest `keepBackups`. The
+ * `<backupDir>/<db name>.<stamp>.<label>.bak`, then prunes the older ones (`pruneBackups`). The
  * copy gets that name once it's whole, so one the engine died in never counts as a backup; the next
  * backup removes it.
  */
@@ -141,7 +144,7 @@ export function backupDatabase(
     removePartials(opts.backupDir, prefix);
     throw classifySqliteError(err);
   }
-  pruneBackups(opts.backupDir, prefix, opts.keepBackups);
+  pruneBackups(opts.backupDir, opts.dbPath, now, opts.keepBackups);
   return path;
 }
 
@@ -173,29 +176,44 @@ function removePartials(backupDir: string, prefix: string): void {
   }
 }
 
-const isBackup = (name: string, prefix: string) =>
-  name.startsWith(prefix) &&
-  (name.endsWith(BACKUP_SUFFIX) || name.endsWith(BACKUP_SUFFIX + PACKED_SUFFIX));
-
-export function listBackups(backupDir: string, dbPath: string): string[] {
+/** This database's whole copies in `backupDir`, oldest first by the time in the name. */
+function findBackups(backupDir: string, dbPath: string) {
   const prefix = `${basename(dbPath)}.`;
   let names: string[];
   try {
     names = readdirSync(backupDir);
   } catch {
-    return [];
+    return []; // nothing was ever migrated
   }
   return names
-    .filter((n) => isBackup(n, prefix))
-    .sort()
-    .map((n) => join(backupDir, n));
+    .flatMap((name) => {
+      const m = name.startsWith(prefix) ? BACKUP_NAME.exec(name.slice(prefix.length)) : null;
+      if (!m) return [];
+      const [, day, h, min, s, ms, n] = m;
+      const at = Date.parse(`${day?.replace(/(....)(..)/, "$1-$2-")}T${h}:${min}:${s}.${ms}Z`);
+      return Number.isNaN(at) ? [] : [{ path: join(backupDir, name), at, n: Number(n ?? 1) }];
+    })
+    .sort((a, b) => a.at - b.at || a.n - b.n || (a.path < b.path ? -1 : 1));
 }
 
-function pruneBackups(backupDir: string, prefix: string, keep: number): void {
-  const all = readdirSync(backupDir)
-    .filter((n) => isBackup(n, prefix))
-    .sort();
-  for (const old of all.slice(0, Math.max(0, all.length - keep))) {
-    rmSync(join(backupDir, old), { force: true });
-  }
+export function listBackups(backupDir: string, dbPath: string): string[] {
+  return findBackups(backupDir, dbPath).map((b) => b.path);
+}
+
+/**
+ * Deletes this database's backups older than 30 days, but never the newest one; with `keep`, also
+ * all but the newest `keep`. The age comes from the name, since gzipping or copying a backup changes
+ * its file times. A file whose name isn't one `backupDatabase` gives is left alone and not counted.
+ */
+export function pruneBackups(backupDir: string, dbPath: string, now: Date, keep = Infinity): void {
+  const newestFirst = findBackups(backupDir, dbPath).reverse();
+  newestFirst.forEach(({ path, at }, i) => {
+    const old = i > 0 && now.getTime() - at > MAX_BACKUP_AGE_MS;
+    if (!old && i < keep) return;
+    try {
+      rmSync(path, { force: true });
+    } catch {
+      // Something still has it open: it goes next time.
+    }
+  });
 }
