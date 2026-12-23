@@ -5,8 +5,13 @@ Product meaning: [`product.md`](product.md).
 
 ## 1. Conventions
 
-- Every machine here is implemented in **one pure reducer** in `packages/core`:
-  `reduce(state, event) → {state, effects[]}`. Table tests in this file's format are the reducer's tests.
+- Turns, delivery, queue entries, requests, leases, child tasks, follow-ups, criteria and second opinions are
+  each **one pure reducer** in `packages/core/src/lifecycle`: `reduce(state, event) → {state, effects[]}`.
+  Table tests in this file's format are the reducer's tests.
+- The other machines live with the code that runs them: budgets (§4.4) in `packages/usage/src/limits.ts`, Run
+  sessions and terminals (§7) in `packages/exec/src`, wakes (§8) in `packages/core/src/delegation/wakes.ts`,
+  check runs (§9.1) in `packages/exec/src/checks` and the engine's `features/checks.ts`, the engine process
+  (§10.1) in `apps/engine/src/lifecycle.ts` and `bootstrap/`, and the shell's (§10.2) in `apps/desktop`.
 - **Events** are: commands (after validation), normalized provider events, process events (spawn, exit),
   Git/check results, and **named timers** listed in the tables. Nothing else. The UI never infers state from
   time; the engine's timers are explicit events with fixed durations.
@@ -65,8 +70,7 @@ States: `queued → starting → running → stopping → {completed, failed, in
 | T20 | `stopping` | `turn.ended(completed)` | — | `completed` | terminal effects (finished before the interrupt landed) |
 | T21 | `stopping` | `T_stopGrace` fires | — | `interrupted` (`forcedStop`) | close session: kill provider job (whole tree); generation++; terminal effects |
 | T22 | `stopping` | `turn.stop` again | — | `stopping` | no-op |
-| T23 | `unresolved` | reconciliation evidence: provider reports a turn matching `(generation, sessionId, providerTurnId or input digest)` | — | `completed`/`interrupted` per evidence | `delivery = accepted`; `endReason = reconciled`; clear hold |
-| T24 | `unresolved` | reconciliation proves absence (provider history shows no such turn) | — | `cancelled` | `delivery = notSent`; hold stays until the user releases (nothing auto-resent) |
+| T23, T24 | — | not used: a turn is never settled from the provider's own history (see below) | — | — | — |
 | T25 | `unresolved` | `turn.resolve(retry)` | — | `abandoned` | create new turn (`origin = retry`, `retryOf`) via T1; clear hold; close the session (kill provider job, generation++): it may still start the old message |
 | T26 | `unresolved` | `turn.resolve(markDelivered)` | — | `interrupted` (`resolvedByUser`) | `delivery = accepted`; clear hold; close the session as in T25; build receipt |
 | T27 | `unresolved` | `turn.resolve(discard)` | — | `abandoned` | clear hold; close the session as in T25 |
@@ -74,6 +78,10 @@ States: `queued → starting → running → stopping → {completed, failed, in
 | T29 | `unresolved` | the live session's own start ack or activity (the provider was only slow) | current generation | `running`, or `stopping` if `stopRequested` | `delivery = accepted`; clear hold; when stopping, send interrupt and arm `T_stopGrace` |
 | T30 | `unresolved` | the live session's own `turn.ended(status)` | current generation | `completed`/`failed`/`interrupted` per status | `delivery = accepted`; clear hold; terminal effects |
 | T31 | `unresolved` | start RPC returns an error that proves non-acceptance | current generation | `failed` | `delivery = notSent`; clear hold; terminal effects |
+
+**No T23 or T24.** They would have settled an `unresolved` turn from the provider's own history. PLAN.md section 2
+uses that history only for resume, and a turn missing from it proves nothing about what's still on its way. So
+only the live session (T29–T31) or the user (T25–T27) settles one.
 
 ### 2.1 Terminal effects (in order, same transaction unless I/O)
 
@@ -113,8 +121,6 @@ Delivery is a field of the turn with its own monotonic machine.
 | `inFlight` | start ack, `turn.started`, any event for this `providerTurnId`, or completion | `accepted` |
 | `inFlight` | provider error proving non-acceptance (quirk-registered only) | `notSent` |
 | `inFlight` | `T_startAck`, transport break, or engine death | `unknown` |
-| `unknown` | reconciliation evidence of the turn | `accepted` |
-| `unknown` | reconciliation evidence of absence | `notSent` |
 | `unknown` | the live session starts, works on or ends the turn (T29, T30) | `accepted` |
 | `unknown` | the live session's late error proving non-acceptance (T31) | `notSent` |
 | `unknown` | `turn.resolve(markDelivered)` | `accepted` |
@@ -126,8 +132,8 @@ Invariants:
   dispatch until the turn is resolved.
 - **I-D3** "Never sent / accepted / delivery unknown" are the only user-visible values; `inFlight` is shown as
   "sending" and never survives an engine restart (it becomes `unknown`).
-- **I-D4** Reconciliation matches on runtime generation, session id and provider turn id (or, where the
-  provider gives no turn id, a digest of the input) — never on timing or silence.
+- **I-D4** Only the live session's own events, of the same runtime generation (T29–T31), or the user
+  (T25–T27) settle an `unknown` delivery — never timing or silence.
 
 ---
 
@@ -162,7 +168,7 @@ checkoutId, checkoutIdentity, isolated`, plus `requires = {afterTurnId, status: 
 | Q17 | `pending` | `queue.steer` on an idle thread | expected rev; no active turn, no thread hold | `dispatching` | `requires.afterTurnId` := none (the user's choice accepts how earlier turns ended, as Q8 does); then Q4–Q7 in the same transaction, past the head of the queue |
 
 Thread-level **dispatch hold** (`thread.hold`) blocks Q3 for the whole thread: `deliveryUnknown` (cleared by
-T23–T27, T29–T31), `engineRestart` (cleared by `thread.releaseHold`, which sends the turn it holds, or by T4, which
+T25–T27, T29–T31), `engineRestart` (cleared by `thread.releaseHold`, which sends the turn it holds, or by T4, which
 drops it), `checkoutQuarantined` (cleared by L7/L8), `providerUnavailable` (cleared when the provider is
 `ready` again).
 

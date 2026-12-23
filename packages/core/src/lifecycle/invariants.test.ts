@@ -1,24 +1,15 @@
-// Invariant tests: enumerate every reachable state of the lease, child-task, wake, Run session,
-// check-run and engine machines and check the invariants lifecycle.md / subagents.md list.
+// Invariant tests: enumerate every reachable state of the lease and child-task
+// machines and check the invariants lifecycle.md / subagents.md list.
 import { makeId } from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
-import { type CheckRunEvent, isCheckLive, reduceCheckRun } from "./check-run.ts";
 import {
   type ChildTaskEvent,
   isChildTerminal,
   launchChildTask,
   reduceChildTask,
 } from "./child-task.ts";
-import { drained, type EngineEvent, isIdle, reduceEngine, type WorkSnapshot } from "./engine.ts";
 import { FREE_LEASE, type LeaseEvent, type LeaseHolder, reduceLease } from "./lease.ts";
-import {
-  type RunSessionEvent,
-  reduceRunSession,
-  terminal as runTerminal,
-  startRunSession,
-} from "./run-session.ts";
 import { explore, must, types } from "./test-support.ts";
-import { reduceWake, type WakeEvent, type WakeState } from "./wake.ts";
 
 // ── Leases ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -164,177 +155,6 @@ describe("child-task invariants over every reachable state", () => {
         continue;
       expect(types(e.step.effects)).toContain("recordResult");
       expect(e.step.state.openRequests).toBe(0);
-    }
-  });
-});
-
-// ── Wakes ──────────────────────────────────────────────────────────────────────────────────────
-
-const WAKE_EVENTS: WakeEvent[] = [
-  { type: "dispatch", route: "steer" },
-  { type: "dispatch", route: "newTurn" },
-  { type: "steerRejected" },
-  { type: "accepted" },
-  { type: "deliveryUnknown" },
-  { type: "hold" },
-  { type: "acknowledged", taskId: makeId("ChildTaskId", "a1") },
-  { type: "parentArchived" },
-  { type: "deliver", route: "newTurn" },
-  { type: "dismiss" },
-  { type: "engineRecovered" },
-];
-const wakeSeed: WakeState = {
-  status: "planned",
-  generation: 1,
-  taskIds: [makeId("ChildTaskId", "a1")],
-};
-const wakes = explore([wakeSeed], () => WAKE_EVENTS, reduceWake);
-
-describe("wake invariants over every reachable state", () => {
-  it("F15 / I-C5: an uncertain or recovered wake is never replayed", () => {
-    for (const e of wakes.edges) {
-      if (!e.step.ok) continue;
-      if (e.from.status === "deliveryUnknown" || e.event.type === "engineRecovered") {
-        expect(types(e.step.effects)).not.toContain("deliverWake");
-      }
-    }
-  });
-});
-
-// ── Run sessions ───────────────────────────────────────────────────────────────────────────────
-
-const RUN_EVENTS: RunSessionEvent[] = [
-  { type: "approval", approved: true },
-  { type: "approval", approved: false },
-  { type: "setupExited", code: 0 },
-  { type: "setupExited", code: 1 },
-  { type: "spawnFailed" },
-  { type: "stop" },
-  { type: "restart" },
-  { type: "processExited", code: 0 },
-  { type: "timer", name: "T_runStopGrace" },
-  { type: "engineStopped" },
-];
-const runStart = {
-  projectTrusted: true,
-  runCommandSet: true,
-  activeSessionOnCheckout: false,
-  accessLevel: "ask",
-  threadGrant: false,
-} as const;
-const runs = explore(
-  [
-    must(startRunSession({ ...runStart, by: "agent", hasSetup: true })).state,
-    must(startRunSession({ ...runStart, by: "user", hasSetup: false })).state,
-  ],
-  () => RUN_EVENTS,
-  reduceRunSession,
-);
-
-describe("Run session invariants over every reachable state", () => {
-  it("terminal sessions are absorbing, and every live end releases the shared lease", () => {
-    for (const e of runs.edges) {
-      if (!e.step.ok) continue;
-      if (runTerminal(e.from)) expect(e.step.state).toEqual(e.from);
-      const live = ["preparing", "running", "stopping"].includes(e.from.status);
-      if (live && runTerminal(e.step.state) && e.event.type !== "engineStopped") {
-        expect(types(e.step.effects)).toContain("releaseSharedLease");
-      }
-    }
-  });
-});
-
-// ── Check runs ─────────────────────────────────────────────────────────────────────────────────
-
-const CHECK_EVENTS: CheckRunEvent[] = [
-  { type: "leaseAcquired" },
-  { type: "prepared", tree: "t1", inputsMatch: true },
-  { type: "prepared", tree: "t1", inputsMatch: false },
-  { type: "processExited", code: 0 },
-  { type: "processExited", code: 1 },
-  { type: "verified", treeAfter: "t2", mutatedFiles: ["x"] },
-  { type: "timer", name: "T_checkTimeout" },
-  { type: "cancel", reason: "user" },
-  { type: "spawnFailed" },
-  { type: "engineStopped" },
-];
-const checks = explore(
-  [{ status: "queued" as const, leaseHeld: false }],
-  () => CHECK_EVENTS,
-  reduceCheckRun,
-);
-
-describe("check-run invariants over every reachable state", () => {
-  it("I-L3: the lease is held while the check can write, and released when it ends", () => {
-    for (const s of checks.states) {
-      if (s.status === "running" || s.status === "verifying") expect(s.leaseHeld).toBe(true);
-      if (!isCheckLive(s.status)) expect(s.leaseHeld).toBe(false);
-    }
-    for (const e of checks.edges) {
-      if (!e.step.ok || !e.from.leaseHeld || e.step.state.leaseHeld) continue;
-      if (e.event.type !== "engineStopped") expect(types(e.step.effects)).toContain("releaseLease");
-    }
-  });
-});
-
-// ── Engine ─────────────────────────────────────────────────────────────────────────────────────
-
-const idle: WorkSnapshot = {
-  clients: 0,
-  queuedTurns: 0,
-  liveTurns: 0,
-  runningChecks: 0,
-  runningRunSessions: 0,
-  openTerminals: 0,
-  openRequestsOnLiveTurns: 0,
-};
-const busy: WorkSnapshot = { ...idle, liveTurns: 1 };
-const waiting: WorkSnapshot = { ...idle, clients: 1, openRequestsOnLiveTurns: 0, queuedTurns: 2 };
-const ENGINE_EVENTS: EngineEvent[] = [
-  { type: "lockBusy" },
-  { type: "lockAcquired", schema: "older" },
-  { type: "lockAcquired", schema: "newer" },
-  { type: "migrated" },
-  { type: "recovered" },
-  ...[idle, busy, waiting].flatMap((work): EngineEvent[] => [
-    { type: "activityChanged", work },
-    { type: "timer", name: "T_idle", work },
-    { type: "workSettled", work },
-  ]),
-  { type: "drain", mode: "wait" },
-  { type: "drain", mode: "stop" },
-  { type: "leaveRunning" },
-  { type: "shutdownComplete" },
-  { type: "crash" },
-];
-const engines = explore(
-  [false, true].map((keep) => ({
-    phase: "locking" as const,
-    keepRunningInBackground: keep,
-    background: false,
-  })),
-  () => ENGINE_EVENTS,
-  reduceEngine,
-);
-
-describe("engine invariants over every reachable state", () => {
-  it("I-E4: idle exit only when idle; drain stops only after running work settled", () => {
-    for (const e of engines.edges) {
-      if (!e.step.ok || e.step.state.phase !== "stopping" || e.from.phase === "stopping") continue;
-      if (e.from.phase === "ready") {
-        expect(e.event.type === "timer" && isIdle(e.event.work)).toBe(true);
-        expect(e.from.keepRunningInBackground).toBe(false);
-      } else {
-        expect(e.event.type === "workSettled" && drained(e.event.work)).toBe(true);
-      }
-    }
-  });
-
-  it("I-E4: a wait-drain never stops running work", () => {
-    for (const e of engines.edges) {
-      if (e.event.type === "drain" && e.event.mode === "wait" && e.step.ok) {
-        expect(types(e.step.effects)).not.toContain("stopAllTurns");
-      }
     }
   });
 });

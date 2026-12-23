@@ -12,7 +12,6 @@ export const turn = (o: Partial<TurnState> = {}): TurnState => ({
   delivery: "notSent",
   stopRequested: false,
   runtime: { generation: 1, sessionId: "s1" },
-  inputDigest: "d1",
   isChild: false,
   gitCheckout: true,
   ...o,
@@ -86,7 +85,6 @@ export const ended = (
     ? { type: "ended", generation: 1, status, errorKind }
     : { type: "ended", generation: 1, status };
 export const started: TurnEvent = { type: "started", generation: 1, providerTurnId: "p1" };
-export const evidence = { generation: 1, sessionId: "s1", providerTurnId: "p1" };
 
 export interface Row {
   row: string;

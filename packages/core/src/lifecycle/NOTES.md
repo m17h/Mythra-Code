@@ -34,7 +34,7 @@ for the delegation reducer. Each item below is a candidate fix for the specs.
 6. **Activity before the start ack.** §3 says any event for this `providerTurnId` proves acceptance.
    `providerActivity` in `starting`/`inFlight` is handled like a start ack (T9/T10).
 7. **Order of terminal effects.** §2.1 runs first, then the row's own effects, then
-   `dispatchNextQueueEntry` last, so a hold is cleared (T4, T23, T26, T27) before the queue is offered.
+   `dispatchNextQueueEntry` last, so a hold is cleared (T4, T26, T27) before the queue is offered.
    Recovery's terminal transitions (§10.4) never emit `dispatchNextQueueEntry`, because dispatch opens
    only after E5 (I-E5). `captureEndSnapshot` is skipped for a turn cancelled while still `queued`.
 8. **Shared leases.** S5, S9 and S10 list no effect, but every live end of a Run session emits
@@ -72,10 +72,10 @@ for the delegation reducer. Each item below is a candidate fix for the specs.
   engine with the transaction's time.
 - Wake states are camelCase locally (`deliveryUnknown`); `parent_wakes` is not a wire entity.
 
-## Scope left for later items
+## What isn't here
 
-- subagents.md §10 places `delegationReducer`, the planner and `resolveChildAccess` in
-  `packages/core/src/delegation/` (M3.11). M3.11 should build on `child-task.ts` and `wake.ts` (move
-  them if it wants) instead of writing a second reducer. `resolveChildAccess` is not implemented here.
-- Crash recovery is each machine's `engineRecovered` event. Composing them in one transaction per
-  thread belongs to M1.7.
+- Budgets, Run sessions and terminals, wakes, check runs and the engine process have no reducer here: the code
+  that runs them is their implementation (lifecycle.md §1 says where). Notes 8, 11 and 13 are about how the
+  spec's rows were read, and hold for that code too.
+- Crash recovery is each machine's `engineRecovered` event; `engine/recovery.ts` applies them, one
+  transaction per thread, and `delegation/recover.ts` does so for child tasks.

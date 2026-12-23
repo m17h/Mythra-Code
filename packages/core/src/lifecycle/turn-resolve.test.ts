@@ -5,7 +5,6 @@ import {
   END_NOT_SENT,
   END_UNKNOWN_NO_RECEIPT,
   ended,
-  evidence,
   id,
   inFlight,
   plus,
@@ -29,33 +28,8 @@ import {
 /** What the user's own choice about an unconfirmed message always does. */
 const LET_GO = ["killProviderJob", "bumpGeneration", "clearThreadHold"];
 
-// Rows T9b, T23–T31, §10.4 and the additions recorded in NOTES.md.
+// Rows T9b, T25–T31, §10.4 and the additions recorded in NOTES.md.
 const rows: Row[] = [
-  {
-    row: "T23",
-    from: unresolved(),
-    event: { type: "reconciled", evidence, outcome: "completed" },
-    to: { status: "completed", delivery: "accepted", endReason: "reconciled" },
-    effects: plus(END_ACCEPTED, "clearThreadHold"),
-  },
-  {
-    row: "T23 by digest",
-    from: unresolved({ runtime: { generation: 1, sessionId: "s1" } }),
-    event: {
-      type: "reconciled",
-      evidence: { generation: 1, sessionId: "s1", inputDigest: "d1" },
-      outcome: "interrupted",
-    },
-    to: { status: "interrupted", delivery: "accepted" },
-    effects: plus(END_ACCEPTED, "clearThreadHold"),
-  },
-  {
-    row: "T24",
-    from: unresolved(),
-    event: { type: "reconciledAbsent", evidence },
-    to: { status: "cancelled", delivery: "notSent" },
-    effects: END_NOT_SENT,
-  },
   {
     row: "T25",
     from: unresolved(),
@@ -181,7 +155,7 @@ const rows: Row[] = [
   },
 ];
 
-describe("turn machine T23–T31 and guards (lifecycle.md §2)", () => {
+describe("turn machine T25–T31 and guards (lifecycle.md §2)", () => {
   it.each(rows)("$row", ({ from, event, to, effects }) => {
     const step = must(reduceTurn(from, event));
     expect(step.state).toMatchObject(to);
@@ -199,21 +173,6 @@ describe("turn machine T23–T31 and guards (lifecycle.md §2)", () => {
   });
 
   it.each<[string, TurnState, TurnEvent]>([
-    [
-      "T23 with a different session",
-      unresolved(),
-      { type: "reconciled", evidence: { ...evidence, sessionId: "s2" }, outcome: "completed" },
-    ],
-    [
-      "T23 with a different turn id",
-      unresolved(),
-      { type: "reconciled", evidence: { ...evidence, providerTurnId: "p9" }, outcome: "completed" },
-    ],
-    [
-      "T24 for another generation's session",
-      unresolved(),
-      { type: "reconciledAbsent", evidence: { ...evidence, sessionId: "s0" } },
-    ],
     ["T5 after bytes were written", inFlight(), { type: "billingRefused", kind: "auth" }],
     ["running → writeBegin", running(), { type: "writeBegin" }],
     ["resolve on a running turn", running(), { type: "resolve", choice: "retry" }],
@@ -247,7 +206,6 @@ describe("T1: creating a turn", () => {
     id,
     threadId,
     origin: "user",
-    inputDigest: "d1",
     generation: 1,
     isChild: false,
     gitCheckout: true,

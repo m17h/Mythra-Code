@@ -10,7 +10,6 @@ import { isTerminalTurn, reduceTurn, type TurnEvent, type TurnState } from "./tu
 
 // ── Turns ──────────────────────────────────────────────────────────────────────────────────────
 
-const evidence = { generation: 1, sessionId: "s1", providerTurnId: "p1" };
 const TURN_EVENTS: TurnEvent[] = [
   { type: "resources", leaseHeld: true, providerReady: true, dispatchGateOpen: true },
   { type: "resources", leaseHeld: false, providerReady: true, dispatchGateOpen: true },
@@ -31,13 +30,6 @@ const TURN_EVENTS: TurnEvent[] = [
   { type: "processExited", generation: 1 },
   { type: "timer", name: "T_startAck" },
   { type: "timer", name: "T_stopGrace" },
-  { type: "reconciled", evidence, outcome: "completed" },
-  {
-    type: "reconciled",
-    evidence: { generation: 1, sessionId: "s1", inputDigest: "d1" },
-    outcome: "interrupted",
-  },
-  { type: "reconciledAbsent", evidence },
   { type: "resolve", choice: "retry" },
   { type: "resolve", choice: "markDelivered" },
   { type: "resolve", choice: "discard" },
@@ -52,7 +44,6 @@ const seedTurn = (isChild: boolean): TurnState => ({
   delivery: "notSent",
   stopRequested: false,
   runtime: { generation: 1, sessionId: "s1" },
-  inputDigest: "d1",
   isChild,
   gitCheckout: true,
 });

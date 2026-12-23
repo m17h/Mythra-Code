@@ -1,6 +1,5 @@
 import { type Binding, makeId } from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
-import { type BudgetEvent, type BudgetState, reduceBudget } from "./budget.ts";
 import {
   bindingDiff,
   dispatchGate,
@@ -357,73 +356,5 @@ describe("queue entries (lifecycle.md §4)", () => {
     expect(dispatchGate({ engine: "ready", diskFull: false, providerReady: false }).open).toBe(
       false,
     );
-  });
-});
-
-describe("spending budgets (lifecycle.md §4.4)", () => {
-  const b = (o: Partial<BudgetState> = {}): BudgetState => ({
-    id: "b1",
-    state: "ok",
-    limitUsd: 10,
-    spentUsd: 0,
-    warnedThisPeriod: false,
-    ...o,
-  });
-  it.each<[string, BudgetState, BudgetEvent, BudgetState["state"], string[]]>([
-    [
-      "off → set",
-      b({ state: "off", limitUsd: null, spentUsd: 9 }),
-      { type: "set", limitUsd: 10 },
-      "warning",
-      [],
-    ],
-    [
-      "off → set reached",
-      b({ state: "off", limitUsd: null, spentUsd: 12 }),
-      { type: "set", limitUsd: 10 },
-      "reached",
-      ["closePaidGate"],
-    ],
-    ["ok → warning", b(), { type: "spend", spentUsd: 8 }, "warning", ["budgetNotice"]],
-    [
-      "ok → warning, already warned",
-      b({ warnedThisPeriod: true }),
-      { type: "spend", spentUsd: 8 },
-      "warning",
-      [],
-    ],
-    ["ok → reached", b(), { type: "spend", spentUsd: 10 }, "reached", ["closePaidGate"]],
-    [
-      "warning → reached",
-      b({ state: "warning", spentUsd: 8 }),
-      { type: "spend", spentUsd: 11 },
-      "reached",
-      ["closePaidGate"],
-    ],
-    [
-      "reached → period rolls",
-      b({ state: "reached", spentUsd: 11 }),
-      { type: "periodRolled", spentUsd: 0 },
-      "ok",
-      ["openPaidGate"],
-    ],
-    [
-      "reached → limit raised",
-      b({ state: "reached", spentUsd: 11 }),
-      { type: "set", limitUsd: 13 },
-      "warning",
-      ["openPaidGate"],
-    ],
-    [
-      "any → off",
-      b({ state: "reached", spentUsd: 11 }),
-      { type: "set", limitUsd: null },
-      "off",
-      ["openPaidGate"],
-    ],
-  ])("%s", (_, from, event, to, effects) => {
-    const step = must(reduceBudget(from, event));
-    expect(step.state.state).toBe(to);
-    expect(types(step.effects)).toEqual(effects);
   });
 });

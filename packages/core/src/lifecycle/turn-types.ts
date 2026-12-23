@@ -38,20 +38,10 @@ export interface TurnState {
     readonly sessionId?: string;
     readonly providerTurnId?: string;
   };
-  /** Digest of the input; reconciliation key when the provider gives no turn id (I-D4). */
-  readonly inputDigest: string;
   /** The thread is a delegated child (§2.1 step 4). */
   readonly isChild: boolean;
   /** The checkout is Git (§2.1 step 6). */
   readonly gitCheckout: boolean;
-}
-
-/** Evidence from provider history used to reconcile an `unresolved` turn (I-D4). */
-export interface ReconcileEvidence {
-  readonly generation: number;
-  readonly sessionId: string;
-  readonly providerTurnId?: string;
-  readonly inputDigest?: string;
 }
 
 export type TurnEvent =
@@ -93,12 +83,6 @@ export type TurnEvent =
   | { readonly type: "transportBroken"; readonly generation: number }
   | { readonly type: "processExited"; readonly generation: number }
   | { readonly type: "timer"; readonly name: "T_startAck" | "T_stopGrace" }
-  | {
-      readonly type: "reconciled";
-      readonly evidence: ReconcileEvidence;
-      readonly outcome: "completed" | "interrupted";
-    }
-  | { readonly type: "reconciledAbsent"; readonly evidence: ReconcileEvidence }
   | { readonly type: "resolve"; readonly choice: "retry" | "markDelivered" | "discard" }
   /** T28 / §10.4: crash recovery. `providerAlive` = the recorded provider process is verified alive. */
   | { readonly type: "engineRecovered"; readonly providerAlive: boolean };
@@ -135,7 +119,6 @@ export interface TurnCreateInput {
   readonly id: TurnId;
   readonly threadId: ThreadId;
   readonly origin: TurnOrigin;
-  readonly inputDigest: string;
   readonly generation: number;
   readonly isChild: boolean;
   readonly gitCheckout: boolean;

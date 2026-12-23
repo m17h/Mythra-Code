@@ -19,7 +19,7 @@ import { dispatchQueue } from "./queue.ts";
 import { requestEvent } from "./requests.ts";
 import { parseDocs } from "./rows.ts";
 import { clean } from "./support.ts";
-import { createTurnInStep, inputDigest, isGitCheckout } from "./turn-create.ts";
+import { createTurnInStep, isGitCheckout } from "./turn-create.ts";
 import type { ThreadStep } from "./view.ts";
 
 export interface TurnFailureInfo {
@@ -42,7 +42,6 @@ function toTurnState(t: Turn, step: ThreadStep): TurnState {
     endReason: t.endReason,
     errorKind: t.error?.kind,
     runtime: clean(t.runtime),
-    inputDigest: inputDigest(t.input),
     isChild: step.thread.lineage.kind === "child",
     gitCheckout: isGitCheckout(step.view),
   });

@@ -16,7 +16,7 @@ import {
 } from "./turn.fixtures.ts";
 import { reduceTurn } from "./turn.ts";
 
-// Rows T2–T22 of lifecycle.md §2. T23–T28, T1 and the guards are in turn-resolve.test.ts.
+// Rows T2–T22 of lifecycle.md §2. T25–T28, T1 and the guards are in turn-resolve.test.ts.
 const rows: Row[] = [
   {
     row: "T2",

@@ -11,7 +11,7 @@ import type {
 import { notFound } from "../engine/errors.ts";
 import type { EnginePorts } from "../engine/ports.ts";
 import { parseDocs, type Queries, readNamed } from "../engine/rows.ts";
-import { freshness } from "../lifecycle/check-run.ts";
+import { freshness } from "../lifecycle/freshness.ts";
 import type { Row } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
 import { type LiveFiles, type LiveTrees, UNKNOWN_FILES } from "./live-trees.ts";

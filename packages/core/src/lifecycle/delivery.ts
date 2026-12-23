@@ -13,16 +13,12 @@ export type DeliveryEvent =
   | { readonly type: "provenNotAccepted" }
   /** `T_startAck`, a transport break, or engine death. */
   | { readonly type: "lost" }
-  | { readonly type: "reconciledPresent" }
-  | { readonly type: "reconciledAbsent" }
   | { readonly type: "markDelivered" };
 
 const TABLE: Partial<Record<Delivery, Partial<Record<DeliveryEvent["type"], Delivery>>>> = {
   notSent: { writeBegin: "inFlight", abandonedUnsent: "notSent" },
   inFlight: { accepted: "accepted", provenNotAccepted: "notSent", lost: "unknown" },
   unknown: {
-    reconciledPresent: "accepted",
-    reconciledAbsent: "notSent",
     markDelivered: "accepted",
   },
 };
@@ -30,13 +26,6 @@ const TABLE: Partial<Record<Delivery, Partial<Record<DeliveryEvent["type"], Deli
 export function reduceDelivery(state: Delivery, event: DeliveryEvent): Step<Delivery, never> {
   const to = TABLE[state]?.[event.type];
   return to === undefined ? reject("delivery", state, event.type) : ok(to);
-}
-
-/** The user-visible label (I-D3): `inFlight` shows as "sending". */
-export function deliveryLabel(d: Delivery): "neverSent" | "sending" | "accepted" | "unknown" {
-  if (d === "notSent") return "neverSent";
-  if (d === "inFlight") return "sending";
-  return d;
 }
 
 /** I-D1: the only allowed edges. `notSent → notSent` is the "final" self-loop for cancelled turns. */

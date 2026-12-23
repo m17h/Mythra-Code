@@ -13,7 +13,7 @@ import { EngineError, invalidState, notFound, unsupported } from "../engine/erro
 import type { EnginePorts } from "../engine/ports.ts";
 import { loadDoc, loadProject, parseDocs } from "../engine/rows.ts";
 import type { Tx } from "../engine/tx.ts";
-import { checkRunsFor } from "../lifecycle/check-run.ts";
+import { checkRunsFor } from "../lifecycle/freshness.ts";
 import type { Store } from "../store/store.ts";
 import { putCriterion } from "./records.ts";
 

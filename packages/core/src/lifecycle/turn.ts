@@ -5,7 +5,6 @@ import { type DeliveryEvent, reduceDelivery } from "./delivery.ts";
 import {
   isTerminalTurn,
   type ProviderOutcome,
-  type ReconcileEvidence,
   type TurnCreateInput,
   type TurnEffect,
   type TurnEndReason,
@@ -44,7 +43,6 @@ export function createTurn(input: TurnCreateInput): TurnStep {
     delivery: "notSent",
     stopRequested: false,
     runtime: { generation: input.generation },
-    inputDigest: input.inputDigest,
     isChild: input.isChild,
     gitCheckout: input.gitCheckout,
   };
@@ -193,18 +191,6 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
         { type: "bumpGeneration" },
       ]); // T21
 
-    case "reconciled": // T23
-      if (s.status !== "unresolved") return bad();
-      if (!matches(s, e.evidence)) return bad("guardFailed", "evidence does not match the turn");
-      return end({ ...s, delivery: "accepted" }, e.outcome, { endReason: "reconciled" }, [
-        { type: "clearThreadHold" },
-      ]);
-
-    case "reconciledAbsent": // T24: the hold stays until the user releases it.
-      if (s.status !== "unresolved") return bad();
-      if (!sameSession(s, e.evidence)) return bad("guardFailed", "evidence is for another session");
-      return end({ ...s, delivery: "notSent" }, "cancelled", {});
-
     case "resolve":
       if (s.status !== "unresolved") return bad();
       if (e.choice === "retry") {
@@ -290,16 +276,6 @@ function outcomeFields(
     return { endReason: s.stopBy === "parent" ? "parentStop" : "userStop" };
   }
   return { endReason: "providerError" };
-}
-
-function matches(s: TurnState, ev: ReconcileEvidence): boolean {
-  if (!sameSession(s, ev)) return false;
-  if (s.runtime.providerTurnId !== undefined) return ev.providerTurnId === s.runtime.providerTurnId;
-  return ev.inputDigest === s.inputDigest;
-}
-
-function sameSession(s: TurnState, ev: ReconcileEvidence): boolean {
-  return ev.generation === s.runtime.generation && ev.sessionId === s.runtime.sessionId;
 }
 
 function withDelivery(
