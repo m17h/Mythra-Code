@@ -4235,3 +4235,30 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     entry for every thread opened. (4) The New thread logo's idle motion costs 2 to 4% of a core while that
     page is on screen; it's Morgan's choice (2026-12-18). (5) Inbox, Usage and Settings are still in the first
     script, about 140 kB before compression.
+
+- **Codebase health pass (2026-12-23, Opus 5.6 agent).** Nothing in the app was meant to change. Handwritten source
+  went from 162,849 to 161,203 lines and tests from 47,452 to 46,343; the size check from 8 warnings to none, with
+  no exceptions listed.
+  - **Removed:** functions, types, CSS classes and four dependencies nothing used; about 750 exports are private
+    to their file now. The state machines only their own tests ran are gone too: the budget, engine and Run
+    session reducers, the check-run and wake reducers.
+  - **T23 and T24 (lifecycle.md) are removed, not built.** They'd settle a turn after a restart from the
+    provider's own history, which the plan keeps for resume only, and a message missing there proves nothing.
+    The live session (T29 to T31) or the user (T25 to T27) settles it. `"reconciled"` stays in the protocol's end
+    reasons, as taking it out would be a protocol change.
+  - **One copy now:** the web app's window-wide values (`data/value.ts`), writing a new thread
+    (`engine/new-thread.ts`), `mythra_thread_send` to a child or a launched thread (`delegation/send.ts`), the engine's
+    one-shot model calls and pty plumbing (`features/one-shot.ts`, `pty.ts`), the drawn icons' frame (`ui/Glyph.tsx`).
+  - **Split:** the runner (opening a session is `live-session.ts`), the Claude and Codex parsers
+    (`turn-state.ts`, `open-items.ts`), the Claude fake's frames, the engine features' deps, the dev sample picture,
+    the Codex recorder's driver.
+  - **In the spec, not in the code:** the one notice per spending limit at 80% (lifecycle.md §4.4), what's left of a
+    budget on a sub-agent's approval (`budgetHeadroom`: the UI shows it, the engine never sends it), and launch
+    pacing (subagents.md §8, F22).
+  - **Seen, not changed:** (1) `recordUsage` counts nothing when a session's running total drops, so what's used
+    after a reset is undercounted until it passes the old total. (2) A project's choice cards don't answer the
+    arrow keys; those in Settings do. `settings/parts.tsx` and `project/parts.tsx` differ in more small ways like that.
+    (3) The web app has four icon sets beside `ui/Icon.tsx`, some drawing the same thing differently. (4) `samePath`
+    ignores case on macOS in `project-config` but not in `relay`. (5) Link detection is written twice (`client`,
+    `exec`); sharing it means putting it in `protocol`. (6) Engine test helpers live in three places
+    (`test-support.ts`, `testing/`, `features/test-harness.ts`). (7) `packages/*/scripts` aren't type-checked.
