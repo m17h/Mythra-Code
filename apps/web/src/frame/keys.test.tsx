@@ -110,10 +110,10 @@ it("keeps the peeked sidebar open, and does nothing under a dialog that must be 
       </EngineContext>,
     ),
   );
-  const press = (code: string) =>
+  const press = (code: string, key = "") =>
     act(async () => {
       document.body.dispatchEvent(
-        new KeyboardEvent("keydown", { code, ctrlKey: true, bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", { code, key, ctrlKey: true, bubbles: true, cancelable: true }),
       );
     });
   expect(sidebar).toBe("closed");
@@ -130,6 +130,9 @@ it("keeps the peeked sidebar open, and does nothing under a dialog that must be 
   dialog.remove();
   await press("KeyB");
   expect(sidebar).toBe("closed");
+  // A key sent by a program, without its place on the keyboard (PLATFORM-075).
+  await press("", "b");
+  expect(sidebar).toBe("peek");
 
   await act(async () => root.unmount());
   client.close();

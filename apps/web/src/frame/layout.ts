@@ -10,6 +10,10 @@
  * 3. A layer (Settings, a project) has a section list beside its content, so while one is open the
  *    sidebar also steps aside for `--layer-min` (560 px).
  * 4. The drawer takes height, never width, so it has no say here.
+ *
+ * Whether the sidebar is docked is a choice made, and remembered, only where it has room. A peek is
+ * for the moment: it never changes that choice, and it's over once there's room (`peekHolds`), so a
+ * window made narrow again starts with the sidebar closed.
  */
 export interface FrameInput {
   /** The window's inner width. */
@@ -49,6 +53,11 @@ export function frameLayout(i: FrameInput): FrameLayout {
   return { sidebar, agents, sidebarFits: fits, steppedAside, mainW, convW: mainW - docked };
 }
 
+/** Whether a peek goes on: not once the sidebar has room, or it would be back in the next narrow window. */
+export function peekHolds(layout: FrameLayout, peek: boolean): boolean {
+  return peek && !layout.sidebarFits;
+}
+
 /** What Ctrl+B does now: open/close when there's room, peek/unpeek when there isn't. */
 export function toggleSidebar(
   layout: FrameLayout,
@@ -57,6 +66,6 @@ export function toggleSidebar(
   if (layout.sidebar === "peek") return { ...state, peek: false };
   if (layout.sidebar === "open") return { sidebarOpen: false, peek: false };
   // Closed with no room to dock: show it as a peek over the content instead.
-  if (!layout.sidebarFits) return { sidebarOpen: true, peek: true };
+  if (!layout.sidebarFits) return { ...state, peek: true };
   return { sidebarOpen: true, peek: false };
 }

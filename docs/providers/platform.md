@@ -1004,3 +1004,16 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
 - Source: `packages/git/src/finish-keep.ts`, `packages/core/src/engine/finish-keep.ts`
+
+### PLATFORM-075 — A key sent by a program can come without its `code`
+- Status: active
+- Seen in: Edge 159.0.4402.78 on Windows 11 (10.0.26300), the engine of WebView2, 2026-12-23
+- Symptom: Chromium takes a key event's `code` from the scan code. A program that sends only the virtual key
+  (`keybd_event` or `SendInput` with scan code 0, as macro and remote-control tools may) gives `key: "b"` with
+  `code: ""`. Shortcuts matched on `code` did nothing (Ctrl+B, Ctrl+K, dictation) while Esc, matched on `key`, worked.
+- Handling: `codeOf` works out the code from `key` when there is none, for every shortcut and the dictation key.
+- Proof: `apps/web/src/frame/keys.test.tsx`, "keeps the peeked sidebar open, and does nothing under a dialog that must
+  be answered" (its last step).
+- Last known versions: Edge 159.0.4402.78
+- Removal condition: Never.
+- Source: `apps/web/src/ui/keys.ts`, `apps/web/src/composer/voice/text.ts`

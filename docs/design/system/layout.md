@@ -76,6 +76,10 @@ The frame isn't driven by fixed breakpoints but by one rule: **the conversation 
    `--layer-min` (560): with the sidebar at 256, under 816 px. The same toggle, in the layer's header, peeks it.
 4. The drawer never takes width.
 
+**Docked is a choice, a peek is for the moment.** Showing or hiding the sidebar where it has room is
+remembered, for every window it fits in. A peek never changes that choice, and it ends when the sidebar
+gets room, so narrowing a window always leaves the sidebar closed, whether or not it was peeked before.
+
 Compute these from the live widths (sidebar and panel are resizable), not from media queries. The
 fixed breakpoints (`w800`, `w1024`, `w1280`, `w1920`) are for things inside a surface:
 
