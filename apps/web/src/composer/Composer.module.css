@@ -226,6 +226,10 @@
 .chip:disabled {
   opacity: var(--ghost);
 }
+.chip[data-unknown] {
+  width: 96px;
+  visibility: hidden;
+}
 .chipText {
   overflow: hidden;
   text-overflow: ellipsis;

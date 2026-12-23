@@ -95,12 +95,27 @@ export function useAgentConfig(projectId: ProjectId | null) {
   const config = useEngineQuery("projectConfig.get", projectId && { projectId }) as Query<
     ResultOf<"projectConfig.get">
   >;
-  const { refresh } = config;
+  const { data, refresh } = config;
+  const client = useClient();
+  const last = lastConfigs(client);
+  useEffect(() => {
+    if (projectId && data) last.set(projectId, data);
+  }, [last, projectId, data]);
   useEffect(() => {
     configReaders.add(refresh);
     return () => void configReaders.delete(refresh);
   }, [refresh]);
-  return config;
+  return { ...config, last: data ?? (projectId ? last.get(projectId) : undefined) };
+}
+
+type AgentConfig = ResultOf<"projectConfig.get">;
+const configs = new WeakMap<MythraClient, Map<ProjectId, AgentConfig>>();
+
+/** Each project's config as this window last read it: a place that opens shows it while it reads again. */
+function lastConfigs(client: MythraClient): Map<ProjectId, AgentConfig> {
+  const known = configs.get(client) ?? new Map<ProjectId, AgentConfig>();
+  configs.set(client, known);
+  return known;
 }
 
 const configReaders = new Set<() => void>();

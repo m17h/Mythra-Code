@@ -155,6 +155,8 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
         <AccessPicker
           provider={provider}
           permissionMode={binding.permissionMode}
+          waiting={!provider}
+          lastLevel={binding.accessLevel}
           onChange={(permissionMode) => void c.setBinding({ permissionMode })}
           parent={
             subAgent
@@ -171,6 +173,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
         {!subAgent && (
           <AccountPicker
             provider={provider}
+            providerId={binding.provider}
             // A thread made before it had a choice is on the user's own sign-in.
             value={binding.account ?? "main"}
             moves={moves}
