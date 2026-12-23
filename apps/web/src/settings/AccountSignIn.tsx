@@ -7,7 +7,7 @@ import type { EntityOf } from "@mythra/client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { providerName } from "../composer/ProviderLogo.tsx";
 import { useClient, useSelector } from "../data/hooks.ts";
-import { disposeHost, hostFor } from "../drawer/terminals.ts";
+import { disposeHost, useTerminalHost } from "../drawer/terminalHost.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import styles from "./AccountSignIn.module.css";
@@ -23,10 +23,10 @@ interface Login {
 function Screen({ login }: { login: Login }) {
   const client = useClient();
   const box = useRef<HTMLDivElement>(null);
-  const host = hostFor(client, { id: login.terminalId, outputId: login.outputId, cwd: "" });
+  const host = useTerminalHost(client, { id: login.terminalId, outputId: login.outputId, cwd: "" });
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el || !host) return;
     host.attach(el);
     const ro = new ResizeObserver(() => host.fit());
     ro.observe(el);

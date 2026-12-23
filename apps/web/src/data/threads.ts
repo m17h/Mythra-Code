@@ -47,12 +47,23 @@ export function useThreads(projectId: ProjectId) {
             return;
           }
           setList((previous) => {
-            const merged = new Map<string, EntityOf<"thread">>();
-            if (cursor && previous?.projectId === projectId) {
-              for (const t of previous.threads) merged.set(t.id, t);
+            const known = previous?.projectId === projectId ? previous.threads : empty;
+            const byId = new Map(known.map((t) => [t.id, t]));
+            const merged = new Map(cursor ? byId : []);
+            for (const t of page.threads) {
+              // Unchanged threads keep their object, and an unchanged list stays the same list, so
+              // reading it again draws nothing again.
+              const old = byId.get(t.id);
+              merged.set(t.id, old?.rev === t.rev ? old : t);
             }
-            for (const t of page.threads) merged.set(t.id, t);
-            return { projectId, threads: [...merged.values()], cursor: page.cursor };
+            const threads = [...merged.values()];
+            const same =
+              previous?.projectId === projectId &&
+              !previous.error &&
+              previous.cursor === page.cursor &&
+              threads.length === known.length &&
+              threads.every((t, i) => t === known[i]);
+            return same ? previous : { projectId, threads, cursor: page.cursor };
           });
           setLoading(false);
         },

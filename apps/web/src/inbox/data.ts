@@ -114,11 +114,10 @@ export function useArchive() {
         action: {
           label: "Undo",
           run: () =>
-            void client
-              .call("thread.archive", { threadId, archived: false })
-              .then(bumpThreads, (err) =>
-                toast({ text: `“${title}” is still archived. ${callFailure(err)}` }),
-              ),
+            void client.call("thread.archive", { threadId, archived: false }).then(
+              () => bumpThreads(),
+              (err) => toast({ text: `“${title}” is still archived. ${callFailure(err)}` }),
+            ),
         },
       });
       return;

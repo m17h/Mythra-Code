@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { useClient } from "../data/hooks.ts";
 import styles from "./Drawer.module.css";
 import type { Terminal } from "./data.ts";
-import { hostFor, rethemeAll } from "./terminals.ts";
+import { rethemeAll, useTerminalHost } from "./terminalHost.ts";
 
 /**
  * A terminal tab's body: the thread's shell in its checkout (xterm on the engine's node-pty). The
@@ -12,7 +12,7 @@ import { hostFor, rethemeAll } from "./terminals.ts";
 export function TerminalPanel({ terminal, focus }: { terminal: Terminal; focus: boolean }) {
   const client = useClient();
   const box = useRef<HTMLDivElement>(null);
-  const host = hostFor(client, {
+  const host = useTerminalHost(client, {
     id: terminal.id,
     outputId: terminal.outputId,
     cwd: terminal.cwd,
@@ -20,7 +20,7 @@ export function TerminalPanel({ terminal, focus }: { terminal: Terminal; focus: 
 
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el || !host) return;
     host.attach(el);
     const ro = new ResizeObserver(() => host.fit());
     ro.observe(el);
@@ -28,11 +28,11 @@ export function TerminalPanel({ terminal, focus }: { terminal: Terminal; focus: 
   }, [host]);
 
   useEffect(() => {
-    if (focus) host.term.focus();
+    if (focus) host?.term.focus();
   }, [focus, host]);
 
   useEffect(() => {
-    if (terminal.status === "exited") host.exited(terminal.exitCode);
+    if (terminal.status === "exited") host?.exited(terminal.exitCode);
   }, [terminal.status, terminal.exitCode, host]);
 
   return <div ref={box} className={styles.term} />;

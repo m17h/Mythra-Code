@@ -88,6 +88,8 @@ const FAMILY: Partial<Record<ProviderId, history.LogFamily>> = {
   openrouter: "codex",
 };
 
+type Indexed = ReadonlyMap<string, { requests: number; since: number }>;
+
 export class UsageHistoryFeature {
   readonly #a: Attached;
   readonly #o: UsageHistoryOptions;
@@ -104,8 +106,12 @@ export class UsageHistoryFeature {
     error: null,
   };
   #found: Record<history.LogFamily, boolean> = { "claude-code": false, codex: false };
-  /** Requests and the oldest one in the index, per provider; refreshed after each scan. */
-  #indexed = new Map<string, { requests: number; since: number }>();
+  /**
+   * Requests and the oldest one in the index, per provider: read when the Usage page asks, and
+   * again after a scan changed the index (null). It reads every row, and nothing else on the
+   * engine's database runs meanwhile, so the start and the scan after each turn go without it.
+   */
+  #indexed: Promise<Indexed> | null = null;
   #running: Promise<void> | null = null;
   #again = false;
   /** When the last scan ended (clock ms), or null before the first. */
@@ -134,7 +140,7 @@ export class UsageHistoryFeature {
       "claude-code": roots.claude.some((r) => existsSync(r)),
       codex: roots.codex.some((r) => existsSync(r)),
     };
-    await this.#refreshIndexed();
+    await this.#count();
     this.#later(this.#o.firstScanDelayMs ?? 3000);
   }
 
@@ -224,13 +230,12 @@ export class UsageHistoryFeature {
       this.#stop = null;
     }
     if (this.#closed) return;
-    if (read > 0) await this.#refreshIndexed();
+    if (read > 0) await this.#count();
     this.#lastEnd = clock.now();
     const before = this.#status;
     this.#status = {
       ...before,
       state: "idle",
-      requests: [...this.#indexed.values()].reduce((n, s) => n + s.requests, 0),
       scannedAt: new Date(clock.now()).toISOString(),
       scanMs: Math.max(0, Math.round(clock.now() - started)),
       error,
@@ -259,12 +264,27 @@ export class UsageHistoryFeature {
       .catch((err) => this.#a.log("usage history status not published", err));
   }
 
-  async #refreshIndexed(): Promise<void> {
+  /** The index changed, or was just opened. Counting walks the small time index, never the rows. */
+  async #count(): Promise<void> {
+    this.#indexed = null;
+    const row = await this.#a.store.get<{ n: number }>("SELECT count(*) AS n FROM usage_history");
+    this.#status = { ...this.#status, requests: row?.n ?? 0 };
+  }
+
+  #perProvider(): Promise<Indexed> {
+    const read = this.#indexed ?? this.#readIndexed();
+    this.#indexed = read;
+    read.catch(() => {
+      if (this.#indexed === read) this.#indexed = null; // the next question asks again
+    });
+    return read;
+  }
+
+  async #readIndexed(): Promise<Indexed> {
     const rows = await this.#a.store.all<{ provider: string; requests: number; since: number }>(
       "SELECT provider, count(*) AS requests, min(at) AS since FROM usage_history GROUP BY provider",
     );
-    this.#indexed = new Map(rows.map((r) => [r.provider, r]));
-    this.#status = { ...this.#status, requests: rows.reduce((n, r) => n + r.requests, 0) };
+    return new Map(rows.map((r) => [r.provider, r]));
   }
 
   /**
@@ -286,7 +306,7 @@ export class UsageHistoryFeature {
   async #read(params: UsageHistoryQuery, now: Date): Promise<UsageHistory> {
     const timeZone = params.timeZone ?? this.#timeZone;
     const mythra = await mythraOnly(this.#a.store);
-    const sources = this.#sources(mythra);
+    const sources = this.#sources(mythra, await this.#perProvider());
     const oldest = sources.reduce<number | null>((m, s) => {
       const t = s.since === null ? null : Date.parse(s.since);
       return t === null ? m : m === null ? t : Math.min(m, t);
@@ -323,9 +343,9 @@ export class UsageHistoryFeature {
     });
   }
 
-  #sources(mythra: readonly MythraRow[]): UsageHistorySource[] {
+  #sources(mythra: readonly MythraRow[], indexed: Indexed): UsageHistorySource[] {
     return ProviderId.options.map((provider) => {
-      const index = this.#indexed.get(provider);
+      const index = indexed.get(provider);
       // A turn whose provider reports no usage (Cursor, CURSOR-009) is no record of usage, and
       // Cursor keeps none on disk.
       // quirk: CURSOR-024

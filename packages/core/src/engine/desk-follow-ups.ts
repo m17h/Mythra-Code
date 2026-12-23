@@ -34,7 +34,7 @@ const WHEN: Record<string, DeskWaitingFollowUp["when"]> = {
 };
 
 /** The two reads, for the threads `where` picks (`= ?` with one id, or `IN (<subquery>)`). */
-function reads(where: string, params: string[]) {
+function reads(where: string) {
   return [
     {
       sql: `SELECT parent_thread_id AS thread_id, min(updated_at) AS since,
@@ -42,7 +42,6 @@ function reads(where: string, params: string[]) {
               sum(json_array_length(follow_up_ids)) AS follow_ups
             FROM parent_wakes WHERE state = 'held' AND parent_thread_id ${where}
             GROUP BY parent_thread_id`,
-      params,
     },
     {
       sql: `SELECT f.id, f.owner_thread_id AS thread_id, f.thread_id AS watched, f.condition,
@@ -50,16 +49,16 @@ function reads(where: string, params: string[]) {
             FROM follow_ups f LEFT JOIN threads t ON t.id = f.thread_id
             WHERE f.status = 'waiting' AND f.owner_thread_id ${where}
             ORDER BY f.created_at, f.id`,
-      params,
     },
   ];
 }
 
 /** Reads for one thread (a step's view). */
-export const followUpDeskReads = (threadId: string) => reads("= ?", [threadId]);
+export const followUpDeskReads = (threadId: string) =>
+  reads("= ?").map((read) => ({ ...read, params: [threadId] }));
 
 /** The same reads for every thread a subquery names (the Desk snapshot). */
-export const followUpDeskReadsFor = (threadIdsSql: string) => reads(`IN (${threadIdsSql})`, []);
+export const followUpDeskReadsFor = (threadIdsSql: string) => reads(`IN (${threadIdsSql})`);
 
 /** One thread's follow-up Desk state from the rows the reads returned. */
 export function parseFollowUpDesk(threadId: string, held: Row[], waiting: Row[]): FollowUpDesk {

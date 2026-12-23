@@ -1,6 +1,8 @@
+import type { EntityOf } from "@mythra/client";
 import { describe, expect, it } from "vitest";
 import { frameLayout, toggleSidebar } from "./layout.ts";
 import { createPrefsStore, MAX_DRAWERS, PREFS_KEY, parsePrefs, withDrawer } from "./prefs.ts";
+import { deskMoved } from "./threads.ts";
 
 // The reference windows from layout.md: sidebar 256, Agents 280 (1024, 1280) or 336 (1920).
 const at = (width: number, o: { agents?: boolean; sidebar?: boolean; peek?: boolean } = {}) =>
@@ -108,5 +110,16 @@ describe("remembered frame state", () => {
     expect(ids).toHaveLength(MAX_DRAWERS);
     expect(ids).not.toContain("t0");
     expect(ids.at(-1)).toBe("t10");
+  });
+});
+
+describe("a Desk change re-reads only the projects it moved in", () => {
+  it("names the projects with an entry that came, went or changed, and no other", () => {
+    const entry = (id: string, projectId: string) =>
+      ({ id, projectId, kind: "running" }) as unknown as EntityOf<"deskEntry">;
+    const [a, b, c] = [entry("a", "one"), entry("b", "two"), entry("c", "three")];
+    expect([...deskMoved([], [a, b])]).toEqual(["one", "two"]);
+    expect([...deskMoved([a, b], [b, a])]).toEqual([]);
+    expect([...deskMoved([a, b, c], [{ ...a }, b])]).toEqual(["one", "three"]);
   });
 });

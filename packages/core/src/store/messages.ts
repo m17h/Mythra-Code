@@ -49,10 +49,21 @@ export type TxReply =
       resultJson: string;
     };
 
+/** One query of a read. */
+export interface ReadQuery {
+  sql: string;
+  params?: SqlParams;
+  /**
+   * The place of an earlier query in the same read: its rows' `id`s are bound to `:ids`, as a JSON
+   * array, instead of `params`. For `IN (SELECT value FROM json_each(:ids))`.
+   */
+  idsOf?: number;
+}
+
 export type Request =
   | { type: "tx"; tx: TxMessage }
   | { type: "all"; sql: string; params: SqlParams }
-  | { type: "read"; queries: readonly { sql: string; params: SqlParams }[] }
+  | { type: "read"; queries: readonly ReadQuery[] }
   | { type: "cursorOpen"; sql: string; params: SqlParams }
   | { type: "cursorNext"; cursorId: number; max: number }
   | { type: "cursorClose"; cursorId: number }

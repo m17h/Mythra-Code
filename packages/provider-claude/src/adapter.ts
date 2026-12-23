@@ -2,7 +2,7 @@
 // Agent SDK, run through Mythra's launcher and the user's own `claude` install (decisions/0001).
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
-import { type McpSdkServerConfigWithInstance, query } from "@anthropic-ai/claude-agent-sdk";
+import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import type { AuthSource } from "@mythra/protocol";
 import {
   type AdapterCapabilities,
@@ -220,6 +220,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
   const start = async (resumeId: string | null, o: OpenOptions): Promise<ProviderSession> => {
     const executablePath = options.executablePath ?? binary?.path;
     if (!executablePath) throw new ProviderError("notInstalled", "Claude Code wasn't found.");
+    const { query } = await import("./sdk.ts");
     // Exactly the billing this session was opened for; without its key nothing starts.
     const billing = o.billing ?? "subscription";
     const key = billing === "apiKey" ? await requireKey(options) : undefined;

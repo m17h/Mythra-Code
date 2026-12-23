@@ -8,6 +8,7 @@ import type { DeltaOpInput } from "@mythra/protocol";
 import { fromWireError, StorageUnavailable, StoreClosed } from "./errors.ts";
 import { commandPayloadHash, formatWatermark } from "./hash.ts";
 import type {
+  ReadQuery,
   ReadyMessage,
   Reply,
   Request,
@@ -175,12 +176,10 @@ export class Store {
   }
 
   /** Several queries from one consistent state, plus the watermark of that state (snapshots). */
-  async read(
-    queries: readonly { sql: string; params?: SqlParams }[],
-  ): Promise<{ watermark: string; results: Row[][] }> {
+  async read(queries: readonly ReadQuery[]): Promise<{ watermark: string; results: Row[][] }> {
     const r = (await this.call({
       type: "read",
-      queries: queries.map((q) => ({ sql: q.sql, params: q.params ?? [] })),
+      queries,
     })) as { seq: number; results: Row[][] };
     return { watermark: this.watermarkAt(r.seq), results: r.results };
   }

@@ -22,6 +22,7 @@ import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
 import { EngineCore, type EngineState } from "./core.ts";
 import { FirstCommits } from "./first-commits.ts";
 import { createGitPort } from "./git-port.ts";
+import { scheduleLogGc } from "./log-gc.ts";
 import type {
   EnginePorts,
   ExecPort,
@@ -206,8 +207,8 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   ports.providers.accounts?.set(accountLists(startSettings));
   void ports.providers.accounts?.sweep().catch((err) => core.log("accounts: sweep failed", err));
   await applyBillingChoices(core, startSettings);
-  const gc = scheduleSnapshotGc(core);
-  const blobGc = scheduleBlobGc(core);
+  const upkeep = [scheduleSnapshotGc(core), scheduleBlobGc(core), scheduleLogGc(core)];
+  const stopUpkeep = () => Promise.all(upkeep.map((u) => u.stop()));
   const closeFeatures = () =>
     Promise.all(
       core.featurePorts().map((p) => p.close?.().catch((err) => core.log("feature close", err))),
@@ -245,8 +246,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       if (closed) return;
       closed = true;
       core.state = "draining";
-      await gc.stop();
-      await blobGc.stop();
+      await stopUpkeep();
       await core.settle();
       await closeFeatures();
       // A Land waiting on its checks sees them stopped; any other stops at its next step.
@@ -262,8 +262,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     async halt() {
       if (closed) return;
       closed = true;
-      void gc.stop();
-      void blobGc.stop();
+      void stopUpkeep();
       await core.halt();
       await firstCommits.close();
       await evidence.close();
