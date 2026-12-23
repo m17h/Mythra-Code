@@ -123,6 +123,7 @@ type EngineCapability =
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
   | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
   | "fileLinks"                               // files.locate and host.reveal: files as links to their folder (§5.5d)
+  | "messageSearch"                           // messages.search: finds words in what was said (§5.5e)
   | "accounts"                                // accounts.* and thread.continueOnAccount (§5.2, M3.38)
   | "disk"                                    // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
   | "feedback"                                // feedback on TurnInput and on drafts (§5.5c, decisions/0017)
@@ -721,6 +722,8 @@ interface Queries {
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "files.locate":       { params: { threadId: ThreadId; paths: string[] /* ≤ 200 of ≤ 1,024 characters */ };
                           result: { files: { path: string /* as asked */; fullPath: string; dir: boolean }[] } }; // only those that exist (§5.5d)
+  "messages.search":    { params: { query: string /* ≤ 256 */; limit?: number /* ≤ 50, default 20 */ };
+                          result: { matches: MessageMatch[]; more: number; reading: boolean } };    // §5.5e
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
   "github.status":      { params: {}; result: { identity: "own" | "github" | "none" } };              // who a new project's commits would be made as (§5.10c)
   "updates.agents":     { params: { provider: ProviderId }; result: { running: number } };           // turns running on that provider's program (§5.10d)
@@ -1558,6 +1561,31 @@ revealed in Finder. A folder opens there. Nothing is ever opened or run.
 - **`host.reveal`** checks the path again by the same rules before it shows it, so a client can't have
   anything else shown. With `projectId` it opens the project's folder (the project's ⋯ menu).
 - **Agents** are told to name files as code, by path from their working folder (subagents.md §2.4).
+
+### 5.5e Search in conversations [A1]
+
+`messages.search` finds messages by their words: what the user wrote and what agents replied, in every project and
+chat. Not reasoning, tool calls or output, what Mythra tells an agent (`childWake`), sub-agents' threads, or archived ones.
+
+```ts
+interface MessageMatch {
+  threadId: ThreadId; projectId: ProjectId; threadTitle: string;   // with an attempt's letter
+  itemId: ItemId; seq: number;                                     // seq: how far back to load to reach it
+  role: "user" | "agent"; at: Iso;
+  snippet: string;                                                 // one line around the match, without Markdown's marks
+  marks: [number, number][];                                       // [start, end) of the matched words in it, UTF-16 units
+}
+```
+
+- **The query is plain words.** Each has to be in the message, at least as the start of a word, whatever the case or
+  accents. Words in double quotes, or joined by a sign (`foo_bar`), have to be side by side. Nothing in it is an error, and
+  too little (one Latin letter) finds nothing.
+- **Order.** By how often and how prominently the words are there (bm25); of about equal ones, the thread used last
+  comes first. The newest 200 matches are ranked, at most 20 from a thread, and at most 3 from a thread are returned.
+- **`more`** counts the matches not returned. For a phrase it's those seen so far, so at least that many.
+- **`reading`**: conversations from before the engine could search are still being indexed, so older matches may be missing.
+- **The index** (schema v18) only says which messages have a word. A message is added in the transaction that
+  finishes it, never while it streams. Older history is read in the background, a batch at a time.
 
 ### 5.6 Receipts, diffs, handoff, land
 

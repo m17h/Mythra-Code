@@ -213,6 +213,7 @@ record, the panel, the palette and About this thread. A changed glyph pops in (`
   `--negative` and one line under it saying what's wrong and how to fix it (`aria-invalid`,
   `aria-describedby`). Disabled: `--ghost`.
 - **Search field** (palette): borderless, 16 px icon, the full width of its surface.
+  Its results: [screens.md › Search](screens.md#search-ctrlk).
 - **Composer field**: see [screens.md › Composer](screens.md#composer-and-its-pickers).
 - **Switch**: 30 × 18 track; the track colour changes at once (`--fill-press` off, `--key` on), the knob
   springs (`--dur-3`, snap). Space toggles. `role="switch"`, `aria-checked`.
