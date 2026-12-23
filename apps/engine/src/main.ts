@@ -1,7 +1,6 @@
-// mythra-engine entry point. The shell starts it detached through `mythra-spawn --detach`
+// mythra-engine entry point (the packaged one starts at boot.ts, which loads this). The shell starts it detached through `mythra-spawn --detach`
 // (0001 §2.4), with stdio on NUL, so everything worth knowing goes to the log file.
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync } from "node:fs";
 import { GITHUB_ACCOUNT, keyringBackend, PROVIDER_KEY_ACCOUNTS } from "@mythra/voice";
 import {
   createFileLog,
@@ -11,11 +10,11 @@ import {
   enginePaths,
   resolveHome,
   type SecureDir,
-  secureDirWith,
 } from "./bootstrap/index.ts";
 import { hadV1 } from "./bootstrap/v1.ts";
 import { startComposedEngine } from "./compose.ts";
 import { createFeaturePorts } from "./features/index.ts";
+import { HELPER_NAME, haveHelper, helperPath, secureDir } from "./helper.ts";
 import { APP_ID, BUNDLED, DEV_BUILD, ENGINE_VERSION, githubApp } from "./version.ts";
 
 const paths = enginePaths(resolveHome());
@@ -51,28 +50,25 @@ const github = {
 delete process.env.MYTHRA_GITHUB_CLIENT_ID;
 delete process.env.MYTHRA_GITHUB_CLIENT_SECRET;
 
-const exe = process.platform === "win32" ? "mythra-spawn.exe" : "mythra-spawn";
-const helper = process.env.MYTHRA_SPAWN || join(dirname(process.execPath), exe);
-const haveHelper = BUNDLED || existsSync(helper);
 // The packaged engine always has its helper next to node; refusing to start is safer than writing
 // the bootstrap secret into a folder other accounts can read. Run from source, warn and go on.
-const secureDir: SecureDir = haveHelper
-  ? secureDirWith(helper)
+const secureHome: SecureDir = haveHelper
+  ? secureDir
   : async (dir) => {
       mkdirSync(dir, { recursive: true });
-      log(`warning: ${exe} not found, state folder left with inherited permissions`);
+      log(`warning: ${HELPER_NAME} not found, state folder left with inherited permissions`);
     };
-if (!haveHelper) log(`warning: ${exe} not found, child processes run without a Job Object`);
+if (!haveHelper) log(`warning: ${HELPER_NAME} not found, child processes run without a Job Object`);
 
 try {
   const result = await startComposedEngine({
     paths,
     version: ENGINE_VERSION,
     dev: DEV_BUILD,
-    secureDir,
+    secureDir: secureHome,
     shutdown,
     log,
-    spawnHelper: haveHelper ? helper : null,
+    spawnHelper: haveHelper ? helperPath : null,
     keyStore,
     providerKeys,
     usedBefore: hadV1(),

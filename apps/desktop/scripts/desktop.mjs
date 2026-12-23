@@ -186,7 +186,7 @@ async function bundleEngine({ version, identifier }, dev) {
   await build({
     absWorkingDir: repoRoot,
     entryPoints: {
-      engine: join(repoRoot, "apps", "engine", "src", "main.ts"),
+      engine: join(repoRoot, "apps", "engine", "src", "boot.ts"),
       // The store's SQLite worker runs as its own file; main.ts points the store at it.
       "db-worker": join(repoRoot, "packages", "core", "src", "store", "worker.ts"),
       // The usage-history scan worker (decisions/0012); main.ts points the feature at it.

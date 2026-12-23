@@ -76,7 +76,7 @@ const SETTLE_MS = 200;
 
 export class UsageFeature {
   readonly #a: Attached;
-  readonly #timeZone: string;
+  readonly #timeZone: () => string;
   #budgets: Budget[] = [];
   #timer: (() => void) | null = null;
   /** Someone opened the topic, so its summary is kept current. */
@@ -89,12 +89,12 @@ export class UsageFeature {
   /** The bundled table plus prices a provider lists itself (OpenRouter's). */
   readonly #pricing: () => PricingTable;
 
-  constructor(a: Attached, timeZone?: string, pricing?: () => PricingTable) {
+  constructor(a: Attached, timeZone: () => string, pricing?: () => PricingTable) {
     this.#a = a;
     this.#pricing = pricing ?? (() => PRICING_TABLE);
     this.#limits = new PlanLimits(a);
     this.#credits = new ProviderCreditsReader(a);
-    this.#timeZone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    this.#timeZone = timeZone;
   }
 
   async attach(): Promise<void> {
@@ -153,9 +153,9 @@ export class UsageFeature {
 
   async query(params: UsageQuery): Promise<unknown> {
     const now = new Date(this.#a.host.ports.clock.now());
-    const period = rangePeriod(params.range, now, this.#timeZone);
+    const period = rangePeriod(params.range, now, this.#timeZone());
     const records = await this.#records(period.start.toISOString());
-    return queryUsage(records, params, { table: this.#pricing(), timeZone: this.#timeZone, now });
+    return queryUsage(records, params, { table: this.#pricing(), timeZone: this.#timeZone(), now });
   }
 
   /**
@@ -187,7 +187,7 @@ export class UsageFeature {
       [taskId],
     );
     const told = await laterInstructions(store, taskId);
-    const opts = { table: this.#pricing(), timeZone: this.#timeZone };
+    const opts = { table: this.#pricing(), timeZone: this.#timeZone() };
     return {
       attempts: attempts.map(({ id, runs, seconds }) => ({
         threadId: id,
@@ -252,8 +252,8 @@ export class UsageFeature {
    */
   async #summary(): Promise<UsageSummary> {
     const now = new Date(this.#a.host.ports.clock.now());
-    const monthStart = rangePeriod("month", now, this.#timeZone).start.toISOString();
-    const today = dayPeriod(now, this.#timeZone).start.toISOString();
+    const monthStart = rangePeriod("month", now, this.#timeZone()).start.toISOString();
+    const today = dayPeriod(now, this.#timeZone()).start.toISOString();
     const rows = await this.#a.store.all<RecordRow>(
       `SELECT min(id) AS id, min(at) AS at, provider, model, billing,
           sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens,
@@ -263,14 +263,14 @@ export class UsageFeature {
       [monthStart.slice(0, 10), monthStart, today],
     );
     const records = rows.map(toRecord);
-    return summarize(records, { table: this.#pricing(), timeZone: this.#timeZone, now });
+    return summarize(records, { table: this.#pricing(), timeZone: this.#timeZone(), now });
   }
 
   /** "Today" starts over at local midnight, also when nothing runs then. */
   #armDayEnd(): void {
     if (this.#dayTimer || this.#a.closed) return;
     const now = this.#a.host.ports.clock.now();
-    const end = dayPeriod(new Date(now), this.#timeZone).end.getTime();
+    const end = dayPeriod(new Date(now), this.#timeZone()).end.getTime();
     this.#dayTimer = this.#a.host.ports.clock.setTimer(Math.max(0, end - now), () => {
       this.#dayTimer = null;
       this.#armDayEnd();
@@ -337,7 +337,7 @@ export class UsageFeature {
     const now = new Date(this.#a.host.ports.clock.now());
     const threads = configs.flatMap((c) => c.threadId ?? []);
     // Only apiKey spend counts: the month (which covers today) plus whole threads with a budget.
-    const monthStart = rangePeriod("month", now, this.#timeZone).start.toISOString();
+    const monthStart = rangePeriod("month", now, this.#timeZone()).start.toISOString();
     const rowsNeeded = await this.#a.store.all<RecordRow>(
       `SELECT * FROM usage_records WHERE billing = 'apiKey'
          AND (at >= ? OR thread_id IN (SELECT value FROM json_each(?)))`,
@@ -345,7 +345,7 @@ export class UsageFeature {
     );
     const statuses = evaluateBudgets(configs, rowsNeeded.map(toRecord), {
       table: this.#pricing(),
-      timeZone: this.#timeZone,
+      timeZone: this.#timeZone(),
       now,
     });
     return statuses.map(({ unpricedRecords: _u, ...b }) => b);

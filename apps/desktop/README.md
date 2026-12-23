@@ -42,7 +42,7 @@ Staging puts everything in `src-tauri/binaries/` (git-ignored, removed by `pnpm 
   against `nodejs/release-keys`, signer `5BE8A3F6…B168D356`). The cached copy is re-hashed on
   every stage.
 - `mythra-spawn-<triple>.exe`: `cargo build -p mythra-spawn --release` (about 220 KB).
-- `engine/engine.mjs`: esbuild bundle of `apps/engine/src/main.ts`. The engine's version and
+- `engine/engine.mjs`: esbuild bundle of `apps/engine/src/boot.ts`. The engine's version and
   identifier are defined from the same merged config as the shell's, so the two always agree.
 
 ## Identities
