@@ -31,9 +31,13 @@
      `packages/core/src/store/pack.ts`. Never edit that dictionary: already-packed history needs it to be read.
    - A history page is capped at 1 MiB.
    - In the test thread, the store went from 157 MB to 58 MB.
-   - The client can let go of old pages (`trimItems`, `keepItems`). The rule for the transcript, still being
-     wired in: let go of them only while you're at the end, and never while you're reading older parts, jumping to
-     a passage, or sharing.
+   - The client can let go of old pages (`trimItems`, `keepItems`). The transcript lets go of them half a
+     second after the view settles at the end. It keeps at least 100 items, and enough to fill twice the view plus
+     the zone where older pages load. It never lets go while you're scrolled up, while text is selected, while a
+     visual is open full size, during a jump to a passage, or while sharing gathers the thread
+     (`apps/web/src/timeline/useTranscriptWindow.ts`, `window.ts`). In a 10,000-item thread, back at the end, the
+     JS heap went from about 23 MB to 15.3 MB, and nothing on screen moved. The timeline was already virtualized,
+     so no further windowing was needed.
 6. **Agents set up the Run button.** A project can have several named commands. Agents save, change or suggest
    them with the `mythra_run_commands` tool.
    - Saving or changing commands asks for your approval unless the agent has full access.
