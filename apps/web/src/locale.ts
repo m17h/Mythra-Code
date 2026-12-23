@@ -7,18 +7,27 @@ const LOCALE = "en-US";
 
 type DateLike = Date | number;
 
+/** Makes `T` when it's first asked for. A formatter takes about a millisecond, and most never are. */
+function once<T>(make: () => T): () => T {
+  let made: T | undefined;
+  return () => {
+    made ??= make();
+    return made;
+  };
+}
+
 /** A formatter for one shape of date. An invalid date formats as "". */
 export function dateFormat(options: Intl.DateTimeFormatOptions): (d: DateLike) => string {
-  const f = new Intl.DateTimeFormat(LOCALE, options);
-  return (d) => (Number.isNaN(Number(d)) ? "" : f.format(d));
+  const f = once(() => new Intl.DateTimeFormat(LOCALE, options));
+  return (d) => (Number.isNaN(Number(d)) ? "" : f().format(d));
 }
 
 /** A formatter for the span between two dates, sharing what they have in common: "Dec 1 – 21, 2026". */
 export function dateRangeFormat(
   options: Intl.DateTimeFormatOptions,
 ): (from: DateLike, to: DateLike) => string {
-  const f = new Intl.DateTimeFormat(LOCALE, options);
-  return (from, to) => f.formatRange(from, to);
+  const f = once(() => new Intl.DateTimeFormat(LOCALE, options));
+  return (from, to) => f().formatRange(from, to);
 }
 
 /** The day an instant falls on in a time zone, as `2026-12-20`: a key, not words. */
@@ -32,8 +41,8 @@ export function dayKey(at: DateLike, timeZone: string): string {
 }
 
 export function numberFormat(options: Intl.NumberFormatOptions = {}): (n: number) => string {
-  const f = new Intl.NumberFormat(LOCALE, options);
-  return (n) => f.format(n);
+  const f = once(() => new Intl.NumberFormat(LOCALE, options));
+  return (n) => f().format(n);
 }
 
 /** "2:40 PM" */
@@ -49,10 +58,10 @@ export const weekday = dateFormat({ weekday: "long" });
 /** "1,250" */
 export const count = numberFormat();
 
-const collator = new Intl.Collator(LOCALE);
+const collator = once(() => new Intl.Collator(LOCALE));
 
 /** Compares two names for sorting. */
-export const byText = (a: string, b: string): number => collator.compare(a, b);
+export const byText = (a: string, b: string): number => collator().compare(a, b);
 
 /** The computer's time zone ("Europe/Paris"). */
 export const localTimeZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;

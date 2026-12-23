@@ -37,8 +37,9 @@ export function Sheet({
 
   useLayoutEffect(() => {
     const el = box.current;
+    if (!open || !el) return;
     const a = opener.current?.getBoundingClientRect();
-    if (!open || !el || !a) return;
+    if (!a) return;
     const w = el.offsetWidth;
     const left = Math.min(Math.max(EDGE, a.left), window.innerWidth - EDGE - w);
     const top = a.bottom + GAP;

@@ -53,8 +53,9 @@ export function UsageCard({
   // Above the row, growing up from it as lines arrive.
   useLayoutEffect(() => {
     const el = box.current;
+    if (!open || !el) return;
     const a = opener.current?.getBoundingClientRect();
-    if (!open || !el || !a) return;
+    if (!a) return;
     el.style.left = `${Math.round(Math.max(EDGE, a.left))}px`;
     el.style.bottom = `${Math.round(window.innerHeight - a.top + GAP)}px`;
     el.style.maxHeight = `${Math.round(a.top - GAP - EDGE)}px`;
