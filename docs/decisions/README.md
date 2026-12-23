@@ -32,6 +32,7 @@ Record a decision here when:
 | 0018 | [A project's default access level, and what a repository may not ask for](0018-project-default-access.md) | 2026-12-22 |
 | 0019 | [Sixteen changes from Morgan's second look at the dev build](0019-dev-build-findings-round-2.md) | 2026-12-22 |
 | 0020 | [Eight follow-ups from the bug hunts, and idle provider processes](0020-bug-hunt-follow-ups.md) | 2026-12-23 |
+| 0021 | [Scrolling, long threads, the Run button and first frames](0021-threads-run-and-first-frames.md) | 2026-12-23 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.
