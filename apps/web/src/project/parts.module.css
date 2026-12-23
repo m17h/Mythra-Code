@@ -94,6 +94,7 @@
 .mono {
   font-family: var(--font-mono);
   font-size: var(--fs-code);
+  overflow-wrap: anywhere;
 }
 
 .tag {
@@ -410,4 +411,29 @@
 
 .addCheck {
   margin-top: var(--sp-12);
+}
+
+/* Too narrow for both: a row's control goes under its text instead of squeezing it */
+@media (max-width: 1023px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .rowText {
+    flex-basis: 160px;
+  }
+
+  .rowEnd {
+    max-width: 100%;
+  }
+
+  .segWide,
+  .scope {
+    max-width: 100%;
+  }
+
+  .segWide button,
+  .scope button {
+    padding-inline: var(--sp-6);
+  }
 }

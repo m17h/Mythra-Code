@@ -88,7 +88,10 @@
   gap: var(--sp-16);
   max-height: min(52vh, 420px);
   margin-top: var(--sp-16);
+  padding-bottom: var(--sp-16);
   overflow-y: auto;
+  /* The last line in sight fades instead of being cut; the padding is all it covers at the end. */
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-16)), transparent);
 }
 
 .sections section {

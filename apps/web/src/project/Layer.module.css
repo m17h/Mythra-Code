@@ -69,16 +69,27 @@
   line-height: var(--lh-title);
   font-weight: var(--fw-semibold);
   color: var(--text-1);
+  white-space: nowrap;
+}
+
+/* The name keeps its room; the folder's path gives way first. */
+.title > span {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title > .titleMeta {
+  flex: 0 1 auto;
+  max-width: none;
 }
 
 .titleMeta {
-  overflow: hidden;
   font-family: var(--font-mono);
   font-size: var(--fs-ui);
   font-weight: var(--fw-regular);
   color: var(--text-3);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .tile {
@@ -251,4 +262,15 @@
 
 .noteError {
   color: var(--negative);
+}
+
+/* The app's sidebar and this one side by side leave little: both give some room up */
+@media (max-width: 1023px) {
+  .nav {
+    width: 168px;
+  }
+
+  .in {
+    padding-inline: var(--sp-24);
+  }
 }

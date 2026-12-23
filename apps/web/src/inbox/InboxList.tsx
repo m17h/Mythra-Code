@@ -260,7 +260,7 @@ function Row({
               <ProviderLogo provider={{ id: thread.binding.provider }} />
             </span>
           )}
-          <span className={styles.ell}>
+          <span className={styles.ell} data-tip-overflow="">
             <b>{words.bold}</b>
             {words.what && <span className={styles.what}> {words.what}</span>}
           </span>

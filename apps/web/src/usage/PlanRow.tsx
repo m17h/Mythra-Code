@@ -273,7 +273,9 @@ function LineRow({ line }: { line: Line }) {
         {share.near && <span className={s.dot} aria-hidden="true" />}
         {share.text}
       </span>
-      <span className={line.urgent ? `${s.detail} ${s.near}` : s.detail}>{line.detail}</span>
+      <span className={line.urgent ? `${s.detail} ${s.near}` : s.detail} data-tip-overflow="">
+        {line.detail}
+      </span>
       <span className={s.action}>{line.action}</span>
     </div>
   );

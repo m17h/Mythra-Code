@@ -89,7 +89,11 @@ export function LayerShell({
         <IconButton icon="arrow-left" label="Back" kbd="Esc" onClick={onClose} />
         <h1 className={styles.title}>
           {title}
-          {meta && <span className={styles.titleMeta}>{meta}</span>}
+          {meta && (
+            <span className={styles.titleMeta} data-tip-overflow="">
+              {meta}
+            </span>
+          )}
         </h1>
         {actions}
       </header>

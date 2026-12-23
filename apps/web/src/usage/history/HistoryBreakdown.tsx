@@ -215,45 +215,47 @@ export function HistoryBreakdown({
       {sorted.length === 0 ? (
         <p className={styles.empty}>No requests in this range.</p>
       ) : (
-        <table className={styles.tbl}>
-          <thead>
-            <tr>
-              {head("name", BY_ACCOUNT.find((b) => b.value === by)?.label ?? "")}
-              {COLS.map((c) => head(c.key, c.key === "cost" ? costLabel : c.label))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => {
-              const a = r.amount;
-              const noPrice = a.costUsd === 0 && a.unpricedTokens > 0;
-              const mixed = a.unpricedTokens > 0 && a.costUsd > 0;
-              return (
-                <tr key={r.key}>
-                  <td>{r.name}</td>
-                  <td>{count(a.requests)}</td>
-                  <td>{formatTokens(a.tokens.input)}</td>
-                  <td>{formatTokens(a.tokens.output)}</td>
-                  <td>{formatTokens(a.tokens.reasoning)}</td>
-                  <td>{formatTokens(a.tokens.cacheRead)}</td>
-                  <td>{formatTokens(a.tokens.cacheWrite)}</td>
-                  <td
-                    className={noPrice ? styles.quiet : styles.cost}
-                    data-tip={
-                      noPrice
-                        ? "Not in the pricing table, so its tokens aren't in the estimate"
-                        : mixed
-                          ? `Leaves out ${formatTokens(a.unpricedTokens)} tokens with no price`
-                          : undefined
-                    }
-                  >
-                    {noPrice ? "no price" : formatUsd(a.costUsd)}
-                    {mixed && <span className={styles.mark}>*</span>}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className={styles.wide}>
+          <table className={styles.tbl}>
+            <thead>
+              <tr>
+                {head("name", BY_ACCOUNT.find((b) => b.value === by)?.label ?? "")}
+                {COLS.map((c) => head(c.key, c.key === "cost" ? costLabel : c.label))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r) => {
+                const a = r.amount;
+                const noPrice = a.costUsd === 0 && a.unpricedTokens > 0;
+                const mixed = a.unpricedTokens > 0 && a.costUsd > 0;
+                return (
+                  <tr key={r.key}>
+                    <td>{r.name}</td>
+                    <td>{count(a.requests)}</td>
+                    <td>{formatTokens(a.tokens.input)}</td>
+                    <td>{formatTokens(a.tokens.output)}</td>
+                    <td>{formatTokens(a.tokens.reasoning)}</td>
+                    <td>{formatTokens(a.tokens.cacheRead)}</td>
+                    <td>{formatTokens(a.tokens.cacheWrite)}</td>
+                    <td
+                      className={noPrice ? styles.quiet : styles.cost}
+                      data-tip={
+                        noPrice
+                          ? "Not in the pricing table, so its tokens aren't in the estimate"
+                          : mixed
+                            ? `Leaves out ${formatTokens(a.unpricedTokens)} tokens with no price`
+                            : undefined
+                      }
+                    >
+                      {noPrice ? "no price" : formatUsd(a.costUsd)}
+                      {mixed && <span className={styles.mark}>*</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       {(sorted.length > FIRST || partly) && (
         <div className={styles.tableFoot}>

@@ -23,6 +23,19 @@
   box-shadow: inset 1px 0 0 var(--line-2);
 }
 
+/* No room for the two side by side: dark goes under light */
+@media (max-width: 1023px) {
+  .preview {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 232px;
+    height: auto;
+  }
+
+  .pvw + .pvw {
+    box-shadow: inset 0 1px 0 var(--line-2);
+  }
+}
+
 .side {
   display: grid;
   flex: none;
@@ -35,16 +48,15 @@
 }
 
 .prow {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-6);
   height: calc(var(--sp-20) * var(--density));
   padding: 0 var(--sp-6);
   border-radius: var(--r-xs);
   overflow: hidden;
   font-size: calc(var(--fs-meta) * 0.875);
+  line-height: calc(var(--sp-20) * var(--density));
   color: var(--text-2);
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .project {
@@ -66,6 +78,7 @@
   margin-right: var(--sp-4);
   border-radius: 50%;
   background: var(--accent);
+  vertical-align: middle;
 }
 
 .main {
@@ -151,10 +164,11 @@
   background: var(--key);
 }
 
+/* Under the small sidebar's rows, where nothing else is drawn */
 .modeTag {
   position: absolute;
-  top: var(--sp-8);
-  right: var(--sp-8);
+  bottom: var(--sp-12);
+  left: var(--sp-12);
   font-size: calc(var(--fs-meta) * 0.875);
   color: var(--text-3);
 }

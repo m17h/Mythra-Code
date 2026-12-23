@@ -115,3 +115,26 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* No room for the name's column beside the sidebar: the name goes over its lines, with the first
+ * line's controls at its right. */
+@media (max-width: 1023px) {
+  .box {
+    grid-template-columns: max-content 56px max-content minmax(0, 1fr);
+  }
+
+  .group {
+    position: relative;
+  }
+
+  .name,
+  .line {
+    grid-column: 1 / -1;
+  }
+
+  .action {
+    position: absolute;
+    top: var(--sp-6);
+    right: 0;
+  }
+}

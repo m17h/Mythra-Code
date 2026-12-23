@@ -128,6 +128,20 @@
   padding: var(--sp-4) var(--sp-8) var(--sp-16);
 }
 
+/* The last row in sight fades instead of being cut (painted, not a mask). It lies in the list's
+ * bottom padding, so at the end it covers nothing. */
+.list::after {
+  content: "";
+  position: sticky;
+  z-index: 1;
+  bottom: calc(var(--sp-16) * -1);
+  display: block;
+  height: var(--sp-16);
+  margin-bottom: calc(var(--sp-16) * -1);
+  background: linear-gradient(to bottom, transparent, var(--bg-app));
+  pointer-events: none;
+}
+
 /* A removed project's rows on their way out, over the list (projectsGlide.tsx) */
 .ghosts {
   position: absolute;

@@ -35,7 +35,10 @@
 }
 
 .exOut {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--fw-medium);
   color: var(--text-1);
 }

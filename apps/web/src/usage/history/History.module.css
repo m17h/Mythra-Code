@@ -653,4 +653,13 @@ svg[data-active] .col:not([data-on]) {
     flex-basis: 100%;
     margin-left: 0;
   }
+
+  /* The breakdown's columns keep their room and scroll by themselves, not the page with them */
+  .wide {
+    overflow-x: auto;
+  }
+
+  .wide td:first-child {
+    min-width: 140px;
+  }
 }

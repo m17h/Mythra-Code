@@ -18,9 +18,15 @@
 
 .setHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--sp-16);
+  gap: var(--sp-12) var(--sp-16);
+}
+
+/* Too narrow for both: the control goes under the text instead of squeezing it */
+.setHead > :first-child {
+  flex: 1 1 320px;
 }
 
 .group {
@@ -341,4 +347,19 @@
 .log pre {
   max-block-size: 320px;
   overflow-y: auto;
+}
+
+/* Too narrow for both: a row's control goes under its text instead of squeezing it */
+@media (max-width: 1023px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .rowText {
+    flex-basis: 160px;
+  }
+
+  .rowEnd {
+    max-width: 100%;
+  }
 }
