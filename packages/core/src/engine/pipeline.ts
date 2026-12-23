@@ -12,6 +12,7 @@ import { openRequestInStep, requestEvent } from "./requests.ts";
 import { clean } from "./support.ts";
 import { ToolOutputs } from "./tool-output.ts";
 import { turnEvent } from "./turns.ts";
+import { usedSince } from "./usage-since.ts";
 import type { ThreadStep } from "./view.ts";
 
 const TEXT_FLUSH_MS = 50;
@@ -243,7 +244,7 @@ export async function handleEvent(
     case "usage": {
       // Read once, outside the step: reading moves the base on, and a step can run again.
       const base = ev.usage.scope === "cumulative" ? host.usageBase(ev.usage) : null;
-      await host.step((s) => recordUsage(s, host, stream, ev.usage, base));
+      await host.step((s) => recordUsage(s, host, stream, usedSince(ev.usage, base)));
       return;
     }
     case "turn.started":
@@ -303,15 +304,7 @@ export async function streamBroken(host: PipelineHost, stream: TurnStream): Prom
   });
 }
 
-function recordUsage(
-  s: ThreadStep,
-  host: PipelineHost,
-  stream: TurnStream,
-  u: TokenUsage,
-  base: TokenUsage | null,
-): void {
-  const d = (k: "inputTokens" | "outputTokens" | "cachedInputTokens") =>
-    Math.max(0, u[k] - (base?.[k] ?? 0));
+function recordUsage(s: ThreadStep, host: PipelineHost, stream: TurnStream, u: TokenUsage): void {
   // The turn's own binding: a billing switched since the thread's last send must not change who
   // this turn's usage counts against (estimated cost and spending limits are API-key only).
   const b = streamTurn(s, stream)?.binding ?? s.thread.binding;
@@ -326,11 +319,11 @@ function recordUsage(
       project_id: s.thread.projectId,
       thread_id: s.thread.id,
       turn_id: stream.turnId,
-      input_tokens: d("inputTokens"),
-      output_tokens: d("outputTokens"),
-      cached_input_tokens: d("cachedInputTokens"),
+      input_tokens: u.inputTokens,
+      output_tokens: u.outputTokens,
+      cached_input_tokens: u.cachedInputTokens,
       reasoning_tokens: u.reasoningTokens ?? null,
-      estimated_cost_usd: base ? null : u.costUsdHint,
+      estimated_cost_usd: u.costUsdHint,
     }),
   );
   const usage = host.io.ports.features.usage;
