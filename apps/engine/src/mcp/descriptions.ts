@@ -169,6 +169,27 @@ export function offeredTools<T extends AgentToolName>(
   );
 }
 
+/**
+ * What the chat can show in a reply, and how little of it to use. The same bytes in every session, so
+ * it never costs a prompt cache. The tags are the ones apps/web/src/timeline/markdown/marks.ts knows:
+ * change them together.
+ */
+const FORMATTING = [
+  "## Formatting replies",
+  "Your replies can use **bold**, *italics*, <u>underline</u> and <mark>highlight</mark>. Use them",
+  "sparingly, only where they help the reader; most replies need little or none.",
+  "- Bold: the one thing not to miss. Italics: a term, or a light touch. Underline: rarely.",
+  "- Highlight: at most one key phrase, and only in a long answer.",
+  "- Mark a few words at a time, never whole sentences or paragraphs.",
+  "- The two tags work only in replies: anywhere else they show as typed.",
+].join("\n");
+
+/** Every block a session's agent is told, in order: in its prompt, or by `/mcp` (quirk: CURSOR-018). */
+export const instructionBlocks = (p: InstructionProfile): string[] => [
+  agentInstructions(p),
+  FORMATTING,
+];
+
 /** The §2.4 block, generated from what this session can do; always under 2 KB. */
 export function agentInstructions(p: InstructionProfile): string {
   const lines = ["## Mythra tools"];

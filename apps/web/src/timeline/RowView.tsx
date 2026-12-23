@@ -112,6 +112,7 @@ function AssistantText({ item }: { item: ItemOf<"assistant"> }) {
             text={item.streaming ? settled(item.text) : item.text}
             itemKey={item.id}
             openUrl={env.openUrl}
+            streaming={item.streaming}
           />
         </FileLinks>
         {!item.streaming && (

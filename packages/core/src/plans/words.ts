@@ -15,7 +15,7 @@ export function nameOf(item: Pick<PlanItem, "id" | "text">): string {
 export function plain(text: string): string {
   return text
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|`)/g, "")
+    .replace(/<\/?(?:u|mark)>|\*\*|__|`/gi, "")
     .replace(/\s+/g, " ")
     .trim();
 }

@@ -9,6 +9,6 @@ export function nameOf(item: { id: string | null; text: string }, chars = 40): s
 export function plain(text: string): string {
   return text
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|`)/g, "")
+    .replace(/<\/?(?:u|mark)>|\*\*|__|`/gi, "")
     .trim();
 }

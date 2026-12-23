@@ -15,6 +15,7 @@ export function Markdown({
   itemKey,
   openUrl,
   visuals = true,
+  streaming = false,
 }: {
   text: string;
   /** Stable id of the item, for the visuals' remembered heights. */
@@ -22,6 +23,8 @@ export function Markdown({
   openUrl: OpenUrl;
   /** False outside a timeline, which is what can show them: they stay the code they came as. */
   visuals?: boolean;
+  /** More of it is coming: marks open at its end are drawn before they close. */
+  streaming?: boolean;
 }) {
   const segments = visuals ? splitFencedVisuals(text) : [{ type: "text" as const, text }];
   const out: ReactNode[] = [];
@@ -40,43 +43,50 @@ export function Markdown({
       );
       return;
     }
-    for (const block of parseBlocks(seg.text)) {
-      out.push(<BlockView key={`b${n++}`} block={block} openUrl={openUrl} />);
-    }
+    const blocks = parseBlocks(seg.text);
+    blocks.forEach((block, i) => {
+      const tail = streaming && si === segments.length - 1 && i === blocks.length - 1;
+      out.push(<BlockView key={`b${n++}`} block={block} openUrl={openUrl} tail={tail} />);
+    });
   });
   return <div className={styles.prose}>{out}</div>;
 }
 
 const BlockView = memo(
-  function BlockView({ block, openUrl }: { block: Block; openUrl: OpenUrl }) {
-    return renderBlock(block, openUrl);
+  function BlockView({ block, openUrl, tail }: { block: Block; openUrl: OpenUrl; tail: boolean }) {
+    return renderBlock(block, openUrl, tail);
   },
-  (a, b) => a.block.src === b.block.src && a.openUrl === b.openUrl,
+  (a, b) => a.block.src === b.block.src && a.openUrl === b.openUrl && a.tail === b.tail,
 );
 
-function renderBlocks(blocks: Block[], openUrl: OpenUrl): ReactNode[] {
-  // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional; memo compares their source
-  return blocks.map((b, i) => <BlockView key={`b${i}`} block={b} openUrl={openUrl} />);
+/** `tail`: the last of them is still being written. */
+function renderBlocks(blocks: Block[], openUrl: OpenUrl, tail: boolean): ReactNode[] {
+  return blocks.map((b, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional; memo compares their source
+    <BlockView key={`b${i}`} block={b} openUrl={openUrl} tail={tail && i === blocks.length - 1} />
+  ));
 }
 
-function renderBlock(block: Block, openUrl: OpenUrl): ReactNode {
+function renderBlock(block: Block, openUrl: OpenUrl, tail: boolean): ReactNode {
   switch (block.type) {
     case "paragraph":
-      return <p>{renderInline(block.text, openUrl)}</p>;
+      return <p>{renderInline(block.text, openUrl, "i", tail)}</p>;
     case "heading": {
       const H = (["h3", "h3", "h4", "h5", "h6", "h6"] as const)[block.level - 1] ?? "h6";
-      return <H className={styles[`h${block.level}`]}>{renderInline(block.text, openUrl)}</H>;
+      return (
+        <H className={styles[`h${block.level}`]}>{renderInline(block.text, openUrl, "i", tail)}</H>
+      );
     }
     case "code":
       return <CodeBlock code={block.text} language={block.lang || undefined} />;
     case "quote":
-      return <blockquote>{renderBlocks(block.blocks, openUrl)}</blockquote>;
+      return <blockquote>{renderBlocks(block.blocks, openUrl, tail)}</blockquote>;
     case "hr":
       return <hr />;
     case "list": {
       const items = block.items.map((item, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: list items have no identity but their place
-        <li key={i}>{renderBlocks(item, openUrl)}</li>
+        <li key={i}>{renderBlocks(item, openUrl, tail && i === block.items.length - 1)}</li>
       ));
       return block.ordered ? (
         <ol start={block.start === 1 ? undefined : block.start}>{items}</ol>

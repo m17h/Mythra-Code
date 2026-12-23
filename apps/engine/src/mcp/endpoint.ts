@@ -6,7 +6,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { engine } from "@mythra/core";
 import { MCP_INSTRUCTIONS_HEADER } from "@mythra/provider-kit";
-import { ALWAYS_LOAD, ALWAYS_LOAD_FOR_ALL, agentInstructions } from "./descriptions.ts";
+import { ALWAYS_LOAD, ALWAYS_LOAD_FOR_ALL, instructionBlocks } from "./descriptions.ts";
 import type { McpEngine } from "./engine-calls.ts";
 import {
   bearerOf,
@@ -61,15 +61,13 @@ export function createMcpEndpoint(o: McpEndpointOptions): McpEndpoint {
           alwaysLoad: canDelegate ? [...ALWAYS_LOAD] : [...ALWAYS_LOAD_FOR_ALL],
         },
       ],
-      instructions: [
-        agentInstructions({
-          depth: p.depth,
-          maxDepth: p.maxDepth,
-          canDelegate,
-          chat,
-          asks: p.asks === true,
-        }),
-      ],
+      instructions: instructionBlocks({
+        depth: p.depth,
+        maxDepth: p.maxDepth,
+        canDelegate,
+        chat,
+        asks: p.asks === true,
+      }),
     };
   };
 

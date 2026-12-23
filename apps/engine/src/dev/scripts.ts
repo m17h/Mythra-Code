@@ -319,17 +319,18 @@ export function limitTurn(retryAt: string): FakeTurn {
   };
 }
 
-/** A chat's plain answer: no project, no files. */
+/** A chat's plain answer: no project, no files. It has every inline mark a reply can use. */
 export const CHAT_FLAGS_TURN: FakeTurn = {
   steps: [
     text(
       [
         "Name a flag for **what it changes**, not for the ticket: `checkout.new-summary` says more",
-        "than `JIRA-1234` a year from now.",
+        "than `JIRA-1234` a year from now. Every flag is a *promise to delete code later*, so",
+        "<mark>give each one an owner and a date to remove it</mark>.",
         "",
         "- Start with the area: `billing.`, `search.`, `checkout.`",
-        "- Describe the new behaviour, so `on` means the new thing.",
-        "- Give each flag an owner and a date to remove it.",
+        "- Describe the new behaviour, so `on` <u>always</u> means the new thing.",
+        "- Clear out [stale flags](https://example.com/flags) every month.",
       ].join("\n"),
     ),
     usage(2_100, 180, null),

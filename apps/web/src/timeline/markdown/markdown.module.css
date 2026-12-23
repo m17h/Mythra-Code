@@ -60,8 +60,28 @@
   font-style: italic;
 }
 
+/* An agent's own emphasis (marks.ts). A line in the ink's grey: a link's is blue, and so are its words. */
+.prose u {
+  text-decoration: underline;
+  text-decoration-color: var(--text-3);
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.2em;
+}
+
+.prose mark {
+  padding: 0.08em 0.2em;
+  border-radius: var(--r-xs);
+  background: var(--highlight);
+  color: var(--text-1);
+  box-decoration-break: clone; /* over two lines, each end is rounded */
+}
+
 .prose del {
   color: var(--text-3);
+}
+
+.prose mark del {
+  color: inherit; /* --text-3 is too faint on the highlight */
 }
 
 .web {

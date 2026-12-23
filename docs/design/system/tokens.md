@@ -56,6 +56,7 @@ Translucent tokens are shown flattened on `--bg-content`.
 | `--positive` / `--negative` | passed / failed | #277358 / #b34137 | #80cdab / #f59589 |
 | `--live` | the Run dot | #2a9d67 | #65d097 |
 | `--focus` / `--link` | focus rings, resize handles / links | #4174b4 / #30629b | #94bff3 / #9ecafa |
+| `--highlight` | a phrase an agent highlights in a reply, nothing else | #f7edc4 | #514727 |
 | `--tip-bg` | tooltips (inverted in light, lifted in dark) | #24262b | #353739 |
 | `--caption-close` / `--on-caption-close` | the Windows close button under the pointer | #c42b1c / white | #c42b1c / white |
 | `--diff-add`, `--diff-del`, `--ansi-*` | diffs, terminal colours | | |
@@ -71,6 +72,8 @@ Translucent tokens are shown flattened on `--bg-content`.
 - **Status is green and red only.** Stale evidence is ghosted (`--ghost`, 45%), never yellow. Running is
   a grey spinner.
 - **Focus and links share one blue** that is never an accent preset, so a ring can't read as "needs you".
+- **A highlight is soft straw** (`--highlight`), under `--text-1`: an agent's emphasis, never a status or
+  something that needs you.
 - **Lines and fills are translucent ink**, so they sit on any surface without new tokens.
 - No accent preset sits on a status hue (passed 165°, failed 28°). Graphite is the no-colour accent. Green (142°)
   is a leaf green with twice the chroma of "passed". It replaced amber, which was too close to orange; a saved amber becomes green.
@@ -86,6 +89,7 @@ Text needs 4.5:1, dots and rings 3:1. Worst case across every theme and accent:
 | `accent-text` on the request card | 4.85 | 8.0 | 4.85 |
 | `accent` dot on the sidebar | 3.05 | 7.9 | 3.05 (orange) |
 | `positive` / `negative` on content | 5.7 / 5.6 | 9.0 / 7.7 | 5.6 |
+| `text-1` / `link` on `highlight` (default theme) | 13.7 / 5.3 | 8.2 / 5.4 | 5.3 |
 | `focus` ring on content | 4.8 | 8.8 | 4.8 |
 
 Change a colour and you re-measure it (round 3.1's system.md §2.4 has the method).

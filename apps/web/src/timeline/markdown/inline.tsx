@@ -1,9 +1,10 @@
-// Inline markdown: code spans, emphasis, strikethrough, links, autolinks and hard breaks, as React
-// nodes. Only web links (WebLink.tsx) and files the engine finds (FileLinks.tsx) become links, and the engine
+// Inline markdown: code spans, emphasis, strikethrough, underline and highlight (marks.ts), links,
+// autolinks and hard breaks, as React nodes. Only web links (WebLink.tsx) and files the engine finds (FileLinks.tsx) become links, and the engine
 // opens them (`host.openUrl`, `host.reveal`), never the app's own window.
 import type { ReactNode } from "react";
 import { CodeSpan, FileLink } from "./FileLinks.tsx";
 import { barePath, codePath, linkPath } from "./fileRef.ts";
+import { closeDelim, codeEnd, emphasisAt, opensPhrase, runEnd, tagAt } from "./marks.ts";
 import { type OpenUrl, WebLink } from "./WebLink.tsx";
 import { bareUrl, trimUrl, webUrl } from "./webLink.ts";
 
@@ -25,25 +26,17 @@ function closeBracket(s: string, from: number): number {
   return -1;
 }
 
-/** Where a delimiter run closes emphasis opened at `from`: non-space inside, or -1. */
-function closeDelim(s: string, delim: string, from: number): number {
-  const inner = from + delim.length;
-  if (s[inner] === undefined || /\s/.test(s[inner] as string)) return -1;
-  let j = s.indexOf(delim, inner + 1);
-  while (j !== -1) {
-    if (!/\s/.test(s[j - 1] as string) && s[j - 1] !== "\\") {
-      // `*` alone mustn't close on half of a `**`.
-      if (delim.length === 2 || s[j + 1] !== delim) return j;
-      j = s.indexOf(delim, j + 2);
-      continue;
-    }
-    j = s.indexOf(delim, j + 1);
-  }
-  return -1;
-}
-
-/** `openUrl` null: these are a link's own words, and nothing in them is another link. */
-export function renderInline(s: string, openUrl: OpenUrl | null, key = "i"): ReactNode[] {
+/**
+ * `openUrl` null: these are a link's own words, and nothing in them is another link. `tail`: more of
+ * it is still being written, so a mark that isn't closed yet is drawn as far as it goes, instead of
+ * showing its `**` or `<mark>` until the end arrives.
+ */
+export function renderInline(
+  s: string,
+  openUrl: OpenUrl | null,
+  key = "i",
+  tail = false,
+): ReactNode[] {
   const out: ReactNode[] = [];
   let buf = "";
   let n = 0;
@@ -74,10 +67,10 @@ export function renderInline(s: string, openUrl: OpenUrl | null, key = "i"): Rea
       }
     }
     if (c === "`") {
-      const run = /^`+/.exec(rest)?.[0] ?? "`";
-      const close = new RegExp(`(?<!\`)${run}(?!\`)`).exec(s.slice(i + run.length));
-      if (close) {
-        const body = s.slice(i + run.length, i + run.length + close.index).replace(/\n/g, " ");
+      const inner = runEnd(s, i, "`");
+      const end = codeEnd(s, i);
+      if (end !== -1) {
+        const body = s.slice(inner, end - (inner - i)).replace(/\n/g, " ");
         const trimmed = /^ .* $/.test(body) && body.trim() ? body.slice(1, -1) : body;
         // Agents write a running server's address as code: that is a link too.
         const url = openUrl && webUrl(trimmed);
@@ -90,11 +83,13 @@ export function renderInline(s: string, openUrl: OpenUrl | null, key = "i"): Rea
             <CodeSpan key={k()} text={trimmed} />
           ),
         );
-        i += run.length + close.index + run.length;
+        i = end;
         continue;
       }
-      buf += run;
-      i += run.length;
+      // Code that's still being written: nothing in it is a mark or a link yet.
+      const to = tail ? s.length : inner;
+      buf += s.slice(i, to);
+      i = to;
       continue;
     }
     if (c === "[") {
@@ -160,7 +155,7 @@ export function renderInline(s: string, openUrl: OpenUrl | null, key = "i"): Rea
         continue;
       }
     }
-    if (c === "~" && rest.startsWith("~~")) {
+    if (/^~~[^\s~]/.test(rest)) {
       const j = closeDelim(s, "~~", i);
       if (j !== -1) {
         node(<del key={k()}>{renderInline(s.slice(i + 2, j), openUrl, k())}</del>);
@@ -168,28 +163,34 @@ export function renderInline(s: string, openUrl: OpenUrl | null, key = "i"): Rea
         continue;
       }
     }
-    if (c === "*" || c === "_") {
-      // Intraword underscores (snake_case) are never emphasis.
-      const wordBefore = c === "_" && /\w/.test(s[i - 1] ?? "");
-      const double = s[i + 1] === c ? c + c : null;
-      if (!wordBefore) {
-        if (double) {
-          const j = closeDelim(s, double, i);
-          if (j !== -1 && !(c === "_" && /\w/.test(s[j + 2] ?? ""))) {
-            node(<strong key={k()}>{renderInline(s.slice(i + 2, j), openUrl, k())}</strong>);
-            i = j + 2;
-            continue;
-          }
-        }
-        const j = closeDelim(s, c, i);
-        if (j !== -1 && !(c === "_" && /\w/.test(s[j + 1] ?? ""))) {
-          node(<em key={k()}>{renderInline(s.slice(i + 1, j), openUrl, k())}</em>);
-          i = j + 1;
-          continue;
-        }
+    if (c === "<") {
+      const m = tagAt(s, i);
+      if (m && (m.end !== -1 || tail)) {
+        const open = m.end === -1;
+        const words = renderInline(s.slice(m.from, open ? s.length : m.end), openUrl, k(), open);
+        node(<m.tag key={k()}>{words}</m.tag>);
+        i = m.next;
+        continue;
       }
-      buf += double ?? c;
-      i += double ? 2 : 1;
+    }
+    if (c === "*" || c === "_") {
+      const m = emphasisAt(s, i);
+      if (m) {
+        const Tag = m.size === 2 ? "strong" : "em";
+        node(<Tag key={k()}>{renderInline(s.slice(i + m.size, m.end), openUrl, k())}</Tag>);
+        i = m.end + m.size;
+        continue;
+      }
+      const open = tail && c === "*" ? opensPhrase(s, i) : 0;
+      if (open) {
+        const words = renderInline(s.slice(i + open), openUrl, k(), true);
+        const inner = open === 1 ? words : <strong key={k()}>{words}</strong>;
+        node(open === 2 ? inner : <em key={k()}>{inner}</em>);
+        break;
+      }
+      const to = runEnd(s, i, c);
+      buf += s.slice(i, to);
+      i = to;
       continue;
     }
     if (c === "\n") {

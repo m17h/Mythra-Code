@@ -77,7 +77,7 @@ export function leadsElsewhere(label: string, url: string): boolean {
   if (!host) return true;
   const { username, password } = new URL(url);
   if (username || password) return true;
-  for (const m of label.replace(/[*`~\\]/g, "").matchAll(NAMES_A_HOST)) {
+  for (const m of label.replace(/<\/?(?:u|mark)>|[*`~\\]/gi, "").matchAll(NAMES_A_HOST)) {
     const name = m[2] ?? "";
     // "socket.io" and "ASP.NET" are products as often as sites: only a scheme makes them one.
     if (!m[1] && FILE_LIKE.test(name)) continue;
