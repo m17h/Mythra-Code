@@ -10,7 +10,7 @@ precision highp float;
 precision highp int;
 `;
 
-const RAMP = `
+export const RAMP = `
 float ramp(float front, float key, float width) {
   return clamp((front * (1.0 + width) - key) / width, 0.0, 1.0);
 }
@@ -23,7 +23,7 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aTint;   // along, across, part
 layout(location = 3) in vec4 iFrom;   // xyz: where it starts (a flower's place in the bunch)
-layout(location = 4) in vec4 iTo;     // xyz: where it belongs; w: when it sets off
+layout(location = 4) in vec4 iTo;     // xyz: where it belongs; w: when it sets off (a blade: when the gust gets to it)
 layout(location = 5) in vec4 iSize;   // xyz; w: yaw
 layout(location = 6) in vec4 iTilt;   // xy: lean; z: when it arrives; w: when it goes
 layout(location = 7) in vec4 iColA;   // w: gloss
@@ -105,9 +105,12 @@ void main() {
     w = iTo.xyz * vec3(mix(0.6, 1.0, up), up, mix(0.6, 1.0, up)) + r * p;
     n = r * n;
   } else if (uKind == 2) {                            // a blade of grass
-    float s = p.y, h = iSize.y * grow;
+    // Held down by the leaves, it springs up when the gust takes them, and is bowled over by it.
+    float freed = ramp(uStage.z, iTo.w, 0.5);
+    float up = smoothstep(0.1, 0.75, freed) + 0.2 * sin(3.14159 * smoothstep(0.45, 1.0, freed));
+    float s = p.y, h = iSize.y * grow * mix(0.18, 1.0, up);
     float g = gust(iTo.xz);
-    vec2 bend = iTilt.xy + wind(iTo.xz * 1.3) * 0.09 + vec2(0.42, 0.26) * g;
+    vec2 bend = iTilt.xy + wind(iTo.xz * 1.3) * 0.09 + vec2(0.42, 0.26) * g + vec2(0.95, 0.12) * sin(3.14159 * freed);
     vec2 side = vec2(cos(iSize.w), sin(iSize.w));
     w = iTo.xyz + vec3(side.x * p.x * iSize.x, 0.0, side.y * p.x * iSize.x) * min(1.0, grow * 2.0);
     w += vec3(bend.x * s * s, s * (1.0 - 0.22 * dot(bend, bend) * s), bend.y * s * s) * h;

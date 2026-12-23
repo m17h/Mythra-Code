@@ -1,8 +1,8 @@
 import { linear, type Vec3 } from "./gl.ts";
 import { Darts, fronts, type Instance } from "./instances.ts";
-import { type Field, look, PIECES, world } from "./mark.ts";
+import { type Field, look, PIECES, seeded, world } from "./mark.ts";
 
-/** The living half of the scene: the bunch of flowers, the leaves, the grass. */
+/** The living half of the scene: the bunch of flowers, the grass. The autumn leaves are autumn.ts. */
 type Random = () => number;
 const pick = <T>(from: readonly T[], random: Random): T =>
   from[Math.floor(random() * from.length)] as T;
@@ -43,7 +43,6 @@ export interface Garden {
   daisy: Instance[];
   stems: Instance[];
   bedLeaves: Instance[];
-  leaves: Instance[];
   grass: Instance[];
   /** Daisies where the caret is, while the rest is leaves and grass. */
   meadow: Instance[];
@@ -54,6 +53,9 @@ export interface Garden {
 
 const BUNCH_RADIUS = 2.55;
 
+/** Where the grass and all planted after it were always sown from, so they grow as they did. */
+export const SOWN = 1509280142;
+
 export function plantGarden(field: Field, random: Random): Garden {
   const garden: Garden = {
     gerbera: [],
@@ -62,15 +64,13 @@ export function plantGarden(field: Field, random: Random): Garden {
     daisy: [],
     stems: [],
     bedLeaves: [],
-    leaves: [],
     grass: [],
     meadow: [],
     garland: [],
     garlandDahlias: [],
     garlandLeaves: [],
   };
-  flowers(garden, field, random);
-  leaves(garden, field, random);
+  flowers(garden, field, seeded(20));
   grass(garden, field, random);
   garland(garden, random);
   return garden;
@@ -179,49 +179,6 @@ function flower(
   }
 }
 
-function leaves(garden: Garden, field: Field, random: Random) {
-  const darts = new Darts(24, 1);
-  for (let i = 0; i < 90000; i++) {
-    const [x, y] = [150 + random() * 710, 130 + random() * 750];
-    const { piece, edge } = field.at(x, y);
-    if (piece < 0 || piece === PIECES.caret || edge < 1) continue;
-    if (!darts.add(x, y, edge < 16 ? 4.6 : 7.4)) continue;
-    // Leaves lie along the edge near it, so none pokes out, and fan freely inside.
-    const e = 6;
-    const slope = Math.atan2(
-      signed(field, x, y + e) - signed(field, x, y - e),
-      signed(field, x + e, y) - signed(field, x - e, y),
-    );
-    const along = slope + (random() < 0.5 ? 1 : -1) * (Math.PI / 2 - 0.35);
-    const inward = Math.min(1, edge / 45);
-    const angle = along + (random() - 0.5) * (0.4 + inward * 2.2);
-    let length = (30 + inward * 28) * (0.8 + random() * 0.45);
-    for (let k = 0; k < 5; k++) {
-      const tip = field.at(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
-      if (tip.piece === piece) break;
-      length *= 0.72;
-    }
-    if (length < 9) continue;
-    const size = length / 100;
-    garden.leaves.push({
-      to: [world(x, 0), 0.06 + random() * 0.24, world(y, 1)],
-      size: [size * 1.25, size, size],
-      yaw: Math.PI / 2 - angle,
-      tilt: [0.08 + random() * 0.4, 0],
-      arrive: fronts.fall(x, y) * 0.85 + random() * 0.15,
-      leave: fronts.ring(x, y) * 0.9 + random() * 0.1,
-      colour: vary(pick(LEAF_TONES[piece] ?? [], random), 0.35, random),
-      gloss: 0.16,
-      second: linear(piece === PIECES.fold ? 0x5c9a5a : 0xdcebaa),
-    });
-  }
-}
-
-const signed = (field: Field, x: number, y: number) => {
-  const { piece, edge } = field.at(x, y);
-  return piece < 0 ? -edge : edge;
-};
-
 function grass(garden: Garden, field: Field, random: Random) {
   const step = 5.1;
   for (let y = 150; y < 856; y += step)
@@ -239,6 +196,7 @@ function grass(garden: Garden, field: Field, random: Random) {
       const lean = 0.2 + random() * 0.45;
       garden.grass.push({
         to: [world(px, 0), 0, world(py, 1)],
+        order: fronts.sweep(px, py),
         size: [0.05 + random() * 0.03, height, 1],
         yaw: random() * 3.14,
         tilt: [Math.cos(a) * lean, Math.sin(a) * lean],
