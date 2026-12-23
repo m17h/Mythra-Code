@@ -35,10 +35,13 @@ export function AgentsList({
   threadId,
   agents: { active, finished },
   shown,
+  onOpen,
 }: {
   threadId: string | undefined;
   agents: ThreadAgents;
   shown: boolean;
+  /** A row was pressed, before its thread opens. */
+  onOpen?: () => void;
 }) {
   const navigate = useNavigate();
   const { agentId } = useParams({ strict: false }) as { agentId?: string };
@@ -58,6 +61,7 @@ export function AgentsList({
   const openAgent = (c: Child) => {
     if (!thread) return;
     noteOpened(c.childThreadId, "panel");
+    onOpen?.();
     void navigate({
       to: "/projects/$projectId/threads/$threadId/agents/$agentId",
       params: {

@@ -330,9 +330,5 @@ export function useVoice({
 /** The composer is on screen: not under Settings, a pushed agent view, or a modal dialog. */
 function onScreen(el: HTMLElement | null) {
   if (!el?.isConnected || el.closest("[inert]")) return false;
-  try {
-    return !document.querySelector("dialog[open]:modal");
-  } catch {
-    return true;
-  }
+  return !document.querySelector('[data-state="open"] > [aria-modal="true"]');
 }

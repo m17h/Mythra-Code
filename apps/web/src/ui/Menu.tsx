@@ -77,7 +77,8 @@ export function Menu({
     const first =
       el.querySelector<HTMLElement>(`${ITEMS}[aria-checked="true"]`) ??
       el.querySelector<HTMLElement>(ITEMS);
-    first?.focus();
+    // With nothing to choose, the menu itself takes focus, so Esc still closes it.
+    (first ?? el).focus();
   }, [open, align]);
 
   useEffect(() => {
@@ -140,6 +141,7 @@ export function Menu({
               id={id}
               role="menu"
               aria-label={label}
+              tabIndex={-1}
               data-state={state}
               className={wide ? `${styles.menu} ${styles.wide}` : styles.menu}
               onKeyDown={onMenuKey}

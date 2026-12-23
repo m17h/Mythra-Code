@@ -64,6 +64,8 @@ export function ToastRegion() {
   }, [dismiss]);
 
   useEffect(() => {
+    // A toast dismissed under the pointer never hears it leave, so its pause would hold the next one.
+    paused.current = false;
     if (shown) arm();
     return () => window.clearTimeout(timer.current);
   }, [shown, arm]);

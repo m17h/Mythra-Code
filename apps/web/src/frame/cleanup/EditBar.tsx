@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { chatsProject, userProjects } from "../../data/chats.ts";
 import { useProjects } from "../../data/hooks.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -16,9 +16,17 @@ import { countText, type Removal, removedText } from "./text.ts";
 /** Edit, at the end of the Projects label: selects projects, threads and chats to remove. */
 export function EditButton() {
   const c = useCleanup();
+  const button = useRef<HTMLButtonElement>(null);
+  const edited = useRef(false);
+  // Leaving edit mode takes the focused checkbox or Cancel away: focus comes back here.
+  useEffect(() => {
+    if (edited.current && !c.editing && document.activeElement === document.body)
+      button.current?.focus({ preventScroll: true });
+    edited.current = c.editing;
+  }, [c.editing]);
   if (c.editing) return null;
   return (
-    <button type="button" className={styles.edit} onClick={c.start}>
+    <button ref={button} type="button" className={styles.edit} onClick={c.start}>
       Edit
     </button>
   );
