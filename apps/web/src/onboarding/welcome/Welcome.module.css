@@ -1,0 +1,118 @@
+/* The welcome (screens.md › First run): the scene over the whole window, the words in the strip it leaves
+ * clear under its mark */
+.welcome {
+  position: relative;
+  container-type: size;
+  width: 100%;
+  height: 100%;
+}
+
+/* As the scene's own stand-in (WelcomeScene.module.css, .plain) */
+.mark {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: min(80cqh, 71cqw);
+  aspect-ratio: 1;
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
+.words {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 var(--sp-24) 4.5cqh;
+  pointer-events: none;
+}
+
+.words[data-shown] .actions {
+  pointer-events: auto;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-hero);
+  line-height: 1.12;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.024em;
+  color: var(--text-1);
+  text-align: center;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.title > span {
+  display: inline-block;
+  white-space: pre;
+  --delay: calc(var(--n) * 70ms);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(calc(var(--rise) * 2.5));
+  }
+}
+
+.lead {
+  margin: var(--sp-8) 0 0;
+  font-size: var(--fs-title);
+  line-height: 1.55;
+  color: var(--text-2);
+  text-align: center;
+  text-wrap: balance;
+  --delay: 340ms;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-top: var(--sp-20);
+  --delay: 460ms;
+}
+
+.words:not([data-shown]) {
+  opacity: 0;
+}
+
+.words[data-shown] :is(.title > span, .lead, .actions) {
+  animation:
+    rise 0.7s var(--ease-out) var(--delay) backwards,
+    fade var(--dur-4) linear var(--delay) backwards;
+}
+
+:global([data-motion="reduced"]) .words :is(.title > span, .lead, .actions) {
+  animation: fade var(--dur-3) linear backwards;
+}
+
+.start {
+  height: var(--sp-40);
+  padding: 0 var(--sp-24);
+}
+
+/* The strip is a quarter of the window: in a low one the heading and the button are enough */
+@media (max-height: 640px) {
+  .title {
+    font-size: var(--fs-display);
+  }
+
+  .lead {
+    display: none;
+  }
+
+  .actions {
+    margin-top: var(--sp-12);
+  }
+}

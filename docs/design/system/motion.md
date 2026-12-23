@@ -89,6 +89,18 @@ is one switch.
 | **Toast** | rises `--rise` and fades, `--dur-3` out | fades, 120 ms; the rest close the gap after `--delay-room` |
 | **Tooltip** | fades in, `--dur-1`, after 450 ms; instantly while warm | disappears at once |
 | **Disclosure** (work log, agents record, project fold) | the chevron turns (`--dur-3`, snap); rows fade in (`--dur-2`, 24 ms apart) and what follows moves down (FLIP, `--dur-4` glide) | the reverse |
+| **First-run setup, and the tour** | fades in over the window, `--dur-2` | fades, `--dur-layer-exit` |
+
+## The first run
+
+| Moment | Motion |
+| --- | --- |
+| The welcome | [the scene](#the-welcome-scene), 12 s or until it's skipped. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Skip works from the first frame. Coming back shows the settled scene and the words at once |
+| Welcome → first step | the big mark travels to the top corner and becomes the small one (560 ms, eased in and out): a long way, so slower than a step |
+| Step to step | the old step fades and moves `--nudge`; the new one comes in from `--push`, `--dur-4` glide, its parts `--stagger` apart. Back mirrors it. The top and the foot stay still |
+| A tour stop | the names make room with FLIP; the picture plays once, on 260 ms beats, and rests on a frame that says it all. Nothing loops |
+
+Under Reduced the scene still plays (decisions/0017) and the words fade in whole; the mark doesn't travel, and each picture starts on its last frame.
 
 ## Moments inside a thread
 

@@ -73,6 +73,8 @@ export interface ComposeOptions {
   extraRoutes?: Readonly<Record<string, ExtraRoute>>;
   /** What `hello` advertises; by default derived from the features passed in. */
   capabilities?: EngineCapability[];
+  /** The user had Mythra Code 1.x here (bootstrap/v1.ts), so the first-run setup says welcome back. */
+  usedBefore?: boolean;
   /** The DB worker entry when bundled (`db-worker.mjs` next to `engine.mjs`). */
   storeWorkerUrl?: URL;
   /** How long start-up may wait for provider detection before the port opens (default 0). */
@@ -264,6 +266,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         features,
         agentTools: mcp.agentTools,
         instanceId,
+        ...(o.usedBefore ? { usedBefore: true } : {}),
         ...(o.git ? { git: o.git } : {}),
         ...(o.land ? { land: o.land } : {}),
         ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),

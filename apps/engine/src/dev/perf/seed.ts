@@ -84,9 +84,13 @@ async function project(e: Engine, dir: string): Promise<string> {
 
 /** Everything a run needs. Returns the streaming threads, the long one first. */
 export async function seed(e: Engine, projectsDir: string, dataDir: string): Promise<string[]> {
-  // No Windows toasts while it measures.
+  // No Windows toasts and no first-run setup while it measures.
   const s = await e.store.get<{ rev: number }>("SELECT rev FROM settings WHERE id = 1");
-  await call(e, "settings.update", { patch: { notifications: { enabled: false } } }, s?.rev ?? 0);
+  const patch = {
+    notifications: { enabled: false },
+    onboarding: { state: "finished" },
+  };
+  await call(e, "settings.update", { patch }, s?.rev ?? 0);
   const projects = [
     await project(e, join(projectsDir, "acme-web")),
     await project(e, join(projectsDir, "billing-api")),

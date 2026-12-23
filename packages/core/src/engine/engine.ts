@@ -33,7 +33,7 @@ import type {
 import { accountLists } from "./provider-accounts.ts";
 import type { Subscription, SubscriptionSink } from "./publish.ts";
 import { markRunning, recover } from "./recovery.ts";
-import { loadSettings, parseDoc } from "./rows.ts";
+import { FIRST_RUN, type FirstRun, loadSettings, parseDoc } from "./rows.ts";
 import { collectSnapshotGarbage, ownedGitPort, scheduleSnapshotGc } from "./snapshot-gc.ts";
 import { unsupportedFeatures } from "./stubs.ts";
 import { realClock, ulidIds } from "./support.ts";
@@ -67,6 +67,8 @@ export interface EngineOptions {
    * inside it, since a sandboxed Codex can't work below the user-only data folder (CODEX-056).
    */
   chatsRoot?: string;
+  /** The user had Mythra Code 1.x here, so a new data folder welcomes them back (0019 G12). */
+  usedBefore?: boolean;
   /** Per-subscription pending bytes before a resnapshot (protocol default 2 MiB). */
   maxPendingBytes?: number;
   /** The DB worker entry; the bundled engine passes its own built file (0001 §2.3). */
@@ -127,14 +129,20 @@ export interface Engine {
   halt(): Promise<void>;
 }
 
-async function loadHostId(store: Store, ports: EnginePorts): Promise<HostId> {
+async function loadHostId(store: Store, ports: EnginePorts, usedBefore: boolean): Promise<HostId> {
   const row = parseDoc<{ hostId: HostId }>(
     await store.get("SELECT value AS doc FROM meta WHERE key = 'host'"),
   );
   if (row) return row.hostId;
   const hostId = ports.ids.next("HostId");
+  // No host yet: this data folder is new. Whether its user had 1.x is settled here, for the welcome
+  // of the first-run setup (`loadSettings`).
+  const firstRun: FirstRun = { returning: usedBefore };
   await store.transact({
-    writes: [upsertRow("meta", { key: "host", value: JSON.stringify({ hostId }) }, ["key"])],
+    writes: [
+      upsertRow("meta", { key: "host", value: JSON.stringify({ hostId }) }, ["key"]),
+      upsertRow("meta", { key: FIRST_RUN, value: JSON.stringify(firstRun) }, ["key"]),
+    ],
   });
   return hostId;
 }
@@ -161,7 +169,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     ...(o.instanceId === undefined ? {} : { instanceId: o.instanceId }),
     ...(o.storeWorkerUrl === undefined ? {} : { workerUrl: o.storeWorkerUrl }),
   });
-  const hostId = await loadHostId(store, ports);
+  const hostId = await loadHostId(store, ports, o.usedBefore ?? false);
   const log = o.onError ?? (() => {});
   const trees = new LiveTrees({ git: ports.git, clock, log });
   ports.git = watchedGitPort(ownedGitPort(ports.git, hostId), trees);

@@ -1,6 +1,8 @@
 import { Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, Suspense, useEffect } from "react";
 import { DiskHost } from "../disk/DiskDialog.tsx";
+import { OnboardingHost } from "../onboarding/OnboardingHost.tsx";
+import { useOnboardingOpen } from "../onboarding/progress.ts";
 import { Palette } from "../palette/Palette.tsx";
 import { useProjectLayerOpen } from "../project/nav.ts";
 import { ProjectLayers } from "../project/ProjectLayers.tsx";
@@ -43,6 +45,7 @@ function FrameView() {
   const { settings } = useSearch({ strict: false }) as { settings?: SettingsSection };
   const { pathname } = useLocation();
   const projectLayer = useProjectLayerOpen();
+  const onboarding = useOnboardingOpen();
   useFrameKeys();
 
   // Going somewhere closes a peeked sidebar, and the app reopens where you were.
@@ -66,23 +69,27 @@ function FrameView() {
       data-agents={layout.agents}
       style={sizes}
     >
-      <Sidebar />
-      <div className={styles.main}>
-        {/* Under a layer nothing takes focus or clicks; it stays mounted, so its place is kept. */}
-        <div className={styles.under} inert={settings !== undefined || projectLayer}>
-          <Toolbar />
-          <EngineBanner />
-          <main className={styles.view} aria-label="Conversation">
-            <Suspense fallback={null}>
-              <Outlet />
-            </Suspense>
-          </main>
-          <AgentsPanel />
+      {/* The first-run setup covers all of it, and what's under it stays mounted. */}
+      <div className={styles.under} inert={onboarding}>
+        <Sidebar />
+        <div className={styles.main}>
+          {/* Under a layer nothing takes focus or clicks; it stays mounted, so its place is kept. */}
+          <div className={styles.under} inert={settings !== undefined || projectLayer}>
+            <Toolbar />
+            <EngineBanner />
+            <main className={styles.view} aria-label="Conversation">
+              <Suspense fallback={null}>
+                <Outlet />
+              </Suspense>
+            </main>
+            <AgentsPanel />
+          </div>
+          <ToastRegion />
+          <ProjectLayers />
+          <SettingsLayer section={settings} />
         </div>
-        <ToastRegion />
-        <ProjectLayers />
-        <SettingsLayer section={settings} />
       </div>
+      <OnboardingHost />
       <TooltipLayer />
       <DiskHost />
       <RemoveProjectHost />

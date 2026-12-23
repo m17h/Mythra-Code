@@ -13,6 +13,7 @@ import {
   type SecureDir,
   secureDirWith,
 } from "./bootstrap/index.ts";
+import { hadV1 } from "./bootstrap/v1.ts";
 import { startComposedEngine } from "./compose.ts";
 import { createFeaturePorts } from "./features/index.ts";
 import { APP_ID, BUNDLED, DEV_BUILD, ENGINE_VERSION, githubApp } from "./version.ts";
@@ -74,6 +75,7 @@ try {
     spawnHelper: haveHelper ? helper : null,
     keyStore,
     providerKeys,
+    usedBefore: hadV1(),
     features: (ctx) =>
       createFeaturePorts({
         dataDir: paths.home,

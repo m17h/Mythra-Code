@@ -1,0 +1,37 @@
+/* "Finish setting up": a sidebar row (frame/Sidebar.module.css .navRow) with a × on hover or focus */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+  height: var(--row-h);
+  padding: 0 var(--sp-32) 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-1);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  text-align: left;
+}
+
+.open:hover {
+  background: var(--fill-hover);
+}
+
+.dismiss {
+  position: absolute;
+  right: var(--sp-4);
+  opacity: 0;
+  transition: opacity var(--dur-1) linear;
+}
+
+.row:hover .dismiss,
+.dismiss:focus-visible {
+  opacity: 1;
+}

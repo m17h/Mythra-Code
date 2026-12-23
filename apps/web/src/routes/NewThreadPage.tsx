@@ -10,6 +10,7 @@ import { bumpThreads } from "../frame/clock.ts";
 import { armGlide, holdGlide } from "../frame/glide.ts";
 import { initials } from "../frame/threads.ts";
 import { NewThread } from "../NewThread.tsx";
+import { useOnboarding } from "../onboarding/progress.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -54,6 +55,7 @@ export function NewThreadPage() {
   const navigate = useNavigate();
   const addProject = useAddProject();
   const chatsOn = useCapability("chats");
+  const setup = useOnboarding();
   const list = useMemo(() => userProjects(projects), [projects]);
   const pick = (id: string | null | undefined) => list.find((p) => p.id === id);
   const last = remembered();
@@ -105,7 +107,17 @@ export function NewThreadPage() {
               Add a project folder, and every thread, agent and check in it shows up here.
             </p>
             <div className={styles.actions}>
-              <Button variant="key" size="lg" icon="folder-plus" onClick={addProject.open}>
+              {setup.at?.state === "later" && (
+                <Button variant="key" size="lg" onClick={setup.resume}>
+                  Finish setting up
+                </Button>
+              )}
+              <Button
+                variant={setup.at?.state === "later" ? "default" : "key"}
+                size="lg"
+                icon="folder-plus"
+                onClick={addProject.open}
+              >
                 Add project
               </Button>
               {chatsOn && (

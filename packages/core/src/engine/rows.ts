@@ -8,6 +8,7 @@ import {
   DEFAULT_USAGE_SHOW,
   DEFAULT_WINDOW_CLOSE,
   type Draft,
+  type OnboardingState,
   type Project,
   type QueueEntry,
   type Request,
@@ -105,6 +106,24 @@ export function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
 }
 
 /**
+ * The `meta` key of a data folder made by an engine that has the first-run setup. Its value says
+ * whether the user had 1.x (`FirstRun`).
+ */
+export const FIRST_RUN = "firstRun";
+export type FirstRun = { returning: boolean };
+
+/**
+ * The first-run setup nobody has moved in yet: everyone gets it once, on the first start of an
+ * engine that has it. A data folder without the key is older than the setup, so its user is back.
+ */
+async function newOnboarding(s: Store): Promise<OnboardingState> {
+  const made = parseDoc<FirstRun>(
+    await s.get("SELECT value AS doc FROM meta WHERE key = ?", [FIRST_RUN]),
+  );
+  return { state: "active", step: "welcome", returning: made ? made.returning === true : true };
+}
+
+/**
  * Where new worktrees go when settings don't name a folder (`root`), and the folder that was the
  * default before CODEX-056 (`legacy`: the data folder's own `worktrees`).
  */
@@ -118,7 +137,12 @@ export async function loadSettings(
   roots: WorktreeRoots,
 ): Promise<{ settings: Settings; stored: boolean }> {
   const row = parseDoc<Settings>(await s.get("SELECT doc FROM settings WHERE id = 1"));
-  if (!row) return { settings: { rev: 0, ...defaultSettings(roots.root) }, stored: false };
+  if (!row) {
+    const onboarding = await newOnboarding(s);
+    return { settings: { rev: 0, ...defaultSettings(roots.root), onboarding }, stored: false };
+  }
+  // Settings saved before there was a first-run setup: it starts now, and the next save keeps it.
+  row.onboarding ??= await newOnboarding(s);
   // Saving any setting stored the old default too. It follows the new default, so new worktrees
   // leave the user-only data folder; the next save stores the new folder.
   // quirk: CODEX-056

@@ -695,7 +695,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] G9 A project's access level can be changed later, for its new threads.
   - [x] G10 The project menu has Show in File Explorer and Remove from Mythra (the folder stays).
   - [x] G11 In a thread, the usage footer shows that thread's provider unless the user switches it.
-  - [ ] G12 A welcoming first-run flow: connect a provider, optionally GitHub, a first project, and a short tour of how to work in Mythra; everyone sees it once on first opening the new version (upgraders get "Welcome to the new Mythra Code"); skippable, resumable, rerunnable.
+  - [x] G12 A welcoming first-run flow: connect a provider, optionally GitHub, a first project, and a short tour of how to work in Mythra; everyone sees it once on first opening the new version (upgraders get "Welcome to the new Mythra Code"); skippable, resumable, rerunnable.
   - [x] G13 The animated logo's `>` blinks in light mode too, and every so often the logo's pieces drift apart and back together, as on the original website; hover stays as it is.
   - [x] G14 An animated welcome scene opens onboarding: flowers seen from above form the Mythra logo, which turns to leaves, grass, circuits and drafting tools, then settles.
   - [x] G15 Agents' pages get interactive charts, links that open in the browser after a prompt, a picture of themselves for the agent, updates in place, and project images.

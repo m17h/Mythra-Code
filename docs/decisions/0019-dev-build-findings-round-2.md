@@ -127,6 +127,14 @@ recorded under each.
     - Changed by Morgan later the same day: everyone sees it once, the first time they open the new version,
       new users and people upgrading alike. Someone who used Mythra before is welcomed to "the new Mythra Code",
       and steps they've already done (providers, GitHub, projects) show as done and stay quick.
+    - As built: Welcome (the G14 scene, then "Welcome to Mythra Code", or "Welcome to the new Mythra Code" and
+      "Rebuilt from the ground up" for someone coming back), Agents (Settings' provider rows; the one step that
+      can't be skipped, though Finish later leaves), GitHub (optional), Project (the existing form; "You already
+      have 4 projects" and Continue), Look (theme, accent, default model) and a six-stop tour drawn from the app's
+      own parts. Steps already done are ticked ahead of time. The engine starts it once per data folder; "coming
+      back" means a folder from before onboarding or a PC with 1.x's database (only its existence is checked).
+      Quitting midway resumes on the same step; Finish later leaves "Finish setting up" in the sidebar, New
+      thread and Ctrl+K; finished never returns. Settings › General has Take the tour and Open setup.
 
 13. **G13 · The animated logo.** Added by Morgan later on 2026-12-22. The `>` blinks in light mode as it does in
     dark. Every so often the logo's pieces drift gently apart and settle back together, as the original logo

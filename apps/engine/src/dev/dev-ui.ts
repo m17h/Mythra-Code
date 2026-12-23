@@ -21,6 +21,13 @@ if (process.argv.includes("--real-usage")) process.env.MYTHRA_DEV_REAL_USAGE = "
 if (process.argv.includes("--stale-limits")) process.env.MYTHRA_DEV_LIMITS = "stale";
 // `--all-providers`: Cursor and OpenRouter are set up too, so every provider's logo and models show.
 if (process.argv.includes("--all-providers")) process.env.MYTHRA_DEV_ALL_PROVIDERS = "1";
+// `--first-run`: no sample projects or threads, so the app opens on the first-run setup.
+if (process.argv.includes("--first-run")) process.env.MYTHRA_DEV_FIRST_RUN = "1";
+// `--returning`: the first-run setup as someone who used Mythra before gets it: over the sample
+// projects (an older 2.0), or with `--first-run` over nothing (1.x).
+if (process.argv.includes("--returning")) process.env.MYTHRA_DEV_RETURNING = "1";
+// `--no-agents`: with `--first-run`, no agent is ready until `<run>/agents-ready` exists.
+if (process.argv.includes("--no-agents")) process.env.MYTHRA_DEV_NO_AGENTS = "1";
 // `--old-claude`: Claude Code is a version too old for the newest models, so the picker says so.
 if (process.argv.includes("--old-claude")) process.env.MYTHRA_DEV_OLD_CLAUDE = "1";
 // `--port 5180`: Vite's port (5173 by default), for a second harness beside one already running.

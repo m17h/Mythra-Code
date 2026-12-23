@@ -1,0 +1,572 @@
+/* The tour's pictures (Scenes.tsx): pieces of the app at its own sizes. Each plays once, on beats, and
+ * rests. Transform and opacity only; reduced motion starts at the end. */
+.scene {
+  --beat: 260ms;
+  --lead-in: 200ms;
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  justify-self: center;
+  gap: var(--sp-16);
+  width: 100%;
+  max-width: 460px;
+  padding: var(--sp-24);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-1);
+}
+
+.scene p {
+  margin: 0;
+}
+
+.scene small {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.scene code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+}
+
+/* ── Beats ── */
+.arrive,
+.pop,
+.typed > span,
+.star {
+  animation-delay: calc(var(--lead-in) + var(--at) * var(--beat));
+  animation-fill-mode: backwards;
+}
+
+.arrive {
+  animation-name: rise, fade;
+  animation-duration: var(--dur-5), var(--dur-3);
+  animation-timing-function: var(--ease-out), linear;
+}
+
+.pop,
+.star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: pop;
+  animation-duration: var(--dur-5);
+  animation-timing-function: var(--spring-pop);
+}
+
+.typed > span {
+  animation-name: fade;
+  animation-duration: var(--dur-1);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.press {
+  position: relative;
+  display: inline-flex;
+}
+
+.pressed {
+  display: inline-flex;
+  animation: press var(--dur-4) var(--ease-out)
+    calc(var(--lead-in) + var(--at) * var(--beat) + 640ms);
+}
+
+@keyframes press {
+  30% {
+    transform: scale(0.94);
+  }
+}
+
+.pointer {
+  position: absolute;
+  z-index: 2;
+  top: 55%;
+  left: 62%;
+  fill: var(--text-1);
+  stroke: var(--bg-content);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  animation:
+    point 620ms var(--ease-in-out) backwards,
+    fade var(--dur-3) linear backwards;
+  animation-delay: calc(var(--lead-in) + var(--at) * var(--beat));
+}
+
+@keyframes point {
+  from {
+    transform: translate(72px, 56px);
+  }
+}
+
+.swap {
+  position: relative;
+  display: grid;
+  flex: none;
+  color: var(--text-3);
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+}
+
+.before {
+  opacity: 0;
+  animation: hold 1ms linear calc(var(--lead-in) + var(--at) * var(--beat)) backwards;
+}
+
+.after {
+  color: var(--positive);
+  animation: pop var(--dur-5) var(--spring-pop) calc(var(--lead-in) + var(--at) * var(--beat))
+    backwards;
+}
+
+@keyframes hold {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+
+:global([data-motion="reduced"]) .scene,
+:global([data-motion="reduced"]) .scene * {
+  animation: none;
+}
+
+/* ── Pieces ── */
+.ask {
+  font-family: var(--font-display);
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tight);
+  text-align: center;
+}
+
+.stack {
+  display: grid;
+  gap: var(--sp-8);
+}
+
+.composer {
+  border-radius: var(--r-xl);
+  background: var(--bg-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    var(--shadow-composer);
+}
+
+.typed {
+  min-height: 44px;
+  padding: var(--sp-12) var(--sp-16) 0;
+  font-family: var(--font-chat);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+}
+
+.composerFoot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-8);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  height: var(--sp-24);
+  padding: 0 var(--sp-8);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  width: var(--sp-24);
+  height: var(--sp-24);
+  margin-left: auto;
+  border-radius: var(--r-full);
+  background: var(--key);
+  color: var(--on-key);
+}
+
+.menu {
+  width: 272px;
+  padding: var(--sp-6);
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-2);
+}
+
+.scene .menuTitle {
+  padding: var(--sp-4) var(--sp-8);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.menuRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  height: 30px;
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-row);
+  white-space: nowrap;
+}
+
+.menuRow[data-on] {
+  background: var(--fill-selected);
+}
+
+.star {
+  margin-left: auto;
+  color: var(--text-2);
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: var(--sp-4);
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--line-1);
+}
+
+.level {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--r-md);
+  color: var(--text-2);
+}
+
+.level b {
+  font-weight: var(--fw-medium);
+}
+
+.level span {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.level[data-on] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}
+
+.request {
+  display: grid;
+  gap: var(--sp-12);
+  padding: var(--sp-16);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.requestHead {
+  font-size: var(--fs-row);
+}
+
+.requestHead b {
+  font-weight: var(--fw-semibold);
+}
+
+.needs {
+  display: inline-block;
+  width: var(--dot-needs);
+  height: var(--dot-needs);
+  margin-right: var(--sp-8);
+  border-radius: var(--r-full);
+  background: var(--accent);
+  vertical-align: 1px;
+}
+
+.command {
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.row > svg {
+  color: var(--text-3);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  height: 28px;
+  padding: 0 var(--sp-12);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.main {
+  background: var(--key);
+  box-shadow: none;
+  color: var(--on-key);
+}
+
+.record {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  color: var(--text-3);
+}
+
+.bubble {
+  align-self: flex-end;
+  padding: var(--sp-8) var(--sp-16);
+  border-radius: var(--r-lg);
+  background: var(--bg-bubble);
+  font-family: var(--font-chat);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+}
+
+.prose {
+  position: relative;
+  font-family: var(--font-chat);
+  font-size: var(--fs-row);
+  line-height: 1.7;
+  color: var(--text-prose);
+}
+
+.panel {
+  display: grid;
+  gap: var(--sp-8);
+  padding: var(--sp-16);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line-1),
+    var(--shadow-1);
+}
+
+.panelHead {
+  font-size: var(--fs-row);
+  font-weight: var(--fw-semibold);
+}
+
+.panelHead small {
+  display: inline-block;
+  margin-left: var(--sp-6);
+  font-weight: var(--fw-regular);
+}
+
+.agent {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-4) 0;
+}
+
+.agentText {
+  display: grid;
+  min-width: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+}
+
+.agentText small {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.picked {
+  position: relative;
+  background: var(--selection);
+  color: var(--text-1);
+  animation: fade-fill var(--dur-4) linear calc(var(--lead-in) + var(--at) * var(--beat)) backwards;
+}
+
+@keyframes fade-fill {
+  from {
+    background: transparent;
+  }
+}
+
+.quote {
+  position: absolute;
+  top: calc(100% + var(--sp-4));
+  left: 88px;
+  z-index: 2;
+}
+
+.quoteBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  height: 28px;
+  padding: 0 var(--sp-12);
+  border-radius: var(--r-sm);
+  background: var(--bg-overlay);
+  box-shadow:
+    inset 0 0 0 1px var(--line-1),
+    var(--shadow-2);
+  font: var(--fw-medium) var(--fs-ui) / 1 var(--font-ui);
+  color: var(--text-1);
+}
+
+.prose + .composer {
+  margin-top: var(--sp-32);
+}
+
+.passage {
+  display: flex;
+  gap: var(--sp-8);
+  margin: var(--sp-12) var(--sp-12) 0;
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--r-md);
+  background: var(--fill-quiet);
+  box-shadow: inset 0 0 0 1px var(--line-1);
+}
+
+.passage > svg {
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.passage > span {
+  display: grid;
+}
+
+/* ── The thread's copy, and the project it lands in ── */
+.graph {
+  width: 100%;
+  overflow: visible;
+}
+
+.graph path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.graph text {
+  fill: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.trunk {
+  stroke: var(--line-3);
+}
+
+.branch {
+  stroke: var(--text-2);
+}
+
+.commit {
+  fill: var(--text-3);
+}
+
+.work {
+  fill: var(--text-1);
+}
+
+.landed {
+  fill: var(--positive);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.panel > .row {
+  margin-top: var(--sp-4);
+}
+
+.kept {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  margin-left: var(--sp-4);
+  color: var(--text-2);
+}
+
+/* ── Inbox ── */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: 220px;
+  height: 32px;
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  background: var(--fill-selected);
+  font-size: var(--fs-row);
+}
+
+.count {
+  display: grid;
+  place-items: center;
+  min-width: var(--badge-h);
+  height: var(--badge-h);
+  margin-left: auto;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+}
+
+.section {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  margin-top: var(--sp-6);
+  padding: var(--sp-12) var(--sp-16);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line-1),
+    var(--shadow-1);
+}
+
+.glyph {
+  display: grid;
+  flex: none;
+  width: var(--glyph-col);
+  place-items: center;
+  color: var(--text-2);
+}
