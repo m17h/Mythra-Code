@@ -1,8 +1,9 @@
 // The parts every Settings section is built from (round 3.2 pages.css .srow, base.css .switch,
 // visuals.css .choice): a section head, groups of rows (one bordered list under a 13 px title, never a
 // card in a card), switches, radio cards and the select opener for pickers.
-import { type KeyboardEvent, type ReactNode, useId } from "react";
+import { type ReactNode, useId } from "react";
 import type { OpenerProps } from "../ui/Picker/index.ts";
+import { radios } from "../ui/radios.ts";
 import styles from "./Settings.module.css";
 
 export function SectionHead({
@@ -96,6 +97,13 @@ export function Switch({
   );
 }
 
+export interface CardOption<T extends string> {
+  value: T;
+  title: string;
+  desc: string;
+  tag?: string | undefined;
+}
+
 /** Radio cards with a sentence each, for a choice whose consequences need spelling out. */
 export function Choices<T extends string>({
   label,
@@ -105,44 +113,17 @@ export function Choices<T extends string>({
   disabled,
 }: {
   label: string;
-  value: T;
-  options: readonly { value: T; title: string; desc: string; tag?: string }[];
+  value: T | undefined;
+  options: readonly CardOption<T>[];
   onChange: (v: T) => void;
   disabled?: boolean | undefined;
 }) {
-  const at = Math.max(
-    0,
-    options.findIndex((o) => o.value === value),
-  );
-  function onKey(e: KeyboardEvent<HTMLDivElement>) {
-    const step =
-      e.key === "ArrowDown" || e.key === "ArrowRight"
-        ? 1
-        : e.key === "ArrowUp" || e.key === "ArrowLeft"
-          ? -1
-          : 0;
-    if (!step || disabled) return;
-    e.preventDefault();
-    const i = (at + step + options.length) % options.length;
-    const next = options[i];
-    if (!next) return;
-    onChange(next.value);
-    e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[i]?.focus();
-  }
+  const values = options.map((o) => o.value);
+  const { group, radio } = radios({ label, values, value, onChange, disabled });
   return (
-    <div role="radiogroup" aria-label={label} className={styles.choices} onKeyDown={onKey}>
+    <div {...group} className={styles.choices}>
       {options.map((o) => (
-        // biome-ignore lint/a11y/useSemanticElements: a radio card is a button in a radiogroup (primitives.md)
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          className={styles.choice}
-          aria-checked={o.value === value}
-          tabIndex={o.value === value ? 0 : -1}
-          disabled={disabled}
-          onClick={() => onChange(o.value)}
-        >
+        <button key={o.value} type="button" {...radio(o.value)} className={styles.choice}>
           <span className={styles.radio} aria-hidden="true" />
           <span className={styles.choiceText}>
             <span className={styles.choiceTitle}>

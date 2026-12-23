@@ -1,10 +1,11 @@
 // Permissions, sub-agent limits and follow-up policy for a project (M3.18). Each control writes
 // one field through `useConfigWrite`; what is shown is always the engine's resolved value.
 import type { AccessLevel, EffectiveAgentSettings, ResolvedAgentConfig } from "@mythra/protocol";
+import { type CardOption, Choices } from "../settings/parts.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
 import { depthFor, originLabel, type Patch, shownDepth } from "./config.ts";
-import { type CardOption, Choices, Group, parts, Row, Rows, Stepper, Switch } from "./parts.tsx";
+import { Group, parts, Row, Rows, Stepper, Switch } from "./parts.tsx";
 
 interface Props {
   effective: EffectiveAgentSettings;
