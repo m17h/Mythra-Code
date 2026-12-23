@@ -323,6 +323,10 @@ Mythra directly, so it gets this block and the guidance below from the `/mcp` se
 
 Children also get: `You are a sub-agent (depth N of M). Report with mythra_report when done.`
 
+**Formatting.** Right after it, every session gets one more block, on every provider: what a reply can use
+(bold, italics, `<u>` underline, `<mark>` highlight) and to use it sparingly. Its text never varies
+(`FORMATTING` in `apps/engine/src/mcp/descriptions.ts`), so it never costs a prompt cache.
+
 **Sub-agent guidance (M3.24, decisions/0008).** When `settings.subagentGuidance` isn't empty, a session
 that can delegate (depth below the maximum: with the default of 1, every top-level thread) also gets a
 separate block, on both providers:

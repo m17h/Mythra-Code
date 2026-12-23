@@ -11,7 +11,9 @@ const PAGE_TOKENS = [
   ),
   // No --accent-soft: with --accent it's what an approval card is made of, and a page isn't one.
   ..."text-prose line-1 line-2 fs-body lh-body fs-code lh-code control-h".split(" "),
-  ..."accent on-accent positive positive-soft negative negative-soft link focus".split(" "),
+  ..."accent on-accent positive positive-soft negative negative-soft link focus highlight".split(
+    " ",
+  ),
   ..."series-1 series-2 series-3 series-4 r-sm r-md r-lg".split(" "),
 ];
 
@@ -45,6 +47,8 @@ ul,ol{padding-left:24px}ul{list-style:disc}li+li{margin-top:4px}li>p{margin:0}li
 body>:nth-child(1 of :not(title,style,script,meta,link)){margin-top:0}body>:nth-last-child(1 of :not(title,style,script,meta,link)){margin-bottom:0}
 body>:nth-child(1 of :not(title,style,script,meta,link)):is(h1,h2,h3,h4,h5,h6){margin-top:8px}
 strong,b{color:var(--text-1);font-weight:600}del{color:var(--text-3)}
+u{text-decoration:underline;text-decoration-color:var(--text-3);text-decoration-thickness:.09em;text-underline-offset:.2em}
+mark{padding:.08em .2em;border-radius:4px;background:var(--highlight);color:var(--text-1);box-decoration-break:clone}mark del{color:inherit}
 small,figcaption{font-size:12px;line-height:16px;color:var(--text-2)}
 a{color:var(--link);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--link) 40%,transparent);text-underline-offset:2px}
 hr{border:0;height:1px;background:var(--line-1)}

@@ -31,6 +31,7 @@ it("finds a bare address without the sentence around it", () => {
 it("says when the words name another site than the address", () => {
   expect(leadsElsewhere("github.com/login", "https://evil.dev/login")).toBe(true);
   expect(leadsElsewhere("https://github.com", "https://github.com@evil.dev")).toBe(true);
+  expect(leadsElsewhere("<u>git</u>hub.com", "https://evil.dev")).toBe(true);
   expect(leadsElsewhere("localhost:3000", "http://127.0.0.1:3000")).toBe(false);
   expect(leadsElsewhere("docs.github.com", "https://github.com/docs")).toBe(false);
   expect(leadsElsewhere("the guide in README.md", "https://vite.dev/guide/")).toBe(false);

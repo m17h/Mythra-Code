@@ -153,6 +153,9 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
 3. **The condensed run** (below), then the reply in `--fs-body` / `--lh-body`, `--text-prose`.
    Files it names are links in `--link`, code keeping its fill: hover or focus shows the full path, a
    click shows the file in File Explorer or Finder (protocol.md §5.5d).
+   **Emphasis** is the agent's: bold and italics, `<u>` (a grey line in the text's own colour, so it never
+   reads as a link) and `<mark>` (`--highlight` under `--text-1`). Other HTML shows as typed. While a reply
+   streams, a mark is drawn as soon as it opens.
    **Web addresses** are links too, in a reply, in your own message and in the Receipt: written as a
    link, or bare (`https://…`, `localhost:3000`, `127.0.0.1:5173`; also as code on its own, but never
    inside a code block). Only `http` and `https`. A click opens your browser without asking; the app

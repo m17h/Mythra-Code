@@ -432,6 +432,9 @@
   --link: light-dark(oklch(0.49 0.106 253), oklch(0.825 0.082 251));
   --selection: color-mix(in srgb, var(--focus) 30%, transparent);
 
+  /* A phrase an agent highlights in a reply: soft straw, neither the accent nor a status */
+  --highlight: light-dark(oklch(0.945 0.055 96), oklch(0.4 0.05 92));
+
   /* Tooltips are inverted in light mode, lifted in dark */
   --tip-bg: light-dark(
     oklch(0.27 var(--ink-c) var(--canvas-h)),

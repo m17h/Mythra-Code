@@ -5,6 +5,8 @@
 
 /** Longer than this without a space (an address, Chinese or Japanese) isn't worth waiting for. */
 const LONGEST = 40;
+/** Part of a tag or of a `**` at the end of text like that: the rest of it decides what it is. */
+const HALF_MARK = /(?:<\/?[a-z]*>?|\*+)$/i;
 /** A line that means something else until all of it is here: a table row, or a fence. */
 const WHOLE_LINE = /^\s*(?:\||`{3}|~{3})/;
 
@@ -12,5 +14,5 @@ export function settled(text: string): string {
   const line = text.lastIndexOf("\n") + 1;
   if (WHOLE_LINE.test(text.slice(line))) return text.slice(0, line);
   const word = /\S*$/.exec(text.slice(-LONGEST - 1))?.[0].length ?? 0;
-  return word > LONGEST ? text : text.slice(0, text.length - word);
+  return word > LONGEST ? text.replace(HALF_MARK, "") : text.slice(0, text.length - word);
 }

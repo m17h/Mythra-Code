@@ -398,6 +398,7 @@ describe("/mcp managed sub-agents", () => {
     const agent = await f.client(parent.server);
     // It got them in the prompt. A provider without one (quirk: CURSOR-018) asks the server.
     expect(agent.getInstructions()).toBeUndefined();
+    expect(f.parentInstructions[0]?.join("\n")).toContain("## Formatting replies");
     const asking = { ...parent.server.headers, [MCP_INSTRUCTIONS_HEADER]: "1" };
     const told = (await f.client({ ...parent.server, headers: asking })).getInstructions();
     expect(told).toBe(f.parentInstructions[0]?.join("\n\n"));

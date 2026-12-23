@@ -3,7 +3,7 @@
 // the server is named `mythra` (quirk: CODEX-007).
 import { engine as core } from "@mythra/core";
 import { AGENT_TOOL_NAMES, type AgentToolName, agentToolJsonSchema } from "@mythra/protocol/mcp";
-import { ALWAYS_LOAD, agentInstructions, offeredTools, TOOL_DESCRIPTIONS } from "./descriptions.ts";
+import { ALWAYS_LOAD, instructionBlocks, offeredTools, TOOL_DESCRIPTIONS } from "./descriptions.ts";
 import type { McpEngine } from "./engine-calls.ts";
 import type { Credential } from "./registry.ts";
 import { type CallContext, callTool, isToolName } from "./tools.ts";
@@ -57,7 +57,7 @@ function toolsFor(cred: Credential): AgentToolName[] {
  */
 async function serverInstructions(engine: McpEngine, cred: Credential): Promise<string> {
   const guidance = core.guidanceBlock(await core.readGuidance(engine.store), cred);
-  return [agentInstructions(cred), ...(guidance ? [guidance] : [])].join("\n\n");
+  return [...instructionBlocks(cred), ...(guidance ? [guidance] : [])].join("\n\n");
 }
 
 /** One JSON-RPC message; null for notifications and responses (nothing to send back). */
