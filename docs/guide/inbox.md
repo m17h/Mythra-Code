@@ -52,7 +52,7 @@ press ⋯:
 | `L` | Land work you kept. It asks how first |
 | `E` | Archive the thread |
 | `P` | Pin on top, or unpin |
-| `?` | Show all the keys |
+| `?` | Show all the keys, like the **Shortcuts** button |
 
 After you answer, the next one is selected. A second quick press does nothing, so you don't allow that one by
 accident.

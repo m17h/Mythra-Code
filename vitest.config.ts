@@ -1,11 +1,16 @@
-import { configDefaults, defineConfig } from "vitest/config";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     environment: "node",
-    // Fails a test file that leaves a process running, and ends the process.
-    // The second bundles the programs the tests start, once, so each of them starts faster.
-    globalSetup: ["scripts/leak-guard/global-setup.mjs", "scripts/test-bundles/global-setup.mjs"],
+    // The first gives the run a temp folder of its own, and is the last to clean up. The second fails a
+    // test file that leaves a process running, and ends the process. The third bundles the programs the
+    // tests start, once, so each of them starts faster.
+    globalSetup: [
+      "scripts/test-temp/global-setup.mjs",
+      "scripts/leak-guard/global-setup.mjs",
+      "scripts/test-bundles/global-setup.mjs",
+    ],
     setupFiles: ["scripts/leak-guard/setup.mjs"],
     // The whole suite has to stay under 90 s (PLAN.md section 6), and `pnpm check` enforces that.
     // The per-test limit is the one hang detector: test waits poll engine state with no clock of

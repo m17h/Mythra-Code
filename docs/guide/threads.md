@@ -10,7 +10,8 @@ The buttons under the message box set the model, how hard it thinks (**Effort**)
 do. You can change them at any time. Changes count from your next message.
 
 Star the models you use most, and they show under **Favorites**. Drag them into the order you like: new
-threads start with the one at the top, unless the project has its own default. New threads start on
+threads start with the one at the top, unless the project has its own default. The list shows only providers that
+are [set up](providers.md). New threads start on
 **Medium** effort. To change that, right-click another level.
 
 | Access | What the agent may do |
@@ -45,10 +46,20 @@ When an agent needs permission, choose:
 - **Deny**: the agent is told no, and works on without it.
 - **Deny and stop** (Codex): the agent is told no, and stops.
 
-The same buttons wait in your [Inbox](inbox.md) too. When the agent has a question, pick an answer or write
-your own.
+The same buttons wait in your [Inbox](inbox.md) too.
 
 What you allow runs with your own account's rights, so read a command before you allow it.
+
+### When it has a question
+
+An agent can stop to ask you something, whatever it's allowed to do.
+
+![An agent's question, with three answers to pick from and a box for your own](images/question.png)
+
+- Pick an answer, or press its number. You can also type your own under **Something else…**.
+- With several questions, you see one at a time. **Next** and **Back** move between them. Nothing is sent until you
+  press **Send answers**.
+- **Skip** lets the agent go on with its best guess.
 
 ## Send a message while it works
 
@@ -61,10 +72,34 @@ say, or the work before it was stopped. Point at it to see why. Press **Send now
 
 Type `@` to point the agent at a file. Press + to attach images.
 
-## Ask for a picture
+## Point at part of an answer
 
-Say "show me how sign-in works as a diagram" or "chart these numbers", and the agent can draw it right in the
-thread.
+Select any text in an agent's answer and press **Feedback**, or `Ctrl+Shift+F`. It goes along with your next
+message, so the agent knows exactly what you mean.
+
+![Text selected in an agent's answer, with the Feedback button under it](images/feedback.png)
+
+You can add several before you send. Each one sits above the message box: press it to see where it came from, or ×
+to take it off.
+
+## Open files and links
+
+- **Files**: when an agent names a file from the thread's folder, the name is a link. Press it to see the file in
+  File Explorer. The file itself doesn't open or run.
+- **Web links**, and addresses like `localhost:3000`, open in your browser. If a link's text names another site than
+  the one it opens, Mythra asks first.
+
+## Ask for a picture or a page
+
+Say "show me how sign-in works as a diagram", "chart these numbers" or "make a page I can try this on", and the
+agent can draw it right in the thread. Buttons, sliders and charts on a page work where it stands.
+
+![A page an agent made: three figures and a table, as part of its answer](images/page.png)
+
+- Point at it for **View source** and **Full size**.
+- Ask for a change, and the agent can update the same page. The arrows go back to earlier versions.
+- A page can't use the internet, and a link on it always asks before it opens.
+- A page is the agent's work, not Mythra's. Never type a password into one.
 
 ## Undo a turn
 
@@ -96,7 +131,8 @@ Just ask, in your own words:
 - "Have Codex review this when you're done."
 - "Start three threads, one for each of these bugs."
 
-Helpers an agent starts are listed under **Agents**, at the top right, while they work. They ask the agent
+Helpers an agent starts are listed under **Agents**, at the top right. You see the ones of the thread you're in.
+Press one to follow its work. They ask the agent
 that started them for permission, never you, and never get more access than it has. In
 **Settings › Sub-agents** you can say how and when to use other models.
 

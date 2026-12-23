@@ -8,7 +8,7 @@ To get here from the app, press `Ctrl+K` and choose **User guide**. It's in **Se
 | Page | What it helps you do |
 | --- | --- |
 | [Getting started](getting-started.md) | Install the app, connect an agent, add a project and start your first thread. |
-| [Working in a thread](threads.md) | Choose the model and what the agent may do, send messages while it works, undo a turn. |
+| [Working in a thread](threads.md) | Choose the model and what the agent may do, answer its questions, give feedback, undo a turn, share it. |
 | [Tasks, attempts and the Receipt](receipts.md) | See what's really finished, compare attempts, ask for changes, and land the work. |
 | [Inbox](inbox.md) | Find everything that's waiting for you, and free up disk space. |
 | [Plans](plans.md) | Send items from a checklist to agents. |
