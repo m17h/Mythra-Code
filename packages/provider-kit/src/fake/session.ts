@@ -10,6 +10,7 @@ import {
   type TurnSend,
 } from "../adapter.ts";
 import type { EventOf, NormalizedEvent, ProviderAnswer } from "../events.ts";
+import { SessionGrants } from "../grants.ts";
 import type { ProviderProcess } from "../process/spawn.ts";
 import { AsyncQueue } from "../queue.ts";
 import { type FrameRecorder, frameData } from "../recorder.ts";
@@ -26,6 +27,7 @@ export interface FakeSessionOptions {
   closeGraceMs: number;
   steerSupported: boolean;
   backgroundWork: boolean;
+  sessionGrants?: readonly string[] | undefined;
 }
 
 export class FakeSession implements ProviderSession {
@@ -33,6 +35,9 @@ export class FakeSession implements ProviderSession {
   readonly #o: FakeSessionOptions;
   readonly #tracker = new RequestTracker();
   readonly #steers = new Map<string, (r: SteerResult) => void>();
+  readonly #grants: SessionGrants;
+  /** Open approvals: what allowing one for the session covers (its title), and that option. */
+  readonly #asked = new Map<string, { key: string; optionId: string }>();
   #turn: AsyncQueue<NormalizedEvent> | null = null;
   #closed = false;
   #steerSeq = 0;
@@ -40,6 +45,11 @@ export class FakeSession implements ProviderSession {
 
   constructor(o: FakeSessionOptions) {
     this.#o = o;
+    this.#grants = new SessionGrants(o.sessionGrants);
+  }
+
+  get sessionGrants(): readonly string[] {
+    return this.#grants.list;
   }
 
   /** Feeds one raw stdout line; the pump calls this. */
@@ -145,6 +155,10 @@ export class FakeSession implements ProviderSession {
   async respond(requestId: string, answer: ProviderAnswer): Promise<void> {
     if (this.#closed) throw new ProviderError("closed", "the session is closed");
     this.#tracker.claim(requestId, answer);
+    const asked = this.#asked.get(requestId);
+    if (asked && answer.kind === "approval" && answer.optionId === asked.optionId) {
+      this.#grants.allow([asked.key]);
+    }
     await this.#write({ op: "respond", requestId, answer });
   }
 
@@ -179,7 +193,7 @@ export class FakeSession implements ProviderSession {
 
   #deliver(p: Pick<ParsedFrame, "turn" | "outside">): void {
     for (const e of p.turn) {
-      if (e.type === "request.opened" && !this.#track(e)) continue;
+      if (e.type === "request.opened" && (this.#answered(e) || !this.#track(e))) continue;
       if (e.type === "request.withdrawn") this.#tracker.withdraw(e.requestId);
       else if (e.type === "steer.accepted")
         this.#steers.get(e.steerId)?.({ accepted: true, steerId: e.steerId });
@@ -193,6 +207,19 @@ export class FakeSession implements ProviderSession {
       }
     }
     for (const e of p.outside) this.#emit({ type: "unsolicited", event: e });
+  }
+
+  /** Allowed for the session before it was resumed: the same answer again. */
+  #answered(e: EventOf<"request.opened">): boolean {
+    const optionId = e.options.find((o) => o.kind === "allowSession")?.id;
+    if (e.prompt.kind !== "approval" || !optionId) return false;
+    const key = e.prompt.title;
+    this.#asked.set(e.requestId, { key, optionId });
+    if (!this.#grants.covers([key])) return false;
+    this.#grants.allow([key]);
+    const answer = { kind: "approval", optionId };
+    void this.#write({ op: "respond", requestId: e.requestId, answer }).catch(() => {});
+    return true;
   }
 
   /** Records a request; a duplicate id is surfaced, never allowed to break the pump. */

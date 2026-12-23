@@ -24,7 +24,7 @@ export class OpenItems {
     return this.#tools.has(itemId);
   }
 
-  /** The files a file change names, for the approval that asks about it. */
+  /** The files a file change names (a moved one under both names), for the approval that asks about it. */
   filesOf(itemId: string): string[] | undefined {
     return this.#files.get(itemId);
   }
@@ -107,7 +107,10 @@ export class OpenItems {
     if (id)
       this.#files.set(
         id,
-        changes.flatMap((c) => (typeof c.path === "string" ? [c.path] : [])),
+        changes.flatMap((c) => {
+          const to = isObject(c.kind) ? c.kind.move_path : undefined;
+          return [c.path, to].filter((p) => typeof p === "string");
+        }),
       );
   }
 }

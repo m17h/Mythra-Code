@@ -1745,3 +1745,20 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Last known versions: CLI 2.1.346
 - Removal condition: Claude Code reports its scheduled wake-ups in the stream, or keeps them across a resume.
 - Source: `packages/provider-claude/src/background.ts`
+
+### CLAUDE-093 — A resumed session has forgotten what was allowed "for this session"
+- Status: active
+- Seen in: CLI 2.1.357, offline recording (2026-12-23)
+- Symptom: Rules, folders and the mode given with `destination: "session"` live in the process. After a resume Claude
+  Code asks about all of it again.
+- Handling: The session keeps what each "Allow for this session" gave: allow rules, folders and the change to
+  `acceptEdits`. The engine saves them with the thread, and a resumed process gets exactly these before the first
+  message, through `applyFlagSettings` (over stdin, for that process only, no file) and `setPermissionMode`. Claude
+  Code then decides as before, so its own checks (a file in `.git`) still ask. In settings a rule is text, so
+  backslashes and parentheses are escaped, and one that would read as the whole tool (`*`, empty) isn't kept.
+  Whatever Claude Code refuses is asked again. `/clear` starts a new session id, and nothing goes along.
+- Proof: `fixtures/claude/session-grants.json` (`live/record-session-grants.ts`): 11 calls asked 11 times after a plain
+  resume and once after a restored one. `packages/provider-claude/src/session-grants.test.ts`.
+- Last known versions: CLI 2.1.357
+- Removal condition: Claude Code keeps a session's permissions across a resume.
+- Source: `packages/provider-claude/src/session-grants.ts`

@@ -1,7 +1,7 @@
 // Cursor's permission requests and questions, translated both ways, and the permission modes.
 // A request the mode decides by itself is answered without asking anyone.
 import type { PermissionMode } from "@mythra/protocol";
-import { type EventOf, type ProviderAnswer, ProviderError } from "@mythra/provider-kit";
+import { type EventOf, grantKey, type ProviderAnswer, ProviderError } from "@mythra/provider-kit";
 import { arr, isObject, type JsonObject, type RpcId, str } from "./wire.ts";
 
 /**
@@ -177,6 +177,25 @@ export function approvalEvent(
       kind: optionKind(opt.kind),
     })),
   };
+}
+
+/**
+ * What "Allow for this session" is remembered as: this very request. Cursor's own rule is at least as
+ * wide (the command, the path, the MCP tool). Undefined when the request doesn't say what it's about.
+ * quirk: CURSOR-032
+ */
+export function requestGrant(
+  req: PermissionRequest,
+  o: { cwd: string | null; mcp: boolean },
+): string | undefined {
+  const command = req.toolKind === "execute" ? commandOfTitle(req.title) : undefined;
+  if (!command && !req.paths.length && !o.mcp) return undefined;
+  return grantKey(o.cwd, req.toolKind, req.title, req.text, req.paths);
+}
+
+/** The option that allows for the session, if Cursor offers one. */
+export function sessionOption(req: PermissionRequest): string | undefined {
+  return req.options.find((o) => o.kind === "allow_always")?.optionId;
 }
 
 /** The ACP answer for a user's choice; an option Cursor didn't offer is refused. */

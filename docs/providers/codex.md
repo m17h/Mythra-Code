@@ -33,7 +33,8 @@ through a fake app-server that gives Codex's own answers back. There are two sou
   `config.toml` or `auth.json`.
 - **A stand-in on this PC** (`scripts/record-loopback.ts`, free and offline): the same Codex in a
   throwaway home, signed in with a decoy ChatGPT login of a real one's size. `resume`, `question`,
-  `mcptools`, `asktools`, `readsonly`, `usagelimit`, `crash` and `windowslogin.json`. These show how
+  `mcptools`, `asktools`, `allowed` (recorded with 0.180.0), `readsonly`, `usagelimit`, `crash` and
+  `windowslogin.json`. These show how
   Codex itself behaves, not how OpenAI's servers do.
 
 Before a recording is saved, folders, ids, account and host names, how much of the plan is used and
@@ -1331,8 +1332,7 @@ Edit files has writable roots.
   OpenRouter or an API key names no account plugins (CODEX-063), so it has none. After a new thread has
   started, the config is read again, and if the project's servers have shown up, the thread starts once
   more with them named; the first was never used, and Codex keeps nothing of it. "Allow for this
-  thread" is offered all the same: Mythra remembers the tool as long as the session is open, as Codex
-  would, and gives the same answer when Codex asks again. The same tool of another app, or of another
+  thread" is offered all the same: Mythra remembers the tool as long as the session lasts, and gives the same answer when Codex asks again. The same tool of another app, or of another
   account in it, is another tool. If Codex can't tell its config, nothing starts; if it can't name the
   account's plugins within 15 s, the thread goes without them.
 - Proof: `asktools.jsonl`, the installed Codex at Ask first in a folder it didn't know, with a server of
@@ -1557,3 +1557,24 @@ Edit files has writable roots.
 - Last known versions: codex-cli 0.177.1
 - Removal condition: Codex reports usage per turn.
 - Source: `packages/core/src/engine/usage-since.ts`
+
+### CODEX-083 — A resumed thread has forgotten what was allowed "for this session"
+- Status: active
+- Seen in: codex-cli 0.180.0, offline recording (2026-12-23)
+- Symptom: `acceptForSession` and `persist: "session"` last as long as the thread is loaded in an app-server. After a
+  `thread/resume` in a new process Codex asks about the same file again, and no request can tell it what was
+  allowed before.
+- Handling: The session keeps a key for each thing allowed (a hash; the engine saves them with the thread) and a
+  resumed one gets them back. When Codex asks about exactly that, it gets the same answer, once: then it remembers
+  by itself again, and if it still asks, the user is asked. A key is:
+  - a file, by its absolute path. A change is answered only if every file in it was allowed, a moved one under both
+    names. A request for a whole folder (`grantRoot`) is always asked.
+  - an MCP tool, as in CODEX-072. At Ask first Codex never remembers those, so they're always answered.
+  - a command, with its folder, environment, extra permissions, and whether Codex gave a reason: that's the only sign
+    of a run outside the sandbox. Only when Codex offers `acceptForSession` for it, which 0.177.1 didn't. Network
+    access, input to a running command and the old approval methods are always asked again.
+- Proof: `fixtures/codex/allowed.jsonl`, the installed Codex in two processes: `packages/provider-codex/src/own-tools.test.ts`
+  ("what was allowed for the session still is after a resume, and nothing more"). The command's key isn't recorded.
+- Last known versions: codex-cli 0.180.0
+- Removal condition: Codex keeps a thread's approvals across a resume, or takes them in `thread/resume`.
+- Source: `packages/provider-codex/src/approvals.ts`, `session.ts` (`#answered`); `packages/provider-kit/src/grants.ts`

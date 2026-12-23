@@ -280,6 +280,29 @@ const scenarios: Record<string, Scenario> = {
       await s.close();
     },
   },
+  // "Allow for this session", then the same session in a new process. quirk: CODEX-083
+  allowed: {
+    config: `\n[mcp_servers.notes]\nurl = "${loopback.mcp("add_note")}"\n`,
+    async run(options, adapter) {
+      const note = { call: "add_note", namespace: "mcp__notes", args: { text: "Done." } };
+      const add = (file: string) => ({
+        patch: `*** Begin Patch\n*** Add File: ${file}\n+hello\n*** End Patch`,
+      });
+      const ask = { ...options, permissionMode: "ask" };
+      loopback.answers.push(add("notes.txt"), note, { say: "Noted." });
+      const first = await adapter().open(ask);
+      await answering(first, ["acceptForSession", "acceptForSession"]);
+      await first.close();
+      // Codex asks about the first file once more, and about another file; only that one gets to
+      // the user.
+      loopback.answers.push(add("notes.txt"), add("notes.txt"), add("other.txt"), note);
+      loopback.answers.push({ say: "Noted again." });
+      const { sessionGrants } = first;
+      const again = await adapter().resume(first.init.sessionId, { ...ask, sessionGrants });
+      await answering(again, ["accept"]);
+      await again.close();
+    },
+  },
   readsonly: {
     // A server of the user's own, whose tool says it only reads.
     config: `\n[mcp_servers.words]\nurl = "${loopback.mcp("count_words", "reads")}"\n`,

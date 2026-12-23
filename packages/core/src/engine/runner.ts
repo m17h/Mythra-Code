@@ -17,7 +17,7 @@ import type {
 import type { NormalizedEvent, ProviderError, TokenUsage, TurnImage } from "@mythra/provider-kit";
 import { isProviderError } from "@mythra/provider-kit";
 import { readTurnImages } from "../visuals/attachments.ts";
-import { sessionStarted } from "./account-session.ts";
+import { keepAllowed, sessionStarted } from "./account-session.ts";
 import { isResolved } from "./binding.ts";
 import { IdleClose } from "./idle-close.ts";
 import type { ActorIo } from "./io.ts";
@@ -341,6 +341,7 @@ export class Runner implements PipelineHost {
     await this.step((s) => {
       const r = s.view.requests.find((x) => x.id === requestId);
       if (r) requestEvent(s, r, { type: ok ? "respondSucceeded" : "respondFailed" });
+      if (ok && live) keepAllowed(s, live.generation, live.permissionMode, live.opened.session);
     });
     this.stream?.asked(requestId);
   }

@@ -80,6 +80,7 @@ export function createFakeAdapter(options: FakeAdapterOptions): ProviderAdapter 
       closeGraceMs: options.closeGraceMs ?? 2_000,
       steerSupported: fakeCapabilities(script).steer.supported,
       backgroundWork: script.caps?.backgroundWork === true,
+      sessionGrants: o.sessionGrants,
     });
     const s = session;
     const pump = (async () => {

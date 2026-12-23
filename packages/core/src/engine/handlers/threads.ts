@@ -21,6 +21,7 @@ import {
   verifyAttachments,
   verifyInput,
 } from "../../visuals/attachments.ts";
+import { withoutAllowed } from "../account-session.ts";
 import { mergeBindingInput, rebind, refuseAccountMove, resolveBinding } from "../binding.ts";
 import type { EngineCore } from "../core.ts";
 import { checkRev, invalidState, notFound } from "../errors.ts";
@@ -263,7 +264,7 @@ export const threadHandlers: HandlerTable = {
       if (a.archived) {
         if (t && t.status !== "queued") throw invalidState(t.status, "stop the running turn first");
         // Archived first, so ending the queued turn (T4) doesn't hand over to the queue.
-        s.view.thread = { ...s.thread, state: "archived" };
+        s.view.thread = { ...withoutAllowed(s.thread), state: "archived" };
         if (t) await turnEvent(s, actor, t, { type: "threadArchived" }, { strict: true });
         // Nothing more is sent from here: its provider process needn't stay.
         s.tx.afterCommit(() => actor.runner.closeIdle());

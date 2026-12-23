@@ -214,7 +214,10 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       ...opts,
       instructions: [...(opts.instructions ?? []), briefing],
     });
-    const again = req.briefing ? told(req.briefing) : opts;
+    const again: OpenOptions = {
+      ...(req.briefing ? told(req.briefing) : opts),
+      ...(req.sessionGrants?.length ? { sessionGrants: req.sessionGrants } : {}),
+    };
     let opened: OpenedSession | null = null;
     const carry = req.carry;
     if (carry && s && home) {

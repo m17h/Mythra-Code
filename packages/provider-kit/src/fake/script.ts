@@ -47,6 +47,8 @@ export type FakeStep =
       title: string;
       action?: "command" | "fileChange" | "network" | "mcpTool" | "outsideCheckout" | "other";
       command?: string;
+      /** Also offers "Allow for this session", which covers every approval with this title. */
+      session?: boolean;
     }
   /** Raises a question and blocks until it's answered. `questions` asks these instead, in full. */
   | {

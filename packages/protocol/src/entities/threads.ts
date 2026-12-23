@@ -153,6 +153,8 @@ export const Thread = z.object({
    * the user's own); it resumes only there (M3.38). `briefing`: what it started from after a move
    * without its transcript; its instructions hold it, so a resume needs it again. `idleClosedAt`:
    * the engine ended its idle process then; the next message resumes it (lifecycle.md §2.3).
+   * `allowed`: what the user allowed "for this session" in that permission mode, in the adapter's
+   * own terms; every resume in the same mode gets it.
    */
   providerSession: z
     .object({
@@ -162,6 +164,7 @@ export const Thread = z.object({
       account: AccountId.optional(),
       briefing: z.string().optional(),
       idleClosedAt: Iso.optional(),
+      allowed: z.object({ permissionMode: z.string(), grants: z.array(z.string()) }).optional(),
     })
     .optional(),
   /**

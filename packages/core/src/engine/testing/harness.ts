@@ -70,6 +70,9 @@ function counted(
         }
       : {}),
     interrupt: () => s.interrupt(),
+    get sessionGrants() {
+      return s.sessionGrants ?? [];
+    },
     respond(id, answer) {
       counts.responds++;
       return s.respond(id, answer);

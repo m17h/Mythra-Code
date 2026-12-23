@@ -73,6 +73,8 @@ export interface OpenSessionRequest {
    * instructions when it's resumed: the agent keeps it, and the provider its prompt cache.
    */
   briefing?: string;
+  /** What the user allowed for the session `resumeSessionId` names; never given to a new one. */
+  sessionGrants?: readonly string[];
   onSessionEvent(e: SessionEvent): void;
 }
 

@@ -2,7 +2,7 @@
 // and a recorded turn of the installed Codex, played through the adapter.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readFixture, TurnReader } from "@mythra/provider-kit";
+import { type ProviderSession, readFixture, TurnReader } from "@mythra/provider-kit";
 import { afterAll, expect, it } from "vitest";
 import { askingConfig, type OwnTools } from "./own-tools.ts";
 import { pluginsOnDisk } from "./plugins.ts";
@@ -79,6 +79,41 @@ it("at Ask first every tool of the user's own asks, unless they allowed it", asy
   expect(configs).toHaveLength(2);
   expect(now.flatMap(([m, body]) => (m === "thread/start" ? [body.config] : []))).toEqual(configs);
   expect(now.map(([m]) => m)).toContain("thread/unsubscribe");
+});
+
+// Recorded: one session in two processes. The first was allowed `notes.txt` and a tool "for this
+// session"; in the second Codex asks about both again, and about `other.txt`.
+// quirk: CODEX-083
+it("what was allowed for the session still is after a resume, and nothing more", async () => {
+  const script = { ...recordedScript("allowed"), logPath: fake.path("allowed.txt") };
+  const opened = await fake.adapter(script).open(fakeOpenOptions({ permissionMode: "ask" }));
+  const run = async (s: ProviderSession, answers: string[]) => {
+    const r = new TurnReader(s.send({ text: "Use your tools." }));
+    const asked: unknown[] = [];
+    const seen = new Set<string>();
+    for (const optionId of answers) {
+      const q = await r.waitFor("request.opened", 5_000, (e) => !seen.has(e.requestId));
+      seen.add(q.requestId);
+      asked.push(q.prompt.kind === "approval" && (q.prompt.paths ?? q.prompt.action));
+      await s.respond(q.requestId, { kind: "approval", optionId });
+    }
+    const events = await r.finish(5_000);
+    expect(events.filter((e) => e.type === "request.opened")).toHaveLength(answers.length);
+    await s.close();
+    return asked;
+  };
+  const notes = ["C:\\work\\project\\notes.txt"];
+  const other = ["C:\\work\\project\\other.txt"];
+  const forSession = ["acceptForSession", "acceptForSession"];
+  expect(await run(opened, forSession)).toEqual([notes, "mcpTool"]);
+  const resume = (sessionGrants: readonly string[]) =>
+    fake
+      .adapter(script)
+      .resume(opened.init.sessionId, fakeOpenOptions({ permissionMode: "ask", sessionGrants }));
+  expect(await run(await resume(opened.sessionGrants ?? []), ["accept"])).toEqual([other]);
+  // Without what was kept, Codex's questions all reach the user.
+  const all = ["accept", "accept", "accept"];
+  expect(await run(await resume([]), all)).toEqual([notes, other, "mcpTool"]);
 });
 
 it("the other levels start as before, without asking Codex about its config", async () => {

@@ -17,6 +17,7 @@ import {
   parseQuestion,
   type QuestionRequest,
   questionEvent,
+  requestGrant,
 } from "./permissions.ts";
 import {
   classify,
@@ -29,7 +30,11 @@ import {
   str,
 } from "./wire.ts";
 
-export type OpenRequest = (PermissionRequest | QuestionRequest) & { mythra: boolean };
+export type OpenRequest = (PermissionRequest | QuestionRequest) & {
+  mythra: boolean;
+  /** What allowing it for the session is remembered as (`requestGrant`). */
+  grant?: string | undefined;
+};
 
 export interface CursorParsed {
   turn: NormalizedEvent[];
@@ -250,9 +255,10 @@ export class CursorParser implements FrameParser {
       const mythra =
         this.#mythraCalls.has(req.toolCallId) ||
         [...this.#mythra].some((s) => req.title.startsWith(`${s}: `));
-      this.requests.set(requestId, { ...req, mythra });
       const mcp = mythra || (req.toolKind === "other" && /^[^:`]+: \S+$/.test(req.title));
-      return this.#route(this.#content([approvalEvent(requestId, req, { cwd: this.#cwd, mcp })]));
+      const about = { cwd: this.#cwd, mcp };
+      this.requests.set(requestId, { ...req, mythra, grant: requestGrant(req, about) });
+      return this.#route(this.#content([approvalEvent(requestId, req, about)]));
     }
     if (method === "cursor/ask_question") {
       // quirk: CURSOR-012

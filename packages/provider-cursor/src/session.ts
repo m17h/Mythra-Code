@@ -12,13 +12,20 @@ import {
   type ProviderSession,
   RequestTracker,
   type SessionEvent,
+  SessionGrants,
   type SessionInit,
   type TurnSend,
 } from "@mythra/provider-kit";
 import { RpcReplyError } from "./connection.ts";
 import { type CursorHome, removeSessionStore } from "./home.ts";
-import { type CursorParsed, CursorParser } from "./parser.ts";
-import { autoResult, type CursorModeId, permissionResult, questionResult } from "./permissions.ts";
+import { type CursorParsed, CursorParser, type OpenRequest } from "./parser.ts";
+import {
+  autoResult,
+  type CursorModeId,
+  permissionResult,
+  questionResult,
+  sessionOption,
+} from "./permissions.ts";
 import type { AcpProcess, AcpSink } from "./process.ts";
 import { isObject } from "./wire.ts";
 
@@ -56,6 +63,8 @@ export class CursorSession implements ProviderSession, AcpSink {
   readonly #d: SessionDeps;
   readonly #tracker = new RequestTracker();
   readonly #recorder: FrameRecorder | null;
+  /** What the user allowed for this session. quirk: CURSOR-032 */
+  readonly #grants: SessionGrants;
   #sessionId = "";
   #turn: Turn | null = null;
   #closed = false;
@@ -63,6 +72,7 @@ export class CursorSession implements ProviderSession, AcpSink {
   constructor(d: SessionDeps) {
     this.#d = d;
     this.#recorder = d.options.recorder ?? null;
+    this.#grants = new SessionGrants(d.options.sessionGrants);
     this.parser = new CursorParser({
       mythraServers: (d.options.mcpServers ?? []).map((s) => s.name),
       cwd: d.options.cwd,
@@ -150,7 +160,14 @@ export class CursorSession implements ProviderSession, AcpSink {
     const result =
       req.kind === "approval" ? permissionResult(req, answer) : questionResult(req, answer);
     this.#tracker.claim(requestId, answer);
+    if (req.kind === "approval" && req.grant && answer.kind === "approval") {
+      if (answer.optionId === sessionOption(req)) this.#grants.allow([req.grant]);
+    }
     await this.#d.proc.rpc.respond(req.rpcId, result);
+  }
+
+  get sessionGrants(): readonly string[] {
+    return this.#grants.list;
   }
 
   async backgroundWork(): Promise<boolean> {
@@ -222,7 +239,10 @@ export class CursorSession implements ProviderSession, AcpSink {
   #open(e: Extract<NormalizedEvent, { type: "request.opened" }>): boolean {
     const req = this.parser.requests.get(e.requestId);
     if (!req) return false;
-    const auto = req.kind === "approval" ? autoResult(this.#d.mode, req, req.mythra) : null;
+    const auto =
+      req.kind === "approval"
+        ? (autoResult(this.#d.mode, req, req.mythra) ?? this.#allowed(req))
+        : null;
     if (auto) {
       void this.#d.proc.rpc.respond(req.rpcId, auto).catch(() => {});
       return false;
@@ -239,6 +259,16 @@ export class CursorSession implements ProviderSession, AcpSink {
       return false;
     }
     return true;
+  }
+
+  /** The user allowed this for the session, and this process doesn't know it: the same answer. */
+  #allowed(req: Extract<OpenRequest, { kind: "approval" }>) {
+    const optionId = sessionOption(req);
+    if (!optionId || !req.grant || this.#turn?.stopping || !this.#grants.covers([req.grant])) {
+      return null;
+    }
+    this.#grants.allow([req.grant]);
+    return permissionResult(req, { kind: "approval", optionId });
   }
 
   #settleTurn(): void {
