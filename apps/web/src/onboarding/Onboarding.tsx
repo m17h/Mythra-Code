@@ -26,6 +26,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { typingTarget } from "../ui/keys.ts";
 import { AgentsStep } from "./AgentsStep.tsx";
 import { enterApp } from "./enter.ts";
+import { FirstThread } from "./FirstThread.tsx";
 import { type Flow, FlowContext, STEP_LABEL } from "./flow.ts";
 import { GitHubStep } from "./GitHubStep.tsx";
 import { LookStep } from "./LookStep.tsx";
@@ -114,6 +115,8 @@ export function Onboarding({
     github: !!github.status?.account,
     project: userProjects(projects).length > 0,
   };
+  // Where the setup leads: the project just added, which is the newest one, or New thread's own welcome.
+  const project = userProjects(projects).at(-1);
   const back = () => at.go(steps[index - 1] ?? "welcome");
 
   // A tour or a setup opened again goes back to what was under it: only its end leads on.
@@ -123,8 +126,6 @@ export function Onboarding({
   };
   const done = () => {
     if (kind === "tour") return at.finish();
-    // The project just added, which is the newest one, or New thread's own welcome.
-    const project = userProjects(projects).at(-1);
     const going = navigate({ to: "/new", search: project ? { project: project.id } : {} });
     if (!motionReduced()) into.current = going;
     at.finish();
@@ -222,6 +223,7 @@ export function Onboarding({
   const panes = [slide.from, step].filter((s) => s !== null);
   return (
     <FlowContext value={value}>
+      {kind !== "tour" && <FirstThread project={project ?? null} quiet={step !== "welcome"} />}
       <div
         ref={cover}
         className={styles.cover}

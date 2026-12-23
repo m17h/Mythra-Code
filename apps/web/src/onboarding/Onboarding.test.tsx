@@ -23,6 +23,7 @@ vi.mock("../data/hooks.ts", () => ({
   useProviders: () => ({ providers: new Map() }),
 }));
 vi.mock("../github/GitHubSignIn.tsx", () => ({ useGitHub: () => ({ served: false }) }));
+vi.mock("./FirstThread.tsx", () => ({ FirstThread: () => null }));
 vi.mock("./AgentsStep.tsx", () => ({ AgentsStep: () => null }));
 vi.mock("./GitHubStep.tsx", () => ({ GitHubStep: () => null }));
 vi.mock("./LookStep.tsx", () => ({ LookStep: () => null }));
