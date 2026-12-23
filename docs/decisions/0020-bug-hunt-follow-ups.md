@@ -28,6 +28,11 @@ health. They fixed what was clearly wrong. These eight asked for a decision, and
      not the process stays open. So the limit is set past the longest cache life (65 minutes, not the first
      suggestion of 30), and a resumed session must send the same instructions, tool list and settings it had, which
      a test checks. Then closing never costs a cache that was still alive.
+   - As built: tests compare the first launch with the resumed one for Claude, Codex and Cursor. Claude Code rebuilds
+     its own part of the prompt on every resume (CLAUDE-089), which costs nothing after 65 minutes but can miss the
+     cache when a session resumes sooner, such as after an engine restart. A Claude agent that scheduled a wake-up
+     (CLAUDE-090) and Cursor with background work running (CURSOR-029) are never closed, because only their process
+     can carry that work on. "Allow for this session" answers must survive the close; a follow-up keeps them.
 5. **One sidebar row is highlighted:** the page you're on.
 6. **Request cards don't repeat the command in their title.** The title says what kind of request it is, and the
    command block shows the command.
