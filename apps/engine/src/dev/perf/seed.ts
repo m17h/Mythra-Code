@@ -14,7 +14,7 @@ import {
   type ThreadSnapshot,
   type Turn,
 } from "@mythra/protocol";
-import { samplePng } from "../scripts.ts";
+import { samplePng } from "../sample-png.ts";
 import { paragraph, type Rng, reply, rng, toolPath, visual } from "./content.ts";
 
 const PRINCIPAL: Principal = { id: "local:perf", kind: "local", scopes: [...Scope.options] };
