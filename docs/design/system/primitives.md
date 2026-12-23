@@ -126,7 +126,8 @@ One component everywhere a model is picked (decisions/0017): a dialog of one siz
 - **Newer models:** one the installed program runs but is too old to list (`unlisted`) is a row like any other.
   In its provider's pane, quiet text beside its name says "Newer than Claude Code 2.1.346", cut short before the name is.
 - Under both panes: **Effort** and the footnote, where the picker has them. Choosing an effort applies it and
-  leaves the picker open; picking a model closes it. A right-click on a level (Shift+F10 or the menu key when
+  leaves the picker open, and the raised thumb glides to it (`--dur-4`, glide); picking a model closes it.
+  A right-click on a level (Shift+F10 or the menu key when
   it has focus; the tooltip says "Right-click to make default") makes it the default for new threads
   (`settings.defaultEffort`, Medium at first). There's no title: "Default" stands right over that level, or
   "Default: Medium" at the start of that line when the model doesn't have it. Under the levels, one quiet line,
