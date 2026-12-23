@@ -4,7 +4,7 @@
 // released, and only then does the turn start (L5). A run is stored without its freshness: core
 // computes that whenever it serves one (§9.3).
 import path from "node:path";
-import type { engine } from "@mythra/core";
+import { engine } from "@mythra/core";
 import { type Env, runCheck, type Spawner } from "@mythra/exec";
 import type { Git } from "@mythra/git";
 import type { CheckId, CheckRun, CheckRunId, ThreadId, TurnId } from "@mythra/protocol";
@@ -275,7 +275,7 @@ export class CheckRuns {
         git: this.#o.git,
         checkoutDir: dir,
         definition: def,
-        snapshotScope: "checks",
+        snapshotScope: engine.ownedScope(host.hostId, "checks"),
         outputPath: path.join(this.#outputs.spillDir(run.outputId), "check.log"),
         signal: abort.signal,
         ...(this.#o.env ? { env: this.#o.env } : {}),

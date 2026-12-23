@@ -83,8 +83,8 @@ export async function gcSnapshots(git: Git, at: string, budget: SnapshotBudget):
 export interface PruneOptions {
   /**
    * Only refs whose scope starts with this are considered (`<owner>.` for
-   * `refs/mythra/snapshots/<owner>.<kind>/<id>`): another engine's refs in the same repository,
-   * and refs from before scopes named an owner, are never touched.
+   * `refs/mythra/snapshots/<owner>.<kind>/<id>`): another engine's refs in the same repository are
+   * never touched, nor are refs from before scopes named an owner, but for those in `unowned`.
    */
   scopePrefix: string;
   /** Trees still referenced: a ref whose commit holds one of them is never deleted. */
@@ -93,6 +93,11 @@ export interface PruneOptions {
   minAgeMs: number;
   /** At most this many deletions per call (oldest first). */
   max: number;
+  /**
+   * Scopes from before refs named an owner that no owner needs beyond this age, whichever made them:
+   * a ref in one goes then, unless it's the only one here that holds a tree in `keepTrees`.
+   */
+  unowned?: { scopes: readonly string[]; minAgeMs: number };
   now?: number;
 }
 
@@ -115,14 +120,29 @@ export async function pruneSnapshotRefs(git: Git, at: string, o: PruneOptions): 
     { cwd: loc.root },
   );
   const prefix = `${SNAPSHOT_REF_PREFIX}${o.scopePrefix}`;
+  const unownedPrefixes = (o.unowned?.scopes ?? []).map((s) => `${snapshotRef(s)}/`);
   const now = o.now ?? Date.now();
   const doomed: { ref: string; commit: string }[] = [];
+  const unowned: { ref: string; commit: string; tree: string; age: number }[] = [];
+  /** Needed trees that a ref which stays holds. */
+  const held = new Set<string>();
   let kept = 0;
   for (const line of out.split("\n")) {
     const [ref, commit, time, tree] = line.split("\0");
-    if (!ref?.startsWith(prefix) || !commit || !time || !tree) continue;
-    const young = now - Number(time) * 1000 < o.minAgeMs;
-    if (young || o.keepTrees.has(tree) || doomed.length >= o.max) kept++;
+    if (!ref || !commit || !time || !tree) continue;
+    const age = now - Number(time) * 1000;
+    if (unownedPrefixes.some((p) => ref.startsWith(p))) unowned.push({ ref, commit, tree, age });
+    if (!ref.startsWith(prefix)) continue;
+    const needed = o.keepTrees.has(tree);
+    if (needed) held.add(tree);
+    if (age < o.minAgeMs || needed || doomed.length >= o.max) kept++;
+    else doomed.push({ ref, commit });
+  }
+  for (const { ref, commit, tree, age } of unowned) {
+    const needed = o.keepTrees.has(tree) && !held.has(tree);
+    if (needed) held.add(tree);
+    const young = age < (o.unowned?.minAgeMs ?? 0);
+    if (young || needed || doomed.length >= o.max) kept++;
     else doomed.push({ ref, commit });
   }
   if (doomed.length > 0) {
