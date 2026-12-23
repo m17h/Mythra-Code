@@ -13,6 +13,7 @@ import {
   type ProviderSession,
   RequestTracker,
   type SessionEvent,
+  SessionGrants,
   type SessionInit,
   type SteerResult,
   type TurnSend,
@@ -48,6 +49,8 @@ export interface SessionDeps {
   failGraceMs: number;
 }
 
+const FOR_SESSION = { kind: "approval", optionId: "acceptForSession" } as const;
+
 interface Turn {
   queue: AsyncQueue<NormalizedEvent>;
   stop: "none" | "latched" | "sent";
@@ -68,8 +71,8 @@ export class CodexSession implements ProviderSession, RuntimeSink {
   readonly #rt: CodexRuntime;
   readonly #tracker = new RequestTracker();
   readonly #recorder: FrameRecorder | null;
-  /** The answer for each MCP tool the user allowed for this thread. quirk: CODEX-072 */
-  readonly #allowed = new Map<string, unknown>();
+  /** What the user allowed for this session. quirk: CODEX-072, CODEX-083 */
+  readonly #grants: SessionGrants;
   #turn: Turn | null = null;
   #closed = false;
   #steerSeq = 0;
@@ -80,6 +83,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     this.#rt = d.lease.runtime;
     this.#recorder = d.options.recorder ?? null;
     this.#threadId = d.threadId;
+    this.#grants = new SessionGrants(d.options.sessionGrants);
     this.parser = new CodexParser({
       threadId: d.threadId || null,
       generation: this.#rt.generation,
@@ -194,10 +198,14 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     }
     const result = responseFor(pending, answer);
     this.#tracker.claim(requestId, answer);
-    if (pending.tool && answer.kind === "approval" && answer.optionId === "acceptForSession") {
-      this.#allowed.set(pending.tool, result);
+    if (answer.kind === "approval" && answer.optionId === FOR_SESSION.optionId) {
+      this.#grants.allow(pending.grants ?? []);
     }
     await this.#rt.rpc.respond(pending.rawId, result, this);
+  }
+
+  get sessionGrants(): readonly string[] {
+    return this.#grants.list;
   }
 
   async backgroundWork(): Promise<boolean> {
@@ -370,11 +378,16 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     this.#turn = null;
   }
 
-  /** Codex asks again about a tool the user allowed for this thread: it gets the same answer. */
+  /**
+   * Codex asks about something the user allowed for this session, and doesn't know it (any more): it
+   * gets the same answer. quirk: CODEX-072, CODEX-083
+   */
   #answered(requestId: string): boolean {
     const pending = this.parser.requests.get(requestId);
-    const answer = pending?.tool && this.#allowed.get(pending.tool);
-    if (!pending || !answer || this.#turn?.stop !== "none") return false;
+    if (!pending?.decisions.has(FOR_SESSION.optionId) || this.#turn?.stop !== "none") return false;
+    if (!this.#grants.covers(pending.grants, pending.forgets)) return false;
+    this.#grants.allow(pending.grants ?? []);
+    const answer = responseFor(pending, FOR_SESSION);
     void this.#rt.rpc.respond(pending.rawId, answer, this).catch(() => {});
     return true;
   }

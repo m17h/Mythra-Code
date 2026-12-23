@@ -223,8 +223,8 @@ describe("recorded MCP tools (codex-cli 0.177.1)", () => {
       });
     }
     // In Edit files Codex remembers the answer itself.
-    expect(askFirst?.pending.tool).toContain("add_note");
-    expect(editFiles?.pending.tool).toBeUndefined();
+    expect(askFirst?.pending.forgets).toBe(true);
+    expect(editFiles?.pending.forgets).toBeUndefined();
     const answer = (optionId: string) =>
       askFirst && responseFor(askFirst.pending, { kind: "approval", optionId });
     const sent = processes.map((frames) =>

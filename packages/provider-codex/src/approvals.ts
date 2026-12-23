@@ -1,6 +1,6 @@
 // Codex server requests to normalized approval and question requests, and answers back to the
 // response shape each method expects. Methods not listed here are refused with an error reply.
-import { type EventOf, type ProviderAnswer, ProviderError } from "@mythra/provider-kit";
+import { type EventOf, grantKey, type ProviderAnswer, ProviderError } from "@mythra/provider-kit";
 import { typedArgv, typedCommand } from "./command.ts";
 import type { RequestId } from "./generated/index.ts";
 import { displayCommand } from "./items.ts";
@@ -18,8 +18,13 @@ export interface PendingRequest {
   /** Question id → option id → label. */
   questions: Map<string, Map<string, string>>;
   legacy: boolean;
-  /** The MCP tool it asks about, if Codex won't remember "for this session" itself. */
-  tool?: string;
+  /**
+   * What "Allow for this session" covers, as grant keys: all of them must be allowed before a
+   * request is answered without the user. Absent: it's always asked. quirk: CODEX-083
+   */
+  grants?: string[];
+  /** It asks about an MCP tool, and Codex won't remember "for this session" itself. */
+  forgets?: true;
 }
 
 export interface MappedRequest {
@@ -111,6 +116,19 @@ function toolKey(server: string | undefined, meta: JsonObject): string | undefin
   return JSON.stringify([server, app, account, tool]);
 }
 
+/**
+ * What Codex remembers when a command is allowed for the session: that command in that folder, with
+ * what it may reach. It doesn't say which runs would leave the sandbox, only gives a reason then, so
+ * one with a reason and one without are two. Anything but a plain command is always asked.
+ * quirk: CODEX-083
+ */
+function commandGrants(p: JsonObject, network: boolean): string[] | undefined {
+  const plain = (p.kind ?? "command") === "command" && !p.approvalId && !network;
+  if (!plain || !str(p.command) || !str(p.cwd)) return undefined;
+  const { command, cwd, environmentId = null, additionalPermissions = null } = p;
+  return [grantKey("command", command, cwd, environmentId, additionalPermissions, !!str(p.reason))];
+}
+
 /** What a tool would get, on one line. A long input is cut, and says by how much. */
 function toolInput(params: JsonObject): string {
   const text = JSON.stringify(params);
@@ -156,11 +174,12 @@ export function mapServerRequest(
   switch (method) {
     case "item/commandExecution/requestApproval": {
       const network = isObject(p.networkApprovalContext);
+      const grants = commandGrants(p, network);
       const command = str(p.command);
       const cwd = str(p.cwd);
       const reason = str(p.reason);
       return approval(
-        base,
+        { ...base, ...opt(grants && { grants }) },
         {
           kind: "approval",
           action: network ? "network" : "command",
@@ -181,8 +200,13 @@ export function mapServerRequest(
       const grantRoot = str(p.grantRoot);
       const reason = str(p.reason);
       const files = paths(str(p.itemId) ?? "");
+      // Codex remembers each file. A folder it asks for (`grantRoot`) is always asked.
+      // quirk: CODEX-083
+      const exact =
+        !grantRoot && files?.every((f) => /^([a-z]:)?[\\/]/i.test(f)) ? files : undefined;
+      const grants = exact?.map((f) => grantKey("file", f));
       return approval(
-        base,
+        { ...base, ...opt(grants && { grants }) },
         {
           kind: "approval",
           action: grantRoot ? "outsideCheckout" : "fileChange",
@@ -203,10 +227,11 @@ export function mapServerRequest(
       // Told to ask about every use, Codex offers to remember nothing: the session does it then.
       // quirk: CODEX-072
       const codexRemembers = [meta.persist].flat().includes("session");
-      const tool = codexRemembers ? undefined : toolKey(str(p.serverName), meta);
+      const tool = toolKey(str(p.serverName), meta);
+      const grants = tool === undefined ? undefined : [grantKey("tool", tool)];
       const params = isObject(meta.tool_params) ? meta.tool_params : {};
       return approval(
-        { ...base, ...opt(tool && { tool }) },
+        { ...base, ...opt(grants && { grants }), ...(codexRemembers ? {} : { forgets: true }) },
         {
           kind: "approval",
           action: "mcpTool",
@@ -214,7 +239,7 @@ export function mapServerRequest(
           ...opt(Object.keys(params).length > 0 && { detail: toolInput(params) }),
         },
         Object.entries(TOOL_ANSWERS)
-          .filter(([id]) => codexRemembers || tool || id !== "acceptForSession")
+          .filter(([id]) => codexRemembers || grants || id !== "acceptForSession")
           .map(([id, answer]) => {
             const [label, kind] = LABELS[id] as [string, Option["kind"]];
             return [{ id, label, kind }, answer] as [Option, unknown];

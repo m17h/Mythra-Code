@@ -12,6 +12,8 @@ type Answer =
   | { say: string; after?: number }
   /** A tool call; the request that carries its output gets the next answer. MCP tools have a namespace. */
   | { call: string; namespace?: string; args: Record<string, unknown> }
+  /** A call of Codex's own `apply_patch`, which takes its input as it is. */
+  | { patch: string }
   /** The plan's usage limit is reached, as ChatGPT's backend says it. */
   | { limit: true };
 
@@ -193,14 +195,22 @@ export async function startLoopback(): Promise<Loopback> {
             id: `msg_${n}`,
             content: [{ type: "output_text", text: answer.say }],
           }
-        : {
-            type: "function_call",
-            id: `fc_${n}`,
-            call_id: `call_${n}`,
-            name: answer.call,
-            ...(answer.namespace && { namespace: answer.namespace }),
-            arguments: JSON.stringify(answer.args),
-          };
+        : "patch" in answer
+          ? {
+              type: "custom_tool_call",
+              id: `ctc_${n}`,
+              call_id: `call_${n}`,
+              name: "apply_patch",
+              input: answer.patch,
+            }
+          : {
+              type: "function_call",
+              id: `fc_${n}`,
+              call_id: `call_${n}`,
+              name: answer.call,
+              ...(answer.namespace && { namespace: answer.namespace }),
+              arguments: JSON.stringify(answer.args),
+            };
     const id = `resp_${n}`;
     const events = [
       { type: "response.created", response: { id } },
