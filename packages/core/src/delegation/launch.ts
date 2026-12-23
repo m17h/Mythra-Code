@@ -16,14 +16,12 @@ import { accessFromMcp, type DelegateArgs } from "@mythra/protocol/mcp";
 import { resolveBinding } from "../engine/binding.ts";
 import { isChats } from "../engine/chats.ts";
 import { hasCommit, NO_COMMIT } from "../engine/first-commits.ts";
-import { leaseView } from "../engine/leases.ts";
+import { briefTitle, newThreadStep, pendingWorktree } from "../engine/new-thread.ts";
 import { loadCheckout, loadProject, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
 import { Tx } from "../engine/tx.ts";
-import { ThreadStep } from "../engine/view.ts";
 import { setupWorktree } from "../engine/worktree.ts";
 import { launchChildTask } from "../lifecycle/child-task.ts";
-import { FREE_LEASE } from "../lifecycle/lease.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { updateRows } from "../store/sql.ts";
 import { resolveChildAccess } from "./access.ts";
@@ -142,7 +140,7 @@ export async function delegate(
     rootThreadId: (root?.root_thread_id ?? c.threadId) as ThreadId,
     depth: c.depth + 1,
     taskId: taskIdFor(commandId),
-    title: args.title?.trim() || firstLine(args.task),
+    title: args.title?.trim() || briefTitle(args.task, "Sub-agent task"),
     brief: args.task,
     binding: {
       provider: target.provider,
@@ -227,15 +225,6 @@ function limitMessage(code: string): string {
   }
 }
 
-function firstLine(text: string): string {
-  const line =
-    text
-      .split(/\r?\n/)
-      .find((l) => l.trim() !== "")
-      ?.trim() ?? "Sub-agent task";
-  return line.length > 80 ? `${line.slice(0, 77)}…` : line;
-}
-
 interface ChildSpec {
   project: Project;
   parent: Thread;
@@ -265,23 +254,8 @@ async function createChild(ctx: DelegationCtx, o: ChildSpec): Promise<BuiltChild
   const { core } = ctx;
   const ids = core.ports.ids;
   const at = new Date(core.ports.clock.now()).toISOString();
-  let checkout: Checkout | null = o.parentCheckout;
-  let isNew = false;
-  if (o.isolation === "worktree") {
-    const id = ids.next("CheckoutId");
-    checkout = {
-      id,
-      rev: 0,
-      projectId: o.project.id,
-      kind: "worktree",
-      path: "",
-      identity: `pending:${id}`,
-      setup: "pending",
-      lease: leaseView(FREE_LEASE),
-      createdAt: at,
-    };
-    isNew = true;
-  }
+  const isNew = o.isolation === "worktree";
+  const checkout = isNew ? pendingWorktree(core, o.project.id, at) : o.parentCheckout;
   const binding: Binding = resolveBinding(core.ports.providers, o.binding, checkout);
   const threadId = ids.next("ThreadId");
   const taskId = ids.next("TaskId");
@@ -297,38 +271,17 @@ async function createChild(ctx: DelegationCtx, o: ChildSpec): Promise<BuiltChild
     parentChildTaskId: o.taskId,
     createdAt: at,
   };
-  const thread: Thread = {
+  const s = newThreadStep(core, {
     id: threadId,
-    rev: 0,
-    projectId: o.project.id,
-    taskId,
-    label: "A",
+    project: o.project,
+    task,
     title: o.title,
     binding,
-    checkoutId: checkout?.id ?? null,
-    lineage: { kind: "child", parentThreadId: o.parent.id, childTaskId: o.taskId },
-    state: "open",
-    review: "unreviewed",
-    activity: "idle",
-    hold: null,
-    activeTurnId: null,
-    latestReceiptId: null,
-    createdAt: at,
-    updatedAt: at,
-  };
-  const view = {
-    thread,
-    project: o.project,
     checkout,
-    activeTurn: null,
-    requests: [],
-    queue: [],
-    latestTurn: null,
-  };
-  const env = { hostId: core.hostId, next: ids.next.bind(ids) };
-  const s = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, at, true);
-  if (isNew && checkout) s.create("checkout", checkout);
-  s.create("task", task);
+    newCheckout: isNew,
+    lineage: { kind: "child", parentThreadId: o.parent.id, childTaskId: o.taskId },
+    at,
+  });
   if (o.startNow) {
     createTurnInStep(s, core.actor(threadId), {
       input: { text: o.brief },

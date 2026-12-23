@@ -12,20 +12,18 @@ import {
   type Thread,
 } from "@mythra/protocol";
 import { accessFromMcp, type ThreadLaunchArgs } from "@mythra/protocol/mcp";
-import { accessRank, resolveChildAccess } from "../delegation/access.ts";
+import { resolveChildAccess } from "../delegation/access.ts";
 import { type AgentCaller, commit, requireRun, ToolError } from "../delegation/context.ts";
 import { limitsFor } from "../delegation/profile.ts";
 import { refuseOverBudget, resolveTarget } from "../delegation/targets.ts";
 import { resolveBinding } from "../engine/binding.ts";
 import { isChats } from "../engine/chats.ts";
 import { hasCommit, NO_COMMIT } from "../engine/first-commits.ts";
-import { leaseView } from "../engine/leases.ts";
+import { briefTitle, newThreadStep, pendingWorktree } from "../engine/new-thread.ts";
 import { loadCheckout, loadProject, loadSettings, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
-import { ThreadStep } from "../engine/view.ts";
 import { setupWorktree } from "../engine/worktree.ts";
 import { launchRefusal } from "../lifecycle/follow-up.ts";
-import { FREE_LEASE } from "../lifecycle/lease.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { type FollowUpHost, followUpPolicyFor, MAX_LAUNCH_CHAIN } from "./host.ts";
 import {
@@ -188,7 +186,7 @@ export async function launchThread(
   const built = buildThread(h, {
     project,
     checkout: isolation === "worktree" ? null : launcherCheckout,
-    title: args.title?.trim() || firstLine(args.brief),
+    title: args.title?.trim() || briefTitle(args.brief, "Launched thread"),
     brief: args.brief,
     binding: {
       provider: target.provider,
@@ -242,15 +240,6 @@ export async function launchThread(
   };
 }
 
-function firstLine(text: string): string {
-  const line =
-    text
-      .split(/\r?\n/)
-      .find((l) => l.trim() !== "")
-      ?.trim() ?? "Launched thread";
-  return line.length > 80 ? `${line.slice(0, 77)}…` : line;
-}
-
 interface ThreadSpec {
   project: Project;
   /** The launcher's checkout to share, or null for a new worktree. */
@@ -265,23 +254,8 @@ interface ThreadSpec {
 function buildThread(h: FollowUpHost, o: ThreadSpec) {
   const { core } = h;
   const ids = core.ports.ids;
-  let checkout = o.checkout;
-  let isNew = false;
-  if (!checkout) {
-    const id = ids.next("CheckoutId");
-    checkout = {
-      id,
-      rev: 0,
-      projectId: o.project.id,
-      kind: "worktree",
-      path: "",
-      identity: `pending:${id}`,
-      setup: "pending",
-      lease: leaseView(FREE_LEASE),
-      createdAt: o.at,
-    };
-    isNew = true;
-  }
+  const isNew = !o.checkout;
+  const checkout = o.checkout ?? pendingWorktree(core, o.project.id, o.at);
   const binding = resolveBinding(core.ports.providers, o.binding, checkout);
   const threadId = ids.next("ThreadId");
   const itemId = ids.next("ItemId");
@@ -295,38 +269,17 @@ function buildThread(h: FollowUpHost, o: ThreadSpec) {
     request: { itemId, text: o.brief },
     createdAt: o.at,
   };
-  const thread: Thread = {
+  const s = newThreadStep(core, {
     id: threadId,
-    rev: 0,
-    projectId: o.project.id,
-    taskId: task.id,
-    label: "A",
+    project: o.project,
+    task,
     title: o.title,
     binding,
-    checkoutId: checkout.id,
-    lineage: { kind: "root" },
-    state: "open",
-    review: "unreviewed",
-    activity: "idle",
-    hold: null,
-    activeTurnId: null,
-    latestReceiptId: null,
-    createdAt: o.at,
-    updatedAt: o.at,
-  };
-  const view = {
-    thread,
-    project: o.project,
     checkout,
-    activeTurn: null,
-    requests: [],
-    queue: [],
-    latestTurn: null,
-  };
-  const env = { hostId: core.hostId, next: ids.next.bind(ids) };
-  const s = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, o.at, true);
-  if (isNew) s.create("checkout", checkout);
-  s.create("task", task);
+    newCheckout: isNew,
+    lineage: { kind: "root" },
+    at: o.at,
+  });
   const turn = createTurnInStep(s, core.actor(threadId), {
     input: { text: o.brief },
     origin: "delegated",
@@ -354,11 +307,4 @@ function startWorktree(
           : "HEAD";
     await setupWorktree(h.core, threadId, checkout.id, b);
   })().catch((err) => h.core.log(`worktree for launched thread ${threadId} failed`, err));
-}
-
-/** `mythra_thread_send` to a launched thread: refused when Morgan raised it above the caller. */
-export function checkCeiling(target: Thread, c: AgentCaller): void {
-  if (accessRank(target.binding.accessLevel) > accessRank(c.ceiling)) {
-    throw new ToolError("outside_ceiling", "The user gave this thread more access than you have.");
-  }
 }

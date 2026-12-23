@@ -26,12 +26,12 @@ import type { EngineCore } from "../core.ts";
 import { checkRev, invalidState, notFound } from "../errors.ts";
 import { hasCommit, NO_COMMIT } from "../first-commits.ts";
 import { leaseView } from "../leases.ts";
+import { newThreadStep, pendingWorktree } from "../new-thread.ts";
 import { dispatchQueue, enqueueInStep, reachedBudget } from "../queue.ts";
 import { loadCheckout, loadDraft, loadProject, parseDoc } from "../rows.ts";
 import { createTurnInStep } from "../turn-create.ts";
 import { turnEvent } from "../turns.ts";
 import { putAggregate, putDraft, type Tx } from "../tx.ts";
-import { ThreadStep } from "../view.ts";
 import { setupWorktree } from "../worktree.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal, onThread } from "./context.ts";
 
@@ -84,9 +84,7 @@ export async function pickCheckout(
     return fresh({ kind: "projectFolder", path: project.path, identity, setup: "none" });
   }
   if (project.kind !== "git") throw invalidState(project.kind, "worktrees need a Git project");
-  const made = fresh({ kind: "worktree", path: "", identity: "", setup: "pending" });
-  made.checkout.identity = `pending:${made.checkout.id}`;
-  return made;
+  return { checkout: pendingWorktree(ctx.core, project.id, at), isNew: true };
 }
 
 const IN_THE_FOLDER =
@@ -178,39 +176,18 @@ export function writeRootThread(core: EngineCore, tx: Tx, at: string, r: RootThr
     ...(r.planItem ? { planItem: r.planItem } : {}),
     createdAt: at,
   };
-  const thread: Thread = {
+  const s = newThreadStep(core, {
     id: threadId,
-    rev: 0,
-    projectId: project.id,
-    taskId,
-    label: "A",
+    project,
+    task,
     title,
     titleSource,
     binding,
-    checkoutId: checkout.id,
-    lineage: { kind: "root" },
-    state: "open",
-    review: "unreviewed",
-    activity: "idle",
-    hold: null,
-    activeTurnId: null,
-    latestReceiptId: null,
-    createdAt: at,
-    updatedAt: at,
-  };
-  const view = {
-    thread,
-    project,
     checkout,
-    activeTurn: null,
-    requests: [],
-    queue: [],
-    latestTurn: null,
-  };
-  const env = { hostId: core.hostId, next: ids.next.bind(ids) };
-  const s = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, at, true);
-  if (r.isNew) s.create("checkout", checkout);
-  s.create("task", task);
+    newCheckout: r.isNew,
+    lineage: { kind: "root" },
+    at,
+  });
   const actor = core.actor(threadId);
   const reached = r.message ? reachedBudget(core.ports, binding, threadId) : null;
   if (r.message && reached !== null) enqueueInStep(s, r.message, binding, reached);

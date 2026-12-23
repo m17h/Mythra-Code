@@ -1,7 +1,7 @@
 // The engine side of `mythra_thread_launch` and `mythra_followup_*` (followups.md §2). The /mcp
 // endpoint resolves the bearer token to an AgentCaller and calls these. Writes run on the global
 // lane; a retried `clientRequestId` returns the stored launch or follow-up instead of acting again.
-import type { Thread, ThreadId, TurnId } from "@mythra/protocol";
+import type { Thread } from "@mythra/protocol";
 import {
   accessToMcp,
   billingToMcp,
@@ -14,7 +14,6 @@ import {
   type LaunchView,
   type ThreadLaunchArgs,
   type ThreadSendArgs,
-  type ThreadSendOutcome,
 } from "@mythra/protocol/mcp";
 import {
   type AgentCaller,
@@ -23,9 +22,15 @@ import {
   requireRun,
   ToolError,
 } from "../delegation/context.ts";
+import {
+  checkCeiling,
+  queueMessage,
+  type SendStep,
+  sendToRunning,
+  startIfIdle,
+} from "../delegation/send.ts";
 import { refuseOverBudget } from "../delegation/targets.ts";
 import { freshBinding } from "../engine/binding.ts";
-import { enqueueInStep } from "../engine/queue.ts";
 import {
   LIVE_TURN_STATUSES,
   loadCheckout,
@@ -33,12 +38,11 @@ import {
   loadThread,
   parseDocs,
 } from "../engine/rows.ts";
-import { createTurnInStep } from "../engine/turn-create.ts";
 import { Tx } from "../engine/tx.ts";
 import { finishedAfterSeq } from "../lifecycle/follow-up.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { type FollowUpHost, followUpPolicyFor } from "./host.ts";
-import { checkCeiling, type Launched, launchThread } from "./launch.ts";
+import { type Launched, launchThread } from "./launch.ts";
 import { followUpView } from "./outcome.ts";
 import { buildFollowUp, followUpIdFor, planFollowUp, projectRunsChecks } from "./plan.ts";
 import {
@@ -244,8 +248,6 @@ export function createFollowUpApi(h: FollowUpApiHost): FollowUpApi {
   };
 }
 
-type SendStep = ThreadSendOutcome | { steer: { threadId: ThreadId; turnId: TurnId } };
-
 /**
  * mythra_thread_send to a thread the caller launched (lane): steer or queue while it runs, or start
  * a plain run when it's idle. It isn't a child, so no task is made and its limits don't apply.
@@ -257,48 +259,13 @@ export async function sendToLaunched(
   a: ThreadSendArgs,
 ): Promise<SendStep> {
   checkCeiling(target, c);
-  const actor = h.core.actor(target.id);
-  const input = { text: a.message };
   const live = await activeTurn(h, target.id);
-  if (live) {
-    const steer = (a.mode === "steer" || a.mode === "auto") && live.status === "running";
-    if (steer && h.core.ports.providers.info(target.binding.provider)?.capabilities.steer) {
-      await actor.step((s) => {
-        s.addItem({
-          type: "user",
-          turnId: live.id,
-          text: a.message,
-          attachments: [],
-          origin: "user",
-        });
-      });
-      return { steer: { threadId: target.id, turnId: live.id } };
-    }
-    if (a.mode === "steer") {
-      throw new ToolError("invalid_state", "That thread can't be steered right now.");
-    }
-    const q = await actor.step((s) =>
-      enqueueInStep(s, input, freshBinding(h.core.ports.providers, s.thread, s.view.checkout)),
-    );
-    return { threadId: target.id, runId: q.value.id, delivery: "queued" };
-  }
+  if (live) return sendToRunning(h, target, live, a);
   if (a.mode === "steer") throw new ToolError("invalid_state", "That thread isn't running.");
   if (target.state !== "open")
     throw new ToolError("invalid_state", `That thread is ${target.state}.`);
   refuseOverBudget(h.core, freshBinding(h.core.ports.providers, target, null), target.id);
-  const started = await actor.step((s) => {
-    if (s.view.activeTurn || s.thread.hold || s.view.queue.length > 0) return null;
-    return createTurnInStep(s, actor, {
-      input,
-      origin: "delegated",
-      binding: freshBinding(h.core.ports.providers, s.thread, s.view.checkout),
-    });
-  });
-  if (started.value) {
-    return { threadId: target.id, runId: started.value.id, delivery: "started" };
-  }
-  const q = await actor.step((s) =>
-    enqueueInStep(s, input, freshBinding(h.core.ports.providers, s.thread, s.view.checkout)),
-  );
-  return { threadId: target.id, runId: q.value.id, delivery: "queued" };
+  const turn = await startIfIdle(h, target.id, a.message);
+  if (turn) return { threadId: target.id, runId: turn.id, delivery: "started" };
+  return queueMessage(h, target.id, a.message);
 }
