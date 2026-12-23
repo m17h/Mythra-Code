@@ -100,7 +100,15 @@
   padding: var(--sp-8) var(--sp-8) var(--sp-4);
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
-  color: var(--text-3);
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+}
+
+/* Sections are apart: a line between them, over the next one's name */
+.section + .section {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-4);
+  box-shadow: inset 0 1px 0 var(--line-1);
 }
 
 .row {
@@ -162,6 +170,51 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A message that was found: its thread, and under it up to two lines of what was said */
+.row[data-message] {
+  align-items: flex-start;
+  height: auto;
+  padding-block: var(--sp-6);
+}
+
+.row[data-message] .glyph,
+.row[data-message] .end {
+  height: var(--lh-row);
+  line-height: var(--lh-row);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+}
+
+.from {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+}
+
+.said {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.who {
+  color: var(--text-3);
+}
+
+.said mark {
+  border-radius: var(--r-xs);
+  background: var(--selection);
+  color: var(--text-1);
+}
+
 .row[aria-disabled="true"] .label,
 .row[aria-disabled="true"] .glyph {
   color: var(--text-3);
@@ -195,6 +248,11 @@
   padding-top: var(--sp-8);
   font-size: var(--fs-ui);
   line-height: var(--lh-ui);
+}
+
+/* Only when an answer takes a while */
+.waiting {
+  animation: fade-in var(--dur-3) linear 400ms both;
 }
 
 .empty {

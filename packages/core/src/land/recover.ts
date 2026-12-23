@@ -4,7 +4,7 @@
 // target has the commit did land, and is recorded so; every other Land becomes `interrupted`, and a
 // push or pull request it had only started (`intent`) becomes `unknown`. Nothing is done again and
 // nothing is cleaned up or ticked: `land.refresh` looks the push and the pull request up when the user
-// asks, and an interrupted Land can be started again.
+// asks, and an interrupted Land can be started again. Changes of the user's that were set aside go back.
 import { existsSync } from "node:fs";
 import { isAncestor, undoCutMove } from "@mythra/git";
 import type { LandRecord, ThreadId } from "@mythra/protocol";
@@ -13,6 +13,7 @@ import { tickAfterLand } from "../plans/tick.ts";
 import { folderOfBranch } from "./branch.ts";
 import { cutInventory } from "./cleanup.ts";
 import { ACTIVE_LAND, attemptOf, type Landable } from "./facts.ts";
+import { recoverMine } from "./mine.ts";
 import { type LandPatch, landNotice, patchLand } from "./record.ts";
 import { landWords } from "./words.ts";
 
@@ -38,9 +39,11 @@ async function recoverLand(core: EngineCore, threadId: ThreadId): Promise<void> 
     return null;
   });
   const { patch, notice } = found ?? interrupted(land, landWords.interrupted);
+  // After the folder is whole again, the user's own changes go back into it.
+  const mine = await recoverMine(core, view.project.path, land);
   await actor.step((s) => {
-    patchLand(s, land.id, { step: null, ...patch });
-    landNotice(s, notice);
+    patchLand(s, land.id, { step: null, ...patch, ...mine.patch });
+    landNotice(s, [notice, ...mine.said].join(" "));
   });
   if (land.tickPlan && patch.state === "landed") {
     const landing = { threadId, branch: land.target, commit: patch.commit ?? null };

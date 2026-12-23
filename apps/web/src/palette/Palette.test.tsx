@@ -6,6 +6,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { FoundMessages } from "./messages.tsx";
 import { PaletteView } from "./PaletteView.tsx";
 import type { PaletteItem } from "./types.ts";
 
@@ -48,7 +49,7 @@ function action(label: string, more: Partial<PaletteItem> = {}): PaletteItem {
   };
 }
 
-function open(items: PaletteItem[]) {
+function open(items: PaletteItem[], messages: FoundMessages | null = null) {
   let shown = true;
   const onClose = vi.fn(() => {
     shown = false;
@@ -62,6 +63,7 @@ function open(items: PaletteItem[]) {
         appRoot={{ current: app }}
         onClose={onClose}
         items={items}
+        messages={messages}
       />,
     );
   act(draw);
@@ -131,4 +133,30 @@ it("doesn't run a row that can't run now", () => {
   press(field, "Enter");
   expect(stop.primary.run).not.toHaveBeenCalled();
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it("shows titles and messages apart, each with its own answer, and the keys go through both", () => {
+  const thread = action("Fix the router", { group: "Threads" });
+  const message = action("Other work", {
+    group: "In conversations",
+    message: { who: "You", snippet: "why does the router fail", marks: [[13, 19]] },
+  });
+  const { field } = open([thread], { items: [message], more: 0, waiting: false });
+  const type = (text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const sections = () => [...host.querySelectorAll('[role="group"]')].map((s) => s.textContent);
+  type("router");
+  expect(activeLabel(field)).toContain("Fix the router");
+  press(field, "ArrowDown");
+  expect(activeLabel(field)).toContain("You: why does the router fail");
+  expect(host.querySelector("[data-message] mark")?.textContent).toBe("router");
+  press(field, "Enter");
+  expect(message.primary.run).toHaveBeenCalledOnce();
+
+  type("zzz");
+  expect(sections()[0]).toContain("No thread titles match.");
+  expect(sections()[1]).toContain("why does the router fail");
 });

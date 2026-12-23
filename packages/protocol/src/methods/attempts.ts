@@ -4,6 +4,7 @@ import {
   BindingInput,
   CRITERION_TEXT_MAX,
   CriterionKind,
+  LandMine,
   LandMode,
   LandState,
   MergeMethod,
@@ -117,6 +118,8 @@ export const attemptCommands = {
       previewId: z.string().min(1),
       /** [M5] `merge` only: tick the plan item this task does once it's in, unless that needs a look. */
       tickPlan: z.boolean().optional(),
+      /** `merge` only, and needed there while `LandPreview.mine.files` has any. */
+      mine: LandMine.optional(),
     }),
     z.object({ landId: z.string() }),
   ),
@@ -142,6 +145,17 @@ export const attemptCommands = {
     req("thread"),
     z.object({ threadId: ThreadId, method: MergeMethod, head: GitOid }),
     z.object({ state: LandState, unknown: z.boolean() }),
+  ),
+  /**
+   * Puts back changes of the user's a Land set aside and couldn't put back (`LandRecord.setAside`). Files
+   * changed on both sides get both versions, marked, and then the stash stays. INVALID_STATE, with
+   * nothing written, while one of the files has newer changes.
+   */
+  "land.putBack": command(
+    "host",
+    opt("thread"),
+    z.object({ threadId: ThreadId, stash: GitOid }),
+    z.object({ marked: z.array(z.string()) }),
   ),
 
   /**

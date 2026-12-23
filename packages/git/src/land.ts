@@ -11,7 +11,7 @@ import { identityEnv } from "./keep.ts";
 import { knownLocation, knownTree } from "./known-repo.ts";
 import { splitNul } from "./parse.ts";
 import { normalizePath } from "./paths.ts";
-import { locateHead, readHead, resolveCommit } from "./repo.ts";
+import { locateHead, locateRepo, readHead, resolveCommit } from "./repo.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 
 /** `upToDate`: the target has it all; `fastForward`: only the source moved; `merge`: both did. */
@@ -207,12 +207,7 @@ export async function undoCutMove(git: Git, cwd: string): Promise<boolean> {
   if (!to) return false;
   // quirk: PLATFORM-038
   // The Git command that was moving the files may still run; its index lock goes when it ends.
-  const lock = await git.text(["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], {
-    cwd,
-  });
-  for (const until = Date.now() + GIT_BUSY_MS; existsSync(lock) && Date.now() < until; ) {
-    await sleep(50);
-  }
+  await waitForIndex(git, cwd);
   try {
     await moveFiles(git, cwd, to, "HEAD");
   } finally {
@@ -221,8 +216,24 @@ export async function undoCutMove(git: Git, cwd: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * Waits until no Git command has the checkout's index, for as long as one that outlived the engine may
+ * take. The lock when it's still there after that.
+ */
+export async function waitForIndex(
+  git: Git,
+  cwd: string,
+  busyMs = GIT_BUSY_MS,
+): Promise<string | null> {
+  const lock = `${(await locateRepo(git, cwd)).indexFile}.lock`;
+  for (const until = Date.now() + busyMs; existsSync(lock); await sleep(50)) {
+    if (Date.now() >= until) return lock;
+  }
+  return null;
+}
+
 /** The index and the files go from commit `from` to `to`, or nothing changes (`dirty`, `index-locked`). */
-async function moveFiles(
+export async function moveFiles(
   git: Git,
   cwd: string,
   from: string,

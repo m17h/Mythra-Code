@@ -13,6 +13,7 @@ import { readBoard } from "../plans/board.ts";
 import { listPlans } from "../plans/files.ts";
 import { previewTick } from "../plans/tick-facts.ts";
 import { remoteStatus } from "../remotes/status.ts";
+import { searchMessages } from "../search/search.ts";
 import type { Row } from "../store/messages.ts";
 import { previewUndo } from "../undo/plan.ts";
 import { readBlob } from "../visuals/blob-read.ts";
@@ -127,6 +128,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return readBoard(core, p);
     case "plan.tickPreview":
       return previewTick(core, p);
+    case "messages.search":
+      return searchMessages(store, p);
     case "files.search":
       return searchFiles(core, p);
     case "files.locate":

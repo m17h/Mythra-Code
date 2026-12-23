@@ -30,6 +30,7 @@ export * from "./findings.ts";
 export * from "./follow-ups.ts";
 export * from "./github.ts";
 export * from "./land.ts";
+export * from "./message-search.ts";
 export * from "./plans.ts";
 export * from "./program-updates.ts";
 export * from "./project-config.ts";

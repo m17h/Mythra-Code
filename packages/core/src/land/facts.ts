@@ -6,6 +6,8 @@ import {
   type GitHubRepo,
   type LandPlan,
   locateHead,
+  type OwnChanges,
+  ownChanges,
   planLand,
   readHead,
   readStatus,
@@ -13,7 +15,7 @@ import {
   splitNul,
   upstreamOf,
 } from "@mythra/git";
-import type { Checkout, LandPreview, LandRecord, ThreadId } from "@mythra/protocol";
+import type { Checkout, LandChoice, LandPreview, LandRecord, ThreadId } from "@mythra/protocol";
 import { isResolved } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { EngineError, invalidState, notFound } from "../engine/errors.ts";
@@ -70,6 +72,8 @@ export interface LandFacts {
   /** Landing HEAD on the target, worked out in memory; null without both. */
   plan: LandPlan | null;
   stats: DiffStats;
+  /** The user's own uncommitted changes in the project folder; null when a merge wouldn't move it. */
+  mine: OwnChanges | null;
 }
 
 const NO_STATS: DiffStats = { files: 0, insertions: 0, deletions: 0, binary: 0 };
@@ -89,8 +93,35 @@ export async function landFacts(core: EngineCore, x: Landable): Promise<LandFact
   const targetTip = target ? mine.head : null;
   const plan =
     head && targetTip ? await planLand(git, x.repo, { target: targetTip, source: head }) : null;
-  const stats = plan ? await patchStats(core, x.repo, plan) : NO_STATS;
-  return { head, dirty: status.map((e) => e.path), target, targetTip, plan, stats };
+  const moves =
+    plan?.tree && plan.kind !== "upToDate" ? { head: plan.target, to: plan.tree } : null;
+  const [stats, own] = await Promise.all([
+    plan ? patchStats(core, x.repo, plan) : NO_STATS,
+    moves ? ownChanges(git, x.repo, moves) : null,
+  ]);
+  return { head, dirty: status.map((e) => e.path), target, targetTip, plan, stats, mine: own };
+}
+
+/** Whether "Merge into my branch" can run, whatever the user chooses for their own changes. */
+export function mergeChoice(f: LandFacts): LandChoice {
+  const stuck = f.mine?.stuck;
+  const reason = !f.target
+    ? landWords.detached
+    : f.plan?.kind === "upToDate"
+      ? landWords.upToDate(f.target)
+      : stuck
+        ? stuck.as === "merging"
+          ? landWords.mineMerging
+          : landWords.mineRepository(stuck.path)
+        : null;
+  return { available: reason === null, reason };
+}
+
+/** Whether the user's changes in the way can be committed: a file Git ignores may hold a secret. */
+export function commitChoice(own: OwnChanges): LandChoice {
+  const ignored = own.inTheWay.filter((c) => c.kind === "ignored").map((c) => c.path);
+  const reason = ignored.length > 0 ? landWords.mineIgnored(ignored) : null;
+  return { available: reason === null, reason };
 }
 
 /** What the attempt changes since it and the target parted (binary files counted apart). */
@@ -221,6 +252,7 @@ export function landRevision(x: Landable, f: LandFacts): string {
     target: f.target,
     tip: f.targetTip,
     land: t.land ? [t.land.id, t.land.state] : null,
+    mine: f.mine?.inTheWay.map((c) => [c.kind, c.path]) ?? [],
   };
   return `lp1_${sha256Hex(canonicalJson(what)).slice(0, 32)}`;
 }
@@ -240,11 +272,7 @@ export async function previewLand(
     landBlocked(core, x, facts),
     plannedTick(core, x, facts),
   ]);
-  const merge = !facts.target
-    ? { available: false, reason: landWords.detached }
-    : facts.plan?.kind === "upToDate"
-      ? { available: false, reason: landWords.upToDate(facts.target) }
-      : { available: true, reason: null };
+  const own = facts.mine;
   return {
     previewId: landRevision(x, facts),
     threadId: p.threadId,
@@ -256,7 +284,7 @@ export async function previewLand(
     patchStat: facts.stats,
     conflicts: facts.plan?.conflicts ?? [],
     checks,
-    merge,
+    merge: mergeChoice(facts),
     pr: {
       available: pr.tools !== null,
       reason: pr.reason,
@@ -269,6 +297,15 @@ export async function previewLand(
     blocked: blocked?.text ?? null,
     dirty: facts.dirty.slice(0, 20),
     ...(planTick ? { planTick } : {}),
+    ...(own && own.inTheWay.length + own.others.length > 0
+      ? {
+          mine: {
+            files: own.inTheWay,
+            commit: commitChoice(own),
+            others: { count: own.others.length, paths: own.others.slice(0, 20) },
+          },
+        }
+      : {}),
   };
 }
 

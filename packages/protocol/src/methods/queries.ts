@@ -22,6 +22,8 @@ import {
   Item,
   LandPreview,
   LocatedFile,
+  MESSAGE_SEARCH_LIMITS,
+  MessageSearchResult,
   ModelInfo,
   PullRequestInfo,
   Receipt,
@@ -231,6 +233,19 @@ export const queries = {
         .max(FILE_LOCATE_LIMITS.paths),
     }),
     z.object({ files: z.array(LocatedFile) }),
+  ),
+  /**
+   * Messages with these words, best match first: what you wrote and what agents replied, in threads
+   * that aren't archived. Every word has to be there, as the start of one ("rout" finds "router");
+   * words in double quotes have to be there as they are. Nothing in the query is an error.
+   */
+  "messages.search": query(
+    z.object({
+      query: z.string().max(MESSAGE_SEARCH_LIMITS.queryChars),
+      /** Default `MESSAGE_SEARCH_LIMITS.defaultResults`. */
+      limit: z.int().min(1).max(MESSAGE_SEARCH_LIMITS.results).optional(),
+    }),
+    MessageSearchResult,
   ),
   /** What `turn.undo` would do for this turn right now (decisions/0010). */
   "undo.preview": query(z.object({ threadId: ThreadId, turnId: TurnId }), UndoPreview),

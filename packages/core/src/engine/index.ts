@@ -14,6 +14,7 @@ export {
   unpinnedFinding,
 } from "../findings/add.ts";
 export { clip, criteriaLines } from "../handoff/briefing.ts";
+export { indexText } from "../search/index-text.ts";
 export {
   drainWork,
   isIdle,

@@ -3,8 +3,10 @@
 // removed and what it kept, with why; and the plan item it was sent from. Only what `Thread.land` and
 // the task say; the timeline has the notices.
 import type { EntityOf } from "@mythra/client";
+import type { ThreadId } from "@mythra/protocol";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { GitFix } from "../git/GitFix.tsx";
 import { RemoveLock } from "../git/RemoveLock.tsx";
 import { PlanTickRow } from "../plan/PlanTickRow.tsx";
 import { Button } from "../ui/Button.tsx";
@@ -39,11 +41,50 @@ export function LandStatus({ thread }: { thread: Thread }) {
         {land.state === "conflict" && (land.conflicts?.length ?? 0) > 0 && (
           <List title="Both change" items={land.conflicts ?? []} mono />
         )}
+        {land.setAside
+          ?.filter((e) => e.state !== "away")
+          .map((e) => (
+            <SetAside key={e.stash} threadId={thread.id} entry={e} />
+          ))}
         <PlanTickRow thread={thread} />
         {inv.removed.length > 0 && <List title="Removed" items={inv.removed} />}
         {inv.kept.length > 0 && <List title="Kept" items={inv.kept} />}
       </div>
     </section>
+  );
+}
+
+/** The user's own changes that couldn't go back after the merge: where they are, and the way back. */
+function SetAside({
+  threadId,
+  entry,
+}: {
+  threadId: string;
+  entry: NonNullable<Land["setAside"]>[number];
+}) {
+  const client = useClient();
+  const allowed = useCanCall("land.putBack");
+  const kept = entry.state === "kept";
+  return (
+    <div className={`${styles.line} ${styles.tall}`}>
+      <StateGlyph kind="needs" label={kept ? "Set aside" : "Needs a look"} />
+      <span className={styles.lineText} role="status">
+        {kept
+          ? `Your changes to ${entry.files.join(", ")} are set aside, not lost. They're in the Git stash "${entry.name}". ${entry.why ?? ""}`
+          : entry.why}
+        {kept && (
+          <GitFix
+            label="Put them back"
+            tip="Where both changed the same lines, the file gets both versions, marked, for you to choose from. The stash then stays too."
+            allowed={allowed}
+            call={async () => {
+              const args = { threadId: threadId as ThreadId, stash: entry.stash };
+              await client.call("land.putBack", args);
+            }}
+          />
+        )}
+      </span>
+    </div>
   );
 }
 

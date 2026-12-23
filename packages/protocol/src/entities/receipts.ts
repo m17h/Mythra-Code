@@ -12,7 +12,7 @@ import {
 } from "../ids.ts";
 import { Billing, Count, GitOid, Iso, ProviderId, Sha256Hex } from "../primitives.ts";
 import { ContextPreview } from "./desk.ts";
-import { LandChoice } from "./land.ts";
+import { LandChoice, LandOwnChanges } from "./land.ts";
 import { PlanTickPreview } from "./plans.ts";
 import { Freshness } from "./projects.ts";
 import { UsageAmount } from "./usage.ts";
@@ -234,6 +234,8 @@ export const LandPreview = z.object({
   dirty: z.array(z.string()),
   /** [M5] What `land.start` `tickPlan` would do now; absent when the task does no plan item. */
   planTick: PlanTickPreview.optional(),
+  /** The user's own uncommitted changes in the project folder, for `merge`; absent when there are none. */
+  mine: LandOwnChanges.optional(),
 });
 export type LandPreview = z.infer<typeof LandPreview>;
 

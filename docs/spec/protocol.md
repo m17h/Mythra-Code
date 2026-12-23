@@ -116,13 +116,14 @@ type EngineCapability =
   | "staleness"                               // freshness on verdicts, check runs and Receipts, pushed as files change (§5.4)
   | "secondOpinion"                           // review.*, and the task topic's reviews (§5.4b)
   | "findings"                                // findings.*, attempt.requestChanges, attempt.changesPreview, attempt.totals (§5.4a)
-  | "land"                                    // land.preview, land.start and land.refresh (§6 "Land")
+  | "land"                                    // land.preview, land.start, land.refresh and land.putBack (§6 "Land")
   | "undo"                                    // turn.undo, turn.redo and undo.preview (§6 "Undo this turn")
   | "visuals"                                 // visual and image items, and blob.read (§5.5a)
   | "chats"                                   // chat.create and the chats project (§5.3a)
   | "cleanup"                                 // cleanup.preview and cleanup.remove (§5.3b)
   | "fileMentions"                            // files.search: the files a message can mention (§5.5b)
   | "fileLinks"                               // files.locate and host.reveal: files as links to their folder (§5.5d)
+  | "messageSearch"                           // messages.search: finds words in what was said (§5.5e)
   | "accounts"                                // accounts.* and thread.continueOnAccount (§5.2, M3.38)
   | "disk"                                    // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
   | "feedback"                                // feedback on TurnInput and on drafts (§5.5c, decisions/0017)
@@ -517,10 +518,13 @@ interface Commands {
                             briefing: string /* edited text, ≤ 256 KiB */; target: BindingInput; checkout: "same" | "newWorktree" };
                           result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
   "land.start":         { args: { threadId: ThreadId; mode: LandMode; target: string /* LandPreview.target */; previewId: string;
-                            tickPlan?: boolean /* [M5] merge only: tick its plan item once it's in (§6 "Plans") */ };
+                            tickPlan?: boolean /* [M5] merge only: tick its plan item once it's in (§6 "Plans") */;
+                            mine?: LandMine /* merge only; needed while LandPreview.mine.files has any */ };
                           result: { landId: string } };                                                // thread  req  host  [M4.8]
   "land.refresh":       { args: { threadId: ThreadId }; result: { state: LandState } };              // thread  opt  host  [M4.8]
                           // looks again at a Land's pull request; never pushes or opens one (§6 "Land")
+  "land.putBack":       { args: { threadId: ThreadId; stash: string /* LandSetAside.stash */ };         // thread  opt  host
+                          result: { marked: string[] /* files with both versions in them */ } };
 
   // ── Second opinions [M4.7] (§5.4b) ── review.start is refused for an `agent` principal, whatever its scopes (FORBIDDEN).
   "review.start":       { args: { threadId: ThreadId; receiptId: ReceiptId /* the attempt's newest */;  // —       none send
@@ -721,6 +725,8 @@ interface Queries {
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "files.locate":       { params: { threadId: ThreadId; paths: string[] /* ≤ 200 of ≤ 1,024 characters */ };
                           result: { files: { path: string /* as asked */; fullPath: string; dir: boolean }[] } }; // only those that exist (§5.5d)
+  "messages.search":    { params: { query: string /* ≤ 256 */; limit?: number /* ≤ 50, default 20 */ };
+                          result: { matches: MessageMatch[]; more: number; reading: boolean } };    // §5.5e
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
   "github.status":      { params: {}; result: { identity: "own" | "github" | "none" } };              // who a new project's commits would be made as (§5.10c)
   "updates.agents":     { params: { provider: ProviderId }; result: { running: number } };           // turns running on that provider's program (§5.10d)
@@ -1559,6 +1565,31 @@ revealed in Finder. A folder opens there. Nothing is ever opened or run.
   anything else shown. With `projectId` it opens the project's folder (the project's ⋯ menu).
 - **Agents** are told to name files as code, by path from their working folder (subagents.md §2.4).
 
+### 5.5e Search in conversations [A1]
+
+`messages.search` finds messages by their words: what the user wrote and what agents replied, in every project and
+chat. Not reasoning, tool calls or output, what Mythra tells an agent (`childWake`), sub-agents' threads, or archived ones.
+
+```ts
+interface MessageMatch {
+  threadId: ThreadId; projectId: ProjectId; threadTitle: string;   // with an attempt's letter
+  itemId: ItemId; seq: number;                                     // seq: how far back to load to reach it
+  role: "user" | "agent"; at: Iso;
+  snippet: string;                                                 // one line around the match, without Markdown's marks
+  marks: [number, number][];                                       // [start, end) of the matched words in it, UTF-16 units
+}
+```
+
+- **The query is plain words.** Each has to be in the message, at least as the start of a word, whatever the case or
+  accents. Words in double quotes, or joined by a sign (`foo_bar`), have to be side by side. Nothing in it is an error, and
+  too little (one Latin letter) finds nothing.
+- **Order.** By how often and how prominently the words are there (bm25); of about equal ones, the thread used last
+  comes first. The newest 200 matches are ranked, at most 20 from a thread, and at most 3 from a thread are returned.
+- **`more`** counts the matches not returned. For a phrase it's those seen so far, so at least that many.
+- **`reading`**: conversations from before the engine could search are still being indexed, so older matches may be missing.
+- **The index** (schema v18) only says which messages have a word. A message is added in the transaction that
+  finishes it, never while it streams. Older history is read in the background, a batch at a time.
+
 ### 5.6 Receipts, diffs, handoff, land
 
 ```ts
@@ -1601,7 +1632,8 @@ interface HandoffPreview {                                 // a pure read: pins 
 type LandMode = "merge" /* "Merge into my branch" */ | "pr" /* "Push and open a pull request" */;  // [M4.8]
 interface LandPreview {                                    // a pure read: pins nothing (§6 "Land")
   previewId: string;                                       // the attempt's HEAD, the kept commit, the target and its tip, the
-                                                           // latest Land; land.start refuses (STALE_SOURCE) once any changed
+                                                           // latest Land and the user's files in the way; land.start refuses
+                                                           // (STALE_SOURCE) once any changed
   threadId: ThreadId; branch: string /* mythra/<slug> */; source: string /* the kept commit */;
   target: string | null;                                   // "my branch": checked out in the project folder; null when detached
   behind: number; ahead: number;                           // the target's commits the attempt lacks; the attempt's own
@@ -1614,6 +1646,18 @@ interface LandPreview {                                    // a pure read: pins 
   dirty: string[];                                         // uncommitted paths in the attempt's folder, ≤ 20
   planTick?: PlanTickPreview;                              // [M5] what `tickPlan` would do now; absent when no plan item waits
                                                            // for its tick, and on a conflict
+  mine?: LandOwnChanges;                                   // the user's own uncommitted changes in the project folder
+}
+interface LandOwnChanges {
+  files: { path: string; kind: "edited" | "deleted" | "untracked" | "ignored" }[];  // those a merge updates too
+  commit: LandChoice;                                      // unavailable when Git ignores one; setting aside always works
+  others: { count: number; paths: string[] /* ≤ 20 */ };   // in other files: they stay as they are
+}
+type LandMine = { as: "commit"; message: string } | { as: "setAside" };
+interface LandSetAside {
+  stash: string; name: string /* in `git stash list` */; files: string[]; folder: string;
+  state: "away" /* while the branch moves */ | "kept" /* couldn't go back: land.putBack */ | "marked" /* back, both versions marked */;
+  why?: string;                                            // shown as is
 }
 interface LandChoice { available: boolean; reason: string | null /* shown as is; null when available */ }
 interface LandRecord {                                     // Thread.land
@@ -1628,6 +1672,9 @@ interface LandRecord {                                     // Thread.land
   baseUpdate?: { state: "updated" | "upToDate" | "skipped"; detail: string };  // after the pull request merged
   inventory?: { removed: LandInventoryEntry[]; kept: LandInventoryEntry[] };   // the retention inventory
   tickPlan?: true;                                         // [M5] the user asked for the plan item's tick
+  mine?: LandMine;                                         // what the user chose for their own changes in the way
+  mineCommit?: { state: "intent" | "done"; commit: string; parent: string; staged: string; files: string[]; folder: string };
+  setAside?: LandSetAside[];                               // still set aside, by this Land or an earlier one of the attempt
   error?: string;                                          // why it stopped, shown as is
   lock?: string;                                           // on "failed": the Git lock file in the way, until git.removeLock takes it away
   startedAt: Iso; updatedAt: Iso;
@@ -2243,9 +2290,26 @@ interface PlanTickPreview {                                // a pure read: pins 
     on exactly that tree (`step: "checks"`); one that doesn't pass ends it `checksFailed` with nothing
     landed, and checks that were stopped end it `interrupted`. Then the target fast-forwards: in the folder
     where it's checked out (Land takes that checkout's Git-op lease too, so it's refused while a turn
-    works there; local changes in the way, or the branch moving meanwhile, end it `failed` with nothing
+    works there; local changes made in the way meanwhile, or the branch moving, end it `failed` with nothing
     changed), or by compare-and-set `update-ref` when no folder has it. Never a reset or a non-fast-forward
     move. Then cleanup, and `landed`.
+  - **The user's own changes** (GIT-048 to GIT-050). `LandPreview.mine` has the uncommitted changes in the
+    project folder: `files` are those in paths the merge updates, or would have to write over (untracked and
+    ignored files, a file where a folder goes). While there are any, `land.start` for `merge` needs `mine`
+    (`changesInTheWay` otherwise), so nothing is asked after the checks. A merge, cherry-pick or revert half
+    done there, or another repository in the way, makes `merge` unavailable.
+    - `commit` commits those files, as they are on disk, on the target before the merge is planned, so the
+      checks run on it too. No hook runs, and the identity is the user's (GIT-018). `mineCommit` is recorded
+      `intent` before the branch moves. The merge can then conflict: it ends `conflict`, and the commit stays.
+      Refused when Git ignores one of the files (`commitUnavailable`).
+    - `setAside` stashes those files (Git's own stash format, with a name) once the checks passed, right
+      before the target moves, and puts them back right after, whether it moved or not. `setAside` is recorded
+      `away` before anything changes, the stash is on the list before a file changes, and it's dropped only
+      once every file is back. When HEAD now has other changes to the same lines, or a file was edited since,
+      nothing is written: the stash stays, the record says `kept` and why, and the notice names the stash.
+    - `land.putBack` tries again when asked, under the folder's Git-op lease. Files changed on both sides get
+      both versions, marked, the record says `marked` and the stash stays. With a newer edit in one of them it's
+      refused (`changed`) and nothing is written. `nothingSetAside` when there's none.
   - **Pull request.** The remote base is fetched into a private ref and planned, merged and checked the
     same way. The push runs once, with an exact lease (`--force-with-lease=<branch>:<expected oid>`), after
     its intent is committed; a rejection ends it `failed` with nothing pushed, and a push that didn't

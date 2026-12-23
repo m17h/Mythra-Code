@@ -9,16 +9,20 @@ import { Button } from "../ui/Button.tsx";
 import { Checkbox } from "../ui/Checkbox.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import styles from "./Land.module.css";
+import { Choice } from "./LandChoice.tsx";
 import {
   firstChoice,
+  type LandMine,
   type LandMode,
   type LandPreview,
   landButton,
   needsLook,
+  ownMessage,
   planTickLine,
   startBlocked,
   startLabel,
 } from "./land.ts";
+import { OwnChanges } from "./OwnChanges.tsx";
 import rc from "./Receipt.module.css";
 import { useLand } from "./useLand.ts";
 
@@ -124,12 +128,27 @@ export function LandDialog({
 function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }) {
   const [chosen, setChosen] = useState<LandMode | null>(null);
   const [tick, setTick] = useState(true);
+  const [as, setAs] = useState<LandMine["as"]>("setAside");
+  const [typed, setTyped] = useState<string | null>(null);
   const p = h.preview;
   const mode = chosen ?? (p ? firstChoice(p) : null);
-  const blocked = p ? startBlocked(p, mode) : (h.loadError ?? "Looking at the attempt…");
+  const own = mode === "merge" ? p?.mine : undefined;
+  const inTheWay = own !== undefined && own.files.length > 0;
+  const message = typed ?? ownMessage(own?.files ?? []);
+  const mine: LandMine = as === "commit" ? { as, message: message.trim() } : { as };
+  const noMessage = inTheWay && as === "commit" && message.trim() === "";
+  const blocked = p
+    ? (startBlocked(p, mode) ?? (noMessage ? "Write a commit message first" : null))
+    : (h.loadError ?? "Looking at the attempt…");
   const plan = p?.planTick ? planTickLine(p.planTick, mode) : null;
   const go = async () => {
-    if (mode && (await h.start(mode, plan?.offered === true && tick))) close();
+    if (!mode) return;
+    const started = await h.start(
+      mode,
+      plan?.offered === true && tick,
+      inTheWay ? mine : undefined,
+    );
+    if (started) close();
   };
 
   return (
@@ -152,6 +171,7 @@ function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }
           <fieldset className={styles.choices}>
             <legend className={styles.label}>How it lands</legend>
             <Choice
+              name="land-mode"
               checked={mode === "merge"}
               available={p.merge.available}
               title="Merge into my branch"
@@ -163,6 +183,7 @@ function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }
               onPick={() => setChosen("merge")}
             />
             <Choice
+              name="land-mode"
               checked={mode === "pr"}
               available={p.pr.available}
               title="Push and open a pull request"
@@ -174,6 +195,16 @@ function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }
               onPick={() => setChosen("pr")}
             />
           </fieldset>
+          {own && (
+            <OwnChanges
+              own={own}
+              target={p.target ?? "your branch"}
+              as={as}
+              onPick={setAs}
+              message={message}
+              onMessage={setTyped}
+            />
+          )}
           <p className={styles.checks}>
             {p.checks.length > 0
               ? `Runs first: ${p.checks.join(", ")}.`
@@ -237,39 +268,6 @@ function Route({ p }: { p: LandPreview }) {
         {p.behind > 0 && ` · ${p.target} has ${plural(p.behind, "commit")} it doesn't`}
       </span>
     </p>
-  );
-}
-
-function Choice({
-  checked,
-  available,
-  title,
-  hint,
-  onPick,
-}: {
-  checked: boolean;
-  available: boolean;
-  title: string;
-  hint: string;
-  onPick: () => void;
-}) {
-  return (
-    <label className={styles.choice} data-disabled={!available || undefined}>
-      <input
-        type="radio"
-        name="land-mode"
-        checked={checked && available}
-        disabled={!available}
-        onChange={onPick}
-      />
-      <span>
-        <span className={styles.choiceTitle}>{title}</span>
-        <span className={styles.choiceHint}>
-          {!available && <span className={styles.srOnly}>Unavailable: </span>}
-          {hint}
-        </span>
-      </span>
-    </label>
   );
 }
 

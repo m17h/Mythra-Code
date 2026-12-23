@@ -1,8 +1,15 @@
 import type { ReactNode } from "react";
-import type { Rankable } from "./rank.ts";
+import type { Mark, Rankable } from "./rank.ts";
 
 /** The palette's groups, in the order they show with nothing typed (keyboard.md › Ctrl+K). */
-export const GROUPS = ["Threads", "Agents", "Actions", "Projects", "Settings"] as const;
+export const GROUPS = [
+  "Threads",
+  "In conversations",
+  "Agents",
+  "Actions",
+  "Projects",
+  "Settings",
+] as const;
 type PaletteGroup = (typeof GROUPS)[number];
 
 /** What Enter or Ctrl+Enter does on a row; the footer says it in these words. */
@@ -20,6 +27,8 @@ export interface PaletteItem extends Rankable {
   icon: ReactNode;
   /** The shortcut that does the same, from keyboard.md, shown as keycaps. */
   keys?: string | undefined;
+  /** A message that was found: who said it, and the part with the words, shown under the label. */
+  message?: { who: string; snippet: string; marks: readonly Mark[] } | undefined;
   /** On the right when there are no keys: an age, a state word. */
   meta?: string | undefined;
   /** Enter. */

@@ -94,3 +94,12 @@
       as well there before anything is published.
     - Search covers thread titles and the text of conversations, in two clearly separate sections. Archived
       threads aren't searched (PLAN.md M7.8 H1).
+12. **Git and GitHub before 2.0.** An audit found the gaps, and Morgan approved fixing them (PLAN.md M7.8 H2–H4).
+    - Signing in to GitHub in Mythra must be enough to push, open and merge pull requests, publish an existing
+      project and clone a repository. `gh` stays only as a fallback.
+    - Every project is a Git repository: Mythra sets one up itself when a folder isn't one.
+    - New threads start from the latest code on GitHub, say when there are uncommitted changes, and can start
+      from a chosen branch.
+    - Land notices the user's own edits before running checks.
+    - Left for after 2.0: a pull request's GitHub checks and review comments, submodules, organisation and public
+      repositories, moved project folders, signed commits, and GitLab or Bitbucket.

@@ -1,0 +1,21 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7047-8a5b-3c9d2e1f0a4d"
+    },
+    "args": {
+      "threadId": "thr_01JFX0THREAD0000000000001",
+      "stash": "7b7e2ad7b1e1a7c0f6a2c0d7e4d1b9a8c3f5e602"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7047-8a5b-3c9d2e1f0a4d",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T11:20:00.000Z",
+    "watermark": "inst-7f3a.1060",
+    "revs": {},
+    "result": {
+      "marked": ["src/invoice.ts"]
+    }
+  }
+}

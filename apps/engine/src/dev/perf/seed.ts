@@ -233,6 +233,8 @@ async function fillThread(e: Engine, threadId: string, dataDir: string): Promise
           doc: item,
         }),
       );
+      const words = core.indexText(item);
+      if (words) writes.push(words);
       if (item.type === "image") writes.push(blobRef(png.digest, "item", id, item.at, "image/png"));
     }
     if (writes.length > 1000) await flush();

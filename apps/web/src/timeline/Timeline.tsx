@@ -82,16 +82,16 @@ export function Timeline({
   }, [threadId, openUrl, disclosure, viewer]);
 
   const canLoadOlder = hasMore && !loadingOlder && status?.phase === "live";
-  const older = async () => {
+  const older = async (downTo?: number) => {
     setOlderError(undefined);
     try {
-      await loadOlder();
+      await loadOlder(downTo);
     } catch (err) {
       setOlderError(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const loadMore = canLoadOlder && !olderError ? () => void older() : null;
+  const loadMore = canLoadOlder && !olderError ? (downTo?: number) => void older(downTo) : null;
   const scroll = useTranscriptScroll({
     scroller,
     threadId,
@@ -100,13 +100,14 @@ export function Timeline({
     keyAt,
     live: live?.text ?? null,
     hasMore,
-    older: loadMore,
+    older: loadMore && (() => loadMore()),
     trim: data.trim,
   });
   const { list, atEnd } = scroll;
   const goTo = {
     threadId,
     rows,
+    live: status?.phase === "live",
     hasMore,
     loadOlder: loadMore,
     leave: scroll.leave,
@@ -134,7 +135,7 @@ export function Timeline({
                   type="button"
                   className={styles.olderButton}
                   disabled={!canLoadOlder}
-                  onClick={older}
+                  onClick={() => older()}
                 >
                   {loadingOlder ? "Loading older messages…" : "Load older messages"}
                 </button>
