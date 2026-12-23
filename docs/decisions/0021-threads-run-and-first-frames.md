@@ -71,3 +71,18 @@
      - Codex: `developerInstructions`.
      - Cursor: the `/mcp` server's instructions (CURSOR-018).
    - Threads already open take one prompt-cache miss on their first resume after the update.
+10. **A performance and footprint pass, and a clean-out.** Morgan asked to make things faster and smaller wherever
+    there was room, and to remove code that does nothing.
+    - The engine answers sooner after starting: 366 to 255 ms. It uses a compile cache, and nothing loads before
+      it's needed.
+    - The engine's bundle carries Zod's messages in English only: 1,559 to 1,302 kB.
+    - The page loads less up front. Settings, a project's page, the Inbox and Usage load after the app opens. The
+      first script went from 1,157 to 952 kB, and the first style sheet from 237 to 170 kB.
+    - Database backups are kept gzipped: 22.7 to 10.7 MB each, up to three.
+    - Setup compresses the Node runtime on disk with Windows' `compact`: 91 to 34 MB, for about 1.5 s of setup.
+      If compressing fails, the file stays as it was. Run `pnpm staging:drill` before the next release, because
+      setup changed.
+    - Unused code went, and duplicates were folded into one, 683 lines in all: link detection (now in
+      `packages/protocol/src/links.ts`), the icon sets and switches, providers' reading of environment variables,
+      and test helpers. A disabled switch in project settings now ignores the pointer, as Settings' switches do.
+    - Open for Morgan: whether the three kept backups should be deleted after 30 days.
