@@ -19,8 +19,8 @@ import {
   ThreadId,
   TurnId,
 } from "../ids.ts";
-import { Empty, GitOid } from "../primitives.ts";
-import { command, opt, req } from "./define.ts";
+import { Count, Empty, GitOid } from "../primitives.ts";
+import { command, none, opt, req } from "./define.ts";
 
 export const attemptCommands = {
   "attempt.markReviewed": command(
@@ -41,6 +41,17 @@ export const attemptCommands = {
       acceptStale: z.boolean().optional(),
     }),
     z.object({ commit: GitOid, branch: z.string() }),
+  ),
+  /**
+   * Brings Git's index up to date with a kept commit where Keep couldn't (`itemId`: its notice, with
+   * `unfinishedKeep`). Refused with nothing changed when the branch no longer has that commit.
+   * `left`: how many of its files were staged or committed again since, and stay as they are.
+   */
+  "attempt.finishKeep": command(
+    "host",
+    none,
+    z.object({ threadId: ThreadId, itemId: ItemId }),
+    z.object({ left: Count }),
   ),
   "attempt.discard": command("host", req("thread"), z.object({ threadId: ThreadId }), Empty),
   /**

@@ -503,6 +503,9 @@ interface Commands {
   "attempt.markReviewed": { args: { threadId: ThreadId; receiptId: ReceiptId }; result: {} };         // thread  req  host
   "attempt.keep":       { args: { threadId: ThreadId; receiptId: ReceiptId; message: string; acceptStale?: boolean /* [M4] */ };
                           result: { commit: string; branch: string } };                                // thread  req  host
+  "attempt.finishKeep": { args: { threadId: ThreadId; itemId: ItemId /* the Keep's notice, with unfinishedKeep */ };  // —  none host
+                          result: { left: number } };
+                          // Git's index brought up to date with a kept commit where Keep couldn't (§6, PLATFORM-074)
   "attempt.discard":    { args: { threadId: ThreadId }; result: {} };                                 // thread  req  host
   "attempt.requestChanges": { args: { threadId: ThreadId; text: string; refs: ReviewRef[] };          // thread  req  send  [M4.5]
                           result: { turnId: TurnId } | { queueEntryId: QueueEntryId } };
@@ -949,7 +952,7 @@ no snapshots. The engine makes the folder again before a session opens if someon
 - **No project tools.** `thread.create`, `project.update|trust|remove|restore|relink`,
   `runConfig.set|find`, `runSession.start`, `checks.save|run`, `terminal.open`, `host.openTerminal`,
   `instructions.write|link`, `projectConfig.update|setPersonal`, `checkout.remove`, `git.removeLock`,
-  `attempt.keep|tryAnother`, `review.start` and `land.start` on the chats project or one of its threads fail with
+  `attempt.keep|finishKeep|tryAnother`, `review.start` and `land.start` on the chats project or one of its threads fail with
   `INVALID_STATE` and one calm reason. Everything else works as in a project: streaming,
   requests, queue, hand-off to the same checkout, sub-agents (sharing the chat's folder; a worktree is
   refused), visuals, archive. `criteria.pin` is refused too, as in any folder that isn't Git (`NOT_GIT`, §5.4).
@@ -1363,6 +1366,7 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
   | { type: "report"; report: AgentReport }
   | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */ | "freshStart" /* the agent started without the conversation so far (product.md §2.12) */ | "snapshotFailed" /* a Git snapshot of the turn (`turnId`) failed: why, and what Undo can't do; once per turn */; text: string; refs?: EntityRef[];
       lock?: string /* the Git lock file that stopped this, until git.removeLock takes it away */;
+      unfinishedKeep?: { commit: string; parent: string; staged: string } /* a Keep whose index update is still to do, until attempt.finishKeep */;
       undo?: UndoRecord /* notice "undo" only (§5.6) */ }
   | { type: "visual"; title: string; kind: VisualKind; content?: string /* ≤ 16 KiB */; blob?: BlobRef /* exactly one of the two */;
       size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */;
@@ -2121,6 +2125,14 @@ interface PlanTickPreview {                                // a pure read: pins 
   retry after a crash that finds the commit already made records it without committing again. It never
   makes an empty commit: a receipt with no changed files is refused (`INVALID_STATE nothingToKeep`), and
   when HEAD already holds the receipt's changes (the agent committed them) HEAD is recorded as kept.
+  When Git refuses the index update after the commit (an `index.lock`), the attempt is kept, and its notice
+  carries `unfinishedKeep` (and `lock`).
+- **`attempt.finishKeep`** does that index update later, only when the user asks; `git.removeLock` never does it by
+  itself. It takes the checkout's Git-op lease (`THREAD_BUSY` / `LEASE_BUSY`), and refuses with nothing changed when HEAD
+  isn't the kept commit or one after it (`INVALID_STATE headMoved`). It sets the index entries of the commit's
+  files, except those staged or committed again since (`left` counts them), and touches no file. Then
+  `unfinishedKeep` goes from the notice. Doing it twice changes nothing; when the index is locked again the
+  notice gets its `lock` back and the error is `GIT_FAILED`.
 - **`checkout.remove`** removes a Mythra-created worktree only: refused while a turn, check, Run session or
   terminal is live (`THREAD_BUSY` / `LEASE_BUSY`) and, unless `discardUncommitted`, while it has uncommitted
   changes (`INVALID_STATE dirty`) or work its status hides (`GIT_FAILED`; Land's cleanup says which). Its branch is deleted only when every commit on it is on another branch;
