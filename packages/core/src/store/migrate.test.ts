@@ -1,10 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { MigrationFailed, SchemaTooNew } from "./errors.ts";
-import { listBackups, type Migration, migrate, schemaVersion } from "./migrate.ts";
+import { listBackups, type Migration, migrate, pruneBackups, schemaVersion } from "./migrate.ts";
 import { packBackups } from "./pack-backups.ts";
 import { MIGRATIONS } from "./schema/index.ts";
 import { openStore } from "./store.ts";
@@ -111,6 +111,42 @@ describe("migrations", () => {
     db.close();
     expect(listBackups(backupDir, dbPath)).toHaveLength(1);
     expect(listBackups(backupDir, dbPath)[0]).toMatch(/\.bak$/);
+  });
+
+  it("deletes backups over 30 days old by the time in their name, never the newest or another file", () => {
+    const dataDir = dir();
+    const dbPath = `${dataDir}/mythra.db`;
+    const backupDir = `${dataDir}/backups`;
+    mkdirSync(backupDir);
+    const others = [
+      "mythra.db.20260101T000000000Z.v1.bak.partial",
+      "mythra.db.20260101T000000000Z.v1.bak.gz.partial",
+      "mythra.db.mine.bak",
+      "mythra.db.other.20260101T000000000Z.v1.bak",
+      "other.db.20260101T000000000Z.v1.bak",
+      "notes.txt",
+    ];
+    const put = (...names: string[]) => {
+      for (const n of names) writeFileSync(`${backupDir}/${n}`, "");
+    };
+    const left = () => readdirSync(backupDir).filter((n) => !others.includes(n));
+    put(...others);
+    put(
+      "mythra.db.20261101T100000000Z.v1.bak",
+      "mythra.db.20261102T100000000Z.v2.bak.gz",
+      "mythra.db.20261110T100000000Z.v3.bak.gz",
+      "mythra.db.20261111T100000000Z.v4.bak",
+    );
+    // To the millisecond: v3 is 30 days old, not older. Every file was written just now.
+    pruneBackups(backupDir, dbPath, new Date("2026-12-10T10:00:00.000Z"));
+    expect(left()).toEqual([
+      "mythra.db.20261110T100000000Z.v3.bak.gz",
+      "mythra.db.20261111T100000000Z.v4.bak",
+    ]);
+
+    pruneBackups(backupDir, dbPath, new Date("2027-12-10T10:00:00.000Z"));
+    expect(left()).toEqual(["mythra.db.20261111T100000000Z.v4.bak"]);
+    expect(readdirSync(backupDir)).toEqual(expect.arrayContaining(others));
   });
 
   it("opens a v9 database the 1.x import ran on: its key, index and tables go, its rows stay", async () => {
