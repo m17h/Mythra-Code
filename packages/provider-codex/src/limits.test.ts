@@ -119,3 +119,8 @@ describe("codex plan limits", () => {
     expect(await a.limits?.read(ctx())).toBeNull();
   });
 });
+
+it("reads a reset that isn't a time as unknown instead of throwing in the reader", () => {
+  const primary = { usedPercent: 5, windowDurationMins: 300, resetsAt: 1e20 };
+  expect(parseRateLimits({ rateLimits: { primary } }).windows).toMatchObject([{ resetsAt: null }]);
+});

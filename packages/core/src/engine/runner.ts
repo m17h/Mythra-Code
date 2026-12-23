@@ -14,7 +14,7 @@ import type {
   TurnId,
   TurnInput,
 } from "@mythra/protocol";
-import type { NormalizedEvent, TokenUsage, TurnImage } from "@mythra/provider-kit";
+import type { NormalizedEvent, ProviderError, TokenUsage, TurnImage } from "@mythra/provider-kit";
 import { isProviderError } from "@mythra/provider-kit";
 import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 import { sessionProfile } from "../delegation/profile.ts";
@@ -65,6 +65,8 @@ export class Runner implements PipelineHost {
   readonly #host: RunnerHost;
   #live: LiveSession | null = null;
   #record: SessionRecord | null = null;
+  /** Sessions let go of whose processes may still be ending. */
+  #closing: Promise<unknown> = Promise.resolve();
   #halted = false;
   readonly #beginning = new Set<TurnId>();
   stream: TurnStream | null = null;
@@ -105,7 +107,12 @@ export class Runner implements PipelineHost {
     if (this.#beginning.has(turnId) || this.#halted) return;
     this.#beginning.add(turnId);
     this.#begin(turnId)
-      .catch((err) => this.#host.log(`turn ${turnId} failed to start`, err))
+      .catch(async (err) => {
+        this.#host.log(`turn ${turnId} failed to start`, err);
+        // Without an end the turn would stay "starting", and its thread and folder busy, for good.
+        if (!this.#halted) await this.#openFailed(turnId, err);
+      })
+      .catch((err) => this.#host.log(`turn ${turnId} could not be ended`, err))
       .finally(() => this.#beginning.delete(turnId));
   }
 
@@ -113,12 +120,16 @@ export class Runner implements PipelineHost {
     this.#live?.opened.session.interrupt().catch(() => {});
   }
 
-  drop(): void {
+  /** Lets go of the session now; resolves once its processes, and any dropped before, have ended. */
+  async drop(): Promise<void> {
     const live = this.#live;
     this.#live = null;
-    if (!live) return;
-    endSession(live);
-    live.opened.session.close().catch(() => {});
+    if (live) {
+      endSession(live);
+      const closed = live.opened.session.close().catch(() => {});
+      this.#closing = Promise.all([this.#closing, closed]);
+    }
+    await this.#closing;
   }
 
   /**
@@ -126,11 +137,7 @@ export class Runner implements PipelineHost {
    * Windows can't delete a folder a process runs in). The next turn opens a new one.
    */
   closeIdle(): Promise<void> {
-    const live = this.#live;
-    if (!live || this.#beginning.size > 0) return Promise.resolve();
-    this.#live = null;
-    endSession(live);
-    return live.opened.session.close().catch(() => {});
+    return this.#beginning.size > 0 ? Promise.resolve() : this.drop();
   }
 
   /** Sessions on `providers` don't outlive their turn: an idle one closes, a busy one isn't reused. */
@@ -145,11 +152,7 @@ export class Runner implements PipelineHost {
   halt(): Promise<void> {
     this.#halted = true;
     this.stream?.close();
-    const live = this.#live;
-    this.#live = null;
-    if (!live) return Promise.resolve();
-    endSession(live);
-    return live.opened.session.close().catch(() => {});
+    return this.drop();
   }
 
   async #begin(turnId: TurnId): Promise<void> {
@@ -231,7 +234,8 @@ export class Runner implements PipelineHost {
           })
           [Symbol.asyncIterator]();
       } catch (err) {
-        await this.#sendFailed(stream, err, false);
+        if (isProviderError(err)) await this.#refused(stream, err);
+        else await this.#sendFailed(stream, err, false);
         return;
       }
       let seen = false;
@@ -240,6 +244,8 @@ export class Runner implements PipelineHost {
           const r = await events.next();
           if (r.done) break;
           seen = true;
+          // The session ended with its turn, maybe before its process has: the next turn opens one.
+          if (r.value.type === "turn.ended" && r.value.cause && this.#live === live) this.drop();
           await handleEvent(this, stream, r.value);
         }
       } catch (err) {
@@ -255,30 +261,28 @@ export class Runner implements PipelineHost {
   }
 
   /** `busy` and `unsupported` prove nothing was written; anything else is a broken pipe. */
-  async #sendFailed(stream: TurnStream, err: unknown, seen: boolean): Promise<void> {
+  #sendFailed(stream: TurnStream, err: unknown, seen: boolean): Promise<void> {
     if (!seen && (isProviderError(err, "busy") || isProviderError(err, "unsupported"))) {
-      const message =
-        err.code === "busy" ? "The provider was busy; nothing was sent." : err.message;
-      stream.ended = true;
-      await this.step(async (s) => {
-        const t = s.view.activeTurn;
-        if (t?.id !== stream.turnId) return;
-        await turnEvent(
-          s,
-          this.io,
-          t,
-          {
-            type: "startRejected",
-            generation: stream.generation,
-            errorKind: "protocol",
-            provesNotAccepted: true,
-          },
-          { failure: { kind: "protocol", message } },
-        );
-      });
-      return;
+      return this.#refused(stream, err);
     }
-    await streamBroken(this, stream);
+    return streamBroken(this, stream);
+  }
+
+  /** Nothing was written: `send` refused before it returned a stream, or the adapter says so. */
+  async #refused(stream: TurnStream, err: ProviderError): Promise<void> {
+    const message = err.code === "busy" ? "The provider was busy; nothing was sent." : err.message;
+    stream.ended = true;
+    await this.step(async (s) => {
+      const t = s.view.activeTurn;
+      if (t?.id !== stream.turnId) return;
+      const event = {
+        type: "startRejected",
+        generation: stream.generation,
+        errorKind: "protocol",
+        provesNotAccepted: true,
+      } as const;
+      await turnEvent(s, this.io, t, event, { failure: { kind: "protocol", message } });
+    });
   }
 
   async #openFailed(turnId: TurnId, err: unknown): Promise<void> {
@@ -334,7 +338,10 @@ export class Runner implements PipelineHost {
     if (cur && !cur.closed && cur.key === key) return cur;
     this.drop();
     const generation = (v.thread.providerSession?.runtimeGeneration ?? 0) + 1;
-    const holder: { live: LiveSession | null } = { live: null };
+    const holder: { live: LiveSession | null; usage: TokenUsage | null } = {
+      live: null,
+      usage: null,
+    };
     // A session resumes only on its own provider and account, unless the user carried it over
     // to another account (M3.38).
     const { resume, carry } = sessionPlan(v.thread, b);
@@ -366,6 +373,11 @@ export class Runner implements PipelineHost {
         ...(tools ? { mcpServers: tools.mcpServers } : {}),
         onSessionEvent: (e) => {
           if (e.type === "exited" && holder.live) endSession(holder.live);
+          // What a resumed session had used before: earlier turns are billed already.
+          if (resume && e.type === "unsolicited" && e.event.type === "usage") {
+            if (holder.live) holder.live.usage ??= e.event.usage;
+            else holder.usage = e.event.usage;
+          }
         },
       });
     } catch (err) {
@@ -395,7 +407,7 @@ export class Runner implements PipelineHost {
       generation,
       opened,
       closed: false,
-      usage: null,
+      usage: holder.usage,
       release,
     };
     holder.live = live;

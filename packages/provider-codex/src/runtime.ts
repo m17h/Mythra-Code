@@ -99,7 +99,14 @@ export class CodexRuntime {
   }
 
   async #pump(): Promise<ExitInfo> {
-    for await (const line of this.proc.lines) this.rpc.handle(line);
+    for await (const line of this.proc.lines) {
+      try {
+        this.rpc.handle(line);
+      } catch (err) {
+        // One line Mythra can't handle must not stop the reading for every session here.
+        this.health.runtimeNotices.push(`couldn't handle a line: ${String(err)}`);
+      }
+    }
     const info = await this.proc.exited;
     this.rpc.close(info.spawnError ?? `Codex exited (code ${info.code ?? info.signal})`);
     // The supervisor records the crash before sessions release their leases.

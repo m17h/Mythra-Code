@@ -126,7 +126,7 @@ function streamTurn(s: ThreadStep, stream: TurnStream): Turn | null {
 /** Any provider event other than the start reply proves the input was accepted (§3, T9). */
 async function activate(s: ThreadStep, io: ActorIo, stream: TurnStream): Promise<Turn | null> {
   const t = streamTurn(s, stream);
-  if (t?.status !== "starting") return t;
+  if (t?.status !== "starting" && t?.status !== "unresolved") return t;
   const event: TurnEvent = { type: "providerActivity", generation: stream.generation };
   return turnEvent(s, io, t, event);
 }
@@ -240,9 +240,12 @@ export async function handleEvent(
       });
       return;
     }
-    case "usage":
-      await host.step((s) => recordUsage(s, host, stream, ev.usage));
+    case "usage": {
+      // Read once, outside the step: reading moves the base on, and a step can run again.
+      const base = ev.usage.scope === "cumulative" ? host.usageBase(ev.usage) : null;
+      await host.step((s) => recordUsage(s, host, stream, ev.usage, base));
       return;
+    }
     case "turn.started":
       await host.step(async (s) => {
         const t = streamTurn(s, stream);
@@ -262,13 +265,14 @@ export async function handleEvent(
         const t = streamTurn(s, stream);
         if (!t) return;
         const failure = ev.error && clean({ ...ev.error });
+        const unconfirmed = t.status === "starting" || t.status === "unresolved";
         let event: TurnEvent;
-        if (ev.notAccepted && t.status === "starting") {
+        if (ev.notAccepted && unconfirmed) {
           const errorKind = ev.error?.kind ?? "unknown";
           event = { type: "startRejected", generation: g, errorKind, provesNotAccepted: true };
         } else if (ev.cause === "processExited") {
           event = { type: "processExited", generation: g };
-        } else if (ev.cause === "sessionClosed" && t.status === "starting") {
+        } else if (ev.cause === "sessionClosed" && unconfirmed) {
           // The session closed under a send nobody confirmed: delivery is unknown (T13).
           event = { type: "transportBroken", generation: g };
         } else {
@@ -299,8 +303,13 @@ export async function streamBroken(host: PipelineHost, stream: TurnStream): Prom
   });
 }
 
-function recordUsage(s: ThreadStep, host: PipelineHost, stream: TurnStream, u: TokenUsage): void {
-  const base = u.scope === "cumulative" ? host.usageBase(u) : null;
+function recordUsage(
+  s: ThreadStep,
+  host: PipelineHost,
+  stream: TurnStream,
+  u: TokenUsage,
+  base: TokenUsage | null,
+): void {
   const d = (k: "inputTokens" | "outputTokens" | "cachedInputTokens") =>
     Math.max(0, u[k] - (base?.[k] ?? 0));
   // The turn's own binding: a billing switched since the thread's last send must not change who

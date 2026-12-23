@@ -1,5 +1,5 @@
 // The turn machine (lifecycle.md §2): queued → starting → running → stopping → terminal, plus
-// unresolved → abandoned. Row numbers (T1…T28) match the spec's table.
+// unresolved → abandoned. Row numbers (T1…T31) match the spec's table.
 import type { TurnStatus } from "@mythra/protocol";
 import { type DeliveryEvent, reduceDelivery } from "./delivery.ts";
 import {
@@ -118,8 +118,6 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
 
     case "started":
     case "providerActivity": {
-      if (s.status === "running" || s.status === "stopping") return ok(s);
-      if (s.status !== "starting" || s.delivery !== "inFlight") return bad();
       const runtime =
         e.type === "started"
           ? {
@@ -128,9 +126,22 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
               ...(e.sessionId === undefined ? {} : { sessionId: e.sessionId }),
             }
           : s.runtime;
+      if (s.status === "running" || s.status === "stopping") {
+        // T9b: other activity came before the start reply, which names the turn a Stop interrupts.
+        if (e.type !== "started" || s.runtime.providerTurnId !== undefined) return ok(s);
+        const named: TurnState = { ...s, runtime };
+        return ok(named, s.status === "stopping" ? interrupt(named) : []);
+      }
+      const late = s.status === "unresolved"; // T29: the provider was only slow to start
+      if (!late && (s.status !== "starting" || s.delivery !== "inFlight")) return bad();
       const next: TurnState = { ...s, delivery: "accepted", runtime };
-      if (!s.stopRequested) return ok({ ...next, status: "running" }); // T9
-      return ok({ ...next, status: "stopping" }, [...interrupt(next), armTimer("T_stopGrace")]); // T10
+      const freed: TurnEffect[] = late ? [{ type: "clearThreadHold" }] : [];
+      if (!s.stopRequested) return ok({ ...next, status: "running" }, freed); // T9
+      return ok({ ...next, status: "stopping" }, [
+        ...freed,
+        ...interrupt(next),
+        armTimer("T_stopGrace"),
+      ]); // T10
     }
 
     case "ended":
@@ -141,9 +152,19 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
       }
       if (s.status === "running") return end(s, e.status, outcomeFields(s, e.status, e)); // T15–T17
       if (s.status === "stopping") return end(s, e.status, outcomeFields(s, e.status, e)); // T19/T20
+      if (s.status === "unresolved") {
+        // T30: its own live session says how it ended, so the message had arrived.
+        const done: TurnState = { ...s, delivery: "accepted" };
+        return end(done, e.status, outcomeFields(s, e.status, e), [{ type: "clearThreadHold" }]);
+      }
       return bad();
 
     case "startRejected": // T12
+      if (s.status === "unresolved" && e.provesNotAccepted) {
+        return end({ ...s, delivery: "notSent" }, "failed", { errorKind: e.errorKind }, [
+          { type: "clearThreadHold" },
+        ]); // T31
+      }
       if (s.status !== "starting" || s.delivery !== "inFlight") return bad();
       if (!e.provesNotAccepted) return toUnresolved(s);
       return end({ ...s, delivery: "notSent" }, "failed", { errorKind: e.errorKind });
@@ -187,22 +208,25 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
     case "resolve":
       if (s.status !== "unresolved") return bad();
       if (e.choice === "retry") {
-        return end(s, "abandoned", {}, [
-          { type: "clearThreadHold" },
-          { type: "createRetryTurn", retryOf: s.id },
-        ]); // T25
+        return end(s, "abandoned", {}, [...LET_GO, { type: "createRetryTurn", retryOf: s.id }]); // T25
       }
       if (e.choice === "markDelivered") {
-        return end({ ...s, delivery: "accepted" }, "interrupted", { endReason: "resolvedByUser" }, [
-          { type: "clearThreadHold" },
-        ]); // T26
+        const sent: TurnState = { ...s, delivery: "accepted" };
+        return end(sent, "interrupted", { endReason: "resolvedByUser" }, LET_GO); // T26
       }
-      return end(s, "abandoned", {}, [{ type: "clearThreadHold" }]); // T27
+      return end(s, "abandoned", {}, LET_GO); // T27
 
     case "engineRecovered":
       return recover(s, e.providerAlive);
   }
 }
+
+/** The user settled it: a session that may still start the turn mustn't work on unseen. */
+const LET_GO: readonly TurnEffect[] = [
+  { type: "killProviderJob" },
+  { type: "bumpGeneration" },
+  { type: "clearThreadHold" },
+];
 
 /** T4: never sent. The hold a restart left was about this turn, so it goes with it. */
 function dropQueued(s: TurnState): TurnStep {

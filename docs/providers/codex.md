@@ -732,10 +732,10 @@ Edit files has writable roots.
 - Symptom: Restarting immediately after an exit races the cutoff of the old tree. Restarting in a loop
   hides a broken install.
 - Handling: Only after the old process tree's cutoff is confirmed, wait 1.5 s and start a replacement; if
-  it dies again within 60 s, pause and say so. A replacement never resumes an interrupted turn or resends
+  it dies again within 60 s, pause for a minute and say so; the next message after that may start it again. A replacement never resumes an interrupted turn or resends
   anything. If the cutoff can't be confirmed, keep the old work assigned to the old instance
   (quarantine).
-- Proof: fake runtime that exits twice in 10 s → one restart, then "paused".
+- Proof: fake runtime that exits twice in 10 s → one restart, then "paused", and startable again a minute later.
 - Last known versions: Codex 0.172
 - Removal condition: Never.
 - Source: src-tauri/src/runtime_supervisor.rs:10-50; lib.rs:10905-10918
@@ -1524,3 +1524,18 @@ Edit files has writable roots.
 - Last known versions: codex-cli 0.177.1
 - Removal condition: Codex reports the plan's name.
 - Source: `packages/provider-codex/src/plan.ts`
+
+### CODEX-078 — A resumed thread first repeats all the tokens it ever used
+- Status: active
+- Seen in: codex-cli 0.177.1
+- Symptom: Right after `thread/resume` Codex sends `thread/tokenUsage/updated` with the thread's running total and the
+  id of the last old turn. The next turn's total goes on from there. Counted from zero, every resume billed the whole
+  conversation again.
+- Handling: The session listens before it resumes. Usage that names another turn stays out of the current one and
+  reaches the engine as the total to count from.
+- Proof: `fixtures/codex/resume.jsonl` (recorded: 132 tokens repeated, then 264); `packages/provider-codex/src/session.test.ts`
+  ("passes on what a resumed thread had used before"); `packages/core/src/engine/provider-faults.test.ts` ("bills a
+  resumed session only for what it used since").
+- Last known versions: codex-cli 0.177.1
+- Removal condition: Codex reports usage per turn.
+- Source: `packages/provider-codex/src/parser.ts`, `packages/core/src/engine/runner.ts`

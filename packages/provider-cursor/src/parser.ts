@@ -60,6 +60,16 @@ const TURN_ERRORS: readonly [RegExp, TurnErrorKind][] = [
   [/^\n\nError: \w*Error: /, "unknown"],
 ];
 
+/**
+ * ACP's other ways for a prompt to end: the answer stops short, so the turn isn't "completed".
+ * quirk: CURSOR-028
+ */
+const CUT_SHORT: Record<string, string> = {
+  refusal: "Cursor refused to go on with this message.",
+  max_tokens: "Cursor stopped: the answer reached the model's length limit.",
+  max_turn_requests: "Cursor stopped: this message reached its limit of model requests.",
+};
+
 export function turnErrorKind(chunk: string): TurnErrorKind | null {
   return TURN_ERRORS.find(([re]) => re.test(chunk))?.[1] ?? null;
 }
@@ -187,6 +197,10 @@ export class CursorParser implements FrameParser {
       this.#heldError = null;
       const kind = turnErrorKind(text) ?? "unknown";
       end = { type: "turn.ended", status: "failed", error: { kind, message: text.trim() } };
+    } else if (stop !== undefined && CUT_SHORT[stop]) {
+      // quirk: CURSOR-028
+      const error = { kind: "unknown" as const, message: CUT_SHORT[stop] };
+      end = { type: "turn.ended", status: "failed", error };
     } else {
       end = { type: "turn.ended", status: "completed" };
     }

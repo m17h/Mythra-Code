@@ -238,6 +238,9 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       // `~/.codex/sessions`: it never shows in the user's own Codex history, and it starts no
       // memory job that stopping Codex would cut off. quirk: CODEX-067
       else if (o.ephemeral) params.ephemeral = true;
+      // Codex says what the thread has used so far right after the reply: listen from before it.
+      // quirk: CODEX-078
+      if (resumeId !== null) rt.attach(resumeId, session, binding(o));
       const { threadId, reply } = await startThread(rt, session, {
         method,
         params,
@@ -257,6 +260,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       };
       return session;
     } catch (err) {
+      if (resumeId !== null) rt.detach(resumeId);
       lease.release();
       throw err;
     }

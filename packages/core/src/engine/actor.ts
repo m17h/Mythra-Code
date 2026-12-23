@@ -109,7 +109,8 @@ export class ThreadActor implements ActorIo {
           const s = new ThreadStep(loaded, env, iso(this.ports.clock.now()));
           if (stream) {
             stream.seed(s);
-            if (taken) stream.flushInto(s, taken);
+            // After a forced stop the turn is over: late text would stay "streaming" (I-T5).
+            if (taken && s.view.activeTurn?.id === stream.turnId) stream.flushInto(s, taken);
           }
           try {
             const value = await fn(s);

@@ -51,6 +51,8 @@ export interface SessionDeps {
 interface Turn {
   queue: AsyncQueue<NormalizedEvent>;
   stop: "none" | "latched" | "sent";
+  /** `turn/start` was written: from then on Codex ends the turn, or its process does. */
+  written: boolean;
   /** Codex item ids of the commands this turn started. quirk: CODEX-051 */
   commands: Set<string>;
   /** The user's config.toml before the turn (shared mode). quirk: CODEX-048 */
@@ -66,7 +68,6 @@ export class CodexSession implements ProviderSession, RuntimeSink {
   readonly #rt: CodexRuntime;
   readonly #tracker = new RequestTracker();
   readonly #recorder: FrameRecorder | null;
-  readonly #steers = new Map<string, (r: SteerResult) => void>();
   /** The answer for each MCP tool the user allowed for this thread. quirk: CODEX-072 */
   readonly #allowed = new Map<string, unknown>();
   #turn: Turn | null = null;
@@ -136,6 +137,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     const turn: Turn = {
       queue: new AsyncQueue<NormalizedEvent>(),
       stop: "none",
+      written: false,
       commands: new Set(),
       configStamp: this.#d.mode === "shared" ? configStamp(this.#rt.codexHome) : null,
     };
@@ -151,7 +153,6 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     this.#refuseImages(input);
     await this.#checkAccount();
     const steerId = `steer-${++this.#steerSeq}`;
-    const settled = new Promise<SteerResult>((resolve) => this.#steers.set(steerId, resolve));
     try {
       // `turn/steer` carries no settings: a model or effort change needs a new turn.
       // quirk: CODEX-021
@@ -166,14 +167,14 @@ export class CodexSession implements ProviderSession, RuntimeSink {
         this,
       );
     } catch (err) {
-      this.#steers.delete(steerId);
       if (err instanceof RpcReplyError) {
         const mismatch = /expected|turn id|mismatch|not steerable/i.test(err.rpc.message);
         return { accepted: false, reason: mismatch ? "turnMismatch" : "notRunning" };
       }
       throw err;
     }
-    return settled;
+    // The reply is Codex taking it, also when the turn ended in the same moment.
+    return { accepted: true, steerId };
   }
 
   async interrupt(): Promise<void> {
@@ -213,6 +214,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
         .catch(() => {});
     }
     this.#deliver({ turn: this.parser.abandon("sessionClosed", "closed"), outside: [] });
+    if (turn && !turn.written) this.#endUnsent(turn, null);
     this.#rt.detach(this.#threadId);
     if (this.#rt.alive) {
       void this.#rt.request("thread/unsubscribe", { threadId: this.#threadId }).catch(() => {});
@@ -240,6 +242,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     } catch (err) {
       return this.#endUnsent(turn, err);
     }
+    if (this.#turn !== turn) return; // closed meanwhile: nothing may be written any more
     if (turn.stop !== "none") {
       // Stopped before anything was written: the input never reached Codex.
       return this.#endUnsent(turn, null);
@@ -247,6 +250,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     try {
       // Registered before the write, so a completion that beats the reply still lands.
       // quirk: CODEX-002
+      turn.written = true;
       await this.#rt.request("turn/start", params, this);
     } catch (err) {
       if (err instanceof RpcReplyError) return; // the parser ended the turn from the reply
@@ -337,8 +341,6 @@ export class CodexSession implements ProviderSession, RuntimeSink {
         continue;
       }
       if (e.type === "request.withdrawn") this.#tracker.withdraw(e.requestId);
-      if (e.type === "steer.accepted")
-        this.#steers.get(e.steerId)?.({ accepted: true, steerId: e.steerId });
       this.#turn?.queue.push(e);
       if (e.type === "turn.started" && this.#turn?.stop === "latched")
         void this.#sendInterrupt(this.#turn);
@@ -360,10 +362,6 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     }
     this.#tracker.settleAll();
     this.parser.requests.clear();
-    for (const [id, settle] of [...this.#steers]) {
-      this.#steers.delete(id);
-      settle({ accepted: false, reason: "notRunning" });
-    }
     this.#turn?.queue.close();
     this.#turn = null;
   }

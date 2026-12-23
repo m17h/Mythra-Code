@@ -288,6 +288,8 @@ export const threadHandlers: HandlerTable = {
         // Archived first, so ending the queued turn (T4) doesn't hand over to the queue.
         s.view.thread = { ...s.thread, state: "archived" };
         if (t) await turnEvent(s, actor, t, { type: "threadArchived" }, { strict: true });
+        // Nothing more is sent from here: its provider process needn't stay.
+        s.tx.afterCommit(() => actor.runner.closeIdle());
         return;
       }
       if (s.thread.state !== "archived") {

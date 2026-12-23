@@ -42,6 +42,8 @@ export interface FakeServerScript {
   threadId?: string;
   turns: FakeTurn[];
   resumeTurns?: FakeTurn[];
+  /** A frame sent right behind the `thread/resume` reply. quirk: CODEX-078 */
+  afterResume?: unknown;
   /** Recorded results by method, used in order (the last one repeats) in place of the made-up ones. */
   replies?: Record<string, unknown[]>;
   account?: unknown;

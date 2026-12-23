@@ -1,18 +1,21 @@
 // Session, runtime and supervisor behaviour against the fake app-server, for the codex.md cases
 // that need a live process: delivery unknown, billing checks, injection, restarts.
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   isProviderError,
   type ProviderSession,
+  readFixture,
   type SessionEvent,
   TurnReader,
 } from "@mythra/provider-kit";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { isDeliveryUnknown } from "./connection.ts";
 import {
   delta,
   FakeCodex,
   type FakeServerScript,
+  FIXTURES_DIR,
   fakeOpenOptions,
   note,
   started,
@@ -302,6 +305,53 @@ describe("codex sessions", () => {
       .resume("thr-nope", fakeOpenOptions())
       .catch((e: unknown) => e);
     expect(isProviderError(missing, "resumeFailed")).toBe(true);
+    // A crash while asking isn't Codex saying the thread is gone: the conversation isn't given up.
+    const crashed = await fake
+      .adapter({ turns: [], crashOnMethod: "thread/read", crashOnceFile: fake.path("read-crash") })
+      .resume("thr-fake-1", fakeOpenOptions())
+      .catch((e: unknown) => e);
+    expect(isProviderError(crashed, "closed")).toBe(true);
+  });
+
+  // quirk: CODEX-078
+  it("passes on what a resumed thread had used before, outside any turn", async () => {
+    const fx = readFixture(join(FIXTURES_DIR, "resume.jsonl"));
+    const frames = fx.frames.map((f) => f.data as { method?: string; params?: object });
+    const resumed = frames.findIndex((f) => f.method === "thread/resume");
+    const replay = frames.slice(resumed).find((f) => f.method === "thread/tokenUsage/updated");
+    const params = { ...replay?.params, threadId: "thr-fake-1" };
+    const events: SessionEvent[] = [];
+    const s = await fake
+      .adapter({ turns: [], afterResume: { ...replay, params } })
+      .resume("thr-fake-1", fakeOpenOptions({ onSessionEvent: (e) => events.push(e) }));
+    await vi.waitFor(() =>
+      expect(events).toContainEqual({
+        type: "unsolicited",
+        event: {
+          type: "usage",
+          usage: expect.objectContaining({ inputTokens: 120, outputTokens: 12 }),
+        },
+      }),
+    );
+    await s.close();
+  });
+
+  it("writes nothing for a turn whose session closes while the account is checked", async () => {
+    const log = logged({ turns: [hold("u1")] });
+    const a = fake.adapter(log.script);
+    // The other session keeps the process both share alive.
+    const other = await a.open(fakeOpenOptions());
+    const s = await a.open(fakeOpenOptions());
+    const turn = new TurnReader(s.send({ text: "go" }));
+    await s.close();
+    expect((await turn.finish(5_000)).at(-1)).toMatchObject({
+      type: "turn.ended",
+      notAccepted: true,
+    });
+    const next = new TurnReader(other.send({ text: "mine" }));
+    await next.waitFor("turn.started", 5_000);
+    expect(log.methods().filter((m) => m === "turn/start")).toHaveLength(1);
+    await other.close();
   });
 
   // quirk: CODEX-011
@@ -378,5 +428,10 @@ describe("codex sessions", () => {
     expect(a.supervisor.status(key)).toBe("paused");
     expect(isProviderError(again, "closed")).toBe(true);
     expect(isDeliveryUnknown(again)).toBe(false);
+    // The pause ends by itself: Codex needn't stay dead until Mythra restarts.
+    const later = Date.now() + 61_000;
+    const now = vi.spyOn(Date, "now").mockReturnValue(later);
+    expect(a.supervisor.status(key)).toBe("idle");
+    now.mockRestore();
   });
 });

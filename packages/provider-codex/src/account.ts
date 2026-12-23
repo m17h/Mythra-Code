@@ -1,7 +1,7 @@
 // Who pays: Codex's `account/read`, the thread's native model provider, and rate-limit windows.
 import { createHash } from "node:crypto";
 import type { AuthSource } from "@mythra/protocol";
-import { type LimitsReport, ProviderError, windowName } from "@mythra/provider-kit";
+import { type LimitsReport, ProviderError, resetTime, windowName } from "@mythra/provider-kit";
 import { chatgptLabel } from "./plan.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
@@ -139,7 +139,7 @@ export function parseRateLimits(payload: unknown): RateLimits {
       id,
       usedPercent: w.usedPercent,
       windowMinutes: typeof w.windowDurationMins === "number" ? w.windowDurationMins : null,
-      resetsAt: typeof w.resetsAt === "number" ? new Date(w.resetsAt * 1000).toISOString() : null,
+      resetsAt: resetTime(w.resetsAt),
     });
   }
   const credits = isObject(snap.credits) ? str(snap.credits.balance) : undefined;
