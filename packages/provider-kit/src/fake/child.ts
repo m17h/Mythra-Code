@@ -156,6 +156,9 @@ async function runStep(s: FakeStep, t: Running): Promise<void> {
         };
         const options = [
           { id: "allow", label: "Allow", kind: "allow" },
+          ...(s.session
+            ? [{ id: "session", label: "Allow for this session", kind: "allowSession" }]
+            : []),
           { id: "deny", label: "Deny", kind: "deny" },
         ];
         await ev({ type: "request.opened", requestId: s.id, prompt, options });

@@ -119,6 +119,12 @@ export interface OpenOptions {
    * refuses; it never falls back to the other.
    */
   billing?: BillingChoice;
+  /**
+   * What the user allowed for the session being resumed (`ProviderSession.sessionGrants`, as its
+   * last process left it), in the same permission mode. Only on `resume()`. The adapter restores
+   * exactly that; what it can't restore is asked again.
+   */
+  sessionGrants?: readonly string[];
   /** Set when MYTHRA_RECORD=1: every raw frame in and out, scrubbed. */
   recorder?: FrameRecorder | null;
   /** Events outside any turn: process exit, account changes, work the provider starts itself. */
@@ -197,6 +203,11 @@ export interface ProviderSession {
   interrupt(): Promise<void>;
   /** Answers an open request once. Rejects with `unknownRequest` or `alreadyAnswered`. */
   respond(requestId: string, answer: ProviderAnswer): Promise<void>;
+  /**
+   * What the user allowed "for this session" so far, restored ones included, as strings only this
+   * adapter reads (`OpenOptions.sessionGrants`). Up to date once `respond` resolved.
+   */
+  readonly sessionGrants?: readonly string[];
   /**
    * Whether the agent left something going that ends with the process: a background command, a
    * sub-agent of its own, a wake-up it scheduled. Asked between turns, before the engine closes an

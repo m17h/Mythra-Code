@@ -126,7 +126,14 @@ prompt cache (about an hour), so a close never gives up a cache that still count
 - A resumed session gets what the last one had: model, effort, permission mode, instructions and tools, in the
   same order, unless the user changed them. Only the `/mcp` credential is new. A session that started from a
   briefing (M3.38) gets that briefing again.
-- What the user allowed "for this session" ends with the process, so the agent asks again.
+- What the user allowed "for this session" lasts as long as the session, not the process. The adapter says what
+  that is (`ProviderSession.sessionGrants`), and the engine saves it in the step that records the answer as
+  delivered, as `providerSession.allowed` with the permission mode it was given in. Every resume of that session in
+  that mode gets it back (`OpenOptions.sessionGrants`): after an idle close, an engine restart, a crash of the
+  provider, or a changed model or effort. The adapter restores exactly that and nothing wider; what it can't
+  restore is asked again (CLAUDE-093, CODEX-083, CURSOR-032).
+- It ends when the thread is archived, when a turn starts in another permission mode or on another provider or
+  account, when the agent's session is a new one (`/clear`), and when the session can't be resumed.
 
 ---
 

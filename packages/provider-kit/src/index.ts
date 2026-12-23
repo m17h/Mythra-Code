@@ -14,6 +14,7 @@ export * from "./fake/parser.ts";
 export * from "./fake/scenarios.ts";
 export * from "./fake/script.ts";
 export * from "./feedback.ts";
+export * from "./grants.ts";
 export * from "./key-check.ts";
 export * from "./limits.ts";
 export * from "./process/env.ts";

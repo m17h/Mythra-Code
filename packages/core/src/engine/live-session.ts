@@ -17,6 +17,8 @@ export interface LiveSession {
   key: string;
   provider: ProviderId;
   generation: number;
+  /** The mode it was opened in: what the user allows in it counts for that one only. */
+  permissionMode: string;
   opened: OpenedSession;
   closed: boolean;
   usage: TokenUsage | null;
@@ -88,7 +90,7 @@ export async function openSession(
   };
   // A session resumes only on its own provider and account, unless the user carried it over
   // to another account (M3.38).
-  const { resume, carry, briefing } = sessionPlan(v.thread, b);
+  const { resume, carry, briefing, sessionGrants } = sessionPlan(v.thread, b);
   const profile = await sessionProfile(io, v, generation);
   const tools = io.ports.agentTools?.sessionOpening(profile) ?? null;
   // Only a session that can delegate gets the guidance (M3.24); a child at the limit can't.
@@ -113,6 +115,7 @@ export async function openSession(
       ...(b.account ? { account: b.account } : {}),
       ...(carry ? { carry } : {}),
       ...(briefing ? { briefing } : {}),
+      ...(sessionGrants ? { sessionGrants } : {}),
       ...(instructions.length ? { instructions } : {}),
       ...(context?.skillRoots.length ? { skillRoots: context.skillRoots } : {}),
       ...(tools ? { mcpServers: tools.mcpServers } : {}),
@@ -150,6 +153,7 @@ export async function openSession(
     key,
     provider: b.provider,
     generation,
+    permissionMode: b.permissionMode,
     opened,
     closed: false,
     usage: holder.usage,

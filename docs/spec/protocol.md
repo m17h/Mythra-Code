@@ -1285,7 +1285,9 @@ interface Thread {
   activeTurnId: TurnId | null; latestReceiptId: ReceiptId | null;
   providerSession?: { sessionId: string; runtimeGeneration: number; provider?: ProviderId /* absent before it was
                       recorded: the binding's */; account?: AccountId; briefing?: string /* what it started from, for every resume
-                      */; idleClosedAt?: Iso /* its idle process ended; lifecycle.md §2.3 */ };  // never shown as identity;
+                      */; idleClosedAt?: Iso /* its idle process ended; lifecycle.md §2.3 */;
+                      allowed?: { permissionMode: string; grants: string[] } /* "for this session", in the adapter's
+                      own terms; same section */ };  // never shown as identity;
                                                            // whose agent has the conversation. Resumes only on that
                                                            // provider, on the account it ran on (M3.38)
   carry?: AccountCarry;                                    // M3.38: moved to another account, no turn there yet

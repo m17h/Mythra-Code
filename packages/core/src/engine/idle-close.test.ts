@@ -3,6 +3,7 @@
 import type { AgentContext } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, expect, it } from "vitest";
+import { sessionPlan } from "./account-session.ts";
 import { IDLE_CLOSE_MS } from "./idle-close.ts";
 import type { OpenSessionRequest } from "./ports.ts";
 import { realClock } from "./support.ts";
@@ -96,4 +97,71 @@ it("closes an idle session, not one still at work, and resumes it as it was", as
   const resumeSessionId = before.providerSession?.sessionId;
   expect(now).toEqual({ ...was, generation: 2, resumeSessionId });
   expect(JSON.stringify(after.items)).not.toContain("started fresh");
+});
+
+const mayRun = (id: string, title: string) =>
+  ({ op: "approval", id, title, session: true }) as const;
+
+/** Sends `text`, answers what the turn asks with `optionId`, and says what that was. */
+async function ask(threadId: string, text: string, optionId: string, times: number) {
+  const { rev } = (await h.thread(threadId)).thread;
+  const input = { text };
+  const { turnId } = await h.ok("turn.send", { threadId, input }, { expectRev: rev });
+  const asked: string[] = [];
+  for (let i = 0; i < times; i++) {
+    const r = await until(async () =>
+      (await h.thread(threadId)).requests.find((q) => q.state === "open"),
+    );
+    asked.push(r.prompt.kind === "approval" ? r.prompt.title : r.prompt.kind);
+    const answer = { kind: "approval", optionId };
+    await h.ok("request.answer", { requestId: r.id, answer }, { expectRev: r.rev });
+  }
+  // A request nobody expected would keep the turn from ever completing.
+  await until(async () => (await h.turn(threadId, String(turnId))).status === "completed");
+  return asked;
+}
+const allowedOf = async (threadId: string) =>
+  (await h.thread(threadId)).thread.providerSession?.allowed;
+
+it("keeps what the user allowed for the session, through an idle close and a restart", async () => {
+  waits.clear();
+  const first = turn().step(mayRun("r1", "Run tests?")).end();
+  const later = turn().step(mayRun("r1", "Run tests?")).step(mayRun("r2", "Push?")).end();
+  h = await Harness.start({ turns: [first], resumeTurns: [later] }, { clock });
+  const { threadId } = await h.newThread(await h.project());
+  expect(await ask(threadId, "one", "session", 1)).toEqual(["Run tests?"]);
+
+  await until(() => waits.size === 1);
+  pass();
+  await until(async () => (await h.thread(threadId)).thread.providerSession?.idleClosedAt);
+  expect(await ask(threadId, "two", "allow", 1)).toEqual(["Push?"]);
+
+  await h.crashAndRestart();
+  expect(await ask(threadId, "three", "allow", 1)).toEqual(["Push?"]);
+  expect(await allowedOf(threadId)).toEqual({ permissionMode: "ask", grants: ["Run tests?"] });
+  const { rev } = (await h.thread(threadId)).thread;
+  await h.ok("thread.archive", { threadId, archived: true }, { expectRev: rev });
+  expect(await allowedOf(threadId)).toBeUndefined();
+});
+
+it("a session that can't be resumed starts with nothing allowed", async () => {
+  const both = turn().step(mayRun("r1", "Run tests?")).end();
+  h = await Harness.start({ session: { resumable: false }, turns: [both] });
+  const { threadId } = await h.newThread(await h.project());
+  await ask(threadId, "one", "session", 1);
+  expect(await allowedOf(threadId)).toBeDefined();
+  await h.crashAndRestart();
+  expect(await ask(threadId, "two", "allow", 1)).toEqual(["Run tests?"]);
+  expect(await allowedOf(threadId)).toBeUndefined();
+
+  // Nor does another mode or account get it.
+  const { thread } = await h.thread(threadId);
+  const session = thread.providerSession;
+  if (!session) throw new Error("no session");
+  const allowed = { permissionMode: "ask", grants: ["g"] };
+  const kept = { ...thread, providerSession: { ...session, allowed } };
+  const plan = (change: object) =>
+    sessionPlan(kept, { ...kept.binding, ...change }).sessionGrants ?? null;
+  expect(plan({})).toEqual(["g"]);
+  expect([plan({ permissionMode: "full" }), plan({ account: "work" })]).toEqual([null, null]);
 });
