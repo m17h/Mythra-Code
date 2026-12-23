@@ -313,6 +313,7 @@ describe("Land", () => {
         repo: "acme/web",
         remote: "origin",
         base: "main",
+        via: "gh",
       });
       const rev = (await snap(a.threadId)).thread.rev;
       const args = { threadId: a.threadId, mode: "pr", target: "main", previewId: p.previewId };

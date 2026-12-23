@@ -1,6 +1,7 @@
 // Mythra's sign-in to GitHub (decisions/0017, 7): the page in the user's browser, the token in the OS
-// keychain, and what runs on it, a new project's private repository and the identity for its commits. The token
-// stays in this feature and in the one Git command that pushes. It never reaches a status, an event, a
+// keychain, and what runs on it: the engine's Git commands to GitHub, pull requests, a project's
+// repository, cloning one, and the identity for a new project's commits. The token stays in this feature and
+// in the environment of one Git command at a time (GIT-036). It never reaches a status, an event, a
 // receipt, a log line or an error. Nothing here retries by itself: a token GitHub refuses signs
 // Mythra out, with the reason.
 import type { engine } from "@mythra/core";
@@ -11,7 +12,8 @@ import { decodeSignIn, encodeSignIn, identityOf, type SignIn, whoAmI } from "../
 import { browserSignIn } from "../github/browser-flow.ts";
 import { GITHUB, type GitHubSite } from "../github/http.ts";
 import type { OAuthApp } from "../github/oauth-app.ts";
-import { makeRepository, OFFLINE } from "../github/repository.ts";
+import { Repositories } from "../github/repositories.ts";
+import { listRepositories, makeRepository, OFFLINE } from "../github/repository.ts";
 import { exchangeCode, type Grant, refreshTokens, revokeToken } from "../github/tokens.ts";
 import { type Attached, invalidState, type Tx, unsupported } from "./base.ts";
 import { hostPlatform, nodeLauncher, urlLaunch } from "./host-open.ts";
@@ -52,7 +54,6 @@ const CHECK_EVERY_MS = 10 * 60_000;
 export class GitHubFeature {
   readonly #a: Attached;
   readonly #o: GitHubDeps;
-  readonly #git: Git;
   readonly #site: GitHubSite;
   /** Undefined until the keychain was read. */
   #signIn: SignIn | null | undefined;
@@ -61,12 +62,28 @@ export class GitHubFeature {
   #flow: Flow | null = null;
   #problem: string | null = null;
   #checkedAt = 0;
+  #closed = false;
+  /** Pull requests, clones and signed-in Git commands. */
+  readonly repositories: Repositories;
 
   constructor(a: Attached, git: Git, o: GitHubDeps) {
     this.#a = a;
-    this.#git = git;
     this.#o = o;
     this.#site = o.site ?? GITHUB;
+    this.repositories = new Repositories({
+      git,
+      site: this.#site,
+      canSignIn: o.app !== null,
+      session: {
+        read: () => this.#read(),
+        usable: () => this.#usable(),
+        renewed: (s) => this.#renewed(s),
+        asking: (s, ask) => this.#asking(s, ask),
+      },
+      changed: () => {
+        if (!this.#closed) void this.#publish();
+      },
+    });
   }
 
   async topic(): Promise<engine.FeatureTopicRead> {
@@ -86,11 +103,24 @@ export class GitHubFeature {
       case "github.signOut":
         await this.#signOut(tx);
         break;
+      case "github.cancelClone":
+        this.repositories.stopClone();
+        break;
       default:
         throw unsupported(call.method);
     }
     this.#change(tx);
     return {};
+  }
+
+  async query(method: string): Promise<unknown> {
+    if (method !== "github.repositories") throw unsupported(method);
+    if (!(await this.#read())) throw invalidState("signedOut", this.#problem ?? NOT_SIGNED_IN);
+    try {
+      return await listRepositories(this.repositories.api);
+    } catch (err) {
+      throw invalidState("unavailable", (err as Error).message);
+    }
   }
 
   async #start(tx: Tx): Promise<void> {
@@ -131,33 +161,41 @@ export class GitHubFeature {
   async makeRepository(e: {
     folder: string;
     name: string;
+    private: boolean;
+    remote: string;
     committed: boolean;
   }): Promise<ProjectGitHub> {
     const s = await this.#usable();
     if (typeof s === "string") return { state: "notCreated", url: null, problem: s };
     // Refused with a 401, GitHub made nothing, so asking once more with a new token is safe.
-    const r = await this.#asking(s, (now) => makeRepository(this.#git, this.#site, now, e));
+    const r = await this.#asking(s, (now) =>
+      makeRepository(this.repositories.git, this.#site, now, e),
+    );
     if (typeof r === "string") return { state: "notCreated", url: null, problem: r };
     const { rejected: _, ...made } = r;
     return made;
   }
 
-  /** A sign-in that waits for the user keeps the engine from idling; it has a time limit. */
+  /** What waits for the user, or for GitHub, keeps the engine from idling; both have a time limit. */
   activeWork(): number {
-    return this.#flow ? 1 : 0;
+    return (this.#flow ? 1 : 0) + (this.repositories.cloning ? 1 : 0);
   }
 
   close(): void {
+    this.#closed = true;
     this.#stopFlow();
+    this.repositories.stopClone();
   }
 
   #status(): GitHubStatus {
     const s = this.#signIn;
+    const { cloning } = this.repositories;
     return {
       state: this.#flow ? "waiting" : s ? "signedIn" : "signedOut",
       available: this.#o.app !== null,
       account: s && !this.#flow ? { login: s.account.login, name: s.account.name } : null,
       problem: this.#problem,
+      ...(cloning ? { clone: cloning } : {}),
     };
   }
 

@@ -7,11 +7,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { errorWord, type Grant } from "./tokens.ts";
 
+// quirk: GIT-040
 /**
- * Making a private repository and pushing to it takes `repo`; GitHub has nothing smaller for an OAuth
- * App. The account's id, login and name are public, so the identity for commits needs no scope.
+ * Private repositories, pushes and pull requests take `repo`; GitHub has nothing smaller for an OAuth
+ * App. Without `workflow` it refuses every push that changes a file in `.github/workflows`. The account's id, login and name are public, so the identity for commits needs no scope.
  */
-const SCOPE = "repo";
+const SCOPE = "repo workflow";
 
 const LIMIT_MS = 5 * 60_000;
 

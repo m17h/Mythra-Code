@@ -1,7 +1,7 @@
 // A stand-in for GitHub on this computer, for the UI dev harness and the sign-in's tests: the page
 // that asks the user and sends the browser back, the token endpoint (which checks the app, the code and
-// PKCE), the API calls Mythra makes, and Git over HTTP (Git's own `http-backend`) that takes a push
-// only with the token. `browse` is the user's browser.
+// PKCE), the API calls Mythra makes (fake-github-api.ts has those about repositories), and Git over
+// HTTP (Git's own `http-backend`) that lets nobody in without the token. `browse` is the user's browser.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { createGit } from "@mythra/git";
 import type { GitHubSite } from "../github/http.ts";
 import type { OAuthApp } from "../github/oauth-app.ts";
+import { FakeLfs, FakeRepositories } from "./fake-github-api.ts";
 
 export interface FakeGitHub {
   site: GitHubSite;
@@ -36,8 +37,16 @@ export interface FakeGitHub {
   refresh: string[];
   /** Every request as `METHOD /path`, in order. */
   requests: string[];
-  /** A bare repository made here. */
+  /** The bare repository `name` (the account's own) or `owner/name`. */
   repoDir(name: string): string;
+  /** Makes the bare repository `owner/name`, as if it had been on GitHub all along. */
+  addRepo(name: string, o?: { private?: boolean; description?: string }): Promise<string>;
+  repositories: FakeRepositories;
+  lfs: FakeLfs;
+  /** Whether the account may only read: every push is refused, as GitHub does it. */
+  denyPush: boolean;
+  /** Runs before each answer to Git, which waits for it. */
+  hold: (() => Promise<void>) | null;
   close(): Promise<void>;
 }
 
@@ -72,7 +81,21 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
     tokens: [],
     refresh: [],
     requests: [],
-    repoDir: (name) => join(root, FAKE_ACCOUNT.login, `${name}.git`),
+    repoDir: (name) =>
+      join(root, `${name.includes("/") ? name : `${FAKE_ACCOUNT.login}/${name}`}.git`),
+    async addRepo(name, o = {}) {
+      const dir = hub.repoDir(name);
+      mkdirSync(dir, { recursive: true });
+      await createGit().run(["init", "--bare", "--quiet", "--initial-branch=main"], { cwd: dir });
+      await createGit().run(["config", "http.receivepack", "true"], { cwd: dir });
+      const shown = { private: o.private ?? true, description: o.description ?? null, push: true };
+      hub.repositories.repos.set(name, shown);
+      return dir;
+    },
+    repositories: new FakeRepositories(web, (name) => hub.repoDir(name)),
+    lfs: new FakeLfs(),
+    denyPush: false,
+    hold: null,
     close: () =>
       new Promise((done) => {
         server.close(() => done());
@@ -124,7 +147,7 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
       res.writeHead(status, { "content-type": "application/json", ...headers });
       res.end(typeof body === "string" ? body : JSON.stringify(body));
     };
-    const json = () => JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
+    const json = () => JSON.parse(raw.toString("utf8") || "{}") as Record<string, unknown>;
 
     if (url.pathname === "/login/oauth/authorize") {
       const q = url.searchParams;
@@ -157,17 +180,19 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
       if (url.pathname === "/api/user") {
         return send(200, { ...FAKE_ACCOUNT, email: "sam.private@example.com" });
       }
+      if (url.pathname !== "/api/user/repos" || req.method === "GET") {
+        const said = await hub.repositories.answer(req.method ?? "GET", url, json());
+        return said ? send(said.status, said.body) : void res.destroy();
+      }
       const name = String(json().name);
       if (hub.repos === "exists") {
         const errors = [{ field: "name", message: "name already exists on this account" }];
         return send(422, { message: "Repository creation failed.", errors });
       }
-      const made = hub.repoDir(name);
-      mkdirSync(made, { recursive: true });
-      await createGit().run(["init", "--bare", "--quiet", "--initial-branch=main"], { cwd: made });
-      await createGit().run(["config", "http.receivepack", "true"], { cwd: made });
+      const isPrivate = json().private === true;
+      await hub.addRepo(`${FAKE_ACCOUNT.login}/${name}`, { private: isPrivate });
       if (hub.repos === "drop") return void res.destroy();
-      return send(201, { full_name: `${FAKE_ACCOUNT.login}/${name}`, private: json().private });
+      return send(201, { full_name: `${FAKE_ACCOUNT.login}/${name}`, private: isPrivate });
     }
 
     const basic = Buffer.from((req.headers.authorization ?? "").replace("Basic ", ""), "base64");
@@ -175,6 +200,17 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
     if (!hub.tokens.includes(password)) {
       return send(401, "", { "www-authenticate": 'Basic realm="GitHub"' });
     }
+    const lfs = /^(.*\/info\/lfs)\/(.+)$/.exec(url.pathname);
+    if (lfs?.[1] && lfs[2]) {
+      const auth = req.headers.authorization ?? "";
+      const said = hub.lfs.answer(req.method ?? "GET", web + lfs[1], lfs[2], raw, auth);
+      if (Buffer.isBuffer(said)) return void res.end(said);
+      return send(said.status, said.body, { "content-type": "application/vnd.git-lfs+json" });
+    }
+    if (hub.denyPush && url.search.includes("git-receive-pack")) {
+      return send(403, "Write access to repository not granted.", { "content-type": "text/plain" });
+    }
+    await hub.hold?.();
     await backend(req, url, raw, res);
   }
 
@@ -197,6 +233,7 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
         QUERY_STRING: url.search.slice(1),
         CONTENT_TYPE: req.headers["content-type"] ?? "",
         CONTENT_LENGTH: String(body.length),
+        GIT_PROTOCOL: String(req.headers["git-protocol"] ?? ""),
         ...(req.headers["content-encoding"]
           ? { HTTP_CONTENT_ENCODING: String(req.headers["content-encoding"]) }
           : {}),

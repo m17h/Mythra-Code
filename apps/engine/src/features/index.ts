@@ -327,10 +327,14 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...(github
       ? {
           github: {
+            access: github.repositories.access,
             command: (call, tx) => github.command(call, tx),
+            query: (method) => github.query(method),
             topic: () => github.topic(),
             identity: () => github.identity(),
             makeRepository: (e) => github.makeRepository(e),
+            pullRequests: (repo) => github.repositories.pullRequests(repo),
+            clone: (e) => github.repositories.clone(e),
           },
         }
       : {}),

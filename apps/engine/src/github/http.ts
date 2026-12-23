@@ -19,7 +19,7 @@ export type Reply =
 
 export interface Ask {
   url: string;
-  method?: "GET" | "POST" | "DELETE";
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   token?: string;
   /** `user:password`, instead of a token. */
   basic?: string;
