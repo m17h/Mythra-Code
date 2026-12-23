@@ -866,10 +866,12 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   made. When the user then comes to it, no `focus` event follows. So a page can't tell whether it's being looked at.
 - Handling: The shell asks Windows for the foreground window (`front.rs`) at each `EVENT_SYSTEM_FOREGROUND` and
   each focus or size change of its own, and tells the page (`ShellWindowState.inFront`). Windows can announce the
-  change before `GetForegroundWindow` agrees and then stay silent, so it's asked again 100 and 500 ms later. The page uses
+  change before `GetForegroundWindow` agrees and then stay silent, so it's asked again 100 and 500 ms later. It does the
+  same to a window that opens behind another program: announced at once, silent when the user gets to it (4 to 9 s
+  later, measured on 2026-12-23). So while the last window announced is ours and isn't in front, it's asked every 250 ms. The page uses
   `followFront` (`apps/web/src/frame/front.ts`) for what should wait until it's seen, and
   takes a press or a key in the page as proof that the user is there. A browser gets both right.
-- Proof: `apps/web/src/brand/welcome-scene/watched.test.tsx`. By hand in a debug shell with its own identity: opened
+- Proof: `apps/web/src/brand/welcome-scene/watched.test.tsx` and the test in `front.rs`. By hand in a debug shell with its own identity: opened
   behind another program, minimized, restored, beside another window, and brought back with a real click.
 - Last known versions: WebView2 159.0.4402.72, wry 0.58.2, Tauri 2.13.1, Windows 11 (10.0.26300)
 - Removal condition: The page's own visibility and focus are right in all of these cases.
