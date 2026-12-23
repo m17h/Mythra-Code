@@ -167,7 +167,8 @@ export function BindingChips({
         disabled={disabled}
       />
       <AccountPicker
-        provider={c.provider}
+        // On the very first start it appears with the others, not before them.
+        provider={c.waiting && !last ? undefined : c.provider}
         providerId={last?.provider}
         value={c.account}
         onPick={(account) => c.choose({ account })}
