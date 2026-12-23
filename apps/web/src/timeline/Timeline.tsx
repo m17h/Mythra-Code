@@ -117,7 +117,6 @@ export function Timeline({
   return (
     <TimelineContext value={env}>
       <section ref={view} className={styles.conv} aria-label="Conversation">
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: the handlers only watch for scrolling up */}
         <div
           ref={scroller}
           className={styles.scroll}
