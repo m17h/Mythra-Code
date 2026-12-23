@@ -2,7 +2,7 @@
 // default model, at the same access level the source had or the widest one below it. Chosen from
 // what the engine reports (providers' status, models and permission modes), never from a name.
 import type { EntityOf } from "@mythra/client";
-import type { AccessLevel, BindingInput, ModelInfo } from "@mythra/protocol";
+import { type AccessLevel, type BindingInput, findModel, type ModelInfo } from "@mythra/protocol";
 import { effortsFor, modeAtMost, unavailable } from "../composer/binding.ts";
 
 type Provider = EntityOf<"provider">;
@@ -30,8 +30,7 @@ export function targetOn(
   access: AccessLevel,
   prefer?: { model?: string | undefined; effort?: string | null | undefined },
 ): Target | undefined {
-  const model =
-    models.find((m) => m.id === prefer?.model) ?? models.find((m) => m.default) ?? models[0];
+  const model = findModel(models, prefer?.model) ?? models.find((m) => m.default) ?? models[0];
   const mode = modeAtMost(provider.capabilities.permissionModes, access);
   if (!model || !mode) return undefined;
   const efforts = effortsFor(model, provider);

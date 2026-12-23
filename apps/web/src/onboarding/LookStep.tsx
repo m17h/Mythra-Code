@@ -1,6 +1,6 @@
 // The look and the default model: the few things people set first. Mode and accent are Settings ›
 // Appearance's; the model is the top favorite (decisions/0017, F13), so the picker shows the same one.
-import { FAVORITE_MODELS_MAX, type FavoriteModel } from "@mythra/protocol";
+import { FAVORITE_MODELS_MAX, type FavoriteModel, findModel } from "@mythra/protocol";
 import { type KeyboardEvent, useSyncExternalStore } from "react";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { useModels } from "../composer/useModels.ts";
@@ -92,7 +92,7 @@ function DefaultModel() {
   const provider = list.find((p) => p.id === at.provider);
   if (provider?.status !== "ready" || !at.model) return null;
   const value = { provider: String(provider.id), model: at.model };
-  const name = models.get(value.provider)?.find((m) => m.id === at.model)?.label ?? at.model;
+  const name = findModel(models.get(value.provider), at.model)?.label ?? at.model;
   const pick = (ref: ModelRef) =>
     saved.save([ref, ...saved.value.filter((f) => !same(f, ref))].slice(0, FAVORITE_MODELS_MAX));
   return (
@@ -100,7 +100,7 @@ function DefaultModel() {
       title="Default model"
       desc={
         <>
-          New threads start with it. It goes to the top of your favorites.
+          New threads start with it. One you pick goes to the top of your favorites.
           <Problem>{saved.error}</Problem>
         </>
       }

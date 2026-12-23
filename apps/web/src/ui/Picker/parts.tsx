@@ -66,6 +66,7 @@ export function PickerSection({ label, children }: { label: string; children: Re
  */
 export function PickerSegmented<T extends string>({
   label,
+  description,
   options,
   value,
   onChange,
@@ -73,10 +74,12 @@ export function PickerSegmented<T extends string>({
   disabled,
 }: {
   label: string;
+  /** What a screen reader adds to the label. */
+  description?: string | undefined;
   options: readonly {
     value: T;
     label: string;
-    /** A tag under the choice ("Default"). */
+    /** A tag over the choice ("Default"). */
     badge?: string | undefined;
     tip?: string | undefined;
     /** What a screen reader adds to its name. */
@@ -108,6 +111,7 @@ export function PickerSegmented<T extends string>({
     <div
       role={panel ? "radiogroup" : "group"}
       aria-label={label}
+      aria-description={description}
       className={styles.seg}
       data-badged={options.some((o) => o.badge) ? "" : undefined}
       onKeyDown={onKey}

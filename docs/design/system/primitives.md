@@ -119,18 +119,20 @@ One component everywhere a model is picked (decisions/0017): a dialog of one siz
 - **Favorites are in the user's own order.** A new star goes last. Drag a row (by touch, its grip) or press
   Alt+↑ / Alt+↓ to move it; the others glide out of its way, Esc puts it back, and the order is saved once, on
   the drop. Only the Favorites pane can be reordered. A favorite that's hidden keeps its place.
-- **The default for new threads** is the first favorite that can run, tagged **Default** [`.badge`] in
-  Favorites (rule: [screens.md › New thread](screens.md#new-thread)).
+- **The default for new threads** is tagged **Default** [`.badge`] wherever it's listed: the first favorite that
+  can run, else the first ready provider's default (rule: [screens.md › New thread](screens.md#new-thread)).
 - **It opens** on Favorites when the current model is starred, otherwise on its provider, so the current model
   is always in view.
 - **Newer models:** one the installed program runs but is too old to list (`unlisted`) is a row like any other.
-  In its provider's pane, quiet text beside its name says "Newer than the list in Claude Code 2.1.346".
+  In its provider's pane, quiet text beside its name says "Newer than Claude Code 2.1.346", cut short before the name is.
 - Under both panes: **Effort** and the footnote, where the picker has them. Choosing an effort applies it and
   leaves the picker open; picking a model closes it. A right-click on a level (Shift+F10 or the menu key when
   it has focus; the tooltip says "Right-click to make default") makes it the default for new threads
-  (`settings.defaultEffort`, Medium at first). "Default" stands under that level, or "Default: Medium" beside
-  the title when the model doesn't have it. Under the levels, one quiet line with a right-angle arrow up at
-  them: "Right-click a level to make it the default everywhere". Nothing explains what effort is.
+  (`settings.defaultEffort`, Medium at first). There's no title: "Default" stands right over that level, or
+  "Default: Medium" at the start of that line when the model doesn't have it. Under the levels, one quiet line
+  after a bold arrow (34 × 22, 2.25 px, `--text-1`) that runs right, bends round and points up at them:
+  "Right-click a level to make it the default everywhere". Nothing explains what effort is. The levels are
+  still named "Effort" for screen readers, with the default in their description.
 
 Provider logos are the official marks, bundled in `apps/web/src/composer/logos/`; where each came from is at the
 top of `marks.generated.ts`. Read the logo from provider metadata, never from a provider name.

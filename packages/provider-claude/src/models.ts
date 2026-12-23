@@ -28,6 +28,30 @@ export const isReleasedId = (model: string): boolean => RELEASES.some((r) => r.i
 
 const familyOf = (id: string | undefined) => /^claude-([a-z]+)-\d/.exec(id ?? "")?.[1];
 
+/** An Opus model's version, [5, 6] for "claude-opus-5-6"; a release date after it isn't part of it. */
+function opusVersion(m: ProviderModel): [number, number] | undefined {
+  const [, major, minor] =
+    /^claude-opus-(\d{1,2})(?!\d)(?:-(\d{1,2})(?!\d))?/.exec(m.pricingKey ?? m.id) ?? [];
+  return major ? [Number(major), Number(minor ?? 0)] : undefined;
+}
+
+/**
+ * What a new thread starts on when the user chose nothing: the newest Opus here, listed by Claude Code
+ * or added from `RELEASES`. Two rows of it: Claude Code's own default, else the first. Without any
+ * Opus (an organization can turn it off), Claude Code's own default.
+ */
+function defaultOf(models: readonly ProviderModel[], own: string | undefined) {
+  const isOwn = (m: ProviderModel) => !!own && (m.id === own || m.pricingKey === own);
+  let best: { m: ProviderModel; at: [number, number] } | undefined;
+  for (const m of models) {
+    const at = opusVersion(m);
+    if (!at) continue;
+    const d = best ? at[0] - best.at[0] || at[1] - best.at[1] : 1;
+    if (!best || d > 0 || (d === 0 && isOwn(m) && !isOwn(best.m))) best = { m, at };
+  }
+  return best?.m ?? models.find(isOwn);
+}
+
 /**
  * A row's name. On an API key Claude Code calls its aliases just "Opus", so the version comes from the
  * model the alias stands for: "claude-opus-5-6" is "Opus 5.6".
@@ -44,20 +68,18 @@ function labelOf(m: ModelInfo): string {
 /**
  * The catalog Mythra shows: the CLI's own rows, minus its "default" alias row, then what `version`
  * runs but is too old to list, each after the first of its family and marked `unlisted`. The default
- * is always one of the CLI's own.
+ * is the newest Opus of them all (decisions/0019, G5), whatever Claude Code's own is.
  */
 export function toProviderModels(models: readonly ModelInfo[], version: string): ProviderModel[] {
   const target = models.find((m) => m.value === "default")?.resolvedModel;
   const out: ProviderModel[] = [];
   for (const m of models) {
     if (!m.value || m.value === "default") continue;
-    const isDefault = !!target && (m.value === target || m.resolvedModel === target);
     out.push({
       id: m.value,
       label: labelOf(m),
       ...(m.supportedEffortLevels?.length ? { efforts: [...m.supportedEffortLevels] } : {}),
       ...(m.resolvedModel ? { pricingKey: m.resolvedModel } : {}),
-      ...(isDefault && !out.some((o) => o.default) ? { default: true } : {}),
     });
   }
   // No list at all is a failed read, not an old one.
@@ -74,5 +96,7 @@ export function toProviderModels(models: readonly ModelInfo[], version: string):
       unlisted: true,
     });
   }
+  const standard = defaultOf(out, target);
+  if (standard) standard.default = true;
   return out;
 }

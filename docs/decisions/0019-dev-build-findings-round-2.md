@@ -17,6 +17,10 @@ recorded under each.
 1. **G1 · The model picker's effort explanation goes.** In its place, one quiet line with a small up-pointing
    right-angle arrow says that right-clicking a level makes it the default across the app (F14).
    - As built: "Right-click a level to make it the default everywhere", with a drawn arrow, only where levels show.
+   - Follow-up (2026-12-23, Morgan's change): the arrow is larger and bold, runs right and bends round up at the
+     levels, after Morgan's own drawing. The "Effort" title is gone, and the "Default" tag moved from under its
+     level to right over it, so nothing but the hint is below. A model without that level shows "Default: High"
+     there instead. Screen readers still hear "Effort" and the default.
 2. **G2 · Every sub-agent goes through Mythra.** Morgan asked Haiku to start a sub-agent and nothing appeared: the
    provider's own sub-agent tool ran it inside the CLI, outside Mythra's orchestration. Any sub-agent an agent in
    Mythra starts is a Mythra sub-agent, shown in the app; a native one that slips through is still shown, never
@@ -75,6 +79,13 @@ recorded under each.
      the picker and Settings › Providers are gone, since no model is known to need one. If Anthropic refuses
      such a model, the turn fails and says so, and no other model answers instead (CLAUDE-085, CLAUDE-087).
      Sonnet 5.6 on 2.1.346 hasn't been seen running; Anthropic's docs ask for 2.1.354 for both.
+   - Follow-up (2026-12-23, Morgan: "It should always be whatever the latest Opus model is"): Claude Code's
+     default in Mythra is the newest Opus in its list, one Mythra added included, not Claude Code's own
+     default or the `model` in its settings. It applies until the user stars a model (Settings and onboarding
+     star it) or a project sets one, and moves by itself when a newer Opus appears. A starred model stays;
+     one starred as plain "Opus" follows Claude Code's alias, as before. The picker tags the default in every
+     list, not only Favorites. Where an organization offers no Opus, Claude Code's own default stands. If
+     Anthropic refuses the newest Opus for an account, the turn fails and asks for another model (CLAUDE-087).
 6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
    for the installed Claude Code and Codex, run the right way for how each was installed.
    - As built: rows for Mythra Code (check for updates moved here from General; the tray keeps its shortcut),

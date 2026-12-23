@@ -95,7 +95,8 @@ the button opens the last project.
 **What a new thread starts with** (decisions/0017, F13 and F14), here, in a chat and in a plan's send bar:
 
 - **Model:** the project's own default (its Threads role), else the first favorite whose provider is set up and
-  still lists it, else the first ready provider's default model. Whatever is chosen on the screen wins, and
+  still lists it, else the first ready provider's default model. Claude Code's is the newest Opus it can run
+  (decisions/0019, G5), so someone who never chose moves on with each new one. Whatever is chosen on the screen wins, and
   stays when the defaults change.
 - **Effort:** the project's, else the user's default (Medium until they set one). A model without that level
   gets the nearest one it has, the lower of two as near; a model without levels uses its own default.

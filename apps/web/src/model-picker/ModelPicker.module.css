@@ -126,16 +126,14 @@
 .note {
   padding: var(--sp-4) var(--sp-8);
 }
+/* The user's default level, when this model doesn't have it to mark. */
 .effortHead {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: var(--control-h);
-  padding: 0 var(--sp-8);
-  color: var(--text-3);
-  font-size: var(--fs-meta);
+  height: calc(var(--sp-20) + var(--sp-8));
+  padding: 0 var(--sp-4);
 }
-/* One quiet line under the levels, its arrow pointing up at them. */
+/* One quiet line under the levels, its bold arrow pointing up at them. */
 .hint {
   display: flex;
   align-items: center;
@@ -146,6 +144,10 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
   white-space: nowrap;
+}
+.hintArrow {
+  flex: none;
+  color: var(--text-1);
 }
 .badge {
   flex: none;
@@ -256,10 +258,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sub {
+.sub,
+.aside {
   flex: none;
   color: var(--text-3);
   font-size: var(--fs-meta);
+}
+/* Gives way before the model's name does. */
+.aside {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tick {
   flex: none;

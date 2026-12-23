@@ -91,8 +91,6 @@ const ICONS = {
   "arrow-right": [{ d: "M3 8h10M8.75 3.75 13 8l-4.25 4.25" }],
   "arrow-up": [{ d: "M8 13V3M3.75 7.25 8 3l4.25 4.25" }],
   "arrow-down": [{ d: "M8 3v10M3.75 8.75 8 13l4.25-4.25" }],
-  /** What's said here is about the thing above: a right angle, up. */
-  "corner-up": [{ d: "M13.25 12.5H7a2 2 0 0 1-2-2V3.25M1.75 6.5 5 3.25 8.25 6.5" }],
   /** Land: down onto your branch. */
   land: [{ d: "M8 2.5v7.25M4.75 6.75 8 10l3.25-3.25M3 13.25h10" }],
   /** Disk space: a drive with its light. */

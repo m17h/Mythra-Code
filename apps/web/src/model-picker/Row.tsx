@@ -4,13 +4,18 @@ import type { PointerEvent, ReactNode } from "react";
 import { Icon } from "../ui/Icon.tsx";
 import styles from "./ModelPicker.module.css";
 
-const DEFAULT_TIP =
-  "New threads start with this model, because it's first in Favorites. A project can set its own.";
+/** Why new threads start with this model. */
+const DEFAULT_TIP = {
+  favorite:
+    "New threads start with this model, because it's first in Favorites. A project can set its own.",
+  provider: "New threads start with this model until you star one. A project can set its own.",
+};
 
 export function Row({
   label,
   icon,
   sub,
+  aside,
   checked,
   why,
   stop,
@@ -24,6 +29,8 @@ export function Row({
   label: string;
   icon?: ReactNode | undefined;
   sub?: string | undefined;
+  /** Like `sub`, but the first to give way when the row is full. */
+  aside?: string | undefined;
   checked: boolean;
   /** Why it can't be picked. */
   why?: string | undefined;
@@ -34,8 +41,8 @@ export function Row({
   onFocus: () => void;
   onPick: () => void;
   star?: { on: boolean; blocked: string | undefined; toggle: () => void } | undefined;
-  /** The default for new threads. */
-  standard?: boolean | undefined;
+  /** The default for new threads, and what makes it so. */
+  standard?: keyof typeof DEFAULT_TIP | undefined;
   /** It can be moved: this starts a drag. */
   drag?: ((event: PointerEvent<HTMLLIElement>) => void) | undefined;
 }) {
@@ -63,8 +70,13 @@ export function Row({
         {icon && <span className={styles.logo}>{icon}</span>}
         <span className={styles.label}>{label}</span>
         {sub && <span className={styles.sub}>{sub}</span>}
+        {aside && (
+          <span className={styles.aside} title={aside}>
+            {aside}
+          </span>
+        )}
         {standard && (
-          <span className={styles.badge} data-tip={DEFAULT_TIP}>
+          <span className={styles.badge} data-tip={DEFAULT_TIP[standard]}>
             Default
           </span>
         )}
