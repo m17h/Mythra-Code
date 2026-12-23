@@ -384,7 +384,7 @@ interface RpcError { code: number; message: string; data: { code: ErrorCode; ret
 | 3007 | `STALE_SOURCE` | Handoff or undo source changed since preview (`details: {reason: "ran" \| "files"}`) |
 | 3008 | `PROJECT_UNTRUSTED` | Checks/Run/setup in an untrusted project |
 | 3009 | `NOT_GIT` | Git-only action in a non-Git project |
-| 3010 | `GIT_FAILED` | Git command failed (`details: {command, stderrTail}`) |
+| 3010 | `GIT_FAILED` | Git command failed (`details: {command, stderrTail, lock?, threadId?}`; `lock` is the Git lock file in the way, and with `threadId` what `git.removeLock` takes) |
 | 4001 | `PROVIDER_UNAVAILABLE` | Not installed, too old, or crashed at startup |
 | 4002 | `PROVIDER_AUTH` | Signed out |
 | 4003 | `BILLING_AMBIGUOUS` | Subscription + overriding API key source; refused |
@@ -564,6 +564,9 @@ interface Commands {
   "checkout.remove":    { args: { checkoutId: CheckoutId; discardUncommitted: boolean };              // checkout req host
                           result: { freedBytes: number; branch?: { name: string; deleted: boolean; keptReason?: string } } };
                           // refuses live turns, Run and terminals; refuses uncommitted work unless discardUncommitted
+  "git.removeLock":     { args: { threadId: ThreadId; lock: string /* as the error or record named it */ };  // —   none host
+                          result: { removed: boolean /* false: it had gone by itself */ } };
+                          // only an index.lock of the thread's repository; INVALID_STATE while a Git command may hold it (PLATFORM-063)
   "checkout.resolveQuarantine": { args: { checkoutId: CheckoutId; action: "recheck" | "terminate" };  // checkout req host
                           result: { state: "free" | "quarantined" } };
 
@@ -945,7 +948,7 @@ no snapshots. The engine makes the folder again before a session opens if someon
 
 - **No project tools.** `thread.create`, `project.update|trust|remove|restore|relink`,
   `runConfig.set|find`, `runSession.start`, `checks.save|run`, `terminal.open`, `host.openTerminal`,
-  `instructions.write|link`, `projectConfig.update|setPersonal`, `checkout.remove`,
+  `instructions.write|link`, `projectConfig.update|setPersonal`, `checkout.remove`, `git.removeLock`,
   `attempt.keep|tryAnother`, `review.start` and `land.start` on the chats project or one of its threads fail with
   `INVALID_STATE` and one calm reason. Everything else works as in a project: streaming,
   requests, queue, hand-off to the same checkout, sub-agents (sharing the chat's folder; a worktree is
@@ -1357,7 +1360,8 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
       command?: { cmd: string; cwd?: string; exitCode?: number }; outputId?: OutputId; paths?: string[]; childTaskId?: ChildTaskId }
   | { type: "request"; requestId: RequestId }
   | { type: "report"; report: AgentReport }
-  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */ | "freshStart" /* the agent started without the conversation so far (product.md §2.12) */; text: string; refs?: EntityRef[];
+  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info" | "undo" | "redo" | "land" | "accountSwitch" /* M3.38 */ | "freshStart" /* the agent started without the conversation so far (product.md §2.12) */ | "snapshotFailed" /* a Git snapshot of the turn (`turnId`) failed: why, and what Undo can't do; once per turn */; text: string; refs?: EntityRef[];
+      lock?: string /* the Git lock file that stopped this, until git.removeLock takes it away */;
       undo?: UndoRecord /* notice "undo" only (§5.6) */ }
   | { type: "visual"; title: string; kind: VisualKind; content?: string /* ≤ 16 KiB */; blob?: BlobRef /* exactly one of the two */;
       size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */;
@@ -1555,6 +1559,7 @@ interface Receipt {
   files: { path: string; status: "added" | "modified" | "deleted" | "renamed"; from?: string; insertions: number; deletions: number; binary: boolean }[];
   checkRunIds: CheckRunId[];                               // the checks' runs for this tree: queued after the turn, or a result it already had
   risks: RiskFlag[]; agentReport: AgentReport | null;
+  nestedRepos?: string[];                                  // Git repositories inside the checkout (submodules too) that this turn changed: in no snapshot, so undo leaves them (PLATFORM-065)
   lastMessage?: { text: string; truncated: boolean };      // only without a report: the last thing the agent said, ≤ 16 KiB
   reproRunIds?: CheckRunId[];                              // [M4.4] each reproduction check's run on the task's base, then on `tree`
   usage?: UsageAmount; durationMs: number; provider: ProviderId; model: string;
@@ -1613,6 +1618,7 @@ interface LandRecord {                                     // Thread.land
   inventory?: { removed: LandInventoryEntry[]; kept: LandInventoryEntry[] };   // the retention inventory
   tickPlan?: true;                                         // [M5] the user asked for the plan item's tick
   error?: string;                                          // why it stopped, shown as is
+  lock?: string;                                           // on "failed": the Git lock file in the way, until git.removeLock takes it away
   startedAt: Iso; updatedAt: Iso;
 }
 interface LandInventoryEntry {

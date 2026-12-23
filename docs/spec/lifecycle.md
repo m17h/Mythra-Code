@@ -87,7 +87,7 @@ only the live session (T29–T31) or the user (T25–T27) settles one.
 
 1. Settle every open item of the turn: running tools → `cancelled`, streaming text → `streaming = false`.
 2. Expire every open request of the turn (R5).
-3. Capture `endSnapshot` (Git checkouts).
+3. Capture `endSnapshot` (Git checkouts). When this or the start snapshot fails, the turn goes on and the thread gets one `snapshotFailed` notice.
 4. If the thread is a child: advance its child task (C6/C7).
 5. Leave the writer group (L3); the lease frees when no member of the group is active.
 6. Build a `Receipt` for `completed`/`interrupted`/`failed` when the checkout is Git and the turn was accepted.

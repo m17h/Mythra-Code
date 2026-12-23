@@ -153,6 +153,17 @@ export const projectCommands = {
         .optional(),
     }),
   ),
+  /**
+   * Deletes a Git index lock (`index.lock`) that a stopped Git command left in the thread's
+   * repository. Refused while a Git command may be using it, or it was only just written.
+   * `removed` is false when it had gone by itself.
+   */
+  "git.removeLock": command(
+    "host",
+    none,
+    z.object({ threadId: ThreadId, lock: z.string().min(1) }),
+    z.object({ removed: z.boolean() }),
+  ),
   "checkout.resolveQuarantine": command(
     "host",
     req("checkout"),

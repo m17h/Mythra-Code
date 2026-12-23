@@ -161,6 +161,8 @@ export const NoticeKind = z.enum([
   "accountSwitch",
   /** The agent started without the conversation so far: a new provider, or a session that was lost. */
   "freshStart",
+  /** The Git snapshot before or after the turn (`turnId`) failed: once per turn, with what that costs. */
+  "snapshotFailed",
 ]);
 
 const itemBase = {
@@ -206,6 +208,8 @@ export const Item = z.discriminatedUnion("type", [
     refs: z.array(EntityRef).optional(),
     /** On an `undo` notice: what Redo needs. */
     undo: UndoRecord.optional(),
+    /** A Git lock file that stopped this, while `git.removeLock` may still take it away. */
+    lock: z.string().optional(),
   }),
   /**
    * Agent-made HTML, SVG, Mermaid or a chart (`content` is then a ChartSpec as JSON). Exactly one of
