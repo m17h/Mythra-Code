@@ -367,6 +367,15 @@ code.wlText {
   color: var(--negative);
 }
 
+/* Several lines, or a button under them: the glyph and the time stay with the first */
+.recTall {
+  align-items: flex-start;
+}
+
+.recTall .recIcon {
+  margin-top: var(--sp-2);
+}
+
 .nativeName {
   color: var(--text-2);
 }

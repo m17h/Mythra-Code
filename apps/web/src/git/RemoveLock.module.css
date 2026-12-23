@@ -1,0 +1,14 @@
+/* The button under what stopped, and why the lock stays when the engine refused. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+  margin-top: var(--sp-8);
+}
+
+.refusal {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--negative);
+}

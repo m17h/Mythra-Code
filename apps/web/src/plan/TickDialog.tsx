@@ -3,6 +3,7 @@
 // one opens from the board and from the Receipt.
 import { useRef, useState } from "react";
 import { bumpThreads } from "../frame/clock.ts";
+import { RemoveLock } from "../git/RemoveLock.tsx";
 import land from "../receipt/Land.module.css";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
@@ -145,6 +146,7 @@ function Ask({
           {t.error}
         </p>
       )}
+      {t.locked && <RemoveLock {...t.locked} removed={t.lockRemoved} />}
     </Dialog>
   );
 }

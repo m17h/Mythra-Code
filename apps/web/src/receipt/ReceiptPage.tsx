@@ -23,6 +23,7 @@ import { type Finding, useFindings } from "./findings.ts";
 import { LandStatus } from "./LandStatus.tsx";
 import { Matrix } from "./Matrix.tsx";
 import { receiptOf } from "./matrix.ts";
+import { NestedRepos } from "./NestedRepos.tsx";
 import { Paths } from "./Paths.tsx";
 import styles from "./Receipt.module.css";
 import { Reproduction } from "./Repro.tsx";
@@ -192,6 +193,7 @@ function ReceiptFor({
             The files changed after this Receipt. Its risks and changes are from before that.
           </p>
         )}
+        <NestedRepos folders={receipt.nestedRepos} />
         {/* Side by side, the evidence was on top: what it says and its changes come next. */}
         {!several && evidence}
         <AgentSays receipt={receipt} />

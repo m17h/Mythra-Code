@@ -7,6 +7,7 @@ import type { TaskId } from "@mythra/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { type GitLock, lockOf } from "../git/RemoveLock.tsx";
 import { message } from "../project/data.ts";
 
 export type TickPreview = CallResult<"plan.tickPreview">;
@@ -16,6 +17,8 @@ export function useTick(taskId: string) {
   const allowed = useCanCall("plan.tick");
   const [preview, setPreview] = useState<TickPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The Git lock the tick stopped on. */
+  const [locked, setLocked] = useState<GitLock | null>(null);
   // The first look starts with the dialog.
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"tick" | "leave" | null>(null);
@@ -58,11 +61,13 @@ export function useTick(taskId: string) {
     lock.current = true;
     setBusy(what);
     setError(null);
+    setLocked(null);
     try {
       await send();
       return true;
     } catch (err) {
       setError(message(err));
+      setLocked(lockOf(err));
       if (err instanceof CallError && err.code === "STALE_SOURCE") await look(picked);
       return false;
     } finally {
@@ -76,12 +81,18 @@ export function useTick(taskId: string) {
     choices,
     picked,
     error,
+    locked,
+    lockRemoved: () => {
+      setError(null);
+      setLocked(null);
+    },
     loading,
     busy,
     allowed,
     /** Looks again; `item` is the user's pick among `choices`. */
     look: (item?: string) => {
       setError(null);
+      setLocked(null);
       void look(item);
     },
     /** Ticks what the preview shows. The click is the decision, so one that asks for it gets it. */
