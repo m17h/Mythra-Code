@@ -1,7 +1,11 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { MigrationFailed, SchemaTooNew } from "./errors.ts";
 import { listBackups, type Migration, migrate, schemaVersion } from "./migrate.ts";
+import { packBackups } from "./pack-backups.ts";
 import { MIGRATIONS } from "./schema/index.ts";
 import { openStore } from "./store.ts";
 import { seedThreadWrites, tempDir } from "./testing/seed.ts";
@@ -83,6 +87,30 @@ describe("migrations", () => {
       expect(schemaVersion(copy)).toBe(last - 3 + i);
       copy.close();
     });
+  });
+
+  it("gzips the copies whole, still counts them as backups, and leaves them when stopped", async () => {
+    const dataDir = dir();
+    const dbPath = `${dataDir}/mythra.db`;
+    const backupDir = `${dataDir}/backups`;
+    const opts = { dbPath, backupDir, keepBackups: 1 };
+    const db = new DatabaseSync(dbPath);
+    migrate(db, MIGRATIONS, opts);
+    migrate(db, [...MIGRATIONS, extra(N + 1)], opts);
+    const [copy] = listBackups(backupDir, dbPath) as [string];
+    const whole = readFileSync(copy);
+
+    await packBackups(backupDir, () => true);
+    expect(readdirSync(backupDir)).toEqual([basename(copy)]);
+
+    await packBackups(backupDir, () => false);
+    expect(listBackups(backupDir, dbPath)).toEqual([`${copy}.gz`]);
+    expect(gunzipSync(readFileSync(`${copy}.gz`)).equals(whole)).toBe(true);
+    // The next migration's copy takes its place.
+    migrate(db, [...MIGRATIONS, extra(N + 1), extra(N + 2)], opts);
+    db.close();
+    expect(listBackups(backupDir, dbPath)).toHaveLength(1);
+    expect(listBackups(backupDir, dbPath)[0]).toMatch(/\.bak$/);
   });
 
   it("opens a v9 database the 1.x import ran on: its key, index and tables go, its rows stay", async () => {
