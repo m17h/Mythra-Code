@@ -68,6 +68,11 @@ export interface OpenSessionRequest {
    * instructions. Never with `ephemeral`.
    */
   carry?: { from: string; briefing: string };
+  /**
+   * The briefing `resumeSessionId` itself started from (an earlier `carry`), added to the
+   * instructions when it's resumed: the agent keeps it, and the provider its prompt cache.
+   */
+  briefing?: string;
   onSessionEvent(e: SessionEvent): void;
 }
 

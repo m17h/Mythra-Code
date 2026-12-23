@@ -28,7 +28,7 @@ import { CodexParser } from "./parser.ts";
 import { type CodexRoute, routeChanged } from "./route.ts";
 import type { CodexRuntime, RuntimeSink } from "./runtime.ts";
 import type { Lease } from "./supervisor.ts";
-import { terminateTurnCommands } from "./terminals.ts";
+import { hasTerminals, terminateTurnCommands } from "./terminals.ts";
 import { malformedString } from "./wire.ts";
 
 export interface SessionDeps {
@@ -198,6 +198,10 @@ export class CodexSession implements ProviderSession, RuntimeSink {
       this.#allowed.set(pending.tool, result);
     }
     await this.#rt.rpc.respond(pending.rawId, result, this);
+  }
+
+  async backgroundWork(): Promise<boolean> {
+    return !this.#closed && (await hasTerminals(this.#rt, this.#threadId, this));
   }
 
   async close(): Promise<void> {

@@ -162,6 +162,8 @@ export class ThreadStep {
   #turnSeq: number;
 
   readonly #fresh: boolean;
+  /** The step says something about the process, not the conversation: `updatedAt` stays. */
+  #quiet = false;
   /** What the Desk delta is taken from, when not the loaded view (`deskSince`). */
   #deskBase: ThreadView | null = null;
 
@@ -284,6 +286,15 @@ export class ThreadStep {
     this.view.thread = { ...this.view.thread, title, titleSource: "generated" };
   }
 
+  /** The engine ended the session's idle process. No news: the thread keeps its place in lists. */
+  idleClosed(session: NonNullable<Thread["providerSession"]>): void {
+    this.view.thread = {
+      ...this.view.thread,
+      providerSession: { ...session, idleClosedAt: this.at },
+    };
+    this.#quiet = true;
+  }
+
   /** One of this thread's check runs was written in this step. */
   checkRunChanged(run: CheckRun): void {
     this.view.review = withCheckRun(run, this.view.review ?? EMPTY_REVIEW);
@@ -318,7 +329,7 @@ export class ThreadStep {
     if (this.#fresh) {
       putAggregate(this.tx, "thread", v.thread, null);
     } else if (!sameJson(v.thread, this.#before.thread)) {
-      const thread = { ...v.thread, updatedAt: this.at };
+      const thread = this.#quiet ? v.thread : { ...v.thread, updatedAt: this.at };
       putAggregate(this.tx, "thread", thread, this.#before.thread.rev);
     }
     this.#deskDelta();

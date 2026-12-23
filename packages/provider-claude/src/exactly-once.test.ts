@@ -84,6 +84,14 @@ describe("Claude gets the engine's instructions exactly once per session", () =>
         expect(count(append, marker)).toBe(1);
       }
     }
+    // The rest of what makes the prompt is the same too, so its cache still counts on a resume.
+    const launch = (line = "") =>
+      (JSON.parse(line.slice("argv ".length)) as string[]).filter(
+        (a, i, all) =>
+          !/^--(session-id|resume)/.test(a) && !/^--(session-id|resume)$/.test(all[i - 1] ?? ""),
+      );
+    expect(launch(w.argv[1])).toEqual(launch(w.argv[0]));
+    expect(w.inits[1].request).toEqual(w.inits[0].request);
     // Never on argv, never repeated in a turn's message.
     for (const a of w.argv) expect(a).not.toContain("MARK-");
     expect(w.users).toHaveLength(2);

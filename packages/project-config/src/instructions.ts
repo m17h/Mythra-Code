@@ -5,7 +5,7 @@
 
 import type { Dirent } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
-import { basename, dirname, join, normalize, resolve } from "node:path";
+import { basename, dirname, join, normalize, relative, resolve } from "node:path";
 import type {
   InstructionFileKind,
   InstructionLayerInfo,
@@ -14,8 +14,7 @@ import type {
   InstructionsProblem,
   ProviderId,
 } from "@mythra/protocol";
-import { type RelayEnv, resolveInstructions } from "@mythra/relay";
-import { isWithin, relSlash, sameName, samePath } from "./paths.ts";
+import { isWithin, type RelayEnv, resolveInstructions, sameName, samePath } from "@mythra/relay";
 import { claudeImports, readSyncFiles } from "./sync.ts";
 import { readTextFile, type TextFile, type WriteResult, writeTextFile } from "./textfile.ts";
 
@@ -38,6 +37,11 @@ const SKIP_DIRS = new Set([
   "vendor",
   "__pycache__",
 ]);
+
+/** `/`-separated path of `p` relative to `root`. */
+function relSlash(root: string, p: string): string {
+  return relative(root, p).split(/[\\/]/).join("/");
+}
 
 function kindOf(relPath: string): InstructionFileKind | null {
   const parts = relPath.split(/[\\/]/);

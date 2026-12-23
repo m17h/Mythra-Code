@@ -239,6 +239,32 @@ describe("the session", () => {
     expect(existsSync(store)).toBe(false);
   });
 
+  it("resumes with the tools, mode and model the session had, so its prompt stays the same", async () => {
+    const logPath = fake.path("same.log");
+    const sessionId = "5e0a7f0e-1111-4222-8333-944445555666";
+    const script = { logPath, sessionId, knownSessions: [sessionId], models: FAKE_MODELS };
+    const a = fake.adapter({ ...script, turns: [] });
+    const o = fakeOpenOptions(fake, {
+      model: "fake-smart",
+      effort: "high",
+      mcpServers: ["mythra", "other"].map((name) => ({
+        name,
+        url: "http://127.0.0.1:9/mcp",
+        headers: { Authorization: "Bearer t" },
+      })),
+      instructions: ["## Mythra tools"],
+    });
+    await (await a.open(o)).close();
+    const opened = log(logPath);
+    await (await a.resume(sessionId, o)).close();
+    const setup = (messages: Logged[]) =>
+      messages
+        .filter((m) => m.method?.startsWith("session/"))
+        .map((m) => ({ ...m.params, method: m.method?.replace("load", "new"), sessionId: null }));
+    expect(setup(opened).length).toBeGreaterThan(2);
+    expect(setup(log(logPath).slice(opened.length))).toEqual(setup(opened));
+  });
+
   it("resuming a session Cursor no longer has fails as resumeFailed, so a new one starts", async () => {
     const a = fake.adapter({ turns: [] });
     const lost = a.resume("00000000-0000-4000-8000-000000000000", fakeOpenOptions(fake));

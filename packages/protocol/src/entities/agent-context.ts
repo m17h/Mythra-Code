@@ -89,10 +89,16 @@ export const AgentContext = z.object({
   /**
    * The session the layers describe; null when none opened since the engine started, and then the
    * layers are what the next run will get. `live: false` means it has ended and the next run opens
-   * (or resumes) a new one.
+   * (or resumes) a new one; `idleClosedAt`: the engine ended it then, as nothing used it.
    */
   session: z
-    .object({ live: z.boolean(), openedAt: Iso, generation: Count, resumed: z.boolean() })
+    .object({
+      live: z.boolean(),
+      openedAt: Iso,
+      generation: Count,
+      resumed: z.boolean(),
+      idleClosedAt: Iso.optional(),
+    })
     .nullable(),
   provider: ProviderId,
   model: z.string(),

@@ -469,3 +469,16 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Last known versions: cursor-agent 2026.08.11-e8db854
 - Removal condition: Never while ACP has these stop reasons.
 - Source: Agent Client Protocol, "Stop Reasons"; `packages/provider-cursor/src/parser.ts`
+
+### CURSOR-029 — Cursor never says when background work ends
+- Status: active
+- Seen in: CLI (code)
+- Symptom: A call that goes on in the background is `completed` at once with `rawOutput.isBackground: true`, and ACP
+  has no later word on it (CURSOR-026). Whether an idle Cursor still works on something can't be known.
+- Handling: Once a call went to the background, that process is never closed for being idle. It ends as any other
+  does: with the engine, the thread, or a setting that needs a new session.
+- Proof: `packages/provider-cursor/src/parser.test.ts` ("counts one in the background as at work …"), from
+  `fixtures/cursor/native-task.jsonl` (hand-written).
+- Last known versions: cursor-agent 2026.08.11-e8db854 (code)
+- Removal condition: ACP reports the end of background work.
+- Source: `packages/provider-cursor/src/native-agents.ts`

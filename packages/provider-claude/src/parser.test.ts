@@ -213,6 +213,27 @@ describe("turn boundaries", () => {
     ]);
   });
 
+  it("knows what outlives a run: tasks until they end, a wake-up for good (CLAUDE-037, CLAUDE-090)", () => {
+    const p = new ClaudeParser();
+    const { frames } = readFixture(join(FIXTURE_DIR, "subagents-on.jsonl"));
+    const levels = frames.map((f) => {
+      p.push(f);
+      return p.background.any;
+    });
+    expect(levels.filter((x, i) => x !== levels[i - 1])).toEqual([false, true, false]);
+    const tasks = (list: unknown[]) =>
+      p.push(out({ type: "system", subtype: "background_tasks_changed", tasks: list }));
+    // Between runs too; what Claude Code watches for itself isn't work.
+    tasks([{ task_id: "w", task_type: "local_bash", ambient: true }]);
+    expect(p.background.any).toBe(false);
+    tasks([{ task_id: "sh", task_type: "local_bash" }]);
+    expect(p.background.any).toBe(true);
+    tasks([]);
+    const content = [{ type: "tool_use", id: "t", name: "ScheduleWakeup", input: {} }];
+    p.push(out({ type: "assistant", message: { content } }));
+    expect(p.background.any).toBe(true);
+  });
+
   it("settles a run whose result never came, only after the quiet spell (CLAUDE-017)", () => {
     const p = new ClaudeParser();
     const events = [...begin, ...say("msg_x", "Done."), lifecycle(P, "completed")].flatMap((f) =>

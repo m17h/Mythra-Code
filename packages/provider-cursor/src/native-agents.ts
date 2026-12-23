@@ -23,11 +23,18 @@ export function agentFields(
 export class NativeAgents {
   /** Agents still at work after their call returned: only the turn's end closes their rows. */
   readonly #background = new Set<string>();
+  /**
+   * Cursor was left with something in the background. It never says when that ends, so this holds
+   * for as long as the process lives.
+   * quirk: CURSOR-029
+   */
+  leftWork = false;
 
   /** A call's update, without the "completed" that only says a background agent was launched. */
   update(update: JsonObject, events: NormalizedEvent[]): NormalizedEvent[] {
     const out = isObject(update.rawOutput) ? update.rawOutput : {};
     if (out.isBackground !== true) return events;
+    this.leftWork = true;
     return events.filter((e) => {
       if (e.type !== "tool.completed" || e.status !== "done") return true;
       this.#background.add(e.itemId);

@@ -10,17 +10,8 @@ import {
   relayAgent,
 } from "./config.ts";
 import { defaultRelayEnv, type RelayEnv, standardSkillRoots } from "./env.ts";
-import {
-  asRecord,
-  asString,
-  isFile,
-  isWithin,
-  readJson,
-  samePath,
-  tryLstat,
-  tryRealpath,
-  tryStat,
-} from "./fsutil.ts";
+import { asRecord, asString, isFile, readJson, tryLstat, tryRealpath, tryStat } from "./fsutil.ts";
+import { isWithin, samePath } from "./paths.ts";
 import { scanLibrary } from "./scan.ts";
 
 export const BUILTIN_SKILL = "agent-relay";

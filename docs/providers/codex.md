@@ -308,7 +308,9 @@ Edit files has writable roots.
   arrives. Resume is refused for a thread still unloading after `thread/unsubscribe` until `thread/closed`,
   and for one archived elsewhere until it's unarchived.
 - Handling: Handle `thread/closed` by closing any open command items as ended. Before resume, wait for a
-  pending `thread/closed`; unarchive before resuming an archived thread.
+  pending `thread/closed`; unarchive before resuming an archived thread. Before Mythra closes an idle session it
+  asks `thread/backgroundTerminals/list`: a command still listed keeps it open, and so does an unreadable
+  list, unless the thread was unloaded.
 - Proof: replay fixture `thread/closed` with an open `commandExecution` item; assert the item settles.
 - Last known versions: T3 against current Codex
 - Removal condition: Codex completes items on unload.
@@ -1539,3 +1541,19 @@ Edit files has writable roots.
 - Last known versions: codex-cli 0.177.1
 - Removal condition: Codex reports usage per turn.
 - Source: `packages/provider-codex/src/parser.ts`, `packages/core/src/engine/runner.ts`
+
+### CODEX-079 — A thread's running token total can begin again
+- Status: active
+- Seen in: code review of 2.0; not recorded live
+- Symptom: `tokenUsage.total` (CODEX-018) is a running total, and nothing promises it lives as long as the thread: a
+  resume, a compaction or a new process can start it again. Mythra took the last total off it and floored the
+  result at zero, so all that was used until the new total passed the old one was lost.
+- Handling: A total that is lower than the last one in any count began again, and is counted in full. The next one
+  counts from there. Reasoning tokens are counted the same way; before, each update stored their running total.
+  A total repeated after a resume is still only the one to count from (CODEX-078). Claude Code's ledger is per result
+  (CLAUDE-021) and Cursor reports no usage (CURSOR-009), so neither has a total that could begin again.
+- Proof: `packages/core/src/engine/provider-faults.test.ts` ("counts a running total that began again in full"), with
+  made-up totals.
+- Last known versions: codex-cli 0.177.1
+- Removal condition: Codex reports usage per turn.
+- Source: `packages/core/src/engine/usage-since.ts`

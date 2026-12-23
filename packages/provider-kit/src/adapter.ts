@@ -198,6 +198,12 @@ export interface ProviderSession {
   /** Answers an open request once. Rejects with `unknownRequest` or `alreadyAnswered`. */
   respond(requestId: string, answer: ProviderAnswer): Promise<void>;
   /**
+   * Whether the agent left something going that ends with the process: a background command, a
+   * sub-agent of its own, a wake-up it scheduled. Asked between turns, before the engine closes an
+   * idle session; absent means never. An adapter that can't tell answers true.
+   */
+  backgroundWork?(): Promise<boolean>;
+  /**
    * Ends the session and its whole process tree (graceful, then forced). A running turn's stream
    * ends with `turn.ended { status: "interrupted", cause: "sessionClosed" }`.
    */

@@ -241,6 +241,10 @@ export class ClaudeSession implements ProviderSession {
     p.resolve(result);
   }
 
+  async backgroundWork(): Promise<boolean> {
+    return this.parser.background.any;
+  }
+
   async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;

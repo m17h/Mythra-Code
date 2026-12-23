@@ -191,6 +191,10 @@ it("moves a thread stopped at a usage limit only when the user asks, carrying a 
   const open = engine().counts.opened[opens];
   expect(open).toMatchObject({ resume: null, home: work.folder });
   expect(open?.instructions.join("\n")).toContain("usage limit");
+  // That briefing is part of the session's instructions: a resume after a restart has it too.
+  await engine().crashAndRestart();
+  await send(r.threadId, "again");
+  expect(engine().counts.opened.at(-1)).toEqual({ ...open, resume: t.providerSession?.sessionId });
   const items = (await engine().thread(r.threadId)).items;
   expect(JSON.stringify(items)).toContain("accountSwitch");
 });

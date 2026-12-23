@@ -1,6 +1,6 @@
 // What a provider that is slow, broken or gone does to a turn (lifecycle.md T9b, T21, T25–T31). Each
 // of these left a thread stuck, or let an agent work on in a folder nobody watched any more.
-import type { NormalizedEvent, ProviderSession } from "@mythra/provider-kit";
+import type { NormalizedEvent, ProviderSession, TokenUsage } from "@mythra/provider-kit";
 import { createFakeAdapter, createProcessLauncher, hold, turn } from "@mythra/provider-kit";
 import { afterEach, expect, it } from "vitest";
 import { TIMERS } from "../lifecycle/types.ts";
@@ -175,6 +175,45 @@ it("bills a resumed session only for what it used since", async () => {
   expect(rows).toEqual([
     { i: 120, o: 12 },
     { i: 30, o: 3 },
+  ]);
+});
+
+// quirk: CODEX-079
+it("counts a running total that began again in full", async () => {
+  const totals: TokenUsage[] = [];
+  const total = (input: number, cached: number, output: number, reasoning: number) =>
+    totals.push({
+      inputTokens: input,
+      cachedInputTokens: cached,
+      outputTokens: output,
+      reasoningTokens: reasoning,
+      costUsdHint: null,
+      scope: "cumulative",
+    });
+  total(100, 900, 50, 20);
+  total(130, 1900, 80, 25);
+  total(40, 0, 10, 5); // it began again
+  total(60, 40, 30, 5);
+  h = await Harness.start({ turns: [] });
+  firstSession(({ session }) => {
+    session.send = async function* (): AsyncGenerator<NormalizedEvent> {
+      yield { type: "turn.started" };
+      for (const usage of totals.splice(0, 2)) yield { type: "usage", usage };
+      yield { type: "turn.ended", status: "completed" };
+    };
+  });
+  const { threadId, turnId } = await h.newThread(await h.project(), "one");
+  await became(threadId, turnId as string, "completed");
+  await became(threadId, await send(threadId, "two"), "completed");
+  const rows = await h.engine.store.all(
+    `SELECT input_tokens AS i, cached_input_tokens AS c, output_tokens AS o, reasoning_tokens AS r
+       FROM usage_records ORDER BY rowid`,
+  );
+  expect(rows).toEqual([
+    { i: 100, c: 900, o: 50, r: 20 },
+    { i: 30, c: 1000, o: 30, r: 5 },
+    { i: 40, c: 0, o: 10, r: 5 },
+    { i: 20, c: 40, o: 20, r: 0 },
   ]);
 });
 

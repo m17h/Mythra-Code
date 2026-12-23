@@ -16,7 +16,7 @@ import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { InstructionsSyncState, InstructionsSyncStatus } from "@mythra/protocol";
-import { samePath } from "./paths.ts";
+import { samePath } from "@mythra/relay";
 import { readTextFile, type TextFile, type WriteResult, writeTextFile } from "./textfile.ts";
 
 /** `@path` imports Claude Code would expand, resolved to absolute paths. Code spans and fences don't count. */

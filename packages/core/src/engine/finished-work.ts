@@ -93,7 +93,7 @@ function checksEnded(review: ReviewView, ended: readonly CheckRun[]): News | nul
 }
 
 /** A sub-agent whose result will come back to this thread is still at work. */
-async function subAgentsAtWork(store: Store, threadId: string): Promise<boolean> {
+export async function subAgentsAtWork(store: Store, threadId: string): Promise<boolean> {
   const at = await store.get(
     `SELECT 1 AS x FROM delegated_tasks WHERE parent_thread_id = ? AND delivery != 'disposed'
        AND status NOT IN ${TERMINAL_SQL} LIMIT 1`,

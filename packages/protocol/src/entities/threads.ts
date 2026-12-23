@@ -150,7 +150,9 @@ export const Thread = z.object({
   /**
    * Never shown as identity. `provider`: whose session it is, and where alone it resumes (absent
    * before that was recorded: see `conversationProvider`). `account`: the sign-in it ran on (absent:
-   * the user's own); it resumes only there (M3.38).
+   * the user's own); it resumes only there (M3.38). `briefing`: what it started from after a move
+   * without its transcript; its instructions hold it, so a resume needs it again. `idleClosedAt`:
+   * the engine ended its idle process then; the next message resumes it (lifecycle.md §2.3).
    */
   providerSession: z
     .object({
@@ -158,6 +160,8 @@ export const Thread = z.object({
       runtimeGeneration: Count,
       provider: ProviderId.optional(),
       account: AccountId.optional(),
+      briefing: z.string().optional(),
+      idleClosedAt: Iso.optional(),
     })
     .optional(),
   /**

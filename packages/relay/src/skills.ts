@@ -22,7 +22,8 @@ import {
   standardSkillRoots,
 } from "./env.ts";
 import { readSkillMeta } from "./frontmatter.ts";
-import { samePath, tryRealpath } from "./fsutil.ts";
+import { tryRealpath } from "./fsutil.ts";
+import { samePath } from "./paths.ts";
 import { type FoundSkill, type ScanProblem, scanFlatRoot, scanLibrary } from "./scan.ts";
 
 export type SkillRootKind =

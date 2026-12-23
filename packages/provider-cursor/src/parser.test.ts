@@ -239,6 +239,16 @@ describe("sub-agents Cursor starts itself", () => {
     expect(types(events)).not.toContain("request.unsupported");
   });
 
+  it("counts one in the background as at work for as long as Cursor runs (CURSOR-029)", () => {
+    const p = new CursorParser();
+    const { frames } = fixture("native-task");
+    const at = frames.findIndex((f) => JSON.stringify(f.data).includes('"isBackground":true'));
+    for (const f of frames.slice(0, at)) p.push(f);
+    expect(p.backgroundWork).toBe(false);
+    for (const f of frames.slice(at)) p.push(f);
+    expect([p.turnOpen, p.backgroundWork]).toEqual([false, true]);
+  });
+
   it("stops one in the background with the turn", () => {
     const frames = fixture("native-task").frames.slice(0, -2);
     const events = replayFrames([...frames, reply(5, "cancelled")], new CursorParser());

@@ -133,6 +133,8 @@ export interface FakeScript {
     resume?: boolean;
     images?: boolean;
     steerReply?: "refuse";
+    /** The session always says something still runs in the background. */
+    backgroundWork?: boolean;
     mythraAsk?: boolean;
   };
   permissionModes?: PermissionMode[];
