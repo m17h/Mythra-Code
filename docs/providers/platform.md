@@ -802,6 +802,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   as in Edge. `ContextMenuRequested` can filter the menu, but:
   - The names aren't all as documented: a suggestion is `spellcheck` (the docs say `spellCheck`), and copying a
     link's address is `copyLinkLocation`.
+  - Any `<canvas>` counts as an image, so it offers Save image as and Copy image too.
   - A misspelled word always has three `spellcheck` items with empty labels. WebView2 fills them in later and
     shows only the ones it has a suggestion for, so none may show.
   - There's no "Add to dictionary", and no API for the dictionary.

@@ -24,9 +24,9 @@ function readLook(host: HTMLElement): Look {
 }
 
 /**
- * The welcome scene: a flower is drawn in pencil and coloured in, turns real, and a bunch grows up
- * round it. Seen from above, the bunch becomes the Mythra Code mark, which then turns to leaves,
- * grass, a circuit, a drawing and at last itself. 18 seconds, once; then it idles. It plays only
+ * The welcome scene: a flower is drawn in pencil and coloured in, dances as in an old animated
+ * film, turns real, and a bunch grows up round it. Seen from above, the bunch becomes the Mythra Code mark, which then turns to leaves,
+ * grass, a circuit, a drawing and at last itself. 20 seconds, once; then it idles. It plays only
  * while the window is in front of the user, so whoever comes to it later still sees it from the
  * start. It fills its container and takes no clicks or keys: nothing skips it (decisions/0019, G14).
  *

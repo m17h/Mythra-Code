@@ -1,3 +1,5 @@
+import { LEANS } from "./cel.ts";
+
 /**
  * The scene's shaders. Everything is lit in linear light by one sun with a shadow map and a soft sky,
  * then written as sRGB. Growing, moving, unfurling and wind happen in the vertex shader, so the
@@ -32,6 +34,7 @@ uniform vec4 uStage;                  // in, out, move
 uniform float uTime;
 uniform int uKind;
 uniform float uAspect, uAir, uSprout, uDrawn;
+uniform vec3 uSway, uFold;             // the drawn flower's pose, which it brings from its film (cel.ts)
 out vec3 vWorld, vNormal, vTint;
 out vec4 vColA, vColB;
 out vec2 vSketch;
@@ -68,9 +71,9 @@ void main() {
     float m = smooth5(ramp(uStage.z, iTo.w, 0.5));
     float air = sin(3.14159 * m);
     if (aTint.z < 0.5) {                              // petals fold up into a bud
-      float e = (1.0 - open) * 1.25 + air * 0.28;
       float r = length(p.xz);
       vec2 o = p.xz / max(r, 1e-4);
+      float e = (1.0 - open) * 1.25 + air * 0.28 + uFold.x + dot(o, uFold.yz);
       float c = cos(e), s = sin(e);
       p = vec3(o.x * (r * c - p.y * s), r * s + p.y * c, o.y * (r * c - p.y * s));
       float nr = dot(n.xz, o);
@@ -78,18 +81,18 @@ void main() {
       n.y = nr * s + n.y * c;
     }
     vec2 blow = wind(iFrom.xz) * 0.05 * iFrom.y;
-    vec3 bed = iFrom.xyz + vec3(blow.x, 0.0, blow.y);
+    vec3 bed = iFrom.xyz + vec3(blow.x, 0.0, blow.y) + uSway;
     if (uDrawn < 0.5 && uSprout < 1.0) bed = along(vec3(iFrom.x * 0.55, 0.0, iFrom.z * 0.55), bed, risen(iFrom.xz));
     vec3 at = mix(bed, iTo.xyz, m);
     float turn = air * 0.5;
     at.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * at.xz;
     at.y += air * (0.35 + iTo.w * 0.9);
-    vec2 tilt = mix(iFrom.xz * 0.36 + blow, iTilt.xy + wind(iTo.xz) * 0.035, m) + wind(iTo.zx) * air * 0.3;
+    vec2 tilt = mix(iFrom.xz * 0.36 + blow + uSway.xz * ${LEANS.toFixed(2)}, iTilt.xy + wind(iTo.xz) * 0.035, m) + wind(iTo.zx) * air * 0.3;
     mat3 r = lean(tilt, iSize.w + air * 1.4 + wind(iTo.xz).x * 0.03);
     w = at + r * (p * iSize.xyz * grow);
     n = r * n;
   } else if (uKind == 1) {                            // a leaf, lying down as it unfurls
-    float pitch = mix(1.45, iTilt.x, smoothstep(0.0, 1.0, open)) + wind(iTo.xz * 1.7).x * 0.05;
+    float pitch = mix(1.45, iTilt.x, smoothstep(0.0, 1.0, open)) + wind(iTo.xz * 1.7).x * 0.05 + uFold.x;
     p.x *= mix(0.3, 1.0, open);
     p.y += (1.0 - open) * p.z * p.z * 0.5;
     p *= iSize.xyz * grow;
@@ -111,7 +114,7 @@ void main() {
     n = normalize(vec3(-side.y * 0.5 + bend.x * -0.4, 1.0, side.x * 0.5 + bend.y * -0.4));
   } else if (uKind == 3) {                            // a stem, from its root to a swaying head
     vec2 blow = wind(iFrom.xz) * 0.05 * iFrom.y;
-    vec3 head = iFrom.xyz + vec3(blow.x, 0.0, blow.y);
+    vec3 head = iFrom.xyz + vec3(blow.x, 0.0, blow.y) + uSway;
     float thick = 1.0;
     if (uDrawn < 0.5) {                               // a thin shoot first, pointed until it's up
       float up = risen(iFrom.xz);

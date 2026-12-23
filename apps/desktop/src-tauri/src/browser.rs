@@ -30,8 +30,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 /// One suggestion for a misspelled word. They come first in the menu.
 const SUGGESTION: &str = "spellcheck";
 /// The items that stay, by WebView2's own names for them, which it doesn't translate. A list of what
-/// stays, so that whatever a later WebView2 adds stays out.
-const KEPT: [&str; 6] = [SUGGESTION, "cut", "copy", "paste", "selectAll", "copyImage"];
+/// stays, so that whatever a later WebView2 adds stays out. Nothing for a picture: WebView2 takes any
+/// canvas for one, so "Copy image" came up all over the welcome scene (decisions/0019, G14).
+const KEPT: [&str; 5] = [SUGGESTION, "cut", "copy", "paste", "selectAll"];
 /// Only for a link that leads out of the app: the address of one of its own pages opens nowhere else.
 const COPY_LINK: &str = "copyLinkLocation";
 
@@ -267,7 +268,7 @@ mod tests {
         assert_eq!(menu(page, false), "");
         assert_eq!(menu(link, false), "");
         assert_eq!(menu(link, true), "copyLinkLocation");
-        assert_eq!(menu("saveImageAs copyImage", false), "copyImage");
+        assert_eq!(menu("saveImageAs copyImage", false), "");
         assert_eq!(menu(word, false), "spellcheck spellcheck - cut copy paste");
         assert_eq!(menu(text, false), "!cut !copy paste selectAll");
         assert_eq!(menu("!cut !copy !paste", false), "");

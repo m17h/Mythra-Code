@@ -1,11 +1,11 @@
 import { LENS, linear, type Mesh, type Vec3 } from "./gl.ts";
-import { type Hero, onPaper } from "./hero.ts";
+import { onPaper, type Shapes } from "./hero.ts";
 import { seeded } from "./mark.ts";
 import { Covered, type Spot } from "./paper.ts";
 import { DRAWN } from "./timeline.ts";
 
 /**
- * The drawing: every pencil line as a ribbon on the paper that knows when it's drawn, and where each
+ * A drawing: every pencil line as a ribbon on the paper that knows when it's drawn, and where each
  * pencil is meanwhile. All of it is laid out once, from the flower's own shapes (hero.ts).
  */
 export type PencilName = keyof typeof DRAWN;
@@ -147,10 +147,35 @@ function smooth(track: [number, number, number, number][]): Track {
   });
 }
 
-export function drawSketch(hero: Hero): { ribbons: Mesh; tracks: Record<PencilName, Track> } {
-  const random = seeded(7);
+export interface Sketch {
+  ribbons: Mesh;
+  tracks: Record<PencilName, Track>;
+}
+
+/** Before the scene starts: a drawing of the film is there whole. */
+const DONE = [-99, -99] as const;
+const WHOLE = { graphite: DONE, coral: DONE, green: DONE, wine: DONE };
+
+/**
+ * One drawing. `hand` is whose: each number wavers and hatches its own way, so no two drawings have
+ * the same lines. `whole` is for the film: finished, and cleaned of the first loose circle.
+ * It pauses often, so a drawing can be laid out a little in each frame.
+ */
+export function* drawSketch(
+  hero: Shapes,
+  hand: number,
+  whole = false,
+): Generator<undefined, Sketch> {
+  const times = whole ? WHOLE : DRAWN;
+  const random = seeded(hand);
+  /** The film's lines run just inside each edge, so the real flower, which has nothing outside, keeps them. */
+  const within = whole ? 0.022 : 0;
   const paper = new Covered();
-  const petals = hero.petals.map((sheet) => paper.lay(sheet, 24, 18));
+  const petals: number[] = [];
+  for (const sheet of hero.petals) {
+    petals.push(paper.lay(sheet, 24, 18));
+    yield;
+  }
   const eye = paper.lay(hero.eye, 6, 24);
   const leaves = hero.leaves.map((sheet) => paper.lay(sheet, 24, 12));
   const tube = paper.lay(hero.tube, 40, 12);
@@ -169,23 +194,25 @@ export function drawSketch(hero: Hero): { ribbons: Mesh; tracks: Record<PencilNa
     runs.map((spots) => ({ spots: byHand(spots), width, press, ink }));
 
   const drawing = new Drawing();
-  const tracks = {
-    graphite: drawing.trace(outline(), DRAWN.graphite),
-    coral: drawing.shade(
-      inOrder.map((who) => petalFill(who)),
-      DRAWN.coral,
-    ),
-    green: drawing.shade(greens(), DRAWN.green),
-    wine: drawing.shade(depths(), DRAWN.wine),
-  };
+  yield;
+  const graphite = drawing.trace(outline(), times.graphite);
+  const fills: Area[] = [];
+  for (const who of inOrder) {
+    yield;
+    fills.push(petalFill(who));
+  }
+  const coral = drawing.shade(fills, times.coral);
+  yield;
+  const green = drawing.shade(greens(), times.green);
+  yield;
+  const wine = drawing.shade(depths(), times.wine);
   const ribbons = {
     vertices: new Float32Array(drawing.vertices),
     indexes: new Uint32Array(drawing.indexes),
   };
-  return { ribbons, tracks };
+  return { ribbons, tracks: { graphite, coral, green, wine } };
 
-  function outline(): Line[] {
-    const lines: Line[] = [];
+  function guide(): Line {
     // First, faintly, where the flower will be.
     const loose: Spot[] = [];
     const rim = [0, 1, 2, 3, 4, 5].map((k) => onPaper((hero.petals[k] ?? hero.eye)(0.96, 0.5)));
@@ -199,11 +226,14 @@ export function drawSketch(hero: Hero): { ribbons: Mesh; tracks: Record<PencilNa
       const k = 1.02 + 0.035 * Math.sin(i * 0.11);
       loose.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
     }
-    lines.push({ spots: loose, width: 0.0055, press: 0.45, ink: GRAPHITE });
+    return { spots: loose, width: 0.0055, press: 0.45, ink: GRAPHITE };
+  }
 
+  function outline(): Line[] {
+    const lines: Line[] = whole ? [] : [guide()];
     for (const who of inOrder) {
       const edge = (f: number): readonly [number, number] =>
-        f < 0.5 ? [0.1 + f * 1.8, 0] : [1.9 - f * 1.8, 1];
+        f < 0.5 ? [0.1 + f * 1.8, within] : [1.9 - f * 1.8, 1 - within];
       lines.push(...pencil(paper.seen(who, edge, 110), 0.0095, 0.95));
       if (who < 3) continue;
       const reach = 0.42 + random() * 0.25;
@@ -223,10 +253,12 @@ export function drawSketch(hero: Hero): { ribbons: Mesh; tracks: Record<PencilNa
       ),
     );
 
-    lines.push(...pencil([stemLine(-1), stemLine(1).reverse()], 0.0095, 0.9));
+    lines.push(
+      ...pencil([stemLine(within * 6 - 1), stemLine(1 - within * 6).reverse()], 0.0095, 0.9),
+    );
     for (const who of leaves) {
       const round = (f: number): readonly [number, number] =>
-        f < 0.5 ? [f * 2, 0] : [2 - f * 2, 1];
+        f < 0.5 ? [f * 2, within] : [2 - f * 2, 1 - within];
       lines.push(...pencil(paper.seen(who, round, 90), 0.0095, 0.92));
       lines.push(
         ...pencil(

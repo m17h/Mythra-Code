@@ -55,14 +55,14 @@ void main() {
 export const PAPER_FRAGMENT = `${HEAD}
 in vec2 vAt;
 uniform sampler2D uSketch;
-uniform float uAspect, uShown, uDark;
+uniform float uAspect, uShown, uDrawn, uDark;
 uniform vec4 uTip[4];                 // where a pencil's tip is, how far it's lifted, how dark its shadow
 uniform vec2 uLean[4];
 out vec4 colour;
 ${TOOTH}
 void main() {
   vec2 at = vec2(vAt.x * uAspect, vAt.y);
-  vec4 c = texture(uSketch, vAt * 0.5 + 0.5) * uShown;
+  vec4 c = texture(uSketch, vAt * 0.5 + 0.5) * uDrawn;
   float shade = 0.0;
   for (int i = 0; i < 4; i++) {
     if (uTip[i].w <= 0.0) continue;

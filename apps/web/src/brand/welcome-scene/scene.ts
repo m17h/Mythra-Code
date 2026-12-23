@@ -19,6 +19,7 @@ import {
   type Vec3,
   viewMatrix,
 } from "./gl.ts";
+import type { Moved } from "./hero.ts";
 import { INSTANCE_LAYOUT, type Instance, pack } from "./instances.ts";
 import { buildField, FIELD_SIZE, seeded } from "./mark.ts";
 import {
@@ -57,14 +58,15 @@ interface Batch {
   thing: Drawable;
   kind: number;
   stage: (s: Score) => Stage;
-  model?: (s: Score) => Float32Array;
+  model?: (s: Score, t: number) => Float32Array;
   casts?: boolean;
-  /** The flower drawn at the start: it wears the drawing until it has turned real. */
-  drawn?: boolean;
+  /** The flower drawn at the start: it wears the drawing until it has turned real, and has a pose. */
+  moved?: (t: number) => Moved;
 }
 
 const SUN = normalize([-0.62, 1, -0.5]);
 const STILL = turnAbout(0, 0, 0);
+const UNMOVED: Moved = { sway: [0, 0, 0], fold: [0, 0, 0] };
 const POLLEN = 70;
 const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const scaled = (v: Vec3, k: number): Vec3 => [v[0] * k, v[1] * k, v[2] * k];
@@ -101,13 +103,13 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
   const bunch = (s: Score): Stage => [s.bloom, s.flowersOut, s.gather];
   for (const kind of ["gerbera", "poppy", "dahlia", "daisy"] as const)
     add(flowers[kind], garden[kind], KIND.flower, bunch);
-  for (const { kind, thing, one } of opening.things)
+  for (const { kind, thing, model, moved } of opening.things)
     batches.push({
       thing,
       kind: KIND[kind],
       stage: kind === "flower" ? (s) => [1, s.flowersOut, s.gather] : (s) => [1, s.stems, 0],
-      model: opening.slid(one),
-      drawn: true,
+      model,
+      moved,
     });
   add(tubeMesh(), garden.stems, KIND.stem, (s) => [1, s.stems, 0]);
   add(leaf, garden.bedLeaves, KIND.leaf, (s) => [s.leafy, s.stems, 0]);
@@ -191,10 +193,13 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
     gl.uniform1f(p.at("uSprout"), s.sprout);
     for (const batch of batches) {
       const [arrive, leave, move] = batch.stage(s);
-      gl.uniform1f(p.at("uAlive"), batch.drawn ? s.alive : 1);
-      gl.uniform1f(p.at("uDrawn"), batch.drawn ? 1 : 0);
+      gl.uniform1f(p.at("uAlive"), batch.moved ? s.alive : 1);
+      gl.uniform1f(p.at("uDrawn"), batch.moved ? 1 : 0);
       if (arrive <= 0 || leave >= 1 || (casting && batch.casts === false)) continue;
-      gl.uniformMatrix4fv(p.at("uModel"), false, batch.model?.(s) ?? STILL);
+      gl.uniformMatrix4fv(p.at("uModel"), false, batch.model?.(s, t) ?? STILL);
+      const { sway, fold } = batch.moved?.(t) ?? UNMOVED;
+      gl.uniform3fv(p.at("uSway"), sway);
+      gl.uniform3fv(p.at("uFold"), fold);
       gl.uniform4f(p.at("uStage"), arrive, leave, move, 0);
       gl.uniform1i(p.at("uKind"), batch.kind);
       batch.thing.draw();
