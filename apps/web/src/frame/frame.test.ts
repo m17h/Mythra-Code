@@ -5,7 +5,10 @@ import { createPrefsStore, MAX_DRAWERS, PREFS_KEY, parsePrefs, withDrawer } from
 import { deskMoved } from "./threads.ts";
 
 // The reference windows from layout.md: sidebar 256, Agents 280 (1024, 1280) or 336 (1920).
-const at = (width: number, o: { agents?: boolean; sidebar?: boolean; peek?: boolean } = {}) =>
+const at = (
+  width: number,
+  o: { agents?: boolean; sidebar?: boolean; peek?: boolean; layer?: boolean } = {},
+) =>
   frameLayout({
     width,
     sidebarOpen: o.sidebar ?? true,
@@ -14,6 +17,7 @@ const at = (width: number, o: { agents?: boolean; sidebar?: boolean; peek?: bool
     sidebarW: 256,
     agentsW: width >= 1600 ? 336 : 280,
     convMin: 520,
+    layerMin: o.layer ? 560 : 0,
   });
 
 describe("the conversation keeps 520 px (rule 4)", () => {
@@ -47,6 +51,14 @@ describe("the conversation keeps 520 px (rule 4)", () => {
   it("lays the Agents panel over the conversation below 800 px instead of pushing it", () => {
     expect(at(790, { agents: true }).agents).toBe("over");
     expect(at(800, { agents: true }).agents).toBe("docked");
+  });
+
+  it("steps the sidebar aside for Settings around 800 px, where it squeezed the form", () => {
+    expect(at(800).sidebar).toBe("open");
+    expect(at(800, { layer: true }).sidebar).toBe("closed");
+    expect(at(800, { layer: true, peek: true }).sidebar).toBe("peek");
+    expect(at(816, { layer: true }).sidebar).toBe("open");
+    expect(at(1024, { layer: true, agents: true })).toEqual(at(1024, { agents: true }));
   });
 
   it("peeks the sidebar when it has no room, and toggles back", () => {

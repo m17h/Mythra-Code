@@ -216,7 +216,8 @@ export function promptFor(req: CanUseToolRequest): Opened {
       kind: "approval",
       action,
       title,
-      ...(detail && detail !== title ? { detail } : {}),
+      // A command's card shows the command and this, never the title.
+      ...(detail && (command || detail !== title) ? { detail } : {}),
       ...(command ? { command } : {}),
       ...(path ? { paths: [path] } : {}),
     },

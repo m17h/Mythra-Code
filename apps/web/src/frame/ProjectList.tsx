@@ -32,6 +32,7 @@ import { EditButton, PickRow } from "./cleanup/EditBar.tsx";
 import { useGoing } from "./cleanup/removing.ts";
 import { useCleanup } from "./cleanup/selection.tsx";
 import { bumpThreads, useMinute, useProjectThreadsVersion } from "./clock.ts";
+import { useCover } from "./cover.ts";
 import { EMPTY_BLOCK, FIRST_BLOCK, glideBlock } from "./projectsGlide.tsx";
 import styles from "./Sidebar.module.css";
 import { age, deskMoved, initials, sidebarThreads, threadGlyph } from "./threads.ts";
@@ -164,6 +165,7 @@ function ProjectGroup({
     threadId?: string;
     agentId?: string;
   };
+  const cover = useCover();
   const onPlan = useLocation().pathname === `/projects/${project.id}/plan`;
   const { threads, error, refresh } = useThreads(project.id as ProjectId);
   const version = useProjectThreadsVersion(project.id);
@@ -193,6 +195,10 @@ function ProjectGroup({
     refresh();
   }, [version, refresh]);
 
+  // Its own layer's row, and the one that stands for the thread on screen while its rows are folded.
+  const current =
+    cover === project.id ||
+    (!cover && collapsed && !onPlan && rows.some((t) => t.id === params.threadId));
   const needsInside = collapsed && rows.some((t) => threadGlyph(t, desk.get(t.id)) === "needs");
   const tile = (
     <span className={styles.tile} aria-hidden="true">
@@ -232,6 +238,7 @@ function ProjectGroup({
         data-row=""
         tabIndex={-1}
         tone="strong"
+        current={current}
         aria-expanded={!collapsed}
         stale={project.state === "missing"}
         glyph={tile}
@@ -266,7 +273,7 @@ function ProjectGroup({
           ref={bringIntoView}
           data-row=""
           tabIndex={0}
-          current
+          current={!cover}
           glyph={<Icon name="board" size={16} />}
           title="Plan"
           onClick={() => void navigate(planPath(project.id))}
@@ -281,6 +288,7 @@ function ProjectGroup({
             glyph={threadGlyph(t, desk.get(t.id))}
             age={age(t.updatedAt, now)}
             current={params.threadId === t.id && !params.agentId}
+            covered={params.threadId === t.id && cover !== undefined}
             agentId={params.threadId === t.id ? params.agentId : undefined}
           />
         ))}
@@ -304,12 +312,15 @@ export const ThreadRow = memo(function ThreadRow({
   glyph,
   age: shownAge,
   current,
+  covered,
   agentId,
 }: {
   thread: Thread;
   glyph: ReturnType<typeof threadGlyph>;
   age: string;
   current: boolean;
+  /** On screen but under a layer, whose row is the current one (cover.ts). */
+  covered: boolean;
   agentId: string | undefined;
 }) {
   const navigate = useNavigate();
@@ -334,7 +345,7 @@ export const ThreadRow = memo(function ThreadRow({
       <ListRow
         data-row=""
         tabIndex={current ? 0 : -1}
-        current={current}
+        current={current && !covered}
         className={agentId ? styles.parentRow : undefined}
         glyph={<RowMark thread={thread} kind={glyph} />}
         title={thread.title}
@@ -371,7 +382,7 @@ export const ThreadRow = memo(function ThreadRow({
           data-row=""
           tabIndex={0}
           tone="child"
-          current
+          current={!covered}
           glyph={<StateGlyph kind={agentGlyph} size={12} />}
           aria-label={`Sub-agent: ${agentTitle ?? "agent"}`}
           title={agentTitle ?? "Sub-agent"}

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import type { CardOption } from "../settings/parts.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { radios } from "../ui/radios.ts";
 import styles from "./parts.module.css";
 
 export { styles as parts };
@@ -86,13 +88,6 @@ export function Switch({
   );
 }
 
-export interface CardOption<T extends string> {
-  value: T;
-  title: string;
-  desc: string;
-  tag?: string | undefined;
-}
-
 /** Preset cards: one choice from a few, each with a sentence (round 3.2 `.preset`). */
 export function Cards<T extends string>({
   label,
@@ -107,63 +102,15 @@ export function Cards<T extends string>({
   onChange: (v: T) => void;
   disabled?: boolean | undefined;
 }) {
+  const values = options.map((o) => o.value);
+  const { group, radio } = radios({ label, values, value, onChange, disabled });
   return (
-    <div role="radiogroup" aria-label={label} className={styles.presets}>
+    <div {...group} className={styles.presets}>
       {options.map((o) => (
-        // biome-ignore lint/a11y/useSemanticElements: a card is a button in a radiogroup (round 3.2 .preset)
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          className={styles.preset}
-          disabled={disabled}
-          onClick={() => onChange(o.value)}
-        >
+        <button key={o.value} type="button" {...radio(o.value)} className={styles.preset}>
           <span className={styles.presetTitle}>{o.title}</span>
           <span className={styles.presetDesc}>{o.desc}</span>
           {o.tag && <span className={styles.tag}>{o.tag}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** A choice spelled out in a sentence (round 3.2 `.choice`). */
-export function Choices<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  options: readonly CardOption<T>[];
-  value: T | undefined;
-  onChange: (v: T) => void;
-  disabled?: boolean | undefined;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className={styles.choices}>
-      {options.map((o) => (
-        // biome-ignore lint/a11y/useSemanticElements: a choice row is a button in a radiogroup (round 3.2 .choice)
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          className={styles.choice}
-          disabled={disabled}
-          onClick={() => onChange(o.value)}
-        >
-          <span className={styles.radio} aria-hidden="true" />
-          <span className={styles.choiceText}>
-            <span className={styles.presetTitle}>
-              {o.title}
-              {o.tag && <span className={styles.tag}> {o.tag}</span>}
-            </span>
-            <span className={styles.presetDesc}>{o.desc}</span>
-          </span>
         </button>
       ))}
     </div>

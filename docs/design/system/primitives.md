@@ -220,6 +220,8 @@ record, the panel, the palette and About this thread. A changed glyph pops in (`
 - **Segmented control**: a `--fill-quiet` track, 2 px inset; a raised thumb (`--bg-raised`,
   `--shadow-1`) glides to the chosen option as a shared element (`--dur-4`, glide). `role="radiogroup"`;
   ←/→ move and choose.
+- **Radio cards** (Settings, a project, Add project): one Tab stop; the arrow keys move and choose, around the
+  ends (`ui/radios.ts`).
 - **Slider** (conversation text size): native range on the tokens; ←/→ step one size, the preview
   updates live.
 

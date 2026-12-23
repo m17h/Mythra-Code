@@ -5,13 +5,14 @@
 import type { ProjectId } from "@mythra/protocol";
 import { type FormEvent, type RefObject, useEffect, useId, useState } from "react";
 import { useCommand } from "../data/commands.ts";
+import type { CardOption } from "../settings/parts.tsx";
 import { Button } from "../ui/Button.tsx";
 import { TextField } from "../ui/Field.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { EditableCommand } from "./Commands.tsx";
 import { useEngineQuery, useInstructions, useProjectTopic, useSkills } from "./data.ts";
 import styles from "./Layer.module.css";
-import { type CardOption, Cards, Group, Rows, SectionHead } from "./parts.tsx";
+import { Cards, Group, Rows, SectionHead } from "./parts.tsx";
 import { canPickFolder, pickFolder } from "./pickFolder.ts";
 import {
   GitHubOutcome,

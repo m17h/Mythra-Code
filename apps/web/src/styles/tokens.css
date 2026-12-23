@@ -111,6 +111,7 @@
   --drawer-h: clamp(200px, 32vh, 360px); /* Run and Terminal: resizable 160 to 70% */
   --drawer-min: 160px;
   --conv-min: 520px; /* the conversation never gets narrower: the sidebar leaves first */
+  --layer-min: 560px; /* nor does an open layer: its section list and a readable form */
   --measure: 720px; /* the conversation column */
   --page-max: 960px; /* Inbox, Usage */
   --receipt-max: 1080px;
@@ -155,8 +156,8 @@
   /* Layers, low to high. Nothing else sets a z-index above 1. */
   --z-sticky: 5;
   --z-panel: 10;
-  --z-sidebar-peek: 20;
   --z-layer: 30;
+  --z-sidebar-peek: 35;
   --z-dialog: 40;
   --z-popover: 50;
   --z-palette: 60;

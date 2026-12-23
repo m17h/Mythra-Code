@@ -19,6 +19,7 @@ import { FONT_IDS, FONTS, type FontId, fontStack } from "../theme/fonts.ts";
 import { getAppearance, setAppearance, subscribeAppearance } from "../theme/persist.ts";
 import { Segmented } from "../ui/Field.tsx";
 import { Picker, PickerItem } from "../ui/Picker/index.ts";
+import { radios } from "../ui/radios.ts";
 import a from "./Appearance.module.css";
 import { Group, Row, SectionHead, SelectOpener } from "./parts.tsx";
 import styles from "./Settings.module.css";
@@ -89,18 +90,12 @@ export function Preview({ mode, untagged }: { mode: "light" | "dark"; untagged?:
 }
 
 function ThemeCards({ value }: { value: AppearanceValue["theme"] }) {
+  const onChange = (theme: AppearanceValue["theme"]) => setAppearance({ theme });
+  const { group, radio } = radios({ label: "Theme", values: THEMES, value, onChange });
   return (
-    <div role="radiogroup" aria-label="Theme" className={a.themes}>
+    <div {...group} className={a.themes}>
       {THEMES.map((t) => (
-        // biome-ignore lint/a11y/useSemanticElements: a theme card is a button in a radiogroup
-        <button
-          key={t}
-          type="button"
-          role="radio"
-          aria-checked={t === value}
-          className={a.theme}
-          onClick={() => setAppearance({ theme: t })}
-        >
+        <button key={t} type="button" {...radio(t)} className={a.theme}>
           <span className={a.sw} data-theme={t}>
             <span data-scope="light">
               <i />
@@ -119,20 +114,19 @@ function ThemeCards({ value }: { value: AppearanceValue["theme"] }) {
 }
 
 export function Swatches({ value }: { value: AppearanceValue["accent"] }) {
+  const onChange = (accent: Accent) => setAppearance({ accent });
+  const { group, radio } = radios({ label: "Accent", values: ACCENTS, value, onChange });
   return (
-    <div role="radiogroup" aria-label="Accent" className={a.swatches}>
+    <div {...group} className={a.swatches}>
       {ACCENTS.map((c) => (
-        // biome-ignore lint/a11y/useSemanticElements: a swatch is a button in a radiogroup
         <button
           key={c}
           type="button"
-          role="radio"
-          aria-checked={c === value}
+          {...radio(c)}
           aria-label={ACCENT_LABEL[c]}
           data-tip={ACCENT_LABEL[c]}
           className={a.swatch}
           data-accent={c}
-          onClick={() => setAppearance({ accent: c })}
         >
           {/* Any [data-scope] re-derives --accent from the swatch's hue, in the mode on screen. */}
           <i data-scope="auto" />

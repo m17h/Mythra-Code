@@ -69,11 +69,12 @@ export function useFrameKeys() {
     const onEscape = (e: KeyboardEvent) => {
       const { frame, params, settings, projectLayer, router, settingsNav, projectNav } =
         live.current;
+      // It lies over a layer too (layout.ts).
+      if (frame.layout.sidebar === "peek") return frame.closePeek();
       if (settings) return settingsNav.close();
       // A project's layer hears Esc itself while focus is in it. Focus gets out when the first Esc
       // leaves a field, and when the button it was on goes away.
       if (projectLayer) return projectNav.close();
-      if (frame.layout.sidebar === "peek") return frame.closePeek();
       if (frame.layout.agents === "over") return frame.toggleAgents();
       if (params.agentId && params.projectId && params.threadId) {
         // With a draft in a field, the first Esc only leaves the field (keeping the draft).

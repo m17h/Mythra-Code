@@ -142,6 +142,25 @@
   pointer-events: none;
 }
 
+/* The same at the top edge, once rows have scrolled under it. It takes no room in the list. */
+.list::before {
+  content: "";
+  position: sticky;
+  z-index: 1;
+  top: calc(var(--sp-4) * -1);
+  display: block;
+  height: var(--sp-16);
+  margin-bottom: calc(var(--sp-16) * -1);
+  background: linear-gradient(to top, transparent, var(--bg-app));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-1) linear;
+}
+
+.list[data-scrolled]::before {
+  opacity: 1;
+}
+
 /* A removed project's rows on their way out, over the list (projectsGlide.tsx) */
 .ghosts {
   position: absolute;

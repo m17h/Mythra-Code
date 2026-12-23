@@ -16,6 +16,7 @@ import { useAddProject } from "./AddProject.tsx";
 import { ChatList } from "./ChatList.tsx";
 import { EditHeader, RemoveBar } from "./cleanup/EditBar.tsx";
 import { CleanupProvider, useCleanup } from "./cleanup/selection.tsx";
+import { useCover } from "./cover.ts";
 import { NewThreadMenu } from "./NewThreadMenu.tsx";
 import { ProjectList } from "./ProjectList.tsx";
 import { ProjectsGlide } from "./projectsGlide.tsx";
@@ -42,16 +43,14 @@ function SidebarBody() {
   const cleanup = useCleanup();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { settings, chat } = useSearch({ strict: false }) as {
-    settings?: string;
-    chat?: boolean;
-  };
+  const { chat } = useSearch({ strict: false }) as { chat?: boolean };
+  const cover = useCover();
   const { needs } = useInbox();
   const { projects, status } = useProjects();
   const addProject = useAddProject();
   const settingsNav = useSettingsNav();
   const state = frame.layout.sidebar;
-  const here = (path: string) => !settings && pathname === path;
+  const here = (path: string) => !cover && pathname === path;
   const own = useMemo(() => userProjects(projects).map((p) => p.id as string), [projects]);
   const live = status?.phase === "live";
   const noProjects = live && own.length === 0;
@@ -108,7 +107,12 @@ function SidebarBody() {
               />
             }
           />
-          <NavRow icon="folder-plus" label="Add project" onClick={addProject.open} />
+          <NavRow
+            icon="folder-plus"
+            label="Add project"
+            current={cover === "add"}
+            onClick={addProject.open}
+          />
         </nav>
       )}
       <ProjectsGlide className={styles.list} ids={live ? own : null}>
@@ -135,7 +139,7 @@ function SidebarBody() {
             icon="gear"
             label="Settings"
             kbd="Ctrl+,"
-            current={settings !== undefined}
+            current={cover === "settings"}
             onClick={() => settingsNav.open()}
           />
         </div>

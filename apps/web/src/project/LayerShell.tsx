@@ -60,12 +60,15 @@ export function LayerShell({
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    // The sidebar peeking over it closes first (frame/keys.ts).
+    if (frame.layout.sidebar === "peek") return;
     e.preventDefault();
     if (typingTarget(e.target)) (e.target as HTMLElement).blur();
     else onClose();
   };
 
   if (!mounted) return null;
+  const { sidebar } = frame.layout;
   return (
     <section
       ref={layer}
@@ -77,10 +80,10 @@ export function LayerShell({
       onKeyDown={onKey}
     >
       <header className={styles.head} data-window-drag>
-        {frame.layout.sidebar === "closed" && (
+        {sidebar !== "open" && (
           <IconButton
             icon="sidebar"
-            label="Show sidebar"
+            label={sidebar === "peek" ? "Hide sidebar" : "Show sidebar"}
             kbd="Ctrl+B"
             data-sidebar-toggle=""
             onClick={frame.toggleSidebar}

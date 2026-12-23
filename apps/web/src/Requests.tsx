@@ -101,8 +101,13 @@ const HEADLINE: Record<string, string> = {
   outsideCheckout: "wants to work outside its checkout",
 };
 
+/** A command in its well is the whole of it: providers put it in the title too. A tool's title names it. */
+const inWell = (p: RequestPrompt | undefined) =>
+  p?.kind === "approval" && !!p.command && p.action !== "mcpTool";
+
 function headline(request: EntityOf<"request">, prompt: RequestPrompt | undefined): string {
-  if (prompt?.kind === "approval") return HEADLINE[prompt.action] ?? prompt.title;
+  if (prompt?.kind === "approval")
+    return HEADLINE[prompt.action] ?? (inWell(prompt) ? HEADLINE.command : prompt.title) ?? "";
   if (prompt?.kind === "question")
     return prompt.questions.length > 1
       ? `has ${prompt.questions.length} questions`
@@ -127,7 +132,8 @@ function RequestCard({ request, live }: { request: EntityOf<"request">; live: bo
   const skip = () => void send({ kind: "question", answers: [] });
   const next = () => card.current?.querySelector("form")?.requestSubmit();
   useRequestKeys(card, request, choices, disabled, questions ? { allow: next, deny: skip } : null);
-  const title = prompt?.kind === "approval" && HEADLINE[prompt.action] ? prompt.title : null;
+  const title =
+    prompt?.kind === "approval" && HEADLINE[prompt.action] && !inWell(prompt) ? prompt.title : null;
   return (
     <fieldset ref={card} disabled={disabled} className={styles.card}>
       <legend className={styles.head}>
