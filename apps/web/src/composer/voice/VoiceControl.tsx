@@ -3,8 +3,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useSettingsNav } from "../../routes/nav.ts";
+import { Icon } from "../../ui/Icon.tsx";
 import styles from "../Composer.module.css";
-import { Icon } from "../icons.tsx";
 import { Note, Tip } from "../parts.tsx";
 import { clock, comboLabel } from "./text.ts";
 import type { VoiceModel } from "./useVoice.ts";
@@ -20,7 +20,7 @@ export function VoiceControl({ voice }: { voice: VoiceModel }) {
           {phase === "transcribing" ? (
             <>
               <span className={styles.spin}>
-                <Icon name="spinner" size={14} />
+                <Icon name="arc" size={14} />
               </span>
               <span className={v.label}>Transcribing…</span>
             </>

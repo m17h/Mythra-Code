@@ -2,8 +2,8 @@
 import type { EntityOf } from "@mythra/client";
 import type { BlobRef } from "@mythra/protocol";
 import type { ReactNode } from "react";
+import { Icon } from "../ui/Icon.tsx";
 import styles from "./Composer.module.css";
-import { Icon } from "./icons.tsx";
 import { type Upload, usePreview } from "./uploads.ts";
 
 const MOD = typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
@@ -141,7 +141,7 @@ export function Thumbs({
           {!u.error && (
             <span className={styles.thumbBadge} aria-busy="true">
               <span className={styles.spin}>
-                <Icon name="spinner" size={14} />
+                <Icon name="arc" size={14} />
               </span>
             </span>
           )}
@@ -221,7 +221,7 @@ export function StopButton({ busy, onStop }: { busy: boolean; onStop: () => void
       >
         {busy ? (
           <span className={styles.spin}>
-            <Icon name="spinner" size={12} />
+            <Icon name="arc" size={12} />
           </span>
         ) : (
           <Icon name="stop" size={12} />

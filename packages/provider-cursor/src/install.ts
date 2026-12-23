@@ -4,6 +4,7 @@
 // only pick the newest build and run that Node.
 import { existsSync, readdirSync } from "node:fs";
 import { posix, win32 } from "node:path";
+import { envValue } from "@mythra/provider-kit";
 
 /** The oldest build the adapter was checked against (its ACP source and handshake). */
 export const MIN_CURSOR_VERSION = "2026.08.11";
@@ -21,11 +22,6 @@ export interface CursorInstall {
 
 const VERSION_DIR = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-(\d{2})-(\d{2})-(\d{2}))?-[a-f0-9]+$/;
 
-const lookup = (env: Readonly<Record<string, string | undefined>>, name: string) => {
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name.toUpperCase());
-  return key === undefined ? undefined : env[key];
-};
-
 /** Where the official installer puts the CLI. */
 export function installRoot(
   env: Readonly<Record<string, string | undefined>>,
@@ -33,7 +29,7 @@ export function installRoot(
   homeDir: string,
 ): string {
   if (platform === "win32") {
-    const local = lookup(env, "LOCALAPPDATA") ?? win32.join(homeDir, "AppData", "Local");
+    const local = envValue(env, "LOCALAPPDATA") ?? win32.join(homeDir, "AppData", "Local");
     return win32.join(local, "cursor-agent");
   }
   return posix.join(homeDir, ".local", "share", "cursor-agent");

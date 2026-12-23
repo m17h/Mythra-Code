@@ -7,7 +7,6 @@ import { Icon, Spinner } from "../ui/Icon.tsx";
 import { matches } from "../ui/keys.ts";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../ui/Menu.tsx";
 import { errorText, openLink, useRunConfig } from "./data.ts";
-import { DrawerIcon } from "./icons.tsx";
 import { RunCommands } from "./RunCommands.tsx";
 import styles from "./RunControl.module.css";
 import { openRunCommands, runName, runView, useRunActions, useRunShared } from "./runState.ts";
@@ -186,7 +185,7 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
                 }
                 onClick={() => void openPage(page)}
               >
-                <DrawerIcon name="external" />
+                <Icon name="external" size={14} />
                 Open
               </button>
             )}
@@ -200,7 +199,7 @@ export function RunControl({ threadId, projectId }: { threadId: string; projectI
                 disabled={!actions.canStart}
                 onClick={runNow}
               >
-                <DrawerIcon name="restart" />
+                <Icon name="restart" size={14} />
               </button>
             ) : (
               <button

@@ -1,7 +1,8 @@
 // The parts every Settings section is built from (round 3.2 pages.css .srow, base.css .switch,
 // visuals.css .choice): a section head, groups of rows (one bordered list under a 13 px title, never a
-// card in a card), switches, radio cards and the select opener for pickers.
+// card in a card), radio cards and the select opener for pickers.
 import { type ReactNode, useId } from "react";
+import { Icon } from "../ui/Icon.tsx";
 import type { OpenerProps } from "../ui/Picker/index.ts";
 import { radios } from "../ui/radios.ts";
 import styles from "./Settings.module.css";
@@ -72,31 +73,6 @@ export function Row({
   );
 }
 
-/** A switch: the knob springs, the track changes at once. Space and Enter toggle it. */
-export function Switch({
-  checked,
-  label,
-  onChange,
-  disabled,
-}: {
-  checked: boolean;
-  label: string;
-  onChange: (next: boolean) => void;
-  disabled?: boolean | undefined;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      className={styles.switch}
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-    />
-  );
-}
-
 export interface CardOption<T extends string> {
   value: T;
   title: string;
@@ -151,16 +127,7 @@ export function SelectOpener({
   return (
     <button {...props} className={styles.select} aria-label={label}>
       <span className={styles.selectValue}>{children}</span>
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className={styles.chev}>
-        <path
-          d="M3.75 6.25 8 10.5l4.25-4.25"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <Icon name="chevron-down" size={14} className={styles.chev} />
     </button>
   );
 }

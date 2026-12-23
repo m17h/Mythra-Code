@@ -1,7 +1,8 @@
 // A log block of command output (primitives.md › Log and terminal): mono, pre-wrap with a hanging
 // indent, ANSI colours from the tokens, URLs and file paths clickable through the shared detector
 // in @mythra/client (the same one M3.13's Run output and terminal use).
-import { detectTextLinks, type TextLink } from "@mythra/client";
+import { detectTextLinks } from "@mythra/client";
+import type { TextLink } from "@mythra/protocol";
 import { memo, type ReactNode, useMemo } from "react";
 import { unlessSelecting } from "../../ui/selecting.ts";
 import { type AnsiColor, parseAnsi, type Segment } from "./ansi.ts";

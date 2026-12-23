@@ -297,8 +297,10 @@ const scenarios: Record<string, Scenario> = {
       // the user.
       loopback.answers.push(add("notes.txt"), add("notes.txt"), add("other.txt"), note);
       loopback.answers.push({ say: "Noted again." });
-      const { sessionGrants } = first;
-      const again = await adapter().resume(first.init.sessionId, { ...ask, sessionGrants });
+      const again = await adapter().resume(first.init.sessionId, {
+        ...ask,
+        ...(first.sessionGrants ? { sessionGrants: first.sessionGrants } : {}),
+      });
       await answering(again, ["accept"]);
       await again.close();
     },

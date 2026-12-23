@@ -10,13 +10,14 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { EntityOf } from "@mythra/client";
+import { git } from "@mythra/git/testing";
 import type { ProviderId } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call } from "./mcp/testing.ts";
 import { findSpawnHelper, type ProcInfo } from "./testing/engine-process.ts";
 import { armHold, clearHolds, heldAt } from "./testing/holds.ts";
-import { git, KillFixture, type StartedThread } from "./testing/kill-fixture.ts";
+import { KillFixture, type StartedThread } from "./testing/kill-fixture.ts";
 
 const RUN = `node -e "setInterval(()=>console.log('tick'),100)"`;
 const ALLOW = { kind: "approval", optionId: "allow" } as const;

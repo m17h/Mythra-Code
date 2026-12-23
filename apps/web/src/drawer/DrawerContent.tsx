@@ -7,7 +7,6 @@ import { IconButton } from "../ui/Button.tsx";
 import { Icon, Spinner } from "../ui/Icon.tsx";
 import styles from "./Drawer.module.css";
 import { shellName, type Terminal, useRun, useRunConfig, useTerminals } from "./data.ts";
-import { DrawerIcon } from "./icons.tsx";
 import { logFor } from "./log.ts";
 import { RunPanel } from "./RunPanel.tsx";
 import { runName, runView } from "./runState.ts";
@@ -189,7 +188,7 @@ export function DrawerContent({ threadId, hide }: { threadId: string; hide: Reac
               setCleared((n) => n + 1);
             }}
           >
-            <DrawerIcon name="clear" />
+            <Icon name="clear" size={14} />
           </button>
         )}
         {hide}

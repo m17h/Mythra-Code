@@ -21,7 +21,7 @@ export function guiPath(o: GuiPathOptions): string {
   const sep = win ? ";" : ":";
   const entries: string[] = (o.inherited ?? "").split(sep).filter((e) => e.trim() !== "");
   if (o.binaryDir) entries.push(o.binaryDir);
-  const env = (name: string) => lookup(o.env, name, win);
+  const env = (name: string) => envValue(o.env, name, win);
 
   if (win) {
     const roots = [
@@ -68,12 +68,13 @@ export function pathKey(
   return Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "Path";
 }
 
-function lookup(
+/** A variable's value. Windows doesn't mind how a name is written: `Path` answers for `PATH`. */
+export function envValue(
   env: Readonly<Record<string, string | undefined>>,
   name: string,
-  win: boolean,
+  anyCase = true,
 ): string | undefined {
-  if (!win) return env[name];
+  if (!anyCase) return env[name];
   const key = Object.keys(env).find((k) => k.toUpperCase() === name.toUpperCase());
   return key === undefined ? undefined : env[key];
 }

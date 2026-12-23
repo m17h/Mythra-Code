@@ -12,7 +12,6 @@ import { useInbox } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { openDiskSpace } from "../disk/open.ts";
 import { useRunConfig } from "../drawer/data.ts";
-import { DrawerIcon } from "../drawer/icons.tsx";
 import { openRunCommands, runName, useRunActions } from "../drawer/runState.ts";
 import { openGuide } from "../frame/guide.ts";
 import { useFrame } from "../frame/state.tsx";
@@ -86,21 +85,15 @@ function useRunItems(
     const running = actions.run && runName(actions.run);
     const rest = (config?.commands ?? []).filter((c) => c.id !== actions.run?.commandId);
     return [
-      action(
-        "run",
-        "Restart",
-        <DrawerIcon name="restart" size={16} />,
-        () => void actions.start(),
-        {
-          sub: running,
-          keys: "F5",
-          keywords: [...keywords, "restart"],
-          suggested: true,
-          verb: "restart",
-          disabled: cantStart,
-          second: edit,
-        },
-      ),
+      action("run", "Restart", <Icon name="restart" size={16} />, () => void actions.start(), {
+        sub: running,
+        keys: "F5",
+        keywords: [...keywords, "restart"],
+        suggested: true,
+        verb: "restart",
+        disabled: cantStart,
+        second: edit,
+      }),
       action("run-stop", "Stop the run", icon("stop"), actions.stop, {
         sub: running,
         keys: "Shift+F5",

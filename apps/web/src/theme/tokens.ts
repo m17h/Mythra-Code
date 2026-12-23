@@ -6,137 +6,26 @@
  * In CSS and inline styles, write `var(--token)`.
  */
 
-/** Every token in styles/tokens.css that code reads, without the leading `--`. Add a token to both. */
-const TOKENS = [
-  // Surfaces and text
-  "bg-app",
-  "bg-panel",
-  "bg-content",
-  "bg-raised",
-  "bg-sunken",
-  "bg-bubble",
-  "bg-overlay",
-  "scrim",
-  "text-1",
-  "text-prose",
-  "text-2",
-  "text-3",
-  "text-4",
-  // Lines, fills, the primary button
-  "line-1",
-  "line-2",
-  "line-3",
-  "fill-hover",
-  "fill-press",
-  "fill-selected",
-  "fill-quiet",
-  "key",
-  "key-hover",
-  "on-key",
-  // Accent, status, focus
-  "accent",
-  "accent-text",
-  "accent-soft",
-  "accent-line",
-  "on-accent",
-  "positive",
-  "positive-soft",
-  "negative",
-  "negative-soft",
-  "live",
-  "focus",
-  "link",
-  "selection",
-  "tip-bg",
-  "tip-fg",
-  "tip-line",
-  // Code, diff, terminal, charts
-  "diff-add",
-  "diff-del",
-  "ansi-green",
-  "ansi-red",
-  "ansi-yellow",
-  "ansi-blue",
-  "ansi-magenta",
-  "ansi-cyan",
-  "chart-bar",
-  "chart-grid",
-  // Elevation
-  "shadow-1",
-  "shadow-2",
-  "shadow-3",
-  "shadow-composer",
-  // Type
-  "font-ui",
-  "font-display",
-  "font-chat",
-  "font-mono",
-  "fs-caption",
-  "fs-meta",
-  "fs-ui",
-  "fs-row",
-  "fs-body",
-  "fs-code",
-  "fs-title",
-  "fs-heading",
-  "fs-display",
-  "fs-hero",
-  "lh-caption",
-  "lh-meta",
-  "lh-ui",
-  "lh-row",
-  "lh-body",
-  "lh-code",
-  "lh-title",
-  "lh-heading",
-  "lh-display",
-  "lh-hero",
-  // Sizes the layout code reads
-  "row-h",
-  "control-h",
-  "control-h-sm",
-  "control-h-lg",
-  "toolbar-h",
-  "pane-head-h",
-  "caption-zone",
-  "sidebar-w",
-  "sidebar-min",
-  "sidebar-max",
-  "agents-w",
-  "agents-min",
-  "agents-max",
-  "drawer-h",
-  "drawer-min",
-  "conv-min",
-  "layer-min",
-  "measure",
-  // Motion
-  "dur-1",
-  "dur-2",
-  "dur-3",
-  "dur-4",
-  "dur-5",
-  "dur-exit",
-  "dur-layer-exit",
-  "dur-sheen",
-  "stagger",
-  "stagger-line",
-  "delay-room",
-  "delay-push",
-  "tip-delay",
-  "tip-warm",
-  "ease-glide",
-  "ease-out",
-  "ease-in",
-  "ease-in-out",
-  "spring-snap",
-  "spring-pop",
-  "rise",
-  "nudge",
-  "push",
-  "pop-from",
-] as const;
-export type Token = (typeof TOKENS)[number];
+/** The tokens in styles/tokens.css that code reads, without the leading `--`. Add one here to read it. */
+export type Token =
+  | "sidebar-min"
+  | "sidebar-max"
+  | "agents-min"
+  | "agents-max"
+  | "drawer-min"
+  | "conv-min"
+  | "layer-min"
+  | "dur-4"
+  | "dur-5"
+  | "dur-exit"
+  | "dur-layer-exit"
+  | "delay-room"
+  | "tip-delay"
+  | "tip-warm"
+  | "ease-glide"
+  | "ease-out"
+  | "ease-in-out"
+  | "spring-snap";
 
 function rootStyle(el?: Element): CSSStyleDeclaration {
   return getComputedStyle(el ?? document.documentElement);

@@ -18,6 +18,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Composer } from "../composer/Composer.tsx";
 import { connectWeb } from "../data/connect.ts";
 import { EngineContext } from "../data/hooks.ts";
+import { until } from "../testing/until.ts";
 import { FeedbackButton } from "./FeedbackButton.tsx";
 import { findPassage, pick } from "./passage.ts";
 
@@ -98,10 +99,6 @@ async function mount(threadId = A.id) {
     );
   });
   await act(() => waitFor(c, (s) => s.topics.get(`thread:${threadId}`)?.phase === "live"));
-}
-
-async function until(ok: () => boolean) {
-  while (!ok()) await act(() => new Promise((r) => setTimeout(r, 5)));
 }
 
 const button = () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Feedback");

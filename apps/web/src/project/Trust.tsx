@@ -3,8 +3,9 @@
 import type { ProjectId } from "@mythra/protocol";
 import { useCommand } from "../data/commands.ts";
 import { Button } from "../ui/Button.tsx";
+import { Switch } from "../ui/Switch.tsx";
 import { useProjectTopic } from "./data.ts";
-import { Group, Problem, Row, Rows, Switch } from "./parts.tsx";
+import { Group, Problem, Row, Rows } from "./parts.tsx";
 
 const WHY =
   "Run, checks and worktree setup run commands from this folder on your PC. Trust it only if you know where its code comes from.";
@@ -41,7 +42,7 @@ export function TrustRow({ projectId }: { projectId: ProjectId }) {
     <>
       <Row title="Trust this project" desc={WHY}>
         <Switch
-          on={project?.trusted ?? false}
+          checked={project?.trusted ?? false}
           label="Trust this project"
           disabled={!project || trust.disabled}
           onChange={(on) => void trust.run({ projectId, trusted: on })}

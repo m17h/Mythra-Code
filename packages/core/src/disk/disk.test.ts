@@ -1,9 +1,9 @@
 // The disk budget on a real engine, Git and the scripted fake provider (M4.6, protocol.md §5.10b):
 // what Mythra's worktrees take is measured in the background and kept across a restart, and cleanup
 // removes only what's safe to remove, and says why the rest stays.
-import { execFileSync } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { git } from "@mythra/git/testing";
 import type { DiskFolder, DiskUsage, LandInventory } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,9 +17,6 @@ afterEach(async () => {
   await h?.close();
   h = null;
 });
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" });
 
 const usage = async (x: Harness) => (await x.snapshot<{ usage: DiskUsage }>("disk")).usage;
 

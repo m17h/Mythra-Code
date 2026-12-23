@@ -8,23 +8,20 @@
 // (seed-second-opinion.ts), what Git gets in the way of (seed-git.ts), and Land's scenes (seed-land.ts). Threads are created one at a time, so
 // each session takes the script queued for it. Agent tools are called through `/mcp` with the
 // session's own credential, as a provider would.
-import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { engine } from "@mythra/core";
-import { type Principal, type ProviderInfo, Scope, type ThreadSnapshot } from "@mythra/protocol";
+import type { ProviderInfo, ThreadSnapshot } from "@mythra/protocol";
 import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
 import { CHAT_LINKS_TURN, CHAT_QUESTION_TURN } from "./chat-scripts.ts";
-import type { RoutedSlot } from "./routed-adapter.ts";
 import { samplePng } from "./sample-png.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
 import { seedAttempts, seedPair } from "./seed-attempts.ts";
 import { seedCriteria } from "./seed-criteria.ts";
 import { ORBIT_FILES, seedGit } from "./seed-git.ts";
+import { addProject, askFirst, ok, type Slots } from "./seed-kit.ts";
 import { seedLand } from "./seed-land.ts";
 import { LONG_ASKS, LONG_BEFORE, LONG_NEXT } from "./seed-long.ts";
 import { writePictures } from "./seed-pictures.ts";
@@ -32,14 +29,6 @@ import { planFiles, seedPlan } from "./seed-plan.ts";
 import { askToSave, RUN_SETUP_TURN, SHOP_FILES } from "./seed-run.ts";
 import { seedSecondOpinions } from "./seed-second-opinion.ts";
 import { LAST, SHOWN, SHOWN_TURNS, VISUALS_TURNS } from "./seed-visuals.ts";
-
-const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
-const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
-
-export interface Slots {
-  codex: { slot: RoutedSlot; model: string };
-  claude: { slot: RoutedSlot; model: string };
-}
 
 type Provider = keyof Slots;
 type Wait = "completed" | "ended" | "running" | "request";
@@ -58,8 +47,8 @@ export class Seeder {
 
   async run(projectsDir: string): Promise<void> {
     await this.#codexOnKey();
-    const web = await this.#project(join(projectsDir, "acme-web"), WEB_FILES);
-    const api = await this.#project(join(projectsDir, "billing-api"), API_FILES);
+    const web = await addProject(this.#e, join(projectsDir, "acme-web"), WEB_FILES);
+    const api = await addProject(this.#e, join(projectsDir, "billing-api"), API_FILES);
     const png = samplePng();
 
     const dark = await this.#thread(web, "codex", "Add a dark mode toggle", S.darkModeTurns(png), {
@@ -118,7 +107,7 @@ export class Seeder {
     const retryAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
     await seedAccounts({ e: this.#e, slots: this.#slots, projectId: api, retryAt, log: this.#log });
     const planDir = join(projectsDir, "mythra-code");
-    const plan = await this.#project(planDir, planFiles());
+    const plan = await addProject(this.#e, planDir, planFiles());
     await seedPlan({ ...this.#scene(), projectId: plan, dir: planDir }).catch((err: Error) =>
       this.#log(`seed: plan scene cut short: ${err.message}`),
     );
@@ -128,11 +117,13 @@ export class Seeder {
       .then(() => seedPair(ledger, api))
       .catch((err: Error) => this.#log(`seed: attempts cut short: ${err.message}`));
     const orbitDir = join(projectsDir, "orbit");
-    const orbit = await this.#project(orbitDir, ORBIT_FILES);
+    const orbit = await addProject(this.#e, orbitDir, ORBIT_FILES);
     await seedGit({ ...this.#scene(), projectId: orbit, dir: orbitDir }).catch((err: Error) =>
       this.#log(`seed: Git scenes cut short: ${err.message}`),
     );
-    const shop = await this.#project(join(projectsDir, "corner-shop"), SHOP_FILES, false);
+    const shop = await addProject(this.#e, join(projectsDir, "corner-shop"), SHOP_FILES, {
+      trusted: false,
+    });
     const setUp = await this.#thread(shop, "claude", "Set up the Run button", [RUN_SETUP_TURN], {
       wait: "running",
     });
@@ -149,7 +140,7 @@ export class Seeder {
   /** `--long`: one long conversation whose next answers stream, and a short one to switch to. */
   async runLong(projectsDir: string): Promise<void> {
     await this.#codexOnKey();
-    const web = await this.#project(join(projectsDir, "acme-web"), WEB_FILES);
+    const web = await addProject(this.#e, join(projectsDir, "acme-web"), WEB_FILES);
     await this.#thread(web, "claude", "How should we name feature flags?", [S.CHAT_FLAGS_TURN]);
     const asks = { worktree: true, wait: "request" } as const;
     const port = await this.#thread(web, "codex", "Port the session store", [...LONG_ASKS], asks);
@@ -293,32 +284,6 @@ export class Seeder {
     );
   }
 
-  async #project(dir: string, files: Record<string, string>, trusted = true): Promise<string> {
-    for (const [rel, body] of Object.entries(files)) {
-      mkdirSync(join(dir, rel, ".."), { recursive: true });
-      writeFileSync(join(dir, rel), body);
-    }
-    const git = (...args: string[]) =>
-      execFileSync("git", args, {
-        cwd: dir,
-        stdio: "pipe",
-        env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-      });
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "dev-ui@example.invalid");
-    git("config", "user.name", "Dev UI");
-    git("config", "commit.gpgsign", "false");
-    git("add", ".");
-    git("commit", "-q", "-m", "Initial commit");
-    const { projectId } = await this.#ok<{ projectId: string }>("project.add", { path: dir });
-    if (!trusted) return projectId; // as a project the user just added
-    const row = await this.#e.store.get<{ rev: number }>("SELECT rev FROM projects WHERE id = ?", [
-      projectId,
-    ]);
-    await this.#ok("project.trust", { projectId, trusted: true }, row?.rev);
-    return projectId;
-  }
-
   /** A thread in the project, or a chat when `projectId` is null. */
   async #thread(
     projectId: string | null,
@@ -327,12 +292,8 @@ export class Seeder {
     turns: FakeTurn[],
     o: { worktree?: boolean; wait?: Wait } = {},
   ): Promise<{ threadId: string; server: McpServerConfig | null }> {
-    const { slot, model } = this.#slots[provider];
-    // The provider's own "ask first" mode: mode ids are provider-native.
-    const modes = slot.adapter.capabilities(model, NO_AUTH).permissionModes;
-    const permissionMode = modes.find((m) => m.level === "ask")?.id ?? "ask";
-    const opened = slot.next({ turns });
-    const binding = { provider, model, permissionMode };
+    const opened = this.#slots[provider].slot.next({ turns });
+    const binding = askFirst({ slots: this.#slots }, provider);
     const { threadId } = await this.#ok<{ threadId: string }>(
       projectId === null ? "chat.create" : "thread.create",
       projectId === null
@@ -392,11 +353,8 @@ export class Seeder {
     return r.content[0]?.text ?? "";
   }
 
-  async #ok<T = unknown>(method: string, args: unknown, expectRev?: number): Promise<T> {
-    const cmd = { id: randomUUID(), ...(expectRev === undefined ? {} : { expectRev }) };
-    const r = await this.#e.dispatch(PRINCIPAL, { method, params: { cmd, args } });
-    if (!r.ok) throw new Error(`seed: ${method}: ${r.error.message}`);
-    return (r.result as { result: T }).result;
+  #ok<T = unknown>(method: string, args: unknown, expectRev?: number): Promise<T> {
+    return ok<T>(this.#e, method, args, expectRev);
   }
 }
 

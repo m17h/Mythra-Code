@@ -651,7 +651,7 @@ width with 16 px sides; printed, it's light.
 **Waiting on round 3.2** (rule 23, decision 0007, M3.21). Charts, diagrams, HTML pages and images as
 timeline items: inline preview, one click to full size, view source, save. Until it lands, know the
 constraints: agent HTML renders in a sandboxed frame with no access to the app or network; charts use
-`--chart-bar` / `--chart-grid` with the current period in ink, never the accent.
+`--series-1` to `--series-4` in that order, never the accent.
 
 **Look.** An agent's page starts out looking like the app (`apps/web/src/visuals/base.ts`). The frame carries
 Mythra's tokens as CSS variables (surfaces, text, lines, status, `--series-1` to `--series-4`, radii) and a small

@@ -11,7 +11,7 @@ export {
   type MythraClient,
 } from "./client.ts";
 export { CallError } from "./errors.ts";
-export { detectTextLinks, type TextLink } from "./links.ts";
+export { detectTextLinks } from "./links.ts";
 export { topicKey } from "./normalize.ts";
 export * from "./selectors.ts";
 export type { SocketFactory, SocketLike } from "./socket.ts";

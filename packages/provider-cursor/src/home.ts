@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import type { AuthSource } from "@mythra/protocol";
+import { envValue } from "@mythra/provider-kit";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
 /** Larger than any real `cli-config.json` (the user's is about 5 KB); bigger ones aren't copied. */
@@ -26,11 +27,7 @@ export interface CursorHome {
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-const lookup = (env: Env, name: string) => {
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name.toUpperCase());
-  const v = key === undefined ? undefined : env[key]?.trim();
-  return v ? v : undefined;
-};
+const lookup = (env: Env, name: string) => envValue(env, name)?.trim() || undefined;
 const pathFor = (platform: NodeJS.Platform) => (platform === "win32" ? win32 : posix);
 
 export function cursorHome(root: string, platform: NodeJS.Platform): CursorHome {

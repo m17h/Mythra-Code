@@ -6,10 +6,11 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { userProjects } from "../data/chats.ts";
 import { useClient, useProjects } from "../data/hooks.ts";
 import { Menu, MenuItem } from "../ui/Menu.tsx";
+import { Switch } from "../ui/Switch.tsx";
 import { starterInstructions } from "./config.ts";
 import { message, useEngineQuery, useInstructions, useProjectTopic } from "./data.ts";
 import styles from "./Editor.module.css";
-import { Cards, Group, Loading, Problem, parts, SectionHead, Switch } from "./parts.tsx";
+import { Cards, Group, Loading, Problem, parts, SectionHead } from "./parts.tsx";
 import { RootFiles, rootFiles } from "./RootFiles.tsx";
 import type { StepHandle } from "./SetupFolder.tsx";
 import { relTo } from "./Sync.tsx";
@@ -220,7 +221,7 @@ function NewInstructions({
               />
             </div>
             <div className={styles.foot}>
-              <Switch on={link} label="Have CLAUDE.md import AGENTS.md" onChange={setLink} />
+              <Switch checked={link} label="Have CLAUDE.md import AGENTS.md" onChange={setLink} />
               <span>Have CLAUDE.md import it, so Claude Code reads the same rules</span>
             </div>
           </div>

@@ -7,11 +7,11 @@ import type { EntityOf } from "@mythra/client";
 import { type ComponentProps, useEffect, useState } from "react";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Picker, PickerFoot, PickerItem } from "../ui/Picker/index.ts";
 import { useUsage } from "../usage/data.ts";
 import { type Account, accountOf, accountsToShow, cannotTake } from "./accounts.ts";
 import styles from "./Composer.module.css";
-import { Icon } from "./icons.tsx";
 import { keepAccount, lastAccount } from "./lastShown.ts";
 
 type Provider = EntityOf<"provider">;
@@ -22,7 +22,7 @@ function AccountChip({ name, ...props }: { name: string } & ComponentProps<"butt
       <Icon name="person" size={14} />
       <span className={styles.chipText}>{name}</span>
       <span className={styles.chev}>
-        <Icon name="chevron" size={12} />
+        <Icon name="chevron-down" size={12} />
       </span>
     </button>
   );

@@ -1,7 +1,7 @@
 // Finding the Codex executable and reading its version, passively: `--version` only, bounded.
 import { existsSync, statSync } from "node:fs";
 import { posix, win32 } from "node:path";
-import { buildProviderEnv, type ProcessLauncher } from "@mythra/provider-kit";
+import { buildProviderEnv, envValue, type ProcessLauncher } from "@mythra/provider-kit";
 
 export interface Candidate {
   path: string;
@@ -14,11 +14,6 @@ export interface FoundCodex {
   source: Candidate["source"];
   identity: string;
 }
-
-const lookup = (env: Readonly<Record<string, string | undefined>>, name: string) => {
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name.toUpperCase());
-  return key === undefined ? undefined : env[key];
-};
 
 /**
  * Candidates in order: the override, the official installer, npm's native binary (never the
@@ -35,20 +30,20 @@ export function codexCandidates(
   const win = platform === "win32";
   const p = win ? win32 : posix;
   const out: Candidate[] = [];
-  const override = lookup(env, "MYTHRA_CODE_CODEX_PATH");
+  const override = envValue(env, "MYTHRA_CODE_CODEX_PATH");
   if (override) out.push({ path: override, source: "override" });
   if (win) {
-    const installDir = lookup(env, "CODEX_INSTALL_DIR");
+    const installDir = envValue(env, "CODEX_INSTALL_DIR");
     if (installDir) {
       out.push({ path: p.join(installDir, "bin", "codex.exe"), source: "official" });
       out.push({ path: p.join(installDir, "codex.exe"), source: "official" });
     }
-    const local = lookup(env, "LOCALAPPDATA") ?? p.join(homeDir, "AppData", "Local");
+    const local = envValue(env, "LOCALAPPDATA") ?? p.join(homeDir, "AppData", "Local");
     out.push({
       path: p.join(local, "Programs", "OpenAI", "Codex", "bin", "codex.exe"),
       source: "official",
     });
-    const appData = lookup(env, "APPDATA") ?? p.join(homeDir, "AppData", "Roaming");
+    const appData = envValue(env, "APPDATA") ?? p.join(homeDir, "AppData", "Roaming");
     const pkg = p.join(
       appData,
       "npm",
@@ -87,7 +82,7 @@ export function codexCandidates(
     out.push({ path: p.join(homeDir, ".local", "bin", "codex"), source: "known" });
     out.push({ path: p.join(homeDir, ".npm-global", "bin", "codex"), source: "known" });
   }
-  const path = lookup(env, "PATH") ?? "";
+  const path = envValue(env, "PATH") ?? "";
   for (const dir of path.split(win ? ";" : ":")) {
     if (dir.trim() === "" || /[\\/]WindowsApps[\\/]?$/i.test(dir)) continue;
     out.push({ path: p.join(dir.trim(), win ? "codex.exe" : "codex"), source: "path" });

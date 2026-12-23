@@ -7,11 +7,11 @@ import { useModels } from "../composer/useModels.ts";
 import { useCommand } from "../data/commands.ts";
 import { RunCommandList } from "../drawer/RunCommandList.tsx";
 import { Button } from "../ui/Button.tsx";
-import { Spinner } from "../ui/Icon.tsx";
+import { Icon, Spinner } from "../ui/Icon.tsx";
+import { Switch } from "../ui/Switch.tsx";
 import { EditableCommand } from "./Commands.tsx";
 import { useAgentConfig, useEngineQuery, useProjectTopic, useReadyProviders } from "./data.ts";
-import { PIcon } from "./icons.tsx";
-import { Calm, Group, Problem, parts, Row, Rows, SectionHead, Switch } from "./parts.tsx";
+import { Calm, Group, Problem, parts, Row, Rows, SectionHead } from "./parts.tsx";
 import { TrustAsk } from "./Trust.tsx";
 
 /** Which model Find run command asks: the project's Threads model, else a ready provider's default. */
@@ -65,7 +65,7 @@ export function RunGroup({ projectId }: { projectId: ProjectId }) {
           }
           onClick={() => finder && void find.run({ projectId, ...finder })}
         >
-          {!find.pending && !finding && <PIcon name="search" />}
+          {!find.pending && !finding && <Icon name="search" size={14} />}
           Find run command
         </Button>
       }
@@ -153,7 +153,7 @@ export function ChecksGroup({ projectId }: { projectId: ProjectId }) {
                 </Button>
               )}
               <Switch
-                on={c.state !== "disabled"}
+                checked={c.state !== "disabled"}
                 label={`Run ${c.name}`}
                 disabled={enable.disabled}
                 onChange={(on) => void enable.run({ checkId: c.id as CheckId, enabled: on })}

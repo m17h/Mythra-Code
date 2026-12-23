@@ -249,15 +249,3 @@ export function bindingDiff(queued: Binding, current: Binding): BindingDiff | nu
   }
   return Object.keys(diff).length === 0 ? null : (diff as BindingDiff);
 }
-
-/** §4.3: the engine-wide gate. Closed only delays (`waitingFor = dispatchGate`); it never holds. */
-export function dispatchGate(f: {
-  readonly engine: "ready" | "draining" | "stopping";
-  readonly diskFull: boolean;
-  readonly providerReady: boolean;
-}): { readonly open: true } | { readonly open: false; readonly reason: string } {
-  if (f.engine !== "ready") return { open: false, reason: "draining" };
-  if (f.diskFull) return { open: false, reason: "diskFull" };
-  if (!f.providerReady) return { open: false, reason: "providerNotReady" };
-  return { open: true };
-}

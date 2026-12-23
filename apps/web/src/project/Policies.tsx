@@ -4,8 +4,9 @@ import type { AccessLevel, EffectiveAgentSettings, ResolvedAgentConfig } from "@
 import { type CardOption, Choices } from "../settings/parts.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
+import { Switch } from "../ui/Switch.tsx";
 import { depthFor, originLabel, type Patch, shownDepth } from "./config.ts";
-import { Group, parts, Row, Rows, Stepper, Switch } from "./parts.tsx";
+import { Group, parts, Row, Rows, Stepper } from "./parts.tsx";
 
 interface Props {
   effective: EffectiveAgentSettings;
@@ -140,7 +141,7 @@ export function SubagentGroup(props: Props) {
           )}
         >
           <Switch
-            on={on}
+            checked={on}
             label="Agents may start sub-agents"
             disabled={disabled}
             onChange={(v) => write({ subagents: { maxDepth: depthFor(v) } })}
@@ -240,7 +241,7 @@ export function FollowUpGroup(props: Props) {
           )}
         >
           <Switch
-            on={f.agentsMayLaunch}
+            checked={f.agentsMayLaunch}
             label="Agents may start threads"
             disabled={disabled}
             onChange={(v) => write({ followUps: { agentsMayLaunch: v } })}

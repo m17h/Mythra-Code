@@ -4,11 +4,11 @@
 // password field (never in React state, so never mirrored into a `value` attribute); the field is
 // emptied the moment the engine accepts it, and the key is never logged.
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../composer/icons.tsx";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { callFailure, useVoiceStatus } from "./data.ts";
 import foldStyles from "./Fold.module.css";
 import { Fold, Line } from "./Fold.tsx";

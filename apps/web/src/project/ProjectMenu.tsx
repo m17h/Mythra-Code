@@ -7,11 +7,11 @@ import { openRemoveProject } from "../frame/cleanup/RemoveProject.tsx";
 import { planPath } from "../plan/nav.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { IconButton } from "../ui/Button.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { SHOW_IN_FILES } from "../ui/keys.ts";
 import { Menu, MenuItem, MenuSeparator } from "../ui/Menu.tsx";
 import { useToast } from "../ui/Toast.tsx";
 import { message } from "./data.ts";
-import { PIcon } from "./icons.tsx";
 import { useProjectNav } from "./nav.ts";
 
 /** The project row's menu in the sidebar: its plan, its page by section, setting it up again, its folder, and removing it. */
@@ -53,16 +53,25 @@ export function ProjectMenu({ project }: { project: EntityOf<"project"> }) {
           <MenuSeparator />
         </>
       )}
-      <MenuItem icon={<PIcon name="book" />} onSelect={() => nav.openSettings(id, "instructions")}>
+      <MenuItem
+        icon={<Icon name="book-closed" size={14} />}
+        onSelect={() => nav.openSettings(id, "instructions")}
+      >
         Instructions
       </MenuItem>
       <MenuItem icon="agents" onSelect={() => nav.openSettings(id, "agents")}>
         Agents
       </MenuItem>
-      <MenuItem icon={<PIcon name="checks" />} onSelect={() => nav.openSettings(id, "checks")}>
+      <MenuItem
+        icon={<Icon name="checks" size={14} />}
+        onSelect={() => nav.openSettings(id, "checks")}
+      >
         Checks & Run
       </MenuItem>
-      <MenuItem icon={<PIcon name="sparkle" />} onSelect={() => nav.openSettings(id, "skills")}>
+      <MenuItem
+        icon={<Icon name="sparkle" size={14} />}
+        onSelect={() => nav.openSettings(id, "skills")}
+      >
         Skills
       </MenuItem>
       <MenuItem icon="sliders" onSelect={() => nav.openSettings(id, "general")}>

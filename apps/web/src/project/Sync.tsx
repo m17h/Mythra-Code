@@ -7,10 +7,10 @@ import { useRef, useState } from "react";
 import { useClient } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { Switch } from "../ui/Switch.tsx";
 import { unlinkClaude } from "./config.ts";
 import { message } from "./data.ts";
 import styles from "./Editor.module.css";
-import { Switch } from "./parts.tsx";
 
 type Overview = CallResult<"instructions.overview">;
 export type SyncStatus = Overview["sync"][number];
@@ -102,7 +102,7 @@ export function SyncSwitch({
   return (
     <>
       <Switch
-        on={on}
+        checked={on}
         label={label}
         disabled={!can || act.pending}
         onChange={(v) => void (v ? act.link() : act.unlink())}

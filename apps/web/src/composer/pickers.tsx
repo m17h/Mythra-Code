@@ -3,6 +3,7 @@
 import { type AccessLevel, type BindingInput, findModel } from "@mythra/protocol";
 import { useEffect } from "react";
 import { ModelPopover } from "../model-picker/ModelPopover.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Picker, PickerFoot, PickerItem } from "../ui/Picker/index.ts";
 import {
   ACCESS,
@@ -17,7 +18,6 @@ import {
   type Provider,
 } from "./binding.ts";
 import styles from "./Composer.module.css";
-import { Icon } from "./icons.tsx";
 import { keepModel, lastModel, modelName } from "./lastShown.ts";
 import { ProviderLogo } from "./ProviderLogo.tsx";
 
@@ -95,7 +95,7 @@ export function ModelPicker({
           <span className={styles.chipText}>{name}</span>
           {effort && <span className={styles.chipSub}>{effortLabel(effort)}</span>}
           <span className={styles.chev}>
-            <Icon name="chevron" size={12} />
+            <Icon name="chevron-down" size={12} />
           </span>
         </button>
       )}
@@ -152,7 +152,7 @@ export function AccessPicker({
               {isReadOnly ? "Read only" : `Asks ${parent.name}`}
             </span>
             <span className={styles.chev}>
-              <Icon name="chevron" size={12} />
+              <Icon name="chevron-down" size={12} />
             </span>
           </button>
         )}
@@ -196,7 +196,7 @@ export function AccessPicker({
           <Icon name="shield" size={14} />
           <span className={styles.chipText}>{levelLabel}</span>
           <span className={styles.chev}>
-            <Icon name="chevron" size={12} />
+            <Icon name="chevron-down" size={12} />
           </span>
         </button>
       )}

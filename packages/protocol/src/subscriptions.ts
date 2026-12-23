@@ -113,7 +113,6 @@ export const NOTIFICATIONS = {
   "engine.notice": EngineNotice,
   "visual.check": VisualCheckAsk,
 } as const;
-export type NotificationName = keyof typeof NOTIFICATIONS;
 
 /** Whether `op` may appear in a delta batch for `topic` (§3.4 table). */
 export function isOpAllowedForTopic(topic: TopicName, op: DeltaOpInput): boolean {

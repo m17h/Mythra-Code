@@ -6,11 +6,12 @@
 // the attempt; cleanup keeps it while a terminal holds its lease or it has uncommitted work; a
 // drain that waits (an update) lets a running Land finish; a leftover Git lock is removed only when no
 // Git command runs there; a Keep it blocked is finished when asked.
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { git } from "@mythra/git/testing";
 import type { Item, LandPreview, LandRecord, ThreadSnapshot } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeGh } from "../dev/fake-gh.ts";
@@ -23,14 +24,6 @@ afterEach(async () => {
 });
 
 const slash = (p: string) => p.replaceAll("\\", "/");
-
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], {
-    cwd,
-    encoding: "utf8",
-    stdio: "pipe",
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-  }).trim();
 
 /** One turn that waits for an approval, so the test makes the agent's edits meanwhile. */
 const editing: NonNullable<HarnessOptions["claude"]> = {

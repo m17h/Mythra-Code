@@ -18,6 +18,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectWeb } from "../data/connect.ts";
 import { EngineContext } from "../data/hooks.ts";
 import { SEEN_MS } from "../requestKeys.ts";
+import { until } from "../testing/until.ts";
 import { Composer } from "./Composer.tsx";
 
 const provider = {
@@ -142,9 +143,6 @@ function key(init: KeyboardEventInit) {
 
 const calls = (method: string) => engine.requests.filter((r) => r.method === method);
 
-async function until(ok: () => boolean) {
-  while (!ok()) await act(() => new Promise((r) => setTimeout(r, 5)));
-}
 const options = () => [...host.querySelectorAll('[role="option"]')].map((o) => o.textContent);
 
 it("keeps each thread's draft to itself, and keeps what was typed while the engine was away", async () => {

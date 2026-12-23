@@ -6,7 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./testing": "./src/store/testing/new-store.ts"
+    "./testing": "./src/testing.ts"
   },
   "dependencies": {
     "@mythra/git": "workspace:*",

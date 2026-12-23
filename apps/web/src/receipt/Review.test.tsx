@@ -16,6 +16,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
+import { until } from "../testing/until.ts";
 import { Changes } from "./Changes.tsx";
 import { RequestChanges } from "./RequestChanges.tsx";
 
@@ -76,9 +77,6 @@ const button = (text: string) =>
 const area = () => document.body.querySelector("textarea");
 const sent = (method: string) => engine.requests.filter((r) => r.method === method);
 
-async function until(pred: () => unknown) {
-  while (!pred()) await act(() => new Promise((r) => setTimeout(r, 5)));
-}
 async function type(text: string) {
   await act(async () => {
     const el = area() as HTMLTextAreaElement;

@@ -3,12 +3,12 @@
 // them at once so nobody has to switch to find out.
 import type { ProjectId } from "@mythra/protocol";
 import { useState } from "react";
+import { Icon } from "../ui/Icon.tsx";
 import { Tabs } from "../ui/Tabs.tsx";
 import { useFileSwitch } from "./Discard.tsx";
 import { useProviderName } from "./data.ts";
 import styles from "./Editor.module.css";
 import { InstructionFile, type Layer, type Overview } from "./Instructions.tsx";
-import { PIcon } from "./icons.tsx";
 import { syncFor } from "./Sync.tsx";
 
 const ORDER = ["agents", "claude", "claudeDir", "agentsOverride", "claudeLocal"];
@@ -51,7 +51,7 @@ export function RootFiles({
             items={files.map((l, i) => ({
               id: String(i),
               label: nameOf(l),
-              icon: <PIcon name="file" />,
+              icon: <Icon name="file" size={14} />,
             }))}
             value={String(at)}
             onChange={(i) => {

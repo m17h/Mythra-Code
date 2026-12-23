@@ -84,3 +84,13 @@ export function initRepo(dir: string, o: InitOptions = {}): void {
     git("commit", "-q", "-m", "init");
   });
 }
+
+/** Runs Git in `cwd` as the test's own user, never with the PC's settings; its output, trimmed. */
+export const git = (cwd: string, ...args: string[]): string =>
+  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], {
+    cwd,
+    encoding: "utf8",
+    stdio: "pipe",
+    windowsHide: true,
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
+  }).trim();

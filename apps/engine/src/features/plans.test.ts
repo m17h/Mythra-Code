@@ -3,9 +3,9 @@
 // once however often the button is clicked; an item is ticked only after its work landed, with the
 // change that was shown and nothing else; while there's something to decide, or an agent works in the
 // folder, nothing is written.
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { git } from "@mythra/git/testing";
 import type {
   CommandName,
   LandPreview,
@@ -34,14 +34,6 @@ Deliverable: the notes say what we decided.
 `;
 
 let h: FeatureHarness;
-
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], {
-    cwd,
-    encoding: "utf8",
-    stdio: "pipe",
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-  }).trim();
 
 const planFile = () => join(h.projectDir, "PLAN.md");
 const planNow = () => readFileSync(planFile(), "utf8");

@@ -47,7 +47,7 @@ docs disagree, these docs win, and the difference is called out. Never open or c
   for. Shadows, motion and z-index have no utilities: they belong to primitives. Never use `dark:`;
   tokens switch by themselves.
 - **TypeScript** that needs a value (Web Animations, a chart canvas) reads it from the CSS through
-  `src/theme/tokens.ts` (`timing("dur-4", "ease-glide")`, `readToken("accent")`), so nothing is
+  `src/theme/tokens.ts` (`timing("dur-4", "ease-glide")`, `readToken("ease-glide")`), so nothing is
   restated. Durations read there already honour reduced motion.
 - **To flip a subtree to the other mode** (the Appearance preview), set `data-scope="light"` or
   `"dark"` on it. Don't set `color-scheme` in a component: the production build polyfills
