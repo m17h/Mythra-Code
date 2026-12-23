@@ -14,6 +14,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
+import { until } from "../testing/until.ts";
 import { Findings } from "./Findings.tsx";
 import { useFindings } from "./findings.ts";
 import { SecondOpinion } from "./SecondOpinion.tsx";
@@ -125,10 +126,6 @@ const show = () =>
 const text = () => document.body.textContent ?? "";
 const button = (label: string) =>
   [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes(label));
-
-async function until(pred: () => unknown) {
-  while (!pred()) await act(() => new Promise((r) => setTimeout(r, 5)));
-}
 
 async function open() {
   client.subscribe("providers");

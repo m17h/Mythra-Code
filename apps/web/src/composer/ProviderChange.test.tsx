@@ -18,6 +18,7 @@ import { connectWeb } from "../data/connect.ts";
 import { EngineContext } from "../data/hooks.ts";
 import { HandoffHost } from "../handoff/HandoffHost.tsx";
 import { closeHandoff } from "../handoff/open.ts";
+import { until } from "../testing/until.ts";
 import { Composer } from "./Composer.tsx";
 
 const provider = (id: string, displayName: string) => ({
@@ -126,15 +127,6 @@ async function mount(thread: ReturnType<typeof makeThread>) {
     );
   });
   await act(() => waitFor(client, (s) => s.topics.get(`thread:${id}`)?.phase === "live"));
-}
-
-/** Runs what is on its way (a reply, a render) until `look` finds something. */
-async function until<T>(look: () => T | undefined | null | false): Promise<T> {
-  for (;;) {
-    const found = look();
-    if (found) return found;
-    await act(() => new Promise((r) => setTimeout(r, 1)));
-  }
 }
 
 const withText = (selector: string, text: string) =>

@@ -14,6 +14,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
+import { until } from "../testing/until.ts";
 import { HandoffDialog } from "./HandoffDialog.tsx";
 
 const caps = (id: string) => ({
@@ -94,13 +95,6 @@ const button = (text: string) =>
   [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
     b.textContent?.includes(text),
   );
-
-async function until(pred: () => boolean) {
-  for (let i = 0; i < 200 && !pred(); i++) {
-    await act(() => new Promise((r) => setTimeout(r, 5)));
-  }
-  expect(pred()).toBe(true);
-}
 
 it("refuses a stale source with its reason and sends nothing more", async () => {
   const started = vi.fn();

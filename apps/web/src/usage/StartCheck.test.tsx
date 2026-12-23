@@ -17,6 +17,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TryAnotherDialog } from "../attempts/TryAnotherDialog.tsx";
 import { EngineContext, useProviders } from "../data/hooks.ts";
+import { until } from "../testing/until.ts";
 import { StartNotice, useStartGate } from "./StartCheck.tsx";
 
 const auth = (billing: string) => ({ billing, label: billing, fingerprint: `fp-${billing}` });
@@ -70,10 +71,6 @@ const said = () => document.body.textContent ?? "";
 const box = () => document.body.querySelector<HTMLInputElement>('input[type="checkbox"]');
 const button = (text: string) =>
   [...document.body.querySelectorAll("button")].find((b) => b.textContent === text);
-/** Lets frames and effects run until `pred` holds; the test's own limit is the only clock. */
-async function until(pred: () => boolean) {
-  while (!pred()) await act(() => new Promise((r) => setTimeout(r, 0)));
-}
 
 it("starts an attempt on an API key only once that's agreed to", async () => {
   engine.put("provider", provider("claude", "subscription"));

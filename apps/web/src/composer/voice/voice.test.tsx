@@ -14,6 +14,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectWeb } from "../../data/connect.ts";
 import { EngineContext } from "../../data/hooks.ts";
+import { until } from "../../testing/until.ts";
 import { Composer } from "../Composer.tsx";
 import { pickStatus } from "./useVoice.ts";
 
@@ -133,7 +134,7 @@ async function mount() {
     );
   });
   await act(() => waitFor(c, (s) => s.topics.get(`thread:${A.id}`)?.phase === "live"));
-  await act(() => until(() => calls("voice.status").length > 0));
+  await until(() => calls("voice.status").length > 0);
   return c;
 }
 
@@ -143,11 +144,6 @@ const mic = () =>
   host.querySelector(
     'button[aria-label="Dictate"], button[aria-label="Finish dictation"]',
   ) as HTMLButtonElement;
-
-async function until(ok: () => boolean) {
-  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
-  if (!ok()) throw new Error("timed out");
-}
 
 function type(text: string) {
   const el = field();
@@ -167,7 +163,7 @@ async function tapHotkey() {
 
 async function startRecording() {
   await tapHotkey();
-  await act(() => until(() => mic().getAttribute("aria-label") === "Finish dictation"));
+  await until(() => mic().getAttribute("aria-label") === "Finish dictation");
   expect(host.textContent).toContain("0:0");
 }
 
@@ -176,7 +172,7 @@ it("never holds the voice key: only the configured flag is kept, and nothing sen
   const c = await mount();
   await startRecording();
   await tapHotkey();
-  await act(() => until(() => field().value === "hello there"));
+  await until(() => field().value === "hello there");
 
   expect(pickStatus({ configured: true, provider: "openai", key: SECRET })).toEqual({
     configured: true,
@@ -202,7 +198,7 @@ it("Esc while recording stops the microphone and discards the audio: nothing is 
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
   });
-  await act(() => until(() => mic().getAttribute("aria-label") === "Dictate"));
+  await until(() => mic().getAttribute("aria-label") === "Dictate");
   expect(track.stop).toHaveBeenCalled();
   // A late chunk or stop event from the recorder can't bring the audio back.
   recorder?.ondataavailable?.({ data: new Blob(["late"]) });
@@ -220,8 +216,8 @@ it("a failed transcription keeps the draft as it was and says why", async () => 
   await act(async () => type("keep this draft"));
   await startRecording();
   await tapHotkey();
-  await act(() => until(() => calls("voice.transcribe").length === 1));
-  await act(() => until(() => host.textContent?.includes("Couldn't transcribe") === true));
+  await until(() => calls("voice.transcribe").length === 1);
+  await until(() => host.textContent?.includes("Couldn't transcribe") === true);
 
   expect(host.textContent).toContain("openai 503: service unavailable");
   expect(field().value).toBe("keep this draft");

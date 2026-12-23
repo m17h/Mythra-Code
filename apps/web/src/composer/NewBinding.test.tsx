@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
+import { until } from "../testing/until.ts";
 import { BindingChips, type NewBinding, useNewBinding } from "./NewBinding.tsx";
 
 const project = { id: "prj_1", name: "acme" } as unknown as EntityOf<"project">;
@@ -56,9 +57,6 @@ function open() {
   );
 }
 const labels = () => [...host.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
-const until = async (ok: () => boolean) => {
-  while (!ok()) await act(() => new Promise((r) => setTimeout(r, 2)));
-};
 function engineWith(settings: Parameters<typeof makeSettings>[0]) {
   const engine = new FakeEngine();
   engine.put("settings", makeSettings(settings));

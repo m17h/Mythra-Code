@@ -1,10 +1,11 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it, TestRunner } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { OutputBuffer } from "./output.ts";
 import { type RunEvent, RunSessionManager } from "./run-session.ts";
 import { createNodeSpawner } from "./spawner.ts";
+import { until } from "./testing/until.ts";
 
 const dirs: string[] = [];
 function tempDir(): string {
@@ -23,18 +24,6 @@ function alive(pid: number): boolean {
     return true;
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/**
- * Polls `check` with no clock of its own: the test's limit (vitest.config.ts) ends a wait that
- * hangs. Process starts and kills run several times slower on a busy machine.
- */
-async function until(check: () => boolean): Promise<void> {
-  const signal = TestRunner.getCurrentTest()?.context.signal;
-  while (!check()) {
-    if (signal?.aborted) throw new Error(`the test ended while waiting for: ${String(check)}`);
-    await new Promise((r) => setTimeout(r, 25));
   }
 }
 
