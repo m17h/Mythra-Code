@@ -11,7 +11,8 @@ import type { ThreadActor } from "./actor.ts";
 import type { EngineCore } from "./core.ts";
 import type { WorktreeSetupResult } from "./ports.ts";
 import { loadSettings, loadTask, parseDoc } from "./rows.ts";
-import { snapshot, turnEvent } from "./turns.ts";
+import { baseSnapshot } from "./turn-snapshots.ts";
+import { turnEvent } from "./turns.ts";
 import type { ThreadStep } from "./view.ts";
 
 /** Branch slugs are lower-case; a thread id's body is a ULID. */
@@ -248,7 +249,7 @@ export async function pendingBase(
 async function pinBase(s: ThreadStep, actor: ThreadActor, core: EngineCore): Promise<void> {
   const task = await loadTask(core.store, s.thread.taskId);
   if (!task || task.baseSnapshotId) return;
-  const id = await snapshot(s, actor, "base");
+  const id = await baseSnapshot(s, actor);
   if (!id) return;
   s.track("task", task);
   s.put("task", { ...task, baseSnapshotId: id } satisfies Task);

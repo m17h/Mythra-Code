@@ -144,6 +144,7 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
   let branch: string | null = null;
   let stale = false;
   let indexReset = true;
+  let lock: string | undefined;
   let held = false;
   try {
     const git = core.ports.git;
@@ -152,11 +153,13 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
     stale = g.stale;
     if (g.kind === "commit") {
       const o = { path: x.path, tree: g.tree, expectedHead: parent, message: a.message };
-      ({ commit, branch, indexReset } = await git.keep(o));
+      ({ commit, branch, indexReset, lock } = await git.keep(o));
     } else {
       commit = g.commit;
       held = g.kind === "held";
-      if (!held) indexReset = await git.syncIndex({ path: x.path, parent, commit });
+      if (!held) {
+        ({ ok: indexReset, lock } = await git.syncIndex({ path: x.path, parent, commit }));
+      }
     }
   } catch (err) {
     await actor.step(async (s) => {
@@ -166,7 +169,7 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
     throw fromGitError(err);
   }
   const r = await actor.step(
-    (s) => record(core, s, { commit, branch, stale, indexReset, held }),
+    (s) => record(core, s, { commit, branch, stale, indexReset, lock, held }),
     ctx.cmd,
   );
   return { tx: r.tx, commit: r.commit };
@@ -176,7 +179,14 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
 async function record(
   core: EngineCore,
   s: ThreadStep,
-  o: { commit: string; branch: string | null; stale: boolean; indexReset: boolean; held: boolean },
+  o: {
+    commit: string;
+    branch: string | null;
+    stale: boolean;
+    indexReset: boolean;
+    lock: string | undefined;
+    held: boolean;
+  },
 ): Promise<void> {
   const c = s.view.checkout;
   if (c) await releaseGitOp(s, core.store, c, "keep", (id) => core.wakeLeaseWaiters(id));
@@ -196,7 +206,7 @@ async function record(
   const later = o.stale ? " Edits made after the Receipt stay uncommitted." : "";
   const index = o.indexReset
     ? ""
-    : " Git's index couldn't be updated, so `git status` may show the kept files as staged changes.";
+    : ` Git's index couldn't be updated${o.lock ? " because it's locked" : ""}, so \`git status\` may show the kept files as staged changes.`;
   const kept = o.held
     ? `Kept at ${short} on ${branch}, which already holds these changes, so no new commit was made.`
     : `Kept as ${short} on ${branch}.`;
@@ -205,6 +215,7 @@ async function record(
     turnId: null,
     notice: "info",
     text: `${kept} Nothing was pushed.${later}${index}`,
+    ...(o.lock ? { lock: o.lock } : {}),
   });
   s.tx.result = { commit: o.commit, branch };
 }

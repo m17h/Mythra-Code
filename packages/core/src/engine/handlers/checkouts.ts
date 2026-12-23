@@ -7,6 +7,7 @@ import { isGitError } from "@mythra/git";
 import type { Checkout, CheckoutId, ThreadId } from "@mythra/protocol";
 import { checkRev, EngineError, invalidState, notFound } from "../errors.ts";
 import { acquireGitOp, fromGitError, releaseGitOp } from "../git-ops.ts";
+import { removeLock } from "../index-lock.ts";
 import { LIVE_TURN_STATUSES, loadCheckout } from "../rows.ts";
 import type { ThreadStep } from "../view.ts";
 import type { Handled, HandlerCtx, HandlerTable } from "./context.ts";
@@ -108,4 +109,5 @@ async function remove(ctx: HandlerCtx, a: RemoveArgs): Promise<Handled> {
 
 export const checkoutHandlers: HandlerTable = {
   "checkout.remove": remove,
+  "git.removeLock": removeLock,
 };

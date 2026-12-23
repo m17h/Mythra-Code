@@ -89,6 +89,8 @@ export interface TurnEndedEvent {
   gitCheckout: boolean;
   startSnapshotId?: SnapshotId;
   endSnapshotId?: SnapshotId;
+  /** Repositories inside the checkout that the turn changed, which no snapshot holds. */
+  nestedRepos?: string[];
 }
 
 /**

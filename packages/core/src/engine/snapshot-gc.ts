@@ -43,7 +43,7 @@ export function ownedGitPort(inner: GitPort, hostId: HostId): GitPort {
   const fork = inner.forkWorktree;
   return {
     ...inner,
-    snapshot: (path, scope) => inner.snapshot(path, owned(scope)),
+    snapshot: (path, scope, o) => inner.snapshot(path, owned(scope), o),
     ...(fork
       ? {
           forkWorktree: (o) => fork.call(inner, { ...o, scope: owned(o.scope ?? "delegation") }),

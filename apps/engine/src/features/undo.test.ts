@@ -5,8 +5,9 @@
 // once the files changed after the preview; HEAD and Git's index are never touched. A sub-agent
 // still at work in the shared checkout: `mcp/lease-group.test.ts` (M3.31).
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { initRepo } from "@mythra/git/testing";
 import type { Item, ThreadSnapshot, Turn, UndoPreview } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { FeatureHarness, type HarnessOptions, until } from "./test-harness.ts";
@@ -88,6 +89,57 @@ const undoNotices = async (threadId: string) =>
   (await snap(threadId)).items.filter(
     (i): i is Extract<Item, { type: "notice" }> => i.type === "notice" && i.notice === "undo",
   );
+
+describe("what undo can't restore", () => {
+  it("says once in the thread that a turn's snapshots failed, and why; the next turn is as before", async () => {
+    const projectId = await start(2);
+    const away = join(h.root, "away.git");
+    renameSync(file(".git"), away);
+    const { threadId } = await h.thread(projectId, "claude", "Write the plan");
+    const allow = async (edits: Record<string, string>) => {
+      const req = await until(async () =>
+        (await snap(threadId)).requests.find((r) => r.state === "open"),
+      );
+      write(edits);
+      const answer = { kind: "approval", optionId: "allow" };
+      await h.ok("request.answer", { requestId: req.id, answer }, { expectRev: req.rev });
+      return until(async () => {
+        const t = (await snap(threadId)).turns.find((x) => x.id === req.turnId);
+        return t?.status === "completed" ? t : null;
+      });
+    };
+    const failed = async () =>
+      (await snap(threadId)).items.flatMap((i) =>
+        i.type === "notice" && i.notice === "snapshotFailed" ? [i] : [],
+      );
+    const first = await allow({ "plan.md": "v1\n" });
+    // Both snapshots failed.
+    expect([first.startSnapshotId, first.endSnapshotId]).toEqual([undefined, undefined]);
+    expect(await failed()).toMatchObject([
+      { turnId: first.id, text: expect.stringContaining("isn't a Git repository anymore") },
+    ]);
+
+    renameSync(away, file(".git"));
+    await h.ok("turn.send", { threadId, input: { text: "Refine it" } });
+    const second = await allow({ "plan.md": "v2\n" });
+    expect((await preview(threadId, second.id)).files.map((f) => f.path)).toEqual(["plan.md"]);
+    expect(await failed()).toHaveLength(1);
+  });
+
+  // quirk: PLATFORM-065
+  it("names on the Receipt the repository in the project that the turn changed, and only then", async () => {
+    const projectId = await start(2);
+    mkdirSync(file("vendor"));
+    writeFileSync(file("vendor/lib.txt"), "one\n");
+    initRepo(file("vendor"));
+    const { threadId } = await h.thread(projectId, "claude", "Fix the library");
+    await agentTurn(threadId, { "vendor/lib.txt": "two\n" });
+    expect((await snap(threadId)).latestReceipt?.nestedRepos).toEqual(["vendor"]);
+    await h.ok("turn.send", { threadId, input: { text: "Now the notes" } });
+    await agentTurn(threadId, { "notes.txt": "changed\n" });
+    expect((await snap(threadId)).latestReceipt?.nestedRepos).toBeUndefined();
+  });
+});
 
 describe("undo this turn", () => {
   it("undoes a turn and every later one, keeps hand edits, warns about one it replaces, and redoes", async () => {

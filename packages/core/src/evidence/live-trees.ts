@@ -326,10 +326,10 @@ export function watchedGitPort(inner: GitPort, trees: LiveTrees): GitPort {
         () => inner.liveTree(path),
         (tree) => tree,
       ),
-    snapshot: (path, scope) =>
+    snapshot: (path, scope, o) =>
       told(
         path,
-        () => inner.snapshot(path, scope),
+        () => inner.snapshot(path, scope, o),
         (s) => s.tree,
       ),
     removeWorktree: (o) => trees.leaving(o.path, () => inner.removeWorktree(o)),

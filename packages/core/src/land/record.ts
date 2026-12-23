@@ -28,8 +28,8 @@ export function patchLand(s: ThreadStep, landId: string, patch: LandPatch): Land
   return next as LandRecord;
 }
 
-export function landNotice(s: ThreadStep, text: string): void {
-  s.addItem({ type: "notice", turnId: null, notice: "land", text });
+export function landNotice(s: ThreadStep, text: string, lock?: string): void {
+  s.addItem({ type: "notice", turnId: null, notice: "land", text, ...(lock ? { lock } : {}) });
 }
 
 /** Frees Land's Git-op lease on a checkout (a no-op once recovery freed it) and wakes waiters. */

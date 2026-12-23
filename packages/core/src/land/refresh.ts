@@ -22,7 +22,7 @@ import { acquireGitOp } from "../engine/git-ops.ts";
 import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
 import type { ThreadView } from "../engine/view.ts";
 import { ACTIVE_LAND, attemptOf } from "./facts.ts";
-import { type LandPatch, LandStop, landNotice, patchLand, whyStopped } from "./record.ts";
+import { type LandPatch, LandStop, landNotice, patchLand } from "./record.ts";
 import { LandJob } from "./run.ts";
 import { landWords } from "./words.ts";
 
@@ -180,8 +180,7 @@ async function merged(
     };
     await job.stop(patch, landWords.prMerged(pr.number, up.baseUpdate.detail, cleaned));
   } catch (err) {
-    const why = whyStopped(err);
-    await job.stop({ state: "failed", error: why }, landWords.failed(why));
+    await job.fail(err);
   }
 }
 
