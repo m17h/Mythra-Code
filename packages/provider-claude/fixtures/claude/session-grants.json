@@ -1,0 +1,232 @@
+{
+  "fixture": 1,
+  "provider": "claude",
+  "recordedAt": "2026-12-23T18:16:12.633Z",
+  "scenario": "session-grants",
+  "versions": {
+    "cli": "2.1.357"
+  },
+  "note": "CLAUDE-093. allowed: what was asked, each answered 'Allow for this session' as Mythra does. resumed: what the same calls asked after a resume. restored: what they asked after a resume that was given `settings` and `mode`. `resumed` and `restored` allowed each ask once.",
+  "allowed": [
+    {
+      "tool": "Bash",
+      "input": "node -e \"process.exit(0)\"",
+      "suggestions": [
+        {
+          "type": "addRules",
+          "rules": [
+            {
+              "toolName": "Bash",
+              "ruleContent": "node -e \"process.exit(0)\""
+            }
+          ],
+          "behavior": "allow",
+          "destination": "localSettings"
+        }
+      ]
+    },
+    {
+      "tool": "Bash",
+      "input": "node -e \"console.log('a//b')\"",
+      "suggestions": [
+        {
+          "type": "addRules",
+          "rules": [
+            {
+              "toolName": "Bash",
+              "ruleContent": "node -e \"console.log('a\\\\b')\""
+            }
+          ],
+          "behavior": "allow",
+          "destination": "localSettings"
+        }
+      ]
+    },
+    {
+      "tool": "Bash",
+      "input": "npm run lint",
+      "suggestions": [
+        {
+          "type": "addRules",
+          "rules": [
+            {
+              "toolName": "Bash",
+              "ruleContent": "npm run *"
+            }
+          ],
+          "behavior": "allow",
+          "destination": "localSettings"
+        }
+      ]
+    },
+    {
+      "tool": "Bash",
+      "input": "npm install left-pad --dry-run --offline",
+      "suggestions": [
+        {
+          "type": "addRules",
+          "rules": [
+            {
+              "toolName": "Bash",
+              "ruleContent": "npm install *"
+            }
+          ],
+          "behavior": "allow",
+          "destination": "localSettings"
+        }
+      ]
+    },
+    {
+      "tool": "mcp__spike__ping",
+      "input": "{}",
+      "suggestions": [
+        {
+          "type": "addRules",
+          "rules": [
+            {
+              "toolName": "mcp__spike__ping"
+            }
+          ],
+          "behavior": "allow",
+          "destination": "localSettings"
+        }
+      ]
+    },
+    {
+      "tool": "WebFetch",
+      "input": "What is it?",
+      "suggestions": [
+        {
+          "type": "addRules",
+          "destination": "localSettings",
+          "rules": [
+            {
+              "toolName": "WebFetch",
+              "ruleContent": "domain:example.com"
+            }
+          ],
+          "behavior": "allow"
+        }
+      ]
+    },
+    {
+      "tool": "Read",
+      "input": "<outside>/missing.txt",
+      "suggestions": [
+        {
+          "type": "addRules",
+          "rules": [
+            {
+              "toolName": "Read",
+              "ruleContent": "//<outside>/**"
+            }
+          ],
+          "behavior": "allow",
+          "destination": "session"
+        }
+      ]
+    },
+    {
+      "tool": "Write",
+      "input": "<cwd>/inside-0.txt",
+      "suggestions": [
+        {
+          "type": "setMode",
+          "mode": "acceptEdits",
+          "destination": "session"
+        }
+      ]
+    },
+    {
+      "tool": "Write",
+      "input": "<outside>/outside-0.txt",
+      "suggestions": [
+        {
+          "type": "addDirectories",
+          "directories": ["<outside>"],
+          "destination": "session"
+        }
+      ]
+    },
+    {
+      "tool": "Bash",
+      "input": "touch .git/spike",
+      "suggestions": [
+        {
+          "type": "addDirectories",
+          "directories": ["<cwd>\\.git"],
+          "destination": "session"
+        }
+      ]
+    }
+  ],
+  "resumed": [
+    {
+      "tool": "Bash",
+      "input": "node -e \"process.exit(0)\""
+    },
+    {
+      "tool": "Bash",
+      "input": "node -e \"console.log('a//b')\""
+    },
+    {
+      "tool": "Bash",
+      "input": "npm run lint"
+    },
+    {
+      "tool": "Bash",
+      "input": "npm run test && node -v"
+    },
+    {
+      "tool": "Bash",
+      "input": "npm install left-pad --dry-run --offline"
+    },
+    {
+      "tool": "mcp__spike__ping",
+      "input": "{}"
+    },
+    {
+      "tool": "WebFetch",
+      "input": "What is it?"
+    },
+    {
+      "tool": "Read",
+      "input": "<outside>/missing.txt"
+    },
+    {
+      "tool": "Write",
+      "input": "<cwd>/inside-1.txt"
+    },
+    {
+      "tool": "Write",
+      "input": "<outside>/outside-1.txt"
+    },
+    {
+      "tool": "Bash",
+      "input": "touch .git/spike"
+    }
+  ],
+  "restored": {
+    "settings": {
+      "permissions": {
+        "allow": [
+          "Bash(node -e \"process.exit\\(0\\)\")",
+          "Bash(node -e \"console.log\\('a\\\\\\\\b'\\)\")",
+          "Bash(npm run *)",
+          "Bash(npm install *)",
+          "mcp__spike__ping",
+          "WebFetch(domain:example.com)",
+          "Read(//<outside>/**)"
+        ],
+        "additionalDirectories": ["<outside>", "<cwd>\\.git"]
+      }
+    },
+    "mode": "acceptEdits",
+    "asks": [
+      {
+        "tool": "Bash",
+        "input": "touch .git/spike"
+      }
+    ]
+  }
+}

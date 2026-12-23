@@ -36,6 +36,7 @@ import { buildSessionOptions } from "./options.ts";
 import { autoDecision, CLAUDE_PERMISSION_MODES, takeMode } from "./permissions.ts";
 import { probeClaude } from "./probe.ts";
 import { ClaudeSession } from "./session.ts";
+import { restoreGrants } from "./session-grants.ts";
 import { claudeUpdates } from "./updates.ts";
 import { isSupportedVersion, MIN_CLAUDE_VERSION, outdatedCliMessage } from "./version.ts";
 
@@ -231,6 +232,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
       launcher: o.launcher,
       auto: (tool, input) =>
         autoDecision(o.permissionMode, tool, emulated ? { cwd: o.cwd, input } : undefined),
+      grants: o.sessionGrants,
       recorder: o.recorder ?? null,
       onSessionEvent: o.onSessionEvent,
       // Plan limits belong to the sign-in; a key has none. The folder says which sign-in (M3.38).
@@ -311,6 +313,14 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     if (key) {
       try {
         emulated = !(await withTimeout(takeMode(q, o.permissionMode), openTimeoutMs, o.signal));
+      } catch (err) {
+        return startFailed(err);
+      }
+    }
+    // What the user allowed for this session, before anything runs in it. quirk: CLAUDE-093
+    if (o.sessionGrants?.length) {
+      try {
+        await withTimeout(restoreGrants(q, o.sessionGrants), openTimeoutMs, o.signal);
       } catch (err) {
         return startFailed(err);
       }

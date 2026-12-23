@@ -25,6 +25,7 @@ import {
   type ProviderSession,
   RequestTracker,
   type SessionEvent,
+  SessionGrants,
   type SessionInit,
   type SteerResult,
   type TurnSend,
@@ -33,6 +34,7 @@ import { isComposed, refuseWithCommand, unconfirmed, userContent } from "./conte
 import { classifySlash, claudeEffort } from "./options.ts";
 import { ClaudeParser, type Parsed } from "./parser.ts";
 import { type CanUseToolRequest, canUseToolRequest, permissionResult } from "./permissions.ts";
+import { grantsOf } from "./session-grants.ts";
 import { bridgeSpawn } from "./spawn-bridge.ts";
 import { outdatedCliMessage } from "./version.ts";
 
@@ -50,6 +52,8 @@ export interface ClaudeSessionConfig {
   auto: (toolName: string, input: Record<string, unknown>) => PermissionResult | null;
   recorder: FrameRecorder | null;
   onSessionEvent: OpenOptions["onSessionEvent"];
+  /** What the user allowed for the session being resumed. */
+  grants?: readonly string[] | undefined;
   /** Plan-limit pushes from this session's stream. */
   onLimits?: (r: LimitsReport) => void;
   /** How long close() lets the CLI save and exit before killing the tree.
@@ -68,6 +72,7 @@ export class ClaudeSession implements ProviderSession {
   readonly #c: ClaudeSessionConfig;
   readonly #input = new AsyncQueue<SDKUserMessage>();
   readonly #tracker = new RequestTracker();
+  #grants: SessionGrants;
   readonly #pending = new Map<string, Pending>();
   readonly #steers = new Map<string, (r: SteerResult | ProviderError) => void>();
   #q: Query | null = null;
@@ -82,6 +87,7 @@ export class ClaudeSession implements ProviderSession {
 
   constructor(c: ClaudeSessionConfig) {
     this.#c = c;
+    this.#grants = new SessionGrants(c.grants);
     if (c.onLimits) this.parser.onLimits = c.onLimits;
   }
 
@@ -234,11 +240,18 @@ export class ClaudeSession implements ProviderSession {
     if (!p) throw new ProviderError("unknownRequest", `request ${requestId} is no longer pending`);
     this.#pending.delete(requestId);
     const result = permissionResult(p.req, answer);
+    if (result.behavior === "allow" && result.updatedPermissions) {
+      this.#grants.allow(grantsOf(p.req)); // quirk: CLAUDE-093
+    }
     this.#in({
       type: "control_response",
       response: { subtype: "success", request_id: requestId, response: result },
     });
     p.resolve(result);
+  }
+
+  get sessionGrants(): readonly string[] {
+    return this.#grants.list;
   }
 
   async backgroundWork(): Promise<boolean> {
@@ -290,10 +303,13 @@ export class ClaudeSession implements ProviderSession {
     this.#c.recorder?.record("out", data);
     this.#ack(data);
     this.#deliver(this.parser.parse({ t: 0, dir: "out", data }));
-    // `/clear` starts a new session id; resume must use the latest.
+    // `/clear` starts a new session id; resume must use the latest, and nothing allowed before.
     // quirk: CLAUDE-041
     const id = this.parser.sessionId;
-    if (id && this.init && id !== this.init.sessionId) this.init = { ...this.init, sessionId: id };
+    if (id && this.init && id !== this.init.sessionId) {
+      this.init = { ...this.init, sessionId: id };
+      this.#grants = new SessionGrants();
+    }
     this.#armQuiet();
   }
 
