@@ -1,8 +1,9 @@
 import { CallError } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
-import { useRef, useSyncExternalStore } from "react";
+import { useRef } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { newValue, useValue } from "../data/value.ts";
 import { useFrame } from "../frame/state.tsx";
 import { isLive, type RunSession, useRun } from "./data.ts";
 
@@ -61,23 +62,13 @@ interface Shared {
   commands: string | null;
 }
 
-let shared: Shared = { stopped: new Set(), errors: new Map(), commands: null };
-const listeners = new Set<() => void>();
-const set = (next: Partial<Shared>) => {
-  shared = { ...shared, ...next };
-  for (const l of listeners) l();
-};
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => listeners.delete(l);
-};
+const shared = newValue<Shared>({ stopped: new Set(), errors: new Map(), commands: null });
+const set = (next: Partial<Shared>) => shared.set({ ...shared.get(), ...next });
 
-export function useRunShared(): Shared {
-  return useSyncExternalStore(subscribe, () => shared);
-}
+export const useRunShared = () => useValue(shared);
 
 function setRunError(threadId: string, err: { code: string; message: string } | null) {
-  const errors = new Map(shared.errors);
+  const errors = new Map(shared.get().errors);
   if (err) errors.set(threadId, err);
   else errors.delete(threadId);
   set({ errors });
@@ -137,7 +128,7 @@ export function useRunActions(threadId: string) {
   const stop = () =>
     once(async () => {
       if (!run || !live) return;
-      set({ stopped: new Set(shared.stopped).add(run.id) });
+      set({ stopped: new Set(shared.get().stopped).add(run.id) });
       await client.call("runSession.stop", { runSessionId: run.id });
     });
   const restart = () =>
@@ -148,7 +139,7 @@ export function useRunActions(threadId: string) {
         await client.call("runSession.start", { threadId: threadId as ThreadId });
         return;
       }
-      set({ stopped: new Set(shared.stopped).add(run.id) });
+      set({ stopped: new Set(shared.get().stopped).add(run.id) });
       await client.call("runSession.restart", { runSessionId: run.id });
     });
 

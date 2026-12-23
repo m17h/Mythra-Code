@@ -1,6 +1,7 @@
 import { selectConnection } from "@mythra/client";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useSelector } from "../data/hooks.ts";
+import { ticker } from "../frame/clock.ts";
 import { useFrame } from "../frame/state.tsx";
 import { Icon, Spinner } from "../ui/Icon.tsx";
 import { matches } from "../ui/keys.ts";
@@ -225,28 +226,7 @@ function runLinks(run: { links: readonly { kind: string; text: string; target: s
   return out;
 }
 
-const second = (() => {
-  let now = Date.now();
-  let timer = 0;
-  const ls = new Set<() => void>();
-  return {
-    subscribe(l: () => void) {
-      ls.add(l);
-      if (ls.size === 1) {
-        now = Date.now();
-        timer = window.setInterval(() => {
-          now = Date.now();
-          for (const fn of ls) fn();
-        }, 1000);
-      }
-      return () => {
-        ls.delete(l);
-        if (!ls.size) window.clearInterval(timer);
-      };
-    },
-    get: () => now,
-  };
-})();
+const second = ticker(1000);
 
 /** "4:13" since the engine's start time, ticking once a second while shown. */
 function Elapsed({ since }: { since: string | undefined }) {

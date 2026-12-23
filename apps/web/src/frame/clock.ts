@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * rule 6), and the sidebar's thread lists refresh when something changes them; one timer and one
  * version for the whole app, never one per row.
  */
-function ticker(ms: number) {
+export function ticker(ms: number) {
   let now = Date.now();
   let timer = 0;
   const listeners = new Set<() => void>();

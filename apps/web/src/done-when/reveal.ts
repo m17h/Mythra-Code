@@ -1,8 +1,9 @@
 // Show, in About this thread: bring a criterion's lines on screen, wherever they hang, and let them
 // glow once (rule 8). The request waits here until the lines it names are drawn. The timeline
 // scrolls to their row, loading older pages when they're further up; the lines take it from there.
-import { type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { useClient } from "../data/hooks.ts";
+import { newValue, useValue } from "../data/value.ts";
 import type { Row } from "../timeline/rows.ts";
 import { glow } from "../ui/glow.ts";
 import { homeOf } from "./data.ts";
@@ -12,22 +13,12 @@ interface Wanted {
   criterionId: string;
 }
 
-let wanted: Wanted | null = null;
-const listeners = new Set<() => void>();
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => listeners.delete(l);
-};
-
-function set(next: Wanted | null) {
-  wanted = next;
-  for (const l of listeners) l();
-}
+const wanted = newValue<Wanted | null>(null);
 
 export const showCriterion = (threadId: string, criterionId: string) =>
-  set({ threadId, criterionId });
+  wanted.set({ threadId, criterionId });
 
-const useWanted = () => useSyncExternalStore(subscribe, () => wanted);
+const useWanted = () => useValue(wanted);
 
 /** For the element that holds these criteria's lines (space-separated ids). */
 export function useShown(criterionIds: string): RefObject<HTMLDivElement | null> {
@@ -35,9 +26,9 @@ export function useShown(criterionIds: string): RefObject<HTMLDivElement | null>
   const want = useWanted();
   useEffect(() => {
     const el = box.current;
-    if (!el || !want || wanted !== want) return;
+    if (!el || !want || wanted.get() !== want) return;
     if (!criterionIds.split(" ").includes(want.criterionId)) return;
-    set(null);
+    wanted.set(null);
     el.scrollIntoView({ block: "center" });
     el.focus({ preventScroll: true });
     glow(el);
@@ -63,14 +54,14 @@ export function useScrollToShown(t: {
     if (want?.threadId !== t.threadId) return;
     t.leave();
     // Its lines were on screen already, and took it.
-    if (wanted !== want) return;
+    if (wanted.get() !== want) return;
     const s = client.store.getSnapshot();
     const c = s.entities.criterion.get(want.criterionId);
     const home = c ? homeOf(s, c, t.threadId) : null;
     const row = t.rows.findIndex((r) => home !== null && holds(r, home));
     if (row >= 0) t.scrollTo(row);
     else if (c && t.loadOlder) t.loadOlder();
-    else if (!c || !t.hasMore) set(null);
+    else if (!c || !t.hasMore) wanted.set(null);
   });
 }
 

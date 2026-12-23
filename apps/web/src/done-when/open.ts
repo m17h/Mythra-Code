@@ -1,7 +1,7 @@
 // Which Done-when dialog is open. The lines that open them live in virtualized rows, which can leave
 // while the agent writes, and a half-typed criterion must not go with them: one host, mounted with
 // the thread's toolbar controls, shows the dialog.
-import { useSyncExternalStore } from "react";
+import { newValue, useValue } from "../data/value.ts";
 import type { Criterion } from "./model.ts";
 
 /** What a new criterion starts from. */
@@ -25,22 +25,16 @@ interface Shown {
   n: number;
 }
 
-let shown: Shown | null = null;
-const listeners = new Set<() => void>();
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => listeners.delete(l);
-};
+const shown = newValue<Shown | null>(null);
 
-function set(next: Shown | null) {
-  shown = next;
-  for (const l of listeners) l();
+export const askDoneWhen = (ask: Ask) =>
+  shown.set({ ask, open: true, n: (shown.get()?.n ?? 0) + 1 });
+export function closeDoneWhen() {
+  const now = shown.get();
+  if (now) shown.set({ ...now, open: false });
 }
 
-export const askDoneWhen = (ask: Ask) => set({ ask, open: true, n: (shown?.n ?? 0) + 1 });
-export const closeDoneWhen = () => shown && set({ ...shown, open: false });
-
 export function useDoneWhenAsk(threadId: string): Shown | null {
-  const now = useSyncExternalStore(subscribe, () => shown);
+  const now = useValue(shown);
   return now?.ask.threadId === threadId ? now : null;
 }

@@ -4,8 +4,9 @@
 // settles it with the first Desk it gets.
 import { selectThread } from "@mythra/client";
 import { useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import { useClient, useDesk } from "../data/hooks.ts";
+import { newValue, useValue } from "../data/value.ts";
 import { closeDiskSpace } from "../disk/open.ts";
 import { isNews, keepNow, readBefore, waiting } from "../inbox/news.ts";
 import { closePalette } from "../palette/store.ts";
@@ -16,17 +17,11 @@ import { useWindowState } from "./chrome.ts";
 import { closeRemoveProject } from "./cleanup/RemoveProject.tsx";
 import { clickFollowed, useClicked } from "./notifications.ts";
 
-let starting = false;
-const listeners = new Set<() => void>();
-function setStarting(next: boolean) {
-  if (next === starting) return;
-  starting = next;
-  for (const l of listeners) l();
-}
+const starting = newValue(false);
 
 /** Where a new window goes first: where the last one was. */
 export function openingPlace(): string {
-  setStarting(true);
+  starting.set(true);
   return reopenAt() ?? "/new";
 }
 
@@ -34,15 +29,7 @@ export function openingPlace(): string {
  * A new window doesn't know yet whether it stays here. A thread keeps showing its shape until then, so
  * a conversation never appears and is taken away again.
  */
-export function useStarting(): boolean {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => starting,
-  );
-}
+export const useStarting = () => useValue(starting);
 
 /**
  * Text that only this page has: leaving would lose it. A thread's composer is marked, because the
@@ -77,7 +64,7 @@ export function Opening() {
   useEffect(() => {
     if (at.current !== undefined && at.current !== page) {
       hidden.current = false;
-      setStarting(false);
+      starting.set(false);
     }
     at.current = page;
   }, [page]);
@@ -98,7 +85,7 @@ export function Opening() {
     // Also when it was there already.
     void going.finally(() => {
       hidden.current = false;
-      setStarting(false);
+      starting.set(false);
       clickFollowed(clicked);
     });
   }, [clicked, client, navigate]);
@@ -106,17 +93,17 @@ export function Opening() {
   useEffect(() => {
     if (!shown && wasShown.current) hidden.current = true;
     wasShown.current = shown;
-    if (phase === "error" || phase === "closed") setStarting(false);
+    if (phase === "error" || phase === "closed") starting.set(false);
     // In the tray, the record stays as the user left it. And a click, or wherever the user is going
     // already, comes before the news.
     if (!shown || phase !== "live" || clicked !== null || page !== href) return;
     const now = waiting(entries);
-    const news = (starting || hidden.current) && isNews(now, readBefore());
+    const news = (starting.get() || hidden.current) && isNews(now, readBefore());
     hidden.current = false;
     keepNow(now);
     // Back goes to where it was.
     if (news && href !== "/inbox" && !writing()) void navigate({ to: "/inbox" });
-    else setStarting(false);
+    else starting.set(false);
   }, [shown, phase, entries, clicked, page, href, navigate]);
   return null;
 }
