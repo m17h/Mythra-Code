@@ -13,7 +13,6 @@ import { onlyImportsAgents } from "./config.ts";
 import { DiscardDialog, useUnsavedGuard } from "./Discard.tsx";
 import { message, saveInstructionFile, useEngineQuery } from "./data.ts";
 import styles from "./Editor.module.css";
-import { PIcon } from "./icons.tsx";
 
 export interface EditorFile {
   /** What `instructions.read` takes: relPath for a project file, the path otherwise. */
@@ -164,7 +163,7 @@ export function Editor({
     // biome-ignore lint/a11y/noStaticElementInteractions: Ctrl+S and Esc for the field inside
     <div className={styles.editor} data-editing={editing || undefined} onKeyDown={onKey}>
       <div className={styles.head}>
-        <PIcon name="file" />
+        <Icon name="file" size={14} />
         <span className={styles.path}>{file.label}</span>
         <span className={styles.end}>
           <span className={styles.status} role="status">

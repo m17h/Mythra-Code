@@ -6,9 +6,10 @@ import { repoNameProblem, suggestRepoName } from "@mythra/protocol";
 import { useEffect, useState } from "react";
 import { SignInButtons, signInNote, useGitHub } from "../github/GitHubSignIn.tsx";
 import { TextField } from "../ui/Field.tsx";
+import { Switch } from "../ui/Switch.tsx";
 import { useEngineQuery } from "./data.ts";
 import layer from "./Layer.module.css";
-import { Group, Problem, Row, Rows, Switch } from "./parts.tsx";
+import { Group, Problem, Row, Rows } from "./parts.tsx";
 
 /** What became of the repository, as the engine said. */
 export type GitHubResult = NonNullable<CallResult<"project.create">["result"]["github"]>;
@@ -51,7 +52,7 @@ export function GitHubRepoFields({ repo }: { repo: ReturnType<typeof useGitHubRe
         <Rows>
           <Row title={LABEL} desc={why}>
             {signedIn ? (
-              <Switch on={repo.on} label={LABEL} onChange={repo.setOn} />
+              <Switch checked={repo.on} label={LABEL} onChange={repo.setOn} />
             ) : (
               <SignInButtons github={github} />
             )}

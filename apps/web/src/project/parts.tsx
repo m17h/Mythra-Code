@@ -64,30 +64,6 @@ export function Row({
   );
 }
 
-export function Switch({
-  on,
-  label,
-  onChange,
-  disabled,
-}: {
-  on: boolean;
-  label: string;
-  onChange: (on: boolean) => void;
-  disabled?: boolean | undefined;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      className={styles.switch}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-    />
-  );
-}
-
 /** Preset cards: one choice from a few, each with a sentence (round 3.2 `.preset`). */
 export function Cards<T extends string>({
   label,

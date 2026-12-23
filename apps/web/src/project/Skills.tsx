@@ -1,8 +1,9 @@
 // A project's skills (M3.16, M3.18): what agents in it can reach for, from Agent Relay's library,
 // the user's and the project's own. All are on unless listed in `skills.disabled` (decisions/0004).
 import type { ProjectId } from "@mythra/protocol";
+import { Switch } from "../ui/Switch.tsx";
 import { useAgentConfig, useSkills } from "./data.ts";
-import { Calm, Group, Loading, Problem, parts, Row, Rows, SectionHead, Switch } from "./parts.tsx";
+import { Calm, Group, Loading, Problem, parts, Row, Rows, SectionHead } from "./parts.tsx";
 import { useConfigWrite } from "./useConfigWrite.ts";
 
 const ORIGIN: Record<string, string> = {
@@ -47,7 +48,7 @@ export function SkillsList({ projectId }: { projectId: ProjectId }) {
             desc={s.description}
           >
             <Switch
-              on={!disabled.has(s.name)}
+              checked={!disabled.has(s.name)}
               label={`Let agents use ${s.name}`}
               disabled={writer.disabled}
               onChange={(on) => toggle(s.name, on)}

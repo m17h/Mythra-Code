@@ -5,8 +5,8 @@ import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import btn from "../ui/Button.module.css";
+import { Icon } from "../ui/Icon.tsx";
 import { usePresence } from "../ui/presence.ts";
-import { EyeIcon } from "./glyphs.tsx";
 import styles from "./Sees.module.css";
 import { SeesPanel } from "./SeesPanel.tsx";
 
@@ -72,7 +72,7 @@ export function SeesButton({ threadId, projectId }: { threadId: string; projectI
         aria-expanded={open}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
-        <EyeIcon />
+        <Icon name="eye" />
       </button>
       {mounted &&
         createPortal(

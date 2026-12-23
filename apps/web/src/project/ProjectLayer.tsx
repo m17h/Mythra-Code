@@ -13,17 +13,16 @@ import { ChecksRunSection } from "./ChecksRun.tsx";
 import { message, useProjectTopic } from "./data.ts";
 import { GeneralSection } from "./General.tsx";
 import { InstructionsSection } from "./Instructions.tsx";
-import { PIcon } from "./icons.tsx";
 import { LayerShell, ProjectTile } from "./LayerShell.tsx";
 import { type ProjectSection, projectLayerClosed, useProjectNav } from "./nav.ts";
 import { Calm } from "./parts.tsx";
 import { SkillsSection } from "./Skills.tsx";
 
 const SECTIONS = [
-  { id: "instructions", label: "Instructions", icon: <PIcon name="book" size={16} /> },
+  { id: "instructions", label: "Instructions", icon: <Icon name="book-closed" size={16} /> },
   { id: "agents", label: "Agents", icon: "agents" as const },
-  { id: "checks", label: "Checks & Run", icon: <PIcon name="checks" size={16} /> },
-  { id: "skills", label: "Skills", icon: <PIcon name="sparkle" size={16} /> },
+  { id: "checks", label: "Checks & Run", icon: <Icon name="checks" size={16} /> },
+  { id: "skills", label: "Skills", icon: <Icon name="sparkle" size={16} /> },
   { id: "general", label: "General", icon: "sliders" as const },
 ];
 

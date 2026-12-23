@@ -17,6 +17,8 @@ import { ModelPopover } from "../model-picker/ModelPopover.tsx";
 import { openSetupAgain, openTour } from "../onboarding/progress.ts";
 import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { Switch } from "../ui/Switch.tsx";
 import { useUsageShow } from "../usage/data.ts";
 import {
   type Settings,
@@ -27,7 +29,7 @@ import {
   useTitleModels,
 } from "./data.ts";
 import g from "./General.module.css";
-import { Choices, Group, Problem, Row, SectionHead, SelectOpener, Switch } from "./parts.tsx";
+import { Choices, Group, Problem, Row, SectionHead, SelectOpener } from "./parts.tsx";
 import styles from "./Settings.module.css";
 
 const CLOSE_OPTIONS = [
@@ -235,16 +237,7 @@ function TitlesGroup({ settings }: { settings: Settings | null }) {
           “Held queue entries are lost when the engine restarts. Persist them and replay them on
           boot.”
         </span>
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className={g.exArrow}>
-          <path
-            d="M3 8h10M8.75 3.75 13 8l-4.25 4.25"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <Icon name="arrow-right" size={14} className={g.exArrow} />
         <span className={g.exOut}>
           {writes
             ? "Queue entries survive an engine restart"

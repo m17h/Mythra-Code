@@ -4,7 +4,7 @@
 import type { AgentContextLayer, AgentContextMcpServer } from "@mythra/protocol";
 import { type ReactNode, useId, useState } from "react";
 import { Button } from "../ui/Button.tsx";
-import { BookIcon, SparkleIcon } from "./glyphs.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { bytes, changeNote, layerScope, layerTitle, loadLine, shortPath } from "./labels.ts";
 import styles from "./Sees.module.css";
 
@@ -48,7 +48,9 @@ export function LayerRow({
   const file = layer.source.type === "file" ? layer.source.path : null;
   return (
     <div className={styles.row} data-change={layer.change}>
-      <span className={styles.rowIcon}>{file ? <BookIcon /> : <SparkleIcon />}</span>
+      <span className={styles.rowIcon}>
+        {file ? <Icon name="book-closed" size={14} /> : <Icon name="sparkle" size={14} />}
+      </span>
       <div className={styles.rowMain}>
         <div className={styles.rowTitle}>
           <span className={file ? styles.mono : undefined}>{layerTitle(layer)}</span>
@@ -102,7 +104,7 @@ export function McpRow({
   return (
     <div className={styles.row} data-change={server.change}>
       <span className={styles.rowIcon}>
-        <SparkleIcon />
+        <Icon name="sparkle" size={14} />
       </span>
       <div className={styles.rowMain}>
         <div className={styles.rowTitle}>
