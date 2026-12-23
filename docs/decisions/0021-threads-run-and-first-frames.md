@@ -85,4 +85,6 @@
     - Unused code went, and duplicates were folded into one, 683 lines in all: link detection (now in
       `packages/protocol/src/links.ts`), the icon sets and switches, providers' reading of environment variables,
       and test helpers. A disabled switch in project settings now ignores the pointer, as Settings' switches do.
-    - Open for Morgan: whether the three kept backups should be deleted after 30 days.
+    - Database backups: one is made only just before an update changes how the database is laid out. Morgan
+      decided they are deleted after 30 days, except the newest, which always stays. The three-copy limit
+      still applies. Age comes from the time in the file name, and a pass runs at each start and once a day.
