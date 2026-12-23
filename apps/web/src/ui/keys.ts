@@ -32,8 +32,21 @@ const CODE_FOR: Record<string, string> = {
 };
 
 /**
- * Does this key event press exactly this shortcut? Matches on `code` for punctuation and digits, so
- * Ctrl+` and Ctrl+1 work on any keyboard layout, and on `key` for letters and named keys.
+ * The key an event is for, as its `code`. A key that a program sends (an on-screen keyboard, a macro or
+ * remote-control tool) can come without one, and then its `key` says which it is.
+ */
+// quirk: PLATFORM-075
+export function codeOf(e: Pick<KeyboardEvent, "code" | "key">): string {
+  if (e.code) return e.code;
+  if (e.key === " ") return "Space";
+  if (/^[a-z]$/i.test(e.key)) return `Key${e.key.toUpperCase()}`;
+  if (/^\d$/.test(e.key)) return `Digit${e.key}`;
+  return CODE_FOR[e.key] ?? e.key;
+}
+
+/**
+ * Does this key event press exactly this shortcut? Matches on `code` for punctuation, digits and
+ * letters, so Ctrl+` and Ctrl+1 work on any keyboard layout, and on `key` for named keys.
  */
 export function matches(e: KeyboardEvent, shortcut: string, mac = IS_MAC): boolean {
   const parts = shortcut.split("+");
@@ -43,9 +56,9 @@ export function matches(e: KeyboardEvent, shortcut: string, mac = IS_MAC): boole
   const other = mac ? e.ctrlKey : e.metaKey;
   if (ctrl !== want.has("Ctrl") || e.shiftKey !== want.has("Shift")) return false;
   if (e.altKey !== want.has("Alt") || other) return false;
-  if (CODE_FOR[key]) return e.code === CODE_FOR[key];
-  if (/^\d$/.test(key)) return e.code === `Digit${key}`;
-  if (key.length === 1) return e.code === `Key${key.toUpperCase()}`;
+  if (CODE_FOR[key]) return codeOf(e) === CODE_FOR[key];
+  if (/^\d$/.test(key)) return codeOf(e) === `Digit${key}`;
+  if (key.length === 1) return codeOf(e) === `Key${key.toUpperCase()}`;
   return e.key === key;
 }
 

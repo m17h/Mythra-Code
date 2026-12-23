@@ -1,5 +1,7 @@
 // Small pure helpers for dictation: where the transcript goes, and the hold-to-talk key.
 
+import { codeOf } from "../../ui/keys.ts";
+
 /**
  * Puts `piece` in place of the selection [start, end) of `text`, with a space on either side when
  * it would otherwise run into a word. Returns the new text and where the caret goes.
@@ -59,11 +61,11 @@ export function parseCombo(spec: string | undefined): KeyCombo {
 }
 
 export function matchesCombo(
-  event: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+  event: Pick<KeyboardEvent, "code" | "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
   combo: KeyCombo,
 ) {
   return (
-    event.code === combo.code &&
+    codeOf(event) === combo.code &&
     (event.ctrlKey || event.metaKey) === combo.ctrl &&
     event.altKey === combo.alt &&
     event.shiftKey === combo.shift
@@ -72,7 +74,7 @@ export function matchesCombo(
 
 /** Whether a keyup ends the hold: the main key or one of its modifiers was let go. */
 export function releasesCombo(event: Pick<KeyboardEvent, "code" | "key">, combo: KeyCombo) {
-  if (event.code === combo.code) return true;
+  if (codeOf(event) === combo.code) return true;
   if (combo.ctrl && (event.key === "Control" || event.key === "Meta")) return true;
   if (combo.alt && event.key === "Alt") return true;
   return combo.shift && event.key === "Shift";
