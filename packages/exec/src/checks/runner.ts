@@ -89,7 +89,8 @@ async function run(req: CheckRunRequest, output: OutputBuffer): Promise<CheckRun
   const scope = req.snapshotScope ?? "checks";
 
   // K2: the tree the result is bound to.
-  const before = await captureSnapshot(req.git, req.checkoutDir, { scope, label: "checkBefore" });
+  const pin = { scope, reuse: true };
+  const before = await captureSnapshot(req.git, req.checkoutDir, { ...pin, label: "checkBefore" });
   const base = {
     command: def.command,
     cwd: path.resolve(req.checkoutDir, def.cwd ?? "."),
@@ -143,7 +144,7 @@ async function run(req: CheckRunRequest, output: OutputBuffer): Promise<CheckRun
   base.toolchain = await toolchainP;
 
   // K5/K6: what the check left behind.
-  const after = await captureSnapshot(req.git, req.checkoutDir, { scope, label: "checkAfter" });
+  const after = await captureSnapshot(req.git, req.checkoutDir, { ...pin, label: "checkAfter" });
   const mutated = after.tree !== before.tree;
   const mutatedFiles = mutated
     ? (

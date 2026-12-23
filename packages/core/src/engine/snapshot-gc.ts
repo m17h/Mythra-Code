@@ -9,7 +9,9 @@
 // A ref stays while its tree is the tree of a snapshot row that something still needs: a Receipt
 // (its tree or its base), a task's base, a hand-off lineage, or any snapshot of a checkout a live
 // (not archived) thread uses (its turn diffs). A ref younger than an hour stays too: its row may
-// not be committed yet. Each run removes at most `max` refs per repository.
+// not be committed yet. Several rows with the same trees may share one ref, made up to half an hour
+// before the last of them (git's known-pin.ts), so `minAgeMs` has to stay well above that. Each run
+// removes at most `max` refs per repository.
 import type { HostId } from "@mythra/protocol";
 import type { EngineCore } from "./core.ts";
 import type { GitPort } from "./ports.ts";

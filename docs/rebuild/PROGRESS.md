@@ -4181,3 +4181,17 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   cut the engine's Git process starts (5,788 to 4,114 in the suite). About 1,770 test folders left in `%TEMP%`
   by runs stopped at the 90 s cap were removed by hand.
   **`pnpm check`:** passed in 67.2 s and 61.8 s on `main` (289 files), on a quiet PC.
+
+- **`pnpm check` faster again (2026-12-23, Opus 5.6 agent):** on a fairly quiet PC 51.7 s before and 42.1 to
+  47.7 s after, in a new checkout 58.6 s before and 52.3 s after. No test was removed.
+  - **What made it slow:** the suite is bound by how many processes Windows starts (about 265 Git commands a
+    second, reached at ten at a time), so whatever else runs on the PC slows it: the same code took 52 to 71 s
+    within half an hour. The tests added since round 1 cost little; `program-updates` (5.6 s) is the largest.
+  - **Engine:** a turn or a check that ends with the files, index and HEAD it began with shares the snapshot
+    ref that's there (`packages/git/src/known-pin.ts`) instead of making a commit and a ref for the same state.
+    The engine's Git commands in the tests went from 3,076 to 2,774, and such a turn waits for two fewer.
+  - **Tests:** the Git they start by name is the program itself, not its launcher (GIT-027), which takes two to
+    three times as long. A new checkout starts the slow files first by name (`scripts/test-order`), as Vitest
+    has no times to go by there. Twelve workers instead of ten.
+  - **Seen, not changed:** the snapshots checks make (`refs/mythra/snapshots/checks/`) don't name their engine,
+    so garbage collection never removes them.
