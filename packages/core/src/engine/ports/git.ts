@@ -84,6 +84,7 @@ export interface GitPort {
   /**
    * Deletes the snapshot refs whose scope starts with `scopePrefix` (this engine's `<hostId>.`),
    * whose tree isn't in `keepTrees`, and that are older than `minAgeMs`; at most `max` of them.
+   * `unowned`: scopes from before refs named an engine, whose refs go at an age of their own.
    */
   pruneSnapshots?(
     repo: string,
@@ -92,6 +93,7 @@ export interface GitPort {
       keepTrees: ReadonlySet<string>;
       minAgeMs: number;
       max: number;
+      unowned: { scopes: readonly string[]; minAgeMs: number };
       now: number;
     },
   ): Promise<{ deleted: number }>;

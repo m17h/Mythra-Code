@@ -20,8 +20,8 @@ export interface CheckRunRequest {
     Pick<CheckDefinition, "inputHashes">;
   /** Where the definition's input files are hashed. Default the checkout. */
   projectDir?: string;
-  /** Snapshot ref scope, e.g. the attempt id. Default `checks`. */
-  snapshotScope?: string;
+  /** Snapshot ref scope. It names the engine, whose garbage collection finds its refs by it. */
+  snapshotScope: string;
   /** Full output spill file. */
   outputPath?: string;
   /** Output kept in the record. Default 4 MiB. */
@@ -86,10 +86,9 @@ async function run(req: CheckRunRequest, output: OutputBuffer): Promise<CheckRun
   const now = req.now ?? Date.now;
   const startedAt = now();
   const def = req.definition;
-  const scope = req.snapshotScope ?? "checks";
 
   // K2: the tree the result is bound to.
-  const pin = { scope, reuse: true };
+  const pin = { scope: req.snapshotScope, reuse: true };
   const before = await captureSnapshot(req.git, req.checkoutDir, { ...pin, label: "checkBefore" });
   const base = {
     command: def.command,

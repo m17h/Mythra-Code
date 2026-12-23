@@ -4194,4 +4194,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     three times as long. A new checkout starts the slow files first by name (`scripts/test-order`), as Vitest
     has no times to go by there. Twelve workers instead of ten.
   - **Seen, not changed:** the snapshots checks make (`refs/mythra/snapshots/checks/`) don't name their engine,
-    so garbage collection never removes them.
+    so garbage collection never removes them. **Fixed in** "Check snapshots name their engine, so garbage
+    collection removes them" (2026-12-23): they're `<hostId>.checks` now, kept while their thread isn't
+    archived or their run is going, then collected like the others. Old `checks/` refs go once they're a day
+    old, whichever engine made them: no engine's database ever pointed at one. Other refs from before refs
+    named an engine (`turnStart/`, `turnEnd/`) still stay, as a database may need them.

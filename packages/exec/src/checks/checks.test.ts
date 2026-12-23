@@ -136,6 +136,7 @@ describe("runCheck", () => {
       spawner,
       git,
       checkoutDir: dir,
+      snapshotScope: "me.checks",
       definition: await approved(dir, "node t.js"),
       probeToolchain: probe,
     });
@@ -163,6 +164,7 @@ describe("runCheck", () => {
       spawner,
       git,
       checkoutDir: dir,
+      snapshotScope: "me.checks",
       definition: await approved(dir, command),
       probeToolchain: probe,
     });
@@ -183,6 +185,7 @@ describe("runCheck", () => {
       spawner,
       git,
       checkoutDir: dir,
+      snapshotScope: "me.checks",
       definition: def,
       probeToolchain: probe,
     });
@@ -205,6 +208,7 @@ describe("runCheck", () => {
       spawner,
       git,
       checkoutDir: dir,
+      snapshotScope: "me.checks",
       definition: def,
       probeToolchain: probe,
       setTimer: (ms, fire) => {

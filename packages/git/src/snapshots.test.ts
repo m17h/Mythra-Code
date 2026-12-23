@@ -6,7 +6,12 @@ import { ignoredPaths } from "./files.ts";
 import { REUSE_FOR_MS } from "./known-pin.ts";
 import { restoreSnapshot } from "./restore.ts";
 import { createGit, type Git } from "./run.ts";
-import { gcSnapshots, listSnapshotRefs, selectForDeletion } from "./snapshot-gc.ts";
+import {
+  gcSnapshots,
+  listSnapshotRefs,
+  pruneSnapshotRefs,
+  selectForDeletion,
+} from "./snapshot-gc.ts";
 import {
   captureSnapshot,
   currentTreeIdentity,
@@ -278,5 +283,27 @@ describe("snapshot ref garbage collection", () => {
     expect(left).toContain(s1.ref);
     expect(left).toHaveLength(2);
     expect([s2.ref, s3.ref]).toContain(r.deleted[0]);
+  });
+
+  it("clears an old unowned scope, but never the only ref that holds a needed tree", async () => {
+    const repo = makeRepo();
+    repo.write("a.txt", "a\n");
+    repo.commitAll("init");
+    const s = await captureSnapshot(git, repo.dir, { scope: "checks" });
+    const copy = `${s.ref}-copy`;
+    repo.git(["update-ref", copy, s.commit]);
+    const prune = (keepTrees: string[], now: number) =>
+      pruneSnapshotRefs(git, repo.dir, {
+        scopePrefix: "me.",
+        keepTrees: new Set(keepTrees),
+        minAgeMs: 0,
+        max: 10,
+        unowned: { scopes: ["checks"], minAgeMs: 60_000 },
+        now,
+      });
+    expect((await prune([], s.createdAt)).deleted).toEqual([]);
+    expect((await prune([s.tree], s.createdAt + 120_000)).deleted).toHaveLength(1);
+    expect((await prune([s.tree], s.createdAt + 120_000)).deleted).toEqual([]);
+    expect((await prune([], s.createdAt + 120_000)).deleted).toHaveLength(1);
   });
 });

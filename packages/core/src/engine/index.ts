@@ -38,6 +38,7 @@ export {
   createAdapterProviderPort,
 } from "./providers.ts";
 export type { SubItem, Subscription, SubscriptionSink } from "./publish.ts";
+export { ownedScope } from "./snapshot-gc.ts";
 export { unsupportedFeatures } from "./stubs.ts";
 export { realClock, ulidIds } from "./support.ts";
 export { Tx } from "./tx.ts";
