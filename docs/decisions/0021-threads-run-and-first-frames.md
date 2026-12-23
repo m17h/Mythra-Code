@@ -88,3 +88,9 @@
     - Database backups: one is made only just before an update changes how the database is laid out. Morgan
       decided they are deleted after 30 days, except the newest, which always stays. The three-copy limit
       still applies. Age comes from the time in the file name, and a pass runs at each start and once a day.
+11. **Release decisions, 2026-12-23.**
+    - Windows code signing (D6) is put off: 2.0 ships unsigned on Windows, like 1.x.
+    - 2.0 is published for macOS and Windows at the same time. Once the PC build is ready, the Mac pass makes it run
+      as well there before anything is published.
+    - Search covers thread titles and the text of conversations, in two clearly separate sections. Archived
+      threads aren't searched (PLAN.md M7.8 H1).

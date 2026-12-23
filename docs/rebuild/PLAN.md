@@ -641,7 +641,7 @@ Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents
 - [x] M5.4 Tick after landing, on the base branch, revalidating the item first. Show the patch and require a decision if anything is ambiguous.
 
 ### M7 · Release 2.0
-Order (decisions/0014): every PC item and M4, M5 first; then Morgan's test (M7.8); then the Mac items (M0.9, M1.9 on the Mac, M3.8, M7.4); then M7.9 and M7.10 on Morgan's word.
+Order (decisions/0014): every PC item and M4, M5 first; then Morgan's test (M7.8); then the Mac items (M0.9, M1.9 on the Mac, M3.8, M7.4); then M7.9 and M7.10 on Morgan's word. 2.0 is published for macOS and Windows at the same time (Morgan, 2026-12-23): the Mac items must leave the Mac build running as well as the PC's before M7.10.
 Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told to reinstall.
 
 - ~~M7.1 Import 1.x automatically on first run~~ Dropped by decisions/0011; M3.33 removes the importer.
@@ -700,6 +700,8 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] G14 An animated welcome scene opens onboarding: flowers seen from above form the Mythra logo, which turns to leaves, grass, circuits and drafting tools, then settles.
   - [x] G15 Agents' pages get interactive charts, links that open in the browser after a prompt, a picture of themselves for the agent, updates in place, and project images.
   - [x] G16 Web and localhost links in the chat open in the browser, and agents on every provider can ask the user questions.
+  - Asked for by Morgan, 2026-12-23 ([0021](../decisions/0021-threads-run-and-first-frames.md)):
+  - [ ] H1 Search finds thread titles and the text of conversations, in two clearly separate sections; archived threads aren't searched.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 
@@ -764,7 +766,7 @@ Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals
 ### Open
 
 - **D6. Windows code signing.** Write-up done: [research/windows-signing.md](../research/windows-signing.md).
-  Waiting on Morgan: buy Azure Artifact Signing, or ship 2.0 unsigned like 1.x.
+  Deferred by Morgan (2026-12-23): 2.0 ships unsigned on Windows, like 1.x, and signing is decided another time.
 - **D7. Remote access over Tailscale for the phone, and SSH or Tailscale between desktops.** Assumed yes.
 - **D8. Data location `~/.mythra/code`** (next to Relay's `~/.mythra/library`). Assumed yes.
 - **D9. Git history.** Keep 1.x history reachable under the new `main`, with no force push. Assumed yes.
