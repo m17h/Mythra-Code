@@ -30,6 +30,7 @@ import { Reproduction } from "./Repro.tsx";
 import { reproChecks } from "./repro.ts";
 import { AgentSays, Told } from "./Said.tsx";
 import { SecondOpinion } from "./SecondOpinion.tsx";
+import { UnfinishedKeep } from "./UnfinishedKeep.tsx";
 import { useLandLook } from "./useLand.ts";
 import { useTotals } from "./useTotals.ts";
 import { duration, outcomeWord, riskWord } from "./words.ts";
@@ -214,6 +215,7 @@ function ReceiptFor({
           show={wanted && { finding: wanted, done: () => setWanted(null) }}
         />
         {several && evidence}
+        <UnfinishedKeep thread={thread} />
         <LandStatus thread={thread} />
         <Actions
           key={`${threadId} actions`}
