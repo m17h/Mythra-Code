@@ -8,6 +8,7 @@ export * from "./errors.ts";
 export * from "./github-name.ts";
 export * from "./http.ts";
 export * from "./ids.ts";
+export * from "./links.ts";
 export { ProjectConfigFile } from "./methods/agent-config.ts";
 export * from "./methods/cleanup.ts";
 export type {

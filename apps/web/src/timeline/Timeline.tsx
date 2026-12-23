@@ -2,8 +2,7 @@
 // what a short one does. It opens at the end, and what the agent writes never moves the view (stick.ts):
 // "Jump to latest" shows when there's more below. Items above that change height keep the reading
 // position, and older pages load as the top nears. The scrolling is useTranscriptScroll.ts's.
-import type { TextLink } from "@mythra/client";
-import type { ThreadId } from "@mythra/protocol";
+import type { TextLink, ThreadId } from "@mythra/protocol";
 import { useMemo, useRef, useState } from "react";
 import { useCommand } from "../data/commands.ts";
 import { useScrollToShown } from "../done-when/reveal.ts";

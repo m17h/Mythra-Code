@@ -1,7 +1,7 @@
 // What every timeline row may need from the thread around it, and the per-view memory of which work
 // logs and outputs are open. Rows unmount as they scroll out (virtualization), so that memory lives
 // here and not in the rows (screens.md: "each view remembers its own open logs").
-import type { TextLink } from "@mythra/client";
+import type { TextLink } from "@mythra/protocol";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { AskLink } from "./visuals/PageLinks.tsx";
 
