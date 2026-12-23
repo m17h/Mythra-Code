@@ -1,5 +1,5 @@
 import { CallError } from "@mythra/client";
-import type { ThreadId } from "@mythra/protocol";
+import type { ProjectId, RunCommandId, ThreadId } from "@mythra/protocol";
 import { useRef } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
@@ -9,8 +9,8 @@ import { isLive, type RunSession, useRun } from "./data.ts";
 
 /**
  * What the Run control and the Run tab share: the state words for the current session, the last
- * error a Run gesture met (shown in the Run tab, where its fix is), the sessions you stopped (they
- * read as idle, not as a failure), and the request to open the commands dialog.
+ * error a Run gesture met (shown in the Run tab, where its fix is), and the request to open the
+ * commands dialog.
  */
 type RunPhase = "idle" | "starting" | "running" | "stopping" | "ended";
 
@@ -24,7 +24,7 @@ export interface RunView {
   failed: boolean;
 }
 
-export function runView(run: RunSession | undefined, stopped: ReadonlySet<string>): RunView {
+export function runView(run: RunSession | undefined): RunView {
   const idle: RunView = { phase: "idle", label: "Run", detail: null, failed: false };
   if (!run) return idle;
   switch (run.status) {
@@ -35,39 +35,41 @@ export function runView(run: RunSession | undefined, stopped: ReadonlySet<string
       return { phase: "running", label: "Running", detail: null, failed: false };
     case "stopping":
       return { phase: "stopping", label: "Stopping", detail: null, failed: false };
-    case "exited":
-      if (stopped.has(run.id) || run.exitCode === 0) return idle;
-      return {
-        phase: "ended",
-        label: "Exited",
-        detail: run.exitCode === undefined ? null : `code ${run.exitCode}`,
-        failed: true,
-      };
-    case "failed":
-      return {
-        phase: "ended",
-        label: run.failedPhase === "setup" ? "Before each run failed" : "Didn't start",
-        detail: run.exitCode === undefined ? null : `code ${run.exitCode}`,
-        failed: true,
-      };
     default:
-      return { phase: "ended", label: "Lost", detail: null, failed: true };
   }
+  // Stopped on purpose, by the user or an agent: whatever code that gave says nothing.
+  if (run.stopped || (run.status === "exited" && run.exitCode === 0)) return idle;
+  const detail = run.exitCode === undefined ? null : `code ${run.exitCode}`;
+  if (run.status === "exited") return { phase: "ended", label: "Exited", detail, failed: true };
+  if (run.status === "failed") {
+    const label = run.failedPhase === "setup" ? "Before each run failed" : "Didn't start";
+    return { phase: "ended", label, detail, failed: true };
+  }
+  return { phase: "ended", label: "Lost", detail: null, failed: true };
+}
+
+/** What a run is called: its command's name, or the command itself. */
+export const runName = (run: RunSession) => run.name ?? run.command;
+
+interface RunError {
+  code: string;
+  message: string;
+  /** What the gesture was starting, to try again. */
+  commandId?: RunCommandId | undefined;
 }
 
 interface Shared {
-  stopped: ReadonlySet<string>;
-  errors: ReadonlyMap<string, { code: string; message: string }>;
-  /** The thread whose commands dialog should open, with Find started when nothing is set. */
+  errors: ReadonlyMap<string, RunError>;
+  /** The thread whose commands dialog should open. */
   commands: string | null;
 }
 
-const shared = newValue<Shared>({ stopped: new Set(), errors: new Map(), commands: null });
+const shared = newValue<Shared>({ errors: new Map(), commands: null });
 const set = (next: Partial<Shared>) => shared.set({ ...shared.get(), ...next });
 
 export const useRunShared = () => useValue(shared);
 
-function setRunError(threadId: string, err: { code: string; message: string } | null) {
+function setRunError(threadId: string, err: RunError | null) {
   const errors = new Map(shared.get().errors);
   if (err) errors.set(threadId, err);
   else errors.delete(threadId);
@@ -98,11 +100,12 @@ export function useRunActions(threadId: string) {
   const live = isLive(run);
 
   const showOutput = () => {
-    if (!frame.drawer(threadId).open) frame.toggleDrawer(threadId, true, "run");
+    const { open, tab } = frame.drawer(threadId);
+    if (!open || tab !== "run") frame.toggleDrawer(threadId, true, "run");
   };
 
   const busy = useRef(false);
-  const once = async (fn: () => Promise<unknown>) => {
+  const once = async (fn: () => Promise<unknown>, commandId?: RunCommandId) => {
     if (busy.current) return;
     busy.current = true;
     setRunError(threadId, null);
@@ -112,7 +115,7 @@ export function useRunActions(threadId: string) {
       const e = asError(err);
       if (e.state === "noRunCommand") openRunCommands(threadId);
       else {
-        setRunError(threadId, { code: e.code, message: e.message });
+        setRunError(threadId, { code: e.code, message: e.message, commandId });
         showOutput();
       }
     } finally {
@@ -120,28 +123,27 @@ export function useRunActions(threadId: string) {
     }
   };
 
-  const start = () =>
+  /** Starts a command (the project's default unless named), in place of whatever runs here. */
+  const start = (commandId?: RunCommandId) =>
     once(async () => {
       showOutput();
-      await client.call("runSession.start", { threadId: threadId as ThreadId });
-    });
+      const which = commandId ? { commandId } : {};
+      if (run && live) await client.call("runSession.restart", { runSessionId: run.id, ...which });
+      else await client.call("runSession.start", { threadId: threadId as ThreadId, ...which });
+    }, commandId);
   const stop = () =>
     once(async () => {
-      if (!run || !live) return;
-      set({ stopped: new Set(shared.get().stopped).add(run.id) });
-      await client.call("runSession.stop", { runSessionId: run.id });
+      if (run && live) await client.call("runSession.stop", { runSessionId: run.id });
     });
-  const restart = () =>
-    once(async () => {
-      if (!run) return;
-      showOutput();
-      if (!live) {
-        await client.call("runSession.start", { threadId: threadId as ThreadId });
-        return;
-      }
-      set({ stopped: new Set(shared.get().stopped).add(run.id) });
-      await client.call("runSession.restart", { runSessionId: run.id });
-    });
+  /** The user's yes to running this folder's commands, then what they were starting. */
+  const trustAndStart = async (projectId: string, commandId?: RunCommandId) => {
+    let trusted = false;
+    await once(async () => {
+      await client.call("project.trust", { projectId: projectId as ProjectId, trusted: true });
+      trusted = true;
+    }, commandId);
+    if (trusted) await start(commandId);
+  };
 
-  return { run, thread, live, canStart, canStop, start, stop, restart };
+  return { run, thread, live, canStart, canStop, start, stop, trustAndStart };
 }

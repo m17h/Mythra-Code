@@ -25,6 +25,7 @@ import {
   ModelInfo,
   Receipt,
   Request,
+  RunCommandDraft,
   Thread,
   Turn,
   UndoPreview,
@@ -131,6 +132,16 @@ export const queries = {
   "receipt.list": query(
     z.object({ threadId: ThreadId, limit: z.int().min(1).optional() }),
     z.object({ receipts: z.array(Receipt) }),
+  ),
+  /**
+   * Run commands the project's files point to, best first (package.json scripts, Cargo, Python…).
+   * Reads files only, in `threadId`'s checkout when given: nothing runs, no model is asked.
+   */
+  "runConfig.suggest": query(
+    z.object({ projectId: ProjectId, threadId: ThreadId.optional() }),
+    z.object({
+      suggestions: z.array(RunCommandDraft.extend({ reason: z.string() })),
+    }),
   ),
   "checks.suggest": query(
     z.object({ projectId: ProjectId }),

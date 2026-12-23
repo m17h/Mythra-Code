@@ -237,7 +237,8 @@ export const RUN_CMD = `node -e "setInterval(()=>console.log('tick'),200)"`;
 export async function runSession(x: Ctx): Promise<void> {
   const r = await newThread(x, CLAUDE, "Reply with exactly: ok", "run");
   await waitEnded(x.c, r.turnId);
-  await x.c.call("runConfig.set", { projectId: x.projectId, run: RUN_CMD, beforeEachRun: null });
+  const save = [{ name: "App", run: RUN_CMD, beforeEachRun: null }];
+  await x.c.call("runConfig.edit", { projectId: x.projectId, save });
   const s = (await x.c.call("runSession.start", { threadId: r.threadId })).result as {
     runSessionId: string;
     outputId: string;

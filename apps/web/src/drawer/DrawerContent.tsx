@@ -10,13 +10,13 @@ import { shellName, type Terminal, useRun, useRunConfig, useTerminals } from "./
 import { DrawerIcon } from "./icons.tsx";
 import { logFor } from "./log.ts";
 import { RunPanel } from "./RunPanel.tsx";
-import { runView, useRunShared } from "./runState.ts";
+import { runName, runView } from "./runState.ts";
 import { TerminalPanel, useTerminalTheme } from "./TerminalPanel.tsx";
 import { disposeHost, loadTerminals } from "./terminalHost.ts";
 
 /**
  * The drawer's inside (screens.md › The Run and Terminal drawer): the header (tabs · + · spacer ·
- * Clear on Run · Hide) and the chosen tab's body. Tabs say what they are: "Run pnpm dev",
+ * Clear on Run · Hide) and the chosen tab's body. Tabs say what they are: "Run Dev server",
  * "Terminal PowerShell", "Terminal 2 Git Bash". The tab is remembered per thread by the frame:
  * "run", "term:<id>", or "terminal", which this resolves to a terminal (opening one if there's none).
  */
@@ -29,7 +29,6 @@ export function DrawerContent({ threadId, hide }: { threadId: string; hide: Reac
   const client = useClient();
   const { thread, run } = useRun(threadId);
   const { config } = useRunConfig(thread?.projectId);
-  const shared = useRunShared();
   const ready = useSelector(selectConnection).phase === "ready";
   const checkout = useSelector((s) =>
     thread?.checkoutId ? s.entities.checkout.get(thread.checkoutId) : undefined,
@@ -125,8 +124,8 @@ export function DrawerContent({ threadId, hide }: { threadId: string; hide: Reac
     }
   }, [tab, terminals.length, shownTerm?.id, ready, pref.open]);
 
-  const view = runView(run, shared.stopped);
-  const command = config?.run ?? run?.command ?? null;
+  const view = runView(run);
+  const command = run ? runName(run) : (config?.commands[0]?.name ?? null);
   const onRun = tab === "run" || (!termId && tab !== "terminal");
 
   const tabs: TabSpec[] = [
@@ -144,7 +143,6 @@ export function DrawerContent({ threadId, hide }: { threadId: string; hide: Reac
         ),
       label: "Run",
       meta: command,
-      mono: true,
       a11y: `Run${command ? ` ${command}` : ""}, ${view.label === "Run" ? "idle" : view.label.toLowerCase()}`,
     },
     ...terminals.map((t, i) => ({
@@ -214,7 +212,8 @@ export function DrawerContent({ threadId, hide }: { threadId: string; hide: Reac
           <RunPanel
             threadId={threadId}
             run={run}
-            command={config?.run ?? null}
+            projectId={thread?.projectId}
+            commands={config?.commands ?? []}
             cwd={cwd}
             onLinkError={setNotice}
           />
@@ -242,7 +241,6 @@ interface TabSpec {
   glyph: ReactNode;
   label: string;
   meta: string | null;
-  mono?: boolean;
   a11y: string;
   close?: () => void;
 }
@@ -314,11 +312,7 @@ function DrawerTabs({
             >
               <span className={styles.glyph}>{t.glyph}</span>
               <span>{t.label}</span>
-              {t.meta && (
-                <span className={t.mono ? `${styles.meta} ${styles.mono}` : styles.meta}>
-                  {t.meta}
-                </span>
-              )}
+              {t.meta && <span className={styles.meta}>{t.meta}</span>}
             </button>
             {t.close && (
               <button

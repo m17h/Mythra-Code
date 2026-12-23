@@ -62,7 +62,8 @@ const names = (within: string) =>
   [...host.querySelectorAll(`${within} button`)].map((b) => b.textContent);
 
 async function show(options: object[], prompt?: object) {
-  const request = makeRequest({ id: "req_R", threadId, options, ...(prompt && { prompt }) });
+  const kind = (prompt as { kind?: string } | undefined)?.kind ?? "approval";
+  const request = makeRequest({ id: "req_R", threadId, kind, options, ...(prompt && { prompt }) });
   engine.put("request", request);
   client.subscribe("thread", { threadId });
   await act(() => waitFor(client, (s) => s.entities.request.has(request.id)));
@@ -105,6 +106,21 @@ it("shows a command once, in its well", async () => {
   const card = host.querySelector("main")?.textContent ?? "";
   expect(card).toContain("wants to run a command");
   expect(card.split("pnpm test")).toHaveLength(2);
+});
+
+// What the Run button starts is asked every time: the thread's grant would let it change unseen.
+it("offers an agent's Run for the thread, and a change to its commands only once", async () => {
+  await show([], { kind: "runControl", action: "start", name: "App", command: "pnpm dev" });
+  expect(names("main")).toEqual(["Deny", "Approve", "Allow for this thread"]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  const save = [{ name: "App", run: "pnpm start", beforeEachRun: null }];
+  await show([], { kind: "runControl", action: "save", save, remove: ["Old"] });
+  expect(names("main")).toEqual(["Deny", "Approve"]);
+  for (const card of ["main", "aside"]) {
+    expect(host.querySelector(card)?.textContent).toContain("pnpm start");
+    expect(host.querySelector(card)?.textContent).toContain("Remove Old");
+  }
 });
 
 it("records an answer under the name it was given by", async () => {

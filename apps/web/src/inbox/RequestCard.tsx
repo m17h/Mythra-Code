@@ -1,7 +1,8 @@
 import type { EntityOf } from "@mythra/client";
 import type { RequestAnswer } from "@mythra/protocol";
 import { useEffect } from "react";
-import { allowOnceAnswer, useRequest } from "../data/requests.ts";
+import { allowOnceAnswer, runChanges, useRequest } from "../data/requests.ts";
+import { RunChanges } from "../Requests.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import styles from "./Inbox.module.css";
@@ -92,7 +93,8 @@ export function RequestBody({
             {q.text}
           </p>
         ))}
-      {prompt?.kind === "runControl" && prompt.command && (
+      {prompt?.kind === "runControl" && prompt.action === "save" && <RunChanges prompt={prompt} />}
+      {prompt?.kind === "runControl" && prompt.action !== "save" && prompt.command && (
         <div className={styles.cmd}>
           <span className={styles.prompt}>$</span>
           <code>{prompt.command}</code>
@@ -146,7 +148,12 @@ function aboutOf(prompt: ReturnType<typeof useRequest>["prompt"]): string {
   if (prompt?.kind === "approval") {
     return prompt.command ?? prompt.detail ?? prompt.paths?.join(", ") ?? "";
   }
-  if (prompt?.kind === "runControl") return prompt.command ?? "";
+  if (prompt?.kind === "runControl") {
+    if (prompt.action !== "save") return prompt.command ?? "";
+    return runChanges(prompt)
+      .map((c) => c.command ?? c.text)
+      .join(", ");
+  }
   return prompt?.kind === "childLaunch" ? prompt.taskPreview : "";
 }
 

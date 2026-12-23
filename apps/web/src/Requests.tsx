@@ -6,7 +6,7 @@ import type { EntityOf } from "@mythra/client";
 import type { RequestPrompt, ThreadId } from "@mythra/protocol";
 import { useRef } from "react";
 import { usePendingRequests } from "./data/hooks.ts";
-import { useRequest } from "./data/requests.ts";
+import { runChanges, runPhrase, useRequest } from "./data/requests.ts";
 import { QuestionFields } from "./Questions.tsx";
 import styles from "./Requests.module.css";
 import { useRequestKeys } from "./requestKeys.ts";
@@ -61,8 +61,8 @@ function Details({ prompt }: { prompt: Exclude<RequestPrompt, { kind: "question"
     case "runControl":
       return (
         <>
-          <p className={styles.why}>Run · {prompt.action}</p>
-          {prompt.command && (
+          {prompt.action === "save" && <RunChanges prompt={prompt} />}
+          {prompt.command && prompt.action !== "save" && (
             <div className={styles.cmd}>
               <span className={styles.prompt} aria-hidden="true">
                 $
@@ -93,6 +93,21 @@ function Details({ prompt }: { prompt: Exclude<RequestPrompt, { kind: "question"
   }
 }
 
+/** What an agent would put behind the Run button. Nothing here runs by approving it. */
+export function RunChanges({ prompt }: { prompt: Extract<RequestPrompt, { kind: "runControl" }> }) {
+  return (
+    <div className={styles.files}>
+      {runChanges(prompt).map((c) => (
+        <span key={`${c.text}:${c.command ?? ""}`} className={styles.runChange}>
+          <b>{c.text}</b>
+          {c.command && <code>{c.command}</code>}
+          {c.more && <span className={styles.runMore}>{c.more}</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 const HEADLINE: Record<string, string> = {
   command: "wants to run a command",
   fileChange: "wants to change files",
@@ -112,7 +127,7 @@ function headline(request: EntityOf<"request">, prompt: RequestPrompt | undefine
     return prompt.questions.length > 1
       ? `has ${prompt.questions.length} questions`
       : "has a question";
-  if (prompt?.kind === "runControl") return `wants to ${prompt.action} Run`;
+  if (prompt?.kind === "runControl") return runPhrase(prompt);
   if (prompt?.kind === "childLaunch") return "wants to start an agent";
   return `sent a ${request.kind} request`;
 }

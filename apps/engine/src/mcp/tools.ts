@@ -1,11 +1,11 @@
 // The `/mcp` tool handlers (subagents.md §2.3, PLAN M3.5). Delegation and `mythra_report` go to
-// the engine's agent API; Run, checks and a parent's answer to its child's request go through the
+// the engine's agent API; Run (run-tools.ts) and a parent's answer to its child's request go through the
 // same commands the UI sends, as the agent principal, so the engine applies its own rules
 // (lifecycle.md S2, R10). Every call runs once: a failure comes back as a tool error and nothing
 // is retried (PLAN §2).
 import { randomUUID } from "node:crypto";
 import type { engine } from "@mythra/core";
-import type { Principal, RpcError, RunSession, Scope, TopicName } from "@mythra/protocol";
+import type { Principal } from "@mythra/protocol";
 import {
   AGENT_TOOLS,
   type AgentToolName,
@@ -15,15 +15,9 @@ import {
   type ShowArgs,
 } from "@mythra/protocol/mcp";
 import { ASK_REFUSAL, CHAT_REFUSAL, DELEGATE_ONLY, PROJECT_ONLY } from "./descriptions.ts";
+import { command, fail, type McpEngine, ToolFailure } from "./engine-calls.ts";
 import type { Credential } from "./registry.ts";
-
-/** What the endpoint needs from the engine; `core.Engine` satisfies it. */
-export interface McpEngine {
-  readonly agent: engine.AgentApi;
-  readonly store: engine.Engine["store"];
-  dispatch(p: Principal, e: engine.Envelope): Promise<engine.DispatchReply>;
-  snapshot(topic: TopicName, params?: Record<string, string>): Promise<{ snapshot: unknown }>;
-}
+import { runCommands, runRead, runStart, runStop } from "./run-tools.ts";
 
 export interface ToolResult {
   content: (
@@ -38,20 +32,6 @@ export interface CallContext {
   cred: Credential;
   signal: AbortSignal;
   log: (msg: string) => void;
-}
-
-const AGENT_SCOPES: Scope[] = ["view", "host", "stop"];
-const TERMINAL_RUN = new Set(["exited", "failed", "lost"]);
-
-const fail = (code: McpErrorCode, message: string, next?: string) =>
-  new ToolFailure({ code, message, ...(next ? { next } : {}) });
-
-class ToolFailure extends Error {
-  readonly body: McpToolError;
-  constructor(body: McpToolError) {
-    super(body.message);
-    this.body = body;
-  }
 }
 
 export function isToolName(name: unknown): name is AgentToolName {
@@ -148,10 +128,12 @@ async function run(
       return e.agent.followUpList(c, a);
     case "mythra_followup_cancel":
       return e.agent.followUpCancel(c, a);
+    case "mythra_run_commands":
+      return runCommands(e, c, a, ctx.signal);
     case "mythra_run_start":
-      return runStart(e, c);
+      return runStart(e, c, a, ctx.signal);
     case "mythra_run_stop":
-      return runStop(e, c, a);
+      return runStop(e, c, a, ctx.signal);
     case "mythra_run_read":
       return runRead(e, c, a);
     case "mythra_request_answer":
@@ -185,142 +167,5 @@ async function requestAnswer(e: McpEngine, c: engine.AgentCaller, a: RequestAnsw
     kind: p.kind,
     decision: p.decided,
     next: "The child continues. Its result wakes you; don't poll.",
-  };
-}
-
-// ── Run and checks: engine commands as the agent principal ────────────────────────────────────
-
-async function principalFor(e: McpEngine, c: engine.AgentCaller): Promise<Principal> {
-  const { turnId } = await e.agent.activeRun(c);
-  return {
-    id: `agent:${c.threadId}`,
-    kind: "agent",
-    scopes: AGENT_SCOPES,
-    agent: { threadId: c.threadId, turnId },
-  };
-}
-
-async function command<T>(
-  e: McpEngine,
-  p: Principal,
-  method: string,
-  args: object,
-  expectRev?: number,
-): Promise<T> {
-  // A fresh command id per tool call: a write is sent once and never replayed (PLAN §2).
-  const cmd = { id: randomUUID(), ...(expectRev === undefined ? {} : { expectRev }) };
-  const r = await e.dispatch(p, { method, params: { cmd, args } });
-  if (!r.ok) throw fromRpc(r.error);
-  return (r.result as { result: T }).result;
-}
-
-async function query<T>(e: McpEngine, p: Principal, method: string, params: object): Promise<T> {
-  const r = await e.dispatch(p, { method, params });
-  if (!r.ok) throw fromRpc(r.error);
-  return r.result as T;
-}
-
-function fromRpc(err: RpcError): ToolFailure {
-  const map: Record<string, McpErrorCode> = {
-    NOT_FOUND: "not_found",
-    INVALID_STATE: "invalid_state",
-    CAPABILITY_UNSUPPORTED: "unsupported",
-    METHOD_NOT_FOUND: "unsupported",
-    FORBIDDEN: "refused",
-    ENGINE_DRAINING: "refused",
-    REQUEST_ALREADY_CLAIMED: "invalid_state",
-    REQUEST_EXPIRED: "invalid_state",
-    REVISION_CONFLICT: "invalid_state",
-  };
-  return fail(map[err.data.code] ?? "refused", err.message);
-}
-
-async function runSessions(e: McpEngine, threadId: string): Promise<RunSession[]> {
-  const s = (await e.snapshot("thread", { threadId })).snapshot as { runSessions?: RunSession[] };
-  return s.runSessions ?? [];
-}
-
-async function findRun(e: McpEngine, threadId: string, id?: string): Promise<RunSession> {
-  const all = await runSessions(e, threadId);
-  const found = id
-    ? all.find((r) => r.id === id)
-    : (all.find((r) => !TERMINAL_RUN.has(r.status)) ?? all.at(-1));
-  if (!found)
-    throw fail("not_found", id ? `No Run ${id} on this thread.` : "This thread has no Run.");
-  return found;
-}
-
-async function runStart(e: McpEngine, c: engine.AgentCaller) {
-  const p = await principalFor(e, c);
-  const r = await command<{ runSessionId: string }>(e, p, "runSession.start", {
-    threadId: c.threadId,
-  });
-  const session = (await runSessions(e, c.threadId)).find((s) => s.id === r.runSessionId);
-  const status = session?.status ?? "preparing";
-  const next =
-    status === "awaitingApproval"
-      ? "The user must approve this Run in Mythra. Check later with mythra_run_read."
-      : "Read its output with mythra_run_read.";
-  return { runSessionId: r.runSessionId, status, next };
-}
-
-async function runStop(e: McpEngine, c: engine.AgentCaller, a: { runSessionId?: string }) {
-  const p = await principalFor(e, c);
-  const run = await findRun(e, c.threadId, a.runSessionId);
-  await command(e, p, "runSession.stop", { runSessionId: run.id });
-  return {};
-}
-
-async function runRead(
-  e: McpEngine,
-  c: engine.AgentCaller,
-  a: { runSessionId?: string; offset?: number; maxBytes: number },
-) {
-  const p = await principalFor(e, c);
-  const run = await findRun(e, c.threadId, a.runSessionId);
-  const page = await readOutput(e, p, run.outputId, a.offset, a.maxBytes);
-  return {
-    runSessionId: run.id,
-    status: run.status,
-    exitCode: run.exitCode ?? null,
-    ...page,
-    eof: page.eof && TERMINAL_RUN.has(run.status),
-    links: run.links.map((l) => ({ kind: l.kind, target: l.target })),
-  };
-}
-
-/** A page of output; without `offset`, the newest `maxBytes` (from the output topic's tail). */
-async function readOutput(
-  e: McpEngine,
-  p: Principal,
-  outputId: string,
-  offset: number | undefined,
-  maxBytes: number,
-) {
-  if (offset !== undefined) {
-    const r = await query<{ data: string; offset: number; eof: boolean }>(e, p, "output.read", {
-      outputId,
-      offset,
-      length: maxBytes,
-    });
-    return {
-      output: r.data,
-      offset: r.offset,
-      nextOffset: r.offset + Buffer.byteLength(r.data),
-      eof: r.eof,
-    };
-  }
-  const s = (await e.snapshot("output", { outputId })).snapshot as {
-    tail: string;
-    tailOffset: number;
-  };
-  const bytes = Buffer.from(s.tail, "utf8");
-  const from = Math.max(0, bytes.length - maxBytes);
-  const end = s.tailOffset + bytes.length;
-  return {
-    output: bytes.subarray(from).toString("utf8"),
-    offset: s.tailOffset + from,
-    nextOffset: end,
-    eof: true,
   };
 }

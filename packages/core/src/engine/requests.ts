@@ -62,7 +62,7 @@ export function openRequestInStep(
   unsupportedMethod = "unknown",
 ): Request | null {
   const id = step.env.next("RequestId");
-  const kind = req ? (req.prompt.kind === "question" ? "question" : "approval") : null;
+  const kind = req ? req.prompt.kind : null;
   const lineage = step.thread.lineage;
   const parentThreadId = lineage.kind === "child" ? lineage.parentThreadId : null;
   const r = openRequest({
@@ -215,6 +215,8 @@ export async function answerInStep(
       step.tx.afterCommit(() => io.respond(requestId, e.answer));
     } else if (e.type === "applyEngineAnswer") {
       const answered = e.answer;
+      // `/mcp`'s waiting call reads it from the request, as with `mythra_ask` (delegation/run-gate.ts).
+      if (e.kind === "runControl") step.tx.afterCommit(() => io.respond(requestId, answered));
       if (e.kind === "childLaunch") {
         step.tx.afterCommit(() =>
           io.ports.features.delegation.launchAnswered?.({ requestId, answer: answered }),

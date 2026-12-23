@@ -7,7 +7,15 @@ import {
   SettingsPatch,
   VoiceProviderId,
 } from "../entities/index.ts";
-import { CheckoutId, OutputId, ProjectId, RunSessionId, TerminalId, ThreadId } from "../ids.ts";
+import {
+  CheckoutId,
+  OutputId,
+  ProjectId,
+  RunCommandId,
+  RunSessionId,
+  TerminalId,
+  ThreadId,
+} from "../ids.ts";
 import { Empty, ProviderId } from "../primitives.ts";
 import { base64Max, command, MiB, none, opt, req, stream } from "./define.ts";
 
@@ -17,7 +25,8 @@ export const systemCommands = {
   "runSession.start": command(
     "host",
     none,
-    z.object({ threadId: ThreadId }),
+    /** The project's default command unless `commandId` names another. */
+    z.object({ threadId: ThreadId, commandId: RunCommandId.optional() }),
     z.object({ runSessionId: RunSessionId, outputId: OutputId }),
   ),
   "runSession.stop": command(
@@ -29,7 +38,8 @@ export const systemCommands = {
   "runSession.restart": command(
     "host",
     req("runSession"),
-    z.object({ runSessionId: RunSessionId }),
+    /** Starts the command the session ran, or `commandId` in its place. */
+    z.object({ runSessionId: RunSessionId, commandId: RunCommandId.optional() }),
     z.object({ runSessionId: RunSessionId, outputId: OutputId }),
   ),
 

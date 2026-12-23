@@ -153,7 +153,8 @@ export async function killMidRun(x: Ctx): Promise<void> {
     120_000,
     "the turn",
   );
-  await x.c.call("runConfig.set", { projectId: x.projectId, run: RUN_CMD, beforeEachRun: null });
+  const save = [{ name: "App", run: RUN_CMD, beforeEachRun: null }];
+  await x.c.call("runConfig.edit", { projectId: x.projectId, save });
   const s = (await x.c.call("runSession.start", { threadId: r.threadId })).result as {
     runSessionId: string;
     outputId: string;

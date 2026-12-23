@@ -38,6 +38,7 @@ import { delegate, taskIdFor } from "./launch.ts";
 import { limitsFor } from "./profile.ts";
 import { inSubtree, readThread } from "./read.ts";
 import { taskView } from "./results.ts";
+import { createRunGate, type RunGate, type RunGateAsk } from "./run-gate.ts";
 import { checkCeiling, type SendStep, sendToRunning, startIfIdle } from "./send.ts";
 import type { Delegation } from "./service.ts";
 import { cancelByAgent, viewFacts } from "./settle.ts";
@@ -62,6 +63,10 @@ export interface AgentApi extends FollowUpApi {
   show(c: AgentCaller, a: ShowArgs): Promise<Shown>;
   /** mythra_ask: asks, or keeps waiting for an answer; waits at most 45 s. */
   ask(c: AgentCaller, a: AskArgs, signal?: AbortSignal): Promise<AskOutcome>;
+  /** Whether the agent may use the Run button now; asks the user when it must, at most 45 s. */
+  runGate(c: AgentCaller, a: RunGateAsk, signal?: AbortSignal): Promise<RunGate>;
+  /** Tells the user, in the thread, that this agent changed the project's Run commands. */
+  runCommandsChanged(c: AgentCaller, text: string): Promise<void>;
   /** The caller's running turn, or `parent_not_active` (for tools that dispatch commands). */
   activeRun(c: AgentCaller): Promise<{ turnId: TurnId }>;
   /** mythra_request_answer, checked before `/mcp` dispatches `request.answer` (decisions/0006). */
@@ -203,6 +208,15 @@ export function createAgentApi(d: Delegation): AgentApi {
 
     ask(c, a, signal) {
       return ask(d, c, a, signal);
+    },
+
+    runGate: createRunGate(d),
+
+    async runCommandsChanged(c, text) {
+      const turn = await requireRun(d, c);
+      await d.core.actor(c.threadId).step((s) => {
+        s.addItem({ type: "notice", turnId: turn.id, notice: "runCommands", text });
+      });
     },
 
     async activeRun(c) {

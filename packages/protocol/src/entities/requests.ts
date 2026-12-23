@@ -1,6 +1,14 @@
 // Requests, items and drafts (protocol.md §5.5, lifecycle.md §5).
 import { z } from "zod";
-import { ChildTaskId, ItemId, OutputId, RequestId, ThreadId, TurnId } from "../ids.ts";
+import {
+  ChildTaskId,
+  ItemId,
+  OutputId,
+  RequestId,
+  RunCommandId,
+  ThreadId,
+  TurnId,
+} from "../ids.ts";
 import {
   AccessLevel,
   Billing,
@@ -13,6 +21,7 @@ import {
   Rev,
 } from "../primitives.ts";
 import { AgentReport } from "./receipts.ts";
+import { RunCommandDraft } from "./run.ts";
 import { FeedbackPassages, TurnOrigin } from "./threads.ts";
 import { UndoRecord } from "./undo.ts";
 import { ImageMime, ImageSource, VISUAL_LIMITS, VisualKind, VisualUpdate } from "./visuals.ts";
@@ -69,8 +78,17 @@ export const RequestPrompt = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("runControl"),
-    action: z.enum(["start", "stop", "restart"]),
+    /** `save`: change the project's Run commands; it runs none of them. */
+    action: z.enum(["start", "stop", "restart", "save"]),
     command: z.string().optional(),
+    /** The saved command that `start` starts or `stop` stops. */
+    name: z.string().optional(),
+    commandId: RunCommandId.optional(),
+    save: z.array(RunCommandDraft).optional(),
+    /** Names of the commands to remove. */
+    remove: z.array(z.string()).optional(),
+    /** The name of the command that becomes the default. */
+    makeDefault: z.string().optional(),
   }),
 ]);
 export type RequestPrompt = z.infer<typeof RequestPrompt>;
@@ -177,6 +195,8 @@ export const NoticeKind = z.enum([
   "freshStart",
   /** The Git snapshot before or after the turn (`turnId`) failed: once per turn, with what that costs. */
   "snapshotFailed",
+  /** An agent changed the project's Run commands. */
+  "runCommands",
 ]);
 
 const itemBase = {

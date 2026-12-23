@@ -4,8 +4,9 @@
 import { engine as core } from "@mythra/core";
 import { AGENT_TOOL_NAMES, type AgentToolName, agentToolJsonSchema } from "@mythra/protocol/mcp";
 import { ALWAYS_LOAD, agentInstructions, offeredTools, TOOL_DESCRIPTIONS } from "./descriptions.ts";
+import type { McpEngine } from "./engine-calls.ts";
 import type { Credential } from "./registry.ts";
-import { type CallContext, callTool, isToolName, type McpEngine } from "./tools.ts";
+import { type CallContext, callTool, isToolName } from "./tools.ts";
 
 export const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST = SUPPORTED_VERSIONS[0] as string;

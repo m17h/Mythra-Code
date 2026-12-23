@@ -217,11 +217,12 @@ function Found({ projectId, github }: { projectId: ProjectId; github: GitHubResu
   const files = overview.data?.layers.filter((l) => l.scope === "project") ?? [];
   const has = (name: string) => files.some((f) => f.relPath === name);
   const checks = suggest.data?.suggestions.length ?? 0;
+  const first = runConfig?.commands[0];
   const facts: [boolean, string][] = [
     [project?.kind === "git", project?.kind === "git" ? "A Git repository" : "A plain folder"],
     [has("AGENTS.md"), has("AGENTS.md") ? "AGENTS.md" : "No AGENTS.md yet"],
     [has("CLAUDE.md"), has("CLAUDE.md") ? "CLAUDE.md" : "No CLAUDE.md yet"],
-    [Boolean(runConfig?.run), runConfig?.run ? `Run: ${runConfig.run}` : "No Run command yet"],
+    [Boolean(first), first ? `Run: ${first.run}` : "No Run command yet"],
     [
       checks > 0,
       checks ? `${checks} ${checks === 1 ? "check" : "checks"} to suggest` : "No checks found",

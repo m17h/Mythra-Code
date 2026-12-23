@@ -1,23 +1,22 @@
-// Run (PLAN.md M2.13, lifecycle.md §7): the saved Run and "Before each run" commands per project,
-// run in the thread's checkout through the injected spawner (mythra-spawn's Job Object in the app).
+// Run (PLAN.md M2.13, lifecycle.md §7): a project's saved commands (run-config.ts), one at a time per
+// checkout, run in the thread's checkout through the injected spawner (mythra-spawn's Job Object in the app).
 // The engine owns the processes, so a Run survives a window reload; Stop kills the whole tree; a
 // failing "Before each run" means the Run command never starts (S5).
 import os from "node:os";
-import path from "node:path";
 import type { engine } from "@mythra/core";
 import { type Env, RunSessionManager, type RunState, type Spawner } from "@mythra/exec";
-import type { RunConfig, RunSession, RunSessionId, ThreadId } from "@mythra/protocol";
+import type { RunCommandId, RunSession, RunSessionId, ThreadId } from "@mythra/protocol";
 import {
   type Attached,
   EngineError,
   invalidState,
-  loadProject,
   loadThread,
   notFound,
   parseAll,
   type Tx,
 } from "./base.ts";
 import type { Outputs } from "./outputs.ts";
+import { commandToRun, insideCheckout } from "./run-config.ts";
 
 const LIVE = "('awaitingApproval', 'preparing', 'running', 'stopping')";
 const TERMINAL: readonly RunSession["status"][] = ["exited", "failed", "lost"];
@@ -37,16 +36,14 @@ interface Live {
   leased: boolean;
 }
 
-/** `cwd` relative to the checkout, refusing anything that leaves it (I-S2). */
-function insideCheckout(root: string, rel: string | undefined): string {
-  const cwd = path.resolve(root, rel ?? ".");
-  const r = path.relative(path.resolve(root), cwd);
-  if (r !== "" && (r.startsWith("..") || path.isAbsolute(r))) {
-    throw new EngineError("INVALID_PARAMS", "the Run folder must be inside the checkout", {
-      details: [{ path: ["cwd"], message: "outside the checkout" }],
-    });
-  }
-  return cwd;
+const LOCAL_PAGE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i;
+
+/** The page a run serves: the saved one, else the first local address it prints. Kept, because its
+ * link list only holds the last 50 and a busy server's log pushes the first out. */
+function pageOf(s: RunSession, links: RunState["links"]): { url?: string } {
+  if (s.url) return {};
+  const page = links.find((l) => l.kind === "url" && LOCAL_PAGE.test(l.target));
+  return page ? { url: page.target } : {};
 }
 
 export class RunSessions {
@@ -75,45 +72,10 @@ export class RunSessions {
     });
   }
 
-  async setConfig(call: engine.CommandCall, tx: Tx): Promise<unknown> {
-    const a = call.args as {
-      projectId: string;
-      run: string | null;
-      beforeEachRun: string | null;
-      cwd?: string;
-    };
-    const project = await loadProject(this.#a.store, a.projectId);
-    if (call.expectRev !== undefined && call.expectRev !== project.rev) {
-      throw new EngineError(
-        "REVISION_CONFLICT",
-        `expected revision ${call.expectRev}, it is ${project.rev}`,
-        { details: { current: project.rev } },
-      );
-    }
-    if (a.cwd !== undefined) insideCheckout(project.path, a.cwd);
-    const trim = (s: string | null) => (s?.trim() ? s.trim() : null);
-    const config: RunConfig = {
-      projectId: project.id,
-      run: trim(a.run),
-      beforeEachRun: trim(a.beforeEachRun),
-      ...(a.cwd?.trim() ? { cwd: a.cwd.trim() } : {}),
-      updatedAt: call.at,
-    };
-    tx.write({
-      sql: `INSERT INTO run_configs (project_id, doc, updated_at) VALUES (?, ?, ?)
-            ON CONFLICT (project_id) DO UPDATE SET doc = excluded.doc, updated_at = excluded.updated_at`,
-      params: [project.id, JSON.stringify(config), call.at],
-    });
-    tx.change({ op: "upsert", ref: { type: "runConfig", id: project.id }, value: config }, [
-      `project:${project.id}`,
-    ]);
-    return {};
-  }
-
-  /** S1: starts the project's Run command in the thread's checkout. */
+  /** S1: starts one of the project's Run commands in the thread's checkout. */
   async start(call: engine.CommandCall, tx: Tx): Promise<unknown> {
-    const { threadId } = call.args as { threadId: ThreadId };
-    const session = await this.#create(call, tx, threadId);
+    const a = call.args as { threadId: ThreadId; commandId?: RunCommandId };
+    const session = await this.#create(call, tx, a.threadId, a.commandId);
     tx.afterCommit(() => this.#launch(session.id, null));
     return { runSessionId: session.id, outputId: session.outputId };
   }
@@ -132,16 +94,22 @@ export class RunSessions {
     return {};
   }
 
-  /** S12: the old session stops, then a new one (new id and output) starts with the saved config. */
+  /**
+   * S12: the old session stops, then a new one (new id and output) starts: the same command as it's
+   * saved now, or another in its place.
+   */
   async restart(call: engine.CommandCall, tx: Tx): Promise<unknown> {
-    const { runSessionId } = call.args as { runSessionId: string };
+    const { runSessionId, commandId } = call.args as {
+      runSessionId: string;
+      commandId?: RunCommandId;
+    };
     const old = await this.#load(runSessionId);
     if (call.expectRev !== undefined && call.expectRev !== old.rev) {
       throw new EngineError("REVISION_CONFLICT", `expected revision ${call.expectRev}`, {
         details: { current: old.rev },
       });
     }
-    const session = await this.#create(call, tx, old.threadId, old.id);
+    const session = await this.#create(call, tx, old.threadId, commandId ?? old.commandId, old.id);
     tx.afterCommit(() => this.#launch(session.id, old.id));
     return { runSessionId: session.id, outputId: session.outputId };
   }
@@ -170,6 +138,7 @@ export class RunSessions {
     call: engine.CommandCall,
     tx: Tx,
     threadId: string,
+    commandId: RunCommandId | undefined,
     replacing?: string,
   ): Promise<RunSession> {
     const store = this.#a.store;
@@ -181,19 +150,18 @@ export class RunSessions {
     if (!checkout || checkout.kind === "conversationOnly" || checkout.path === "") {
       throw invalidState("noCheckout", "this thread has no checkout to run in yet");
     }
-    const [config] = parseAll<RunConfig>(
-      await store.all("SELECT doc FROM run_configs WHERE project_id = ?", [ctx.project.id]),
-    );
-    if (!config?.run) throw invalidState("noRunCommand", "the project has no Run command");
-    const cwd = insideCheckout(checkout.path, config.cwd);
+    const command = await commandToRun(this.#a, ctx.project.id, commandId);
+    const cwd = insideCheckout(checkout.path, command.cwd);
     // I-S1: one live session per checkout identity (aliases share it).
-    const busy = await store.get<{ id: string }>(
-      `SELECT rs.id FROM run_sessions rs JOIN checkouts c ON c.id = rs.checkout_id
+    const [busy] = parseAll<RunSession>(
+      await store.all(
+        `SELECT rs.doc FROM run_sessions rs JOIN checkouts c ON c.id = rs.checkout_id
         WHERE c.identity = ? AND rs.status IN ${LIVE} AND rs.id != ?`,
-      [checkout.identity, replacing ?? ""],
+        [checkout.identity, replacing ?? ""],
+      ),
     );
     if (busy) {
-      throw invalidState("running", `Run is already running on this checkout (${busy.id})`);
+      throw invalidState("running", `${busy.name ?? busy.command} is already running here`);
     }
     const ids = this.#a.host.ports.ids;
     const session: RunSession = {
@@ -201,9 +169,14 @@ export class RunSessions {
       rev: 0,
       checkoutId: checkout.id,
       threadId: ctx.thread.id,
-      startedBy: { kind: "user", principal: call.principal.id },
-      command: config.run,
-      beforeEachRun: config.beforeEachRun,
+      startedBy: call.principal.agent
+        ? { kind: "agent", turnId: call.principal.agent.turnId }
+        : { kind: "user", principal: call.principal.id },
+      commandId: command.id,
+      name: command.name,
+      ...(command.url ? { url: command.url } : {}),
+      command: command.run,
+      beforeEachRun: command.beforeEachRun,
       cwd,
       status: "preparing",
       outputId: ids.next("OutputId"),
@@ -276,9 +249,10 @@ export class RunSessions {
     if (!live) return;
     if (!live.managerId) {
       // Not spawned yet (a restart waiting for its predecessor): it never starts.
-      await this.#finish(id, { status: "exited" });
+      await this.#finish(id, { status: "exited", stopped: true });
       return;
     }
+    await this.#update(id, { stopped: true });
     await live.manager.stop(live.managerId);
   }
 
@@ -305,7 +279,8 @@ export class RunSessions {
     const mid = live?.managerId;
     if (!live || !mid) return;
     const st = live.manager.get(mid);
-    if (st) void this.#update(id, { links: st.links.slice(-50) });
+    if (st)
+      void this.#update(id, { links: st.links.slice(-50), ...pageOf(live.session, st.links) });
   }
 
   #update(id: string, patch: Partial<RunSession>): Promise<void> {

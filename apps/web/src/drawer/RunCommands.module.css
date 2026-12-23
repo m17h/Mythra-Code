@@ -1,79 +1,23 @@
-.form {
-  display: grid;
-  gap: var(--sp-16);
+.list {
   margin-top: var(--sp-16);
 }
 
-/* Commands are code */
-.form input {
-  font-family: var(--font-mono);
-  font-size: var(--fs-code);
+/* In a dialog the groups sit closer than on a page */
+.list > section {
+  margin-top: var(--sp-16);
 }
 
-.find {
-  min-height: var(--control-h);
+.list > section:first-child {
+  margin-top: 0;
 }
 
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-8);
+/* Two fields a row where there's room, so the whole form fits a small window */
+.form {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: start;
+  width: 100%;
 }
 
-.status {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-8);
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-ui);
-  line-height: var(--control-h);
-}
-
-.suggestion {
-  display: grid;
-  gap: var(--sp-8);
-  padding: var(--sp-12);
-  border-radius: var(--r-md);
-  background: var(--bg-sunken);
-  box-shadow: inset 0 0 0 1px var(--line-1);
-}
-
-.suggested {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-8);
-}
-
-.suggested code,
-.label code {
-  font-family: var(--font-mono);
-  font-size: var(--fs-code);
-  color: var(--text-1);
-}
-
-.label {
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-}
-
-.reason {
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-}
-
-.error,
-.note {
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-}
-
-.error {
-  color: var(--negative);
+.formActions {
+  grid-column: 1 / -1;
 }

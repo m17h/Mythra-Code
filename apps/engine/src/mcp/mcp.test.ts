@@ -426,9 +426,6 @@ describe("/mcp managed sub-agents", () => {
       taskId: first.body.taskId,
     });
     expect(foreign.body.code).toBe("not_found");
-    // Run goes through the engine's commands as the agent; this engine has no Run feature yet.
-    const run = await call<{ code: string }>(agent, "mythra_run_start");
-    expect(run.body.code).toBe("unsupported");
 
     // A token that was never minted, or no token at all, gets 401 before any MCP method runs.
     await expect(
@@ -520,6 +517,7 @@ describe("/mcp tool definitions", () => {
   it("keep the instructions block under 2 KB at every depth", () => {
     for (const p of [
       { depth: 0, maxDepth: 1, canDelegate: true },
+      { depth: 0, maxDepth: 1, canDelegate: true, asks: true },
       { depth: 1, maxDepth: 1, canDelegate: false },
       { depth: 0, maxDepth: 1, canDelegate: true, chat: true },
     ]) {

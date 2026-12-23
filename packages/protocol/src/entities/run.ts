@@ -4,6 +4,7 @@ import {
   CheckoutId,
   OutputId,
   ProjectId,
+  RunCommandId,
   RunFindId,
   RunSessionId,
   TerminalId,
@@ -12,11 +13,39 @@ import {
 } from "../ids.ts";
 import { Billing, Count, Iso, ProviderId, Rev } from "../primitives.ts";
 
+const OneLine = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4_000)
+  .refine((s) => !/[\r\n]/.test(s), "must be one line");
+
+/** What makes up one command of the Run button, from the user or an agent. */
+export const RunCommandDraft = z.object({
+  /** What the menu calls it: "Dev server", "Tests". Unique in its project, whatever the case. */
+  name: z.string().trim().min(1).max(60),
+  run: OneLine,
+  /** Runs first, every time; if it fails, `run` doesn't start. */
+  beforeEachRun: OneLine.nullable(),
+  /** Relative to the checkout. */
+  cwd: z.string().max(1_000).optional(),
+  /** The page to open while it runs; without one, the first local address it prints. */
+  url: z
+    .url({ protocol: /^https?$/ })
+    .max(2_000)
+    .optional(),
+});
+export type RunCommandDraft = z.infer<typeof RunCommandDraft>;
+
+export const RunCommand = RunCommandDraft.extend({ id: RunCommandId });
+export type RunCommand = z.infer<typeof RunCommand>;
+
+export const MAX_RUN_COMMANDS = 20;
+
+/** A project's Run button. The first command is the one Run starts. */
 export const RunConfig = z.object({
   projectId: ProjectId,
-  run: z.string().nullable(),
-  beforeEachRun: z.string().nullable(),
-  cwd: z.string().optional(),
+  commands: z.array(RunCommand),
   updatedAt: Iso.optional(),
 });
 export type RunConfig = z.infer<typeof RunConfig>;
@@ -62,6 +91,11 @@ export const RunSession = z.object({
     z.object({ kind: z.literal("user"), principal: z.string() }),
     z.object({ kind: z.literal("agent"), turnId: TurnId }),
   ]),
+  /** The saved command it runs, by the name it had then. */
+  commandId: RunCommandId.optional(),
+  name: z.string().optional(),
+  /** The page it serves: the command's own, else the first local address it printed. */
+  url: z.string().optional(),
   command: z.string(),
   beforeEachRun: z.string().nullable(),
   cwd: z.string(),
@@ -76,6 +110,8 @@ export const RunSession = z.object({
   ]),
   failedPhase: z.enum(["setup", "spawn"]).optional(),
   exitCode: z.int().optional(),
+  /** Someone stopped it: its exit code says nothing about the command. */
+  stopped: z.boolean().optional(),
   pid: z.int().positive().optional(),
   outputId: OutputId,
   /** Most recent 50 detected. */

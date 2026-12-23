@@ -2,6 +2,7 @@
 // From the request the engine sent when the thread is open, else from the entry's kind alone.
 import type { EntityOf } from "@mythra/client";
 import { RequestPrompt } from "@mythra/protocol";
+import { runPhrase } from "../data/requests.ts";
 import type { DeskEntry } from "./model.ts";
 
 type Request = EntityOf<"request">;
@@ -30,7 +31,7 @@ function requestPhrase(prompt: RequestPrompt): string {
     case "childLaunch":
       return "wants to start an agent";
     case "runControl":
-      return `wants to ${prompt.action} Run`;
+      return runPhrase(prompt);
   }
 }
 

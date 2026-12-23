@@ -13,7 +13,6 @@ import {
   type QueueEntry,
   type Request,
   type ReviewRun,
-  type RunConfig,
   type RunFind,
   type RunSession,
   type Task,
@@ -48,6 +47,7 @@ import {
   readNamed,
   type WorktreeRoots,
 } from "./rows.ts";
+import { runConfigFrom } from "./run-config.ts";
 
 export interface SnapshotContext {
   store: Store;
@@ -110,11 +110,7 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
         project,
         checks: parseDocs<CheckDefinition>(results[2] ?? []),
         checkouts: parseDocs<Checkout>(results[1] ?? []),
-        runConfig: parseDoc<RunConfig>(results[3]?.[0]) ?? {
-          projectId: id,
-          run: null,
-          beforeEachRun: null,
-        },
+        runConfig: runConfigFrom(id, results[3]?.[0]),
         runFind: visibleFind(parseDoc<RunFind>(results[4]?.[0])),
       };
       return done(snapshot, watermark, [`project:${id}`]);

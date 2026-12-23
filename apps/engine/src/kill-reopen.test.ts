@@ -106,7 +106,8 @@ async function startBusy(): Promise<void> {
   const sent = await f.client.call("turn.send", { threadId, input: { text: "next" } });
   ({ queueEntryId } = sent.result as { queueEntryId: string });
   await f.client.call("draft.set", { threadId, text: "half-typed", attachments: [] });
-  await f.client.call("runConfig.set", { projectId, run: RUN, beforeEachRun: null });
+  const save = [{ name: "App", run: RUN, beforeEachRun: null }];
+  await f.client.call("runConfig.edit", { projectId, save });
   run = (await f.client.call("runSession.start", { threadId })).result as typeof run;
   f.client.subscribe("output", { outputId: run.outputId });
   await f.until("the Run's output", () =>

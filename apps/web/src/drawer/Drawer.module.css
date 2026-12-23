@@ -94,10 +94,6 @@
   font-size: var(--fs-meta);
 }
 
-.mono {
-  font-family: var(--font-mono);
-}
-
 .x {
   position: absolute;
   right: 3px;
@@ -174,10 +170,6 @@
 
 .dim {
   color: var(--text-3);
-}
-
-.failLine {
-  color: var(--ansi-red);
 }
 
 .link {
@@ -305,6 +297,13 @@
   color: var(--text-2);
   font: var(--fs-code) / var(--lh-code) var(--font-mono);
   overflow-wrap: anywhere;
+}
+
+.cardText {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
 }
 
 .errorActions {

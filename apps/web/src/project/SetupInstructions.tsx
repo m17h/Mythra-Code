@@ -72,8 +72,8 @@ function NewInstructions({
     () =>
       starterInstructions({
         name: project?.name ?? "This project",
-        run: runConfig?.run,
-        beforeEachRun: runConfig?.beforeEachRun,
+        run: runConfig?.commands[0]?.run,
+        beforeEachRun: runConfig?.commands[0]?.beforeEachRun,
         checks: (suggest.data?.suggestions ?? []).slice(0, 3).map((s) => s.command),
       }),
     [project?.name, runConfig, suggest.data],
