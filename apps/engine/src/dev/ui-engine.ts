@@ -62,11 +62,18 @@ const base = (
 });
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 // What Claude Code lists, as recorded (CLAUDE-085). With `--old-claude`, a version that runs the 5.6 models
-// but only lists 5.5.
+// but only lists 5.5. The newest Opus is the default either way.
 const oldClaude = process.env.MYTHRA_DEV_OLD_CLAUDE === "1";
 const newest = oldClaude ? "5.5" : "5.6";
 const unlisted = (id: string, label: string) =>
-  oldClaude ? [{ id, label, efforts: EFFORTS, pricingKey: id, unlisted: true }] : [];
+  oldClaude
+    ? [
+        {
+          ...{ id, label, efforts: EFFORTS, pricingKey: id, unlisted: true },
+          ...(id.startsWith("claude-opus") ? { default: true } : {}),
+        },
+      ]
+    : [];
 const slots = {
   codex: {
     model: "gpt-6.3-astra",
@@ -84,7 +91,11 @@ const slots = {
     slot: new RoutedSlot(
       base("subscription", "opus", CLAUDE_PERMISSION_MODES, "Claude Ultra"),
       [
-        { id: "opus", label: `Opus ${newest}`, default: true, efforts: EFFORTS },
+        {
+          ...{ id: "opus", label: `Opus ${newest}`, efforts: EFFORTS },
+          pricingKey: `claude-opus-${newest.replace(".", "-")}`,
+          ...(oldClaude ? {} : { default: true }),
+        },
         ...unlisted("claude-opus-5-6", "Opus 5.6"),
         { id: "fable", label: "Fable 5.2", efforts: EFFORTS },
         { id: "sonnet", label: `Sonnet ${newest}`, efforts: EFFORTS },

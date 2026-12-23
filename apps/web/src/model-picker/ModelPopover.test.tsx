@@ -120,7 +120,10 @@ it("offers only providers that are set up, keeps a new order, and stays open for
     fake("cursor", "Cursor", "notInstalled"),
   ];
   const models: Record<string, Model[]> = {
-    claude: [model("claude", "opus"), { ...model("claude", "claude-opus-9"), unlisted: true }],
+    claude: [
+      { ...model("claude", "opus"), default: true },
+      { ...model("claude", "claude-opus-9"), unlisted: true },
+    ],
     codex: [model("codex", "gpt")],
     cursor: [model("cursor", "auto")],
   };
@@ -180,8 +183,9 @@ it("offers only providers that are set up, keeps a new order, and stays open for
   expect(marked()).toEqual(["gptCodexDefault", "opusClaude Code"]);
 
   // A model the installed program runs but is too old to list can be picked, and its row says so.
+  // Codex's favorite is the default, so nothing here is marked.
   await act(async () => $('[role="tab"][aria-label="Claude Code"]').click());
-  expect(marked()).toEqual(["opus", "claude-opus-9Newer than the list in Claude Code 8.0.0"]);
+  expect(marked()).toEqual(["opus", "claude-opus-9Newer than Claude Code 8.0.0"]);
 
   await act(async () => $('[role="radio"][data-value="high"]').click());
   expect(onEffort).toHaveBeenCalledWith("high");
@@ -191,5 +195,10 @@ it("offers only providers that are set up, keeps a new order, and stays open for
   expect(onEffort).toHaveBeenCalledTimes(1);
   expect($('[role="radio"][data-value="low"]').textContent).toBe("LowDefault");
   expect($("#chip").getAttribute("aria-expanded")).toBe("true");
+
+  // With no favorite, the provider's own default is marked in its list.
+  await act(async () => engine.put("settings", makeSettings({ rev: 99, favoriteModels: [] })));
+  await act(() => waitFor(client, (s) => selectSettings(s)?.favoriteModels?.length === 0));
+  expect(marked()[0]).toBe("opusDefault");
   client.close();
 });

@@ -15,12 +15,14 @@ const names = (models: ModelInfo[], version: string) =>
   toProviderModels(models, version).map(
     (m) => `${m.id}: ${m.label}${m.default ? " (default)" : ""}${m.unlisted ? " (unlisted)" : ""}`,
   );
+const defaults = (models: ModelInfo[], version: string) =>
+  names(models, version).filter((n) => n.includes("(default)"));
 
 it("adds the released models an older version runs but doesn't list (CLAUDE-085)", () => {
   const { models, version } = recorded.signedIn;
   expect(names(models, version).slice(0, 7)).toEqual([
-    "opus: Opus 5.5 (default)",
-    "claude-opus-5-6: Opus 5.6 (unlisted)",
+    "opus: Opus 5.5",
+    "claude-opus-5-6: Opus 5.6 (default) (unlisted)",
     "fable: Fable 5.2",
     "sonnet: Sonnet 5.5",
     "claude-sonnet-5-6: Sonnet 5.6 (unlisted)",
@@ -35,6 +37,28 @@ it("adds the released models an older version runs but doesn't list (CLAUDE-085)
     "sonnet: Sonnet 5.6",
     "haiku: Haiku 5.5",
   ]);
+});
+
+it("makes the newest Opus the default, whatever Claude Code's own is (decisions/0019, G5)", () => {
+  const row = (value: string, resolvedModel: string) =>
+    ({ value, resolvedModel, displayName: value, description: "" }) as ModelInfo;
+  const { models, version } = recorded.apiKey;
+  const rest = models.filter((m) => m.value !== "default");
+  // The user's own Claude settings can make its default another family, or an older Opus.
+  expect(defaults([row("default", "claude-sonnet-5-6"), ...rest], version)).toEqual([
+    "opus: Opus 5.6 (default)",
+  ]);
+  // A later one takes over by itself. Its version counts, not its place or its release date.
+  const later = [row("claude-opus-5", "claude-opus-5-20270101"), ...models];
+  later.push(row("claude-opus-5-10", "claude-opus-5-10"));
+  expect(defaults(later, "9.0.0")).toEqual(["claude-opus-5-10: claude-opus-5-10 (default)"]);
+  // Two rows of one version: Claude Code's own default of them.
+  const twice = [row("default", "claude-opus-6[1m]"), row("opus", "claude-opus-6")];
+  twice.push(row("opus[1m]", "claude-opus-6[1m]"));
+  expect(defaults(twice, "9.0.0")).toEqual(["opus[1m]: opus[1m] (default)"]);
+  // No Opus at all: Claude Code's own.
+  const none = [row("default", "claude-haiku-5-5"), ...rest.filter((m) => m.value !== "opus")];
+  expect(defaults(none, version)).toEqual(["haiku: Haiku 5.5 (default)"]);
 });
 
 it("fails the turn when the API refuses such a model, and no other model answers (CLAUDE-087)", async () => {

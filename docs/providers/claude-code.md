@@ -1656,7 +1656,8 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
   version only in `resolvedModel` and the description.
 - Handling: The list is the CLI's own plus, on a version older than the one that lists them, the models in
   `RELEASES`, by full id and marked `unlisted` (the picker says so on their rows). From `listedFrom` on, the
-  CLI's list is final, so one an organization turned off stays out. The default stays the CLI's. If the API
+  CLI's list is final, so one an organization turned off stays out. The default is the newest Opus of
+  the resulting list, by version (decisions/0019, G5); the CLI's own only if there's no Opus. If the API
   refuses one, the turn fails (CLAUDE-024, CLAUDE-087). Once an updated CLI lists the model under its alias,
   what was saved by full id still finds it (`findModel`, by `pricingKey`). The engine looks at the program's
   file every 30 s (no process is started) and detects the provider again when it was replaced, so new models

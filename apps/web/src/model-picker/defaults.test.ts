@@ -58,6 +58,22 @@ it("keeps a favorite saved by its full name once the provider lists it under an 
   ]);
 });
 
+it("moves to a newer default model by itself, unless the user starred one", () => {
+  const claude = [provider("claude")];
+  const opus = (id: string, version: string, o: Partial<Model> = {}) =>
+    model("claude", id, { pricingKey: `claude-opus-${version}`, ...o });
+  const on = (list: Model[], ...favorites: string[]) =>
+    startingModel({
+      ...{ project: undefined, favorites: favorites.map(ref), providers: claude, settings: null },
+      models: new Map([["claude", list]]),
+    }).model;
+  const old = [opus("opus", "5-5"), opus("claude-opus-5-6", "5-6", { default: true })];
+  const updated = [opus("opus", "5-7", { default: true }), opus("claude-opus-5-6", "5-6")];
+  expect([on(old), on(updated)]).toEqual(["claude-opus-5-6", "opus"]);
+  const starred = "claude/claude-opus-5-6";
+  expect([on(old, starred), on(updated, starred)]).toEqual(["claude-opus-5-6", "claude-opus-5-6"]);
+});
+
 it("reorders what's shown, and leaves a hidden favorite in its place", () => {
   const list = ["openrouter/x", "claude/opus", "cursor/y", "codex/gpt"].map(ref);
   expect(arranged(list, ["codex/gpt", "claude/opus"].map(ref))).toEqual(

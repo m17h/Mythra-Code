@@ -16,7 +16,7 @@ import {
 } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
 import { useProviders } from "../data/hooks.ts";
-import type { Settings } from "../settings/data.ts";
+import { type Settings, useEngineSettings } from "../settings/data.ts";
 import { useQueuedSetting } from "../settings/useQueuedSetting.ts";
 import type { ModelRef } from "./favorites.ts";
 
@@ -47,7 +47,7 @@ export interface ProjectDefault {
 
 /**
  * The model a new thread starts with: the project's own default, else the top favorite, else the first
- * ready provider's default model.
+ * ready provider's default model (Claude Code's is its newest Opus).
  */
 export function startingModel(o: {
   project: ProjectDefault | undefined;
@@ -100,12 +100,17 @@ export function startingAccess(
   return (modeAtMost(modes, own ?? "ask") ?? accessChoices(modes)[0]?.mode)?.id;
 }
 
-/** Which of some favorites new threads start with, whatever this picker offers. */
-export function useTopFavorite(): (favorites: readonly ModelRef[]) => ModelRef | undefined {
+/** The model new threads start with given some favorites, whatever this picker offers. */
+export function useStandardModel(): (favorites: readonly ModelRef[]) => ModelRef | undefined {
+  const { settings } = useEngineSettings();
   const { providers } = useProviders();
   const list = [...providers.values()].filter((p) => p.id !== "unknown");
   const models = useModels(list.map((p) => String(p.id)));
-  return (favorites) => topFavorite(favorites, list, models);
+  return (favorites) => {
+    const project = undefined;
+    const at = startingModel({ project, favorites, providers: list, models, settings });
+    return at.provider && at.model ? { provider: at.provider, model: at.model } : undefined;
+  };
 }
 
 const readEffort = (s: Settings | null) => s?.defaultEffort ?? DEFAULT_EFFORT;

@@ -1,12 +1,13 @@
 // The model picker's two panes (decisions/0017): the rail of providers with Favorites on top, and
 // beside it a search over every provider and the models of what's picked in the rail.
+import { findModel } from "@mythra/protocol";
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { accountLabel, type Model, type Provider, unavailable } from "../composer/binding.ts";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { flip } from "../frame/flip.ts";
 import { usePickerClose } from "../ui/Picker/index.ts";
-import { useTopFavorite } from "./defaults.ts";
+import { useStandardModel } from "./defaults.ts";
 import { type Favorites, type ModelRef, same } from "./favorites.ts";
 import { onPanesKey } from "./keys.ts";
 import styles from "./ModelPicker.module.css";
@@ -48,7 +49,7 @@ export function Panes({
   const close = usePickerClose();
   // One that isn't set up isn't offered at all; Settings › Providers says what it needs.
   const providers = offered.filter((p) => !unavailable(p));
-  const defaultOf = useTopFavorite();
+  const defaultOf = useStandardModel();
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -78,8 +79,15 @@ export function Panes({
     );
   }
 
-  const isChosen = (r: ModelRow) =>
-    !inherit?.checked && r.provider.id === value?.provider && r.id === value.model;
+  // Favorites go by the id that was starred; elsewhere a model saved by its full name is the row that
+  // lists it now (findModel).
+  const inFavorites = !provider && !searching;
+  const isRow = (r: ModelRow, ref: ModelRef | null | undefined) =>
+    !!ref &&
+    r.provider.id === ref.provider &&
+    (r.id === ref.model ||
+      (!inFavorites && findModel(models.get(ref.provider), ref.model)?.id === r.id));
+  const isChosen = (r: ModelRow) => !inherit?.checked && isRow(r, value);
   const top = searching ? undefined : inherit;
   const keys = [...(top ? [INHERIT] : []), ...rows.map((r) => r.key)];
   const chosen = top?.checked ? INHERIT : searching ? undefined : rows.find(isChosen)?.key;
@@ -111,9 +119,10 @@ export function Panes({
     setView(next);
   }
 
-  // Favorites have the user's own order, and the first one is the default for new threads.
-  const inFavorites = !provider && !searching;
-  const standard = inFavorites ? defaultOf(favorites.list) : undefined;
+  // What new threads start with is marked wherever it's listed: the first favorite, or without one
+  // the provider's default. Favorites have the user's own order.
+  const standard = defaultOf(favorites.list);
+  const starred = !!standard && favorites.has(standard);
   const sortable = inFavorites && rows.length > 1 && favorites.canArrange;
   const refOf = (r: ModelRow): ModelRef => ({ provider: r.provider.id, model: r.id });
   function reorder(from: number, to: number) {
@@ -169,22 +178,23 @@ export function Panes({
     const { version } = r.provider;
     const unlisted =
       !from && r.model?.unlisted
-        ? `Newer than the list in ${providerName(r.provider)}${version ? ` ${version}` : ""}`
+        ? `Newer than ${providerName(r.provider)}${version ? ` ${version}` : ""}`
         : undefined;
-    const sub = [from, note?.(ref) ?? billed ?? unlisted].filter(Boolean).join(" · ");
+    const sub = [from, note?.(ref) ?? billed].filter(Boolean).join(" · ");
     return (
       <Row
         key={r.key}
         label={r.label}
         icon={from ? <ProviderLogo provider={r.provider} /> : undefined}
         sub={(r.model ? sub : r.why) || undefined}
+        aside={sub ? undefined : unlisted}
         checked={isChosen(r)}
         why={r.why}
         stop={stop === r.key}
         next={r === first}
         onFocus={() => setFocused(r.key)}
         onPick={() => pick(r)}
-        standard={standard && same(standard, ref)}
+        standard={isRow(r, standard) ? (starred ? "favorite" : "provider") : undefined}
         drag={sortable ? drag : undefined}
         star={{
           on: favorites.has(ref),

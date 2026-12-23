@@ -117,13 +117,13 @@
   border-radius: var(--r-sm);
   background: var(--fill-quiet);
 }
-/* Room under it for the tag of one of its choices. */
+/* Room over it for the tag of one of its choices. */
 .seg[data-badged] {
-  margin-bottom: calc(var(--sp-20) + var(--sp-8));
+  margin-top: calc(var(--sp-20) + var(--sp-8));
 }
 .segBadge {
   position: absolute;
-  top: calc(100% + var(--sp-6));
+  bottom: calc(100% + var(--sp-6));
   left: 50%;
   transform: translateX(-50%);
   padding: 0 var(--sp-6);
