@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useClient } from "../data/hooks.ts";
 import { newValue, useValue } from "../data/value.ts";
 import type { Row } from "../timeline/rows.ts";
+import { useKeepWhole } from "../timeline/useTranscriptWindow.ts";
 import { glow } from "../ui/glow.ts";
 import { homeOf } from "./data.ts";
 
@@ -49,6 +50,8 @@ export function useScrollToShown(t: {
 }) {
   const client = useClient();
   const want = useWanted();
+  // The pages it loads stay until it's found, even while the view is still at the end.
+  useKeepWhole(t.threadId, want?.threadId === t.threadId);
   // On every render while something is wanted: an older page or a new row may bring its lines.
   useEffect(() => {
     if (want?.threadId !== t.threadId) return;

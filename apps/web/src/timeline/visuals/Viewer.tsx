@@ -9,6 +9,7 @@ import { motionReduced } from "../../theme/tokens.ts";
 import { useTimelineEnv, useViewer, type ViewerTarget } from "../context.ts";
 import { Icon } from "../icons.tsx";
 import type { Row } from "../rows.ts";
+import { useKeepWhole } from "../useTranscriptWindow.ts";
 import { galleryOf, inGallery } from "./gallery.ts";
 import { ImageView, VisualView } from "./ViewerStage.tsx";
 import styles from "./viewer.module.css";
@@ -46,7 +47,9 @@ function fromFrame(media: HTMLElement, key: string): { src: HTMLElement; t: stri
 }
 
 function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) {
-  const { viewer } = useTimelineEnv();
+  const { viewer, threadId } = useTimelineEnv();
+  // Its arrows step through every visual loaded.
+  useKeepWhole(threadId, true);
   const gallery = useMemo(() => galleryOf(rows), [rows]);
   const found = inGallery(gallery, target.key);
   const { index, entry } = found ?? { index: -1, entry: undefined };

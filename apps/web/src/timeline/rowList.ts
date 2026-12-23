@@ -69,9 +69,7 @@ export function rowList(): (input: RowInput) => RowList {
       for (const row of part.rows) rows.push(row);
       kept.push({ part, to, rowsTo: rows.length });
     });
-    const keyAt = sameKeys(list.rows, rows, rowsTo)
-      ? list.keyAt
-      : (index: number) => rows[index]?.key ?? LIVE_KEY;
+    const keyAt = sameKeys(list.rows, rows, rowsTo) ? list.keyAt : keysOf(rows);
     last = input;
     parts = kept;
     single = rows;
@@ -81,6 +79,12 @@ export function rowList(): (input: RowInput) => RowList {
     return list;
   };
 }
+
+/**
+ * Made out here, for the virtualizer holds on to it: made inside the call that builds the list, it
+ * would also hold what that call saw, such as every message of a long thread since let go.
+ */
+const keysOf = (rows: readonly Row[]) => (index: number) => rows[index]?.key ?? LIVE_KEY;
 
 /** How many parts from the start stay as they are: nothing in them changed or was added to them. */
 function untouched(parts: readonly Placed[], last: RowInput, now: RowInput): number {

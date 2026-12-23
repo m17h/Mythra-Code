@@ -5,6 +5,7 @@ import type { FeedbackPassage } from "@mythra/protocol";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { newValue, useValue } from "../data/value.ts";
 import type { Row } from "../timeline/rows.ts";
+import { useKeepWhole } from "../timeline/useTranscriptWindow.ts";
 import { findPassage, rectsOf } from "./passage.ts";
 
 interface Wanted {
@@ -31,6 +32,8 @@ export function useScrollToPassage(t: {
   loadOlder: (() => void) | null;
 }) {
   const want = useWanted();
+  // The pages it loads stay until it's found, even while the view is still at the end.
+  useKeepWhole(t.threadId, want?.threadId === t.threadId);
   // On every render while something is wanted: an older page may bring its reply.
   useEffect(() => {
     if (want?.threadId !== t.threadId) return;
