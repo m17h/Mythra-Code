@@ -25,6 +25,7 @@ export {
   ignoredPaths,
   listFiles,
 } from "./files.ts";
+export { finishKeep, type KeepFinish, type UnfinishedKeep } from "./finish-keep.ts";
 export { addOrigin, makeFirstCommit, pushFirstCommit } from "./first-commit.ts";
 export {
   createGh,

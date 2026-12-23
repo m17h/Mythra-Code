@@ -4,6 +4,7 @@
 // from the HEAD the caller checked (a compare-and-set). Then only the index entries of the paths the
 // commit changed are set as the commit has them, so `git status` shows later edits as uncommitted,
 // and whatever else the user had staged stays staged. Nothing is pushed or merged.
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { GitError, isGitError } from "./errors.ts";
 import { onceIndexIsFree } from "./index-lock.ts";
@@ -70,40 +71,91 @@ export function treeWithEntries(
   });
 }
 
-/**
- * `update-index --index-info` lines that set every path differing between two trees (or commits) as
- * `to` has it: its mode and blob, or mode 0 (removed from the index) when `to` doesn't have it.
- */
-async function changedEntries(git: Git, cwd: string, from: string, to: string): Promise<string[]> {
-  const raw = await git.run(
-    ["diff-tree", "-r", "-z", "--no-renames", "--no-ext-diff", "--raw", from, to],
-    { cwd },
-  );
-  const fields = raw.stdout.toString("utf8").split("\0");
-  const entries: string[] = [];
+/** A path that differs between two trees (or a tree and the index), `<mode> <blob>` on each side. */
+export interface ChangedPath {
+  file: string;
+  from: string;
+  to: string;
+}
+
+const RAW = ["-z", "--no-renames", "--no-ext-diff", "--raw"];
+
+/** Every path that differs between two trees (or commits). */
+export async function changedPaths(
+  git: Git,
+  cwd: string,
+  from: string,
+  to: string,
+): Promise<ChangedPath[]> {
+  return parseRaw((await git.run(["diff-tree", "-r", ...RAW, from, to], { cwd })).stdout);
+}
+
+/** Every path the checkout's index has another way than HEAD: `from` is HEAD's side. Takes no lock. */
+export async function stagedChanges(git: Git, cwd: string): Promise<ChangedPath[]> {
+  return parseRaw((await git.run(["diff-index", "--cached", ...RAW, "HEAD"], { cwd })).stdout);
+}
+
+function parseRaw(raw: Buffer): ChangedPath[] {
+  const fields = raw.toString("utf8").split("\0");
+  const out: ChangedPath[] = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
-    const meta = (fields[i] as string).split(" ");
+    // `:<mode> <mode> <blob> <blob> <status>`
+    const [oldMode, newMode, oldOid, newOid] = (fields[i] as string).slice(1).split(" ");
     const file = fields[i + 1] as string;
-    const mode = meta[1] ?? "";
-    const oid = meta[3] ?? "";
-    // A removal is mode 0; anything else sets the path to the newer side.
-    entries.push(/^0+$/.test(mode) ? `0 ${oid}\t${file}` : `${mode} ${oid}\t${file}`);
+    out.push({ file, from: `${oldMode} ${oldOid}`, to: `${newMode} ${newOid}` });
   }
-  return entries;
+  return out;
+}
+
+/** The `update-index --index-info` line that sets a path as `to` has it; mode 0 removes it. */
+export const indexEntry = (c: ChangedPath): string => `${c.to.replace(/^0+ /, "0 ")}\t${c.file}`;
+
+async function changedEntries(git: Git, cwd: string, from: string, to: string): Promise<string[]> {
+  return (await changedPaths(git, cwd, from, to)).map(indexEntry);
 }
 
 export interface IndexSync {
   ok: boolean;
   lock?: string;
+  /** When not `ok`: what the index had for the commit's paths (`stagedMark`), for `finishKeep`. */
+  staged?: string;
+}
+
+/** Sums up what the index has for `paths`, so that `finishKeep` sees whether anyone staged them since. */
+export function stagedMark(staged: readonly ChangedPath[], paths: ReadonlySet<string>): string {
+  const hash = createHash("sha256");
+  for (const c of staged) if (paths.has(c.file)) hash.update(`${indexEntry(c)}\0`);
+  return hash.digest("hex");
+}
+
+/**
+ * Sets these entries in the checkout's own index, and nothing else in it. A refresh then restores
+ * stat data, so `git status` needn't re-hash the files. False when Git refused; throws `index-locked`.
+ */
+export async function setIndexEntries(
+  git: Git,
+  cwd: string,
+  entries: readonly string[],
+): Promise<boolean> {
+  if (entries.length > 0) {
+    const input = `${entries.join("\0")}\0`;
+    const set = await onceIndexIsFree(() =>
+      git.run(["update-index", "-z", "--index-info"], { cwd, input, okCodes: [0, 1, 128] }),
+    );
+    if (set.code !== 0) return false;
+  }
+  // Exit 1 means some files differ from the index (later edits), 128 that another Git command has it now.
+  // The entries are right either way, and `git status` refreshes by itself.
+  await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes: [0, 1, 128] });
+  return true;
 }
 
 /**
  * After Keep: the checkout's own index gets the kept commit's entries for exactly the paths that
  * commit changed (from its parent), so they no longer show as staged reversals. Every other entry,
- * including what the user staged before or during the task, is left as it was. A refresh then
- * restores stat data, so `git status` needn't re-hash the kept files. `ok` is false when Git refused;
- * `lock` is the `index.lock` another Git command kept for seconds, when that was why. Doing it again changes nothing, so a Keep that was
- * cut short after its commit finishes with it.
+ * including what the user staged before or during the task, is left as it was. `ok` is false when Git
+ * refused; `lock` is the `index.lock` another Git command kept for seconds, when that was why. Doing it
+ * again changes nothing, so a Keep that was cut short after its commit finishes with it.
  */
 export async function syncIndexToKept(
   git: Git,
@@ -111,25 +163,21 @@ export async function syncIndexToKept(
   parent: string,
   commit: string,
 ): Promise<IndexSync> {
+  let paths: ChangedPath[] = [];
+  let lock: string | null = null;
   try {
-    const entries = await changedEntries(git, cwd, parent, commit);
-    if (entries.length > 0) {
-      const input = `${entries.join("\0")}\0`;
-      const set = await onceIndexIsFree(() =>
-        git.run(["update-index", "-z", "--index-info"], { cwd, input, okCodes: [0, 1, 128] }),
-      );
-      if (set.code !== 0) return { ok: false };
-    }
-    // Exit 1 means some files differ from the index (later edits): expected, not a failure.
-    const refresh = await git.run(["update-index", "-q", "--refresh"], {
-      cwd,
-      okCodes: [0, 1, 128],
-    });
-    return { ok: refresh.code !== 128 };
+    paths = await changedPaths(git, cwd, parent, commit);
+    if (await setIndexEntries(git, cwd, paths.map(indexEntry))) return { ok: true };
   } catch (err) {
-    const lock = isGitError(err, "index-locked") ? err.lockFile : null;
-    return { ok: false, ...(lock === null ? {} : { lock }) };
+    lock = isGitError(err, "index-locked") ? err.lockFile : null;
   }
+  // quirk: PLATFORM-074
+  const files = new Set(paths.map((c) => c.file));
+  const staged = await stagedChanges(git, cwd).then(
+    (all) => stagedMark(all, files),
+    () => "",
+  );
+  return { ok: false, staged, ...(lock === null ? {} : { lock }) };
 }
 
 export interface KeepTreeOptions {
@@ -150,6 +198,8 @@ export interface KeptTree {
   indexReset: boolean;
   /** The `index.lock` in the way, when that was why. */
   lock?: string;
+  /** When the index wasn't updated: what it had for the commit's paths, for `finishKeep`. */
+  staged?: string;
 }
 
 /** Command-local identity, used only when the user's own isn't complete. Never written to config. */
@@ -203,6 +253,6 @@ export async function keepTree(git: Git, o: KeepTreeOptions): Promise<KeptTree> 
   }
   // quirk: GIT-023
   // The commit landed; a failed index update is reported, not counted as a failed Keep.
-  const { ok, ...lock } = await syncIndexToKept(git, o.cwd, o.expectedHead, commit);
-  return { commit, branch, indexReset: ok, ...lock };
+  const { ok, ...why } = await syncIndexToKept(git, o.cwd, o.expectedHead, commit);
+  return { commit, branch, indexReset: ok, ...why };
 }

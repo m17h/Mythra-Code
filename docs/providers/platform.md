@@ -987,3 +987,20 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Snapshots also take the repositories inside a checkout.
 - Source: `packages/git/src/nested.ts`, `packages/core/src/engine/turn-snapshots.ts`
+
+### PLATFORM-074 — A lock that blocks Keep's index update leaves the kept work staged for removal
+- Status: active
+- Seen in: Git 2.53.0.windows.1, 2026-12-23
+- Symptom: Keep moves the branch to its commit first and updates the index after. With an `index.lock` left behind
+  (PLATFORM-063) the second step fails: HEAD has the kept files, the index still has them as before, and the
+  working tree is right. `git status` shows the opposite of the kept changes as staged, so a plain `git commit` undoes
+  them. Removing the lock doesn't change that. Land has no such state: it moves the index and the files first, and
+  the branch only when that worked, so a lock stops it with nothing changed.
+- Handling: Keep's notice carries `unfinishedKeep`, and once the lock is gone the UI offers Finish Keep there and on
+  the Receipt (`attempt.finishKeep`). `finishKeep` refuses when HEAD no longer has the commit. It sets a file's entry only when
+  HEAD has that file as kept and the index has it as it was when Keep was blocked; it says how many it left.
+- Proof: `packages/git/src/finish-keep.test.ts`; `apps/engine/src/features/land.test.ts`, "finishes a Keep whose index a
+  lock blocked, once asked, so a commit no longer undoes the kept work".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/finish-keep.ts`, `packages/core/src/engine/finish-keep.ts`

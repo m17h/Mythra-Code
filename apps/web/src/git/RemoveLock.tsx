@@ -4,11 +4,9 @@
 // the engine takes it off the record that named it, and the button goes with it.
 import { CallError } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
-import { useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
-import { Button } from "../ui/Button.tsx";
-import styles from "./RemoveLock.module.css";
+import { GitFix } from "./GitFix.tsx";
 
 /** A Git lock an error names, and the thread whose repository it's in. */
 export interface GitLock {
@@ -27,41 +25,15 @@ export function lockOf(err: unknown): GitLock | null {
 
 export function RemoveLock({ threadId, lock, removed }: GitLock & { removed?: () => void }) {
   const client = useClient();
-  const allowed = useCanCall("git.removeLock");
-  const sent = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const run = async () => {
-    if (sent.current) return;
-    sent.current = true;
-    setBusy(true);
-    setRefusal(null);
-    try {
-      await client.call("git.removeLock", { threadId: threadId as ThreadId, lock });
-      removed?.();
-    } catch (err) {
-      setRefusal(err instanceof CallError ? err.message : String(err));
-    } finally {
-      sent.current = false;
-      setBusy(false);
-    }
-  };
   return (
-    <span className={styles.row} data-share="skip">
-      <Button
-        size="sm"
-        busy={busy}
-        disabled={!allowed || busy}
-        tip="Deletes the lock file, once Mythra has checked that no Git command is using it"
-        onClick={() => void run()}
-      >
-        Remove lock
-      </Button>
-      {refusal && (
-        <span className={styles.refusal} role="status">
-          {refusal}
-        </span>
-      )}
-    </span>
+    <GitFix
+      label="Remove lock"
+      tip="Deletes the lock file, once Mythra has checked that no Git command is using it"
+      allowed={useCanCall("git.removeLock")}
+      call={async () => {
+        await client.call("git.removeLock", { threadId: threadId as ThreadId, lock });
+        removed?.();
+      }}
+    />
   );
 }

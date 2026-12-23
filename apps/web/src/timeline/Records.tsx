@@ -5,7 +5,7 @@ import type { EntityOf } from "@mythra/client";
 import { AnsweredNotice, AskedLine } from "../agents/AgentLines.tsx";
 import { useSelector } from "../data/hooks.ts";
 import { answeredWords } from "../data/requests.ts";
-import { RemoveLock } from "../git/RemoveLock.tsx";
+import { NoticeFix, needsFix } from "../git/NoticeFix.tsx";
 import { RedoButton } from "../undo/RedoButton.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { LimitOffer } from "./LimitOffer.tsx";
@@ -46,21 +46,21 @@ function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
     item.notice === "limitWarning" ||
     item.notice === "freshStart" ||
     item.notice === "snapshotFailed" ||
-    item.lock !== undefined ||
+    needsFix(item) ||
     UNSETTLED.has(item.undo?.state ?? "");
-  const tall = item.notice === "snapshotFailed" || item.lock !== undefined;
+  const tall = item.notice === "snapshotFailed" || needsFix(item);
   return (
     <div
       className={`${styles.rec} ${warn ? styles.recWarn : ""} ${tall ? styles.recTall : ""}`}
       role={warn ? "status" : undefined}
     >
       <Icon
-        name={item.lock !== undefined ? "alert" : (NOTICE_ICON[item.notice] ?? "info")}
+        name={needsFix(item) ? "alert" : (NOTICE_ICON[item.notice] ?? "info")}
         className={styles.recIcon}
       />
       <span className={styles.recText}>
         {item.text}
-        {item.lock !== undefined && <RemoveLock threadId={item.threadId} lock={item.lock} />}
+        <NoticeFix item={item} />
       </span>
       <span className={styles.meta}>
         {item.notice === "undo" && <RedoButton item={item} />}

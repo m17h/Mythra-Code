@@ -7,6 +7,7 @@ import {
   BlobRef,
   Count,
   EntityRef,
+  GitOid,
   Iso,
   ProviderId,
   Rev,
@@ -142,6 +143,19 @@ export const ToolKind = z.enum([
 ]);
 export type ToolKind = z.infer<typeof ToolKind>;
 
+/**
+ * A Keep that made its commit but couldn't bring the checkout's index up to date (a lock was in the
+ * way): committing what `git status` shows staged then would undo the kept work.
+ */
+export const UnfinishedKeep = z.object({
+  commit: GitOid,
+  /** The commit it was made on. */
+  parent: GitOid,
+  /** Sums up what the index had for the commit's files then. */
+  staged: z.string(),
+});
+export type UnfinishedKeep = z.infer<typeof UnfinishedKeep>;
+
 export const NoticeKind = z.enum([
   "handoffIn",
   "handoffOut",
@@ -210,6 +224,8 @@ export const Item = z.discriminatedUnion("type", [
     undo: UndoRecord.optional(),
     /** A Git lock file that stopped this, while `git.removeLock` may still take it away. */
     lock: z.string().optional(),
+    /** On Keep's notice while Git's index still waits for the kept files: `attempt.finishKeep`. */
+    unfinishedKeep: UnfinishedKeep.optional(),
   }),
   /**
    * Agent-made HTML, SVG, Mermaid or a chart (`content` is then a ChartSpec as JSON). Exactly one of

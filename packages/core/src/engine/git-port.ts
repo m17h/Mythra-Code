@@ -10,6 +10,7 @@ import {
   diffTrees,
   filePatch,
   fillIdentity,
+  finishKeep,
   folderBytes,
   freeBytes,
   type Git,
@@ -154,6 +155,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
       return { ...kept, branch: kept.branch?.replace(/^refs\/heads\//, "") ?? null };
     },
     syncIndex: (o) => syncIndexToKept(git, o.path, o.parent, o.commit),
+    finishKeep: (p, o) => finishKeep(git, p, o),
     uncommitted: async (p) => (await readStatus(git, p)).length,
     folderBytes: (p, signal) => folderBytes(p, { ...MEASURE, signal }),
     snapshotBytes: (repo, scopePrefix, signal) => snapshotBytes(git, repo, { scopePrefix, signal }),
