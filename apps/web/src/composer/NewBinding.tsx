@@ -2,7 +2,7 @@
 // plan's send bar choose them with the same chips and start from the same defaults.
 import type { EntityOf } from "@mythra/client";
 import { type BindingInput, findModel, type ProjectId } from "@mythra/protocol";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useProviders } from "../data/hooks.ts";
 import {
   effortOn,
@@ -14,7 +14,8 @@ import type { ModelRef } from "../model-picker/favorites.ts";
 import { useAgentConfig } from "../project/data.ts";
 import { useEngineSettings } from "../settings/data.ts";
 import { AccountPicker } from "./AccountPicker.tsx";
-import { agentName } from "./binding.ts";
+import { accessChoices, agentName } from "./binding.ts";
+import { keepStart, lastStart, startBasis } from "./lastShown.ts";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
 import { useModels } from "./useModels.ts";
 
@@ -35,12 +36,13 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
   const models = useModels(list.map((p) => String(p.id)));
   const [chosen, setChosen] = useState<Partial<BindingInput>>({});
 
-  // Until both are read the defaults aren't known, and a message could go to the wrong model.
-  const loading =
-    (!settings && phase !== "live" && phase !== "error") ||
-    (project !== null && !config.data && !config.error);
-  const own: ProjectDefault | undefined = config.data
-    ? config.data.resolved.effective.roles.main
+  // Until both are read the defaults aren't known, and a message could go to the wrong model. What the
+  // project's file said when this window last read it is shown meanwhile, never sent on.
+  const noSettings = !settings && phase !== "live" && phase !== "error";
+  const loading = noSettings || (project !== null && !config.data && !config.error);
+  const unread = noSettings || (project !== null && !config.last && !config.error);
+  const own: ProjectDefault | undefined = config.last
+    ? config.last.resolved.effective.roles.main
     : project
       ? { provider: project.defaultProvider, model: project.defaultModel }
       : undefined;
@@ -51,12 +53,12 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
     models,
     settings,
   });
-  const providerId = (chosen.provider ?? (loading ? undefined : start.provider)) as
+  const providerId = (chosen.provider ?? (unread ? undefined : start.provider)) as
     | BindingInput["provider"]
     | undefined;
   const provider = providerId ? providers.get(providerId) : undefined;
   const options = models.get(String(providerId)) ?? [];
-  const model = chosen.model ?? (loading ? undefined : start.model);
+  const model = chosen.model ?? (unread ? undefined : start.model);
   const effort = effortOn(
     findModel(options, model),
     provider,
@@ -65,10 +67,10 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
   );
   const permissionMode =
     chosen.permissionMode ??
-    (loading ? undefined : startingAccess(config.data?.resolved, provider, settings));
+    (unread ? undefined : startingAccess(config.last?.resolved, provider, settings));
 
   const binding: BindingInput | null =
-    provider && model && permissionMode
+    !loading && provider && model && permissionMode
       ? {
           provider: provider.id as BindingInput["provider"],
           model,
@@ -78,6 +80,20 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
           ...(chosen.account ? { account: chosen.account } : {}),
         }
       : null;
+
+  // The engine reports its providers and their models a moment after it starts.
+  const waiting =
+    unread || list.length === 0 || (providerId !== undefined && !models.has(providerId));
+  const scope = project ? String(project.id) : "chat";
+  const basis = startBasis(settings);
+  const level = accessChoices(provider?.capabilities.permissionModes).find(
+    (c) => c.mode.id === permissionMode,
+  )?.level;
+  const standard = !loading && !waiting && Object.keys(chosen).length === 0;
+  useEffect(() => {
+    if (standard && providerId && model && level && basis !== undefined)
+      keepStart(scope, { provider: providerId, model, effort, level, basis });
+  }, [standard, scope, providerId, model, effort, level, basis]);
 
   const choose = (next: Partial<BindingInput>) =>
     setChosen((now) => {
@@ -100,6 +116,8 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
     live: status?.phase === "live",
     /** The defaults for new threads aren't read yet. */
     loading,
+    /** What the chips show while the engine hasn't said yet; null once it has. */
+    waiting: waiting ? { last: lastStart(scope, basis) } : null,
     list,
     models,
     provider,
@@ -125,23 +143,32 @@ export function BindingChips({
   /** Why nothing can be chosen now. */
   disabled: string | undefined;
 }) {
+  const last = c.waiting?.last;
   return (
     <>
       <ModelPicker
         providers={c.list}
         models={c.models}
-        value={{ provider: String(c.providerId ?? ""), model: c.model ?? "", effort: c.effort }}
+        value={
+          c.waiting
+            ? (last ?? { provider: "", model: "", effort: null })
+            : { provider: String(c.providerId ?? ""), model: c.model ?? "", effort: c.effort }
+        }
+        waiting={c.waiting !== null}
         onChange={c.choose}
         disabled={disabled}
       />
       <AccessPicker
         provider={c.provider}
-        permissionMode={c.permissionMode ?? ""}
+        permissionMode={c.waiting ? "" : (c.permissionMode ?? "")}
+        waiting={c.waiting !== null}
+        lastLevel={last?.level}
         onChange={(permissionMode) => c.choose({ permissionMode })}
         disabled={disabled}
       />
       <AccountPicker
         provider={c.provider}
+        providerId={last?.provider}
         value={c.account}
         onPick={(account) => c.choose({ account })}
         disabled={disabled}

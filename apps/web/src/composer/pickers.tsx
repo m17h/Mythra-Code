@@ -1,22 +1,24 @@
 // The composer's two chips (screens.md › Composer, primitives.md › Pickers): model and effort, and
 // access. Built from what the engine reports: providers' capabilities, their models, the binding.
 import { type AccessLevel, type BindingInput, findModel } from "@mythra/protocol";
+import { useEffect } from "react";
 import { ModelPopover } from "../model-picker/ModelPopover.tsx";
 import { Picker, PickerFoot, PickerItem } from "../ui/Picker/index.ts";
 import {
   ACCESS,
   accessChoices,
   accessSub,
-  agentName,
   effortLabel,
   effortsFor,
   enforcementNote,
+  isLevel,
   type Model,
   modeAtMost,
   type Provider,
 } from "./binding.ts";
 import styles from "./Composer.module.css";
 import { Icon } from "./icons.tsx";
+import { keepModel, lastModel, modelName } from "./lastShown.ts";
 import { ProviderLogo } from "./ProviderLogo.tsx";
 
 export interface ModelValue {
@@ -25,12 +27,23 @@ export interface ModelValue {
   effort: string | null;
 }
 
+/**
+ * A chip whose value nobody has said yet, only on the very first start: it holds its place and says
+ * nothing, so no stand-in words flash by.
+ */
+function UnknownChip({ label }: { label: string }) {
+  return (
+    <button type="button" className={styles.chip} data-unknown="" aria-label={label} disabled />
+  );
+}
+
 export function ModelPicker({
   providers,
   models,
   value,
   onChange,
   subAgent,
+  waiting,
   disabled,
 }: {
   /** The providers whose models can be chosen here, in order. */
@@ -39,14 +52,27 @@ export function ModelPicker({
   value: ModelValue;
   onChange: (next: Partial<BindingInput>) => void;
   subAgent?: boolean | undefined;
+  /** No model yet only because the engine hasn't reported what's needed to know it. */
+  waiting?: boolean | undefined;
   disabled?: string | undefined;
 }) {
   const provider = providers.find((p) => p.id === value.provider);
   const list = models.get(value.provider);
   const model = findModel(list, value.model);
   const efforts = effortsFor(model, provider);
-  const name = value.model ? agentName(list, value.model) : "Model";
-  const effort = value.effort && efforts.includes(value.effort) ? value.effort : undefined;
+  const name = value.model ? modelName(models, value.provider, value.model) : "Model";
+  // Which efforts it takes comes with the list; until then, the one it's set to stands.
+  const effort =
+    value.effort && (!list || efforts.includes(value.effort)) ? value.effort : undefined;
+  const last = provider ? undefined : lastModel(value.provider, value.model);
+  const label = model?.label;
+  const logo = provider?.logo;
+  useEffect(() => {
+    if (label !== undefined)
+      keepModel(value.provider, value.model, { name: label, ...(logo ? { logo } : {}) });
+  }, [value.provider, value.model, label, logo]);
+  if (name === undefined || (waiting && !value.model))
+    return <UnknownChip label="Model: not known yet" />;
   return (
     <ModelPopover
       label="Model and effort"
@@ -65,7 +91,7 @@ export function ModelPicker({
           aria-label={`Model: ${name}${effort ? `, ${effortLabel(effort)} effort` : ""}`}
           title={disabled}
         >
-          <ProviderLogo provider={provider} />
+          <ProviderLogo provider={provider ?? last} />
           <span className={styles.chipText}>{name}</span>
           {effort && <span className={styles.chipSub}>{effortLabel(effort)}</span>}
           <span className={styles.chev}>
@@ -80,12 +106,18 @@ export function ModelPicker({
 export function AccessPicker({
   provider,
   permissionMode,
+  waiting,
+  lastLevel,
   onChange,
   parent,
   disabled,
 }: {
   provider: Provider | undefined;
   permissionMode: string;
+  /** The engine hasn't reported what the level's name is read from yet. */
+  waiting?: boolean | undefined;
+  /** The level to name while `waiting`: the thread's own, or what a new one last started with. */
+  lastLevel?: string | undefined;
   onChange: (permissionMode: string) => void;
   /** In a sub-agent's thread: the agent it asks, and that agent's access. */
   parent?: { name: string; level: AccessLevel | undefined } | undefined;
@@ -95,12 +127,15 @@ export function AccessPicker({
   const choices = accessChoices(modes);
   const current = choices.find((c) => c.mode.id === permissionMode);
   const note = enforcementNote(modes);
-  const levelLabel = current ? ACCESS[current.level].label : "Unknown access";
+  const level = current?.level ?? (waiting && isLevel(lastLevel) ? lastLevel : undefined);
+  if (!level && waiting) return <UnknownChip label="Access: not known yet" />;
+  const levelLabel = level ? ACCESS[level].label : "Unknown access";
 
   if (parent) {
     const same = parent.level ? modeAtMost(modes, parent.level) : undefined;
     const readOnly = modeAtMost(modes, "readOnly");
-    const isReadOnly = current?.level === "readOnly" && same?.id !== readOnly?.id;
+    const isReadOnly =
+      level === "readOnly" && (current ? same?.id !== readOnly?.id : parent.level !== "readOnly");
     return (
       <Picker
         label="Access"

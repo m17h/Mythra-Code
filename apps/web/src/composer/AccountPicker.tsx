@@ -4,7 +4,7 @@
 // under a turn a plan limit stopped): the conversation goes along and the prompt cache starts over.
 // Nothing moves a thread by itself.
 import type { EntityOf } from "@mythra/client";
-import { useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Picker, PickerFoot, PickerItem } from "../ui/Picker/index.ts";
@@ -12,17 +12,33 @@ import { useUsage } from "../usage/data.ts";
 import { type Account, accountOf, accountsToShow, cannotTake } from "./accounts.ts";
 import styles from "./Composer.module.css";
 import { Icon } from "./icons.tsx";
+import { keepAccount, lastAccount } from "./lastShown.ts";
 
 type Provider = EntityOf<"provider">;
 
+function AccountChip({ name, ...props }: { name: string } & ComponentProps<"button">) {
+  return (
+    <button type="button" {...props} className={styles.chip} aria-label={`Account: ${name}`}>
+      <Icon name="person" size={14} />
+      <span className={styles.chipText}>{name}</span>
+      <span className={styles.chev}>
+        <Icon name="chevron" size={12} />
+      </span>
+    </button>
+  );
+}
+
 export function AccountPicker({
   provider,
+  providerId,
   value,
   onPick,
   moves,
   disabled,
 }: {
   provider: Provider | undefined;
+  /** Which provider it is, while the engine hasn't reported it yet: its account keeps its name. */
+  providerId?: string | undefined;
   /** The binding's account; absent: a new thread, on the provider's default. */
   value: string | undefined;
   /** Picks or moves; a promise it returns is awaited before the confirm closes. */
@@ -35,8 +51,17 @@ export function AccountPicker({
   const [confirm, setConfirm] = useState<Account | null>(null);
   const [busy, setBusy] = useState(false);
   const list = accountsToShow(provider);
-  if (!provider || list.length === 0) return null;
   const { id, account } = accountOf(provider, value);
+  const known = provider ? String(provider.id) : undefined;
+  const shown = list.length ? account?.name : undefined;
+  useEffect(() => {
+    if (known) keepAccount(known, value, shown);
+  }, [known, value, shown]);
+  if (!provider) {
+    const last = providerId ? lastAccount(providerId, value) : undefined;
+    return last ? <AccountChip name={last} disabled title={disabled} /> : null;
+  }
+  if (list.length === 0) return null;
   const name = account?.name ?? "Removed account";
   const now = Date.now();
 
@@ -55,20 +80,7 @@ export function AccountPicker({
       <Picker
         label="Account"
         disabled={!!disabled}
-        opener={(props) => (
-          <button
-            {...props}
-            className={styles.chip}
-            aria-label={`Account: ${name}`}
-            title={disabled}
-          >
-            <Icon name="person" size={14} />
-            <span className={styles.chipText}>{name}</span>
-            <span className={styles.chev}>
-              <Icon name="chevron" size={12} />
-            </span>
-          </button>
-        )}
+        opener={(props) => <AccountChip {...props} name={name} title={disabled} />}
       >
         {list.map((a) => {
           const why = a.id === id ? undefined : cannotTake(a, limits, String(provider.id), now);

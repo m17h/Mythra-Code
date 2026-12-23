@@ -16,7 +16,8 @@ import { useClient, useProviders, useSelector, useThread } from "../data/hooks.t
 import { allowOnceAnswer } from "../data/requests.ts";
 import { samePassage } from "../feedback/passage.ts";
 import { SEEN_MS } from "../requestKeys.ts";
-import { agentName, isLevel, modeAtMost } from "./binding.ts";
+import { isLevel, modeAtMost } from "./binding.ts";
+import { modelName } from "./lastShown.ts";
 import { describe, Gate, isEmpty, type Sent, sameDraft, sendMessage, toInput } from "./submit.ts";
 import { useModels } from "./useModels.ts";
 
@@ -77,10 +78,10 @@ export function useThreadComposer(threadId: ThreadId) {
   const running = !!turn && ACTIVE.has(String(turn.status));
   const steerable = provider?.capabilities.steer === true && turn?.status === "running";
   const busy = running || queue.length > 0 || !!thread?.hold;
-  const agent = agentName(models.get(thread?.binding.provider ?? ""), thread?.binding.model);
-  const parentAgent = parent
-    ? agentName(models.get(parent.binding.provider), parent.binding.model)
-    : undefined;
+  const nameOf = (t: typeof thread) =>
+    (t && modelName(models, t.binding.provider, t.binding.model)) ?? "the agent";
+  const agent = nameOf(thread);
+  const parentAgent = parent ? nameOf(parent) : undefined;
 
   // The field clears in the same frame as Enter; the draft is cleared only once the engine has it.
   const shown = inFlight && sameDraft(draft, inFlight) ? EMPTY : draft;
