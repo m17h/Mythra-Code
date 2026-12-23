@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { GitError } from "./errors.ts";
 
 /** How long another Git command may have the index. One that has it for longer was likely killed. */
-const INDEX_BUSY_MS = 3_000;
+export const INDEX_BUSY_MS = 3_000;
 
 /** The checkout's own index lock Git ran into, or null. A snapshot's index has another name. */
 export function lockIn(stderr: string): string | null {

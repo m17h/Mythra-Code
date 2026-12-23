@@ -445,6 +445,15 @@ other still works.
   when it has some. A failure stops Land with nothing landed.
 - **A conflict stops it with nothing changed**: both branches, their folders and the index stay as they
   were. The Receipt names the files both sides change and offers to hand the conflict to the agent.
+- **Your own uncommitted changes are asked about first**, before any check runs. When you changed a file in
+  the project folder that the merge updates too, Land lists it (edited, deleted, new or ignored by Git) and
+  offers two ways on. **Set them aside** (the default) puts those files in a named Git stash only while the
+  branch moves, and back right after, whether it landed or not. **Commit my changes** commits those files, and
+  nothing else, on your branch with a message you can edit; the checks then run with it included. Files Git
+  ignores are never committed. Changes in other files stay as they are, and Land says so.
+- **Your changes are never lost.** When they no longer fit after the merge, they stay in the stash, and the
+  Receipt names it and offers **Put them back**: files changed on both sides then get both versions, marked,
+  and the stash stays. After a crash they go back when Mythra starts again.
 - **Once the pull request merges**, the local branch fast-forwards to it (never a reset) when you come
   back to the thread or choose Check pull request. Nothing polls.
 - **Then cleanup.** The worktree and its branch are removed only when nothing in it is uncommitted or

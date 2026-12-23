@@ -58,6 +58,8 @@ export {
 } from "./land.ts";
 export { mergedInto } from "./merged.ts";
 export { changedNested, type NestedRepos, readNested } from "./nested.ts";
+export { type OwnChange, type OwnChanges, ownChanges } from "./own-changes.ts";
+export { applyOwnCommit, makeOwnCommit, type OwnCommit } from "./own-commit.ts";
 export { splitNul } from "./parse.ts";
 export {
   resolveRealPath,
@@ -90,6 +92,7 @@ export {
   createGit,
   type Git,
 } from "./run.ts";
+export { makeStash, type PutBack, putBack, setAside } from "./set-aside.ts";
 export { pruneSnapshotRefs } from "./snapshot-gc.ts";
 export {
   captureSnapshot,
