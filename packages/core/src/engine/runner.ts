@@ -19,6 +19,7 @@ import { isProviderError } from "@mythra/provider-kit";
 import { readTurnImages } from "../visuals/attachments.ts";
 import { sessionStarted } from "./account-session.ts";
 import { isResolved } from "./binding.ts";
+import { IdleClose } from "./idle-close.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
 import { endSession, type LiveSession, openSession, wantedSession } from "./live-session.ts";
@@ -47,10 +48,21 @@ export class Runner implements PipelineHost {
   #closing: Promise<unknown> = Promise.resolve();
   #halted = false;
   readonly #beginning = new Set<TurnId>();
+  readonly #idle: IdleClose;
   stream: TurnStream | null = null;
 
   constructor(host: RunnerHost) {
     this.#host = host;
+    this.#idle = new IdleClose({
+      io: host.io,
+      idleSession: () => {
+        const live = this.#live;
+        return live && !live.closed && !this.#halted && this.#beginning.size === 0 ? live : null;
+      },
+      step: (fn) => host.step(fn),
+      drop: () => this.drop(),
+      log: (m, e) => host.log(m, e),
+    });
   }
 
   get io(): ActorIo {
@@ -84,6 +96,7 @@ export class Runner implements PipelineHost {
   begin(turnId: TurnId): void {
     if (this.#beginning.has(turnId) || this.#halted) return;
     this.#beginning.add(turnId);
+    this.#idle.cancel();
     this.#begin(turnId)
       .catch(async (err) => {
         this.#host.log(`turn ${turnId} failed to start`, err);
@@ -91,7 +104,10 @@ export class Runner implements PipelineHost {
         if (!this.#halted) await this.#openFailed(turnId, err);
       })
       .catch((err) => this.#host.log(`turn ${turnId} could not be ended`, err))
-      .finally(() => this.#beginning.delete(turnId));
+      .finally(() => {
+        this.#beginning.delete(turnId);
+        this.#idle.arm();
+      });
   }
 
   interrupt(): void {
@@ -102,6 +118,7 @@ export class Runner implements PipelineHost {
   async drop(): Promise<void> {
     const live = this.#live;
     this.#live = null;
+    this.#idle.cancel();
     if (live) {
       endSession(live);
       const closed = live.opened.session.close().catch(() => {});
@@ -294,7 +311,12 @@ export class Runner implements PipelineHost {
     const cur = this.#live;
     if (cur && !cur.closed && cur.key === want.key) return cur;
     this.drop();
-    const { live, record } = await openSession(this.io, v, want, () => this.#halted);
+    // Two processes never write one session's transcript. quirk: CLAUDE-015
+    await this.#idle.ended;
+    const { live, record } = await openSession(this.io, v, want, {
+      halted: () => this.#halted,
+      active: () => this.#idle.touch(),
+    });
     this.#record = record;
     this.#live = live;
     return live;

@@ -35,6 +35,7 @@ Timers (defaults; settings may not lower them below these):
 | `T_treeDebounce` | 300 ms | Tree hash recomputation after file events |
 | `T_treeMaxWait` | 2 s | The same, when file events never pause |
 | `T_idle` | 10 min | Engine idle exit |
+| `IDLE_CLOSE_MS` | 65 min | Closing an idle provider process (§2.3) |
 | `T_quarantinePoll` | 5 s | Checkout quarantine re-check |
 | `T_ticket` | 60 s | Client ticket validity |
 
@@ -107,6 +108,25 @@ only the live session (T29–T31) or the user (T25–T27) settles one.
 - **I-T6** Stop of one turn never interrupts another turn (interrupt is addressed by `providerTurnId`).
 - **I-T7** Completion before the start reply is valid and terminal (T11); a late start reply is ignored.
 - **I-T8** The UI shows `status` and `delivery` exactly as persisted.
+
+### 2.3 Closing an idle provider process
+
+A thread's provider process stays open between turns. After `IDLE_CLOSE_MS` with nothing to do the engine ends
+it, and the next message resumes the session in a new one (T2). 65 minutes is longer than any provider keeps a
+prompt cache (about an hour), so a close never gives up a cache that still counts.
+
+- The time runs from the end of the last turn, and again from anything the provider does by itself.
+- Nothing closes while the thread has an active turn (`queued` and `unresolved` too), an open or claimed
+  request, or a sub-agent at work, or while the adapter says the agent left something running that ends with
+  the process (`ProviderSession.backgroundWork`; one that can't tell says so). The engine then waits the whole
+  time again.
+- The close is a step of the thread: it records `providerSession.idleClosedAt`, and the process ends after the
+  commit. `updatedAt` stays as it was. The first turn on the resumed session clears it.
+- The next session opens only once that process has ended, so two never write one transcript.
+- A resumed session gets what the last one had: model, effort, permission mode, instructions and tools, in the
+  same order, unless the user changed them. Only the `/mcp` credential is new. A session that started from a
+  briefing (M3.38) gets that briefing again.
+- What the user allowed "for this session" ends with the process, so the agent asks again.
 
 ---
 

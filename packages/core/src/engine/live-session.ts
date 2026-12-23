@@ -70,12 +70,16 @@ export async function wantedSession(
   return { key, binding: b, cwd, context, guidance };
 }
 
-/** Opens (or resumes) it. Closed again, with an error, when the engine `halted` meanwhile. */
+/** Opens (or resumes) it. Closed again, with an error, when the engine halted meanwhile. */
 export async function openSession(
   io: ActorIo,
   v: ThreadView,
   { key, binding: b, cwd, context, guidance }: Wanted,
-  halted: () => boolean,
+  on: {
+    halted(): boolean;
+    /** The provider did something no turn asked for. */
+    active(): void;
+  },
 ): Promise<{ live: LiveSession; record: SessionRecord }> {
   const generation = (v.thread.providerSession?.runtimeGeneration ?? 0) + 1;
   const holder: { live: LiveSession | null; usage: TokenUsage | null } = {
@@ -108,12 +112,13 @@ export async function openSession(
       ...(resume ? { resumeSessionId: resume } : {}),
       ...(b.account ? { account: b.account } : {}),
       ...(carry ? { carry } : {}),
+      ...(briefing ? { briefing } : {}),
       ...(instructions.length ? { instructions } : {}),
       ...(context?.skillRoots.length ? { skillRoots: context.skillRoots } : {}),
       ...(tools ? { mcpServers: tools.mcpServers } : {}),
       onSessionEvent: (e) => {
-      ...(briefing ? { briefing } : {}),
         if (e.type === "exited" && holder.live) endSession(holder.live);
+        if (e.type === "unsolicited") on.active();
         // What a resumed session had used before: earlier turns are billed already.
         if (resume && e.type === "unsolicited" && e.event.type === "usage") {
           if (holder.live) holder.live.usage ??= e.event.usage;
@@ -125,7 +130,7 @@ export async function openSession(
     tools?.release();
     throw err;
   }
-  if (halted()) {
+  if (on.halted()) {
     tools?.release();
     await opened.session.close().catch(() => {});
     throw new Error("engine halted");

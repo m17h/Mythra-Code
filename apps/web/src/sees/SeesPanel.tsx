@@ -22,6 +22,7 @@ const FILE_KINDS = new Set(["globalInstructions", "projectInstructions", "localI
 
 function sessionMeta(c: AgentContext): string {
   if (!c.session) return "Not started yet · what the next run gets";
+  if (c.session.idleClosedAt) return "Closed while idle · your next message resumes it";
   const at = clockTime(c.session.openedAt);
   const how = c.session.resumed ? "resumed" : "started";
   return c.session.live ? `Session ${how} ${at}` : `Session from ${at} has ended`;

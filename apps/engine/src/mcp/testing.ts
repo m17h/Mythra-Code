@@ -39,7 +39,7 @@ export const LOCAL: Principal = { id: "local:test", kind: "local", scopes: [...S
 export const BINDING = { provider: "codex", model: "fake-model", permissionMode: "ask" } as const;
 
 /**
- * Records the `/mcp` server each new session was given, and the instructions every session was
+ * Records the `/mcp` server each session was given, and the instructions every session was
  * opened or resumed with, in order.
  */
 function recording(
@@ -58,6 +58,8 @@ function recording(
       return adapter.open(o);
     },
     resume: (id, o) => {
+      const s = o.mcpServers?.[0];
+      if (s) opened.push(s);
       instructions.push(o.instructions ?? []);
       return adapter.resume(id, o);
     },

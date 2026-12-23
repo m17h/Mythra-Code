@@ -88,6 +88,8 @@ export async function agentContext(
     (f) => then.binding[f] !== next.binding[f],
   );
   if (then.cwd !== next.cwd) bindingChanges.push("cwd");
+  const session = v.thread.providerSession;
+  const idle = session?.runtimeGeneration === then.generation ? session.idleClosedAt : undefined;
   const b = then.binding;
   return {
     threadId: v.thread.id,
@@ -97,6 +99,7 @@ export async function agentContext(
           openedAt: then.openedAt,
           generation: then.generation,
           resumed: then.resumed,
+          ...(idle ? { idleClosedAt: idle } : {}),
         }
       : null,
     provider: b.provider,

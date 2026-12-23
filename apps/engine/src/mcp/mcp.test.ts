@@ -456,7 +456,11 @@ describe("/mcp managed sub-agents", () => {
 
   it("a session idle for a day has its tools again from its next turn", async () => {
     const clock = new TestClock();
-    const once: FakeScript = { turns: [...(quickChild.turns ?? []), ...(blocking.turns ?? [])] };
+    // Something it left in the background keeps its process, or it would close long before.
+    const once: FakeScript = {
+      turns: [...(quickChild.turns ?? []), ...(blocking.turns ?? [])],
+      caps: { backgroundWork: true },
+    };
     f = await McpFixture.start({ parent: once, child: quickChild, clock });
     const fx = f;
     const running = async (threadId: string) =>

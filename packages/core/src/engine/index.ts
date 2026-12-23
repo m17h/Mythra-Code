@@ -23,6 +23,7 @@ export { diffSummary, parsePatch } from "./diffs.ts";
 export { createEngine, type Engine } from "./engine.ts";
 export { EngineError, toEngineError } from "./errors.ts";
 export { createGitPort } from "./git-port.ts";
+export { IDLE_CLOSE_MS } from "./idle-close.ts";
 export { heldByOwnGroup } from "./leases.ts";
 export type * from "./ports.ts";
 export {
