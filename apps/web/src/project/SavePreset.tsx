@@ -11,7 +11,7 @@ import { parts } from "./parts.tsx";
 const BUILTIN = new Set(["careful", "fast", "autonomous"]);
 
 /** A stable id from a name; never one of the built-in ids, which can't be replaced. */
-export function presetId(label: string): string {
+function presetId(label: string): string {
   const slug =
     label
       .toLowerCase()

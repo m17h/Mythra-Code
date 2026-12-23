@@ -24,7 +24,7 @@ export type BudgetEffect =
   | { readonly type: "closePaidGate" }
   | { readonly type: "openPaidGate" };
 
-export const WARNING_FRACTION = 0.8;
+const WARNING_FRACTION = 0.8;
 
 function level(spent: number, limit: number): "ok" | "warning" | "reached" {
   if (spent >= limit) return "reached";

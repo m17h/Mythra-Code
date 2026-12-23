@@ -17,7 +17,7 @@ const IN_DELAY_MS = 90;
 const OUT_MS = 120;
 const DROP_PX = 8;
 
-export const ROW = "data-glide-row";
+const ROW = "data-glide-row";
 
 interface Row {
   el: HTMLElement;

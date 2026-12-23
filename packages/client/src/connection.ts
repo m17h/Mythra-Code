@@ -17,7 +17,7 @@ import {
 } from "./socket.ts";
 import { type ClientLogger, type Lenient, type OnceLog, tolerantParse } from "./tolerant.ts";
 
-export type ConnectionPhase =
+type ConnectionPhase =
   | "connecting"
   | "ready"
   | "reconnecting"
@@ -41,7 +41,7 @@ export interface ConnectionStatus {
 
 export type HelloAuth = HelloParams["auth"];
 
-export interface BackoffOptions {
+interface BackoffOptions {
   initialMs?: number;
   maxMs?: number;
   factor?: number;

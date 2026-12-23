@@ -58,7 +58,7 @@ export type ReviewEvent =
   | { readonly type: "cancel" }
   | { readonly type: "engineStopped" };
 
-export type ReviewEffect =
+type ReviewEffect =
   | CommonEffect
   /** A copy of the Receipt's files, for the reviewer alone. */
   | { readonly type: "copyFiles" }

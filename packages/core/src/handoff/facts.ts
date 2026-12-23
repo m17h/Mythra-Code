@@ -25,7 +25,7 @@ import { loadView, type ThreadView } from "../engine/view.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 
 /** Runs listed one by one; older ones are counted. */
-export const MAX_RUNS = 15;
+const MAX_RUNS = 15;
 const MAX_EXCERPTS = 10;
 const LIVE_RUN = "('awaitingApproval', 'preparing', 'running', 'stopping')";
 
@@ -242,6 +242,6 @@ async function treeAndChanges(
 }
 
 /** Code-unit order: the same on every machine and locale (never `localeCompare`). */
-export function cmp(a: string, b: string): number {
+function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }

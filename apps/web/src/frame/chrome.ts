@@ -78,7 +78,7 @@ export function useWindowActive(): boolean {
 }
 
 /** Marks a top bar: its empty space drags the window, and a double-click there maximizes it. */
-export const DRAG_ATTR = "data-window-drag";
+const DRAG_ATTR = "data-window-drag";
 
 /** What stays a control inside a top bar; `data-no-drag` marks anything else. */
 const CONTROL = [

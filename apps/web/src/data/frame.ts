@@ -11,7 +11,7 @@ type DeskEntry = EntityOf<"deskEntry">;
  * sub-agent's requests go to its parent agent (decisions/0006), so entries carrying a parent are
  * left out even if an engine sent one.
  */
-export function needsYou(entries: readonly DeskEntry[]): DeskEntry[] {
+function needsYou(entries: readonly DeskEntry[]): DeskEntry[] {
   return entries.filter((e) => e.bucket === 1 && !e.parentThreadId);
 }
 

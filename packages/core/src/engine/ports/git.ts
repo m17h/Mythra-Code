@@ -18,7 +18,7 @@ export interface LandTools {
 /** A name and email to commit with. */
 export type { GitIdentity };
 
-export interface RepoProbe {
+interface RepoProbe {
   kind: "git" | "folder";
   /** The work tree's top for a repository, else the folder itself (real path). */
   root: string;

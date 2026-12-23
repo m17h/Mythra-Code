@@ -99,4 +99,3 @@ export const WS_CLOSE_CODES = {
   engineDraining: 4009,
   deviceRevoked: 4010,
 } as const;
-export type WsCloseCode = (typeof WS_CLOSE_CODES)[keyof typeof WS_CLOSE_CODES];

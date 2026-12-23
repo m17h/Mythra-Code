@@ -20,7 +20,7 @@ export async function openRouterKey(backend: SecretBackend): Promise<OpenRouterK
 const SOURCE = "https://openrouter.ai/models";
 
 /** OpenRouter's list prices as pricing-table entries, matched by the exact model id. */
-export function openRouterPrices(catalog: OpenRouterCatalog): PriceEntry[] {
+function openRouterPrices(catalog: OpenRouterCatalog): PriceEntry[] {
   const verifiedOn = catalog.fetchedAt.slice(0, 10);
   return catalog.models.flatMap((m) =>
     m.price

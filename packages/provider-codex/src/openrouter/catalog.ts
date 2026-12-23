@@ -9,7 +9,7 @@ import { isObject } from "../wire.ts";
 export const OPENROUTER_API = "https://openrouter.ai/api/v1";
 
 /** USD per million tokens. */
-export interface OpenRouterPrice {
+interface OpenRouterPrice {
   input: number;
   output: number;
   cacheRead: number;
@@ -51,7 +51,7 @@ export class CatalogError extends Error {
  * varies with the request. Per million tokens, rounded to a millionth of a dollar.
  * quirk: OPENROUTER-006
  */
-export function perMillion(v: unknown): number | null {
+function perMillion(v: unknown): number | null {
   if (typeof v !== "string" && typeof v !== "number") return null;
   if (typeof v === "string" && v.trim() === "") return null;
   const n = Number(v);

@@ -12,7 +12,7 @@ import { dropUtf8Prefix, utf8Length } from "./utf8.ts";
 
 export type EntityOf<K extends EntityType> = Lenient<EntityMap[K]>;
 type Item = EntityOf<"item">;
-export type EntityTables = {
+type EntityTables = {
   readonly [K in Exclude<EntityType, "item">]: ReadonlyMap<string, EntityOf<K>>;
 };
 

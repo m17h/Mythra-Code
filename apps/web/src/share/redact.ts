@@ -39,7 +39,7 @@ const HOME = [
   /\b[A-Za-z]--Users-[A-Za-z0-9_]+/g,
 ];
 
-export interface Cut {
+interface Cut {
   start: number;
   end: number;
   put: string;
@@ -47,7 +47,7 @@ export interface Cut {
 }
 
 /** What to replace in `text`, in order, never overlapping. */
-export function findCuts(text: string, home: boolean): Cut[] {
+function findCuts(text: string, home: boolean): Cut[] {
   const all: Cut[] = [];
   const add = (patterns: readonly RegExp[], put: string, secret: boolean) => {
     for (const re of patterns)

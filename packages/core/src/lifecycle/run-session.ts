@@ -3,7 +3,7 @@ import type { AccessLevel, RunSession, TerminalSession } from "@mythra/protocol"
 import { armTimer, type CommonEffect, ok, reject, type Step } from "./types.ts";
 
 /** `removed` = an agent start the user rejected (S3); the store deletes the row, it never reaches the wire. */
-export type RunStatus = RunSession["status"] | "removed";
+type RunStatus = RunSession["status"] | "removed";
 
 export interface RunSessionState {
   readonly status: RunStatus;
@@ -36,7 +36,7 @@ export type RunSessionEvent =
   | { readonly type: "timer"; readonly name: "T_runStopGrace" }
   | { readonly type: "engineStopped" };
 
-export type RunSessionEffect =
+type RunSessionEffect =
   | CommonEffect
   | { readonly type: "openRunControlRequest" }
   | { readonly type: "spawnSetup" }
@@ -144,7 +144,7 @@ export function terminal(s: RunSessionState): boolean {
 
 // ── Terminal sessions: opening → open → exited(code) | closed ─────────────────────────────────
 
-export type TerminalStatus = TerminalSession["status"];
+type TerminalStatus = TerminalSession["status"];
 export type TerminalEvent =
   | { readonly type: "opened" }
   | { readonly type: "exited"; readonly code: number }

@@ -18,7 +18,7 @@ const out = (data: Data, gap = 5): RawFrame => {
 const inp = (data: Data): RawFrame => ({ t: clock, dir: "in", data });
 const base = { session_id: REC_SESSION };
 
-export function initAnswer(): RawFrame {
+function initAnswer(): RawFrame {
   return out({
     type: "control_response",
     response: {
@@ -326,8 +326,6 @@ const SCENARIOS: Record<string, () => RawFrame[]> = {
     lifecycle(PROMPT, "completed"),
   ],
 };
-
-export const SYNTHETIC_SCENARIOS = Object.keys(SCENARIOS);
 
 const ECHO_KEY = "echo KEY=[$ANTHROPIC_API_KEY]";
 

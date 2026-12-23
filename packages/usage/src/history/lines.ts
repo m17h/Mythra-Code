@@ -5,7 +5,7 @@
 // Worker-loadable: Node built-ins and relative imports only.
 
 /** Longer lines are dropped (and counted if a marker was seen in them); usage lines are small. */
-export const MAX_LINE_BYTES = 32 * 1024 * 1024;
+const MAX_LINE_BYTES = 32 * 1024 * 1024;
 const NEWLINE = 10;
 
 export interface SplitterOptions {

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useClient } from "../data/hooks.ts";
 import { describe } from "./submit.ts";
 
-export const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 
 export interface Upload {
   key: string;
@@ -30,7 +30,7 @@ function base64(file: Blob): Promise<string> {
 }
 
 /** Why this file can't be attached, or undefined. */
-export function refuse(file: File): string | undefined {
+function refuse(file: File): string | undefined {
   if (!ImageMime.safeParse(file.type).success)
     return `${file.name || "That file"} isn't an image. Attach PNG, JPEG, GIF or WebP.`;
   if (file.size > MAX_IMAGE_BYTES) return `${file.name || "That image"} is over 6 MB.`;

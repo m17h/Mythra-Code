@@ -138,7 +138,7 @@ export type KeyedProvider = keyof typeof PROVIDER_KEY_ACCOUNTS;
 export const GITHUB_ACCOUNT = "github-token";
 
 /** A pasted key, trimmed; obviously wrong text is refused before it reaches the keychain. */
-export function validateApiKey(key: string): string {
+function validateApiKey(key: string): string {
   const trimmed = key.trim();
   if (trimmed.length === 0) throw new VoiceError("badRequest", "The API key is empty");
   if (trimmed.length > MAX_KEY_LENGTH)

@@ -3,7 +3,7 @@ import type { CheckDefinition, CheckRun, Freshness, StaleReason } from "@mythra/
 import { armTimer, type CommonEffect, ok, reject, type Step } from "./types.ts";
 
 export type CheckRunStatus = CheckRun["status"];
-export type CancelReason = NonNullable<CheckRun["cancelReason"]>;
+type CancelReason = NonNullable<CheckRun["cancelReason"]>;
 
 export interface CheckRunState {
   readonly status: CheckRunStatus;
@@ -39,7 +39,7 @@ export type CheckRunEvent =
   | { readonly type: "spawnFailed" }
   | { readonly type: "engineStopped" };
 
-export type CheckRunEffect =
+type CheckRunEffect =
   | CommonEffect
   | { readonly type: "acquireLease" }
   | { readonly type: "captureSnapshot"; readonly kind: "checkBefore" | "checkAfter" }

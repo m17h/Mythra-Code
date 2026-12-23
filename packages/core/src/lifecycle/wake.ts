@@ -3,8 +3,7 @@
 import type { ChildTaskId } from "@mythra/protocol";
 import { type CommonEffect, ok, reject, type Step } from "./types.ts";
 
-export type WakeStatus =
-  "planned" | "dispatched" | "accepted" | "deliveryUnknown" | "superseded" | "held";
+type WakeStatus = "planned" | "dispatched" | "accepted" | "deliveryUnknown" | "superseded" | "held";
 
 export type WakeRoute = "steer" | "queueHead" | "newTurn" | "resumeThenNewTurn" | "supersede";
 
@@ -68,7 +67,7 @@ export type WakeEvent =
   | { readonly type: "dismiss" }
   | { readonly type: "engineRecovered" };
 
-export type WakeEffect =
+type WakeEffect =
   | CommonEffect
   | { readonly type: "deliverWake"; readonly route: Exclude<WakeRoute, "supersede"> }
   | { readonly type: "markTasksDelivered"; readonly taskIds: readonly ChildTaskId[] }
@@ -131,5 +130,3 @@ export function reduceWake(s: WakeState, e: WakeEvent): WakeStep {
       return ok(s);
   }
 }
-
-export const isOpenWake = (s: WakeStatus): boolean => s === "planned" || s === "dispatched";

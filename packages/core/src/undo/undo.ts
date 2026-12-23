@@ -146,7 +146,7 @@ export async function release(core: EngineCore, s: ThreadStep): Promise<void> {
 }
 
 /** The undo notice, settled. */
-export function settle(
+function settle(
   s: ThreadStep,
   item: Item,
   state: UndoRecord["state"],

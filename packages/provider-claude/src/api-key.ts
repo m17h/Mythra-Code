@@ -8,7 +8,7 @@ import type { AuthSource, BillingOptions, ProviderKeyInfo } from "@mythra/protoc
 import { checkApiKey, ProviderError } from "@mythra/provider-kit";
 import type { ClaudeBilling } from "./billing.ts";
 
-export const ANTHROPIC_API = "https://api.anthropic.com";
+const ANTHROPIC_API = "https://api.anthropic.com";
 const KEY_LABEL = "Anthropic API key";
 const GET_KEY_URL = "https://console.anthropic.com/settings/keys";
 /** How the choice that isn't a key reads in Settings. */

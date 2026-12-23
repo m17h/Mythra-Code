@@ -25,9 +25,9 @@ import {
 } from "@mythra/provider-kit";
 
 /** Copied from the user's folder whenever they change there. */
-export const CLAUDE_SHARED_FILES = ["settings.json", "CLAUDE.md"] as const;
+const CLAUDE_SHARED_FILES = ["settings.json", "CLAUDE.md"] as const;
 /** Linked to the user's folder. */
-export const CLAUDE_SHARED_FOLDERS = ["skills", "agents", "commands", "output-styles"] as const;
+const CLAUDE_SHARED_FOLDERS = ["skills", "agents", "commands", "output-styles"] as const;
 
 /** Settings that sign in or choose who pays: an account's copy never has them. */
 const SIGN_IN_SETTINGS = [
@@ -44,7 +44,7 @@ const SIGN_IN_SETTINGS = [
  * process env, so a key there would bill every account. A copy that won't parse is removed rather
  * than kept with a credential in it. quirk: CLAUDE-003
  */
-export function withoutCredentials(file: string): void {
+function withoutCredentials(file: string): void {
   let doc: unknown;
   try {
     doc = JSON.parse(readFileSync(file, "utf8"));

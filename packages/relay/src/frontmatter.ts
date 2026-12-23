@@ -25,7 +25,7 @@ function unquote(v: string): string {
 }
 
 /** Top-level `key: value` pairs of a YAML frontmatter block, with `>` / `|` block scalars. */
-export function parseFrontmatter(text: string): Record<string, string> {
+function parseFrontmatter(text: string): Record<string, string> {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/);
   if (lines[0]?.trim() !== "---") return {};
   const out: Record<string, string> = {};
@@ -66,7 +66,7 @@ export async function readSkillMeta(skillDir: string): Promise<SkillMeta> {
 }
 
 /** `policy:` → `allow_implicit_invocation: false` in agents/openai.yaml. */
-export function codexPolicyManual(yaml: string): boolean {
+function codexPolicyManual(yaml: string): boolean {
   let inPolicy = false;
   for (const line of yaml.split(/\r?\n/)) {
     if (/^\S/.test(line)) inPolicy = /^policy:\s*$/.test(line);

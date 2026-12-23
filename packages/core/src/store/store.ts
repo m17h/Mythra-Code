@@ -38,7 +38,7 @@ export interface StoreOptions {
 }
 
 /** The command a transaction answers. Identity comes from the connection, never from `args`. */
-export interface CommandInput {
+interface CommandInput {
   principal: string;
   id: string;
   method: string;
@@ -59,7 +59,7 @@ export interface TransactionInput {
   at?: string;
 }
 
-export interface PublishedChange {
+interface PublishedChange {
   seq: number;
   watermark: string;
   op: DeltaOpInput;

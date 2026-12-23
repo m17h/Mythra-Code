@@ -11,7 +11,7 @@ export type CheckInputs = Pick<CheckDefinition, "command"> &
   Partial<Pick<CheckDefinition, "cwd" | "inputs">>;
 
 /** The key under which the command itself is hashed. */
-export const COMMAND_KEY = "$command";
+const COMMAND_KEY = "$command";
 const MISSING = "missing";
 const RUNNER = /^(?:pnpm|npm|yarn|bun)(?=\s|$)(?:\s+(?:--?[\w-]+(?:=\S+)?\s+)*)?/;
 

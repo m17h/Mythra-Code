@@ -38,7 +38,7 @@ import { outdatedCliMessage } from "./version.ts";
 
 /** Stop: interrupt, then this long before the tree is killed.
  * quirk: CLAUDE-014 */
-export const STOP_GRACE_MS = 10_000;
+const STOP_GRACE_MS = 10_000;
 const STEER_ACK_MS = 10_000;
 /** Quiet spell before a held result ends the turn: 5 s, or 20 s while a steer is unread. */
 const QUIET_MS = 5_000;

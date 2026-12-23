@@ -15,7 +15,7 @@ export interface GitOptions {
   timeoutMs?: number;
 }
 
-export interface RunOptions {
+interface RunOptions {
   cwd: string;
   /** Variables set after the environment is cleaned, e.g. `GIT_INDEX_FILE` for a snapshot. */
   env?: Env;
@@ -49,7 +49,7 @@ const DEFAULT_MAX_OUTPUT = 64 * 1024 * 1024;
 export const MAX_STDERR = 64 * 1024;
 /** How long to keep reading pipes after git itself exited. */
 const PIPE_GRACE_MS = 2_000;
-export const WINDOWS_COMMAND_LINE_LIMIT = 32_767;
+const WINDOWS_COMMAND_LINE_LIMIT = 32_767;
 const COMMAND_LINE_MARGIN = 2_048;
 
 // quirk: PLATFORM-038
@@ -116,7 +116,7 @@ export function gitChildEnv(base: Env, extra: Env = {}): Env {
  * quotes plus a separator per argument.
  * quirk: PLATFORM-006
  */
-export function windowsCommandLineLength(argv: readonly string[]): number {
+function windowsCommandLineLength(argv: readonly string[]): number {
   let n = 0;
   for (const arg of argv) {
     n += arg.length + 3;
@@ -125,7 +125,7 @@ export function windowsCommandLineLength(argv: readonly string[]): number {
   return n;
 }
 
-export function dropTrailingNewline(s: string): string {
+function dropTrailingNewline(s: string): string {
   return s.endsWith("\n") ? s.slice(0, -1) : s;
 }
 

@@ -8,7 +8,7 @@ import { createWriteStream, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-export const FrameDir = z.enum(["in", "out", "err"]);
+const FrameDir = z.enum(["in", "out", "err"]);
 export const RawFrame = z.object({ t: z.number().min(0), dir: FrameDir, data: z.unknown() });
 export type RawFrame = z.infer<typeof RawFrame>;
 

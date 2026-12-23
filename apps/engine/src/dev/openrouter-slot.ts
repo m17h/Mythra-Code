@@ -61,7 +61,7 @@ const SAMPLE: [id: string, label: string, reasoning?: true][] = [
   ["microsoft/phi-4-reasoning-plus", "Microsoft: Phi 4 Reasoning Plus", true],
 ];
 
-export const OPENROUTER_SAMPLE_MODELS: ProviderModel[] = SAMPLE.map(([id, label, reasoning]) => ({
+const OPENROUTER_SAMPLE_MODELS: ProviderModel[] = SAMPLE.map(([id, label, reasoning]) => ({
   id,
   label,
   ...(reasoning ? { efforts: EFFORTS } : {}),

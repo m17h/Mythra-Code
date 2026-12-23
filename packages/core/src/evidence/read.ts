@@ -58,7 +58,7 @@ const latestReceipts = (t: Threads) => `
     FROM receipts WHERE thread_id IN (${t.ids})) WHERE n = 1`;
 
 /** Check runs with what their check is now. */
-export const RUNS = `SELECT r.doc, d.version AS check_version, d.state AS check_state
+const RUNS = `SELECT r.doc, d.version AS check_version, d.state AS check_state
   FROM check_runs r JOIN check_definitions d ON d.id = r.check_id`;
 
 /** Verdicts with what their criterion, and the check behind them, are now. */
@@ -207,7 +207,7 @@ export async function readFiles(core: FilesHost, threadId: string): Promise<Live
 const liveFor = (f: LiveFiles, tree: string) => (f.behind && f.tree === tree ? null : f.tree);
 
 /** A Receipt depends on its tree alone. */
-export function freshReceipt(r: Receipt, f: LiveFiles): Receipt {
+function freshReceipt(r: Receipt, f: LiveFiles): Receipt {
   return { ...r, freshness: freshness({ liveTree: liveFor(f, r.tree), resultTree: r.tree }) };
 }
 

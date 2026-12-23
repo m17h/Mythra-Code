@@ -24,7 +24,7 @@ import { FakeRpcError, helloResult, stableJson } from "./fake-rpc.ts";
 import { type ServerSocket, socketPair } from "./fake-socket.ts";
 import { type Change, World } from "./fake-world.ts";
 
-export interface CommandContext {
+interface CommandContext {
   engine: FakeEngine;
   /** Merges `patch` into an entity, bumps its `rev`, publishes it, and reports it in `revs`. */
   update(type: EntityType, id: string, patch: Record<string, unknown>): void;

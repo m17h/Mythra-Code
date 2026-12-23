@@ -9,8 +9,8 @@ import type {
 } from "@mythra/protocol";
 import { type CommonEffect, ok, reject, type Step } from "./types.ts";
 
-export type ExpiredReason = NonNullable<Request["expiredReason"]>;
-export type Claim = NonNullable<Request["claim"]>;
+type ExpiredReason = NonNullable<Request["expiredReason"]>;
+type Claim = NonNullable<Request["claim"]>;
 
 export interface RequestState {
   readonly id: RequestId;

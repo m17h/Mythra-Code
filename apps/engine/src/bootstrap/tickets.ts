@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { TicketResponse } from "@mythra/protocol";
 
-export const TICKET_TTL_MS = 60_000;
+const TICKET_TTL_MS = 60_000;
 
 export interface TicketStore {
   issue(): TicketResponse;

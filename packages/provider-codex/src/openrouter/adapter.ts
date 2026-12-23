@@ -38,7 +38,7 @@ import { readCredits } from "./credits.ts";
  * The `model_providers` id every OpenRouter thread names: Mythra's own, so it never collides with
  * an `openrouter` entry in the user's config.toml or an id Codex reserves. quirk: OPENROUTER-005
  */
-export const OPENROUTER_MODEL_PROVIDER = "mythra-openrouter";
+const OPENROUTER_MODEL_PROVIDER = "mythra-openrouter";
 /** The one variable that carries the key, in the app-server's environment only. */
 export const OPENROUTER_KEY_ENV = "MYTHRA_OPENROUTER_API_KEY";
 const KEY_LABEL = "OpenRouter API key";
@@ -80,7 +80,7 @@ export interface OpenRouterAdapter extends ProviderAdapter {
 }
 
 /** Who pays: the key, known by a short hash of it and never by the key itself. */
-export function keyAuth(key: string): AuthSource {
+function keyAuth(key: string): AuthSource {
   const hash = createHash("sha256").update(`mythra-openrouter-key\0${key}`).digest("hex");
   return { billing: "apiKey", label: AUTH_LABEL, fingerprint: `openrouter:${hash.slice(0, 16)}` };
 }
@@ -92,7 +92,7 @@ const NO_KEY: AuthSource = { billing: "apiKey", label: AUTH_LABEL, fingerprint: 
  * `env_key` names; commands the agent runs see that variable blanked.
  * quirk: OPENROUTER-001, OPENROUTER-002, OPENROUTER-004, OPENROUTER-005
  */
-export function openRouterThreadConfig(baseUrl: string, contextWindow?: number): JsonObject {
+function openRouterThreadConfig(baseUrl: string, contextWindow?: number): JsonObject {
   return {
     model_providers: {
       [OPENROUTER_MODEL_PROVIDER]: {

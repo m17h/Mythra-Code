@@ -7,7 +7,6 @@ import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { userProjects } from "../data/chats.ts";
 import { useDeskByThread, useInbox } from "../data/frame.ts";
 import { useProjects, useSelector, useThreadUnavailable } from "../data/hooks.ts";
-import { threadPath } from "../routes/nav.ts";
 import { TitleButton } from "../thread-about/TitleButton.tsx";
 import { CountPill } from "../ui/Badge.tsx";
 import { IconButton } from "../ui/Button.tsx";

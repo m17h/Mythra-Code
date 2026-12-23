@@ -58,7 +58,7 @@ export interface ClaudeAdapterOptions extends ClaudeKeyOptions {
   platform?: NodeJS.Platform;
 }
 
-export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 export function claudeCapabilities(): AdapterCapabilities {
   return {

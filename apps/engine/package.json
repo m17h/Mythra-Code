@@ -4,9 +4,6 @@
   "private": true,
   "description": "mythra-engine: wires the packages, serves HTTP/WebSocket on loopback, owns the engine lifecycle.",
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  },
   "scripts": {
     "start": "node src/main.ts",
     "dev:ui": "node src/dev/dev-ui.ts"
@@ -15,7 +12,6 @@
     "@mythra/core": "workspace:*",
     "@mythra/exec": "workspace:*",
     "@mythra/git": "workspace:*",
-    "@mythra/plans": "workspace:*",
     "@mythra/project-config": "workspace:*",
     "@mythra/protocol": "workspace:*",
     "@mythra/provider-claude": "workspace:*",

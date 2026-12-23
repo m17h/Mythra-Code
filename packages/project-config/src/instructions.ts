@@ -20,7 +20,7 @@ import { claudeImports, readSyncFiles } from "./sync.ts";
 import { readTextFile, type TextFile, type WriteResult, writeTextFile } from "./textfile.ts";
 
 /** Codex's default `project_doc_max_bytes`: project AGENTS.md text past this is cut (quirk: CODEX-049). */
-export const CODEX_PROJECT_DOC_CAP = 32 * 1024;
+const CODEX_PROJECT_DOC_CAP = 32 * 1024;
 const RELAY_BLOCK = "<!-- agent-relay:start";
 
 const FILE_KINDS: readonly [string, InstructionFileKind][] = [
@@ -39,7 +39,7 @@ const SKIP_DIRS = new Set([
   "__pycache__",
 ]);
 
-export function kindOf(relPath: string): InstructionFileKind | null {
+function kindOf(relPath: string): InstructionFileKind | null {
   const parts = relPath.split(/[\\/]/);
   const name = parts.at(-1) ?? "";
   if (parts.length >= 2 && sameName(parts.at(-2) ?? "", ".claude")) {

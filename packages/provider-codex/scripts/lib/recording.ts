@@ -170,7 +170,7 @@ const ROLLOUT_TIME = /\brollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-/g;
  * (equal ids stay equal), the user's MCP servers lose their names, a model keeps only what the
  * adapter reads, and OpenAI's moderation report, which it ignores, is emptied.
  */
-export function tidy(
+function tidy(
   raw: string,
   folders: Readonly<Record<string, string>>,
   header: Readonly<Record<string, unknown>> = {},

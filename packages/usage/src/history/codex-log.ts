@@ -59,7 +59,7 @@ export function newCodexState(): CodexState {
 
 // quirk: OPENROUTER-010
 /** Which provider served a model provider id, or null for local models (decisions/0012). */
-export function codexProvider(id: string | null): string | null {
+function codexProvider(id: string | null): string | null {
   const p = (id ?? "").toLowerCase();
   if (p.includes("openrouter")) return "openrouter";
   if (/\b(lmstudio|lm-studio|ollama|oss)\b/.test(p)) return null;
@@ -71,7 +71,7 @@ export function codexProvider(id: string | null): string | null {
 const KEY_ROUTE = "mythra-openai";
 
 /** The model of a request logged before any line named one; it shows as a model with no price. */
-export const UNKNOWN_MODEL = "unknown";
+const UNKNOWN_MODEL = "unknown";
 
 const KINDS = [
   "input_tokens",

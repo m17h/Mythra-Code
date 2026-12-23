@@ -22,7 +22,7 @@ import { type ComposedEngine, type ComposeOptions, startComposedEngine } from ".
 
 export const BINDING = { provider: "codex", model: "fake-model", permissionMode: "ask" } as const;
 
-export interface Counts {
+interface Counts {
   opens: number;
   sends: number;
   /** Answers passed to the provider (approvals, questions). */
@@ -125,7 +125,7 @@ export interface TestEngine {
   stop(): Promise<void>;
 }
 
-export function newHome(): { home: string; projectDir: string } {
+function newHome(): { home: string; projectDir: string } {
   const root = mkdtempSync(join(tmpdir(), "mythra-engine-ws-"));
   const projectDir = join(root, "project");
   mkdirSync(projectDir, { recursive: true });

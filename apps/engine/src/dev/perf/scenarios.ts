@@ -29,7 +29,7 @@ const KEY_GAP_MS = 60;
 const SCROLL_MS = 5_000;
 const WHEEL_EVERY_MS = 16;
 
-export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function percentile(values: readonly number[], p: number): number {
   if (!values.length) return 0;

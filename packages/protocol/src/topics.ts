@@ -321,7 +321,6 @@ export const TopicSnapshot = z.union([
 export type TopicSnapshot = z.infer<typeof TopicSnapshot>;
 
 export type SnapshotOf<T extends TopicName> = z.infer<(typeof TOPICS)[T]["snapshot"]>;
-export type TopicRefOf<T extends TopicName> = z.infer<(typeof TOPICS)[T]["ref"]>;
 
 export function snapshotSchemaFor<T extends TopicName>(topic: T): (typeof TOPICS)[T]["snapshot"] {
   return TOPICS[topic].snapshot;

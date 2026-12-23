@@ -97,7 +97,7 @@ const segments = (p: string): string[] => p.split(/[\\/]+/).filter((s) => s.leng
  * `<repo>/.claude/worktrees/<name>`, the Codex app's `.codex/worktrees/<id>/<repo>`, and
  * `worktrees/<project>/<name>` (T3 Code, Mythra). Anything else stands for itself.
  */
-export function guessProject(folder: string): string {
+function guessProject(folder: string): string {
   const parts = segments(folder);
   const at = parts.lastIndexOf("worktrees");
   if (at < 1) return folder;

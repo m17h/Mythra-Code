@@ -2,10 +2,10 @@
 // Crash recovery (§10.4) is the `engineRecovered` event of each machine.
 import { armTimer, type CommonEffect, ok, reject, type Step } from "./types.ts";
 
-export type EnginePhase =
+type EnginePhase =
   "locking" | "migrating" | "recovering" | "ready" | "draining" | "stopping" | "exited" | "dead";
 
-export type EngineExit = 0 | "LOCKED" | "SCHEMA_NEWER";
+type EngineExit = 0 | "LOCKED" | "SCHEMA_NEWER";
 
 export interface EngineState {
   readonly phase: EnginePhase;
@@ -58,7 +58,7 @@ export type EngineEvent =
   | { readonly type: "shutdownComplete" }
   | { readonly type: "crash" };
 
-export type EngineEffect =
+type EngineEffect =
   | CommonEffect
   | { readonly type: "backupDatabase" }
   | { readonly type: "runMigrations" }

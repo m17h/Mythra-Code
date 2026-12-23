@@ -6,7 +6,7 @@ import type { ActorIo } from "./io.ts";
 import type { AgentSessionProfile, AgentToolsPreview, SessionContext } from "./ports.ts";
 import type { ThreadView } from "./view.ts";
 
-export type Layer = Omit<AgentContextLayer, "change">;
+type Layer = Omit<AgentContextLayer, "change">;
 
 /** Everything a session was handed at open, minus credentials. */
 export interface SessionRecord {
@@ -47,7 +47,7 @@ function engineBlock(
  * The layers in the order the session's instructions get them: Relay's (native files, injected
  * files, the skills index), then Mythra's tool instructions, then the sub-agent guidance.
  */
-export function sessionLayers(
+function sessionLayers(
   context: SessionContext | null,
   tools: Pick<AgentToolsPreview, "instructions"> | null,
   guidance: string | null,

@@ -13,7 +13,7 @@ export interface GhOptions {
   timeoutMs?: number;
 }
 
-export interface GhResult {
+interface GhResult {
   code: number;
   stdout: string;
   stderr: string;

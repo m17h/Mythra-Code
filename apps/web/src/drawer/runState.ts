@@ -11,7 +11,7 @@ import { isLive, type RunSession, useRun } from "./data.ts";
  * error a Run gesture met (shown in the Run tab, where its fix is), the sessions you stopped (they
  * read as idle, not as a failure), and the request to open the commands dialog.
  */
-export type RunPhase = "idle" | "starting" | "running" | "stopping" | "ended";
+type RunPhase = "idle" | "starting" | "running" | "stopping" | "ended";
 
 export interface RunView {
   phase: RunPhase;
@@ -76,7 +76,7 @@ export function useRunShared(): Shared {
   return useSyncExternalStore(subscribe, () => shared);
 }
 
-export function setRunError(threadId: string, err: { code: string; message: string } | null) {
+function setRunError(threadId: string, err: { code: string; message: string } | null) {
   const errors = new Map(shared.errors);
   if (err) errors.set(threadId, err);
   else errors.delete(threadId);

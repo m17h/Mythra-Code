@@ -4,7 +4,7 @@
 // quirk: CLAUDE-001, CLAUDE-007, CODEX-031, PLATFORM-023
 
 /** Variables every provider process needs to run. A trailing `*` matches a prefix. */
-export const BASE_ENV_ALLOW: readonly string[] = [
+const BASE_ENV_ALLOW: readonly string[] = [
   // Windows
   "SYSTEMROOT",
   "WINDIR",
@@ -95,7 +95,7 @@ export const HOST_SESSION_ENV: readonly string[] = [
 ];
 
 /** Loader and package-manager injection that can run project code (PLATFORM-023). */
-export const INJECTION_ENV: readonly string[] = [
+const INJECTION_ENV: readonly string[] = [
   "NODE_OPTIONS",
   "NODE_PATH",
   "NPM_CONFIG_*",
@@ -106,11 +106,7 @@ export const INJECTION_ENV: readonly string[] = [
   "DYLD_*",
 ];
 
-export const SCRUBBED_ENV: readonly string[] = [
-  ...CREDENTIAL_ENV,
-  ...HOST_SESSION_ENV,
-  ...INJECTION_ENV,
-];
+const SCRUBBED_ENV: readonly string[] = [...CREDENTIAL_ENV, ...HOST_SESSION_ENV, ...INJECTION_ENV];
 
 export interface BuildEnvOptions {
   /** The environment to pick from, normally the engine's own `process.env`. */

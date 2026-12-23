@@ -156,7 +156,6 @@ export const FOLLOWUP_TOOLS = {
     result: FollowUpCancelResult,
   },
 } as const;
-export type FollowUpToolName = keyof typeof FOLLOWUP_TOOLS;
 
 // ── mapping to the client protocol ───────────────────────────────────────────
 

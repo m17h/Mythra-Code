@@ -35,7 +35,7 @@ const ThreadPage = lazyRouteComponent(() => import("./ThreadPage.tsx"), "ThreadP
 const ReceiptPage = lazyRouteComponent(() => import("../receipt/ReceiptPage.tsx"), "ReceiptPage");
 const PlanPage = lazyRouteComponent(() => import("../plan/PlanPage.tsx"), "PlanPage");
 
-export interface RootSearch extends ProjectSearch {
+interface RootSearch extends ProjectSearch {
   settings?: SettingsSection;
 }
 
@@ -59,7 +59,7 @@ const index = createRoute({
   },
 });
 
-export const newThreadRoute = createRoute({
+const newThreadRoute = createRoute({
   getParentRoute: () => root,
   path: "/new",
   validateSearch: (search: Record<string, unknown>): { project?: string; chat?: boolean } => ({
@@ -69,20 +69,20 @@ export const newThreadRoute = createRoute({
   component: NewThreadPage,
 });
 
-export const threadRoute = createRoute({
+const threadRoute = createRoute({
   getParentRoute: () => root,
   path: "/projects/$projectId/threads/$threadId",
   component: ThreadPage,
 });
 
 /** The sub-agent view: a child of the thread route, so the thread stays mounted under it. */
-export const agentRoute = createRoute({
+const agentRoute = createRoute({
   getParentRoute: () => threadRoute,
   path: "/agents/$agentId",
 });
 
 /** Its own page, not pushed over the thread: the thread's row stays current in the sidebar. */
-export const receiptRoute = createRoute({
+const receiptRoute = createRoute({
   getParentRoute: () => root,
   path: "/projects/$projectId/threads/$threadId/receipt",
   validateSearch: (search: Record<string, unknown>): { from?: "inbox" } =>
@@ -90,7 +90,7 @@ export const receiptRoute = createRoute({
   component: ReceiptPage,
 });
 
-export const planRoute = createRoute({
+const planRoute = createRoute({
   getParentRoute: () => root,
   path: "/projects/$projectId/plan",
   validateSearch: (search: Record<string, unknown>): { file?: string } =>

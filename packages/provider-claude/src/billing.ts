@@ -10,7 +10,7 @@ import type { AuthSource } from "@mythra/protocol";
 export type ClaudeBilling = "subscription" | "apiKey";
 
 /** The `account` object of the initialize answer (SDK `AccountInfo`), as untrusted input. */
-export interface ReportedAccount {
+interface ReportedAccount {
   email?: unknown;
   organization?: unknown;
   subscriptionType?: unknown;
@@ -19,7 +19,7 @@ export interface ReportedAccount {
   apiProvider?: unknown;
 }
 
-export type BillingRefusal =
+type BillingRefusal =
   "unreported" | "provider" | "credential" | "noCredential" | "subscriptionMismatch" | "keyNotUsed";
 
 export type BillingCheck =

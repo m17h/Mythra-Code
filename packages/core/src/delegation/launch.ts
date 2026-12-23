@@ -343,7 +343,7 @@ async function createChild(ctx: DelegationCtx, o: ChildSpec): Promise<BuiltChild
 }
 
 /** A worktree child's checkout is created after the commit; its first turn waits for it (T3). */
-export function startCheckout(
+function startCheckout(
   ctx: DelegationCtx,
   task: TaskRecord,
   checkout: Checkout | null,

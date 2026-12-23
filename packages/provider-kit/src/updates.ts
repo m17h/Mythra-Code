@@ -25,11 +25,7 @@ export function pathForMatch(path: string, platform: NodeJS.Platform): string {
  * The npm prefix `pkg` is installed under globally, from the real path of its program. Null when
  * something else put it there (pnpm, Bun, Volta) or it's a project's own copy.
  */
-export function npmGlobalPrefix(
-  real: string,
-  pkg: string,
-  platform: NodeJS.Platform,
-): string | null {
+function npmGlobalPrefix(real: string, pkg: string, platform: NodeJS.Platform): string | null {
   const at = pathForMatch(real, platform).indexOf(`/node_modules/${pkg}/`);
   if (at < 0) return null;
   const root = real.slice(0, at);
@@ -40,7 +36,7 @@ export function npmGlobalPrefix(
 }
 
 /** Whether changing `dir` takes administrator rights Mythra doesn't have and never asks for. */
-export function needsAdmin(
+function needsAdmin(
   dir: string,
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform,
@@ -173,7 +169,7 @@ async function answer(get: typeof fetch, url: string): Promise<Response> {
 }
 
 /** The first `1.2.3` in what a server said. Anything else is no answer. */
-export function versionIn(text: unknown): string {
+function versionIn(text: unknown): string {
   const v = typeof text === "string" ? /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(text)?.[0] : undefined;
   if (!v) throw new Error("the answer names no version");
   return v;

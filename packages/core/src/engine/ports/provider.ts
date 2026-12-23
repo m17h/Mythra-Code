@@ -82,7 +82,7 @@ export interface OpenedSession {
 }
 
 /** A provider's own sign-in command for an extra account, ready to run in a terminal (M3.38). */
-export interface SignInCommand {
+interface SignInCommand {
   file: string;
   args: string[];
   env: Record<string, string>;

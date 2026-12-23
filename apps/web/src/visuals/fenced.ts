@@ -4,7 +4,7 @@
 // or tildes, and a closing fence of the same character at least as long. A block that hasn't
 // closed yet (the reply is still streaming) stays markdown until it does.
 
-export type FencedKind = "html" | "svg" | "mermaid";
+type FencedKind = "html" | "svg" | "mermaid";
 
 export type MarkdownSegment =
   { type: "markdown"; text: string } | { type: "visual"; kind: FencedKind; content: string };
@@ -76,11 +76,4 @@ export function splitFencedVisuals(markdown: string): MarkdownSegment[] {
   if (fence) plain.push(...lines.slice((fence as Fence).start));
   flush();
   return out;
-}
-
-/** Just the visuals, for callers that only need to know what a reply would show. */
-export function findFencedVisuals(markdown: string): { kind: FencedKind; content: string }[] {
-  return splitFencedVisuals(markdown).flatMap((s) =>
-    s.type === "visual" ? [{ kind: s.kind, content: s.content }] : [],
-  );
 }

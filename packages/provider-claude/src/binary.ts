@@ -8,7 +8,7 @@ import type { ProcessLauncher } from "@mythra/provider-kit";
 import { isShim, resolveShim, type ShimFs } from "./shims.ts";
 import { parseVersion } from "./version.ts";
 
-export type BinarySource = "custom" | "native" | "npm" | "winget" | "homebrew" | "path" | "other";
+type BinarySource = "custom" | "native" | "npm" | "winget" | "homebrew" | "path" | "other";
 
 export interface ResolvedBinary {
   path: string;
@@ -30,7 +30,7 @@ export interface ResolveBinaryOptions {
 }
 
 /** Runs a program to completion with a deadline and returns its stdout. Never throws. */
-export async function runCapture(
+async function runCapture(
   launcher: ProcessLauncher,
   command: string,
   args: string[],
@@ -65,7 +65,7 @@ function lookup(env: ResolveBinaryOptions["env"], name: string, win: boolean): s
 }
 
 /** Fixed candidates in priority order, each labelled with where it came from. */
-export function fixedCandidates(
+function fixedCandidates(
   o: Pick<ResolveBinaryOptions, "env" | "platform" | "homeDir" | "override">,
 ): { path: string; source: BinarySource }[] {
   const win = o.platform === "win32";

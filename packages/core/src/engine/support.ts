@@ -6,7 +6,7 @@ import type { ClockPort, IdPort } from "./ports.ts";
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 /** A ULID: 48 bits of milliseconds, then 80 random bits, in Crockford base32 (26 characters). */
-export function ulid(now = Date.now()): string {
+function ulid(now = Date.now()): string {
   let time = "";
   let t = now;
   for (let i = 0; i < 10; i++) {

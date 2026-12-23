@@ -75,7 +75,7 @@ const on = ({ x, y, angle, length }: Leaf, [px, pz]: Point): Point => {
   return [x + (px * c + z * s) * length, y + (z * c - px * s) * length];
 };
 
-export function scatter(field: Field, random: Random): Instance[][] {
+function scatter(field: Field, random: Random): Instance[][] {
   const out: Instance[][] = LEAF_SHAPES.map(() => []);
   const covered = new Uint8Array(FIELD_SIZE * FIELD_SIZE);
   const cover = (leaf: Leaf) => {

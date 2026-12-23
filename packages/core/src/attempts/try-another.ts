@@ -146,7 +146,7 @@ async function originalRequest(core: EngineCore, first: Thread): Promise<TurnInp
 }
 
 /** The next letter no attempt has: A, B, … Z, AA. A hand-off's `A2` belongs to its letter. */
-export function nextLetter(labels: readonly string[]): string {
+function nextLetter(labels: readonly string[]): string {
   const used = new Set(labels.map((l) => l.replace(/\d+$/, "")));
   for (let n = 0; ; n++) {
     const letter = letterAt(n);

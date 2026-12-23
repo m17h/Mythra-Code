@@ -7,7 +7,7 @@ import { isProviderError, ProviderError } from "@mythra/provider-kit";
 import { AcpConnection } from "./connection.ts";
 import { isObject, type JsonObject } from "./wire.ts";
 
-export const ACP_PROTOCOL_VERSION = 1;
+const ACP_PROTOCOL_VERSION = 1;
 
 export interface AcpSpec {
   command: string;

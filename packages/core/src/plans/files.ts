@@ -52,7 +52,7 @@ export async function planFolder(core: EngineCore, projectId: ProjectId): Promis
   return { project, root };
 }
 
-export function isMarkdown(path: string): boolean {
+function isMarkdown(path: string): boolean {
   return [".md", ".markdown"].includes(extname(path).toLowerCase());
 }
 

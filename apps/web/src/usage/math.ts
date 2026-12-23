@@ -20,7 +20,7 @@ const usd = numberFormat({
  * Whole cents, rounding half up. `n * 100` alone drifts (1.005 * 100 is 100.4999…), so the product
  * is first cut to 6 decimals, well past any price the table can produce.
  */
-export function cents(n: number): number {
+function cents(n: number): number {
   return Math.round(Number((n * 100).toFixed(6)));
 }
 
@@ -119,26 +119,6 @@ export function limitsOffered(
 
 /** The credits left on a provider's key, as the client holds them (M3.34). */
 export type Credits = EntityOf<"providerCredits">;
-
-const RESETS: ReadonlySet<string> = new Set(["daily", "weekly", "monthly"]);
-
-/**
- * The words for what is left on a provider's key. A read that failed is "unavailable", never a
- * number; `empty` says nothing is left, so the line can say so in the accent.
- */
-export function creditsNote(c: Credits): { text: string; empty: boolean } {
-  const left = c.remainingUsd;
-  if (left === null) return { text: "Credits unavailable", empty: false };
-  const empty = left <= 0;
-  if (c.bound === "key") {
-    const reset = c.resets && RESETS.has(c.resets) ? ` · resets ${c.resets}` : "";
-    const text = empty
-      ? "This key's limit is used up"
-      : `${formatUsd(left)} left on this key's limit`;
-    return { text: text + reset, empty };
-  }
-  return { text: empty ? "No credits left" : `${formatUsd(left)} in credits left`, empty };
-}
 
 /** A typed limit: "$25", "1,000.50". Says what's wrong and how to fix it. */
 export function parseLimit(text: string): { usd: number } | { error: string } {

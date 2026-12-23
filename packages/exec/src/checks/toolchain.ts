@@ -48,7 +48,7 @@ export function toolsFor(command: string): string[] {
  * The environment for a probe Mythra starts on its own: the user's PATH and the system basics,
  * without variables that make a tool load or run project code. quirk: PLATFORM-023
  */
-export function probeEnv(base: Env = process.env): Env {
+function probeEnv(base: Env = process.env): Env {
   const keep =
     /^(PATH|PATHEXT|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|WINDIR|TMP|TEMP|TMPDIR|LANG|LC_ALL|COMSPEC|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMDATA|RUSTUP_HOME|CARGO_HOME)$/i;
   const env: Env = {};

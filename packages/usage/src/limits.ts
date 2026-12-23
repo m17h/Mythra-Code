@@ -7,7 +7,7 @@ import { estimateRecord, type UsageRecord } from "./estimate.ts";
 import type { PricingTable } from "./pricing.ts";
 import { dayPeriod, inPeriod, monthPeriod, type Period } from "./time.ts";
 
-export const WARNING_FRACTION = 0.8;
+const WARNING_FRACTION = 0.8;
 
 export type BudgetConfig = BudgetInput & { readonly id: string };
 
@@ -29,7 +29,7 @@ export type BudgetSpendEvent =
 
 const SCOPE_ORDER: Record<BudgetConfig["scope"], number> = { daily: 0, monthly: 1, thread: 2 };
 
-export function budgetState(spentUsd: number, limitUsd: number | null): Budget["state"] {
+function budgetState(spentUsd: number, limitUsd: number | null): Budget["state"] {
   if (limitUsd === null) return "off";
   if (spentUsd >= limitUsd) return "reached";
   return spentUsd >= limitUsd * WARNING_FRACTION ? "warning" : "ok";
@@ -47,7 +47,7 @@ function counts(b: BudgetConfig, r: UsageRecord, period: Period | null): boolean
   return period !== null && inPeriod(new Date(r.at), period);
 }
 
-export function evaluateBudget(
+function evaluateBudget(
   b: BudgetConfig,
   records: readonly UsageRecord[],
   opts: LimitOptions,
@@ -88,15 +88,6 @@ export function evaluateBudgets(
 }
 
 /**
- * The event to feed core's `reduceBudget` after re-evaluating a budget. A new period start means
- * the period rolled over (the reducer then resets its once-per-period warning).
- */
-export function budgetEvent(previousPeriodStart: string | null, b: Budget): BudgetSpendEvent {
-  const rolled = previousPeriodStart !== null && previousPeriodStart !== b.periodStart;
-  return { type: rolled ? "periodRolled" : "spend", spentUsd: b.spentUsd };
-}
-
-/**
  * The budget that holds a new paid turn: queue `reachedBudgetId` (Q1b, Q7) and, as a boolean,
  * a child launch's `budgetReached`. Null for any billing but `apiKey`, and when nothing is reached.
  * Thread budgets apply only to their own thread.
@@ -112,14 +103,4 @@ export function reachedBudgetId(
       (b.scope !== "thread" || (turn.threadId !== null && b.threadId === turn.threadId)),
   );
   return hit?.id ?? null;
-}
-
-/** Remaining headroom per budget that applies to a paid launch (protocol `budgetHeadroom`). */
-export function budgetHeadroom(
-  budgets: readonly Budget[],
-  threadId: string | null,
-): { budgetId: string; remainingUsd: number }[] {
-  return budgets
-    .filter((b) => b.limitUsd !== null && (b.scope !== "thread" || b.threadId === threadId))
-    .map((b) => ({ budgetId: b.id, remainingUsd: Math.max(0, (b.limitUsd ?? 0) - b.spentUsd) }));
 }

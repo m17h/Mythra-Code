@@ -8,8 +8,7 @@ import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { isFile, isWithin, tryLstat, tryRealpath } from "./fsutil.ts";
 
-export type ProblemKind =
-  "escape" | "cycle" | "broken-link" | "link-in-library" | "unsafe-registry";
+type ProblemKind = "escape" | "cycle" | "broken-link" | "link-in-library" | "unsafe-registry";
 
 export interface ScanProblem {
   path: string;

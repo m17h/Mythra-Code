@@ -1,7 +1,7 @@
 import { renameSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { diffAgainstBase, diffSnapshots, filePatch } from "./diffs.ts";
+import { diffTrees, filePatch } from "./diffs.ts";
 import { createGit } from "./run.ts";
 import { captureSnapshot, type Snapshot } from "./snapshots.ts";
 import { makeRepo, removeTempDirs, type TestRepo } from "./test-repo.ts";
@@ -34,7 +34,10 @@ afterAll(removeTempDirs);
 
 describe("diffs", () => {
   it("reports one turn's changes between two snapshots", async () => {
-    const d = await diffSnapshots(git, repo.dir, s1, s2, { largeFileBytes: 1000 });
+    const d = await diffTrees(git, repo.dir, s1.tree, s2.tree, {
+      largeFileBytes: 1000,
+      untrackedIn: s2.indexTree,
+    });
     const byPath = new Map(d.files.map((f) => [f.path, f]));
     expect([...byPath.keys()].sort()).toEqual(["img.bin", "large.txt", "new-name.txt"]);
     expect(byPath.get("new-name.txt")).toMatchObject({
@@ -58,13 +61,16 @@ describe("diffs", () => {
   });
 
   it("reports the cumulative diff against the base, with stats and limits", async () => {
-    const d = await diffAgainstBase(git, repo.dir, base, s2);
+    const d = await diffTrees(git, repo.dir, base, s2.tree, { untrackedIn: s2.indexTree });
     const a = d.files.find((f) => f.path === "a.txt");
     expect(a).toMatchObject({ status: "modified", additions: 1, deletions: 1, untracked: false });
     expect(d.files.find((f) => f.path === "u.txt")?.untracked).toBe(true);
     expect(d.totalFiles).toBe(5);
 
-    const capped = await diffAgainstBase(git, repo.dir, base, s2, { maxFiles: 2 });
+    const capped = await diffTrees(git, repo.dir, base, s2.tree, {
+      maxFiles: 2,
+      untrackedIn: null,
+    });
     expect(capped.files).toHaveLength(2);
     expect(capped).toMatchObject({ truncated: true, totalFiles: 5, additions: d.additions });
   });

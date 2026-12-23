@@ -22,7 +22,7 @@ const DEFAULTS: readonly { provider: ProviderId; family: string }[] = [
  * stands for in `pricingKey`; one that doesn't say is the provider's own "latest", newer than any
  * numbered one.
  */
-export function familyVersion(m: ModelInfo, family: string): readonly number[] | null {
+function familyVersion(m: ModelInfo, family: string): readonly number[] | null {
   const names = [m.pricingKey, m.id, m.label].filter((n) => n !== undefined);
   const member = new RegExp(`(?<![a-z])${family}(?![a-z])`, "i");
   if (!names.some((n) => member.test(n))) return null;

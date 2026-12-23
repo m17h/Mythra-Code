@@ -3,20 +3,12 @@ import type { Billing, Delivery, ThreadId, Turn, TurnId, TurnStatus } from "@myt
 import type { CommonEffect } from "./types.ts";
 
 export type TurnEndReason = NonNullable<Turn["endReason"]>;
-export type TurnErrorKind = NonNullable<Turn["error"]>["kind"];
-export type TurnOrigin = Turn["origin"];
-export type StopSource = "user" | "parent";
+type TurnErrorKind = NonNullable<Turn["error"]>["kind"];
+type TurnOrigin = Turn["origin"];
+type StopSource = "user" | "parent";
 export type ProviderOutcome = "completed" | "failed" | "interrupted";
 
-export const ACTIVE_TURN_STATUSES = [
-  "queued",
-  "starting",
-  "running",
-  "stopping",
-  "unresolved",
-] as const satisfies readonly TurnStatus[];
-
-export const TERMINAL_TURN_STATUSES = [
+const TERMINAL_TURN_STATUSES = [
   "completed",
   "failed",
   "interrupted",

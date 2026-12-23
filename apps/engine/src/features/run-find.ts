@@ -28,7 +28,7 @@ export interface RunFindOptions {
 
 const ALLOWED_TOOLS = new Set(["read", "search"]);
 
-export function parseSuggestion(text: string): Suggestion | null {
+function parseSuggestion(text: string): Suggestion | null {
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) return null;
   let v: Record<string, unknown>;

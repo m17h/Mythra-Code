@@ -52,7 +52,7 @@ function known(saved: Saved): OnboardingState | null {
 }
 
 /** Finished anywhere is finished here. Before that, this window's own last move is the newest. */
-export function current(saved: Saved, moved: Move | null): OnboardingState | null {
+function current(saved: Saved, moved: Move | null): OnboardingState | null {
   const engine = known(saved);
   return !engine || engine.state === "finished" ? engine : { ...engine, ...moved };
 }

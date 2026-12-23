@@ -28,12 +28,12 @@ export const TEXT_SIZES = [13, 14, 15, 16, 17] as const;
 export const MOTIONS = ["full", "reduced"] as const;
 
 export type Mode = (typeof MODES)[number];
-export type Theme = (typeof THEMES)[number];
+type Theme = (typeof THEMES)[number];
 export type Accent = (typeof ACCENTS)[number];
-export type Density = (typeof DENSITIES)[number];
-export type ChatFont = (typeof CHAT_FONTS)[number];
+type Density = (typeof DENSITIES)[number];
+type ChatFont = (typeof CHAT_FONTS)[number];
 export type TextSize = (typeof TEXT_SIZES)[number];
-export type MotionPref = (typeof MOTIONS)[number];
+type MotionPref = (typeof MOTIONS)[number];
 
 /**
  * A custom accent is a hue (0–360) and a chroma (0–0.37). M3.20 must check its contrast before

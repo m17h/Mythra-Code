@@ -17,7 +17,7 @@ import {
 type Layer = NonNullable<engine.SessionContext["layers"]>[number];
 type Skill = NonNullable<engine.SessionContext["skills"]>[number];
 
-export const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
+const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
 
 const ORIGIN: Record<SkillRootKind, "relay" | "user" | "project"> = {
   "claude-project": "project",
@@ -42,7 +42,7 @@ const VIA: Record<InstructionSource, "user" | "relay" | "project"> = {
   project: "project",
 };
 
-export const SKILLS_INDEX_ID = "mythra:skills-index";
+const SKILLS_INDEX_ID = "mythra:skills-index";
 
 /** The engine-written block listing skills the provider doesn't find itself. */
 function skillsBlock(sees: WhatThisAgentSees, disabled: ReadonlySet<string>): string | null {

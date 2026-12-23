@@ -66,7 +66,7 @@ export interface HistoryInput {
  * by its maker's entry (`anthropic/claude-opus-5.5` as Claude's `claude-opus-5-5`), and OpenRouter's
  * `:free` variants cost nothing.
  */
-export function historyPrice(
+function historyPrice(
   table: PricingTable,
   provider: string,
   model: string,

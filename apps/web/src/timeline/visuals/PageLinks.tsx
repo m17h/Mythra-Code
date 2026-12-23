@@ -20,7 +20,7 @@ export type AskLink = (page: string, url: string, frame: HTMLIFrameElement) => v
 const gate = new LinkGate();
 
 /** The user just clicked or pressed a key, and it was in this frame. A script alone can't fake it. */
-export function usedByHand(frame: HTMLIFrameElement): boolean {
+function usedByHand(frame: HTMLIFrameElement): boolean {
   return document.activeElement === frame && navigator.userActivation?.isActive !== false;
 }
 

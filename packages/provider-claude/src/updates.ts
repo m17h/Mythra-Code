@@ -26,10 +26,10 @@ const RELEASES = "https://downloads.claude.ai/claude-code-releases";
 const PACKAGE = "@anthropic-ai/claude-code";
 const NAME = "Claude Code";
 
-export type ClaudeChannel = "latest" | "stable";
+type ClaudeChannel = "latest" | "stable";
 
 /** The channel `claude update` follows: `autoUpdatesChannel` in the user's settings. Only read. */
-export function claudeChannel(configDir: string): ClaudeChannel {
+function claudeChannel(configDir: string): ClaudeChannel {
   try {
     const s = JSON.parse(readFileSync(join(configDir, "settings.json"), "utf8"));
     return s?.autoUpdatesChannel === "stable" ? "stable" : "latest";

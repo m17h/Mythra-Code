@@ -78,11 +78,7 @@ export function enginePaths(
  * One engine per user and profile. Named pipes are machine-global, so the name carries the user and
  * a hash of the profile folder; the socket file lives in the (user-only) profile folder itself.
  */
-export function lockAddress(
-  home: string,
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv,
-): string {
+function lockAddress(home: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string {
   if (platform !== "win32") return join(home, "engine.sock");
   const key = createHash("sha256").update(home.toLowerCase()).digest("hex").slice(0, 16);
   const user = (env.USERNAME ?? "user").replace(/[^A-Za-z0-9_.-]/g, "_");

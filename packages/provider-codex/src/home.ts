@@ -11,7 +11,7 @@ import type { CodexBilling, CodexMode } from "./account.ts";
  * runs would also see. Removed unless the user chose API-key billing in Isolated mode, where the
  * engine sets the key itself. quirk: CODEX-031
  */
-export const CODEX_BILLING_ENV = [
+const CODEX_BILLING_ENV = [
   "OPENAI_API_KEY",
   "CODEX_API_KEY",
   "OPENAI_ACCESS_TOKEN",
@@ -80,7 +80,7 @@ type Managed = { table: string | null; key: string; value: string };
  * (a stale profile can turn it off). Unstable-feature warnings are silenced only here, never in the
  * user's own home. quirk: CODEX-004, CODEX-026
  */
-export function managedIsolatedKeys(platform: NodeJS.Platform): Managed[] {
+function managedIsolatedKeys(platform: NodeJS.Platform): Managed[] {
   const keys: Managed[] = [
     { table: null, key: "suppress_unstable_features_warning", value: "true" },
   ];

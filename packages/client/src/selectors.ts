@@ -36,32 +36,6 @@ export const selectTopic = (s: ClientState, key: string): TopicStatus | undefine
 export const selectThread = (s: ClientState, threadId: string): Thread | undefined =>
   s.entities.thread.get(threadId);
 
-export interface ThreadFilter {
-  projectId?: string;
-  taskId?: string;
-  includeArchived?: boolean;
-}
-
-const threadsMemo = memo(
-  (s) => [s.entities.thread],
-  (s, key: string) => {
-    const f = JSON.parse(key) as ThreadFilter;
-    return [...s.entities.thread.values()]
-      .filter(
-        (t) =>
-          (f.projectId === undefined || t.projectId === f.projectId) &&
-          (f.taskId === undefined || t.taskId === f.taskId) &&
-          (f.includeArchived === true || t.state !== "archived"),
-      )
-      .sort((a, b) => byString(b.updatedAt, a.updatedAt));
-  },
-);
-
-/** Threads in the store, most recently updated first. Archived ones only when asked. */
-export function selectThreads(s: ClientState, filter: ThreadFilter = {}): readonly Thread[] {
-  return threadsMemo(s, JSON.stringify(filter));
-}
-
 const BUCKET_UNKNOWN = 99;
 
 const deskMemo = memo(
@@ -140,17 +114,6 @@ const childrenMemo = memo(
 /** Direct children launched from a thread, in launch order. */
 export const selectChildren = (s: ClientState, parentThreadId: string) =>
   childrenMemo(s, parentThreadId);
-
-const runSessionsMemo = memo(
-  (s) => [s.entities.runSession],
-  (s, threadId: string) =>
-    [...s.entities.runSession.values()]
-      .filter((r) => r.threadId === threadId)
-      .sort((a, b) => byString(b.startedAt ?? "", a.startedAt ?? "") || byString(a.id, b.id)),
-);
-
-/** A thread's run sessions, newest first. */
-export const selectRunSessions = (s: ClientState, threadId: string) => runSessionsMemo(s, threadId);
 
 export interface UsageView {
   summary: EntityOf<"usageSummary"> | null;

@@ -20,11 +20,11 @@ import { MAX_BYTES, Recorder, toBase64 } from "./recorder.ts";
 import { insertAt, type KeyCombo, matchesCombo, parseCombo, releasesCombo } from "./text.ts";
 
 /** A press held at least this long is push-to-talk (let go to finish); shorter is a tap (toggle). */
-export const HOLD_MS = 350;
+const HOLD_MS = 350;
 /** The engine gives the upstream 60 s (packages/voice); wait a little longer for its answer. */
 const TRANSCRIBE_TIMEOUT_MS = 75_000;
 
-export type VoicePhase =
+type VoicePhase =
   /** The engine can't transcribe, or this device may not: `why` says which. */
   | "unavailable"
   /** No key in the keychain yet: the mic explains and links to Settings › Providers. */

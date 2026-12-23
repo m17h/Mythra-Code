@@ -115,7 +115,7 @@ export function fileIdentity(path: string): string | null {
   }
 }
 
-export function parseVersion(text: string): string | null {
+function parseVersion(text: string): string | null {
   return text.match(/(\d+\.\d+\.\d+(?:-[\w.]+)?)/)?.[1] ?? null;
 }
 
@@ -139,7 +139,7 @@ export interface ProbeContext {
 }
 
 /** Runs `--version` with a deadline (3 s). Null if it doesn't run or prints no version. */
-export async function runVersion(path: string, ctx: ProbeContext): Promise<string | null> {
+async function runVersion(path: string, ctx: ProbeContext): Promise<string | null> {
   let proc: ReturnType<ProcessLauncher["spawn"]>;
   try {
     proc = ctx.launcher.spawn({

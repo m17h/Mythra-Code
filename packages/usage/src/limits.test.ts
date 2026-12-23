@@ -1,17 +1,11 @@
 // Spending limits on the fixture records. Guards: only API-key spend counts; the daily budget is the
-// user's local day; 80% warns and 100% reaches; a thread budget holds only its own thread; a
-// subscription turn is never held; and a new period start reaches the reducer as `periodRolled`.
+// user's local day; 80% warns and 100% reaches; a thread budget holds only its own thread; and
+// a subscription turn is never held.
 import type { ThreadId } from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
 import type { UsageRecord } from "./estimate.ts";
 import fixture from "./fixtures/usage-records.json" with { type: "json" };
-import {
-  type BudgetConfig,
-  budgetEvent,
-  budgetHeadroom,
-  evaluateBudgets,
-  reachedBudgetId,
-} from "./limits.ts";
+import { type BudgetConfig, evaluateBudgets, reachedBudgetId } from "./limits.ts";
 import { PRICING_TABLE } from "./pricing.ts";
 
 const records = fixture.records as readonly UsageRecord[];
@@ -71,30 +65,5 @@ describe("reachedBudgetId", () => {
     );
     expect(reachedBudgetId(tight, { billing: "apiKey", threadId: "t1" })).toBe("day-tight");
     expect(reachedBudgetId(tight, { billing: "apiKey", threadId: "t9" })).toBe("day-tight");
-  });
-
-  it("reports headroom for the budgets that apply to a launch", () => {
-    expect(budgetHeadroom(evaluated, "t1").map((h) => [h.budgetId, round(h.remainingUsd)])).toEqual(
-      [
-        ["day", 0.2],
-        ["month", 1.2],
-        ["thread-t1", 0],
-      ],
-    );
-  });
-});
-
-describe("budgetEvent", () => {
-  it("reports a new period as periodRolled so the reducer re-arms its warning", () => {
-    const [today] = evaluateBudgets([{ id: "day", scope: "daily", limitUsd: 2 }], records, opts);
-    if (!today) throw new Error("no budget");
-    expect(budgetEvent(null, today)).toEqual({ type: "spend", spentUsd: today.spentUsd });
-    expect(budgetEvent(today.periodStart, today).type).toBe("spend");
-    const [tomorrow] = evaluateBudgets([{ id: "day", scope: "daily", limitUsd: 2 }], records, {
-      ...opts,
-      now: new Date("2026-12-20T09:00:00.000Z"),
-    });
-    if (!tomorrow) throw new Error("no budget");
-    expect(budgetEvent(today.periodStart, tomorrow)).toEqual({ type: "periodRolled", spentUsd: 0 });
   });
 });

@@ -29,7 +29,7 @@ import { isObject, type JsonObject } from "../wire.ts";
 export const OPENAI_KEY_MODEL_PROVIDER = "mythra-openai";
 /** The one variable that carries the key, in that app-server's environment only. */
 export const OPENAI_KEY_ENV = "MYTHRA_OPENAI_API_KEY";
-export const OPENAI_API = "https://api.openai.com/v1";
+const OPENAI_API = "https://api.openai.com/v1";
 const KEY_LABEL = "OpenAI API key";
 const GET_KEY_URL = "https://platform.openai.com/api-keys";
 const SIGN_IN_LABEL = "Your ChatGPT sign-in";
@@ -47,7 +47,7 @@ export interface CodexBillingOptions
 }
 
 /** Who pays: the key, known by a short hash of it and never by the key itself. */
-export function openAiKeyAuth(key: string): AuthSource {
+function openAiKeyAuth(key: string): AuthSource {
   const hash = createHash("sha256").update(`mythra-openai-key\0${key}`).digest("hex");
   return { billing: "apiKey", label: "API key", fingerprint: `codex:apiKey:${hash.slice(0, 16)}` };
 }
@@ -67,7 +67,7 @@ const keyInfo = (saved: boolean, rejected = false): ProviderKeyInfo => ({
  * sign-in and its plan, so they're off on the key.
  * quirk: CODEX-062, CODEX-063
  */
-export function openAiKeyThreadConfig(baseUrl: string): JsonObject {
+function openAiKeyThreadConfig(baseUrl: string): JsonObject {
   return {
     model_providers: {
       [OPENAI_KEY_MODEL_PROVIDER]: {

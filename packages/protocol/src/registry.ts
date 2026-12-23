@@ -139,7 +139,3 @@ export function resultSchema(name: MethodName): z.ZodType {
 export function parseParams<M extends MethodName>(name: M, params: unknown): ParsedParamsOf<M> {
   return paramsSchema(name).parse(params) as ParsedParamsOf<M>;
 }
-
-export function parseResult<M extends MethodName>(name: M, result: unknown): ResultOf<M> {
-  return resultSchema(name).parse(result) as ResultOf<M>;
-}

@@ -24,7 +24,7 @@ import { type RankEntry, rankEntries, rankFiles } from "./rank.ts";
 import { walkFiles } from "./walk.ts";
 
 /** How many files a folder's listing reads; the rest aren't searched (`truncated`). */
-export const LISTED_FILES = 50_000;
+const LISTED_FILES = 50_000;
 const WALK_DIRS = 5_000;
 const KEEP_MS = 10_000;
 const KEEP_FOLDERS = 16;

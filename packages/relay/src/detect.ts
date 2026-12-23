@@ -24,9 +24,9 @@ import {
 import { scanLibrary } from "./scan.ts";
 
 export const BUILTIN_SKILL = "agent-relay";
-export const BUILTIN_MARKER = ".agent-relay-builtin";
+const BUILTIN_MARKER = ".agent-relay-builtin";
 
-export interface HelperRoot {
+interface HelperRoot {
   root: string;
   /** Relay agents whose `skillsDir` is this folder. */
   agents: string[];
@@ -85,7 +85,7 @@ function safeSkillId(id: string): boolean {
   return id !== "" && id !== "." && id !== ".." && !/[\\/]/.test(id);
 }
 
-export async function helperRoots(env: RelayEnv, cfg: RelayConfig): Promise<HelperRoot[]> {
+async function helperRoots(env: RelayEnv, cfg: RelayConfig): Promise<HelperRoot[]> {
   const std = standardSkillRoots(env);
   const dirs: { root: string; agents: string[] }[] = [];
   const add = (root: string, agent: string | null) => {

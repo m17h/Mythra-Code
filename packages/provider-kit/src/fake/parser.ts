@@ -18,7 +18,7 @@ export type ControlFrame =
   | { k: "resumeFailed"; message: string }
   | { k: "steerRejected"; steerId: string };
 
-export type Classified =
+type Classified =
   | { kind: "event"; event: NormalizedEvent }
   | { kind: "unknownRequest"; requestId: string; method: string }
   | { kind: "control"; frame: ControlFrame }
@@ -27,7 +27,7 @@ export type Classified =
 const CONTROL = new Set(["ready", "openFailed", "resumeFailed", "steerRejected"]);
 
 /** Classifies one stdout frame from the fake child. */
-export function classifyFakeFrame(data: unknown): Classified {
+function classifyFakeFrame(data: unknown): Classified {
   if (typeof data === "string")
     return { kind: "junk", message: `non-JSON line: ${data.slice(0, 200)}` };
   if (!data || typeof data !== "object") return { kind: "junk", message: "non-object frame" };

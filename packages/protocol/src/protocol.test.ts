@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rpcError } from "./errors.ts";
-import { idKindOf, isId, makeId } from "./ids.ts";
+import { isId } from "./ids.ts";
 import { paramsSchema } from "./registry.ts";
 import { DeltaOp } from "./subscriptions.ts";
 import { negotiateProtocol } from "./version.ts";
@@ -18,12 +18,10 @@ describe("negotiateProtocol", () => {
 });
 
 describe("ids", () => {
-  it("rejects a wrong prefix and unsafe bodies, and maps a prefix back to its kind", () => {
+  it("rejects a wrong prefix and unsafe bodies", () => {
     expect(isId("ThreadId", "thr_01JFX0THREAD0000000000001")).toBe(true);
     expect(isId("ThreadId", "trn_01JFX0THREAD0000000000001")).toBe(false);
     expect(isId("ThreadId", "thr_../etc")).toBe(false);
-    expect(idKindOf(makeId("ChildTaskId", "a1b2c3"))).toBe("ChildTaskId");
-    expect(idKindOf("zzz_1")).toBeNull();
   });
 });
 

@@ -8,10 +8,10 @@ import { bridgeSpawn } from "./spawn-bridge.ts";
 
 /** Windows native startup and cloud-provider init can take over 20 s.
  * quirk: CLAUDE-063 */
-export const PROBE_TIMEOUT_MS = 25_000;
+const PROBE_TIMEOUT_MS = 25_000;
 /** The usage read has its own bound: an uncached DNS lookup on Windows can take 11 s.
  * quirk: CLAUDE-048 */
-export const USAGE_TIMEOUT_MS = 15_000;
+const USAGE_TIMEOUT_MS = 15_000;
 
 export interface ProbeInput {
   executablePath: string;

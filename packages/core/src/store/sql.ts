@@ -3,7 +3,7 @@
 // values are encoded for node:sqlite: booleans → 0/1, objects and arrays → JSON text.
 import type { SqlValue, Write } from "./messages.ts";
 
-export type CellValue = SqlValue | boolean | object | undefined;
+type CellValue = SqlValue | boolean | object | undefined;
 export type RowInput = Readonly<Record<string, CellValue>>;
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
@@ -13,7 +13,7 @@ function ident(name: string): string {
   return name;
 }
 
-export function encodeValue(v: CellValue): SqlValue {
+function encodeValue(v: CellValue): SqlValue {
   if (v === undefined || v === null) return null;
   if (typeof v === "boolean") return v ? 1 : 0;
   if (v instanceof Uint8Array) return v;
@@ -84,11 +84,5 @@ export function updateRows(
     sql: `UPDATE ${ident(table)} SET ${sets.map(([k]) => `${ident(k)} = ?`).join(", ")} WHERE ${w.sql}`,
     params: [...sets.map(([, v]) => encodeValue(v)), ...w.params],
   };
-  return expectChanges === undefined ? write : { ...write, expectChanges };
-}
-
-export function deleteRows(table: string, where: RowInput, expectChanges?: number): Write {
-  const w = whereClause(where);
-  const write: Write = { sql: `DELETE FROM ${ident(table)} WHERE ${w.sql}`, params: w.params };
   return expectChanges === undefined ? write : { ...write, expectChanges };
 }

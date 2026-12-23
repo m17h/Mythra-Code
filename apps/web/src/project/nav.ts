@@ -11,7 +11,7 @@ import { useCallback } from "react";
  * Each is a layer over whatever is on screen, so the view under it stays mounted. Opening pushes
  * one history entry and closing steps back over it, as Settings does (routes/nav.ts).
  */
-export const PROJECT_SECTIONS = ["instructions", "agents", "checks", "skills", "general"] as const;
+const PROJECT_SECTIONS = ["instructions", "agents", "checks", "skills", "general"] as const;
 export type ProjectSection = (typeof PROJECT_SECTIONS)[number];
 
 export const SETUP_STEPS = ["folder", "instructions", "agents", "checks", "skills"] as const;

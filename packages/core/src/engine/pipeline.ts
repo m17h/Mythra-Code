@@ -14,7 +14,7 @@ import { ToolOutputs } from "./tool-output.ts";
 import { turnEvent } from "./turns.ts";
 import type { ThreadStep } from "./view.ts";
 
-export const TEXT_FLUSH_MS = 50;
+const TEXT_FLUSH_MS = 50;
 
 type Channel = "assistant" | "reasoning";
 type Pending = Map<ItemId, { channel: Channel; text: string }>;

@@ -13,7 +13,7 @@ export function clock(iso: string | undefined): string {
 }
 
 /** When it reports back: "when it finishes", "when its checks pass", "at 11:20". */
-export function followUpCondition(f: FollowUp): string {
+function followUpCondition(f: FollowUp): string {
   switch (f.when) {
     case "finished":
       return "when it finishes";

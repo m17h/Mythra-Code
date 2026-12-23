@@ -9,10 +9,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmod, mkdir, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
-export const TEXT_FILE_CAP = 1024 * 1024;
+const TEXT_FILE_CAP = 1024 * 1024;
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 
-export type Eol = "lf" | "crlf";
+type Eol = "lf" | "crlf";
 
 export interface TextFile {
   path: string;
@@ -36,7 +36,7 @@ export type WriteResult =
   | { status: "conflict"; current: TextFile }
   | { status: "refused"; reason: string };
 
-export function revisionOf(bytes: Uint8Array): string {
+function revisionOf(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
@@ -51,7 +51,7 @@ function missing(path: string, eol: Eol = "lf"): TextFile {
   return { ...base, mixedEol: false, bom: false, editable: true };
 }
 
-export function decodeText(path: string, buf: Buffer): TextFile {
+function decodeText(path: string, buf: Buffer): TextFile {
   const base = { path, exists: true, revision: revisionOf(buf), bytes: buf.length };
   const bom = buf.subarray(0, 3).equals(UTF8_BOM);
   const body = bom ? buf.subarray(3) : buf;
@@ -76,7 +76,7 @@ export function decodeText(path: string, buf: Buffer): TextFile {
 }
 
 /** The bytes to write for `text` (any line endings) in the given style. */
-export function encodeText(text: string, style: { eol: Eol; bom: boolean }): Buffer {
+function encodeText(text: string, style: { eol: Eol; bom: boolean }): Buffer {
   const lf = text.replace(/\r\n/g, "\n");
   const body = Buffer.from(style.eol === "crlf" ? lf.replace(/\n/g, "\r\n") : lf, "utf8");
   return style.bom ? Buffer.concat([UTF8_BOM, body]) : body;

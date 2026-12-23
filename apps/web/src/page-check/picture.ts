@@ -24,7 +24,7 @@ const surface = () => /--bg-content:\s*([^;]+)/.exec(frameTokens())?.[1] ?? "Can
 const ofPage = (css: string) => css.replace(/:root\b/g, ":is(html,.mythra-root)");
 
 /** A saved page as an SVG picture's source. */
-export function pageInSvg(page: string, width: number, height: number): string {
+function pageInSvg(page: string, width: number, height: number): string {
   const doc = new DOMParser().parseFromString(page, "text/html");
   for (const s of doc.querySelectorAll("style")) s.textContent = ofPage(s.textContent ?? "");
   const still = doc.createElement("style");

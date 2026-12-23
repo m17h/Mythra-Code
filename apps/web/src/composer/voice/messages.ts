@@ -19,7 +19,7 @@ export const NO_KEY: VoiceNotice = {
   text: "Dictation uses your own OpenAI or OpenRouter key.",
 };
 
-export function micNotice(err: MicError): VoiceNotice {
+function micNotice(err: MicError): VoiceNotice {
   switch (err.problem) {
     case "denied":
       return {

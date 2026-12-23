@@ -14,7 +14,7 @@ import { Calm, Group, Problem, parts, Row, Rows, SectionHead, Switch } from "./p
 import { TrustAsk } from "./Trust.tsx";
 
 /** Which model Find run command asks: the project's Threads model, else a ready provider's default. */
-export function useFinder(projectId: ProjectId) {
+function useFinder(projectId: ProjectId) {
   const config = useAgentConfig(projectId);
   const providers = useReadyProviders();
   const models = useModels(providers.map((p) => p.id));
@@ -252,7 +252,7 @@ function AddCheck({
   );
 }
 
-export function WorktreeGroup({ projectId }: { projectId: ProjectId }) {
+function WorktreeGroup({ projectId }: { projectId: ProjectId }) {
   const { project } = useProjectTopic(projectId);
   const update = useCommand("project.update");
   return (

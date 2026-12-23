@@ -113,7 +113,7 @@ export function rollup(
   }));
 }
 
-export function toUsageAmount(r: Rollup): UsageAmount {
+function toUsageAmount(r: Rollup): UsageAmount {
   return {
     inputTokens: r.inputTokens,
     outputTokens: r.outputTokens,

@@ -5,11 +5,11 @@ import path from "node:path";
 
 export type Env = Record<string, string | undefined>;
 
-export type CommandSpec =
+type CommandSpec =
   /** A user-typed command line (Run, checks), run through the platform shell. */
   { kind: "shell"; line: string } | { kind: "argv"; file: string; args: readonly string[] };
 
-export interface SpawnRequest {
+interface SpawnRequest {
   command: CommandSpec;
   cwd: string;
   env?: Env;
@@ -45,7 +45,7 @@ const KILL_GIVE_UP_MS = 30_000;
 const isWindows = process.platform === "win32";
 
 /** The argv for a command spec on this platform. */
-export function resolveCommand(command: CommandSpec): {
+function resolveCommand(command: CommandSpec): {
   file: string;
   args: string[];
   verbatim: boolean;

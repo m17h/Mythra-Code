@@ -4,16 +4,11 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { FollowUpWhen } from "../entities/project-config.ts";
 import { McpToolError } from "./delegation.ts";
-import {
-  FOLLOWUP_TOOLS,
-  type FollowUpToolName,
-  followUpWhenFromMcp,
-  followUpWhenToMcp,
-} from "./followups.ts";
+import { FOLLOWUP_TOOLS, followUpWhenFromMcp, followUpWhenToMcp } from "./followups.ts";
 
 const DIR = join(import.meta.dirname, "..", "..", "fixtures", "mcp", "followups");
 const read = (name: string): unknown => JSON.parse(readFileSync(join(DIR, `${name}.json`), "utf8"));
-const TOOLS = Object.keys(FOLLOWUP_TOOLS) as FollowUpToolName[];
+const TOOLS = Object.keys(FOLLOWUP_TOOLS) as (keyof typeof FOLLOWUP_TOOLS)[];
 
 describe("/mcp thread launch and follow-up tools", () => {
   it("has exactly one fixture per tool", () => {

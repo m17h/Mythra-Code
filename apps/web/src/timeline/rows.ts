@@ -14,7 +14,7 @@ const ENDED: ReadonlySet<string> = new Set(["interrupted", "failed", "cancelled"
 export const ACTIVE: ReadonlySet<string> = new Set(["starting", "running", "stopping"]);
 
 /** An `unresolved` turn hasn't ended: its card asks what to do with it (held/HeldCard.tsx). */
-export function endedWithNote(turn: Turn): boolean {
+function endedWithNote(turn: Turn): boolean {
   return ENDED.has(turn.status);
 }
 

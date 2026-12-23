@@ -250,7 +250,7 @@ export interface ProviderCreditsSource {
 // ── Updating the program (Settings › Updates; what the ways of installing share is in updates.ts) ──
 
 /** How the engine starts an update: the program itself, or a fixed line through the shell. */
-export type UpdateCommand =
+type UpdateCommand =
   { kind: "argv"; file: string; args: readonly string[] } | { kind: "shell"; line: string };
 
 /** The user's install of a program. */

@@ -6,7 +6,7 @@ import type { EngineCore } from "../engine/core.ts";
 import { type Periodic, periodic } from "../engine/periodic.ts";
 import { gcBlobs } from "../store/blobs.ts";
 
-export const BLOB_GC = { firstAfterMs: 5 * 60_000, everyMs: 6 * 60 * 60_000 };
+const BLOB_GC = { firstAfterMs: 5 * 60_000, everyMs: 6 * 60 * 60_000 };
 
 export const scheduleBlobGc = (core: EngineCore): Periodic =>
   periodic(core, "blob gc", BLOB_GC, () =>

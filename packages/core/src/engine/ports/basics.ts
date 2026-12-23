@@ -14,7 +14,7 @@ export interface IdPort {
   next<K extends IdKind>(kind: K): IdOf<K>;
 }
 
-export interface EngineNotification {
+interface EngineNotification {
   kind: "request" | "deliveryUnknown" | "turnEnded";
   threadId: ThreadId;
   title: string;

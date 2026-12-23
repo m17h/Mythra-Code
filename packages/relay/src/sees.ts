@@ -12,7 +12,7 @@ import {
   skillsIndexFor,
 } from "./skills.ts";
 
-export type SkillLoad =
+type SkillLoad =
   | "native" // the provider finds it in a folder it scans
   | "injected" // the engine lists it in the session's skills index
   | "by-name"; // manual-only and not in a scanned folder: the user names it, Relay's block says where

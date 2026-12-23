@@ -31,10 +31,7 @@ export async function storing<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** Whether Windows keeps this name for a device, or drops part of it, so Git can't open the file. */
-export function isReservedName(
-  name: string,
-  platform: NodeJS.Platform = process.platform,
-): boolean {
+function isReservedName(name: string, platform: NodeJS.Platform = process.platform): boolean {
   if (platform !== "win32") return false;
   return /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])\s*(?:[.:]|$)|[. ]$/i.test(name);
 }

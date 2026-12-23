@@ -25,15 +25,6 @@ export const ChildTaskStatus = z.enum([
 ]);
 export type ChildTaskStatus = z.infer<typeof ChildTaskStatus>;
 
-/** Terminal child statuses; a terminal task never reopens (subagents.md §3.4). */
-export const CHILD_TERMINAL_STATUSES = [
-  "completed",
-  "failed",
-  "cancelled",
-  "interrupted",
-  "launchDenied",
-] as const satisfies readonly ChildTaskStatus[];
-
 export const ChildStopCause = z.enum([
   "toolCancel",
   "userStop",

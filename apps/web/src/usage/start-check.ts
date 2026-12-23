@@ -15,7 +15,7 @@ export interface PlanWindow {
   readonly reset?: boolean | undefined;
 }
 
-export interface StartReason {
+interface StartReason {
   /** The kind of reason: agreeing to one doesn't agree to another that comes up later. */
   id: string;
   text: string;

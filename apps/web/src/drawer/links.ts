@@ -33,7 +33,7 @@ export interface LinkContext {
 const isWindowsPath = (p: string) => /^[A-Za-z]:[\\/]/.test(p);
 
 /** Joins and normalizes path segments (`.` and `..` folded) with the platform's separator. */
-export function joinPath(win: boolean, base: string, rel: string): string {
+function joinPath(win: boolean, base: string, rel: string): string {
   const sep = win ? "\\" : "/";
   const split = (p: string) => p.split(win ? /[\\/]+/ : /\/+/);
   const head = win ? (base.match(/^[A-Za-z]:/)?.[0] ?? "") : "";

@@ -60,7 +60,7 @@ export interface CursorAdapter extends ProviderAdapter {
   dispose(): Promise<void>;
 }
 
-export function cursorCapabilities(
+function cursorCapabilities(
   o: { efforts?: string[] | null; images?: boolean } = {},
 ): AdapterCapabilities {
   return {

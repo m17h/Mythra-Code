@@ -41,7 +41,7 @@ export interface FileScan {
 const CHUNK = 4 * 1024 * 1024;
 const TAIL = 64;
 
-export const isCompressed = (path: string): boolean => path.endsWith(".zst");
+const isCompressed = (path: string): boolean => path.endsWith(".zst");
 
 /** Collects a file's events, merging copies of one request. */
 class Collector {

@@ -20,9 +20,9 @@ import {
   removeAccountFolder,
 } from "@mythra/provider-kit";
 
-export const MAIN_ACCOUNT_NAME = "Main";
+const MAIN_ACCOUNT_NAME = "Main";
 
-export interface AccountList {
+interface AccountList {
   accounts: AccountRecord[];
   mainName?: string;
   defaultAccount?: string;

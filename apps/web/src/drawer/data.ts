@@ -13,13 +13,13 @@ import type { Link } from "./links.ts";
  */
 export type RunSession = EntityOf<"runSession">;
 export type Terminal = EntityOf<"terminal">;
-export type RunFind = EntityOf<"runFind">;
+type RunFind = EntityOf<"runFind">;
 
 const LIVE: ReadonlySet<string> = new Set(["awaitingApproval", "preparing", "running", "stopping"]);
 export const isLive = (s: RunSession | undefined) => s !== undefined && LIVE.has(s.status);
 
 /** The live session if there is one, else the one that started last. */
-export function currentRun(
+function currentRun(
   sessions: Iterable<RunSession>,
   threadId: string,
   checkoutId: string | null | undefined,

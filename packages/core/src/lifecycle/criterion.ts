@@ -28,7 +28,7 @@ export type CriterionEvent =
       readonly revoked: boolean;
     };
 
-export type CriterionEffect =
+type CriterionEffect =
   /** The new version's text joins the history; the old one stays there. */
   | { readonly type: "keepVersion" }
   /** The criterion let go of this check: one made only for it is disabled. */

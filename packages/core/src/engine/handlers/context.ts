@@ -22,7 +22,7 @@ export interface Handled {
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: each handler parses its own args shape
-export type Handler = (ctx: HandlerCtx, args: any) => Promise<Handled>;
+type Handler = (ctx: HandlerCtx, args: any) => Promise<Handled>;
 export type HandlerTable = Partial<Record<CommandName, Handler>>;
 
 /** Runs the command as one step of the thread's actor. */

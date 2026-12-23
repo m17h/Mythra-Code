@@ -8,7 +8,7 @@ import { LinkDetector, type LinkSpan } from "./links.ts";
 import { OutputBuffer } from "./output.ts";
 import type { Env, ExitInfo, SpawnedProcess, Spawner } from "./spawner.ts";
 
-export type RunStatus = Exclude<RunSession["status"], "awaitingApproval" | "lost">;
+type RunStatus = Exclude<RunSession["status"], "awaitingApproval" | "lost">;
 
 export interface RunState {
   id: string;

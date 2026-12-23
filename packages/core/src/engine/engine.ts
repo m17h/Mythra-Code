@@ -78,7 +78,7 @@ export interface EngineOptions {
 }
 
 /** A topic's parameters: `{ threadId }`, `{ projectId }`, `{ taskId }`, `{ outputId }` or none. */
-export type TopicParams = Record<string, string>;
+type TopicParams = Record<string, string>;
 
 const refOf = (topic: TopicName, params: TopicParams = {}) => ({ ...params, topic }) as TopicRef;
 
