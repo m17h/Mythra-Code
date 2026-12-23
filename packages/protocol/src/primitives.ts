@@ -80,6 +80,8 @@ export const EngineCapability = z.enum([
   "fileMentions",
   /** `files.locate` and `host.reveal`: the files an agent mentions, as links to their folder. */
   "fileLinks",
+  /** `messages.search`: finds words in what you wrote and what agents replied. */
+  "messageSearch",
   /** `TurnInput.feedback`: passages of the agent's replies sent with a message (decisions/0017). */
   "feedback",
   /** More than one sign-in per provider: `accounts.*` and `thread.continueOnAccount` (M3.38). */

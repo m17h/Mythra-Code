@@ -1,0 +1,23 @@
+{
+  "params": {
+    "query": "upload que",
+    "limit": 20
+  },
+  "result": {
+    "matches": [
+      {
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "projectId": "prj_01JFX0PROJECT000000000001",
+        "threadTitle": "Fix the upload test · B",
+        "itemId": "itm_01JFX0ITEM00000000000001",
+        "seq": 12,
+        "role": "agent",
+        "at": "2026-12-19T10:02:00.000Z",
+        "snippet": "The upload queue retries three times before it gives up.",
+        "marks": [[4, 10], [11, 14]]
+      }
+    ],
+    "more": 4,
+    "reading": false
+  }
+}
