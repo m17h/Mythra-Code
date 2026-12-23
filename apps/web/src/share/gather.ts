@@ -127,8 +127,14 @@ export async function gather(
   o: ShareOptions,
   signal: AbortSignal,
 ): Promise<Gathered> {
-  await loadAll(client, threadId, signal);
-  const all = rowsOf(client, threadId);
+  const letGo = client.keepItems(threadId);
+  let all: readonly Row[];
+  try {
+    await loadAll(client, threadId, signal);
+    all = rowsOf(client, threadId);
+  } finally {
+    letGo();
+  }
   const rows = o.work ? all : all.filter((r) => PART[r.kind] === "conversation");
   let secrets = 0;
 

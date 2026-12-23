@@ -3,6 +3,7 @@
 import { EngineNotice, type TopicRef } from "@mythra/protocol";
 import type { Connection, Outcome } from "./connection.ts";
 import { type NormalizedSnapshot, normalizeSnapshot, parseOp, topicKey } from "./normalize.ts";
+import type { ItemPages } from "./paging.ts";
 import type { Store, TopicPhase, Tx } from "./store.ts";
 import { type ClientLogger, type Lenient, type OnceLog, tolerantParse } from "./tolerant.ts";
 
@@ -52,6 +53,9 @@ export class Subscriptions {
   private readonly bySubId = new Map<string, Sub>();
   /** Deltas received and not applied yet, in order. */
   private waiting: DeltaBatchLike[] = [];
+
+  /** Set right after both are made: they need each other. */
+  pages: Pick<ItemPages, "isUnloaded"> | null = null;
 
   private readonly conn: Connection;
   private readonly store: Store;
@@ -341,6 +345,12 @@ export class Subscriptions {
     for (const raw of ops) {
       const op = parseOp(raw, this.log, warn);
       if (!op) continue;
+      if (op.op !== "text" && op.op !== "output" && op.type === "item") {
+        // An item from before the pages that are loaded waits for its own.
+        const threadId = String((sub.ref as { threadId?: string }).threadId);
+        const value = op.op === "upsert" ? op.value : null;
+        if (!tx.get("item", op.id) && this.pages?.isUnloaded(threadId, op.id, value)) continue;
+      }
       if (op.op === "upsert") tx.upsert(sub.key, op.type, op.id, op.value);
       else if (op.op === "remove") tx.release(sub.key, op.type, op.id);
       else if (op.op === "text") tx.appendText(op.itemId, op.append);

@@ -96,7 +96,13 @@ export function useTranscript(threadId: ThreadId) {
   const client = useClient();
   const status = useThreadStatus(threadId);
   const page = useSelector((s) => selectThreadItems(s, threadId));
-  return { ...page, status, loadOlder: () => client.loadOlderItems(threadId) };
+  return {
+    ...page,
+    status,
+    loadOlder: () => client.loadOlderItems(threadId),
+    /** Lets go of the older pages again, for a timeline that's back at the end. */
+    trim: () => client.trimItems(threadId),
+  };
 }
 
 export function usePendingRequests(threadId: ThreadId) {

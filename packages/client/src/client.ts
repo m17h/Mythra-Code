@@ -1,17 +1,10 @@
 // `connect()`: the client the desktop UI and the phone view use. It wires the connection, typed
 // calls, topic subscriptions and the store together.
-import {
-  type MethodName,
-  ThreadId,
-  type TopicName,
-  TopicRef,
-  VisualCheckAsk,
-} from "@mythra/protocol";
+import { type MethodName, type TopicName, TopicRef, VisualCheckAsk } from "@mythra/protocol";
 import { type CallArgs, type CallOptions, type CallResult, Calls } from "./calls.ts";
 import { Connection, type ConnectionOptions, type HelloAuth } from "./connection.ts";
-import { CallError } from "./errors.ts";
-import { topicKey } from "./normalize.ts";
-import { type ClientState, entityIdOf, Store } from "./store.ts";
+import { ItemPages } from "./paging.ts";
+import { type ClientState, Store } from "./store.ts";
 import { Subscriptions, type TopicSubscription } from "./subscriptions.ts";
 import { type ClientLogger, OnceLog } from "./tolerant.ts";
 
@@ -76,6 +69,14 @@ export interface MythraClient {
   ): TopicSubscription;
   /** Fetches the page of items before the oldest one held. Needs the thread topic open. */
   loadOlderItems(threadId: string, limit?: number): Promise<void>;
+  /**
+   * Lets go of a thread's older pages: the newest `keep` items stay (100 by default), and the rest
+   * loads again with `loadOlderItems`. Does nothing until more than twice `keep` are held, so it can
+   * be called on every change; nor while someone keeps them.
+   */
+  trimItems(threadId: string, keep?: number): void;
+  /** Holds off `trimItems` for whoever needs the whole thread. Returns how to let go. */
+  keepItems(threadId: string): () => void;
   /** Hears when the engine wants a picture of a page (`visual.check`); returns how to stop. */
   onVisualCheck(listener: (ask: VisualCheckAsk) => void): () => void;
   /** A fresh command id, for callers that want to keep it before sending (to re-send later). */
@@ -139,46 +140,12 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
   const call = <M extends MethodName>(method: M, args: CallArgs<M>, o?: CallOptions) =>
     calls.call(method, args, o);
 
-  async function loadOlderItems(threadId: string, limit = 100): Promise<void> {
-    const holder = topicKey({ topic: "thread", threadId: ThreadId.parse(threadId) });
-    if (!subs.has(holder)) {
-      throw new CallError("NOT_SUBSCRIBED", `subscribe to thread ${threadId} before paging it`);
-    }
-    const state = store.getSnapshot();
-    const paging = state.itemPaging.get(threadId);
-    if (!paging?.hasMore || paging.loadingOlder) return;
-    const oldest = state.threadItems.get(threadId)?.[0]?.seq;
-    // A resnapshot (or closing and reopening the topic) replaces the paging object.
-    // A late result from the previous snapshot must never fill holes in the new one.
-    const pending = { ...paging, loadingOlder: true };
-    store.update((tx) => tx.setPaging(threadId, pending));
-    try {
-      const page = await call("thread.items", {
-        threadId,
-        ...(oldest === undefined ? {} : { beforeSeq: oldest }),
-        limit,
-      });
-      store.update((tx) => {
-        if (store.getSnapshot().itemPaging.get(threadId) !== pending) return;
-        for (const item of page.items) {
-          if (item.threadId !== threadId || tx.get("item", item.id)) continue;
-          tx.upsert(holder, "item", entityIdOf("item", item), item);
-        }
-        // How older turns ended and which model ran them: the snapshot has only the latest ones.
-        for (const turn of page.turns ?? []) {
-          if (turn.threadId !== threadId || tx.get("turn", turn.id)) continue;
-          tx.upsert(holder, "turn", entityIdOf("turn", turn), turn);
-        }
-        tx.setPaging(threadId, { hasMore: page.hasMore, loadingOlder: false });
-      });
-    } catch (err) {
-      store.update((tx) => {
-        const now = store.getSnapshot().itemPaging.get(threadId);
-        if (now === pending) tx.setPaging(threadId, paging);
-      });
-      throw err;
-    }
-  }
+  const pages = new ItemPages(
+    store,
+    (args) => call("thread.items", args),
+    (topic) => subs.has(topic),
+  );
+  subs.pages = pages;
 
   conn.start();
 
@@ -186,7 +153,9 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
     store: { getSnapshot: store.getSnapshot, subscribe: store.subscribe },
     call,
     subscribe: (topic, ...params) => subs.acquire(TopicRef.parse({ ...(params[0] ?? {}), topic })),
-    loadOlderItems,
+    loadOlderItems: (threadId, limit) => pages.loadOlder(threadId, limit),
+    trimItems: (threadId, keep) => pages.trim(threadId, keep),
+    keepItems: (threadId) => pages.keep(threadId),
     onVisualCheck(listener) {
       checkListeners.add(listener);
       return () => checkListeners.delete(listener);
