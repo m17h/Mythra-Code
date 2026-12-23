@@ -15,7 +15,7 @@ import { flushSync } from "react-dom";
 import { readNumber } from "../theme/tokens.ts";
 import { useCover } from "./cover.ts";
 import { flip } from "./flip.ts";
-import { type FrameLayout, frameLayout, toggleSidebar } from "./layout.ts";
+import { type FrameLayout, frameLayout, peekHolds, toggleSidebar } from "./layout.ts";
 import { createPrefsStore, type DrawerPref, type FramePrefs, withDrawer } from "./prefs.ts";
 
 /**
@@ -110,6 +110,8 @@ export function FrameProvider({ children }: { children: ReactNode }) {
       }),
     [sizes, covered, prefs.sidebarOpen, prefs.agentsOpen, peek],
   );
+
+  if (peek && !peekHolds(layout, peek)) setPeek(false);
 
   // A move is one layout change, made synchronously inside the FLIP.
   const move = useCallback((change: () => void) => {

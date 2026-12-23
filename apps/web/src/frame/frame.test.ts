@@ -1,6 +1,6 @@
 import type { EntityOf } from "@mythra/client";
 import { describe, expect, it } from "vitest";
-import { frameLayout, toggleSidebar } from "./layout.ts";
+import { frameLayout, peekHolds, toggleSidebar } from "./layout.ts";
 import { createPrefsStore, MAX_DRAWERS, PREFS_KEY, parsePrefs, withDrawer } from "./prefs.ts";
 import { deskMoved } from "./threads.ts";
 
@@ -72,6 +72,21 @@ describe("the conversation keeps 520 px (rule 4)", () => {
     expect(
       toggleSidebar(at(1280, { sidebar: false }), { sidebarOpen: false, peek: false }),
     ).toEqual({ sidebarOpen: true, peek: false });
+  });
+
+  // A peek at 800 px was still on after the window had been wide, so Settings opened under it.
+  it.each([true, false])("forgets a peek once there's room, not the choice (open: %s)", (open) => {
+    let state = { sidebarOpen: open, peek: false };
+    const resize = (width: number) => {
+      const layout = at(width, { layer: true, sidebar: state.sidebarOpen, peek: state.peek });
+      state = { ...state, peek: peekHolds(layout, state.peek) };
+      return layout;
+    };
+    expect(resize(800).sidebar).toBe("closed");
+    state = toggleSidebar(resize(800), state);
+    expect(resize(800).sidebar).toBe("peek");
+    expect(resize(1600).sidebar).toBe(open ? "open" : "closed");
+    expect(resize(800).sidebar).toBe("closed");
   });
 });
 
