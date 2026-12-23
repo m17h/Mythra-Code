@@ -16,6 +16,7 @@ import { useTimelineEnv } from "./context.ts";
 import { Icon } from "./icons.tsx";
 import { FileLinks } from "./markdown/FileLinks.tsx";
 import { Markdown } from "./markdown/Markdown.tsx";
+import { settled } from "./markdown/settled.ts";
 import { LinkedText } from "./markdown/WebLink.tsx";
 import { EndedRow, NoticeRow, ReportRow, RequestRecord } from "./Records.tsx";
 import { RunRow } from "./RunRow.tsx";
@@ -107,7 +108,11 @@ function AssistantText({ item }: { item: ItemOf<"assistant"> }) {
     <div className={styles.reply}>
       <div ref={box} className={dw.source} onPointerOver={onPointerOver} {...{ [REPLY]: item.id }}>
         <FileLinks threadId={env.threadId} itemId={item.id} off={item.streaming || !!env.stills}>
-          <Markdown text={item.text} itemKey={item.id} openUrl={env.openUrl} />
+          <Markdown
+            text={item.streaming ? settled(item.text) : item.text}
+            itemKey={item.id}
+            openUrl={env.openUrl}
+          />
         </FileLinks>
         {!item.streaming && (
           <PinAction

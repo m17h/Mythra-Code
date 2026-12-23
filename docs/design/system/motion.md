@@ -117,6 +117,9 @@ Under Reduced the scene still plays (decisions/0017) and the words fade in whole
 | --- | --- |
 | Sending a message | the field clears in the same frame; the bubble rises 8 px (`--dur-3`, out). A queued message flies from its queue row to its place in the timeline (shared element, `--dur-4` × 1.2) |
 | New thread → first send | the composer glides from the middle to the bottom (shared element, 480 ms, eased in and out with `cubic-bezier(.45, 0, .15, 1)` so it's seen to travel) and works from its first frame; the row under it clears (120 ms), the mark and heading rise 12 px and fade (220 ms), and the conversation rises 8 px into their place once they're mostly gone (180 ms in). The new-thread screen stays still until the thread is there to draw. It never reads the motion setting (decisions/0017; `frame/glide.ts`) |
+| An agent writes | nothing moves: the view stays where it is, even at the end, and "Jump to latest" shows once there's more below. Only you move the conversation: what you send brings its end into view, and Jump goes to the latest without following it (`timeline/stick.ts`) |
+| Scrolling a conversation | its scrollbar shows (`--dur-2`) while you scroll, drag it or point at it, and fades out (`--dur-5`) two seconds after. With reduced motion it comes and goes without the fade (`timeline/scrollbar.ts`) |
+| Opening a thread | it shows its end from its first frame, or the loading shape until its messages are here; nothing slides |
 | A notice, a queued message or attached images come or go at the composer | the composer glides to its new place on the first send's curve (360 ms, a shorter trip). In a thread the conversation keeps its last line in view and rides with it, unless you've scrolled up; on New thread the mark, the heading and the row under the box glide too. For images, the box's top edge moves and the field stays put. What arrives fades in and rises 8 px (220 ms, after 90 ms; images after 160 ms, once the box has grown); what goes fades where it was (120 ms). Typing that grows the field stays instant. It never reads the motion setting (decisions/0017; `frame/composerGlide.ts`) |
 | A request, a question or a "Waiting for you" card arriving | the conversation glides up to make room, as for a notice at the composer (360 ms, the same curve), unless you've scrolled up. The card is in its place and answers from its first frame; it fades in (200 ms) and drops 12 px with snap (280 ms) after 180 ms, once its room is mostly clear, or at once when nothing has to move. One accent ring leaves its edge (1.1 s); the sidebar dot and Inbox count pop. A card that was there when the thread opened plays nothing. It never reads the motion setting (decisions/0017; `frame/cardGlide.ts`, `frame/conversationGlide.ts`) |
 | Answering a request, or it's withdrawn | the card shrinks to 0.98 and fades where it was (120 ms), from however far in it was; the conversation and the other cards glide into its room in the same frames (360 ms; the curve starts slowly, so the card is mostly gone first). The record line comes with the conversation. A conversation you've scrolled up stays where you're reading. It never reads the motion setting |
@@ -210,8 +213,9 @@ How to stay inside it:
    interleave measuring and writing in a loop.
 3. **Virtualize everything that grows:** the timeline, the sidebar, Run output and terminal scrollback,
    diffs, the Inbox, palette results. A long thread costs what a short one does.
-4. **Stream by appending:** tokens append to the last text node; markdown is parsed per block,
-   incrementally; Shiki highlights in a worker.
+4. **Stream whole words:** the engine sends text every 50 ms, a reply shows up to its last whole word
+   (a table row or a fence's first line once it's complete), and only the block being written draws
+   again (`timeline/markdown/settled.ts`). Shiki highlights in a worker.
 5. `content-visibility: auto` for off-screen blocks with a `contain-intrinsic-size` from their last
    height; `contain: layout paint` on the sidebar, the Agents panel, the drawer and each timeline item.
    Timeline rows are layers of their own, so scrolling moves them instead of drawing them again at every

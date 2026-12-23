@@ -31,7 +31,20 @@
   overflow-y: auto;
   overflow-anchor: none; /* the virtualizer anchors; the browser's own anchoring would fight it */
   scrollbar-gutter: stable both-edges;
+  /* Its thumb shows while you scroll and for a while after, or under the pointer (scrollbar.ts). The room
+   * for it is always there, so nothing moves. */
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color var(--dur-5) linear;
   outline: none;
+}
+
+.scroll[data-scrollbar] {
+  scrollbar-color: var(--line-3) transparent;
+  transition-duration: var(--dur-2);
+}
+
+:global([data-motion="reduced"]) .scroll {
+  transition: none;
 }
 
 .list {

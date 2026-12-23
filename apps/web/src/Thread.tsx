@@ -55,7 +55,10 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
   }, [gone, projectId, threadId, navigate]);
   // Sent from New thread: its composer glides to where this one is, once this one is here.
   const view = useRef<HTMLDivElement>(null);
-  const shown = thread?.projectId === projectId && !starting;
+  // The agents panel knows threads this window hasn't opened, so a thread can be here before its
+  // conversation is. Drawn empty first, all of it then slid in from the top (composerGlide.ts).
+  const opening = status === undefined || status.phase === "opening";
+  const shown = thread?.projectId === projectId && !starting && !opening;
   useLayoutEffect(() => {
     if (shown && view.current) landGlide(threadId, view.current);
   }, [shown, threadId]);
@@ -72,7 +75,7 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
         The engine couldn't load it.
       </Problem>
     );
-  if (!thread || starting) return <Loading />;
+  if (!thread || starting || opening) return <Loading />;
   if (thread.projectId !== projectId)
     return (
       <Problem

@@ -1,11 +1,10 @@
 // The conversation (M2.8): a virtualized timeline (TanStack Virtual), so a 10,000-item thread costs
-// what a short one does. It follows the end while the agent writes, unless the user scrolled up
-// (stick.ts); then "Jump to latest" brings it back. Items above that change height keep the reading
-// position (the virtualizer's anchoring, measured rows), and older pages load as the top nears.
+// what a short one does. It opens at the end, and what the agent writes never moves the view (stick.ts):
+// "Jump to latest" shows when there's more below. Items above that change height keep the reading
+// position, and older pages load as the top nears. The scrolling is useTranscriptScroll.ts's.
 import type { TextLink } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useCommand } from "../data/commands.ts";
 import { useScrollToShown } from "../done-when/reveal.ts";
 import { FeedbackButton } from "../feedback/FeedbackButton.tsx";
@@ -15,38 +14,12 @@ import { Icon } from "./icons.tsx";
 import { LiveLine, liveLine } from "./LiveLine.tsx";
 import { useOpenUrl } from "./markdown/WebLink.tsx";
 import { RowView } from "./RowView.tsx";
-import type { Row } from "./rows.ts";
-import { initialStick, type StickEvent, stick } from "./stick.ts";
 import styles from "./timeline.module.css";
-import { ROW_KEY, useKeepSelected } from "./useKeepSelected.ts";
+import { ROW_KEY } from "./useKeepSelected.ts";
 import { useTimeline } from "./useTimeline.ts";
+import { PAD_TOP, useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { usePageLinks } from "./visuals/PageLinks.tsx";
 import { Viewer } from "./visuals/Viewer.tsx";
-
-/** Column padding (screens.md: the column starts 32 px under the toolbar), and the older control. */
-const PAD_TOP = 32;
-const PAD_END = 24;
-const OLDER_H = 44;
-/** Start loading the previous page this far from the top. */
-const OLDER_AT = 800;
-
-const ESTIMATE: Record<Row["kind"] | "live", number> = {
-  user: 72,
-  run: 34,
-  text: 140,
-  visual: 260,
-  updated: 36,
-  image: 320,
-  notice: 36,
-  request: 36,
-  report: 36,
-  agents: 64,
-  native: 36,
-  launched: 36,
-  ended: 40,
-  unknown: 36,
-  live: 36,
-};
 
 export function Timeline({
   threadId,
@@ -59,7 +32,6 @@ export function Timeline({
   const data = useTimeline(threadId);
   const { rows, keyAt, hasMore, loadingOlder, status, loadOlder, thread, activeTurn } = data;
   const live = thread ? liveLine(thread, data.childCount) : null;
-  const count = rows.length + (live ? 1 : 0);
   const view = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [olderError, setOlderError] = useState<string>();
@@ -110,55 +82,6 @@ export function Timeline({
     };
   }, [threadId, openUrl, disclosure, viewer]);
 
-  const list = useVirtualizer({
-    count,
-    getScrollElement: () => scroller.current,
-    estimateSize: (i) => ESTIMATE[rows[i]?.kind ?? "live"],
-    getItemKey: keyAt,
-    paddingStart: PAD_TOP + (hasMore ? OLDER_H : 0),
-    paddingEnd: PAD_END,
-    anchorTo: "end",
-    overscan: 6,
-    rangeExtractor: useKeepSelected(scroller, keyAt),
-    initialOffset: () => Number.MAX_SAFE_INTEGER,
-  });
-
-  // Stick to the end (stick.ts). The state lives in a ref for the scroll handlers; React only needs
-  // to know when "Jump to latest" shows.
-  const stickRef = useRef(initialStick);
-  const [stuck, setStuck] = useState(true);
-  const lastTop = useRef(0);
-  const dispatch = (e: StickEvent) => {
-    const next = stick(stickRef.current, e);
-    stickRef.current = next;
-    setStuck(next.stuck);
-  };
-  const toEnd = () => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  };
-  const total = list.getTotalSize();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-runs whenever the content grows or changes
-  useLayoutEffect(() => {
-    if (stickRef.current.stuck) toEnd();
-  }, [total, rows, live?.text]);
-  // A smaller view (the drawer opening, the window shrinking) changes no content, so the effect
-  // above doesn't run and the browser keeps the top in place: keep the end in view if it was.
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      if (stickRef.current.stuck) el.scrollTop = el.scrollHeight;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  useEffect(() => {
-    const up = () => dispatch({ type: "pointer", down: false });
-    window.addEventListener("pointerup", up);
-    return () => window.removeEventListener("pointerup", up);
-  });
-
   const canLoadOlder = hasMore && !loadingOlder && status?.phase === "live";
   const older = async () => {
     setOlderError(undefined);
@@ -169,59 +92,41 @@ export function Timeline({
     }
   };
 
-  const onScroll = () => {
-    const el = scroller.current;
-    if (!el) return;
-    dispatch({
-      type: "scroll",
-      metrics: { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight },
-      previousTop: lastTop.current,
-    });
-    lastTop.current = el.scrollTop;
-    if (el.scrollTop < OLDER_AT && canLoadOlder && !olderError) void older();
-  };
-
+  const loadMore = canLoadOlder && !olderError ? () => void older() : null;
+  const scroll = useTranscriptScroll({
+    scroller,
+    threadId,
+    rows,
+    keyAt,
+    live: live?.text ?? null,
+    hasMore,
+    older: loadMore,
+  });
+  const { list, atEnd } = scroll;
   const goTo = {
     threadId,
     rows,
     hasMore,
-    loadOlder: canLoadOlder && !olderError ? () => void older() : null,
-    leave: () => {
-      dispatch({ type: "leave" });
-      // Nothing to scroll in a short thread: then it's still at the end, and follows it again.
-      requestAnimationFrame(onScroll);
-    },
-    scrollTo: (i: number) => list.scrollToIndex(i, { align: "center" }),
+    loadOlder: loadMore,
+    leave: scroll.leave,
+    scrollTo: scroll.scrollTo,
   };
   useScrollToShown(goTo);
   useScrollToPassage(goTo);
 
-  const jump = () => {
-    dispatch({ type: "jump" });
-    if (count) list.scrollToIndex(count - 1, { align: "end" });
-    requestAnimationFrame(toEnd);
-  };
-
   return (
     <TimelineContext value={env}>
       <section ref={view} className={styles.conv} aria-label="Conversation">
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: the handlers only watch for scrolling up */}
         <div
           ref={scroller}
           className={styles.scroll}
           data-conversation-scroll=""
-          data-following={stuck || undefined}
+          data-following={atEnd || undefined}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: the conversation scrolls with the keyboard
           tabIndex={0}
-          onScroll={onScroll}
-          onWheel={(e) => dispatch({ type: "wheel", deltaY: e.deltaY })}
-          onKeyDown={(e) => dispatch({ type: "key", key: e.key })}
-          onPointerDown={(e) => {
-            // Only a press on the scroller itself (its scrollbar), not on a row's buttons.
-            if (e.target === e.currentTarget) dispatch({ type: "pointer", down: true });
-          }}
+          {...scroll.handlers}
         >
-          <div className={styles.list} style={{ height: total }}>
+          <div className={styles.list} style={{ height: scroll.total }}>
             {hasMore && (
               <div className={styles.older} style={{ top: PAD_TOP }}>
                 <button
@@ -261,7 +166,7 @@ export function Timeline({
               );
             })}
           </div>
-          {count === 0 && status?.phase === "live" && !hasMore && (
+          {scroll.count === 0 && status?.phase === "live" && !hasMore && (
             <p className={styles.empty}>
               Nothing here yet. What you send and what the agent does shows up here.
             </p>
@@ -270,10 +175,10 @@ export function Timeline({
         <button
           type="button"
           className={styles.jump}
-          data-shown={!stuck || undefined}
-          aria-hidden={stuck || undefined}
-          tabIndex={stuck ? -1 : 0}
-          onClick={jump}
+          data-shown={!atEnd || undefined}
+          aria-hidden={atEnd || undefined}
+          tabIndex={atEnd ? -1 : 0}
+          onClick={scroll.jump}
         >
           <Icon name="arrowDown" />
           Jump to latest

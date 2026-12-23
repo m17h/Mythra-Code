@@ -65,7 +65,12 @@ export const followed = (was: Extent, now: Extent) => endOf(now) - endOf(was);
  * would now be above the bottom of the view: then it comes down to it.
  */
 export function movedUp(was: Talk, now: Talk): number {
-  if (was.following && now.following) return followed(was, now);
+  if (was.following && now.following) {
+    const by = followed(was, now);
+    // Further than the view is tall, it isn't making room: its messages just loaded, and there's
+    // nothing to slide from. It's at its end already.
+    return Math.abs(by) > Math.max(was.view, now.view) ? 0 : by;
+  }
   return Math.min(0, endOf(now) - was.scrolled);
 }
 

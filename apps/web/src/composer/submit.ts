@@ -5,6 +5,7 @@
 import { CallError, type MythraClient } from "@mythra/client";
 import type { BlobRef, FeedbackPassage, TurnInput } from "@mythra/protocol";
 import { samePassage } from "../feedback/passage.ts";
+import { noteSent } from "../timeline/sent.ts";
 
 export interface Sent {
   text: string;
@@ -84,8 +85,12 @@ export async function sendMessage(
 ): Promise<SendKind> {
   if (steerTurnId) {
     await client.call("turn.steer", { threadId, turnId: steerTurnId, input });
+    noteSent(threadId);
     return "steered";
   }
   const { result } = await client.call("turn.send", { threadId, input });
-  return "queueEntryId" in result ? "queued" : "turn";
+  // A queued one shows at the composer, and the conversation stays where it is.
+  if ("queueEntryId" in result) return "queued";
+  noteSent(threadId);
+  return "turn";
 }
