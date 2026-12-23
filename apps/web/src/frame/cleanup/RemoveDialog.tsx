@@ -7,6 +7,7 @@ import { Checkbox } from "../../ui/Checkbox.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Spinner } from "../../ui/Icon.tsx";
 import styles from "./cleanup.module.css";
+import { holdProjects, letProjectsGo } from "./removing.ts";
 import type { Picked } from "./selection.tsx";
 import {
   countText,
@@ -98,7 +99,9 @@ export function RemoveDialog({
   const n = p ? p.going.length + p.projects.length : 0;
   const run = async () => {
     if (!p || n === 0) return;
+    holdProjects(p.projects.map((x) => x.id));
     const done = await remove.run({ targets: p.targets });
+    if (!done || done.result.notRemoved.length > 0) letProjectsGo();
     if (!done) return;
     const stayed = new Set(done.result.notRemoved.map((x) => x.id as string));
     const removed = new Set(p.targets.map((t) => t.id as string).filter((id) => !stayed.has(id)));
@@ -151,7 +154,6 @@ export function RemoveDialog({
             Cancel
           </Button>
           <Button
-            variant="key"
             negative
             busy={remove.pending}
             disabled={!p || n === 0 || remove.disabled}

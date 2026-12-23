@@ -13,6 +13,7 @@ import { PickAll, PickRow } from "./cleanup/EditBar.tsx";
 import { groupChecked, useCleanup } from "./cleanup/selection.tsx";
 import { useMinute, useThreadsVersion } from "./clock.ts";
 import { ThreadRow, useRovingRows } from "./ProjectList.tsx";
+import { glideBlock, LAST_BLOCK } from "./projectsGlide.tsx";
 import styles from "./Sidebar.module.css";
 import { age, sidebarThreads, threadGlyph } from "./threads.ts";
 
@@ -37,7 +38,13 @@ export function ChatList() {
   const ids = space ? cleanup.shown(space.id) : [];
   const all = groupChecked(ids, (id) => cleanup.picked.threads.has(id));
   return (
-    <nav ref={box} className={styles.section} aria-label="Chats" onKeyDown={onKey}>
+    <nav
+      ref={box}
+      className={styles.section}
+      aria-label="Chats"
+      onKeyDown={onKey}
+      {...glideBlock(LAST_BLOCK)}
+    >
       <div className={styles.label}>
         {cleanup.editing && ids.length > 0 ? (
           <PickAll

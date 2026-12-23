@@ -65,9 +65,15 @@
   font-size: var(--fs-meta);
 }
 
-/* Destructive: red text, never a red fill */
-.negative {
+/* Destructive: red text, never a red fill. The hairline takes some of the red, so it isn't Cancel's twin. */
+.negative,
+.negative:hover,
+.negative > svg {
   color: var(--negative);
+}
+
+.negative:not(.ghost) {
+  border-color: color-mix(in srgb, var(--negative) 45%, var(--bg-raised));
 }
 
 .btn:disabled,

@@ -121,10 +121,19 @@
 }
 
 .list {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: var(--sp-4) var(--sp-8) var(--sp-16);
+}
+
+/* A removed project's rows on their way out, over the list (projectsGlide.tsx) */
+.ghosts {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
 }
 
 /* Projects, then Chats (decisions/0010), in the one scrolling list */

@@ -247,7 +247,6 @@ export function Actions({
               Cancel
             </Button>
             <Button
-              variant="key"
               negative
               busy={pending === "discard"}
               disabled={pending !== null}
