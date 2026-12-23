@@ -2,6 +2,7 @@
 // A pure library: it runs `git` with argument arrays and imports nothing from the engine.
 
 export { betweenCommits } from "./between-commits.ts";
+export { type CloneProgress, cloneRepository } from "./clone.ts";
 export {
   type CommittedFile,
   commitFile,
@@ -26,17 +27,9 @@ export {
   listFiles,
 } from "./files.ts";
 export { finishKeep, type KeepFinish, type UnfinishedKeep } from "./finish-keep.ts";
-export { addOrigin, makeFirstCommit, pushFirstCommit } from "./first-commit.ts";
-export {
-  createGh,
-  createPullRequest,
-  findPullRequest,
-  type Gh,
-  GhError,
-  ghStatus,
-  type PullRequest,
-  viewPullRequest,
-} from "./gh.ts";
+export { addRemote, makeFirstCommit, pushHead } from "./first-commit.ts";
+export { createGh, type Gh, GhError, ghStatus, type PullRequest } from "./gh.ts";
+export { GITHUB_SITE, type GitHubRepo, parseGitHubUrl } from "./github-url.ts";
 export { hiddenWork } from "./hidden-work.ts";
 export { fillIdentity, type GitIdentity, hasIdentity } from "./identity.ts";
 export {
@@ -58,17 +51,26 @@ export {
 } from "./land.ts";
 export { mergedInto } from "./merged.ts";
 export { changedNested, type NestedRepos, readNested } from "./nested.ts";
+export { type GitHubAccess, runNetwork, withGitHub } from "./network.ts";
 export { splitNul } from "./parse.ts";
 export {
   resolveRealPath,
   samePath,
 } from "./paths.ts";
 export {
+  ghPullRequests,
+  type MergeMethod,
+  type MergeRules,
+  mergeRules,
+  type PullRequestDetail,
+  type PullRequests,
+} from "./pulls.ts";
+export {
   fetchBranch,
-  type GitHubRepo,
-  parseGitHubUrl,
   pushBranch,
+  type RemoteDistance,
   remoteBranchTip,
+  remoteDistance,
   remoteUrl,
   upstreamOf,
 } from "./remote.ts";

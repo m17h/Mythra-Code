@@ -16,6 +16,9 @@ export type GitErrorCode =
   | "unmerged" // commits only this worktree's branch holds would be lost
   | "head-moved" // a hook moved HEAD or the branch after Git succeeded
   | "restore-mismatch" // a restored tree doesn't match its snapshot by content
+  | "github-sign-in" // no credentials for GitHub: signing in to it in Mythra is the way on
+  | "github-denied" // GitHub doesn't let the signed-in account do it; the message says so
+  | "lfs-failed" // Git LFS couldn't upload the files, so nothing was pushed
   | "restore-partial"; // an in-place restore stopped partway and couldn't put the files back
 
 export interface GitErrorDetails {
