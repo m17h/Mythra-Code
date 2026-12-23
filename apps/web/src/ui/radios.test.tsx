@@ -8,26 +8,27 @@ import { Cards } from "../project/parts.tsx";
 
 const OPTIONS = ["a", "b", "c"].map((value) => ({ value, title: value, desc: "" }));
 
+const chosen: string[] = [];
+let saved = () => {};
+function Project() {
+  const [value, setValue] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const onChange = (v: string) => {
+    chosen.push(v);
+    setSaving(true);
+    saved = () => {
+      setValue(v);
+      setSaving(false);
+    };
+  };
+  return <Cards label="Preset" {...{ options: OPTIONS, value, onChange }} disabled={saving} />;
+}
+
 it("chooses a project's cards with the arrow keys, with nothing chosen yet and while one is saved", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const chosen: string[] = [];
-  let saved = () => {};
-  function Project() {
-    const [value, setValue] = useState<string>();
-    const [saving, setSaving] = useState(false);
-    const onChange = (v: string) => {
-      chosen.push(v);
-      setSaving(true);
-      saved = () => {
-        setValue(v);
-        setSaving(false);
-      };
-    };
-    return <Cards label="Preset" {...{ options: OPTIONS, value, onChange }} disabled={saving} />;
-  }
   await act(async () => root.render(<Project />));
   const press = (key: string) =>
     act(async () => {
