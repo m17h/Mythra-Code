@@ -133,6 +133,39 @@ it("shows a refusal as the engine's reason and sends nothing more on its own", a
   expect(engine.requests.filter((r) => r.method === "land.start")).toHaveLength(1);
 });
 
+it("asks what to do with your own changes in the way, and sends the commit message you wrote", async () => {
+  engine.handle("land.start", () => ({ landId: "lnd_1" }));
+  engine.handle("land.preview", () => ({
+    ...preview(1),
+    mine: {
+      files: [{ path: "src/invoice.ts", kind: "edited" }],
+      commit: { available: true, reason: null },
+      others: { count: 1, paths: ["README.md"] },
+    },
+  }));
+  await showLoaded();
+  expect(document.body.textContent).toContain("You changed a file this updates too");
+  expect(document.body.textContent).toContain("(README.md) aren't touched");
+  const mine = () => [...document.body.querySelectorAll<HTMLInputElement>("input[name=land-mine]")];
+  expect(mine().map((r) => r.checked)).toEqual([true, false]);
+  await act(async () => mine()[1]?.click());
+  const text = document.body.querySelector<HTMLInputElement>("input:not([type=radio])");
+  const type = async (value: string) =>
+    act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      set?.call(text, value);
+      text?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await type(" ");
+  expect(button("Merge into main")?.disabled).toBe(true);
+  await type("Round up");
+  await act(async () => button("Merge into main")?.click());
+  await until(() => engine.requests.some((r) => r.method === "land.start"));
+  expect(engine.requests.find((r) => r.method === "land.start")?.params).toMatchObject({
+    args: { mine: { as: "commit", message: "Round up" } },
+  });
+});
+
 it("offers the pull request as unavailable with gh's reason, and merging stays open", async () => {
   await showLoaded();
   const radios = [...document.body.querySelectorAll<HTMLInputElement>("input[type=radio]")];

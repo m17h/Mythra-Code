@@ -642,3 +642,48 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: GitHub, 2026-12
 - Removal condition: none.
 - Source: `apps/engine/src/github/tokens.ts`, `apps/engine/src/features/github.ts`
+
+### GIT-048 — Git finds the user's changes in the way only when it moves the files, and names just the first
+- Status: active
+- Seen in: 2.0 (an audit, 2026-12-23), Git 2.53.0.windows.1
+- Symptom: `read-tree -m -u` refuses over uncommitted changes in files it would write, but only when it gets there,
+  which in Land is after the checks, and it names one file. `git status` doesn't show ignored files, and those are
+  refused over too. A file the user deleted isn't refused: it just comes back.
+- Handling: Land's preview compares the paths the merge changes (`diff-tree`) with `git status`, and looks on disk
+  for ignored files where it adds one. A file where a folder goes, and the other way round, counts. Names that differ
+  only in case are one file on Windows and macOS. `read-tree` stays the last guard.
+- Proof: `packages/git/src/own-changes.test.ts`, "finds what the move would touch, …"; `apps/engine/src/features/land.test.ts`,
+  "asks before any check runs what to do with your changes in the way, …".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git can list every path a move would refuse over without moving anything.
+- Source: `packages/git/src/own-changes.ts`
+
+### GIT-049 — `git stash` works by place in the list, and the list moves
+- Status: active
+- Seen in: 2.0 (2026-12-23), Git 2.53.0.windows.1
+- Symptom: `git stash drop` and `pop` take `stash@{n}`. All worktrees share the list, and the user or an editor can add
+  or take one at any moment, so `n` may name somebody else's stash by then. `git stash push -- <paths>` also puts
+  everything that was staged in the stash.
+- Handling: Mythra makes the stash itself, in Git's own format, with only the files in the way, and puts it on the
+  list with `git stash store` before any file changes. It's always looked up by its commit. After a drop, Git's answer
+  says which commit it dropped; when that's another one, it goes back on the list under its own message.
+- Proof: `packages/git/src/own-changes.test.ts`, "never takes another stash off the list, …" and "goes on Git's own list, …".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: `git stash drop` takes a commit.
+- Source: `packages/git/src/stash-list.ts`, `packages/git/src/set-aside.ts`
+
+### GIT-050 — `git stash pop` writes conflict marks into files, and a crash halfway leaves no way to tell
+- Status: active
+- Seen in: 2.0 (2026-12-23), Git 2.53.0.windows.1
+- Symptom: When the changes no longer fit, `git stash pop` leaves conflict marks in the files and unmerged entries in the
+  index, unasked. It refuses when an untracked file of the stash is there already, even with the same content. Cut
+  short, it leaves some files back and the stash on the list, and a second `pop` then refuses.
+- Handling: `putBack` works the merge out in memory (`merge-tree`, GIT-017) and writes nothing when it conflicts, unless
+  the user asked for the marks. Each file must be as HEAD has it or back already; anything else is a newer edit, and
+  then nothing is written. So it can be done again after a crash at any step. What was staged is staged again. The
+  files are looked at once more before the stash is dropped.
+- Proof: `packages/git/src/own-changes.test.ts`, "stays on the list when it no longer fits; …" and "comes back whole after
+  a crash …"; `apps/engine/src/kill-reopen-land.test.ts`, "Land, with the user's changes set aside: …".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: none.
+- Source: `packages/git/src/set-aside.ts`, `packages/core/src/land/mine.ts`

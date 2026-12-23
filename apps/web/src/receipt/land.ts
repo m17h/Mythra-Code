@@ -4,14 +4,14 @@
 // has in flight; nothing is inferred from a timer. An open pull request is looked at again when
 // Morgan returns to the thread or asks (`land.refresh`), never polled.
 import type { CallResult, EntityOf } from "@mythra/client";
-import type { LandMode } from "@mythra/protocol";
+import type { LandMine, LandMode } from "@mythra/protocol";
 import { nameOf } from "../plan/names.ts";
 import type { GlyphKind } from "../ui/StateGlyph.tsx";
 
 type Thread = EntityOf<"thread">;
 export type Land = NonNullable<Thread["land"]>;
 export type LandPreview = CallResult<"land.preview">;
-export type { LandMode };
+export type { LandMine, LandMode };
 
 const RUNNING: ReadonlySet<Land["state"]> = new Set(["checking", "landing"]);
 
@@ -103,6 +103,35 @@ export function planTickLine(
   };
 }
 
+type OwnChanges = NonNullable<LandPreview["mine"]>;
+type OwnFile = OwnChanges["files"][number];
+
+const OWN_KINDS: Record<string, string> = {
+  deleted: "deleted",
+  untracked: "new, not in Git yet",
+  ignored: "ignored by Git",
+};
+
+/** What kind of uncommitted change a file has. */
+export const ownKind = (f: OwnFile): string => OWN_KINDS[f.kind] ?? "edited";
+
+/** What happens to the changes a merge doesn't touch; null without any. */
+export function othersLine(m: OwnChanges): string | null {
+  const { count, paths } = m.others;
+  if (count === 0) return null;
+  const shown = paths.slice(0, 3).join(", ");
+  const more = count > 3 ? ` and ${count - 3} more` : "";
+  const which = m.files.length > 0 ? "other uncommitted changes" : "uncommitted changes";
+  return `Your ${which} (${shown}${more}) aren't touched and stay as they are.`;
+}
+
+/** The commit message the user starts from. */
+export const ownMessage = (files: readonly OwnFile[]): string => {
+  const name = files[0]?.path.split("/").at(-1) ?? "files";
+  const more = files.length > 1 ? ` and ${files.length - 1} more` : "";
+  return `My changes to ${name}${more}`;
+};
+
 const short = (oid: string | undefined) => (oid ? oid.slice(0, 7) : "");
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
@@ -157,7 +186,7 @@ export function landLine(l: Land): { glyph: GlyphKind; word: string; text: strin
       return {
         glyph: "failed",
         word: "Conflict",
-        text: `Not landed: ${into} and this attempt both change ${files(n)}. Nothing was changed.`,
+        text: `Not landed: ${into} and this attempt both change ${files(n)}. ${l.mineCommit ? `Your changes are committed as ${short(l.mineCommit.commit)}, and nothing was merged.` : "Nothing was changed."}`,
       };
     }
     case "checksFailed": {

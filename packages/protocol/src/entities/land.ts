@@ -51,6 +51,48 @@ export const LandInventory = z.object({
 });
 export type LandInventory = z.infer<typeof LandInventory>;
 
+/**
+ * What to do with the user's own uncommitted changes in files a merge updates (`LandPreview.mine`).
+ * `commit`: those files, as they are, on their branch, before the checks. `setAside`: into a Git stash
+ * while the branch moves, and back right after, whether it landed or not.
+ */
+export const LandMine = z.discriminatedUnion("as", [
+  z.object({ as: z.literal("commit"), message: z.string().trim().min(1).max(10_000) }),
+  z.object({ as: z.literal("setAside") }),
+]);
+export type LandMine = z.infer<typeof LandMine>;
+
+/** The commit Land made of the user's own changes. */
+export const LandMineCommit = z.object({
+  /** `intent` is written before the branch moves to it. */
+  state: z.enum(["intent", "done"]),
+  commit: GitOid,
+  parent: GitOid,
+  /** What the index had for its files, so an update cut short can be finished. */
+  staged: z.string(),
+  files: z.array(z.string()),
+  folder: z.string(),
+});
+export type LandMineCommit = z.infer<typeof LandMineCommit>;
+
+/** The user's changes Land set aside and hasn't put back (whole). */
+export const LandSetAside = z.object({
+  /** The stash's commit, and its name in `git stash list`. */
+  stash: GitOid,
+  name: z.string(),
+  files: z.array(z.string()),
+  /** The folder they came from. */
+  folder: z.string(),
+  /**
+   * `away`: Land is moving the branch. `kept`: they couldn't go back, and `land.putBack` does it when
+   * asked. `marked`: back, with both versions marked in some files; the stash stays as well.
+   */
+  state: z.enum(["away", "kept", "marked"]),
+  /** Why they're still set aside, in words the UI shows as they are. */
+  why: z.string().optional(),
+});
+export type LandSetAside = z.infer<typeof LandSetAside>;
+
 export const LandRecord = z.object({
   id: z.string(),
   mode: LandMode,
@@ -92,6 +134,11 @@ export const LandRecord = z.object({
   inventory: LandInventory.optional(),
   /** [M5] The user asked for the plan item's tick when they started it (`land.start` `tickPlan`). */
   tickPlan: z.literal(true).optional(),
+  /** What the user chose for their own changes in the way, when they started it. */
+  mine: LandMine.optional(),
+  mineCommit: LandMineCommit.optional(),
+  /** Changes still set aside, from this Land or an earlier one of this attempt. */
+  setAside: z.array(LandSetAside).optional(),
   /** Why it stopped, in words the UI shows as they are. */
   error: z.string().optional(),
   /** On `failed`: the Git lock file that stopped it, until `git.removeLock` takes it away. */
@@ -108,3 +155,22 @@ export const LandChoice = z.object({
   reason: z.string().nullable(),
 });
 export type LandChoice = z.infer<typeof LandChoice>;
+
+/** One of the user's own uncommitted files that a merge would update. */
+export const LandOwnFile = z.object({
+  path: z.string(),
+  /** `untracked`: not in Git yet. `ignored`: Git is told to leave it out. */
+  kind: z.enum(["edited", "deleted", "untracked", "ignored"]),
+});
+export type LandOwnFile = z.infer<typeof LandOwnFile>;
+
+/** The user's own uncommitted changes in the project folder. */
+export const LandOwnChanges = z.object({
+  /** In files the merge updates: `land.start` needs `mine` for them. Empty when none is in the way. */
+  files: z.array(LandOwnFile),
+  /** Whether they can be committed; they can always be set aside. */
+  commit: LandChoice,
+  /** Changes in other files, which stay as they are: how many, and up to 20 of them. */
+  others: z.object({ count: Count, paths: z.array(z.string()) }),
+});
+export type LandOwnChanges = z.infer<typeof LandOwnChanges>;

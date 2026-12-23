@@ -33,6 +33,7 @@ import { tickAfterLand } from "../plans/tick.ts";
 import { advanceBranch, checkoutAt, folderOfBranch } from "./branch.ts";
 import { type Cleanup, type CleanupTarget, cleanUp } from "./cleanup.ts";
 import { ACTIVE_LAND, type Landable, landable, prFacts } from "./facts.ts";
+import { commitMine, withMineAside } from "./mine.ts";
 import {
   type LandPatch,
   LandStop,
@@ -85,6 +86,8 @@ export class LandJob {
   land: LandRecord;
   /** The target folder's checkout, while Land holds its lease too. */
   #folder: Checkout | null = null;
+  /** What became of the user's own changes, for the last notice. */
+  said = "";
 
   constructor(core: EngineCore, x: Landable, land: LandRecord) {
     this.core = core;
@@ -143,9 +146,11 @@ export class LandJob {
     return this.core.ports.land.git;
   }
 
-  async update(patch: LandPatch): Promise<void> {
+  async update(patch: LandPatch, notice?: string): Promise<void> {
     const r = await this.core.actor(this.x.view.thread.id).step((s) => {
-      return patchLand(s, this.land.id, patch);
+      const next = patchLand(s, this.land.id, patch);
+      if (next && notice) landNotice(s, notice);
+      return next;
     });
     if (!r.value) throw new LandStop("This Land was replaced by another.");
     this.land = r.value;
@@ -159,7 +164,7 @@ export class LandJob {
       const next = patchLand(s, this.land.id, { step: null, ...patch });
       if (!next) return;
       this.land = next;
-      landNotice(s, notice, patch.lock);
+      landNotice(s, this.said ? `${notice} ${this.said}` : notice, patch.lock);
       await releaseLand(this.core, s, this.x.checkout);
       if (folder) await releaseLand(this.core, s, folder);
     });
@@ -168,12 +173,14 @@ export class LandJob {
   async merge(): Promise<void> {
     const { repo, branch } = this.x;
     const target = this.land.target;
+    if (this.land.mine?.as === "commit") await commitMine(this, this.land.mine.message);
     const tip = await resolveCommit(this.git, repo, `refs/heads/${target}`).catch(() => null);
     if (!tip) throw new LandStop(`Your branch ${target} is gone.`);
     const plan = await planLand(this.git, repo, { target: tip, source: this.land.source });
     if (plan.conflicts.length > 0) {
       const conflicts = plan.conflicts;
-      await this.stop({ state: "conflict", conflicts }, landWords.conflict(target, conflicts));
+      const said = landWords.conflict(target, conflicts, this.land.mineCommit !== undefined);
+      await this.stop({ state: "conflict", conflicts }, said);
       return;
     }
     const into = { into: { ref: `refs/heads/${target}`, name: target } };
@@ -314,7 +321,7 @@ export class LandJob {
   /**
    * Fast-forwards the local branch `target` from `from` to `to`: in the folder where it's checked
    * out (refused while a turn works there; local changes in the way refuse it with nothing
-   * changed), or as a ref when no folder has it.
+   * changed, unless the user chose to set those aside), or as a ref when no folder has it.
    */
   async moveBranch(target: string, from: string, to: string): Promise<void> {
     const { repo } = this.x;
@@ -322,11 +329,18 @@ export class LandJob {
     try {
       if (folder) await this.takeFolder(folder, target);
       const message = `mythra: land ${this.x.branch}`;
-      await advanceBranch(this.git, repo, { branch: target, folder, from, to, message });
+      const around =
+        folder && this.land.mine?.as === "setAside"
+          ? (move: () => Promise<void>) => withMineAside(this, { folder, from, to }, move)
+          : null;
+      const o = { branch: target, folder, from, to, message, ...(around ? { around } : {}) };
+      await advanceBranch(this.git, repo, o);
     } catch (err) {
       if (isGitError(err, "dirty")) {
         const path = /'([^']+)'/.exec(err.stderr)?.[1] ?? "local changes";
-        throw new LandStop(landWords.targetDirty(target, path));
+        const merge = this.land.mode === "merge";
+        const dirty = merge ? landWords.targetDirtyNow : landWords.targetDirty;
+        throw new LandStop(dirty(target, path));
       }
       if (isGitError(err, "head-moved")) throw new LandStop(landWords.targetMoved(target));
       throw err;
@@ -353,6 +367,14 @@ export class LandJob {
       }
       this.#folder = c;
     });
+  }
+
+  /** Frees that folder again, before the end: nothing of Land's happens there while the checks run. */
+  async leaveFolder(): Promise<void> {
+    const folder = this.#folder;
+    this.#folder = null;
+    if (!folder) return;
+    await this.core.actor(this.x.view.thread.id).step((s) => releaseLand(this.core, s, folder));
   }
 
   /**
