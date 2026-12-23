@@ -18,3 +18,10 @@ it("leaves a conversation you scrolled up in place, unless its end comes into vi
   expect(movedUp(was, now)).toBe(0);
   expect(movedUp({ ...was, scrolled: 1640 }, now)).toBe(-140);
 });
+
+// Reopening a long thread with a message queued slid all of it past, from its first message to its last.
+it("doesn't slide a conversation that has just loaded", () => {
+  const was = { view: 500, content: 0, bottom: 500, following: true, scrolled: 0 };
+  expect(movedUp(was, { ...was, view: 470, content: 27_000 })).toBe(0);
+  expect(movedUp({ ...was, content: 27_000 }, { ...was, view: 470, content: 27_036 })).toBe(66);
+});

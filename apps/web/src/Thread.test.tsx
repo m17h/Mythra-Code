@@ -2,6 +2,7 @@
 import { type MythraClient, selectThreadItems } from "@mythra/client";
 import {
   FakeEngine,
+  makeChildTask,
   makeItem,
   makeRequest,
   makeThread,
@@ -44,7 +45,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function mount() {
+function connect() {
   client = connectWeb(
     async () => ({ ticket: engine.issueTicket(), wsUrl: "ws://127.0.0.1:5012/ws" }),
     {
@@ -53,13 +54,17 @@ async function mount() {
       logger: { warn: () => {} },
     },
   );
-  await act(async () => {
-    root.render(
-      <EngineContext value={client}>
-        <Thread threadId={threadId} projectId={thread.projectId} />
-      </EngineContext>,
-    );
-  });
+}
+
+const view = () => (
+  <EngineContext value={client}>
+    <Thread threadId={threadId} projectId={thread.projectId} />
+  </EngineContext>
+);
+
+async function mount() {
+  connect();
+  await act(async () => root.render(view()));
   expect(client.store.getSnapshot().topics.get(key)?.phase).toBe("live");
   expect(engine.openSubscriptions(key)).toBe(1);
 }
@@ -69,6 +74,24 @@ function button(text: string) {
   if (!found) throw new Error(`No button ${text}`);
   return found;
 }
+
+// The agents panel knows a thread that has sub-agents before its conversation is here. Its timeline,
+// drawn empty first, then slid in all of it: from the top, very quickly, to the bottom.
+it("doesn't draw a conversation until it has it", async () => {
+  engine.put("item", makeItem({ threadId, seq: 1, id: "itm_1", text: "Hello" }));
+  engine.put(
+    "childTask",
+    makeChildTask({ id: "dlg_1", parentThreadId: threadId, childThreadId: "thr_B" }),
+  );
+  connect();
+  client.subscribe("agents");
+  await waitFor(client, (s) => s.entities.thread.has(threadId));
+  const timeline = () => host.querySelector("[data-conversation-scroll]");
+  act(() => root.render(view()));
+  expect(timeline()).toBeNull();
+  await act(async () => {});
+  expect(timeline()).not.toBeNull();
+});
 
 it("pages from the oldest item, and a resnapshot wins over a page in flight", async () => {
   for (let seq = 1; seq <= 104; seq++)
