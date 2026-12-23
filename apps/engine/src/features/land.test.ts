@@ -164,6 +164,21 @@ function squashOnRemote(bare: string, branch: string): string {
 }
 
 describe("Land", () => {
+  it("lands on the branch the task started from, whatever is checked out by then", async () => {
+    const projectId = await start();
+    const a = await keptAttempt(projectId, { "new.txt": "from the attempt\n" });
+    git(h.projectDir, "checkout", "-q", "-b", "elsewhere");
+    const here = git(h.projectDir, "rev-parse", "HEAD");
+    expect((await preview(a.threadId)).target).toBe("main");
+    await land(a.threadId, "merge");
+    await settled(a.threadId, "landed");
+    expect(git(h.projectDir, "show", "main:new.txt")).toBe("from the attempt");
+    // The folder the user is in, and its branch, didn't move.
+    expect(git(h.projectDir, "rev-parse", "elsewhere")).toBe(here);
+    expect(git(h.projectDir, "status", "--porcelain")).toBe("");
+    expect(existsSync(join(h.projectDir, "new.txt"))).toBe(false);
+  });
+
   it("stops on a conflict before anything changes: both branches and both folders stay as they were", async () => {
     const projectId = await start();
     const a = await keptAttempt(projectId, { "notes.txt": "from the attempt\n" });

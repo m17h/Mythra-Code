@@ -10,6 +10,8 @@ import { bumpThreads } from "../frame/clock.ts";
 import { armGlide, holdGlide } from "../frame/glide.ts";
 import { initials } from "../frame/threads.ts";
 import { NewThread } from "../NewThread.tsx";
+import { BranchChip } from "../newthread/BranchChip.tsx";
+import { type Start, useStart } from "../newthread/useStart.ts";
 import { useOnboarding } from "../onboarding/progress.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
@@ -61,6 +63,7 @@ export function NewThreadPage() {
   const last = remembered();
   const chat = chatsOn && (chatAsked === true || (!wanted && last === CHAT));
   const project = pick(wanted) ?? pick(last) ?? list[0];
+  const start = useStart(chat ? null : (project ?? null));
   const loading = status?.phase !== "live" && !list.length;
   const welcome = !chat && status?.phase === "live" && !list.length;
 
@@ -146,7 +149,9 @@ export function NewThreadPage() {
               {chat ? (
                 <NewThread key="chat" project={null} open={opened} />
               ) : (
-                project && <NewThread key={project.id} project={project} open={opened} />
+                project && (
+                  <NewThread key={project.id} project={project} start={start} open={opened} />
+                )
               )}
             </div>
             {(chat || project) && (
@@ -165,6 +170,7 @@ export function NewThreadPage() {
                   project && (
                     <ProjectContext
                       project={project}
+                      start={start}
                       list={list}
                       choose={choose}
                       add={addProject.open}
@@ -181,14 +187,16 @@ export function NewThreadPage() {
   );
 }
 
-/** The project chip (switch project), where the thread works, and the project's folder. */
+/** The project chip (switch project), where the thread works, its branch, and the project's folder. */
 function ProjectContext({
   project,
+  start,
   list,
   choose,
   add,
 }: {
   project: Project;
+  start: Start;
   list: readonly Project[];
   choose: (p: Project) => void;
   add: () => void;
@@ -240,6 +248,7 @@ function ProjectContext({
           </span>
         )}
       </span>
+      {startsIn(project) === "newWorktree" && <BranchChip start={start} />}
       <span className={styles.path} data-tip-overflow="">
         {project.path}
       </span>

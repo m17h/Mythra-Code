@@ -1,0 +1,39 @@
+/* The new-thread screen's notes about Git: quiet lines under the composer (screens.md › New thread) */
+.files {
+  color: var(--text-2);
+  text-decoration: underline dotted var(--text-3);
+  text-underline-offset: 3px;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.input {
+  flex: 1;
+  min-width: 160px;
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-size: var(--fs-ui);
+}
+
+.input:focus {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}
+
+.problem {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--negative);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}

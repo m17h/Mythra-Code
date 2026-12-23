@@ -672,7 +672,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   of their own, or the remote can't be asked, it starts from the local branch and the thread says so in one line.
   The user's branch, index and files never move. Never retried.
 - Proof: `packages/git/src/start.test.ts`, "is the remote's when that's ahead, and the local one when they diverged or
-  it can't be asked"; `packages/core/src/engine/start-point.test.ts`.
+  it can't be asked"; `packages/core/src/engine/project-git.test.ts`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: none.
 - Source: `packages/git/src/latest.ts`

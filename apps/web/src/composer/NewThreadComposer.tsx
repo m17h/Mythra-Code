@@ -8,6 +8,9 @@ import { useCanCall } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
 import { DiskNote } from "../disk/DiskNote.tsx";
 import { composerGlide } from "../frame/composerGlide.ts";
+import { SetUpGitNote } from "../newthread/SetUpGitNote.tsx";
+import { UncommittedNote } from "../newthread/UncommittedNote.tsx";
+import type { Start } from "../newthread/useStart.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { Box } from "./Box.tsx";
 import { unavailable } from "./binding.ts";
@@ -20,13 +23,22 @@ import { useUploads } from "./uploads.ts";
 import { useVoice } from "./voice/useVoice.ts";
 import { VoiceControl, VoiceNote } from "./voice/VoiceControl.tsx";
 
+/** The branch on screen goes along, so a switch in the folder meanwhile changes nothing. */
+function startsAt(project: EntityOf<"project">, start: Start | undefined) {
+  const kind = startsIn(project);
+  return kind === "newWorktree" && start?.branch ? { kind, baseRef: start.branch } : { kind };
+}
+
 export function NewThreadComposer({
   project,
+  start,
   open,
   context,
 }: {
   /** Null: a chat, with no project. */
   project: EntityOf<"project"> | null;
+  /** Which branch the thread starts from, and what it wouldn't see. */
+  start?: Start | undefined;
   open: (id: ThreadId, projectId: string) => void;
   /** The context row under the box (M2.7's project and checkout chips). */
   context?: ReactNode | undefined;
@@ -81,7 +93,7 @@ export function NewThreadComposer({
           const { result } = await client.call("thread.create", {
             projectId: project.id,
             binding,
-            checkout: { kind: startsIn(project) },
+            checkout: startsAt(project, start),
             message,
           });
           open(result.threadId, project.id);
@@ -140,6 +152,14 @@ export function NewThreadComposer({
       <Notices>
         <VoiceNote voice={voice} />
         {!live && <Note>Reconnecting to the engine. Nothing you type is lost.</Note>}
+        {project && start && (
+          <UncommittedNote
+            projectId={project.id}
+            start={start}
+            go={() => (empty || sendWhy ? field.current?.focus() : void create())}
+          />
+        )}
+        {project && <SetUpGitNote project={project} />}
         {project && startsIn(project) === "newWorktree" && <DiskNote projectId={project.id} />}
         {error && (
           <Note tone="error" dismiss={() => setError(undefined)}>

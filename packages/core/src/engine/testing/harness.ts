@@ -162,7 +162,7 @@ export class Harness {
   /** The GitHub CLI; without one, every call fails (never the real `gh`). */
   readonly #gh: Gh;
   readonly #clock: ClockPort | undefined;
-  readonly #setsUpGit: boolean;
+  #setsUpGit: boolean;
   #gate: Promise<void> = Promise.resolve();
 
   private constructor(
@@ -215,7 +215,9 @@ export class Harness {
     return h;
   }
 
-  async boot(): Promise<void> {
+  /** `setsUpGit`: from now on, as in `start`. */
+  async boot(o: { setsUpGit?: boolean } = {}): Promise<void> {
+    this.#setsUpGit = o.setsUpGit ?? this.#setsUpGit;
     const signIn = createFakeAdapter({ script: this.#script, closeGraceMs: 300 });
     const choice = this.#apiKey
       ? billingChoice(signIn, createFakeAdapter({ script: this.#apiKey, closeGraceMs: 300 }))
