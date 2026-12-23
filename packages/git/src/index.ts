@@ -2,6 +2,8 @@
 // A pure library: it runs `git` with argument arrays and imports nothing from the engine.
 
 export { betweenCommits } from "./between-commits.ts";
+export { type Branches, branchTip, readBranches } from "./branches.ts";
+export { type CommittedChanges, commitChanges } from "./commit-changes.ts";
 export {
   type CommittedFile,
   commitFile,
@@ -27,6 +29,7 @@ export {
 } from "./files.ts";
 export { finishKeep, type KeepFinish, type UnfinishedKeep } from "./finish-keep.ts";
 export { addOrigin, makeFirstCommit, pushFirstCommit } from "./first-commit.ts";
+export { commitFirstFiles, type FirstFiles } from "./first-files.ts";
 export {
   createGh,
   createPullRequest,
@@ -56,6 +59,8 @@ export {
   treeOf,
   undoCutMove,
 } from "./land.ts";
+export { type Latest, latestOf } from "./latest.ts";
+export type { LeftOut } from "./left-out.ts";
 export { mergedInto } from "./merged.ts";
 export { changedNested, type NestedRepos, readNested } from "./nested.ts";
 export { splitNul } from "./parse.ts";

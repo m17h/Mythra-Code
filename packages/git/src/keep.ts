@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { GitError, isGitError } from "./errors.ts";
+import { type GitIdentity, identityVars } from "./identity.ts";
 import { onceIndexIsFree } from "./index-lock.ts";
 import { rememberTree } from "./known-repo.ts";
 import { toGitEnvPath } from "./paths.ts";
@@ -188,6 +189,8 @@ export interface KeepTreeOptions {
   /** HEAD must still be this commit; it becomes the parent. */
   expectedHead: string;
   message: string;
+  /** Who commits when Git has no complete identity (default: a stand-in for Mythra). */
+  who?: GitIdentity | undefined;
 }
 
 export interface KeptTree {
@@ -207,7 +210,11 @@ const FALLBACK = { name: "Mythra Code", email: "mythra-code@localhost" };
 
 // quirk: GIT-018
 // A commit needs an identity: the user's when it's complete, else a command-local one.
-export async function identityEnv(git: Git, cwd: string): Promise<Env> {
+export async function identityEnv(
+  git: Git,
+  cwd: string,
+  fallback: GitIdentity = FALLBACK,
+): Promise<Env> {
   const r = await git.run(["config", "-z", "--get-regexp", "^user\\.(name|email)$"], {
     cwd,
     okCodes: [0, 1],
@@ -218,13 +225,7 @@ export async function identityEnv(git: Git, cwd: string): Promise<Env> {
     const [key = "", ...value] = entry.split("\n");
     set.set(key, value.join("\n").trim());
   }
-  if (set.get("user.name") && set.get("user.email")) return {};
-  return {
-    GIT_AUTHOR_NAME: FALLBACK.name,
-    GIT_AUTHOR_EMAIL: FALLBACK.email,
-    GIT_COMMITTER_NAME: FALLBACK.name,
-    GIT_COMMITTER_EMAIL: FALLBACK.email,
-  };
+  return set.get("user.name") && set.get("user.email") ? {} : identityVars(fallback);
 }
 
 export async function keepTree(git: Git, o: KeepTreeOptions): Promise<KeptTree> {
@@ -238,7 +239,7 @@ export async function keepTree(git: Git, o: KeepTreeOptions): Promise<KeptTree> 
   const commit = await git.text(["commit-tree", o.tree, "-p", o.expectedHead, "-F", "-"], {
     cwd: o.cwd,
     input: message,
-    env: await identityEnv(git, o.cwd),
+    env: await identityEnv(git, o.cwd, o.who),
   });
   rememberTree(at, commit, o.tree);
   // Compare-and-set: a branch that moved since the check above is left alone.
