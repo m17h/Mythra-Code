@@ -28,8 +28,10 @@ import { Menu, MenuItem } from "../ui/Menu.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { useToast } from "../ui/Toast.tsx";
 import { EditButton, PickRow } from "./cleanup/EditBar.tsx";
+import { useGoing } from "./cleanup/removing.ts";
 import { useCleanup } from "./cleanup/selection.tsx";
 import { bumpThreads, useMinute, useThreadsVersion } from "./clock.ts";
+import { EMPTY_BLOCK, FIRST_BLOCK, glideBlock } from "./projectsGlide.tsx";
 import styles from "./Sidebar.module.css";
 import { age, initials, sidebarThreads, threadGlyph } from "./threads.ts";
 
@@ -74,11 +76,11 @@ export function ProjectList() {
   if (!list.length) {
     return (
       <nav className={styles.section} aria-label="Projects">
-        <div className={styles.label}>
+        <div className={styles.label} {...glideBlock(FIRST_BLOCK)}>
           <span>Projects</span>
           {canEdit && <EditButton />}
         </div>
-        <div className={styles.empty}>
+        <div className={styles.empty} {...glideBlock(EMPTY_BLOCK)}>
           <p>No projects yet.</p>
           <p className={styles.emptyHint}>
             Use <b>Add project</b> above to add a folder you work in.
@@ -89,7 +91,7 @@ export function ProjectList() {
   }
   return (
     <nav ref={box} className={styles.section} aria-label="Projects" onKeyDown={onKey}>
-      <div className={styles.label}>
+      <div className={styles.label} {...glideBlock(FIRST_BLOCK)}>
         <span>Projects</span>
         {canEdit && <EditButton />}
       </div>
@@ -160,7 +162,12 @@ function ProjectGroup({
   const version = useThreadsVersion();
   const now = useMinute();
   const [collapsed, setCollapsed] = useState(false);
-  const rows = useMemo(() => sidebarThreads(threads), [threads]);
+  const listed = useMemo(() => sidebarThreads(threads), [threads]);
+  // While the project is being removed its rows stay, to leave with it.
+  const going = useGoing(project.id);
+  const held = useRef(listed);
+  if (!going) held.current = listed;
+  const rows = held.current;
   const cleanup = useCleanup();
   const { editing, show } = cleanup;
   useEffect(
@@ -188,7 +195,7 @@ function ProjectGroup({
   if (editing) {
     const checked = cleanup.projectChecked(project.id);
     return (
-      <div className={styles.project}>
+      <div className={styles.project} {...glideBlock(project.id)}>
         <PickRow
           strong
           checked={checked}
@@ -213,7 +220,7 @@ function ProjectGroup({
     );
   }
   return (
-    <div className={styles.project}>
+    <div className={styles.project} {...glideBlock(project.id)}>
       <ListRow
         data-row=""
         tabIndex={-1}

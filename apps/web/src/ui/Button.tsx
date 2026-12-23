@@ -17,10 +17,8 @@ export function Kbd({ keys, className }: { keys: string; className?: string | un
 
 type Native = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">;
 
-interface ButtonProps extends Native {
-  variant?: "default" | "key" | "ghost";
+interface Props extends Native {
   size?: "sm" | "md" | "lg";
-  negative?: boolean;
   /** The label stays; a spinner replaces the icon (primitives.md). */
   busy?: boolean;
   icon?: IconName;
@@ -30,6 +28,10 @@ interface ButtonProps extends Native {
   ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
+
+/** Destructive is red text, never a fill, so the key button (ink) can't be negative too. */
+type ButtonProps = Props &
+  ({ variant?: "default" | "ghost"; negative?: boolean } | { variant: "key"; negative?: never });
 
 /** Labels say what happens ("Add project"), never "OK". One key button per group. */
 export function Button({

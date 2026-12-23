@@ -12,7 +12,9 @@ import { Dialog } from "../../ui/Dialog.tsx";
 import { Spinner } from "../../ui/Icon.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { bumpThreads } from "../clock.ts";
+import { fadeViewTo } from "../viewFade.ts";
 import styles from "./cleanup.module.css";
+import { holdProjects, letProjectsGo } from "./removing.ts";
 import { countText, lossText, type Preview, type Removal, WHY } from "./text.ts";
 
 interface Asked {
@@ -83,14 +85,16 @@ function RemoveProject({ project, open }: { project: Asked; open: boolean }) {
       })),
       { type: "project", id: found.id, rev: found.rev },
     ];
+    holdProjects([project.id]);
     const done = await remove.run({ targets });
+    if (!done || done.result.notRemoved.length > 0) letProjectsGo();
     if (!done) return;
     bumpThreads();
     const { notRemoved, keptBranches } = done.result;
     // Something changed since the preview: say what's still here, and why.
     if (notRemoved.length > 0) return setStayed(notRemoved);
     closeRemoveProject();
-    if (params.projectId === project.id) void navigate({ to: "/new" });
+    if (params.projectId === project.id) void fadeViewTo(() => navigate({ to: "/new" }));
     const kept = countText([[keptBranches.length, "branch", "branches"]]);
     toast({
       text: `Removed ${project.name} from Mythra${kept && `. Kept ${kept} with unmerged commits`}`,
@@ -138,7 +142,6 @@ function RemoveProject({ project, open }: { project: Asked; open: boolean }) {
             Cancel
           </Button>
           <Button
-            variant="key"
             negative
             busy={remove.pending}
             disabled={!found || working.length > 0 || remove.disabled}

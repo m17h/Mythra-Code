@@ -112,6 +112,18 @@ recorded under each.
       the worktrees Mythra made are deleted (uncommitted changes in them are listed first; unmerged branches are
       kept), and trust, checks, Run commands and personal agent settings are forgotten. The folder, including
       `.mythra/project.json`, stays; adding it again makes a new, untrusted project.
+    - Changed by Morgan on 2026-12-23: the Remove button must not be black in light mode and must look good in
+      dark, and a removed project leaves the sidebar with an animation while the rest glides up.
+    - As built (2026-12-23), the button: it was drawn as the key button (ink: near-black in light, near-white in
+      dark) with red text on top. Destructive buttons are now red text and a red-tinted hairline on the raised
+      surface in both modes, and `Button` no longer accepts key and negative together. The same mistake is fixed in
+      Edit's Remove bar and its dialog, and in Discard attempt. A borderless red button keeps its red under the
+      pointer.
+    - As built (2026-12-23), the motion: when the engine reports the project gone, its rows slip left and fade, last
+      one first, and what's below glides up, about 380 ms in all; removing several from Edit does the same. The
+      thread rows stay until then instead of dropping out one by one. If the project was open, its page fades over
+      New thread in the same moment (design/system/motion.md). It plays under Reduced motion too, like the other
+      glides (decisions/0017).
 11. **G11 · In a thread, the usage footer follows the thread's provider.** The user can still switch it by hand, as
     now.
     - As built: in a thread the footer shows the limit of the account that thread runs on (the 5-hour one, else

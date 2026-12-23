@@ -1,5 +1,5 @@
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { MythraMark } from "../brand/MythraMark.tsx";
 import { userProjects } from "../data/chats.ts";
 import { useInbox } from "../data/frame.ts";
@@ -18,6 +18,7 @@ import { EditHeader, RemoveBar } from "./cleanup/EditBar.tsx";
 import { CleanupProvider, useCleanup } from "./cleanup/selection.tsx";
 import { NewThreadMenu } from "./NewThreadMenu.tsx";
 import { ProjectList } from "./ProjectList.tsx";
+import { ProjectsGlide } from "./projectsGlide.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import styles from "./Sidebar.module.css";
 import { useFrame } from "./state.tsx";
@@ -51,7 +52,9 @@ function SidebarBody() {
   const settingsNav = useSettingsNav();
   const state = frame.layout.sidebar;
   const here = (path: string) => !settings && pathname === path;
-  const noProjects = status?.phase === "live" && userProjects(projects).length === 0;
+  const own = useMemo(() => userProjects(projects).map((p) => p.id as string), [projects]);
+  const live = status?.phase === "live";
+  const noProjects = live && own.length === 0;
 
   return (
     <aside
@@ -108,10 +111,10 @@ function SidebarBody() {
           <NavRow icon="folder-plus" label="Add project" onClick={addProject.open} />
         </nav>
       )}
-      <div className={styles.list}>
+      <ProjectsGlide className={styles.list} ids={live ? own : null}>
         <ProjectList />
         <ChatList />
-      </div>
+      </ProjectsGlide>
       {cleanup.editing ? (
         <RemoveBar />
       ) : (

@@ -61,10 +61,11 @@ export function slide(
   dy: number,
   ms = readNumber("dur-4"),
   easing = readToken("ease-glide"),
+  delay = 0,
 ) {
   const anim = el.animate(
     [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-    { duration: ms, easing, fill: "none" },
+    { duration: ms, easing, delay, fill: "backwards" },
   );
   running.get(el)?.cancel();
   running.set(el, anim);

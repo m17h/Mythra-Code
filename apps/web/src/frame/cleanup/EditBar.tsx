@@ -7,6 +7,7 @@ import { CheckBox, type Checked } from "../../ui/Checkbox.tsx";
 import { ListRow } from "../../ui/ListRow.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { bumpThreads } from "../clock.ts";
+import { fadeViewTo } from "../viewFade.ts";
 import styles from "./cleanup.module.css";
 import { RemoveDialog } from "./RemoveDialog.tsx";
 import { groupChecked, useCleanup } from "./selection.tsx";
@@ -146,7 +147,8 @@ export function RemoveBar() {
     setOpen(false);
     bumpThreads();
     c.stop();
-    if (params.threadId && removed.has(params.threadId)) void navigate({ to: "/new" });
+    if (params.threadId && removed.has(params.threadId))
+      void fadeViewTo(() => navigate({ to: "/new" }));
     if (r.notRemoved.length === 0) toast({ text: `Removed ${removedText(r)}` });
   };
   return (
@@ -154,13 +156,7 @@ export function RemoveBar() {
       <p className={styles.count} aria-live="polite">
         {n === 0 ? "Select what to remove" : `${what} selected`}
       </p>
-      <Button
-        variant="key"
-        negative
-        className={styles.remove}
-        disabled={n === 0}
-        onClick={() => setOpen(true)}
-      >
+      <Button negative className={styles.remove} disabled={n === 0} onClick={() => setOpen(true)}>
         {n === 0 ? "Remove" : `Remove ${n}`}
       </Button>
       <RemoveDialog open={open} picked={c.picked} onClose={() => setOpen(false)} onDone={done} />

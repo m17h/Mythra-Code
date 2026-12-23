@@ -18,7 +18,7 @@ Prototype classes are given in brackets so you can find the reference in `../rou
 | **Ghost** (no border, `--text-2`) | tertiary actions, "Send now" in the queue row |
 | **lg** (32) | the answers in a request card |
 | **sm** (24, 8 px padding, `--fs-meta`) | row actions |
-| Negative text (`--negative`) | destructive actions. Red text, never a red fill |
+| Negative text (`--negative`) | destructive actions, the confirming one in a dialog too. Red text and a red-tinted hairline (none on ghost) on `--bg-raised`, never a red fill and never the key fill: `Button` refuses `key` with `negative` |
 
 States: default · hover (`--fill-hover` laid over) · pressed (`--fill-press`) · focus · disabled ·
 busy (label stays, a 12 px spinner replaces the icon, `aria-busy`). Labels say what happens ("Allow
