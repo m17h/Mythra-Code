@@ -250,6 +250,7 @@ export function Onboarding({
                     key={s}
                     type="button"
                     className={styles.step}
+                    aria-label={STEP_LABEL[s]}
                     aria-current={s === step ? "step" : undefined}
                     disabled={i > index}
                     onClick={() => s !== step && at.go(s)}

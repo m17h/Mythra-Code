@@ -126,7 +126,9 @@ export function RemoveDialog({
         <ul className={styles.items}>
           {result.r.notRemoved.map((x) => (
             <li key={x.id}>
-              <span className={styles.name}>{names.get(x.id) ?? x.id}</span>
+              <span className={styles.name} data-tip-overflow="">
+                {names.get(x.id) ?? x.id}
+              </span>
               <span className={styles.why}>{x.reason}</span>
             </li>
           ))}
@@ -185,7 +187,9 @@ export function RemoveDialog({
               <ul className={styles.items}>
                 {p.blocked.map((t) => (
                   <li key={t.id}>
-                    <span className={styles.name}>{t.title}</span>
+                    <span className={styles.name} data-tip-overflow="">
+                      {t.title}
+                    </span>
                     <span className={styles.why}>{WHY[t.blocked ?? ""] ?? "Busy"}</span>
                   </li>
                 ))}
@@ -199,7 +203,9 @@ export function RemoveDialog({
               <ul className={styles.items}>
                 {p.losing.map((t) => (
                   <li key={t.id}>
-                    <span className={styles.name}>{t.title}</span>
+                    <span className={styles.name} data-tip-overflow="">
+                      {t.title}
+                    </span>
                     <span className={styles.why}>{lossText(t)}</span>
                   </li>
                 ))}

@@ -133,24 +133,6 @@
   height: calc(var(--sp-20) + var(--sp-8));
   padding: 0 var(--sp-4);
 }
-/* One quiet line under the levels; its arrow leaves the end of the text and turns up at them. */
-.hint {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--sp-6);
-  margin: 0;
-  padding: var(--sp-4) var(--sp-8);
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-  white-space: nowrap;
-}
-/* Lifted so its line runs on from the middle of the lowercase letters. */
-.hintArrow {
-  flex: none;
-  margin: -2px 0 6px;
-  color: var(--text-1);
-}
 .badge {
   flex: none;
   padding: 0 var(--sp-6);

@@ -142,8 +142,14 @@ export function Picker({
       if (menuRef.current?.contains(target) || openerRef.current?.contains(target)) return;
       close(false);
     }
+    // Placed once, from where its opener was: a resized window moves the opener.
+    const away = () => close(false);
     document.addEventListener("pointerdown", outside, true);
-    return () => document.removeEventListener("pointerdown", outside, true);
+    window.addEventListener("resize", away);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("resize", away);
+    };
   }, [phase, close]);
 
   function toggle() {

@@ -168,3 +168,14 @@
   line-height: var(--lh-ui);
   color: var(--text-3);
 }
+
+/* The app's sidebar and this one side by side leave little: both give some room up */
+@media (max-width: 1023px) {
+  .nav {
+    width: 168px;
+  }
+
+  .in {
+    padding-inline: var(--sp-24);
+  }
+}

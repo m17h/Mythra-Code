@@ -125,7 +125,10 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
 
   const step = (by: number) => {
     const next = gallery[index + by];
-    if (next) viewer.open(next.key);
+    if (!next) return;
+    // At the last one the button pressed turns off and drops focus, and the keys with it.
+    if (!gallery[index + 2 * by]) dialog.current?.focus({ preventScroll: true });
+    viewer.open(next.key);
   };
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {

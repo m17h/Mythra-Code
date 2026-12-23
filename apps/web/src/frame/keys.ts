@@ -85,33 +85,44 @@ export function useFrameKeys() {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || live.current.covered) return;
       const { frame, navigate, router, settings, settingsNav } = live.current;
+      // Under a dialog that must be answered first, nothing moves (and the browser's own key stays
+      // out of it too).
+      const modal = document.querySelector(MODAL) !== null;
       const run = (fn: () => unknown) => {
         e.preventDefault();
-        fn();
+        if (!modal) fn();
       };
       if (matches(e, "Ctrl+K")) {
-        // Not over a dialog that must be answered first, or out of an open menu.
-        const menu = e.target instanceof Element && e.target.closest('[role="menu"]');
-        if (menu || document.querySelector(MODAL)) return;
+        // Not out of an open menu.
+        if (e.target instanceof Element && e.target.closest('[role="menu"]')) return;
         return run(togglePalette);
       }
-      if (matches(e, "Ctrl+N")) return run(() => navigate({ to: "/new" }));
+      if (matches(e, "Ctrl+N"))
+        return run(async () => {
+          await navigate({ to: "/new" });
+          // Already on New thread, nothing arrives to take focus: the composer still gets it.
+          if (router.state.location.pathname === "/new")
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLElement>("[data-composer-room] textarea")?.focus(),
+            );
+        });
       if (matches(e, "Ctrl+1")) return run(() => navigate({ to: "/inbox" }));
       if (matches(e, "Ctrl+B")) return run(frame.toggleSidebar);
       if (matches(e, "Ctrl+Shift+A")) return run(frame.toggleAgents);
       if (matches(e, "Ctrl+,"))
         return run(() => (settings ? settingsNav.close() : settingsNav.open()));
       if (matches(e, "Ctrl+J")) {
-        if (drawerKey()) e.preventDefault();
+        if (modal || drawerKey()) e.preventDefault();
         return;
       }
       if (matches(e, "Ctrl+`")) {
-        if (drawerKey(true, "terminal")) e.preventDefault();
+        if (modal || drawerKey(true, "terminal")) e.preventDefault();
         return;
       }
       // In a sub-agent, Alt+← goes where the Back pill does (one kind of Back, round 3.2).
       if (matches(e, "Alt+←")) return run(() => goBack(router.history));
       if (matches(e, "Alt+→")) return run(() => router.history.forward());
+      if (modal) return;
       if (e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) onEscape(e);
     };
     document.addEventListener("keydown", onKey);

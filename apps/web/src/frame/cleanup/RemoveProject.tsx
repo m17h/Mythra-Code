@@ -119,7 +119,9 @@ function RemoveProject({ project, open }: { project: Asked; open: boolean }) {
         <ul className={`${styles.items} ${styles.sections}`}>
           {stayed.map((x) => (
             <li key={x.id}>
-              <span className={styles.name}>{names.get(x.id) ?? project.name}</span>
+              <span className={styles.name} data-tip-overflow="">
+                {names.get(x.id) ?? project.name}
+              </span>
               <span className={styles.why}>{x.reason}</span>
             </li>
           ))}
@@ -219,7 +221,9 @@ function Titles({ threads, why }: { threads: readonly Thread[]; why: (t: Thread)
     <ul className={styles.items}>
       {threads.map((t) => (
         <li key={t.id}>
-          <span className={styles.name}>{t.title}</span>
+          <span className={styles.name} data-tip-overflow="">
+            {t.title}
+          </span>
           <span className={styles.why}>{why(t)}</span>
         </li>
       ))}

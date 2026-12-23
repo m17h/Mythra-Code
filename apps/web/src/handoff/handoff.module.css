@@ -22,6 +22,11 @@
   color: var(--text-3);
 }
 
+/* A legend is no grid item, so the field's gap doesn't reach it. */
+legend.label {
+  margin-bottom: var(--sp-6);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

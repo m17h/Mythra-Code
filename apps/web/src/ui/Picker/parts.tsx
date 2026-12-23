@@ -96,7 +96,7 @@ export function PickerSegmented<T extends string>({
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const at = options.findIndex((o) => o.value === value);
+    const at = options.findIndex((o) => o.value === stop);
     const next =
       options[(at + (event.key === "ArrowRight" ? 1 : -1) + options.length) % options.length];
     if (!next || disabled) return;

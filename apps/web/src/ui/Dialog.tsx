@@ -11,7 +11,7 @@ import styles from "./Dialog.module.css";
 import { usePresence } from "./presence.ts";
 
 const FOCUSABLE =
-  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  ':is(button, input, select, textarea):not(:disabled, [tabindex="-1"]), [href], [tabindex]:not([tabindex="-1"])';
 
 /** Every dialog that is open, the top one last; one still playing its exit isn't. */
 const OPEN = '[data-state="open"] > [aria-modal="true"]';

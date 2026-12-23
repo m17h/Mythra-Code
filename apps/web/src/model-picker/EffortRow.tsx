@@ -7,26 +7,6 @@ import { PickerSegmented } from "../ui/Picker/index.ts";
 import { useDefaultEffort } from "./defaults.ts";
 import styles from "./ModelPicker.module.css";
 
-/** On from the end of the line, round a right angle and up at the levels. Whole-pixel lines, 2 px wide. */
-function HintArrow() {
-  return (
-    <svg
-      className={styles.hintArrow}
-      width="24"
-      height="18"
-      viewBox="0 0 24 18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M1 17h12a5 5 0 0 0 5-5V2M13 7l5-5 5 5" />
-    </svg>
-  );
-}
-
 export function EffortRow({
   efforts,
   value,
@@ -74,10 +54,7 @@ export function EffortRow({
         onMenu={makeDefault}
       />
       {standard.canSave && (
-        <p className={styles.hint}>
-          Right-click a level to make it the default everywhere
-          <HintArrow />
-        </p>
+        <p className={styles.note}>Right-click a level to make it the default everywhere</p>
       )}
       <p className={styles.srOnly} role="status">
         {said}

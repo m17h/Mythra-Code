@@ -60,6 +60,7 @@
 .list {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: var(--sp-4) calc(var(--sp-12) * -1) 0;
 }

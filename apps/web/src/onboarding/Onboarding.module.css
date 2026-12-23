@@ -430,7 +430,7 @@
 
 .modePicture {
   display: grid;
-  height: 208px;
+  min-height: 208px;
   overflow: hidden;
   border-radius: var(--r-lg);
   font-weight: var(--fw-regular);

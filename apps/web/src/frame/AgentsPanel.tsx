@@ -45,6 +45,8 @@ export function AgentsPanel() {
           threadId={threadId}
           agents={agents}
           shown={state !== "hidden"}
+          // Lying over the conversation, it would cover the thread just opened (layout.md).
+          onOpen={() => state === "over" && frame.toggleAgents()}
         />
       </div>
       <ResizeHandle

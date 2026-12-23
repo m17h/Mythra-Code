@@ -44,8 +44,14 @@ export function SeesButton({ threadId, projectId }: { threadId: string; projectI
       if ((t as Element).closest?.("[role=dialog],[role=menu]")) return;
       setOpen(false);
     };
+    // Placed once, under its button: a resized window moves the button.
+    const moved = () => setOpen(false);
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    window.addEventListener("resize", moved);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      window.removeEventListener("resize", moved);
+    };
   }, [open]);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {

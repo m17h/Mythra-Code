@@ -9,14 +9,14 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
 import { LayerShell } from "../project/LayerShell.tsx";
 import { parseProjectSearch, useProjectLayerOpen, useProjectNav } from "../project/nav.ts";
 import { useFrameKeys } from "./keys.ts";
-import { FrameProvider } from "./state.tsx";
+import { FrameProvider, useFrame } from "./state.tsx";
 
 beforeEach(() => void vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true));
 afterEach(() => void vi.unstubAllGlobals());
@@ -70,6 +70,66 @@ it("closes a project's settings on the second Esc, after the first one left a fi
   expect(open()).toBe(true);
   await esc();
   expect(open()).toBe(false);
+
+  await act(async () => root.unmount());
+  client.close();
+  host.remove();
+});
+
+let sidebar = "";
+function Narrow() {
+  useFrameKeys();
+  const { layout, closePeek } = useFrame();
+  sidebar = layout.sidebar;
+  // As Frame.tsx does when you go somewhere. It ran on every peek too, and shut it at once.
+  useEffect(() => closePeek(), [closePeek]);
+  return null;
+}
+
+it("keeps the peeked sidebar open, and does nothing under a dialog that must be answered", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const { client } = connectToFake(new FakeEngine());
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => (
+        <FrameProvider>
+          <Narrow />
+        </FrameProvider>
+      ),
+      notFoundComponent: () => null,
+    }),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+  // happy-dom lays nothing out, so the window has no width: as narrow as it gets.
+  await act(async () =>
+    root.render(
+      <EngineContext value={client}>
+        <RouterProvider router={router as never} />
+      </EngineContext>,
+    ),
+  );
+  const press = (code: string) =>
+    act(async () => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { code, ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+  expect(sidebar).toBe("closed");
+  await press("KeyB");
+  expect(sidebar).toBe("peek");
+
+  const dialog = document.createElement("div");
+  dialog.setAttribute("aria-modal", "true");
+  document.body.append(dialog);
+  await press("KeyB");
+  await press("Digit1");
+  expect(sidebar).toBe("peek");
+  expect(router.state.location.pathname).toBe("/");
+  dialog.remove();
+  await press("KeyB");
+  expect(sidebar).toBe("closed");
 
   await act(async () => root.unmount());
   client.close();

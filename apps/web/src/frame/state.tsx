@@ -108,6 +108,9 @@ export function FrameProvider({ children }: { children: ReactNode }) {
     flip(el, () => flushSync(change));
   }, []);
 
+  // The same function for good: going somewhere closes the peek (Frame.tsx), opening it must not.
+  const closePeek = useCallback(() => setPeek(false), []);
+
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
 
@@ -129,7 +132,7 @@ export function FrameProvider({ children }: { children: ReactNode }) {
             p.sidebarOpen === next.sidebarOpen ? p : { ...p, sidebarOpen: next.sidebarOpen },
           );
         }),
-      closePeek: () => setPeek(false),
+      closePeek,
       toggleAgents: () => move(() => prefsStore.set((p) => ({ ...p, agentsOpen: !p.agentsOpen }))),
       drawer: (threadId) => prefs.drawers[threadId] ?? CLOSED_DRAWER,
       toggleDrawer: (threadId, open, tab) => {
@@ -149,7 +152,7 @@ export function FrameProvider({ children }: { children: ReactNode }) {
       },
       setSize: (key, px) => prefsStore.set((p) => (p[key] === px ? p : { ...p, [key]: px })),
     }),
-    [prefs, layout, peek, move],
+    [prefs, layout, peek, move, closePeek],
   );
 
   // The peeked sidebar closes on an outside click (Esc is handled with the other keys).

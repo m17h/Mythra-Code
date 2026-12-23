@@ -8,7 +8,7 @@ same table. Keycaps in tooltips and menus come from this table; nothing else inv
 | Keys | Does |
 | --- | --- |
 | Ctrl+K | the palette: threads, agents at work, projects, actions, each with its keys |
-| Ctrl+N | new thread, in the project you chose last (or a chat, if that was last) |
+| Ctrl+N | new thread, in the project you chose last (or a chat, if that was last), ready to type; already on New thread, focus goes to the composer |
 | Ctrl+1 | the Inbox |
 | Ctrl+B | show or hide the sidebar (a peek in a narrow window) |
 | Ctrl+Shift+A | show or hide the Agents panel |
@@ -107,14 +107,14 @@ Enter by reflex allows nothing.
 | a letter | jump to the next item starting with it |
 | Enter, Space | choose |
 | ← / → | move within an inline segmented row (effort) |
-| Esc, Tab | close; focus returns to the opener |
+| Esc, Tab | close; focus returns to the opener. Resizing the window closes it too |
 | letters, Enter (model picker) | search every provider's models, from anywhere in it; Enter in the field picks the first result |
 | ↓ / ↑, Home / End (model picker) | move in the list or the rail; ↓ from the search field enters the list, ↑ from the first row goes back |
 | ← / → (model picker) | cross between the rail, a model and its star; Enter or Space on the star stars it |
 | Alt+↑ / Alt+↓ (model picker, on a favorite) | move it up or down; the first is the default for new threads |
 | Shift+F10, menu key (model picker, on an effort) | make it the default effort for new threads |
 | Tab, Esc (model picker) | move between the rail, the field, the list and the effort; close |
-| Tab (dialog) | trapped inside; Esc cancels; Enter activates the focused button only |
+| Tab (dialog) | trapped inside; Esc cancels; Enter activates the focused button only. The global shortcuts and dictation do nothing under it |
 
 ## First run and tour
 
