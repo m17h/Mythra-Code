@@ -50,6 +50,15 @@ it("updates each install the way it was made, on the user's channel", async () =
   expect(installed(exe, "custom").run).toBeNull();
 });
 
+// quirk: CLAUDE-088
+it("knows from what it printed that the new version is in place", () => {
+  const { finished } = claudeUpdates(async () => null, "win32");
+  const lines: string[] = FIXTURE.recorded.split(/(?<=\n)/);
+  expect(finished?.(lines.slice(0, -1).join(""))).toBe(false);
+  expect(finished?.(lines.join(""))).toBe(true);
+  expect(finished?.(FIXTURE.busy)).toBe(false);
+});
+
 // quirk: CLAUDE-084
 it("says why an update failed in plain words", () => {
   const { explain } = claudeUpdates(async () => null, "win32");

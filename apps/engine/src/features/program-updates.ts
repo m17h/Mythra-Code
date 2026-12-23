@@ -34,6 +34,8 @@ const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 /** Of the output, the end is what says how it went. */
 const LOG_CHARS = 16 * 1024;
 const PUBLISH_EVERY_MS = 200;
+/** For the first start of a new version, which waits for the virus scanner. quirk: PLATFORM-049 */
+const FIRST_START_MS = 60_000;
 
 const UNKNOWN: Known = { installed: null, latest: null, latestAt: 0, problem: null, run: null };
 const minutes = (ms: number) => {
@@ -46,6 +48,12 @@ function readable(raw: string): string {
   const lines = stripAnsi(raw).visible.replaceAll("\r\n", "\n").split("\n");
   const text = lines.map((l) => l.replace(/\r+$/, "").split("\r").at(-1) ?? "").join("\n");
   return text.slice(-LOG_CHARS);
+}
+
+/** An update this engine runs, and its process, which may outlive the update. */
+interface Live {
+  stop: AbortController;
+  child: Promise<unknown>;
 }
 
 export class ProgramUpdatesFeature {
@@ -235,21 +243,23 @@ export class ProgramUpdatesFeature {
   }
 
   #start(program: Program, known: Known, installed: InstalledProgram): void {
-    const stop = new AbortController();
-    const done = this.#update(program, known, installed, stop.signal)
+    const live: Live = { stop: new AbortController(), child: Promise.resolve() };
+    const done = this.#update(program, known, installed, live)
+      .then(() => live.child)
+      .then(() => {})
       .catch((err) => this.#a.log(`updating ${program.name} failed`, err))
       .finally(() => this.#live.delete(entry));
-    const entry = { stop: () => stop.abort(), done };
+    const entry = { stop: () => live.stop.abort(), done };
     this.#live.add(entry);
   }
 
-  async #update(p: Program, known: Known, before: InstalledProgram, stop: AbortSignal) {
+  async #update(p: Program, known: Known, before: InstalledProgram, live: Live) {
     const run = known.run as ProgramUpdateRun;
     const host = this.#a.host;
     let problem: string | null;
     try {
       if (before.sideBySide) {
-        problem = await this.#install(p, known, before, run, stop);
+        problem = await this.#install(p, known, before, run, live);
       } else {
         problem = await this.#programs.hold(p.providers, async (release) => {
           await host.renewSessions(p.providers);
@@ -257,7 +267,7 @@ export class ProgramUpdatesFeature {
             return `${p.name} is still in use by another task in Mythra. Try again when it's done.`;
           }
           await release();
-          return this.#install(p, known, before, run, stop);
+          return this.#install(p, known, before, run, live);
         });
       }
     } catch (err) {
@@ -281,13 +291,33 @@ export class ProgramUpdatesFeature {
     known: Known,
     before: InstalledProgram,
     run: ProgramUpdateRun,
-    stop: AbortSignal,
+    live: Live,
   ): Promise<string | null> {
-    const ended = await this.#child(before, run, stop);
+    const stop = live.stop.signal;
+    const look = () => this.#programs.inspect(p.provider, FIRST_START_MS);
+    const newer = (x: InstalledProgram | null) => !!x && olderVersion(before.version, x.version);
+    let markFinished = () => {};
+    const finished = new Promise<"finished">((resolve) => {
+      markFinished = () => resolve("finished");
+    });
+    const child = this.#child(before, run, stop, () => {
+      // Only one that installs beside the old version may still be busy: nothing waits for its files.
+      if (before.sideBySide && this.#programs.finished(p.provider, run.log)) markFinished();
+    });
+    live.child = child;
+    // Done once the new version answers, not once a slow exit ends. quirk: CLAUDE-088
+    if ((await Promise.race([child, finished])) === "finished") {
+      const now = await look();
+      if (newer(now)) {
+        known.installed = now;
+        return null;
+      }
+    }
+    const ended = await child;
     if (stop.aborted) return "Mythra closed while it was updating.";
-    const after = await this.#programs.inspect(p.provider);
+    const after = await look();
     known.installed = after;
-    if (after && olderVersion(before.version, after.version)) return null;
+    if (newer(after)) return null;
     if (ended === "late") {
       const limit = minutes(this.#o.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       return `It took longer than ${limit}, so Mythra stopped it.`;
@@ -305,6 +335,7 @@ export class ProgramUpdatesFeature {
     before: InstalledProgram,
     run: ProgramUpdateRun,
     stop: AbortSignal,
+    printed: () => void,
   ): Promise<ExitInfo | "late"> {
     if (!before.run) return { kind: "error", message: "no command" };
     const { command, env, cwd } = before.run;
@@ -327,6 +358,7 @@ export class ProgramUpdatesFeature {
         raw = (raw + decoder.decode(chunk, { stream: true })).slice(-2 * LOG_CHARS);
         publishing ??= setTimeout(() => {
           show();
+          printed();
           void this.#publish();
         }, PUBLISH_EVERY_MS);
       };

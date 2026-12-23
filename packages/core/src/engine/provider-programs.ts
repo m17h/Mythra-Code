@@ -32,12 +32,17 @@ export class ProviderPrograms implements ProviderProgramsPort {
     }));
   }
 
-  async inspect(provider: ProviderId): Promise<InstalledProgram | null> {
-    return (await this.#support(provider)?.inspect(this.#ctx(provider))) ?? null;
+  async inspect(provider: ProviderId, startMs?: number): Promise<InstalledProgram | null> {
+    const ctx = { ...this.#ctx(provider), ...(startMs === undefined ? {} : { startMs }) };
+    return (await this.#support(provider)?.inspect(ctx)) ?? null;
   }
 
   explain(provider: ProviderId, log: string): string | null {
     return this.#support(provider)?.explain?.(log) ?? null;
+  }
+
+  finished(provider: ProviderId, log: string): boolean {
+    return this.#support(provider)?.finished?.(log) ?? false;
   }
 
   openSessions(providers: readonly ProviderId[]): number {

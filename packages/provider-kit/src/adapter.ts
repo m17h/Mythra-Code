@@ -34,6 +34,11 @@ export interface DetectContext {
    * Absent: the user's sign-in. Never inferred from the environment.
    */
   billing?: BillingChoice;
+  /**
+   * How long the program may take to answer `--version`, when the adapter's own limit is too short:
+   * the first start after an update waits for the virus scanner. quirk: PLATFORM-049
+   */
+  startMs?: number;
 }
 
 /**
@@ -277,4 +282,6 @@ export interface UpdateSupport {
   release?(): Promise<void>;
   /** Why an update failed, from what it printed, when the text says; the engine's words otherwise. */
   explain?(log: string): string | null;
+  /** The program said the new version is in place, though its update may not have exited yet. */
+  finished?(log: string): boolean;
 }

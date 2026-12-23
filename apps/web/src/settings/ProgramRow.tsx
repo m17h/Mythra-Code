@@ -8,6 +8,7 @@ import { useCanCall } from "../data/commands.ts";
 import { useClient, useProviders } from "../data/hooks.ts";
 import { useMinute } from "../frame/clock.ts";
 import { age } from "../frame/threads.ts";
+import { useElapsed } from "../timeline/RunRow.tsx";
 import { Button } from "../ui/Button.tsx";
 import { CodeBlock } from "../ui/CodeBlock/CodeBlock.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
@@ -28,6 +29,8 @@ export function ProgramRow({ program: p, checking }: { program: Program; checkin
   const [asking, setAsking] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  /** The run there was when Update was pressed, until the engine reports the new one. */
+  const [pressedAt, setPressedAt] = useState<string>();
   const now = useMinute();
 
   const { run } = p;
@@ -36,12 +39,17 @@ export function ProgramRow({ program: p, checking }: { program: Program; checkin
   const failed = state.tone === "bad";
   const byHand = p.newer && !p.runnable;
   const running = run?.state === "running";
+  // Programs print nothing while they download, so the time says it's still going.
+  const elapsed = useElapsed(running ? run.startedAt : undefined, undefined);
+  const lastRun = run?.startedAt ?? "none";
+  // From the press on, so the button never looks unpressed while the engine gets to it.
+  const underWay = running || busy || pressedAt === lastRun;
   // What needs reading opens by itself, until the user closes it.
   const open = opened ?? (failed || byHand);
 
   /** Asks first when agents work on the program; the engine checks that again. */
   async function update(whileRunning: boolean) {
-    if (busy) return;
+    if (underWay) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -51,8 +59,10 @@ export function ProgramRow({ program: p, checking }: { program: Program; checkin
       }
       setAsking(0);
       setOpened(undefined);
+      setPressedAt(lastRun);
       await client.call("updates.run", { provider, whileRunning });
     } catch (err) {
+      setPressedAt(undefined);
       setError(callFailure(err));
     } finally {
       setBusy(false);
@@ -74,21 +84,21 @@ export function ProgramRow({ program: p, checking }: { program: Program; checkin
             </StatusLine>
             {state.detail && (
               <span className={foldStyles.detail} data-tip-overflow="">
-                {state.detail}
+                {elapsed ? `${elapsed} · ${state.detail}` : state.detail}
               </span>
             )}
           </>
         }
         end={
-          (running || (p.newer && p.runnable)) && (
+          (underWay || (p.newer && p.runnable)) && (
             <Button
               size="sm"
-              variant={running ? "default" : "key"}
-              busy={busy || running}
-              disabled={running || !allowed}
+              variant={underWay ? "default" : "key"}
+              busy={underWay}
+              disabled={underWay || !allowed}
               onClick={() => void update(false)}
             >
-              {running ? "Updating" : failed ? "Try again" : "Update"}
+              {underWay ? "Updating…" : failed ? "Try again" : "Update"}
             </Button>
           )
         }
@@ -146,7 +156,7 @@ export function ProgramRow({ program: p, checking }: { program: Program; checkin
               {waits ? "Close" : "Not now"}
             </Button>
             {!waits && (
-              <Button variant="key" busy={busy} onClick={() => void update(true)}>
+              <Button variant="key" onClick={() => void update(true)}>
                 Update now
               </Button>
             )}

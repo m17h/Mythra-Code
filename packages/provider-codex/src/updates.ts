@@ -118,7 +118,9 @@ export function codexUpdates(o: {
   return {
     program: "codex",
     async inspect(ctx) {
-      const found = await findCodex({ env: ctx.env, launcher: ctx.launcher, homeDir, platform });
+      const { env: parent, launcher, startMs } = ctx;
+      const limit = startMs === undefined ? {} : { timeoutMs: startMs };
+      const found = await findCodex({ env: parent, launcher, homeDir, platform, ...limit });
       if (!found || "error" in found) return null;
       const env = updateEnv(ctx.env, homeDir, platform);
       return installedCodex(found, { platform, parent: ctx.env, env, homeDir });

@@ -16,6 +16,12 @@ export interface FakeProgram {
   outcome: "ok" | "fail" | "hang";
   /** What `fail` prints; npm's words about a program in use by default. */
   error?: string;
+  /** How long it stays open after saying it's done, as `claude update` can. */
+  lingerMs?: number;
+  /** What the new version's first start takes; one with less time than that isn't found. */
+  firstStartMs?: number;
+  /** How long the newest version takes to arrive. */
+  checkMs?: number;
   /** Between the lines it prints. */
   stepMs?: number;
   method?: string;
@@ -23,7 +29,7 @@ export interface FakeProgram {
 }
 
 const SCRIPT = `
-const [file, from, to, outcome, step, error] = process.argv.slice(2);
+const [file, from, to, outcome, step, error, linger] = process.argv.slice(2);
 const wait = () => new Promise((r) => setTimeout(r, Number(step)));
 console.log("Current version: " + from);
 await wait();
@@ -37,7 +43,8 @@ else {
     process.exit(1);
   }
   (await import("node:fs")).writeFileSync(file, to);
-  console.log("Updated from " + from + " to version " + to);
+  console.log("Successfully updated from " + from + " to version " + to);
+  setTimeout(() => {}, Number(linger));
 }
 `;
 
@@ -58,11 +65,22 @@ export function fakeProgram(dir: string, o: FakeProgram): UpdateSupport & { asks
   return {
     program: o.program,
     asks: () => asks,
-    async inspect(): Promise<InstalledProgram | null> {
+    async inspect(ctx): Promise<InstalledProgram | null> {
       const version = readFileSync(file, "utf8").trim();
       if (!version) return null;
+      const fresh = version !== o.installed;
+      if (fresh && (o.firstStartMs ?? 0) > (ctx.startMs ?? 10_000)) return null;
       const step = String(o.stepMs ?? 0);
-      const args = [script, file, version, o.newest, o.outcome, step, o.error ?? IN_USE];
+      const args = [
+        script,
+        file,
+        version,
+        o.newest,
+        o.outcome,
+        step,
+        o.error ?? IN_USE,
+        String(o.lingerMs ?? 0),
+      ];
       return {
         path: join(dir, `${o.program}.exe`),
         version,
@@ -73,10 +91,12 @@ export function fakeProgram(dir: string, o: FakeProgram): UpdateSupport & { asks
         sideBySide: o.sideBySide,
         async latest() {
           asks++;
+          if (o.checkMs) await new Promise((r) => setTimeout(r, o.checkMs));
           return o.newest;
         },
       };
     },
     explain: (log) => explainInstaller(log, o.name),
+    finished: (log) => /^Successfully updated/m.test(log),
   };
 }
