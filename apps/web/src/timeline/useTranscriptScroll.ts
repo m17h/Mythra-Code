@@ -1,5 +1,6 @@
 // The conversation's scrolling, all of it: the virtualizer (TanStack Virtual), whether the view follows
-// the end (stick.ts), "Jump to latest", older pages as the top nears. Timeline.tsx only draws what it's given.
+// the end (stick.ts), "Jump to latest", older pages as the top nears, and the scrollbar that fades
+// (scrollbar.ts). Timeline.tsx only draws what it's given.
 //
 // Exactly one thing decides whether the end is followed: `stuck`. The browser's own scroll anchoring is
 // off (timeline.module.css), and the virtualizer, which would follow the end by itself whenever the view
@@ -17,6 +18,7 @@ import {
   type WheelEvent,
 } from "react";
 import type { Row } from "./rows.ts";
+import { ScrollbarFade } from "./scrollbar.ts";
 import { sent } from "./sent.ts";
 import { initialStick, lastWritten, type ScrollMetrics, type StickEvent, stick } from "./stick.ts";
 import { useKeepSelected } from "./useKeepSelected.ts";
@@ -79,6 +81,7 @@ export function useTranscriptScroll({
   const [stuck, setStuck] = useState(true);
   const [below, setBelow] = useState(false);
   const lastTop = useRef(0);
+  const bar = useRef<ScrollbarFade>(undefined);
   const dispatch = (e: StickEvent) => {
     const next = stick(state.current, e);
     state.current = next;
@@ -106,6 +109,7 @@ export function useTranscriptScroll({
     const el = scroller.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
+    // The scroll event it causes isn't the user's, and doesn't show the scrollbar.
     lastTop.current = el.scrollTop;
   };
 
@@ -138,13 +142,18 @@ export function useTranscriptScroll({
   // above doesn't run and the browser keeps the top in place: keep the end in view if it was.
   useEffect(() => {
     const el = scroller.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+    if (!el) return;
+    bar.current = new ScrollbarFade(el);
+    if (typeof ResizeObserver === "undefined") return () => bar.current?.stop();
     const ro = new ResizeObserver(() => {
       if (state.current.stuck || !state.current.below) el.scrollTop = el.scrollHeight;
       lastTop.current = el.scrollTop;
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      bar.current?.stop();
+      ro.disconnect();
+    };
   }, [scroller]);
   useEffect(() => {
     const up = () => dispatch({ type: "pointer", down: false });
@@ -156,6 +165,7 @@ export function useTranscriptScroll({
     const el = scroller.current;
     if (!el) return;
     const metrics = metricsOf(el);
+    if (Math.abs(metrics.top - lastTop.current) >= 1) bar.current?.scrolled();
     dispatch({ type: "scroll", metrics, previousTop: lastTop.current });
     lastTop.current = metrics.top;
     if (metrics.top < OLDER_AT) older?.();
@@ -200,6 +210,9 @@ export function useTranscriptScroll({
         // Only a press on the scroller itself (its scrollbar), not on a row's buttons.
         if (e.target === e.currentTarget) dispatch({ type: "pointer", down: true });
       },
+      onPointerMove: (e: PointerEvent) =>
+        bar.current?.pointer(e.target === e.currentTarget ? e.clientX : null),
+      onPointerLeave: () => bar.current?.pointer(null),
     },
   };
 }
