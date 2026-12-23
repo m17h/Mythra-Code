@@ -2,7 +2,11 @@
 // rules and bootstrap-secret auth. The WebSocket server (ws/server.ts) listens for `upgrade` on the
 // same `http.Server`, calls `checkHostAndOrigin`, and redeems a ticket in `hello`.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+
+// Importing `node:http` reads everything it exports, and its WebSocket loads all of undici: 17 ms of
+// every start.
+const { createServer } = process.getBuiltinModule("node:http");
 
 export type Auth = "none" | "bootstrap";
 export type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;

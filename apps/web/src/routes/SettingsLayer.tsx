@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
+import { useSettled } from "../frame/settled.ts";
 import { useFrame } from "../frame/state.tsx";
 import { IconButton } from "../ui/Button.tsx";
 import { usePresence } from "../ui/presence.ts";
@@ -24,6 +25,10 @@ export function SettingsLayer({ section }: { section?: SettingsSection | undefin
   const { mounted, state } = usePresence(open, "dur-layer-exit");
   // Opening Settings reads plan limits a minute old again, as the Usage page does (M3.37).
   useRefreshLimits(open);
+  const settled = useSettled();
+  useEffect(() => {
+    if (settled) void SectionBody.preload?.();
+  }, [settled]);
   // While it plays its exit, the layer keeps showing the section it closed on.
   const shown = useRef<SettingsSection>("general");
   if (section) shown.current = section;
@@ -90,7 +95,9 @@ export function SettingsLayer({ section }: { section?: SettingsSection | undefin
           aria-labelledby={`settings-tab-${current}`}
         >
           <div key={current} className={styles.in}>
-            <SectionBody section={current} />
+            <Suspense fallback={null}>
+              <SectionBody section={current} />
+            </Suspense>
           </div>
         </div>
       </div>

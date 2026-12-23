@@ -65,14 +65,15 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...(deps.terminal?.loadPty ? { loadPty: deps.terminal.loadPty } : {}),
     ...deps.accounts,
   });
-  const usage = new UsageFeature(a, deps.timeZone, deps.pricing);
+  // Read when first needed: it loads the language data, 17 ms of a start.
+  let zone = deps.timeZone;
+  const timeZone = () => {
+    zone ??= Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zone;
+  };
+  const usage = new UsageFeature(a, timeZone, deps.pricing);
   const usageHistory = deps.usageHistory
-    ? new UsageHistoryFeature(
-        a,
-        deps.usageHistory,
-        deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-        deps.pricing,
-      )
+    ? new UsageHistoryFeature(a, deps.usageHistory, timeZone, deps.pricing)
     : null;
   // OpenRouter's key is the dictation key: when it changes, no other key's credits stay shown.
   const voice = new VoiceFeature(a, {

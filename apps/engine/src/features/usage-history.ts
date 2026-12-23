@@ -94,7 +94,7 @@ export class UsageHistoryFeature {
   readonly #a: Attached;
   readonly #o: UsageHistoryOptions;
   readonly #base: history.LogRoots;
-  readonly #timeZone: string;
+  readonly #timeZone: () => string;
   readonly #pricing: () => PricingTable;
   #status: UsageHistoryStatus = {
     state: "idle",
@@ -121,7 +121,12 @@ export class UsageHistoryFeature {
   #closed = false;
   #published = 0;
 
-  constructor(a: Attached, o: UsageHistoryOptions, timeZone: string, pricing?: () => PricingTable) {
+  constructor(
+    a: Attached,
+    o: UsageHistoryOptions,
+    timeZone: () => string,
+    pricing?: () => PricingTable,
+  ) {
     this.#a = a;
     this.#o = o;
     this.#base = o.roots ?? history.defaultRoots();
@@ -304,7 +309,7 @@ export class UsageHistoryFeature {
   }
 
   async #read(params: UsageHistoryQuery, now: Date): Promise<UsageHistory> {
-    const timeZone = params.timeZone ?? this.#timeZone;
+    const timeZone = params.timeZone ?? this.#timeZone();
     const mythra = await mythraOnly(this.#a.store);
     const sources = this.#sources(mythra, await this.#perProvider());
     const oldest = sources.reduce<number | null>((m, s) => {

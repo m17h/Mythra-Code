@@ -63,8 +63,10 @@ export function Menu({
   // Place it at the opener's corner, flipped above when there's no room below.
   useLayoutEffect(() => {
     const el = menu.current;
+    // Only once it opens: measuring here at every mount made the page lay itself out again.
+    if (!open || !el) return;
     const a = opener.current?.getBoundingClientRect();
-    if (!open || !el || !a) return;
+    if (!a) return;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const below = a.bottom + GAP + h <= window.innerHeight - EDGE || a.top - GAP - h < EDGE;

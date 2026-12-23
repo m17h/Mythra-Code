@@ -3,7 +3,7 @@
 // only, takes one callback, the one with this sign-in's `state`, and is gone after it, on Cancel, or
 // when the time is up.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { errorWord, type Grant } from "./tokens.ts";
 
@@ -35,7 +35,8 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest();
 export async function browserSignIn(o: BrowserSignIn): Promise<string | null> {
   const state = secret();
   const verifier = secret();
-  const server = createServer();
+  // Not imported: that would load undici with it, at every start (bootstrap/http.ts).
+  const server = process.getBuiltinModule("node:http").createServer();
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, done);

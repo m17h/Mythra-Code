@@ -177,6 +177,19 @@ export function warnWithoutGitHub(print = console.warn) {
     print(`\n⚠ GITHUB SIGN-IN IS OFF IN THIS BUILD: ${problem}. See apps/desktop/README.md.\n`);
 }
 
+/**
+ * `import { z } from "zod"` brings Zod's error messages in some fifty languages, a sixth of the
+ * engine's own bundle. Zod sets the English ones itself; nothing here asks for another.
+ */
+const onlyEnglish = {
+  name: "zod-only-english",
+  setup(b) {
+    b.onLoad({ filter: /[\\/]zod[\\/]v4[\\/]locales[\\/]index\.js$/ }, () => ({
+      contents: 'export { default as en } from "./en.js";',
+    }));
+  },
+};
+
 async function bundleEngine({ version, identifier }, dev) {
   const { build } = require("esbuild");
   const github = readOAuthApp().app;
@@ -186,7 +199,7 @@ async function bundleEngine({ version, identifier }, dev) {
   await build({
     absWorkingDir: repoRoot,
     entryPoints: {
-      engine: join(repoRoot, "apps", "engine", "src", "main.ts"),
+      engine: join(repoRoot, "apps", "engine", "src", "boot.ts"),
       // The store's SQLite worker runs as its own file; main.ts points the store at it.
       "db-worker": join(repoRoot, "packages", "core", "src", "store", "worker.ts"),
       // The usage-history scan worker (decisions/0012); main.ts points the feature at it.
@@ -215,6 +228,7 @@ async function bundleEngine({ version, identifier }, dev) {
     },
     // Native modules esbuild can't inline; stageNative copies them next to engine.mjs.
     external: NATIVE.map((n) => n.name),
+    plugins: [onlyEnglish],
     logLevel: "warning",
   });
   stageNative(join(out, "node_modules"));

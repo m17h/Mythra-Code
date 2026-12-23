@@ -75,7 +75,8 @@ export class RelayFeature {
       },
       { env: this.#o.env },
     );
-    await this.#watcher.ready.catch((err) => this.#a.log("watching Agent Relay failed", err));
+    // Not waited for: the engine is ready without it.
+    this.#watcher.ready.catch((err) => this.#a.log("watching Agent Relay failed", err));
   }
 
   close(): void {

@@ -1,7 +1,7 @@
-import { SettingsBody } from "../settings/index.tsx";
-import type { SettingsSection } from "./settings-sections.ts";
+import { lazyRouteComponent } from "@tanstack/react-router";
 
-/** Mounts a Settings section; the sections themselves live in src/settings/. */
-export function SectionBody({ section }: { section: SettingsSection }) {
-  return <SettingsBody section={section} />;
-}
+/** A Settings section, from src/settings/. Its code isn't needed to open the app, so it loads after. */
+export const SectionBody = lazyRouteComponent(
+  () => import("../settings/index.tsx"),
+  "SettingsBody",
+);

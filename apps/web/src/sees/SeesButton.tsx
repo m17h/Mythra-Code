@@ -26,8 +26,9 @@ export function SeesButton({ threadId, projectId }: { threadId: string; projectI
 
   useLayoutEffect(() => {
     const el = sheet.current;
+    if (!open || !el) return;
     const a = opener.current?.getBoundingClientRect();
-    if (!open || !el || !a) return;
+    if (!a) return;
     const top = a.bottom + GAP;
     el.style.top = `${Math.round(top)}px`;
     el.style.right = `${Math.round(Math.max(EDGE, window.innerWidth - a.right))}px`;

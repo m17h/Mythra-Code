@@ -12,6 +12,7 @@ import { FindingFollower } from "../findings/follower.ts";
 import { drainLands } from "../land/run.ts";
 import { pinCriteria } from "../plans/criteria.ts";
 import { BlobStore } from "../store/blobs.ts";
+import { packBackups } from "../store/pack-backups.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
 import { scheduleBlobGc } from "../visuals/blob-gc.ts";
@@ -24,6 +25,7 @@ import { FirstCommits } from "./first-commits.ts";
 import { createGitPort } from "./git-port.ts";
 import { scheduleLogGc } from "./log-gc.ts";
 import { scheduleHistoryPacking } from "./pack-history.ts";
+import { periodic } from "./periodic.ts";
 import type {
   EnginePorts,
   ExecPort,
@@ -77,6 +79,8 @@ export interface EngineOptions {
   storeWorkerUrl?: URL;
   onError?: (message: string, err?: unknown) => void;
 }
+
+const PACK_BACKUPS = { firstAfterMs: 10 * 60_000, everyMs: 24 * 60 * 60_000 };
 
 /** A topic's parameters: `{ threadId }`, `{ projectId }`, `{ taskId }`, `{ outputId }` or none. */
 type TopicParams = Record<string, string>;
@@ -213,6 +217,9 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     scheduleBlobGc(core),
     scheduleHistoryPacking(core),
     scheduleLogGc(core),
+    periodic(core, "backup packing", PACK_BACKUPS, () =>
+      packBackups(join(o.dataDir, "backups"), () => core.state !== "ready"),
+    ),
   ];
   const stopUpkeep = () => Promise.all(upkeep.map((u) => u.stop()));
   const closeFeatures = () =>

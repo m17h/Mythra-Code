@@ -45,6 +45,8 @@ export interface EnginePaths {
   /** `engine.json`, readable only by the user (protocol.md §1). */
   engineJson: string;
   logDir: string;
+  /** What Node compiled of the engine's own code, for the next start (boot.ts). */
+  codeCache: string;
   /** The singleton lock: a named pipe on Windows, a socket file elsewhere. */
   lockAddress: string;
 }
@@ -70,6 +72,7 @@ export function enginePaths(
     reviews: join(dirname(home), `${basename(home)}-reviews`),
     engineJson: join(home, "engine.json"),
     logDir: join(home, "logs"),
+    codeCache: join(home, "code-cache"),
     lockAddress: lockAddress(home, platform, env),
   };
 }

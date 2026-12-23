@@ -102,9 +102,11 @@ function hasMigrationsTable(db: DatabaseSync): boolean {
   );
 }
 
-const BACKUP_SUFFIX = ".bak";
+export const BACKUP_SUFFIX = ".bak";
+/** Added once it's gzipped (pack-backups.ts). */
+export const PACKED_SUFFIX = ".gz";
 /** Added to a copy's name until it's whole. */
-const PARTIAL_SUFFIX = ".partial";
+export const PARTIAL_SUFFIX = ".partial";
 
 function stamp(d: Date): string {
   // 2026-12-19T10:15:00.123Z → 20261219T101500123Z: sorts by time and is a valid file name everywhere.
@@ -171,6 +173,10 @@ function removePartials(backupDir: string, prefix: string): void {
   }
 }
 
+const isBackup = (name: string, prefix: string) =>
+  name.startsWith(prefix) &&
+  (name.endsWith(BACKUP_SUFFIX) || name.endsWith(BACKUP_SUFFIX + PACKED_SUFFIX));
+
 export function listBackups(backupDir: string, dbPath: string): string[] {
   const prefix = `${basename(dbPath)}.`;
   let names: string[];
@@ -180,14 +186,14 @@ export function listBackups(backupDir: string, dbPath: string): string[] {
     return [];
   }
   return names
-    .filter((n) => n.startsWith(prefix) && n.endsWith(BACKUP_SUFFIX))
+    .filter((n) => isBackup(n, prefix))
     .sort()
     .map((n) => join(backupDir, n));
 }
 
 function pruneBackups(backupDir: string, prefix: string, keep: number): void {
   const all = readdirSync(backupDir)
-    .filter((n) => n.startsWith(prefix) && n.endsWith(BACKUP_SUFFIX))
+    .filter((n) => isBackup(n, prefix))
     .sort();
   for (const old of all.slice(0, Math.max(0, all.length - keep))) {
     rmSync(join(backupDir, old), { force: true });

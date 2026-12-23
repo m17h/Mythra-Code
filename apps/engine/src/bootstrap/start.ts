@@ -147,7 +147,12 @@ export async function startEngine(options: StartOptions): Promise<StartResult> {
 
   try {
     await options.secureDir(paths.home);
-    if (options.prepare) prepared = await options.prepare({ http, tickets, instanceId });
+    if (options.prepare) {
+      const preparing = options.prepare({ http, tickets, instanceId });
+      // Listening loads it, and that takes 13 ms: better while the store's worker starts.
+      process.getBuiltinModule("node:dns");
+      prepared = await preparing;
+    }
     const port = await http.listen();
     const info: EngineJson = {
       pid: process.pid,
