@@ -1,7 +1,7 @@
 // Small read-only file helpers. Nothing in this package writes to Relay's files or skill folders.
 import type { Stats } from "node:fs";
 import { lstat, open, readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join } from "node:path";
 
 export async function tryLstat(p: string): Promise<Stats | null> {
   try {
@@ -70,22 +70,6 @@ export async function readCapped(
   } finally {
     await handle?.close();
   }
-}
-
-// Unresolved paths compare case-insensitively on Windows; real paths come back in on-disk case.
-function norm(p: string): string {
-  const r = resolve(p);
-  return process.platform === "win32" ? r.toLowerCase() : r;
-}
-
-export function samePath(a: string, b: string): boolean {
-  return norm(a) === norm(b);
-}
-
-/** `child` is `parent` or inside it. */
-export function isWithin(child: string, parent: string): boolean {
-  const rel = relative(norm(parent), norm(child));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
 /** `~`, `~/x` and `~\x` expand to the home folder; anything else is taken as given. */

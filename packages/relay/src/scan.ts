@@ -6,7 +6,8 @@
 // checkout (escapes) are rejected and reported.
 import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { isFile, isWithin, tryLstat, tryRealpath } from "./fsutil.ts";
+import { isFile, tryLstat, tryRealpath } from "./fsutil.ts";
+import { isWithin } from "./paths.ts";
 
 type ProblemKind = "escape" | "cycle" | "broken-link" | "link-in-library" | "unsafe-registry";
 

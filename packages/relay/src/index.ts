@@ -6,6 +6,7 @@ export type { Provider, RelayEnv } from "./env.ts";
 export { PROVIDERS } from "./env.ts";
 export type { InstructionSource } from "./instructions.ts";
 export { resolveInstructions } from "./instructions.ts";
+export { isWithin, sameName, samePath } from "./paths.ts";
 export type { SeenSkill, WhatThisAgentSees } from "./sees.ts";
 export { buildWhatThisAgentSees } from "./sees.ts";
 export type { SkillRootKind } from "./skills.ts";

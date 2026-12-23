@@ -8,7 +8,8 @@
 import { dirname, join, resolve } from "node:path";
 import { readRelayConfig, relayAgent } from "./config.ts";
 import { codexHomeDir, defaultRelayEnv, PROVIDERS, type Provider, type RelayEnv } from "./env.ts";
-import { readCapped, samePath, tryRealpath, tryStat } from "./fsutil.ts";
+import { readCapped, tryRealpath, tryStat } from "./fsutil.ts";
+import { samePath } from "./paths.ts";
 
 export const INJECT_FILE_CAP = 128 * 1024;
 export const INJECT_TOTAL_CAP = 256 * 1024;
