@@ -323,8 +323,9 @@ bar's `--caption-zone` (layout.md › Platform). The window is built in code
     `shell_window_close`.
   - Close goes through `tray::window_close_requested`, the same path as the system's close (see "Closing
     the window").
-- **Window state.** `shell_window_state` and the `mythra:window` event (`ShellWindowState`) carry four
-  things: whether the window is open or in the tray, whether it's maximized (for the restore glyph), and
+- **Window state.** `shell_window_state` and the `mythra:window` event (`ShellWindowState`) carry five
+  things: whether the window is open or in the tray, whether the user has it in front of them (`front.rs`; the
+  page can't tell in WebView2, PLATFORM-048), whether it's maximized (for the restore glyph), and
   whether the pointer is over or pressing the maximize button (see Snap Layouts).
 - **Light or dark** (`mode.rs`). The window is in the app's mode (Settings › Appearance), never the
   system's. The page sends `shell_window_mode` when it starts and when the mode changes. The shell keeps

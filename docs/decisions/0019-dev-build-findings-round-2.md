@@ -157,6 +157,15 @@ recorded under each.
       are procedural and original. It lowers its detail when frames run slow, and shows the animated logo when
       WebGL2 is missing or frames stay too slow. A click or key skips to the end. Measured only on a desktop GPU
       in Chrome so far. Onboarding (G12) hosts it.
+    - Follow-up, 2026-12-23: Morgan opened the dev build and saw only the last frame. The 12 s had most likely
+      played with nobody watching: the window had been open for hours, and WebView2 calls a minimized or covered
+      window visible, keeps drawing it at full speed, and gives one that opened behind another program the focus
+      (PLATFORM-048). Now the shell tells the page whether its window is in front (`ShellWindowState.inFront`), and
+      the scene's clock runs only while it is, so whoever comes to it later sees it from where it stopped, or
+      from the start.
+    - Also: the click that brings the window forward no longer skips; only Enter, Space and Esc do, not any key,
+      and not one still held; and slow frames end the scene only after more than 6 s of them at the lowest detail
+      (it was about 3 s from the start, which an app still starting could reach).
 15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
     inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
     updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a

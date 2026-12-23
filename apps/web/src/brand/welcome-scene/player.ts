@@ -3,6 +3,8 @@ import { SETTLED_AT } from "./timeline.ts";
 
 /** Plays the scene on a canvas: its clock, its sharpness, and what it does when it can't keep up. */
 export interface Player {
+  /** The user came to the window, or left it (`watched`): the clock runs only while they're there. */
+  sync(): void;
   /** Straight to the settled frame, which goes on idling. */
   finish(): void;
   /** Development: hold the clock at a moment, or let it run again with `null`. */
@@ -17,6 +19,8 @@ export interface Player {
 export interface PlayerOptions {
   host: HTMLElement;
   look: () => Look;
+  /** The user has the window in front of them. */
+  watched: () => boolean;
   onSettled: () => void;
   /** The scene can't be shown on this computer any more: show something still instead. */
   onFail: () => void;
@@ -32,11 +36,14 @@ const LEVELS = [
 const WINDOW = 24;
 const LATE_MS = 21;
 const HOPELESS_MS = 55;
+/** How many windows in a row have to be hopeless, with everything given up, before it skips to the end:
+ *  over 6 s of them. An app that is still starting is slow for a moment, and mustn't cost the scene. */
+const HOPELESS_WINDOWS = 5;
 /** Settled, the drift is slow enough for about 30 frames a second, and the fan stays quiet. */
 const IDLE_GAP_MS = 30;
 
 /** Null when there's no WebGL2, or only a software one, which couldn't play it. */
-export function play({ host, look, onSettled, onFail }: PlayerOptions): Player | null {
+export function play({ host, look, watched, onSettled, onFail }: PlayerOptions): Player | null {
   const canvas = document.createElement("canvas");
   canvas.role = "img";
   canvas.ariaLabel = "Mythra Code";
@@ -57,6 +64,7 @@ export function play({ host, look, onSettled, onFail }: PlayerOptions): Player |
   let average = 0;
   let sum = 0;
   let count = 0;
+  let hopeless = 0;
   let settled = false;
   let onScreen = true;
   let ended = false;
@@ -83,6 +91,7 @@ export function play({ host, look, onSettled, onFail }: PlayerOptions): Player |
     if (settled) return;
     t = Math.max(t, SETTLED_AT);
     settle();
+    if (!frame) draw(t);
     // It comes up from the canvas on its last frame, so a skip isn't a jolt.
     canvas.animate({ opacity: [0, 1] }, { duration: 320, easing: "ease-out" });
   };
@@ -94,11 +103,12 @@ export function play({ host, look, onSettled, onFail }: PlayerOptions): Player |
     if (++count < WINDOW) return;
     const mean = sum / count;
     sum = count = 0;
+    if (mean <= HOPELESS_MS) hopeless = 0;
     if (mean < LATE_MS) return;
     if (level < LEVELS.length - 1) {
       level = mean > HOPELESS_MS ? LEVELS.length - 1 : level + 1;
       fit();
-    } else if (mean > HOPELESS_MS) finish();
+    } else if (mean > HOPELESS_MS && ++hopeless >= HOPELESS_WINDOWS) finish();
   };
 
   const tick = (now: number) => {
@@ -118,11 +128,12 @@ export function play({ host, look, onSettled, onFail }: PlayerOptions): Player |
     run();
   };
   const run = () => {
-    const wanted = !ended && onScreen && document.visibilityState === "visible";
+    const wanted = !ended && onScreen && watched();
     if (wanted && !frame) frame = requestAnimationFrame(tick);
     if (wanted) return;
     cancelAnimationFrame(frame);
-    frame = last = 0;
+    // What was slow before the user left says nothing about when they're back.
+    frame = last = sum = count = hopeless = 0;
   };
 
   const resized = new ResizeObserver(() => {
@@ -140,7 +151,6 @@ export function play({ host, look, onSettled, onFail }: PlayerOptions): Player |
     run();
     resized.disconnect();
     seen.disconnect();
-    document.removeEventListener("visibilitychange", run);
     canvas.removeEventListener("webglcontextlost", lost);
     canvas.remove();
     // Frees every buffer, texture and program at once, without waiting for garbage collection.
@@ -164,15 +174,16 @@ export function play({ host, look, onSettled, onFail }: PlayerOptions): Player |
   }
   resized.observe(host);
   seen.observe(host);
-  document.addEventListener("visibilitychange", run);
   canvas.addEventListener("webglcontextlost", lost);
   run();
 
   return {
+    sync: run,
     finish,
     dispose,
     hold(at) {
       held = at;
+      if (!frame) draw(at ?? t);
     },
     measure(at) {
       const start = performance.now();

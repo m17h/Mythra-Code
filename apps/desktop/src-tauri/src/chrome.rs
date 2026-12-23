@@ -36,6 +36,8 @@ const APP_CHROME: &str = r#"Object.defineProperty(globalThis,"__MYTHRA_CHROME__"
 pub struct WindowState {
     /// The window is open, minimized or not. False once it went to the tray.
     pub shown: bool,
+    /// The user has the window in front of them (front.rs).
+    pub in_front: bool,
     pub maximized: bool,
     pub maximize_hover: bool,
     pub maximize_pressed: bool,
@@ -43,6 +45,7 @@ pub struct WindowState {
 
 static STATE: Mutex<WindowState> = Mutex::new(WindowState {
     shown: true,
+    in_front: false,
     maximized: false,
     maximize_hover: false,
     maximize_pressed: false,
@@ -156,6 +159,9 @@ pub fn window_event(window: &Window, event: &WindowEvent) {
     if window.label() != MAIN {
         return;
     }
+    if let WindowEvent::Focused(_) | WindowEvent::Resized(_) | WindowEvent::Destroyed = event {
+        crate::front::check();
+    }
     if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = event {
         let maximized = window.is_maximized().unwrap_or(false);
         update(|s| s.maximized = maximized);
@@ -167,8 +173,10 @@ pub fn window_event(window: &Window, event: &WindowEvent) {
 #[tauri::command]
 pub fn shell_window_state(window: WebviewWindow) -> WindowState {
     let maximized = window.is_maximized().unwrap_or(false);
+    let in_front = tray::window_in_front(window.app_handle());
     update(|s| {
         s.maximized = maximized;
+        s.in_front = in_front;
         *s
     })
 }
@@ -224,6 +232,7 @@ mod tests {
         let fixture = include_str!("../../../../packages/protocol/fixtures/v1/shell/window.json");
         let state = WindowState {
             shown: true,
+            in_front: true,
             maximized: true,
             maximize_hover: true,
             maximize_pressed: false,

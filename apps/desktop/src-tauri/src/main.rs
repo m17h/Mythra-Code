@@ -13,6 +13,7 @@ mod engine_http;
 #[cfg(windows)]
 mod erase;
 mod frame_host;
+mod front;
 mod installer;
 mod mode;
 mod notify;
@@ -108,6 +109,7 @@ fn main() {
             app.manage(engine);
             app.manage(Watch::new());
             chrome::create_main_window(&handle)?;
+            front::follow(&handle);
             tray::install(&handle, updater::install(&handle)?)?;
             installer::listen_for_setup(handle.clone());
             updater::start(handle.clone());

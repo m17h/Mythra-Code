@@ -13,8 +13,8 @@ and one thing to do.
 
 1. **Welcome.** The [welcome scene](#welcome-scene) over the whole window. When it settles, the words appear in the clear
    strip under the mark: "Welcome to Mythra Code", what it does in one line, **Get started** (key) and **Look around
-   first**. **Skip** is in the top corner all along and goes to the next step. A click in the scene, or a key, goes to its
-   end first. Coming back with **Back** opens on the settled scene. Someone who used Mythra before reads "Welcome to the
+   first**. **Skip** is in the top corner all along and goes to the next step. A click in the scene, Enter, Space or Esc goes to its
+   end first. It plays only while the window is in front. Coming back with **Back** opens on the settled scene. Someone who used Mythra before reads "Welcome to the
    new Mythra Code" and that it's been rebuilt; the scene is the same.
 2. **Agents.** The provider rows of Settings › Providers. The heading says how things stand: "Claude Code and
    Codex are ready", or "Connect your first agent". With none ready, **How to set one up** opens the guide's page,

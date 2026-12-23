@@ -855,3 +855,20 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Windows 11 (10.0.26300)
 - Removal condition: Never.
 - Source: Microsoft's reference for `AllowSetForegroundWindow` and `SetForegroundWindow`
+
+### PLATFORM-048 — WebView2 calls a window nobody can see visible, and one behind others focused
+- Status: active
+- Seen in: the dev build, where Morgan found the welcome scene already over (2026-12-23)
+- Symptom: With Tauri's window minimized, covered or hidden, `document.visibilityState` stays `visible`,
+  `visibilitychange` never fires and `requestAnimationFrame` keeps its full rate. A window that opens behind another
+  program has `document.hasFocus()` true and gets Tauri's `Focused(true)`, since wry gives the web view the focus as it's
+  made. When the user then comes to it, no `focus` event follows. So a page can't tell whether it's being looked at.
+- Handling: The shell asks Windows for the foreground window (`front.rs`) at each `EVENT_SYSTEM_FOREGROUND` and
+  each focus or size change of its own, and tells the page (`ShellWindowState.inFront`). Windows can announce the
+  change before `GetForegroundWindow` agrees and then stay silent, so it's asked again 100 and 500 ms later. The page uses
+  `followFront` (`apps/web/src/frame/front.ts`) for what should wait until it's seen. A browser gets both right.
+- Proof: `apps/web/src/brand/welcome-scene/watched.test.tsx`. By hand in a debug shell with its own identity: opened
+  behind another program, minimized, restored, beside another window, and brought back with a real click.
+- Last known versions: WebView2 159.0.4402.72, wry 0.58.2, Tauri 2.13.1, Windows 11 (10.0.26300)
+- Removal condition: The page's own visibility and focus are right in all of these cases.
+- Source: wry src/webview2/mod.rs (`MoveFocus` when the web view is made; minimizing leaves `IsVisible` alone)

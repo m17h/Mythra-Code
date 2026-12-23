@@ -33,7 +33,13 @@ const shell = vi.hoisted(() => ({
   clicked: null as object | null,
   onScreen: null as unknown,
 }));
-const WINDOW = { shown: true, maximized: false, maximizeHover: false, maximizePressed: false };
+const WINDOW = {
+  shown: true,
+  inFront: true,
+  maximized: false,
+  maximizeHover: false,
+  maximizePressed: false,
+};
 vi.mock("@tauri-apps/api/core", () => ({
   isTauri: () => true,
   invoke: async (command: string, args: unknown) => {
