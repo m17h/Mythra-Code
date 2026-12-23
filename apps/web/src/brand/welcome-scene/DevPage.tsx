@@ -1,7 +1,7 @@
 import { useState } from "react";
 import styles from "./DevPage.module.css";
 import type { Player } from "./player.ts";
-import { SETTLED_AT } from "./timeline.ts";
+import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
 import { WelcomeScene } from "./WelcomeScene.tsx";
 
 declare global {
@@ -51,10 +51,10 @@ export function DevPage() {
           <input
             type="range"
             aria-label="Moment"
-            min={0}
+            min={STARTS_AT}
             max={SETTLED_AT + 6}
             step={0.01}
-            defaultValue={0}
+            defaultValue={STARTS_AT}
             onChange={(event) => player?.hold(Number(event.target.value))}
           />
           <span>{settled ? "Settled" : "Playing"}</span>

@@ -166,6 +166,17 @@ recorded under each.
     - Also: the click that brings the window forward no longer skips; only Enter, Space and Esc do, not any key,
       and not one still held; and slow frames end the scene only after more than 6 s of them at the lowest detail
       (it was about 3 s from the start, which an app still starting could reach).
+    - Changed by Morgan, 2026-12-23, after watching a video of it ("that's what I want people to see when they first
+      open it up"). First, nothing skips it: no click, no key, no Skip button. Second, it opens blank, a flower is drawn
+      with a sketch pencil and coloured in with colour pencils, and that becomes the bunch; the rest stays as it was.
+    - As built: 6 s before the old first frame, so 18 s in all. A graphite pencil draws a poppy with its stem and two
+      leaves on the app's own canvas colour (silver lines in dark mode, as on black paper); coral, green and wine
+      pencils colour it in. It's the big poppy already at the top of the bunch, so it turns real where it was drawn,
+      from its heart outwards, while the camera backs away and the others come up round it. From there everything
+      plays as before; the only difference is that poppy, now cut finer because it's seen close to.
+    - The setup shows no controls and hears no keys until the scene has settled; the Skip button is gone for good.
+      Back to Welcome, and Finish setting up in the same window, show it settled; a restart, or Open setup in Settings,
+      plays it again. What can still end it early: a computer too slow for it (as above), or without WebGL2.
 15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
     inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
     updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a

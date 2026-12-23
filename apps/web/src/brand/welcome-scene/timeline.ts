@@ -1,5 +1,15 @@
 /** The scene's score: where every front and the camera are at a second. Pure, so any moment can be drawn. */
 export const SETTLED_AT = 12;
+/** The clock starts below zero: a flower is drawn first, and wakes as one of the bunch by 0 (opening.ts). */
+export const STARTS_AT = -6;
+/** The drawing's own times: each pencil's first and last touch. */
+export const DRAWN = {
+  graphite: [-5.6, -3.4],
+  coral: [-3.32, -2.48],
+  green: [-2.85, -2.1],
+  wine: [-2.4, -1.92],
+} as const;
+export const WAKES_AT = -1.9;
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 /** 0 before `from`, 1 after `to`, straight between: the shaders ease each thing on its own. */
@@ -26,11 +36,29 @@ export interface Score {
   arc: number;
   enamel: number;
   garland: number;
+  /** The drawing on the paper, going as the flower drawn there turns real, from its heart outwards. */
+  sketch: number;
+  alive: number;
+  /** The light on the ground, and the wind: a sheet of paper has neither. */
+  light: number;
+  air: number;
+  /** The rest of the bunch's stems coming up round it, while its leaves go down to theirs. */
+  sprout: number;
+  leafy: number;
+  slide: number;
 }
 
 export function score(t: number): Score {
+  // It opens faster before 0 and meets the pace it goes on at.
+  const opened = (from: number) => {
+    const u = over(t, from, 0);
+    const pace = -0.322 * from;
+    return u * (0.84 - pace + (pace - 0.42) * u);
+  };
+  const bloom = 0.42 + 0.58 * over(t, 0, 1.8);
   return {
-    bloom: 0.42 + 0.58 * over(t, 0, 1.8),
+    bloom: t < 0 ? opened(-1.15) : bloom,
+    leafy: t < 0 ? opened(-0.85) : bloom,
     stems: over(t, 2.7, 3.9),
     gather: over(t, 2.6, 4.9),
     settled: over(t, 4.1, 5),
@@ -48,6 +76,12 @@ export function score(t: number): Score {
     arc: smooth(over(t, 9.95, 10.75)),
     enamel: over(t, 10.7, 11.5),
     garland: over(t, 10.95, 12),
+    sketch: 1 - over(t, WAKES_AT, WAKES_AT + 0.25),
+    alive: over(t, WAKES_AT, -1),
+    light: smooth(over(t, -1.6, -0.2)),
+    air: smooth(over(t, -1.6, 0)),
+    sprout: over(t, -1.4, 0),
+    slide: smooth(over(t, -1, 0)),
   };
 }
 
@@ -60,9 +94,12 @@ export interface View {
   /** What it looks at, above the ground, and how far up the picture that sits (-1..1). */
   target: number;
   shift: number;
+  /** Where beside the bunch's middle it looks. */
+  x: number;
+  z: number;
 }
 
-type Key = readonly [at: number, view: View];
+type Key = readonly [at: number, view: Omit<View, "x" | "z">];
 const KEYS: readonly Key[] = [
   [0, { height: 7, turn: -24, fill: 1.5, target: 1.45, shift: -0.05 }],
   [2.2, { height: 21, turn: -6, fill: 1.12, target: 1.15, shift: -0.03 }],
@@ -76,11 +113,32 @@ const KEYS: readonly Key[] = [
 ];
 const PARTS = ["height", "turn", "fill", "target", "shift"] as const;
 
+/** Over the sheet of paper, where the one flower stands (hero.ts). */
+export const OVER_PAPER: View = {
+  height: 50,
+  turn: -34,
+  fill: 5.5,
+  target: 2.2,
+  shift: 0,
+  x: 0.19,
+  z: 0.25,
+};
+
 /** One unbroken move through the keys (a monotone spline: it never overshoots a key). */
 export function camera(t: number): View {
   const last = KEYS.length - 1;
   const key = (k: number) => KEYS[Math.min(last, Math.max(0, k))] as Key;
-  const view = { ...key(last)[1] };
+  const view: View = { ...key(last)[1], x: 0, z: 0 };
+  if (t < 0) {
+    // From the paper back and down to where the bunch is first seen.
+    const k = smooth(over(t, -1.77, -0.12));
+    const [a, b] = [OVER_PAPER, key(0)[1]];
+    for (const part of PARTS) view[part] = a[part] + (b[part] - a[part]) * k;
+    view.fill = a.fill * (b.fill / a.fill) ** k;
+    view.x = a.x * (1 - k);
+    view.z = a.z * (1 - k);
+    return view;
+  }
   if (t >= SETTLED_AT) {
     // Settled, it floats: a slow, small lean that lets the light and the depth show.
     const s = t - SETTLED_AT;

@@ -13,8 +13,9 @@ and one thing to do.
 
 1. **Welcome.** The [welcome scene](#welcome-scene) over the whole window. When it settles, the words appear in the clear
    strip under the mark: "Welcome to Mythra Code", what it does in one line, **Get started** (key) and **Look around
-   first**. **Skip** is in the top corner all along and goes to the next step. A click in the scene, Enter, Space or Esc goes to its
-   end first. It plays only while the window is in front. Coming back with **Back** opens on the settled scene. Someone who used Mythra before reads "Welcome to the
+   first**. Until then there is nothing to press and no key does anything: the scene can't be skipped (Esc, Enter and the ×
+   of a setup opened again work once it has settled). It plays only while the window is in front. Coming back with **Back**, or
+   with **Finish setting up** in the same window, opens on the settled scene. Someone who used Mythra before reads "Welcome to the
    new Mythra Code" and that it's been rebuilt; the scene is the same.
 2. **Agents.** The provider rows of Settings › Providers. The heading says how things stand: "Claude Code and
    Codex are ready", or "Connect your first agent". With none ready, **How to set one up** opens the guide's page,
@@ -52,8 +53,8 @@ The last button is **Start your first thread** (**Start working** for someone wh
 step gives it the whole window. It holds no text and no controls; the host puts its own over it.
 
 - **Where to put words:** it ends with the mark 54% of the height, a little above the middle, so the bottom quarter is
-  clear. Show them from `onSettled`, which is called once: at the end, on a skip, or at once when the scene can't
-  play. A click on a host's button outside the scene's element doesn't skip it.
+  clear. Show them from `onSettled`, which is called once: at the end, or at once when the scene can't
+  play. The scene takes no clicks or keys, and nothing skips it.
 - **Its edges are the window's own canvas** (`--bg-content`, whatever the theme), with a pool of warm light in the
   middle, so it has no frame. Light and dark can change while it plays.
 - What happens when: [motion.md](motion.md#the-welcome-scene).

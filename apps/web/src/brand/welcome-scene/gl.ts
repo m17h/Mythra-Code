@@ -54,12 +54,16 @@ export interface Drawable {
   triangles: number;
 }
 
+/** Where a mesh's drawing coordinates go, when it has them (THING_VERTEX's `aSketch`). */
+const SKETCH_AT = 9;
+
 /** Uploads a mesh (and its instances), with one float attribute per entry of `layout`, in order. */
 export function upload(
   gl: WebGL2RenderingContext,
   mesh: Mesh,
   layout: readonly number[],
   instances?: { data: Float32Array; layout: readonly number[] },
+  sketch?: Float32Array,
 ): Drawable {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -80,6 +84,10 @@ export function upload(
   };
   attributes(mesh.vertices, layout, 0);
   const count = instances ? attributes(instances.data, instances.layout, 1) : 1;
+  if (sketch) {
+    location = SKETCH_AT;
+    attributes(sketch, [2], 0);
+  }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indexes, gl.STATIC_DRAW);
   gl.bindVertexArray(null);
@@ -144,6 +152,26 @@ export function perspective(
     0, -shift, (far + near) / depth, -1,
     0, 0, (2 * far * near) / depth, 0,
   ]);
+}
+
+/** Half the lens's angle, as a slope: one lens for the whole scene. */
+export const LENS = Math.tan((15 * Math.PI) / 180);
+
+export interface Stand {
+  eye: Vec3;
+  right: Vec3;
+  up: Vec3;
+  forward: Vec3;
+}
+
+/** A camera looking at `aim` from `away`, `height` degrees above the ground and `turn` round it. */
+export function standAt(aim: Vec3, height: number, turn: number, away: number): Stand {
+  const [h, a] = [(height * Math.PI) / 180, (turn * Math.PI) / 180];
+  const back: Vec3 = [Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a)];
+  const up: Vec3 = [-Math.sin(h) * Math.sin(a), Math.cos(h), -Math.sin(h) * Math.cos(a)];
+  const forward: Vec3 = [-back[0], -back[1], -back[2]];
+  const eye: Vec3 = [aim[0] + back[0] * away, aim[1] + back[1] * away, aim[2] + back[2] * away];
+  return { eye, right: cross(forward, up), up, forward };
 }
 
 export function orthographic(half: number, near: number, far: number): Float32Array {

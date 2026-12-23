@@ -4,6 +4,7 @@ import { plantGarden } from "./garden.ts";
 import {
   cross,
   type Drawable,
+  LENS,
   linear,
   type Mesh,
   multiply,
@@ -12,6 +13,7 @@ import {
   type Program,
   perspective,
   program,
+  standAt,
   turnAbout,
   upload,
   type Vec3,
@@ -30,6 +32,7 @@ import {
   tubeMesh,
   VERTEX_LAYOUT,
 } from "./meshes.ts";
+import { buildOpening, SKETCH_UNIT } from "./opening.ts";
 import * as shaders from "./shaders.ts";
 import { SLAB_DEPTH_FRAGMENT, SLAB_FRAGMENT, SLAB_VERTEX } from "./slab-shaders.ts";
 import { STRIP_LAYOUT } from "./strips.ts";
@@ -56,9 +59,10 @@ interface Batch {
   stage: (s: Score) => Stage;
   model?: (s: Score) => Float32Array;
   casts?: boolean;
+  /** The flower drawn at the start: it wears the drawing until it has turned real. */
+  drawn?: boolean;
 }
 
-const LENS = Math.tan((15 * Math.PI) / 180);
 const SUN = normalize([-0.62, 1, -0.5]);
 const STILL = turnAbout(0, 0, 0);
 const POLLEN = 70;
@@ -77,6 +81,7 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
   const random = seeded(20);
   const field = buildField();
   const garden = plantGarden(field, random);
+  const opening = buildOpening(gl, garden);
   const circuit = etchCircuit(field, random);
   const table = setTable(field, random);
   const flowers = flowerMeshes();
@@ -96,8 +101,16 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
   const bunch = (s: Score): Stage => [s.bloom, s.flowersOut, s.gather];
   for (const kind of ["gerbera", "poppy", "dahlia", "daisy"] as const)
     add(flowers[kind], garden[kind], KIND.flower, bunch);
+  for (const { kind, thing, one } of opening.things)
+    batches.push({
+      thing,
+      kind: KIND[kind],
+      stage: kind === "flower" ? (s) => [1, s.flowersOut, s.gather] : (s) => [1, s.stems, 0],
+      model: opening.slid(one),
+      drawn: true,
+    });
   add(tubeMesh(), garden.stems, KIND.stem, (s) => [1, s.stems, 0]);
-  add(leaf, garden.bedLeaves, KIND.leaf, (s) => [s.bloom, s.stems, 0]);
+  add(leaf, garden.bedLeaves, KIND.leaf, (s) => [s.leafy, s.stems, 0]);
   add(leaf, garden.leaves, KIND.leaf, (s) => [s.leavesIn, s.leavesOut, 0]);
   add(bladeMesh(), garden.grass, KIND.blade, (s) => [s.grassIn, s.grassOut, 0]);
   add(flowers.daisy, garden.meadow, KIND.flower, (s) => [s.leavesIn, s.grassOut, 1]);
@@ -174,8 +187,12 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
     p.use();
     gl.uniformMatrix4fv(p.at("uView"), false, view);
     gl.uniform1f(p.at("uTime"), t);
+    gl.uniform1f(p.at("uAir"), s.air);
+    gl.uniform1f(p.at("uSprout"), s.sprout);
     for (const batch of batches) {
       const [arrive, leave, move] = batch.stage(s);
+      gl.uniform1f(p.at("uAlive"), batch.drawn ? s.alive : 1);
+      gl.uniform1f(p.at("uDrawn"), batch.drawn ? 1 : 0);
       if (arrive <= 0 || leave >= 1 || (casting && batch.casts === false)) continue;
       gl.uniformMatrix4fv(p.at("uModel"), false, batch.model?.(s) ?? STILL);
       gl.uniform4f(p.at("uStage"), arrive, leave, move, 0);
@@ -197,25 +214,29 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
 
   function draw(t: number, width: number, height: number, { dark, ground: canvas }: Look) {
     const s = score(t);
+    const awake = opening.awake(t);
+    const drawing = s.alive < 1;
+    if (drawing) opening.sketch(t, width, height, dark);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.viewport(0, 0, shadowSize, shadowSize);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    things(thingDepth, light, s, t, true);
+    if (awake) things(thingDepth, light, s, t, true);
     if (s.board > 0) pieces(slabDepth, light, s, t);
 
     const look = camera(t);
-    const [h, a] = [(look.height * Math.PI) / 180, (look.turn * Math.PI) / 180];
     // A narrow window steps back until the mark's width fits as its height would.
     const aspect = width / height;
-    const away = (6.95 / look.fill / (2 * LENS)) * Math.max(1, 1.12 / aspect);
-    const back: Vec3 = [Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a)];
-    const up: Vec3 = [-Math.sin(h) * Math.sin(a), Math.cos(h), -Math.sin(h) * Math.cos(a)];
-    const forward = scaled(back, -1);
-    const right = cross(forward, up);
-    const eye: Vec3 = [back[0] * away, back[1] * away + look.target, back[2] * away];
+    const narrow = Math.max(1, 1.12 / aspect);
+    const away = (6.95 / look.fill / (2 * LENS)) * (t < 0 ? 1 + (narrow - 1) * s.air : narrow);
+    const { eye, right, up, forward } = standAt(
+      [look.x, look.target, look.z],
+      look.height,
+      look.turn,
+      away,
+    );
     const view = multiply(
       perspective(LENS, aspect, 1, 60, look.shift),
       viewMatrix(eye, right, up, forward),
@@ -234,6 +255,9 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
       gl.uniform1i(p.at("uField"), 1);
       gl.uniform1i(p.at("uGlyphs"), 2);
       gl.uniform1f(p.at("uTime"), t);
+      gl.uniform1f(p.at("uAspect"), aspect);
+      gl.uniform1i(p.at("uSketch"), SKETCH_UNIT);
+      gl.uniform3fv(p.at("uPaper"), canvas);
     };
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -255,13 +279,16 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
       Math.max(s.board, s.settled),
       s.board < 1 ? s.grassIn : 0,
     );
+    gl.uniform1f(ground.at("uDay"), s.light);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const held = drawing ? opening.lay(t, s, aspect, dark, empty) : [];
     gl.enable(gl.DEPTH_TEST);
 
     lighting(thing);
-    things(thing, view, s, t, false);
+    if (awake) things(thing, view, s, t, false);
+    opening.hold(thing, held, KIND.made);
     if (s.board > 0) {
       lighting(slab);
       pieces(slab, view, s, t);
@@ -287,7 +314,7 @@ export function buildScene(gl: WebGL2RenderingContext): Scene {
       gl.uniform4f(sprite.at("uStage"), s.glyphs, s.enamel, 0, 0);
       glyphs.draw();
     }
-    gl.uniform4f(sprite.at("uStage"), 1, 0, 0, 0);
+    gl.uniform4f(sprite.at("uStage"), s.light, 0, 0, 0);
     pollen.draw();
     gl.depthMask(true);
   }

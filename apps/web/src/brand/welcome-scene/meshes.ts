@@ -8,7 +8,7 @@ import { inset, POLYGONS, type Point, triangulate, world } from "./mark.ts";
  */
 export const VERTEX_LAYOUT = [3, 3, 3] as const;
 
-class Shape {
+export class Shape {
   readonly #vertices: number[] = [];
   readonly #indexes: number[] = [];
 
@@ -59,7 +59,7 @@ class Shape {
   }
 }
 
-interface Ring {
+export interface Ring {
   count: number;
   length: number;
   width: number;
@@ -74,35 +74,39 @@ interface Ring {
   /** 1 is a long ellipse; under 1 the widest part moves to the tip. */
   shape: number;
   notch?: number;
+  /** How nearly the petal closes at its tip: 0.94 leaves it blunt. */
+  close?: number;
+}
+
+/** The sheet of a ring's `k`th petal: u runs from the centre to the tip, v across. */
+export function petalAt(ring: Ring, k: number): (u: number, v: number) => Vec3 {
+  // Petals of one flower differ a little, or it looks stamped.
+  const wobble = Math.sin(k * 12.9 + ring.turn * 7) * 0.5;
+  const angle = ((k + ring.turn + wobble * 0.14) / ring.count) * Math.PI * 2;
+  const length = ring.length * (1 + wobble * 0.09);
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  return (u, v) => {
+    const q = v * 2 - 1;
+    const wide =
+      Math.max(0, Math.sin(Math.PI * u ** ring.shape * (ring.close ?? 0.94) + 0.06)) **
+        (ring.close ? 0.55 : 0.72) *
+      ring.width;
+    const along = ring.from + length * u * (1 - (ring.notch ?? 0) * (1 - Math.abs(q)) * u * u);
+    const y =
+      ring.height +
+      ring.rise * u -
+      ring.droop * u * u +
+      ring.cup * q * q * wide +
+      wobble * 0.05 * u +
+      (k % 2) * 0.014;
+    const x = q * wide;
+    return [c * along - s * x, y, s * along + c * x];
+  };
 }
 
 function petals(shape: Shape, ring: Ring, nu: number, nv: number) {
-  for (let k = 0; k < ring.count; k++) {
-    // Petals of one flower differ a little, or it looks stamped.
-    const wobble = Math.sin(k * 12.9 + ring.turn * 7) * 0.5;
-    const angle = ((k + ring.turn + wobble * 0.14) / ring.count) * Math.PI * 2;
-    const length = ring.length * (1 + wobble * 0.09);
-    const [c, s] = [Math.cos(angle), Math.sin(angle)];
-    shape.patch(
-      nu,
-      nv,
-      (u, v) => {
-        const q = v * 2 - 1;
-        const wide = Math.sin(Math.PI * u ** ring.shape * 0.94 + 0.06) ** 0.72 * ring.width;
-        const along = ring.from + length * u * (1 - (ring.notch ?? 0) * (1 - Math.abs(q)) * u * u);
-        const y =
-          ring.height +
-          ring.rise * u -
-          ring.droop * u * u +
-          ring.cup * q * q * wide +
-          wobble * 0.05 * u +
-          (k % 2) * 0.014;
-        const x = q * wide;
-        return [c * along - s * x, y, s * along + c * x];
-      },
-      (u, v) => [u, v * 2 - 1, 0],
-    );
-  }
+  for (let k = 0; k < ring.count; k++)
+    shape.patch(nu, nv, petalAt(ring, k), (u, v) => [u, v * 2 - 1, 0]);
 }
 
 function dome(shape: Shape, radius: number, height: number, base: number) {
@@ -116,6 +120,22 @@ function dome(shape: Shape, radius: number, height: number, base: number) {
     },
     (u, v) => [u, v, 1],
   );
+}
+
+const P = { from: 0.05, cup: 0.42, shape: 0.62, notch: 0.12, count: 3 };
+/** A poppy's petals, the lower three first. */
+export const POPPY: readonly Ring[] = [
+  { ...P, length: 0.98, width: 0.56, height: 0, rise: 0.5, droop: 0.32, turn: 0 },
+  { ...P, length: 0.86, width: 0.5, height: 0.05, rise: 0.62, droop: 0.3, turn: 0.5 },
+];
+export const POPPY_EYE = { radius: 0.17, height: 0.17, base: 0.08 };
+
+/** `nu` and `nv` are how finely each petal is cut: the drawn one is seen close to (hero.ts). */
+export function poppyMesh(nu: number, nv: number, rings = POPPY): Mesh {
+  const shape = new Shape();
+  for (const ring of rings) petals(shape, ring, nu, nv);
+  dome(shape, POPPY_EYE.radius, POPPY_EYE.height, POPPY_EYE.base);
+  return shape.mesh();
 }
 
 /** Four original flowers, each about 1 unit from centre to tip. */
@@ -135,22 +155,6 @@ export function flowerMeshes(): Record<"gerbera" | "poppy" | "dahlia" | "daisy",
     2,
   );
   dome(gerbera, 0.24, 0.13, 0.06);
-
-  const poppy = new Shape();
-  const p = { from: 0.05, cup: 0.42, shape: 0.62, notch: 0.12 };
-  petals(
-    poppy,
-    { ...p, count: 3, length: 0.98, width: 0.56, height: 0, rise: 0.5, droop: 0.32, turn: 0 },
-    5,
-    4,
-  );
-  petals(
-    poppy,
-    { ...p, count: 3, length: 0.86, width: 0.5, height: 0.05, rise: 0.62, droop: 0.3, turn: 0.5 },
-    5,
-    4,
-  );
-  dome(poppy, 0.17, 0.17, 0.08);
 
   const dahlia = new Shape();
   for (let r = 0; r < 5; r++) {
@@ -195,27 +199,21 @@ export function flowerMeshes(): Record<"gerbera" | "poppy" | "dahlia" | "daisy",
   dome(daisy, 0.3, 0.2, 0.02);
   return {
     gerbera: gerbera.mesh(),
-    poppy: poppy.mesh(),
+    poppy: poppyMesh(5, 4),
     dahlia: dahlia.mesh(),
     daisy: daisy.mesh(),
   };
 }
 
 /** A leaf along +z from its stalk, folded a little at the rib. */
-export function leafMesh(): Mesh {
-  return new Shape()
-    .patch(
-      6,
-      4,
-      (u, v) => {
-        const q = v * 2 - 1;
-        const wide =
-          Math.sin(Math.PI * u ** 0.78) ** 0.85 * 0.27 * (1 - u * 0.15) + 0.008 * (1 - u);
-        return [q * wide, Math.abs(q) * wide * 0.5 - u * u * 0.16 + Math.sin(u * 9) * 0.008, u];
-      },
-      (u, v) => [u, v * 2 - 1, 0],
-    )
-    .mesh();
+export function leafAt(u: number, v: number): Vec3 {
+  const q = v * 2 - 1;
+  const wide = Math.sin(Math.PI * u ** 0.78) ** 0.85 * 0.27 * (1 - u * 0.15) + 0.008 * (1 - u);
+  return [q * wide, Math.abs(q) * wide * 0.5 - u * u * 0.16 + Math.sin(u * 9) * 0.008, u];
+}
+
+export function leafMesh(nu = 6, nv = 4): Mesh {
+  return new Shape().patch(nu, nv, leafAt, (u, v) => [u, v * 2 - 1, 0]).mesh();
 }
 
 export function bladeMesh(): Mesh {
@@ -229,11 +227,11 @@ export function bladeMesh(): Mesh {
     .mesh();
 }
 
-export function tubeMesh(): Mesh {
+export function tubeMesh(nu = 7, nv = 5): Mesh {
   return new Shape()
     .patch(
-      7,
-      5,
+      nu,
+      nv,
       (u, v) => [
         Math.cos(v * Math.PI * 2) * (1 - u * 0.3),
         u,

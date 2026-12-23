@@ -26,19 +26,28 @@ layout(location = 5) in vec4 iSize;   // xyz; w: yaw
 layout(location = 6) in vec4 iTilt;   // xy: lean; z: when it arrives; w: when it goes
 layout(location = 7) in vec4 iColA;   // w: gloss
 layout(location = 8) in vec4 iColB;   // w: glow
+layout(location = 9) in vec2 aSketch; // where the drawing has it, half the picture's height being 1
 uniform mat4 uView, uModel;
 uniform vec4 uStage;                  // in, out, move
 uniform float uTime;
 uniform int uKind;
+uniform float uAspect, uAir, uSprout, uDrawn;
 out vec3 vWorld, vNormal, vTint;
 out vec4 vColA, vColB;
+out vec2 vSketch;
 ${RAMP}
 vec2 wind(vec2 at) {
-  return vec2(sin(uTime * 1.15 + at.x * 0.8 + at.y * 0.45), cos(uTime * 0.93 + at.x * 0.35 - at.y * 0.7));
+  return uAir * vec2(sin(uTime * 1.15 + at.x * 0.8 + at.y * 0.45), cos(uTime * 0.93 + at.x * 0.35 - at.y * 0.7));
 }
 float gust(vec2 at) {
   float g = sin(dot(at, vec2(0.75, 0.5)) - uTime * 1.9) * 0.5 + 0.5;
   return g * g;
+}
+// How far up its stem a flower of the bunch is, while the bunch comes up out of the paper.
+float risen(vec2 head) { return smoothstep(0.0, 1.0, ramp(uSprout, length(head) / 2.55, 0.75)); }
+vec3 along(vec3 root, vec3 head, float s) {
+  vec3 mid = vec3(mix(root.x, head.x, 0.35), head.y * 0.62, mix(root.z, head.z, 0.35));
+  return mix(mix(root, mid, s), mix(mid, head, s), s);
 }
 mat3 lean(vec2 tilt, float yaw) {
   vec3 up = normalize(vec3(tilt.x, 1.0, tilt.y));
@@ -70,6 +79,7 @@ void main() {
     }
     vec2 blow = wind(iFrom.xz) * 0.05 * iFrom.y;
     vec3 bed = iFrom.xyz + vec3(blow.x, 0.0, blow.y);
+    if (uDrawn < 0.5 && uSprout < 1.0) bed = along(vec3(iFrom.x * 0.55, 0.0, iFrom.z * 0.55), bed, risen(iFrom.xz));
     vec3 at = mix(bed, iTo.xyz, m);
     float turn = air * 0.5;
     at.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * at.xz;
@@ -88,7 +98,8 @@ void main() {
     n = vec3(n.x, n.y * c + n.z * s, n.z * c - n.y * s);
     float cy = cos(iSize.w), sy = sin(iSize.w);
     mat3 r = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);
-    w = iTo.xyz + r * p;
+    float up = uDrawn > 0.5 ? 1.0 : risen(iTo.xz);    // the bunch's come up with its stems
+    w = iTo.xyz * vec3(mix(0.6, 1.0, up), up, mix(0.6, 1.0, up)) + r * p;
     n = r * n;
   } else if (uKind == 2) {                            // a blade of grass
     float s = p.y, h = iSize.y * grow;
@@ -101,10 +112,15 @@ void main() {
   } else if (uKind == 3) {                            // a stem, from its root to a swaying head
     vec2 blow = wind(iFrom.xz) * 0.05 * iFrom.y;
     vec3 head = iFrom.xyz + vec3(blow.x, 0.0, blow.y);
-    vec3 mid = vec3(mix(iTo.x, head.x, 0.35), head.y * 0.62, mix(iTo.z, head.z, 0.35));
+    float thick = 1.0;
+    if (uDrawn < 0.5) {                               // a thin shoot first, pointed until it's up
+      float up = risen(iFrom.xz);
+      grow = min(grow, 1.0) * up;
+      thick = min(1.0, up * 4.0) * mix(1.0 - p.y * 0.85, 1.0, smoothstep(0.65, 1.0, up));
+    }
     float s = p.y * min(grow, 1.0);
-    w = mix(mix(iTo.xyz, mid, s), mix(mid, head, s), s);
-    w.xz += p.xz * iSize.x;
+    w = along(iTo.xyz, head, s);
+    w.xz += p.xz * iSize.x * thick;
   } else {                                            // a made thing: parts, tools
     float m = 1.0 - uStage.z;
     m = 1.0 - m * m * m;
@@ -119,9 +135,10 @@ void main() {
   vTint = aTint;
   vColA = iColA;
   vColB = iColB;
+  vSketch = vec2(aSketch.x / max(uAspect, 0.1), aSketch.y) * 0.5 + 0.5;
   if (uKind == 2) vColB.w = gust(iTo.xz);
   gl_Position = uView * world;
-  if (grow <= 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (grow <= 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 export const DEPTH_FRAGMENT = `${HEAD}
@@ -162,8 +179,12 @@ vec3 srgb(vec3 c) {
 export const THING_FRAGMENT = `${HEAD}
 in vec3 vWorld, vNormal, vTint;
 in vec4 vColA, vColB;
+in vec2 vSketch;
 uniform int uKind;
 uniform float uTime;
+uniform float uAlive;                 // 1 but for the drawn flower, whose colour is still the drawing's
+uniform sampler2D uSketch;
+uniform vec3 uPaper;
 out vec4 colour;
 ${LIGHT}
 void main() {
@@ -203,7 +224,17 @@ void main() {
   vec3 l = lit(c, vWorld, vNormal, ao, thin, gloss);
   if (uKind == 4 && vColB.w > 0.0)
     l += vColA.rgb * vColB.w * (0.65 + 0.35 * sin(uTime * 5.0 + vWorld.x * 9.0));
-  colour = vec4(srgb(l), 1.0);
+  vec3 shown = srgb(l);
+  if (uAlive < 1.0) {                                 // out from its heart, then down the stem
+    float far = uKind == 0 ? (vTint.z < 0.5 ? s * 0.55 : 0.0) : uKind == 1 ? 0.45 + s * 0.3 : 0.3 + 0.7 * (1.0 - s);
+    vec4 drawn = texture(uSketch, vSketch);
+    float life = smoothstep(0.0, 1.0, (uAlive * 1.45 - far) / 0.45);
+    // What the flower hid of its leaf and stem was never drawn, so nothing red shows on them.
+    if (uKind != 0) life = max(life, smoothstep(0.0, 0.12, drawn.r - drawn.g));
+    if (life <= 0.0 && drawn.a < 0.02) discard;
+    shown = mix(uPaper * (1.0 - drawn.a) + drawn.rgb, shown, life);
+  }
+  colour = vec4(shown, 1.0);
 }`;
 
 /** Flat strips that draw themselves along their length: copper traces, ink lines, compass arcs. */
@@ -314,6 +345,7 @@ uniform float uShift;
 uniform vec3 uGround, uPool, uShade;
 uniform vec3 uGlow;                   // the haze behind the bunch, the shade under the mark, the turf
 uniform sampler2D uField;
+uniform float uDay;                   // the light and the shadows, once it's no longer paper
 out vec4 colour;
 ${RAMP}
 ${LIGHT}
@@ -322,12 +354,13 @@ void main() {
   float haze = exp(-dot(vAt * vec2(0.8, 1.0), vAt * vec2(0.8, 1.0)) * 1.6) * uGlow.x;
   vec3 c = uGround;
   float pool = haze;
+  pool *= uDay;
   if (dir.y < -0.0005) {
     vec3 w = uEye - dir * (uEye.y / dir.y);
     float r = length(w.xz);
     float near = 1.0 - smoothstep(4.0, 9.0, r);
-    pool = max(pool, exp(-r * r / 22.0));
-    float shade = (1.0 - sunlight(w, vec3(0.0, 1.0, 0.0))) * near;
+    pool = max(pool, exp(-r * r / 22.0) * uDay);
+    float shade = (1.0 - sunlight(w, vec3(0.0, 1.0, 0.0))) * near * uDay;
     float edge = texture(uField, (w.xz * 100.0 + 505.0) / 1024.0).r;
     float contact = exp(-max(0.0, -edge) / 16.0) * uGlow.y * near;
     c = mix(c, uPool, pool);
