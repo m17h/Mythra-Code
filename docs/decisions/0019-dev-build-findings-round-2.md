@@ -23,6 +23,8 @@ recorded under each.
      sketch, looked hand-drawn. The "Effort" title is gone, and the "Default" tag moved from under its
      level to right over it, so nothing but the hint is below. A model without that level shows "Default: High"
      there instead. Screen readers still hear "Effort" and the default.
+   - Follow-up (2026-12-23, Morgan's change): the arrow is gone, because it only pointed between two levels. The hint
+     and the "Default" tag stay as they were.
 2. **G2 · Every sub-agent goes through Mythra.** Morgan asked Haiku to start a sub-agent and nothing appeared: the
    provider's own sub-agent tool ran it inside the CLI, outside Mythra's orchestration. Any sub-agent an agent in
    Mythra starts is a Mythra sub-agent, shown in the app; a native one that slips through is still shown, never

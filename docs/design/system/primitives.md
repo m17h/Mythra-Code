@@ -130,10 +130,8 @@ One component everywhere a model is picked (decisions/0017): a dialog of one siz
   it has focus; the tooltip says "Right-click to make default") makes it the default for new threads
   (`settings.defaultEffort`, Medium at first). There's no title: "Default" stands right over that level, or
   "Default: Medium" at the start of that line when the model doesn't have it. Under the levels, one quiet line,
-  "Right-click a level to make it the default everywhere", then a bold arrow (24 × 18, 2 px, `--text-1`) that
-  runs on from the text, turns a rounded right angle (radius 5) and points up at them. Its lines sit on whole
-  pixels, with the round caps and joins of the icon set. Nothing explains what effort is. The levels are still
-  named "Effort" for screen readers, with the default in their description.
+  "Right-click a level to make it the default everywhere". Nothing explains what effort is. The levels
+  are still named "Effort" for screen readers, with the default in their description.
 
 Provider logos are the official marks, bundled in `apps/web/src/composer/logos/`; where each came from is at the
 top of `marks.generated.ts`. Read the logo from provider metadata, never from a provider name.
