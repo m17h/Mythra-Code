@@ -204,6 +204,8 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
     const { cmd, copy, spec } = prepare(o.env, o.cwd);
     const proc = new AcpProcess({ ...spec, launcher: o.launcher });
     const session = new CursorSession({ proc, options: o, mode, home, platform });
+    live.add(session);
+    void proc.exited.then(() => live.delete(session));
     try {
       const agent = await proc.initialize(clientVersion);
       const mcpServers = acpMcpServers(o.mcpServers);
@@ -241,7 +243,6 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
         auth: cursorAuth(copy),
         capabilities: cursorCapabilities({ efforts: effortsOf(o.model), images: agent.images }),
       };
-      live.add(session);
       return session;
     } catch (err) {
       await session.close();
@@ -288,7 +289,6 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
 
     async dispose() {
       await Promise.all([...live].map((s) => s.close().catch(() => {})));
-      live.clear();
     },
   };
 }

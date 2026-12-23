@@ -4,6 +4,7 @@
 import type { AuthSource } from "@mythra/protocol";
 import { type OpenOptions, ProviderError } from "@mythra/provider-kit";
 import type { ThreadRoute } from "./config.ts";
+import { RpcReplyError } from "./connection.ts";
 import type { CodexRuntime } from "./runtime.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
@@ -52,7 +53,10 @@ export async function nativeProvider(
   try {
     r = await rt.request<JsonObject>("thread/read", { threadId, includeTurns: false });
   } catch (err) {
-    throw new ProviderError("resumeFailed", err instanceof Error ? err.message : String(err));
+    // Only Codex's own "no" means the thread is gone. A crash or a lost reply says nothing about
+    // it, and must not start the user over without the conversation.
+    if (!(err instanceof RpcReplyError)) throw err;
+    throw new ProviderError("resumeFailed", err.message);
   }
   const thread = isObject(r.thread) ? r.thread : {};
   const status = isObject(thread.status) ? str(thread.status.type) : undefined;

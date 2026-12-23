@@ -295,6 +295,11 @@ function handle(op: Record<string, unknown>): void {
         billing: s.billing ?? "subscription",
         authLabel: s.authLabel ?? "Fake subscription",
       });
+      if (resume && s.usedBefore) {
+        const { input, output } = s.usedBefore;
+        const usage = { inputTokens: input, outputTokens: output, cachedInputTokens: 0 };
+        void ev({ type: "usage", usage: { ...usage, costUsdHint: null, scope: "cumulative" } });
+      }
       return;
     }
     case "send": {

@@ -176,6 +176,7 @@ export async function answerInStep(
     }
     await checkParentAnswer(step, io, principal.agent?.turnId, request, answer);
   }
+  if (request.state === "open") checkAnswer(request, answer);
   // Engine-answered requests (child launches) aren't tied to a provider session's generation.
   const engineAnswered = request.kind === "childLaunch";
   const r = reduceRequest(requestState(request), {
@@ -220,6 +221,28 @@ export async function answerInStep(
         );
       }
     }
+  }
+}
+
+/**
+ * R3's guard: the answer fits what was asked. One that doesn't would be claimed, refused by the
+ * adapter, and leave the provider waiting on a request nobody can answer any more.
+ */
+function checkAnswer(r: Request, a: RequestAnswer): void {
+  const p = r.prompt;
+  const refuse = (why: string) => {
+    throw new EngineError("INVALID_PARAMS", why);
+  };
+  if (a.kind !== p.kind) refuse(`this request takes an answer of kind ${p.kind}, not ${a.kind}`);
+  if (a.kind === "approval" && !r.options.some((o) => o.id === a.optionId)) {
+    refuse(`this request has no option ${a.optionId}`);
+  }
+  if (a.kind !== "question" || p.kind !== "question") return;
+  for (const x of a.answers) {
+    const q = p.questions.find((y) => y.id === x.questionId);
+    if (!q) refuse(`this request has no question ${x.questionId}`);
+    const unknown = x.optionIds.find((id) => !q?.options?.some((o) => o.id === id));
+    if (unknown !== undefined) refuse(`question ${x.questionId} has no option ${unknown}`);
   }
 }
 

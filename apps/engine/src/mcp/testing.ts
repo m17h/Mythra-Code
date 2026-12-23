@@ -151,7 +151,11 @@ export class McpFixture {
     mkdirSync(this.projectDir, { recursive: true });
     writeFileSync(join(this.projectDir, "notes.txt"), "hello\n");
     if (o.git) initRepo(this.projectDir, { commit: o.git !== "noCommit" });
-    this.endpoint = createMcpEndpoint({ url: () => this.url || null, version: "test" });
+    this.endpoint = createMcpEndpoint({
+      url: () => this.url || null,
+      version: "test",
+      ...(o.clock ? { registry: { now: o.clock.now } } : {}),
+    });
     this.#server = createServer((req, res) => void this.endpoint.route.handler(req, res));
     await new Promise<void>((r) => this.#server.listen(0, "127.0.0.1", r));
     this.url = `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}/mcp`;

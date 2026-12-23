@@ -120,6 +120,16 @@ describe("turn errors arrive as assistant text", () => {
   });
 });
 
+// quirk: CURSOR-028
+it.each(["refusal", "max_tokens", "max_turn_requests"])(
+  "an answer cut short by %s isn't completed",
+  (stop) => {
+    const events = run([prompt(), say("Half an ans"), reply(5, stop)]);
+    expect(ended(events)).toMatchObject({ status: "failed", error: { kind: "unknown" } });
+    expect(assistantText(events)).toBe("Half an ans");
+  },
+);
+
 describe("what isn't part of a turn", () => {
   it("drops the history session/load replays", () => {
     // quirk: CURSOR-010

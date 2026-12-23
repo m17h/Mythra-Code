@@ -112,6 +112,8 @@ export interface FakeScript {
     authLabel?: string;
     /** False: a resume of this session fails as if the provider lost it. */
     resumable?: boolean;
+    /** What a resume says the session used before, ahead of any turn (CODEX-078). */
+    usedBefore?: { input: number; output: number };
     /** The open fails before `ready`, the way a real provider refuses or dies at startup. */
     openError?: "billingAmbiguous" | "signedOut" | "crash";
   };

@@ -63,3 +63,10 @@ export function windowName(minutes: number): string {
   if (minutes % 60 === 0) return `${minutes / 60}h`;
   return `${minutes}m`;
 }
+
+/** Epoch seconds as ISO, or null for anything that isn't a time: a reset is never worth a throw. */
+export function resetTime(seconds: unknown): string | null {
+  if (typeof seconds !== "number") return null;
+  const d = new Date(seconds * 1000);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}

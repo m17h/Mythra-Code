@@ -1,6 +1,6 @@
 // Claude's plan limits: the read (the SDK's structured `/usage` answer) and the push
 // (`rate_limit_event` during a turn). Both only pass on what Claude said; nothing is estimated.
-import type { LimitsReport, LimitWindowReport } from "@mythra/provider-kit";
+import { type LimitsReport, type LimitWindowReport, resetTime } from "@mythra/provider-kit";
 
 type Rec = Record<string, unknown>;
 const obj = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
@@ -17,8 +17,7 @@ const WINDOWS: Record<string, string> = {
 };
 
 function iso(v: unknown): string | null {
-  if (typeof v === "number" && Number.isFinite(v)) return new Date(v * 1000).toISOString();
-  if (typeof v !== "string") return null;
+  if (typeof v !== "string") return resetTime(v);
   const t = Date.parse(v);
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }

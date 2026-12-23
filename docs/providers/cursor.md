@@ -458,3 +458,14 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Last known versions: cursor-agent 2026.08.11-e8db854 (code)
 - Removal condition: Cursor waits for a tool as long as it takes, or lets a server say how long.
 - Source: `index.js` (`callTool` without a `timeout`)
+
+### CURSOR-028 — A prompt can end without the answer being finished
+- Status: active
+- Seen in: ACP (specification); not seen live
+- Symptom: `session/prompt` answers `refusal`, `max_tokens` or `max_turn_requests` as its `stopReason` when the answer was
+  cut short. Read as "completed", half an answer looked finished.
+- Handling: These three fail the turn with a sentence that says why; what was written stays.
+- Proof: `packages/provider-cursor/src/parser.test.ts` ("an answer cut short by …", hand-written frames).
+- Last known versions: cursor-agent 2026.08.11-e8db854
+- Removal condition: Never while ACP has these stop reasons.
+- Source: Agent Client Protocol, "Stop Reasons"; `packages/provider-cursor/src/parser.ts`

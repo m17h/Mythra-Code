@@ -139,12 +139,14 @@ function handle(msg: Record<string, unknown>): undefined {
     case "thread/resume":
       if (params.threadId !== threadId) return fail("thread not found");
       turns = [...(script.resumeTurns ?? [])];
-      return reply({
+      reply({
         thread: { id: threadId },
         model: params.model ?? "fake-codex",
         modelProvider:
           script.startProvider ?? params.modelProvider ?? script.modelProvider ?? "openai",
       });
+      if (script.afterResume) write(script.afterResume);
+      return;
     case "thread/unsubscribe":
       return reply({ status: "unsubscribed" });
     case "turn/start": {

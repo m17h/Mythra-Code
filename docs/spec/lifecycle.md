@@ -51,6 +51,7 @@ States: `queued → starting → running → stopping → {completed, failed, in
 | T7 | `starting` | `turn.stop` | `delivery = notSent` | `cancelled` | release lease; never sent |
 | T8 | `starting` | `turn.stop` | `delivery = inFlight` | `starting` | `stopRequested = true` (**latched**) |
 | T9 | `starting` | provider start ack / `turn.started` | `!stopRequested` | `running` | `delivery = accepted`; record `providerTurnId` |
+| T9b | `running` / `stopping` | provider start ack / `turn.started`, after other activity already showed the turn runs | no `providerTurnId` yet | unchanged | record `providerTurnId`; in `stopping`, send the interrupt again, which now names the turn |
 | T10 | `starting` | provider start ack / `turn.started` | `stopRequested` | `stopping` | `delivery = accepted`; send interrupt; arm `T_stopGrace` |
 | T11 | `starting` | provider `turn.ended(status)` **before** start ack | — | `completed`/`failed`/`interrupted` per status | `delivery = accepted` (completion proves receipt); terminal effects (§2.1) |
 | T12 | `starting` | start RPC returns a definite error | `delivery = inFlight` | `failed` (`protocol`/`usageLimit`/…) | `delivery = notSent` only if the provider error proves non-acceptance (per quirk registry); else `unknown` → go T13 instead |
@@ -66,10 +67,13 @@ States: `queued → starting → running → stopping → {completed, failed, in
 | T22 | `stopping` | `turn.stop` again | — | `stopping` | no-op |
 | T23 | `unresolved` | reconciliation evidence: provider reports a turn matching `(generation, sessionId, providerTurnId or input digest)` | — | `completed`/`interrupted` per evidence | `delivery = accepted`; `endReason = reconciled`; clear hold |
 | T24 | `unresolved` | reconciliation proves absence (provider history shows no such turn) | — | `cancelled` | `delivery = notSent`; hold stays until the user releases (nothing auto-resent) |
-| T25 | `unresolved` | `turn.resolve(retry)` | — | `abandoned` | create new turn (`origin = retry`, `retryOf`) via T1; clear hold |
-| T26 | `unresolved` | `turn.resolve(markDelivered)` | — | `interrupted` (`resolvedByUser`) | `delivery = accepted`; clear hold; build receipt |
-| T27 | `unresolved` | `turn.resolve(discard)` | — | `abandoned` | clear hold |
+| T25 | `unresolved` | `turn.resolve(retry)` | — | `abandoned` | create new turn (`origin = retry`, `retryOf`) via T1; clear hold; close the session (kill provider job, generation++): it may still start the old message |
+| T26 | `unresolved` | `turn.resolve(markDelivered)` | — | `interrupted` (`resolvedByUser`) | `delivery = accepted`; clear hold; close the session as in T25; build receipt |
+| T27 | `unresolved` | `turn.resolve(discard)` | — | `abandoned` | clear hold; close the session as in T25 |
 | T28 | `*` except `unresolved` | engine recovery (§10.4) | per §10.4 | per §10.4 | — |
+| T29 | `unresolved` | the live session's own start ack or activity (the provider was only slow) | current generation | `running`, or `stopping` if `stopRequested` | `delivery = accepted`; clear hold; when stopping, send interrupt and arm `T_stopGrace` |
+| T30 | `unresolved` | the live session's own `turn.ended(status)` | current generation | `completed`/`failed`/`interrupted` per status | `delivery = accepted`; clear hold; terminal effects |
+| T31 | `unresolved` | start RPC returns an error that proves non-acceptance | current generation | `failed` | `delivery = notSent`; clear hold; terminal effects |
 
 ### 2.1 Terminal effects (in order, same transaction unless I/O)
 
@@ -111,6 +115,8 @@ Delivery is a field of the turn with its own monotonic machine.
 | `inFlight` | `T_startAck`, transport break, or engine death | `unknown` |
 | `unknown` | reconciliation evidence of the turn | `accepted` |
 | `unknown` | reconciliation evidence of absence | `notSent` |
+| `unknown` | the live session starts, works on or ends the turn (T29, T30) | `accepted` |
+| `unknown` | the live session's late error proving non-acceptance (T31) | `notSent` |
 | `unknown` | `turn.resolve(markDelivered)` | `accepted` |
 
 Invariants:
@@ -156,7 +162,7 @@ checkoutId, checkoutIdentity, isolated`, plus `requires = {afterTurnId, status: 
 | Q17 | `pending` | `queue.steer` on an idle thread | expected rev; no active turn, no thread hold | `dispatching` | `requires.afterTurnId` := none (the user's choice accepts how earlier turns ended, as Q8 does); then Q4–Q7 in the same transaction, past the head of the queue |
 
 Thread-level **dispatch hold** (`thread.hold`) blocks Q3 for the whole thread: `deliveryUnknown` (cleared by
-T23–T27), `engineRestart` (cleared by `thread.releaseHold`, which sends the turn it holds, or by T4, which
+T23–T27, T29–T31), `engineRestart` (cleared by `thread.releaseHold`, which sends the turn it holds, or by T4, which
 drops it), `checkoutQuarantined` (cleared by L7/L8), `providerUnavailable` (cleared when the provider is
 `ready` again).
 
@@ -195,7 +201,7 @@ Spend counts only `billing = apiKey` usage. Running turns are never stopped by a
 | --- | --- | --- | --- | --- | --- |
 | R1 | — | provider `request.approval`/`request.question`, child launch (C2), agent Run control | turn `running`/`stopping` | `open` | flush text first; Desk entry; notification |
 | R2 | — | provider request of an **unknown kind** | — | `expired` (`unsupportedDenied`) | answer the provider with deny (fail closed); visible item |
-| R3 | `open` | `request.answer` | `expectRev` matches **and** `state = open` **and** `runtimeGeneration` current (single compare-and-set in the command's transaction) | `claimed` | store `claim{by, at, answer}`; then respond RPC to provider |
+| R3 | `open` | `request.answer` | `expectRev` matches **and** `state = open` **and** `runtimeGeneration` current **and** the answer is one the request offers (its kind, options and questions; else `INVALID_PARAMS`) (single compare-and-set in the command's transaction) | `claimed` | store `claim{by, at, answer}`; then respond RPC to provider |
 | R4 | `open`/`claimed`/`answered` | another `request.answer` | — | unchanged | error `REQUEST_ALREADY_CLAIMED` with the winning claim (or `REQUEST_EXPIRED`) |
 | R5 | `open` | owning turn terminal, provider withdrew/resolved it, or runtime generation changed | — | `expired` | Desk entry removed |
 | R6 | `claimed` | provider respond RPC succeeds | — | `answered` | — |

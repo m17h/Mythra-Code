@@ -13,7 +13,7 @@ import { checkToolDescription } from "@mythra/provider-claude";
 import { type FakeScript, MCP_INSTRUCTIONS_HEADER } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
 import { ALWAYS_LOAD, agentInstructions, TOOL_DESCRIPTIONS } from "./descriptions.ts";
-import { call, McpFixture, until } from "./testing.ts";
+import { BINDING, call, McpFixture, TestClock, until } from "./testing.ts";
 
 const { GUIDANCE_INTRO } = engine;
 const GUIDANCE = "Use claude for reviews. Use codex for quick searches.";
@@ -452,6 +452,49 @@ describe("/mcp managed sub-agents", () => {
     await f.ok("turn.send", { threadId: parent.threadId, input: { text: "next" } });
     const next = await until(() => fx.parentInstructions[1]);
     expect(next.join("\n")).toContain(`${GUIDANCE_INTRO}\n${GUIDANCE}`);
+  });
+
+  it("a session idle for a day has its tools again from its next turn", async () => {
+    const clock = new TestClock();
+    const once: FakeScript = { turns: [...(quickChild.turns ?? []), ...(blocking.turns ?? [])] };
+    f = await McpFixture.start({ parent: once, child: quickChild, clock });
+    const fx = f;
+    const running = async (threadId: string) =>
+      (await fx.thread(threadId)).turns.some((t) => t.status === "running");
+    const { projectId } = await f.ok<{ projectId: string }>("project.add", { path: f.projectDir });
+    const { threadId } = await f.ok<{ threadId: string }>("thread.create", {
+      projectId,
+      binding: BINDING,
+      checkout: { kind: "projectFolder" },
+      message: { text: "go" },
+    });
+    await until(async () => (await fx.thread(threadId)).turns[0]?.status === "completed");
+    clock.advance(25 * 3_600_000);
+    const server = await until(() => fx.parentServers[0]);
+    await f.ok("turn.send", { threadId, input: { text: "good morning" } });
+    await until(() => running(threadId));
+    expect(f.parentServers).toHaveLength(1);
+    expect((await (await f.client(server)).listTools()).tools.length).toBeGreaterThan(0);
+  });
+
+  it("a retried message to a finished child isn't sent twice", async () => {
+    const child: FakeScript = { turns: [...(quickChild.turns ?? []), ...(blocking.turns ?? [])] };
+    f = await McpFixture.start({ parent: blocking, child });
+    const fx = f;
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const d = await call<{ childThreadId: string }>(agent, "mythra_delegate", {
+      task: "Quick job",
+      target: { providerId: "claude" },
+      mode: "wait",
+    });
+    const args = { threadId: d.body.childThreadId, message: "one more", clientRequestId: "m-1" };
+    const first = await call<{ taskId: string }>(agent, "mythra_thread_send", args);
+    await until(async () =>
+      (await fx.thread(args.threadId)).turns.some((t) => t.status === "running"),
+    );
+    const again = await call<{ taskId: string }>(agent, "mythra_thread_send", args);
+    expect(again.body).toMatchObject({ delivery: "started", taskId: first.body.taskId });
   });
 
   it("revokes a session's token when the session closes", async () => {

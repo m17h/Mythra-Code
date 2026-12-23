@@ -65,7 +65,14 @@ export class AcpProcess {
   }
 
   async #pump(): Promise<ExitInfo> {
-    for await (const line of this.proc.lines) this.rpc.handle(line);
+    for await (const line of this.proc.lines) {
+      try {
+        this.rpc.handle(line);
+      } catch (err) {
+        // One line Mythra can't handle must not stop the reading: the turn would never end.
+        this.sink?.onStderr(`Mythra couldn't handle a line: ${String(err)}`);
+      }
+    }
     const info = await this.proc.exited;
     this.rpc.close(info.spawnError ?? `exit ${info.code ?? info.signal}`);
     this.sink?.onExit(info, this.proc.stderrTail(), this.#retired);

@@ -1,7 +1,8 @@
 // The `/mcp` credentials (subagents.md §2.1): one bearer token per provider session binding
 // (thread, session generation). Only sha256(token) is kept, in memory; the token itself is handed
 // to the adapter in the session's MCP headers and is never logged, stored or put on argv. A token
-// dies when its session closes, when the engine restarts (memory), or after 24 hours idle.
+// dies when its session closes, when the engine restarts (memory), or after 24 hours in which it
+// wasn't used and its session started no turn.
 import { createHash, randomBytes } from "node:crypto";
 import type { engine } from "@mythra/core";
 
@@ -19,8 +20,8 @@ interface Entry {
 }
 
 export interface TokenRegistry {
-  /** A fresh token for a session that's opening; `release` revokes it. */
-  mint(p: AgentSessionProfile): { token: string; release(): void };
+  /** A fresh token for a session that's opening; `renew` restarts its idle time, `release` revokes it. */
+  mint(p: AgentSessionProfile): { token: string; renew(): void; release(): void };
   /** The credential a bearer token stands for, or null (unknown, revoked or expired). */
   resolve(token: string): Credential | null;
   /** Revokes every token for a thread (archived or deleted). */
@@ -46,16 +47,19 @@ export function createTokenRegistry(o: RegistryOptions = {}): TokenRegistry {
   /** Idle time is the larger of wall-clock and monotonic elapsed time (clock changes can't extend it). */
   const expired = (e: Entry) => Math.max(now() - e.lastUsedWall, mono() - e.lastUsedMono) > idleMs;
 
+  const touch = (e: Entry) => {
+    e.lastUsedWall = now();
+    e.lastUsedMono = mono();
+  };
+
   return {
     mint(p) {
       const token = randomBytes(32).toString("base64url");
       const hash = hashOf(token);
-      byHash.set(hash, {
-        cred: { ...p, canDelegate: p.depth < p.maxDepth },
-        lastUsedWall: now(),
-        lastUsedMono: mono(),
-      });
-      return { token, release: () => void byHash.delete(hash) };
+      const cred = { ...p, canDelegate: p.depth < p.maxDepth };
+      const entry: Entry = { cred, lastUsedWall: now(), lastUsedMono: mono() };
+      byHash.set(hash, entry);
+      return { token, renew: () => touch(entry), release: () => void byHash.delete(hash) };
     },
     resolve(token) {
       if (!token) return null;
@@ -66,8 +70,7 @@ export function createTokenRegistry(o: RegistryOptions = {}): TokenRegistry {
         byHash.delete(hash);
         return null;
       }
-      e.lastUsedWall = now();
-      e.lastUsedMono = mono();
+      touch(e);
       return e.cred;
     },
     revokeThread(threadId) {

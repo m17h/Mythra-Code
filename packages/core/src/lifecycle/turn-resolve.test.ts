@@ -26,7 +26,10 @@ import {
   type TurnState,
 } from "./turn.ts";
 
-// Rows T23–T28, §10.4 and the additions recorded in NOTES.md.
+/** What the user's own choice about an unconfirmed message always does. */
+const LET_GO = ["killProviderJob", "bumpGeneration", "clearThreadHold"];
+
+// Rows T9b, T23–T31, §10.4 and the additions recorded in NOTES.md.
 const rows: Row[] = [
   {
     row: "T23",
@@ -58,21 +61,65 @@ const rows: Row[] = [
     from: unresolved(),
     event: { type: "resolve", choice: "retry" },
     to: { status: "abandoned", delivery: "unknown" },
-    effects: [...END_UNKNOWN_NO_RECEIPT, "clearThreadHold", "createRetryTurn"],
+    effects: [...END_UNKNOWN_NO_RECEIPT, ...LET_GO, "createRetryTurn"],
   },
   {
     row: "T26",
     from: unresolved(),
     event: { type: "resolve", choice: "markDelivered" },
     to: { status: "interrupted", delivery: "accepted", endReason: "resolvedByUser" },
-    effects: plus(END_ACCEPTED, "clearThreadHold"),
+    effects: plus(END_ACCEPTED, ...LET_GO),
   },
   {
     row: "T27",
     from: unresolved(),
     event: { type: "resolve", choice: "discard" },
     to: { status: "abandoned" },
-    effects: [...END_UNKNOWN_NO_RECEIPT, "clearThreadHold", "dispatchNextQueueEntry"],
+    effects: [...END_UNKNOWN_NO_RECEIPT, ...LET_GO, "dispatchNextQueueEntry"],
+  },
+  // The provider was only slow: its session says so itself.
+  {
+    row: "T29",
+    from: unresolved({ runtime: { generation: 1, sessionId: "s1" } }),
+    event: started,
+    to: { status: "running", delivery: "accepted", runtime: running().runtime },
+    effects: ["clearThreadHold"],
+  },
+  {
+    row: "T29 after a Stop",
+    from: unresolved({ stopRequested: true, stopBy: "user" }),
+    event: { type: "providerActivity", generation: 1 },
+    to: { status: "stopping", delivery: "accepted" },
+    effects: ["clearThreadHold", "sendInterrupt", "armTimer"],
+  },
+  {
+    row: "T30",
+    from: unresolved(),
+    event: ended("completed"),
+    to: { status: "completed", delivery: "accepted", endReason: "completed" },
+    effects: plus(END_ACCEPTED, "clearThreadHold"),
+  },
+  {
+    row: "T31",
+    from: unresolved(),
+    event: { type: "startRejected", generation: 1, errorKind: "auth", provesNotAccepted: true },
+    to: { status: "failed", delivery: "notSent", errorKind: "auth" },
+    effects: plus(END_NOT_SENT, "clearThreadHold"),
+  },
+  // Other activity made the turn active; the start reply names it afterwards.
+  {
+    row: "T9b",
+    from: running({ runtime: { generation: 1, sessionId: "s1" } }),
+    event: started,
+    to: { status: "running", runtime: running().runtime },
+    effects: [],
+  },
+  {
+    row: "T9b while stopping",
+    from: stopping({ runtime: { generation: 1, sessionId: "s1" } }),
+    event: started,
+    to: { status: "stopping", runtime: running().runtime },
+    effects: ["sendInterrupt"],
   },
   // T28 / §10.4
   {
@@ -134,7 +181,7 @@ const rows: Row[] = [
   },
 ];
 
-describe("turn machine T23–T28 and guards (lifecycle.md §2)", () => {
+describe("turn machine T23–T31 and guards (lifecycle.md §2)", () => {
   it.each(rows)("$row", ({ from, event, to, effects }) => {
     const step = must(reduceTurn(from, event));
     expect(step.state).toMatchObject(to);

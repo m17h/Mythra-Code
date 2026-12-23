@@ -77,9 +77,9 @@ export function createMcpEndpoint(o: McpEndpointOptions): McpEndpoint {
     sessionOpening(p) {
       const d = describe(p);
       if (!d) return null;
-      const { token, release } = tokens.mint(p);
+      const { token, ...life } = tokens.mint(p);
       const headers = { Authorization: `Bearer ${token}` };
-      return { ...d, mcpServers: d.mcpServers.map((s) => ({ ...s, headers })), release };
+      return { ...d, mcpServers: d.mcpServers.map((s) => ({ ...s, headers })), ...life };
     },
     preview: describe,
   };

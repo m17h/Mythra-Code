@@ -133,7 +133,10 @@ export class ClaudeSession implements ProviderSession {
   canUseTool: CanUseTool = (toolName, input, options) => {
     const auto = this.#c.auto(toolName, input);
     if (auto) return Promise.resolve(auto);
-    const requestId = options.toolUseID ?? randomUUID();
+    // A second ask about one tool call while the first is open gets an id of its own: under the
+    // same one it would replace the first, and neither would ever be answered.
+    const known = options.toolUseID;
+    const requestId = known && !this.#pending.has(known) ? known : randomUUID();
     const req = canUseToolRequest(toolName, input, options);
     if (this.#closed || !this.#turn) {
       return Promise.resolve({ behavior: "deny", message: "No run is active." });

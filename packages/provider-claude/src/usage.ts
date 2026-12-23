@@ -1,5 +1,5 @@
 // Turning Claude's `result` messages into usage and turn failures.
-import type { TokenUsage, TurnFailure } from "@mythra/provider-kit";
+import { resetTime, type TokenUsage, type TurnFailure } from "@mythra/provider-kit";
 
 type Rec = Record<string, unknown>;
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
@@ -129,8 +129,7 @@ export function classifyFailure(result: Rec, ctx: FailureContext): TurnFailure {
     terminal === "five_hour_line_reached" ||
     terminal === "blocking_limit"
   ) {
-    const retryAt =
-      ctx.rejectedResetsAt !== null ? new Date(ctx.rejectedResetsAt * 1000).toISOString() : null;
+    const retryAt = resetTime(ctx.rejectedResetsAt);
     return { kind: "usageLimit", message, ...(retryAt ? { retryAt } : {}) };
   }
   if (ctx.assistantError && AUTH_ERRORS.has(ctx.assistantError)) return { kind: "auth", message };

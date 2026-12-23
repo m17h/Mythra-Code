@@ -382,8 +382,8 @@ export class CodexParser implements FrameParser {
    */
   #usage(p: JsonObject, turnId: string | undefined): CodexParsed {
     const event = usageEvent(p);
-    const current =
-      this.guard.open && (turnId === undefined || this.turnId === null || turnId === this.turnId);
+    // Before the turn has its id, an update is the replay a resume starts with. quirk: CODEX-078
+    const current = this.guard.open && (turnId === undefined || turnId === this.turnId);
     return current ? this.#route([event]) : { turn: [], outside: [event] };
   }
 

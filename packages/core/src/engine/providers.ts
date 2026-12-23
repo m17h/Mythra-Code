@@ -127,9 +127,16 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     for (const [id, adapter] of entries()) {
       if (only && only !== id) continue;
       await programs.free(id);
-      const d = await adapter.detect(ctx(id));
+      let d: DetectResult;
+      let models: Awaited<ReturnType<ProviderAdapter["models"]>> = [];
+      try {
+        d = await adapter.detect(ctx(id));
+        if (d.status === "ready") models = await adapter.models(ctx(id));
+      } catch (err) {
+        // One provider that can't be read says so, and the others are still looked at.
+        d = { status: "error", error: err instanceof Error ? err.message : String(err) };
+      }
       const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
-      const models = d.status === "ready" ? await adapter.models(ctx(id)) : [];
       const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
       if (support(id)) {
         const mine = detected.get(id) ?? new Map<string, DetectResult>();

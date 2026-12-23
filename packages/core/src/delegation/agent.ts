@@ -246,6 +246,20 @@ async function send(
   if (accessRank(target.binding.accessLevel) > accessRank(c.ceiling)) {
     throw new ToolError("outside_ceiling", "The user gave this thread more access than you have.");
   }
+  // Before anything is sent: a retry finds the run it started busy, and would steer it.
+  const commandId = sha256Hex(`send\0${c.threadId}\0${a.clientRequestId ?? callId}`);
+  const digest = sha256Hex(canonicalJson({ threadId: a.threadId, message: a.message }));
+  const [prior] = await loadTasks(d.core.store, "command_id = ?", [commandId]);
+  if (prior) {
+    if (prior.digest !== digest)
+      throw new ToolError("idempotency_conflict", "clientRequestId reused.");
+    return {
+      threadId: target.id,
+      runId: prior.parentTurnId,
+      taskId: prior.id,
+      delivery: "started",
+    };
+  }
   const actor = d.core.actor(target.id);
   const input = { text: a.message };
   const live = await activeTurn(d, target.id);
@@ -280,19 +294,6 @@ async function send(
   }
   // A follow-up to a finished child is a new task on the same thread (I-C7), with the same limits.
   refuseOverBudget(d.core, freshBinding(d.core.ports.providers, target, null), target.id);
-  const commandId = sha256Hex(`send\0${c.threadId}\0${a.clientRequestId ?? callId}`);
-  const digest = sha256Hex(canonicalJson({ threadId: a.threadId, message: a.message }));
-  const [prior] = await loadTasks(d.core.store, "command_id = ?", [commandId]);
-  if (prior) {
-    if (prior.digest !== digest)
-      throw new ToolError("idempotency_conflict", "clientRequestId reused.");
-    return {
-      threadId: target.id,
-      runId: prior.parentTurnId,
-      taskId: prior.id,
-      delivery: "started",
-    };
-  }
   const project = await loadProject(d.core.store, target.projectId);
   const limits = await limitsFor(d.core.ports.agentConfig, project?.id ?? "");
   if ((await activeChildCount(d.core.store, c.threadId)) >= limits.maxActiveChildren) {

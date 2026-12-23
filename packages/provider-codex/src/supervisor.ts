@@ -11,7 +11,7 @@ export interface SupervisorOptions {
   idleMs?: number;
   /** Wait after a crash before starting a replacement. Default 1.5 s. */
   restartGraceMs?: number;
-  /** A replacement that dies within this window pauses the profile. Default 60 s. */
+  /** A replacement that dies within this window pauses the profile for as long. Default 60 s. */
   crashWindowMs?: number;
   closeGraceMs?: number;
   /** For tests: how runtimes are made. */
@@ -31,7 +31,8 @@ interface Entry {
   /** When the last unexpected exit happened, and whether the dead one was itself a restart. */
   crashedAt: number | null;
   restart: boolean;
-  paused: string | null;
+  /** Until when nothing is started, after a replacement died too. */
+  pausedUntil: number;
 }
 
 export type SupervisorStatus = "idle" | "running" | "paused";
@@ -64,22 +65,8 @@ export class CodexSupervisor {
 
   status(key: string): SupervisorStatus {
     const e = this.#entries.get(key);
-    if (e?.paused) return "paused";
+    if (e && e.pausedUntil > Date.now()) return "paused";
     return e?.runtime?.alive ? "running" : "idle";
-  }
-
-  pausedReason(key: string): string | null {
-    return this.#entries.get(key)?.paused ?? null;
-  }
-
-  /** Clears a pause after the user fixed or acknowledged the problem. */
-  unpause(key: string): void {
-    const e = this.#entries.get(key);
-    if (e) {
-      e.paused = null;
-      e.restart = false;
-      e.crashedAt = null;
-    }
   }
 
   /** The shared runtime for a profile (started if needed), or a dedicated one with `fresh`. */
@@ -200,7 +187,7 @@ export class CodexSupervisor {
         idle: undefined,
         crashedAt: null,
         restart: false,
-        paused: null,
+        pausedUntil: 0,
       };
       this.#entries.set(key, e);
     }
@@ -210,7 +197,12 @@ export class CodexSupervisor {
   async #shared(profile: RuntimeProfile, e: Entry): Promise<CodexRuntime> {
     if (e.runtime?.alive) return e.runtime;
     if (e.starting) return e.starting;
-    if (e.paused) throw new ProviderError("closed", e.paused);
+    if (e.pausedUntil > Date.now()) {
+      throw new ProviderError(
+        "closed",
+        "Codex exited again within a minute of a restart. Try again in a minute.",
+      );
+    }
     e.starting = (async () => {
       const isRestart = e.crashedAt !== null;
       if (e.crashedAt !== null) {
@@ -251,15 +243,17 @@ export class CodexSupervisor {
 
   /**
    * After a crash, restart once after a short grace; a replacement that dies again within a
-   * minute pauses the profile instead of looping. Nothing is replayed. quirk: CODEX-042
+   * minute pauses the profile for a minute instead of looping. Nothing is replayed.
+   * quirk: CODEX-042
    */
   #onExit(e: Entry, rt: CodexRuntime): void {
     if (e.runtime === rt) e.runtime = null;
     if (rt.stopping) return;
     const now = Date.now();
     if (e.restart && now - rt.startedAt < this.#o.crashWindowMs) {
-      e.paused =
-        "Codex exited again within a minute of a restart, so Mythra stopped restarting it.";
+      e.pausedUntil = now + this.#o.crashWindowMs;
+      e.crashedAt = null;
+      e.restart = false;
       return;
     }
     e.crashedAt = now;
