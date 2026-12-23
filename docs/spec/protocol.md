@@ -208,8 +208,8 @@ items, outputs and blobs).
 - Each connection has an outbound buffer. If one subscription's pending deltas exceed 2 MiB, the engine drops
   them and sends one `sub.resnapshot{reason:"overflow"}` once the socket drains. If the whole connection exceeds
   16 MiB, it closes with `4008`.
-- Snapshots stay under the 4 MiB frame by design: thread snapshots carry only the last 100 items
-  (`thread.items` pages the rest), outputs only a 256 KiB tail (`output.read` pages the rest), and item text over
+- Snapshots stay under the 4 MiB frame by design: thread snapshots carry only the last 100 items,
+  or fewer that fit in 1 MiB (`thread.items` pages the rest, to the same size), outputs only a 256 KiB tail (`output.read` pages the rest), and item text over
   64 KiB is cut to a head with a `BlobRef` for the rest. A snapshot that still exceeds 4 MiB is an engine bug
   (`INTERNAL`), not a chunking case.
 - Max 64 open subscriptions per connection (`SUBSCRIPTION_LIMIT`).
@@ -259,7 +259,7 @@ interface ThreadSnapshot {
   turns: Turn[];                       // non-terminal turns + last 20 terminal + those of `items` (newest first, to 1 MiB)
   queue: QueueEntry[];                 // ordered
   requests: Request[];                 // state open | claimed
-  items: Item[];                       // last 100 by seq
+  items: Item[];                       // last 100 by seq, to 1 MiB
   itemsHasMore: boolean;
   draft: Draft | null;
   checkout: Checkout | null;
@@ -680,7 +680,7 @@ interface Queries {
   "sub.close":          { params: { subId: string }; result: {} };
   "thread.items":       { params: { threadId: ThreadId; beforeSeq?: number; afterSeq?: number; limit?: number /* ≤200, default 100 */;
                                     itemIds?: ItemId[] /* ≤20: only these, for a feedback card about a reply that isn't loaded */ };
-                          result: { items: Item[]; hasMore: boolean; turns?: Turn[] /* those of `items`, newest first, to 1 MiB */ } };
+                          result: { items: Item[] /* by seq; fewer than `limit` past 1 MiB, so go by hasMore */; hasMore: boolean; turns?: Turn[] /* those of `items`, newest first, to 1 MiB */ } };
   "thread.turns":       { params: { threadId: ThreadId; beforeSeq?: number; limit?: number /* ≤100 */ }; result: { turns: Turn[]; hasMore: boolean } };
   "threads.list":       { params: { projectId?: ProjectId; archived?: boolean; cursor?: string; limit?: number }; result: { threads: Thread[]; cursor?: string } };
                           // never lists a removed thread (§5.3b), archived or not
