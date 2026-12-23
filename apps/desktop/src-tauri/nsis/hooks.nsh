@@ -150,6 +150,17 @@ Var MythraErase
   !insertmacro MYTHRA_CLEAR "setup" '"$INSTDIR\uninstall.exe"'
 !macroend
 
+; Node's runtime is most of the app. Windows keeps it compressed (91 MB in 34) and unpacks it as it's
+; read, for about a second and a half more of setup. Where that isn't possible (a drive that isn't
+; NTFS), the file stays as it is, so the result doesn't matter.
+!macro NSIS_HOOK_POSTINSTALL
+  Push $0
+  DetailPrint "Compressing the engine's runtime..."
+  nsExec::Exec /TIMEOUT=60000 '"$SYSDIR\compact.exe" /c /a /i /q /exe:lzx "$INSTDIR\mythra-node.exe"'
+  Pop $0 ; compact's exit code, unused
+  Pop $0
+!macroend
+
 ; The box was ticked: say what that deletes, and ask. With /DELETEAPPDATA and no page to see the box
 ; on, the switch is the answer. An update never deletes data.
 !macro MYTHRA_CONFIRM_ERASE

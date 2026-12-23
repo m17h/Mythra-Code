@@ -112,6 +112,8 @@ in `engine\node_modules`, and then take the old program files away. Nothing is e
    - If a file stays in use for 15 s, all of them go back, and setup says so and stops (exit code 23).
 5. **Install.** Only then does Tauri's template write the new files. Its own "app is running" check
    (Restart Manager on the shell's exe path) finds nothing left to close.
+6. **Compress.** `compact /exe:lzx` on `mythra-node.exe`: 91 MB takes 34 on the disk, for about 1.5 s of setup.
+   Windows unpacks it as it's read, and engine starts take the same time. If it fails, the file stays as it was.
 
 **Uninstall** drains and clears the same way, then removes the program folder, the Start menu and
 desktop shortcuts and the uninstall entry. It keeps the user's data and says so in its details. Its window has
