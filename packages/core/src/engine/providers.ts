@@ -210,6 +210,11 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       ...(req.ephemeral ? { ephemeral: true } : {}),
       ...(req.readsOnly ? { readsOnly: true } : {}),
     };
+    const told = (briefing: string): OpenOptions => ({
+      ...opts,
+      instructions: [...(opts.instructions ?? []), briefing],
+    });
+    const again = req.briefing ? told(req.briefing) : opts;
     let opened: OpenedSession | null = null;
     const carry = req.carry;
     if (carry && s && home) {
@@ -219,14 +224,11 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         registry.home(req.provider, s, carry.from) ?? registry.folder(req.provider, carry.from);
       const copied =
         !!req.resumeSessionId && !!from && !!s.carry?.(req.resumeSessionId, from, home);
-      const session = copied ? await openOn(adapter, opts, req.resumeSessionId) : null;
+      const session = copied ? await openOn(adapter, again, req.resumeSessionId) : null;
       if (session) opened = { session, carried: "transcript" };
-      else {
-        const instructions = [...(opts.instructions ?? []), carry.briefing];
-        opened = { session: await adapter.open({ ...opts, instructions }), carried: "briefing" };
-      }
+      else opened = { session: await adapter.open(told(carry.briefing)), carried: "briefing" };
     } else {
-      const session = await openOn(adapter, opts, req.resumeSessionId);
+      const session = await openOn(adapter, again, req.resumeSessionId);
       opened = session ? { session, resumed: true } : { session: await adapter.open(opts) };
     }
     const untrack = registry.track(req.provider, account, opened.session);

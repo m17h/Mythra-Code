@@ -10,6 +10,8 @@ import type { ThreadStep } from "./view.ts";
 export interface SessionPlan {
   resume?: string;
   carry?: { from: string; briefing: string };
+  /** What the session started from: its instructions hold it, so every resume passes it again. */
+  briefing?: string;
 }
 
 export function sessionPlan(
@@ -21,10 +23,11 @@ export function sessionPlan(
   if (!s || conversationProvider(thread) !== binding.provider) return {};
   const to = binding.account ?? MAIN_ACCOUNT;
   const from = s.account ?? MAIN_ACCOUNT;
-  if (from === to) return { resume: s.sessionId };
+  const told = s.briefing ? { briefing: s.briefing } : {};
+  if (from === to) return { resume: s.sessionId, ...told };
   const c = thread.carry;
   if (c && c.from === from && c.to === to) {
-    return { resume: s.sessionId, carry: { from, briefing: c.briefing } };
+    return { resume: s.sessionId, carry: { from, briefing: c.briefing }, ...told };
   }
   // Never resumed on another sign-in by itself: a new session starts there.
   return {};
@@ -46,13 +49,17 @@ export function sessionStarted(
   const before = thread.providerSession;
   const from = conversationProvider(thread);
   const { provider, account } = binding;
+  const kept = resumed || carried === "transcript" ? before?.briefing : undefined;
+  const briefing = carried === "briefing" ? carry?.briefing : kept;
   s.view.thread = {
     ...thread,
+    // `idleClosedAt` goes with this: the session has a process again.
     providerSession: {
       sessionId: session.init.sessionId,
       runtimeGeneration: generation,
       provider,
       ...(account && account !== MAIN_ACCOUNT ? { account } : {}),
+      ...(briefing ? { briefing } : {}),
     },
   };
   const say = (notice: "accountSwitch" | "freshStart", text: string) =>

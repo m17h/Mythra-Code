@@ -84,7 +84,7 @@ export async function openSession(
   };
   // A session resumes only on its own provider and account, unless the user carried it over
   // to another account (M3.38).
-  const { resume, carry } = sessionPlan(v.thread, b);
+  const { resume, carry, briefing } = sessionPlan(v.thread, b);
   const profile = await sessionProfile(io, v, generation);
   const tools = io.ports.agentTools?.sessionOpening(profile) ?? null;
   // Only a session that can delegate gets the guidance (M3.24); a child at the limit can't.
@@ -112,6 +112,7 @@ export async function openSession(
       ...(context?.skillRoots.length ? { skillRoots: context.skillRoots } : {}),
       ...(tools ? { mcpServers: tools.mcpServers } : {}),
       onSessionEvent: (e) => {
+      ...(briefing ? { briefing } : {}),
         if (e.type === "exited" && holder.live) endSession(holder.live);
         // What a resumed session had used before: earlier turns are billed already.
         if (resume && e.type === "unsolicited" && e.event.type === "usage") {
