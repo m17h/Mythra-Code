@@ -8,12 +8,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EntityOf } from "@mythra/client";
+import { git } from "@mythra/git/testing";
 import type { FakeScript, FakeTurn } from "@mythra/provider-kit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type FakeGh, fakeGh } from "./dev/fake-gh.ts";
 import { findSpawnHelper, type ProcInfo } from "./testing/engine-process.ts";
 import { armHold, clearHolds, heldAt } from "./testing/holds.ts";
-import { git, KillFixture, type Scripts, type StartedThread } from "./testing/kill-fixture.ts";
+import { KillFixture, type Scripts, type StartedThread } from "./testing/kill-fixture.ts";
 
 /** The provider that gives second opinions. */
 const reviewer = (steps: FakeTurn["steps"]): FakeScript => ({

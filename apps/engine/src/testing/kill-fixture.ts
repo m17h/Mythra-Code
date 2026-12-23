@@ -3,7 +3,7 @@
 // provider plays Claude and Codex (no paid calls) and starts through mythra-spawn, as real provider
 // trees do. `crash` ends the engine by the process this fixture spawned, and checks that everything
 // the engine had started is gone with it.
-import { type ChildProcess, execFileSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -258,15 +258,6 @@ export class KillFixture {
     rmSync(this.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
-
-export const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], {
-    cwd,
-    encoding: "utf8",
-    stdio: "pipe",
-    windowsHide: true,
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-  }).trim();
 
 /** A new repository on `main` with one commit: `notes.txt`, "hello". */
 export function newRepo(dir: string): void {

@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { git } from "@mythra/git/testing";
 import type { Checkout, DeskEntry, Item, SnapshotOf, ThreadSnapshot } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { FeatureHarness, type HarnessOptions, until } from "./test-harness.ts";
@@ -17,14 +18,6 @@ let h: FeatureHarness;
 afterEach(async () => {
   await h?.close();
 });
-
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: "pipe",
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-  }).trim();
 
 function commitAll(dir: string, files: Record<string, string>): void {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);

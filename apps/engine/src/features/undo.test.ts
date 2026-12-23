@@ -4,10 +4,9 @@
 // brings back, never silently; nothing is restored while a turn, checks or a Run session runs, or
 // once the files changed after the preview; HEAD and Git's index are never touched. A sub-agent
 // still at work in the shared checkout: `mcp/lease-group.test.ts` (M3.31).
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { initRepo } from "@mythra/git/testing";
+import { git, initRepo } from "@mythra/git/testing";
 import type { Item, ThreadSnapshot, Turn, UndoPreview } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { FeatureHarness, type HarnessOptions, until } from "./test-harness.ts";
@@ -17,14 +16,6 @@ let h: FeatureHarness;
 afterEach(async () => {
   await h?.close();
 });
-
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: "pipe",
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-  }).trim();
 
 /** A turn that waits for an approval, so the test can make the agent's edits meanwhile. */
 const editing = (id: string) => ({
