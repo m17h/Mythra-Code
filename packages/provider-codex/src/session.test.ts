@@ -409,6 +409,16 @@ describe("codex sessions", () => {
     await s.close();
   });
 
+  // quirk: CODEX-013
+  it("says a command runs in the background until Codex lists none", async () => {
+    const busy = await fake
+      .adapter({ turns: [], backgroundTerminals: [{ itemId: "dev-server", processId: "7" }] })
+      .open(fakeOpenOptions());
+    const idle = await fake.adapter({ turns: [] }).open(fakeOpenOptions());
+    expect([await busy.backgroundWork?.(), await idle.backgroundWork?.()]).toEqual([true, false]);
+    await Promise.all([busy.close(), idle.close()]);
+  });
+
   // quirk: CODEX-042, CODEX-043
   it("restarts a crashed runtime once, then pauses; refreshes only when idle", async () => {
     const a = fake.adapter(

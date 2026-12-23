@@ -1716,3 +1716,32 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Last known versions: CLI 2.1.346
 - Removal condition: `claude update` exits when it's done.
 - Source: `packages/provider-claude/src/updates.ts`, `apps/engine/src/features/program-updates.ts`
+
+### CLAUDE-089 — A resumed process writes the start of its prompt anew
+- Status: unverified
+- Seen in: SDK types (`systemPrompt.snapshot`); not measured live
+- Symptom: Mythra passes `snapshot: false`, so that edited instructions reach a resumed conversation (CLAUDE-040).
+  Claude Code then also builds its own part of the system prompt again. Parts of that can differ from last time: the
+  working folder's Git state, auto-memory, or the text itself after an update of the CLI. If one does, the
+  prompt cache of the conversation no longer matches. `snapshot: true` would keep it, but then an edited
+  instruction is ignored until the next compaction.
+- Handling: What Mythra sends is the same on every open and resume. The rest is accepted: an idle process is
+  closed only after 65 minutes, when the cache (5 minutes on an API key, an hour on a subscription) is over
+  anyway. A resume within the hour (an engine restart, a changed setting) may pay for the prompt again.
+- Proof: `packages/provider-claude/src/exactly-once.test.ts` (a resume has the same arguments and `initialize`
+  request, except for the session's id). The CLI's own part isn't tested.
+- Last known versions: CLI 2.1.346
+- Removal condition: the SDK can keep its own part and still take new instructions.
+- Source: `sdk.d.ts` (`systemPrompt`); `packages/core/src/engine/idle-close.ts`
+
+### CLAUDE-090 — A wake-up the agent scheduled exists only in its process
+- Status: unverified
+- Seen in: the tool list of CLI 2.1.346 (`subagents-off.jsonl`) and the SDK's types ("session-scoped cron tasks")
+- Symptom: `CronCreate` and `ScheduleWakeup` have the running process start a run later. They aren't in
+  `background_tasks_changed`, so a session waiting for one looks idle, and closing it would lose the wake-up silently.
+- Handling: A process whose agent called either one is never closed for being idle, also after the wake-up came or
+  was deleted. Anything else that ends it (the engine stops, a setting changes) still loses the wake-up.
+- Proof: `packages/provider-claude/src/parser.test.ts` ("knows what outlives a run"), with a hand-written call.
+- Last known versions: CLI 2.1.346
+- Removal condition: Claude Code reports its scheduled wake-ups in the stream, or keeps them across a resume.
+- Source: `packages/provider-claude/src/background.ts`

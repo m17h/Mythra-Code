@@ -308,7 +308,9 @@ Edit files has writable roots.
   arrives. Resume is refused for a thread still unloading after `thread/unsubscribe` until `thread/closed`,
   and for one archived elsewhere until it's unarchived.
 - Handling: Handle `thread/closed` by closing any open command items as ended. Before resume, wait for a
-  pending `thread/closed`; unarchive before resuming an archived thread.
+  pending `thread/closed`; unarchive before resuming an archived thread. Before Mythra closes an idle session it
+  asks `thread/backgroundTerminals/list`: a command still listed keeps it open, and so does an unreadable
+  list, unless the thread was unloaded.
 - Proof: replay fixture `thread/closed` with an open `commandExecution` item; assert the item settles.
 - Last known versions: T3 against current Codex
 - Removal condition: Codex completes items on unload.

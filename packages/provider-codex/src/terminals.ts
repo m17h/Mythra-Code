@@ -1,6 +1,7 @@
 // After a Stop, Codex ends the turn but keeps the commands it was running alive as background
 // terminals (unified exec), still writing in the checkout. These end the ones a turn started.
 // quirk: CODEX-051
+// Between turns they also tell whether a thread may lose its process (`hasTerminals`).
 import type { CodexRuntime, RuntimeSink } from "./runtime.ts";
 
 /** How long a stopped turn waits for its leftover commands (well under the engine's stop grace). */
@@ -50,5 +51,28 @@ export async function terminateTurnCommands(
     return err instanceof Error ? err.message : String(err);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Whether the thread still has a command running in the background, which ends with Codex. A list
+ * that can't be read counts as one, except for a thread Codex unloaded: its terminals are gone.
+ * quirk: CODEX-013
+ */
+export async function hasTerminals(
+  rt: CodexRuntime,
+  threadId: string,
+  sink: RuntimeSink,
+): Promise<boolean> {
+  try {
+    const params = { threadId, limit: 1 };
+    const list = await rt.request<{ data?: unknown[] } | undefined>(
+      "thread/backgroundTerminals/list",
+      params,
+      sink,
+    );
+    return (list?.data?.length ?? 0) > 0;
+  } catch {
+    return rt.alive && rt.loadedBinding(threadId) !== undefined;
   }
 }

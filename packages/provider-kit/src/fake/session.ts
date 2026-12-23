@@ -25,6 +25,7 @@ export interface FakeSessionOptions {
   onSessionEvent: OpenOptions["onSessionEvent"];
   closeGraceMs: number;
   steerSupported: boolean;
+  backgroundWork: boolean;
 }
 
 export class FakeSession implements ProviderSession {
@@ -145,6 +146,10 @@ export class FakeSession implements ProviderSession {
     if (this.#closed) throw new ProviderError("closed", "the session is closed");
     this.#tracker.claim(requestId, answer);
     await this.#write({ op: "respond", requestId, answer });
+  }
+
+  async backgroundWork(): Promise<boolean> {
+    return this.#o.backgroundWork;
   }
 
   async close(): Promise<void> {

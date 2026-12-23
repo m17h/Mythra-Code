@@ -153,6 +153,10 @@ export class CursorSession implements ProviderSession, AcpSink {
     await this.#d.proc.rpc.respond(req.rpcId, result);
   }
 
+  async backgroundWork(): Promise<boolean> {
+    return this.parser.backgroundWork;
+  }
+
   async close(): Promise<void> {
     if (this.#closed) {
       await this.#recorder?.close();

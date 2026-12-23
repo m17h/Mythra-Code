@@ -10,6 +10,7 @@ import {
   type RawFrame,
   TurnGuard,
 } from "@mythra/provider-kit";
+import { BackgroundWork } from "./background.ts";
 import { rateLimitReport } from "./limits.ts";
 import { type CanUseToolRequest, promptFor } from "./permissions.ts";
 import {
@@ -41,6 +42,8 @@ export class ClaudeParser implements FrameParser {
   version: string | null = null;
   /** Plan-limit pushes, in or out of a turn: the quota is the account's, not the run's. */
   onLimits: ((r: LimitsReport) => void) | null = null;
+  /** What outlives a run in this process. */
+  readonly background = new BackgroundWork();
   #turn: TurnState | null = null;
   #idleReported = false;
   #lastStderr = "";
@@ -144,6 +147,7 @@ export class ClaudeParser implements FrameParser {
       const report = rateLimitReport(f.rate_limit_info);
       if (report) this.onLimits?.(report);
     }
+    this.background.see(f);
     const t = this.#turn;
     if (!t) return this.#idleActivity(f);
     switch (f.type) {

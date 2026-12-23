@@ -111,6 +111,11 @@ export class CursorParser implements FrameParser {
     this.#prefix = o.requestPrefix ?? "r1";
   }
 
+  /** Something Cursor started may still be running, turn or no turn. */
+  get backgroundWork(): boolean {
+    return this.#agents.leftWork;
+  }
+
   get turnOpen(): boolean {
     return this.#guard.open;
   }

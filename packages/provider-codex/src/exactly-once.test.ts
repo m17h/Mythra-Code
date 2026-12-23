@@ -68,6 +68,12 @@ describe("Codex gets the engine's instructions exactly once per session", () => 
       // Once: the instructions aren't also in the per-thread config.
       expect(count(c.body, "MARK-RELAY")).toBe(1);
     }
+    // The rest of what makes the prompt is the same too, so its cache still counts on a resume.
+    const [started, { threadId, excludeTurns: _, ...resumed }] = opens.map((c) =>
+      JSON.parse(c.body),
+    ) as [object, Record<string, unknown>];
+    expect(threadId).toBe(id);
+    expect(resumed).toEqual(started);
     const turns = calls.filter((c) => c.method === "turn/start");
     expect(turns).toHaveLength(3);
     for (const t of turns) expect(t.body).not.toContain("MARK-");
