@@ -23,7 +23,9 @@ import {
   LandPreview,
   LocatedFile,
   ModelInfo,
+  PullRequestInfo,
   Receipt,
+  RemoteStatus,
   Request,
   RunCommandDraft,
   Thread,
@@ -234,6 +236,10 @@ export const queries = {
   "undo.preview": query(z.object({ threadId: ThreadId, turnId: TurnId }), UndoPreview),
   /** What `land.start` would do for this kept attempt right now (protocol.md §6 "Land"). */
   "land.preview": query(z.object({ threadId: ThreadId }), LandPreview),
+  /** The attempt's pull request as GitHub has it now, and whether it can be merged. */
+  "land.pullRequest": query(z.object({ threadId: ThreadId }), PullRequestInfo),
+  /** How the branch in the project folder compares with its remote. Asks the remote; changes nothing. */
+  "git.remote": query(z.object({ projectId: ProjectId }), RemoteStatus),
   "relay.preview": query(
     z.union([
       z.object({ threadId: ThreadId }),

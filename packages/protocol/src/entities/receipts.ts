@@ -223,6 +223,10 @@ export const LandPreview = z.object({
     repo: z.string().nullable(),
     remote: z.string().nullable(),
     base: z.string().nullable(),
+    /** Signing in to GitHub in Mythra is what's missing. */
+    signIn: z.boolean().optional(),
+    /** Who opens it: Mythra's own sign-in, or the GitHub CLI. */
+    via: z.enum(["mythra", "gh"]).optional(),
   }),
   /** Why Land can't start right now (a turn, a sub-agent, uncommitted files), or null. */
   blocked: z.string().nullable(),

@@ -1,0 +1,25 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7001-8a5b-3c9d2e1f0b03"
+    },
+    "args": {
+      "projectId": "prj_01JFX0PR0JECT0000000000002",
+      "branch": "main",
+      "commit": "8c1e2d3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d",
+      "tip": "1f2e3d4c5b6a79880716253443526170f1e2d3c4"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7001-8a5b-3c9d2e1f0b03",
+    "duplicate": false,
+    "appliedAt": "2026-12-23T11:20:00.000Z",
+    "watermark": "inst-7f3a.1073",
+    "revs": {},
+    "result": {
+      "state": "pushed",
+      "problem": null,
+      "signIn": false
+    }
+  }
+}

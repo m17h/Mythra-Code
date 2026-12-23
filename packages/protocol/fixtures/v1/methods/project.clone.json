@@ -1,0 +1,26 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7001-8a5b-3c9d2e1f0b01"
+    },
+    "args": {
+      "parent": "C:\\Users\\morgan\\code",
+      "source": "acme/web",
+      "name": "web"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7001-8a5b-3c9d2e1f0b01",
+    "duplicate": false,
+    "appliedAt": "2026-12-23T11:20:00.000Z",
+    "watermark": "inst-7f3a.1071",
+    "revs": {
+      "project:prj_01JFX0PR0JECT0000000000002": 1
+    },
+    "result": {
+      "projectId": "prj_01JFX0PR0JECT0000000000002",
+      "path": "C:\\Users\\morgan\\code\\web",
+      "problem": null
+    }
+  }
+}
