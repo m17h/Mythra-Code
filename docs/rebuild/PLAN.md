@@ -701,7 +701,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] G15 Agents' pages get interactive charts, links that open in the browser after a prompt, a picture of themselves for the agent, updates in place, and project images.
   - [x] G16 Web and localhost links in the chat open in the browser, and agents on every provider can ask the user questions.
   - Asked for by Morgan, 2026-12-23 ([0021](../decisions/0021-threads-run-and-first-frames.md)):
-  - [ ] H1 Search finds thread titles and the text of conversations, in two clearly separate sections; archived threads aren't searched.
+  - [x] H1 Search finds thread titles and the text of conversations, in two clearly separate sections; archived threads aren't searched.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 
