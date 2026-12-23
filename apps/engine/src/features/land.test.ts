@@ -5,7 +5,7 @@
 // pull request; a merged pull request (squashed) fast-forwards the local base and cleanup removes
 // the attempt; cleanup keeps it while a terminal holds its lease or it has uncommitted work; a
 // drain that waits (an update) lets a running Land finish; a leftover Git lock is removed only when no
-// Git command runs there.
+// Git command runs there; a Keep it blocked is finished when asked.
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -54,7 +54,11 @@ async function snap(threadId: string): Promise<ThreadSnapshot> {
 }
 
 /** A worktree attempt whose agent writes `files`, kept: the Receipt's tree, committed. */
-async function keptAttempt(projectId: string, files: Record<string, string>) {
+async function keptAttempt(
+  projectId: string,
+  files: Record<string, string>,
+  beforeKeep?: (dir: string) => void,
+) {
   const { threadId } = await h.ok<{ threadId: string }>("thread.create", {
     projectId,
     binding: { provider: "claude", model: "fake-model", permissionMode: "ask" },
@@ -72,6 +76,7 @@ async function keptAttempt(projectId: string, files: Record<string, string>) {
     { expectRev: req.rev },
   );
   const receipt = await until(async () => (await snap(threadId)).latestReceipt);
+  beforeKeep?.(dir);
   const kept = await h.ok<{ commit: string }>(
     "attempt.keep",
     { threadId, receiptId: receipt.id, message: "Change the notes\n\nKept from the attempt." },
@@ -252,6 +257,52 @@ describe("Land", () => {
     expect(await offers()).toEqual([]);
     await land(threadId, "merge");
     expect((await settled(threadId, "failed", "landed")).state).toBe("landed");
+  });
+
+  it("finishes a Keep whose index a lock blocked, once asked, so a commit no longer undoes the kept work", async () => {
+    const projectId = await start();
+    let lock = "";
+    const { threadId, dir, kept } = await keptAttempt(
+      projectId,
+      { "notes.txt": "from the attempt\n", "README.md": "kept\n" },
+      (dir) => {
+        // The agent had staged a version it then changed: neither what was there before nor what's kept.
+        writeFileSync(join(dir, "README.md"), "half done\n");
+        git(dir, "add", "README.md");
+        writeFileSync(join(dir, "README.md"), "kept\n");
+        lock = git(dir, "rev-parse", "--path-format=absolute", "--git-path", "index.lock");
+        writeFileSync(lock, "");
+        utimesSync(lock, new Date(0), new Date(0));
+      },
+    );
+    const notices = async () =>
+      (await snap(threadId)).items.filter((i) => i.type === "notice" && i.unfinishedKeep);
+    const [item] = await notices();
+    expect(item).toMatchObject({ lock, unfinishedKeep: { commit: kept } });
+    // What a plain commit would undo.
+    expect(git(dir, "diff", "--cached", "--name-status")).toBe("M\tREADME.md\nM\tnotes.txt");
+
+    // Removing the lock only makes it possible.
+    await h.ok("git.removeLock", { threadId, lock });
+    const [waiting] = await notices();
+    expect(waiting).toMatchObject({ id: item?.id, unfinishedKeep: { commit: kept } });
+    expect(waiting).not.toHaveProperty("lock");
+
+    const finish = () => h.dispatch("attempt.finishKeep", { threadId, itemId: item?.id });
+    git(dir, "update-ref", "--no-deref", "HEAD", "HEAD~1");
+    const elsewhere = git(dir, "ls-files", "-s");
+    expect(await finish()).toMatchObject({
+      ok: false,
+      error: { data: { code: "INVALID_STATE", details: { state: "headMoved" } } },
+    });
+    expect(git(dir, "ls-files", "-s")).toBe(elsewhere);
+    git(dir, "symbolic-ref", "HEAD", `refs/heads/${(await snap(threadId)).checkout?.branch}`);
+
+    expect(await finish()).toMatchObject({ ok: true });
+    expect(git(dir, "status", "--porcelain")).toBe("");
+    expect(git(dir, "rev-parse", "HEAD")).toBe(kept);
+    expect(await notices()).toEqual([]);
+    expect(await finish()).toMatchObject({ ok: false });
   });
 
   it("pushes once and opens one pull request for a double click; once squash-merged, main follows and the attempt goes", async () => {

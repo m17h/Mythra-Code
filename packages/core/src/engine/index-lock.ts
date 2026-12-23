@@ -13,6 +13,7 @@ import { loadView } from "./view.ts";
 const lockWords = {
   removed: (lock: string) => `Removed the lock a stopped Git command left behind (${lock}).`,
   gone: "Git's lock was gone already.",
+  finishKeep: "Keep isn't finished yet: use Finish Keep.",
   again: "Git's lock is gone. Try again.",
   sure: (pid: number) =>
     `A Git command is running in this project (process ${pid}), so the lock stays. Try again when it's done.`,
@@ -57,13 +58,16 @@ export async function removeLock(
         [a.threadId, a.lock],
       ),
     );
+    let unfinished = false;
     for (const item of named) {
       if (item.type !== "notice") continue;
+      unfinished ||= item.unfinishedKeep !== undefined;
       const { lock: _, ...rest } = item;
       s.updateItem(rest);
     }
     const text = r.as === "removed" ? lockWords.removed(a.lock) : lockWords.gone;
-    s.addItem({ type: "notice", turnId: null, notice: "info", text });
+    const next = unfinished ? ` ${lockWords.finishKeep}` : "";
+    s.addItem({ type: "notice", turnId: null, notice: "info", text: text + next });
     s.tx.result = { removed: r.as === "removed" };
   });
 }

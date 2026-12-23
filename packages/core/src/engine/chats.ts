@@ -53,6 +53,7 @@ const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "projectConfig.setPersonal",
   "checkout.remove",
   "attempt.keep",
+  "attempt.finishKeep",
   "attempt.tryAnother",
   "review.start",
   "land.start",

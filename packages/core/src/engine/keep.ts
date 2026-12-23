@@ -11,9 +11,18 @@
 // A retry after a crash between 3 and 4 finds HEAD already holding that commit's tree on the
 // expected parent and records it without committing again (writes are never retried blindly); it
 // only sets the index entries that commit changed, which the crash may have cut off.
+// When Git refuses to update the index (a lock), the attempt is kept all the same and the notice says what
+// is still to do (`unfinishedKeep`), which `attempt.finishKeep` does when the user asks (finish-keep.ts).
 // Keep never makes an empty commit: an attempt that changed no files has nothing to keep, and when
 // HEAD already holds the Receipt's changes (the agent committed them), HEAD is recorded as kept.
-import type { Receipt, ReceiptId, Snapshot, Task, ThreadId } from "@mythra/protocol";
+import type {
+  Receipt,
+  ReceiptId,
+  Snapshot,
+  Task,
+  ThreadId,
+  UnfinishedKeep,
+} from "@mythra/protocol";
 import type { EngineCore } from "./core.ts";
 import { checkRev, EngineError, invalidState, notFound } from "./errors.ts";
 import { acquireGitOp, fromGitError, releaseGitOp } from "./git-ops.ts";
@@ -145,6 +154,7 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
   let stale = false;
   let indexReset = true;
   let lock: string | undefined;
+  let staged: string | undefined;
   let held = false;
   try {
     const git = core.ports.git;
@@ -153,12 +163,12 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
     stale = g.stale;
     if (g.kind === "commit") {
       const o = { path: x.path, tree: g.tree, expectedHead: parent, message: a.message };
-      ({ commit, branch, indexReset, lock } = await git.keep(o));
+      ({ commit, branch, indexReset, lock, staged } = await git.keep(o));
     } else {
       commit = g.commit;
       held = g.kind === "held";
       if (!held) {
-        ({ ok: indexReset, lock } = await git.syncIndex({ path: x.path, parent, commit }));
+        ({ ok: indexReset, lock, staged } = await git.syncIndex({ path: x.path, parent, commit }));
       }
     }
   } catch (err) {
@@ -168,8 +178,10 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
     });
     throw fromGitError(err);
   }
+  const unfinished =
+    indexReset || !x.head.head ? null : { commit, parent: x.head.head, staged: staged ?? "" };
   const r = await actor.step(
-    (s) => record(core, s, { commit, branch, stale, indexReset, lock, held }),
+    (s) => record(core, s, { commit, branch, stale, unfinished, lock, held }),
     ctx.cmd,
   );
   return { tx: r.tx, commit: r.commit };
@@ -183,7 +195,7 @@ async function record(
     commit: string;
     branch: string | null;
     stale: boolean;
-    indexReset: boolean;
+    unfinished: UnfinishedKeep | null;
     lock: string | undefined;
     held: boolean;
   },
@@ -204,9 +216,10 @@ async function record(
   }
   const short = o.commit.slice(0, 7);
   const later = o.stale ? " Edits made after the Receipt stay uncommitted." : "";
-  const index = o.indexReset
-    ? ""
-    : ` Git's index couldn't be updated${o.lock ? " because it's locked" : ""}, so \`git status\` may show the kept files as staged changes.`;
+  // quirk: PLATFORM-074
+  const index = o.unfinished
+    ? ` Git's index couldn't be updated${o.lock ? " because it's locked" : ""}. Until Keep is finished, Git shows the opposite of the kept changes as staged, and committing that would undo them.`
+    : "";
   const kept = o.held
     ? `Kept at ${short} on ${branch}, which already holds these changes, so no new commit was made.`
     : `Kept as ${short} on ${branch}.`;
@@ -216,6 +229,7 @@ async function record(
     notice: "info",
     text: `${kept} Nothing was pushed.${later}${index}`,
     ...(o.lock ? { lock: o.lock } : {}),
+    ...(o.unfinished ? { unfinishedKeep: o.unfinished } : {}),
   });
   s.tx.result = { commit: o.commit, branch };
 }

@@ -5,9 +5,11 @@ import type {
   Git,
   DiffSummary as GitDiffSummary,
   GitIdentity,
+  KeepFinish,
   LockRemoval,
   NestedRepos,
   TreeChange,
+  UnfinishedKeep,
 } from "@mythra/git";
 
 /** Land (src/land) drives @mythra/git's land, remote and gh functions with these runners. */
@@ -170,6 +172,8 @@ export interface GitPort {
     indexReset: boolean;
     /** The `index.lock` that kept the index from being set, when that was why. */
     lock?: string;
+    /** When the index wasn't set: what it had, for `finishKeep`. */
+    staged?: string;
   }>;
   /**
    * Keep's index step by itself, for a `commit` on `parent` that an earlier Keep made before the
@@ -179,7 +183,9 @@ export interface GitPort {
     path: string;
     parent: string;
     commit: string;
-  }): Promise<{ ok: boolean; lock?: string }>;
+  }): Promise<{ ok: boolean; lock?: string; staged?: string }>;
+  /** The same later, when the user asks: only where nothing has changed since (PLATFORM-074). */
+  finishKeep?(path: string, o: UnfinishedKeep): Promise<KeepFinish>;
   /** How many files in a worktree have changes that aren't committed (untracked ones included). */
   uncommitted(path: string): Promise<number>;
   /** What removing a folder would free, counted in the background until it's done (M4.6). */

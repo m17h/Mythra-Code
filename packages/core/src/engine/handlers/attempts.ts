@@ -3,6 +3,7 @@
 // Opening a Receipt never marks it reviewed; only these commands do.
 import type { ReceiptId, Task, ThreadId } from "@mythra/protocol";
 import { checkRev, EngineError, invalidState } from "../errors.ts";
+import { finishKeep } from "../finish-keep.ts";
 import { keep } from "../keep.ts";
 import { parseDocs } from "../rows.ts";
 import { type HandlerTable, onThread } from "./context.ts";
@@ -43,4 +44,5 @@ export const attemptHandlers: HandlerTable = {
     }),
 
   "attempt.keep": keep,
+  "attempt.finishKeep": finishKeep,
 };
