@@ -148,8 +148,11 @@
   top: 0;
   left: 0;
   border-radius: var(--r-xs);
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-1);
+  /* Raised above its --fill-quiet track: in dark, --bg-raised alone is darker than a track on a menu */
+  background: light-dark(var(--bg-raised), oklch(0.335 var(--canvas-c) var(--canvas-h)));
+  box-shadow:
+    var(--shadow-1),
+    0 0 0 1px var(--line-1);
   transform-origin: 0 0;
   pointer-events: none;
 }
