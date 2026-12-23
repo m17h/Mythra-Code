@@ -153,8 +153,14 @@ export function readToken(name: Token, el?: Element): string {
 
 /** A length or duration token as a number (px or ms). Reduced motion is already applied. */
 export function readNumber(name: Token, el?: Element): number {
-  const value = Number.parseFloat(readToken(name, el));
-  return Number.isFinite(value) ? value : 0;
+  return toNumber(readToken(name, el));
+}
+
+/** px or ms. The production build shortens `170ms` to `.17s`, so seconds are read too. */
+export function toNumber(token: string): number {
+  const value = Number.parseFloat(token);
+  if (!Number.isFinite(value)) return 0;
+  return /[\d.]s$/.test(token) ? value * 1000 : value;
 }
 
 /** Durations in ms, from the tokens. A duration token under reduced motion reads 1 ms or a short fade. */

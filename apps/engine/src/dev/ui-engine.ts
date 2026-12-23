@@ -68,7 +68,7 @@ const slots = {
   codex: {
     model: "gpt-6.3-astra",
     slot: new RoutedSlot(
-      base("subscription", "gpt-6.3-astra", CODEX_PERMISSION_MODES, "ChatGPT Pro"),
+      base("subscription", "gpt-6.3-astra", CODEX_PERMISSION_MODES, "ChatGPT Pro 100"),
       [
         { id: "gpt-6.3-astra", label: "GPT-6.3", default: true, efforts: EFFORTS.slice(0, 4) },
         { id: "gpt-6-luna", label: "GPT-6 Luna", efforts: ["low", "high"] },
@@ -79,7 +79,7 @@ const slots = {
   claude: {
     model: "opus",
     slot: new RoutedSlot(
-      base("subscription", "opus", CLAUDE_PERMISSION_MODES, "Claude Max"),
+      base("subscription", "opus", CLAUDE_PERMISSION_MODES, "Claude Ultra"),
       [
         { id: "opus", label: `Opus ${newest}`, default: true, efforts: EFFORTS },
         { id: "fable", label: "Fable 5.2", efforts: EFFORTS },
@@ -129,7 +129,7 @@ const adapters = {
     withBillingChoice(slots.codex.slot.adapter, {
       keys: providerKeys.codex,
       signInLabel: "Your ChatGPT sign-in",
-      plan: "ChatGPT Pro",
+      plan: "ChatGPT Pro 100",
       keyLabel: "OpenAI API key",
       getKeyUrl: "https://platform.openai.com/api-keys",
       vendor: "OpenAI",
@@ -161,7 +161,7 @@ const adapters = {
     withBillingChoice(claudeSlot, {
       keys: providerKeys.claude,
       signInLabel: "Your Claude sign-in",
-      plan: "Claude Max",
+      plan: "Claude Ultra",
       keyLabel: "Anthropic API key",
       getKeyUrl: "https://console.anthropic.com/settings/keys",
       vendor: "Anthropic",

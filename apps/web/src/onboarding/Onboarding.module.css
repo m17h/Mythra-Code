@@ -25,6 +25,34 @@
   }
 }
 
+/* Left for the app (enter.ts): what it showed recedes, over its background until the app is there.
+ * The mark stays, to set off from where it is. */
+.cover[data-state="closed"][data-into] {
+  animation: none;
+}
+
+.cover[data-state="closed"][data-into] .pane {
+  animation: recede var(--dur-3) var(--ease-in) both;
+}
+
+.cover[data-state="closed"][data-into] :is(.name, .steps, .headEnd, .foot) {
+  animation: gone var(--dur-exit) linear both;
+}
+
+/* Not .name's own fade played back: that one has already run */
+@keyframes gone {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes recede {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
 .box {
   --head: var(--sp-48);
   --foot: var(--sp-64);

@@ -805,7 +805,7 @@ interface ProviderKeyInfo { label: string /* "OpenRouter API key" */; saved: boo
 // `settings.providers.<id>.billing`; a running turn keeps the billing it started with.
 interface BillingOptions { selected: BillingChoice; signInLabel: string /* "Your Claude sign-in" */ }
 type BillingChoice = "subscription" | "apiKey";
-interface AuthSource { billing: "subscription" | "apiKey" | "cloud" | "unknown"; label: string /* "ChatGPT Pro", "ANTHROPIC_API_KEY" */; fingerprint: string /* hash; changes when the account changes */ }
+interface AuthSource { billing: "subscription" | "apiKey" | "cloud" | "unknown"; label: string /* "ChatGPT Pro 100", "Claude Ultra", "API key" */; fingerprint: string /* hash; changes when the account changes */ }
 interface Capabilities {
   steer: boolean; interrupt: boolean; resume: boolean; approvals: boolean; questions: boolean; images: boolean;
   permissionModes: PermissionMode[]; efforts: string[] | null; mythraTools: boolean; nativeSubagents: boolean;

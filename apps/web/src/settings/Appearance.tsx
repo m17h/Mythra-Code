@@ -32,7 +32,7 @@ const THEME_LABEL = {
 } as const;
 const ACCENT_LABEL: Record<Accent, string> = {
   orange: "Orange",
-  amber: "Amber",
+  green: "Green",
   teal: "Teal",
   blue: "Blue",
   violet: "Violet",

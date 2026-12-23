@@ -23,6 +23,12 @@ describe("checkBilling", () => {
     });
   });
 
+  // quirk: CLAUDE-086
+  it("never shows a bare plan id, which is the same for Max and Ultra", () => {
+    const check = checkBilling({ ...live, subscriptionType: "max" }, "subscription");
+    expect(check).toMatchObject({ ok: true, auth: { label: "Claude subscription" } });
+  });
+
   // Found in the M1.9 live smoke: the email and organization were in every persisted binding.
   it("keeps the account out of the fingerprint but still tells accounts apart", () => {
     const a = checkBilling(live, "subscription");

@@ -37,7 +37,8 @@ never in the way, and only `transform` and `opacity`. The round 3.1 clips
 Measured in the prototype, the sidebar after a click: 21% of the way at 16 ms, 141 px at 50 ms,
 213 px at 100 ms, done at 233 ms. That is the feel to match.
 
-**In code.** CSS transitions use the tokens directly. Web Animations read them through
+**In code.** The production build writes `170ms` as `.17s`: read a token through `readNumber`, never `parseFloat`.
+CSS transitions use the tokens directly. Web Animations read them through
 `timing("dur-4", "ease-glide")` from `src/theme/tokens.ts`, so both run on one clock and reduced motion
 is one switch.
 
@@ -89,7 +90,7 @@ is one switch.
 | **Toast** | rises `--rise` and fades, `--dur-3` out | fades, 120 ms; the rest close the gap after `--delay-room` |
 | **Tooltip** | fades in, `--dur-1`, after 450 ms; instantly while warm | disappears at once |
 | **Disclosure** (work log, agents record, project fold) | the chevron turns (`--dur-3`, snap); rows fade in (`--dur-2`, 24 ms apart) and what follows moves down (FLIP, `--dur-4` glide) | the reverse |
-| **First-run setup, and the tour** | fades in over the window, `--dur-2` | fades, `--dur-layer-exit` |
+| **First-run setup, and the tour** | fades in over the window, `--dur-2` | left for the app: [the way in](#the-first-run). Closed over what was under it (the tour, or a setup opened again): fades, `--dur-layer-exit` |
 
 ## The first run
 
@@ -99,8 +100,15 @@ is one switch.
 | Welcome → first step | the big mark travels to the top corner and becomes the small one (560 ms, eased in and out): a long way, so slower than a step |
 | Step to step | the old step fades and moves `--nudge`; the new one comes in from `--push`, `--dur-4` glide, its parts `--stagger` apart. Back mirrors it. The top and the foot stay still |
 | A tour stop | the names make room with FLIP; the picture plays once, on 260 ms beats, and rests on a frame that says it all. Nothing loops |
+| Setup → the app | 820 ms, once (`onboarding/enter.ts`). The step shrinks to 0.97 and fades (`--dur-3`), the top and foot fade (`--dur-exit`). From the first frame the small mark leaves its corner, over everything, and grows into New thread's (660 ms, eased in and out). The sidebar slides in with it (580 ms, after 80), the toolbar fades in (300 ms, after 300), and the heading, the composer and the row under it rise 28 px and fade in (420 ms, 60 ms apart, after 280). The composer has the focus from the start |
 
-Under Reduced the scene still plays (decisions/0017) and the words fade in whole; the mark doesn't travel, and each picture starts on its last frame.
+- The setup's background is the app's canvas, so it's just taken away: at once, or when a page that's still loading
+  or a closing Settings is done (420 ms at most).
+- **Start your first thread, Skip the tour, Finish later, Esc and Look around first** all go this way. From the welcome it's
+  the big mark that shrinks into New thread's. On a page other than New thread the page rises as one piece and no mark travels.
+- Ctrl+B, or opening the setup again, drops what still runs.
+
+Under Reduced the scene still plays (decisions/0017) and the words fade in whole; the marks don't travel, the setup only fades away at its end, and each picture starts on its last frame.
 
 ## Moments inside a thread
 

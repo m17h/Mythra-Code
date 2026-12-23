@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import type { AuthSource } from "@mythra/protocol";
 import { type LimitsReport, ProviderError, windowName } from "@mythra/provider-kit";
+import { chatgptLabel } from "./plan.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
 export type CodexMode = "shared" | "isolated";
@@ -36,7 +37,8 @@ export function accountFromRead(result: unknown): AccountInfo {
         ...(str(acc.email)?.includes("@") ? { email: str(acc.email) as string } : {}),
         auth: {
           billing: "subscription",
-          label: plan ? `ChatGPT (${plan})` : "ChatGPT",
+          // Its plan by name, never Codex's id ("prolite"). quirk: CODEX-077
+          label: chatgptLabel(plan),
           fingerprint: `codex:chatgpt:${short(who)}`,
         },
       };

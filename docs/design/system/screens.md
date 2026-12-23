@@ -25,7 +25,7 @@ and one thing to do.
 4. **Project.** Add project's folder form. Once there is a project, the step lists what was added. The rest of the
    project's setup waits in its settings. Someone with projects already reads "You already have 2 projects" and goes on
    with **Continue**; someone back without any is told that 1.x projects don't come along.
-5. **Look.** Light or dark, as pictures, the accent, and the default model (the first favorite).
+5. **Look.** Light (a new install starts in it) or dark, as pictures, the accent, and the default model (the first favorite).
 6. **Tour.** "How it works": six names, the current one with its two or three lines and its keys, beside a picture
    made of the app's own parts: start a thread, decide what it may do, sub-agents, Feedback, Keep and Land, the
    Inbox. The pictures show the user's own models. Under 980 px the words go over the picture, one stop at a time.
@@ -33,7 +33,8 @@ and one thing to do.
 **Already done** shows as done: a ready agent, a GitHub sign-in and a project each tick their step along the top before
 it comes up, and the step itself only asks to **Continue**.
 
-The last button is **Start your first thread** (**Start working** for someone who's back), which opens New thread on the project just added.
+The last button is **Start your first thread** (**Start working** for someone who's back), which opens New thread on the project just added, ready to type in
+([motion.md](motion.md#the-first-run) has the way there).
 
 - **Who sees it.** Everyone, once: the engine starts it on the first start that has it, for a new data folder and for one
   from before it, and keeps the step (`settings.onboarding`). A restart opens on the same step until it's left or finished.

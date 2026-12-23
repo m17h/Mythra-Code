@@ -94,7 +94,10 @@ export function checkBilling(account: unknown, selected: ClaudeBilling): Billing
   if (subscriptionType === "" && tokenSource !== "claude.ai") {
     return tokenSource === "none" || !who ? refuse("noCredential") : refuse("subscriptionMismatch");
   }
-  const plan = subscriptionType || "Claude subscription";
+  // The CLI names the plan itself ("Claude Ultra"). A bare id ("max") would name the wrong one: it's
+  // `max` for Ultra too. quirk: CLAUDE-086
+  const named = subscriptionType !== "" && !/^[a-z0-9_]+$/.test(subscriptionType);
+  const plan = named ? subscriptionType : "Claude subscription";
   const identity = [a.email, a.organization]
     .filter(isStr)
     .map((s) => s.toLowerCase())
