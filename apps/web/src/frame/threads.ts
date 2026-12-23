@@ -49,3 +49,13 @@ export function initials(name: string): string {
   const two = words.length > 1 ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}` : name.slice(0, 2);
   return two.toLowerCase();
 }
+
+/** The projects whose Desk entries differ between two Desks: entries keep their object until they change. */
+export function deskMoved(before: readonly DeskEntry[], after: readonly DeskEntry[]): Set<string> {
+  const old = new Set(before);
+  const now = new Set(after);
+  const moved = new Set<string>();
+  for (const e of before) if (!now.has(e)) moved.add(e.projectId);
+  for (const e of after) if (!old.has(e)) moved.add(e.projectId);
+  return moved;
+}

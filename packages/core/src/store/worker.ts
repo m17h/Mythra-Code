@@ -38,12 +38,16 @@ function serve(opened: ReturnType<typeof start>, port: MessagePort) {
         return runTransaction(db, req.tx);
       case "all":
         return allRows(db, req.sql, req.params);
-      case "read":
+      case "read": {
         // One message is one consistent read: no transaction can commit in between.
-        return {
-          seq: currentSeq(db),
-          results: req.queries.map((q) => allRows(db, q.sql, q.params)),
-        };
+        const results: unknown[][] = [];
+        for (const { sql, params, idsOf } of req.queries) {
+          const from = idsOf === undefined ? null : (results[idsOf] as { id: string }[]);
+          const ids = from && { ids: JSON.stringify(from.map((r) => r.id)) };
+          results.push(allRows(db, sql, ids ?? params));
+        }
+        return { seq: currentSeq(db), results };
+      }
       case "cursorOpen":
         return cursors.open(req.sql, req.params);
       case "cursorNext":

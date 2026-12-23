@@ -37,19 +37,33 @@ export function useMinute(): number {
 
 let version = 0;
 const bumpListeners = new Set<() => void>();
+/** Per project, the last version that concerned it; `everyProject` counts for all of them. */
+const byProject = new Map<string, number>();
+let everyProject = 0;
 
-/** Ask every sidebar thread list to re-read (a thread was created, archived, or the Desk moved). */
-export function bumpThreads() {
+/**
+ * Ask the thread lists to re-read (a thread was created, archived, or the Desk moved). Given
+ * `projects`, the sidebar re-reads only those projects' lists.
+ */
+export function bumpThreads(projects?: ReadonlySet<string>) {
   version++;
+  if (projects) for (const id of projects) byProject.set(id, version);
+  else everyProject = version;
   for (const l of bumpListeners) l();
 }
 
+function onBump(l: () => void) {
+  bumpListeners.add(l);
+  return () => {
+    bumpListeners.delete(l);
+  };
+}
+
 export function useThreadsVersion(): number {
-  return useSyncExternalStore(
-    (l) => {
-      bumpListeners.add(l);
-      return () => bumpListeners.delete(l);
-    },
-    () => version,
-  );
+  return useSyncExternalStore(onBump, () => version);
+}
+
+/** Changes when this project's threads should be read again. */
+export function useProjectThreadsVersion(projectId: string): number {
+  return useSyncExternalStore(onBump, () => Math.max(everyProject, byProject.get(projectId) ?? 0));
 }

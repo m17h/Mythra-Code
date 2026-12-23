@@ -12,7 +12,7 @@ import { logFor } from "./log.ts";
 import { RunPanel } from "./RunPanel.tsx";
 import { runView, useRunShared } from "./runState.ts";
 import { TerminalPanel, useTerminalTheme } from "./TerminalPanel.tsx";
-import { disposeHost } from "./terminals.ts";
+import { disposeHost, loadTerminals } from "./terminalHost.ts";
 
 /**
  * The drawer's inside (screens.md › The Run and Terminal drawer): the header (tabs · + · spacer ·
@@ -59,6 +59,7 @@ export function DrawerContent({ threadId, hide }: { threadId: string; hide: Reac
     busy.current = true;
     setTermError(null);
     setOpening("new");
+    void loadTerminals();
     const body = self.current?.querySelector<HTMLElement>(`.${styles.body}`);
     const cols = Math.max(20, Math.floor((body?.clientWidth ?? 800) / 7.8));
     const rows = Math.max(5, Math.floor((body?.clientHeight ?? 240) / 18));

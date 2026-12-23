@@ -245,10 +245,24 @@ export class UsageFeature {
     return {};
   }
 
+  /**
+   * Today's and this month's totals. It's asked for after every usage report, so SQLite adds up the
+   * month and only its sums are priced here, not each of its (many thousand) records. A sum covers
+   * one model on one UTC day, over which a price doesn't change, on one side of today's start.
+   */
   async #summary(): Promise<UsageSummary> {
     const now = new Date(this.#a.host.ports.clock.now());
     const monthStart = rangePeriod("month", now, this.#timeZone).start.toISOString();
-    const records = await this.#records(monthStart);
+    const today = dayPeriod(now, this.#timeZone).start.toISOString();
+    const rows = await this.#a.store.all<RecordRow>(
+      `SELECT min(id) AS id, min(at) AS at, provider, model, billing,
+          sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens,
+          sum(cached_input_tokens) AS cached_input_tokens, sum(reasoning_tokens) AS reasoning_tokens
+        FROM usage_records WHERE day >= ? AND at >= ?
+        GROUP BY day, provider, model, billing, at >= ?`,
+      [monthStart.slice(0, 10), monthStart, today],
+    );
+    const records = rows.map(toRecord);
     return summarize(records, { table: this.#pricing(), timeZone: this.#timeZone, now });
   }
 

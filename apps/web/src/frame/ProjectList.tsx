@@ -1,8 +1,9 @@
-import { type EntityOf, selectThread } from "@mythra/client";
+import { type EntityOf, selectDesk, selectThread } from "@mythra/client";
 import { attemptTitle, type ProjectId, type ThreadId } from "@mythra/protocol";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
+  memo,
   type RefObject,
   useEffect,
   useLayoutEffect,
@@ -30,10 +31,10 @@ import { useToast } from "../ui/Toast.tsx";
 import { EditButton, PickRow } from "./cleanup/EditBar.tsx";
 import { useGoing } from "./cleanup/removing.ts";
 import { useCleanup } from "./cleanup/selection.tsx";
-import { bumpThreads, useMinute, useThreadsVersion } from "./clock.ts";
+import { bumpThreads, useMinute, useProjectThreadsVersion } from "./clock.ts";
 import { EMPTY_BLOCK, FIRST_BLOCK, glideBlock } from "./projectsGlide.tsx";
 import styles from "./Sidebar.module.css";
-import { age, initials, sidebarThreads, threadGlyph } from "./threads.ts";
+import { age, deskMoved, initials, sidebarThreads, threadGlyph } from "./threads.ts";
 
 type Project = EntityOf<"project">;
 type Thread = EntityOf<"thread">;
@@ -53,12 +54,18 @@ export function ProjectList() {
   const canEdit =
     useCapability("cleanup") && (list.length > 0 || (chats ? shown(chats.id).length > 0 : false));
 
-  // The Desk moves when a thread starts, finishes or needs you: re-read the lists (coalesced).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every Desk change, by design
+  // The Desk moves when a thread starts, finishes or needs you: re-read the lists of the projects
+  // it moved in (coalesced). The first Desk counts as a move from an empty one.
+  const entries = useSelector(selectDesk);
+  const seen = useRef<typeof entries>([]);
   useEffect(() => {
-    const t = window.setTimeout(bumpThreads, 250);
+    const t = window.setTimeout(() => {
+      const moved = deskMoved(seen.current, entries);
+      seen.current = entries;
+      if (moved.size) bumpThreads(moved);
+    }, 250);
     return () => window.clearTimeout(t);
-  }, [desk]);
+  }, [entries]);
 
   const box = useRef<HTMLElement>(null);
   const onKey = useRovingRows(box);
@@ -159,7 +166,7 @@ function ProjectGroup({
   };
   const onPlan = useLocation().pathname === `/projects/${project.id}/plan`;
   const { threads, error, refresh } = useThreads(project.id as ProjectId);
-  const version = useThreadsVersion();
+  const version = useProjectThreadsVersion(project.id);
   const now = useMinute();
   const [collapsed, setCollapsed] = useState(false);
   const listed = useMemo(() => sidebarThreads(threads), [threads]);
@@ -291,7 +298,8 @@ function RowMark({ thread, kind }: { thread: Thread; kind: ReturnType<typeof thr
   );
 }
 
-export function ThreadRow({
+/** Memoised: a sidebar holds hundreds, and a Desk change is about one or two. */
+export const ThreadRow = memo(function ThreadRow({
   thread,
   glyph,
   age: shownAge,
@@ -305,7 +313,6 @@ export function ThreadRow({
   agentId: string | undefined;
 }) {
   const navigate = useNavigate();
-  const params = useParams({ strict: false }) as { threadId?: string };
   const archive = useCommand("thread.archive");
   const toast = useToast();
   const agentTitle = useSelector((s) => (agentId ? selectThread(s, agentId)?.title : undefined));
@@ -316,7 +323,7 @@ export function ThreadRow({
     if (!done) return;
     bumpThreads();
     if (!archived) return;
-    if (params.threadId === thread.id) void navigate({ to: "/new" });
+    if (current || agentId) void navigate({ to: "/new" });
     toast({
       text: `Archived “${name}”`,
       action: { label: "Undo", run: () => void setArchived(false) },
@@ -373,4 +380,4 @@ export function ThreadRow({
       )}
     </>
   );
-}
+});

@@ -3,7 +3,7 @@
 // writer connection, so transactions are serialized by construction.
 //
 // Worker-loadable: Node built-ins and relative files only.
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { CommandIdReused, classifySqliteError, GuardFailed } from "./errors.ts";
 import type { CommittedChange, SqlParams, TxMessage, TxReply } from "./messages.ts";
 
@@ -34,16 +34,39 @@ export function openWriter(path: string): DatabaseSync {
   return db;
 }
 
+/** Statements kept ready per connection: every SQL text the engine repeats, with room to spare. */
+const MAX_STATEMENTS = 256;
+const statements = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
+
+/**
+ * The statement for `sql`, compiled once per connection. The engine repeats the same few dozen texts,
+ * and compiling one costs more than running it. Texts built from a list (`IN (?, ?)`) vary, so the
+ * least recently used statement goes when the cache is full.
+ */
+function prepared(db: DatabaseSync, sql: string): StatementSync {
+  let cache = statements.get(db);
+  if (!cache) {
+    cache = new Map();
+    statements.set(db, cache);
+  }
+  let stmt = cache.get(sql);
+  if (stmt) cache.delete(sql);
+  else stmt = db.prepare(sql);
+  cache.set(sql, stmt);
+  if (cache.size > MAX_STATEMENTS) cache.delete(cache.keys().next().value as string);
+  return stmt;
+}
+
 /** Runs one statement with either positional or named parameters. */
 export function runWrite(db: DatabaseSync, sql: string, params: SqlParams | undefined) {
-  const stmt = db.prepare(sql);
+  const stmt = prepared(db, sql);
   if (params === undefined) return stmt.run();
   if (Array.isArray(params)) return stmt.run(...(params as SQLInputValue[]));
   return stmt.run(params as Record<string, SQLInputValue>);
 }
 
 export function allRows(db: DatabaseSync, sql: string, params: SqlParams | undefined): unknown[] {
-  const stmt = db.prepare(sql);
+  const stmt = prepared(db, sql);
   if (params === undefined) return stmt.all();
   if (Array.isArray(params)) return stmt.all(...(params as SQLInputValue[]));
   return stmt.all(params as Record<string, SQLInputValue>);
@@ -51,19 +74,18 @@ export function allRows(db: DatabaseSync, sql: string, params: SqlParams | undef
 
 /** The last change sequence ever assigned (0 for an empty log). Survives pruning of `changes`. */
 export function currentSeq(db: DatabaseSync): number {
-  const row = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'changes'").get() as
+  const row = prepared(db, "SELECT seq FROM sqlite_sequence WHERE name = 'changes'").get() as
     | { seq: number }
     | undefined;
   return row?.seq ?? 0;
 }
 
 function findReceipt(db: DatabaseSync, principal: string, commandId: string) {
-  return db
-    .prepare(
-      `SELECT payload_hash, outcome, result, change_seq, applied_at
+  return prepared(
+    db,
+    `SELECT payload_hash, outcome, result, change_seq, applied_at
        FROM command_receipts WHERE principal = ? AND command_id = ?`,
-    )
-    .get(principal, commandId) as StoredReceipt | undefined;
+  ).get(principal, commandId) as StoredReceipt | undefined;
 }
 
 export function runTransaction(db: DatabaseSync, tx: TxMessage): TxReply {
@@ -105,7 +127,8 @@ function apply(db: DatabaseSync, tx: TxMessage): TxReply {
     }
   });
 
-  const insertChange = db.prepare(
+  const insertChange = prepared(
+    db,
     `INSERT INTO changes (at, principal, command_id, op, entity_type, entity_id, body)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
@@ -125,7 +148,8 @@ function apply(db: DatabaseSync, tx: TxMessage): TxReply {
   const seq = committed.at(-1)?.seq ?? currentSeq(db);
 
   if (cmd) {
-    db.prepare(
+    prepared(
+      db,
       `INSERT INTO command_receipts
          (principal, command_id, method, payload_hash, outcome, result, change_seq, applied_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

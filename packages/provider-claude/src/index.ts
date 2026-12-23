@@ -4,7 +4,7 @@ export { type ClaudeAdapterOptions, claudeCapabilities, createClaudeAdapter } fr
 export { type BillingCheck, type ClaudeBilling, checkBilling } from "./billing.ts";
 export { type ResolvedBinary, resolveClaudeBinary } from "./binary.ts";
 export { buildClaudeEnv, withClaudeEnv } from "./env.ts";
-export { checkToolDescription, mythraMcpServer, TOOL_DESCRIPTION_BUDGET } from "./mcp.ts";
+export { checkToolDescription, TOOL_DESCRIPTION_BUDGET } from "./mcp.ts";
 export { CLAUDE_PERMISSION_MODES } from "./permissions.ts";
 export { MIN_CLAUDE_VERSION } from "./version.ts";
 

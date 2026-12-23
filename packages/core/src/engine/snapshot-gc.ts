@@ -21,6 +21,7 @@
 import { existsSync } from "node:fs";
 import type { HostId } from "@mythra/protocol";
 import type { EngineCore } from "./core.ts";
+import { type Periodic, periodic } from "./periodic.ts";
 import type { GitPort } from "./ports.ts";
 
 export const SNAPSHOT_GC = {
@@ -105,24 +106,6 @@ export async function collectSnapshotGarbage(
   return { deleted };
 }
 
-/** Runs GC a minute after start, then every few hours; `stop` waits for a pass in progress. */
-export function scheduleSnapshotGc(core: EngineCore): { stop(): Promise<void> } {
-  let stopped = false;
-  let running: Promise<unknown> = Promise.resolve();
-  let cancel = core.ports.clock.setTimer(SNAPSHOT_GC.firstAfterMs, tick);
-  function tick(): void {
-    if (stopped) return;
-    running = collectSnapshotGarbage(core)
-      .catch((err) => core.log("snapshot gc failed", err))
-      .finally(() => {
-        if (!stopped) cancel = core.ports.clock.setTimer(SNAPSHOT_GC.everyMs, tick);
-      });
-  }
-  return {
-    async stop() {
-      stopped = true;
-      cancel();
-      await running;
-    },
-  };
-}
+/** Runs GC a minute after start, then every few hours. */
+export const scheduleSnapshotGc = (core: EngineCore): Periodic =>
+  periodic(core, "snapshot gc", SNAPSHOT_GC, () => collectSnapshotGarbage(core));

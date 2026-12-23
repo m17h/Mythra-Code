@@ -299,16 +299,18 @@ async function threadSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSn
 
 /**
  * Threads that can have a Desk entry: not idle (lifecycle.md §11), with a Receipt to review, or
- * owning held results or waiting follow-ups. Only those are read.
+ * owning held results or waiting follow-ups. Only those are read. Finding them looks at every
+ * thread, so it's done once and the other reads take their ids.
  */
-const BUSY = `SELECT id FROM threads WHERE state = 'open' AND (json_extract(doc, '$.activity') != 'idle'
+const BUSY_THREADS = `SELECT id, doc FROM threads WHERE state = 'open' AND (json_extract(doc, '$.activity') != 'idle'
   OR (json_extract(doc, '$.review') = 'unreviewed' AND json_extract(doc, '$.latestReceiptId') IS NOT NULL)
   OR id IN (SELECT owner_thread_id FROM follow_ups WHERE status = 'waiting')
   OR id IN (SELECT parent_thread_id FROM parent_wakes WHERE state = 'held'))`;
 
+const BUSY = "SELECT value FROM json_each(:ids)";
+
 async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
-  const { watermark, results } = await ctx.store.read([
-    { sql: `SELECT doc FROM threads WHERE id IN (${BUSY})` },
+  const ofBusy: { sql: string }[] = [
     {
       sql: `SELECT doc FROM projects WHERE id IN (SELECT project_id FROM threads WHERE id IN (${BUSY}))`,
     },
@@ -328,6 +330,10 @@ async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
     },
     ...reviewReadsFor(BUSY),
     ...followUpDeskReadsFor(BUSY),
+  ];
+  const { watermark, results } = await ctx.store.read([
+    { sql: BUSY_THREADS },
+    ...ofBusy.map(({ sql }) => ({ sql, idsOf: 0 })),
   ]);
   const byId = <T extends { id: string }>(rows: Row[] | undefined) =>
     new Map(parseDocs<T>(rows ?? []).map((x) => [x.id, x]));

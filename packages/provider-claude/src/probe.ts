@@ -1,7 +1,7 @@
 // The passive probe: start Claude Code, read its initialize answer (account, models, version) and
 // close it, without a model request, a session file, settings hooks or MCP servers.
 // quirk: CLAUDE-063
-import { type ModelInfo, query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { ModelInfo, Query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ProcessLauncher, ProviderProcess } from "@mythra/provider-kit";
 import { managedMcpPresent } from "./options.ts";
 import { bridgeSpawn } from "./spawn-bridge.ts";
@@ -47,6 +47,7 @@ function idlePrompt(stop: AbortSignal): AsyncIterable<SDKUserMessage> {
 }
 
 export async function probeClaude(input: ProbeInput): Promise<ProbeResult> {
+  const { query } = await import("./sdk.ts");
   const stop = new AbortController();
   let proc: ProviderProcess | null = null;
   const q = query({
@@ -118,7 +119,7 @@ export async function probeClaude(input: ProbeInput): Promise<ProbeResult> {
  * large histories. Experimental in the SDK, so a missing method or a failure reads as unknown.
  * quirk: CLAUDE-048
  */
-async function readUsage(q: ReturnType<typeof query>, aborted: Promise<never>): Promise<unknown> {
+async function readUsage(q: Query, aborted: Promise<never>): Promise<unknown> {
   const read = (q as Partial<typeof q>).usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
   if (typeof read !== "function") return null;
   let timer: NodeJS.Timeout | undefined;

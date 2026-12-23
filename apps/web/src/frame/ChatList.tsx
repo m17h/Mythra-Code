@@ -11,7 +11,7 @@ import { IconButton } from "../ui/Button.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { PickAll, PickRow } from "./cleanup/EditBar.tsx";
 import { groupChecked, useCleanup } from "./cleanup/selection.tsx";
-import { useMinute, useThreadsVersion } from "./clock.ts";
+import { useMinute, useProjectThreadsVersion } from "./clock.ts";
 import { ThreadRow, useRovingRows } from "./ProjectList.tsx";
 import { glideBlock, LAST_BLOCK } from "./projectsGlide.tsx";
 import styles from "./Sidebar.module.css";
@@ -78,7 +78,7 @@ function Hint() {
 function ChatRows({ space, desk }: { space: EntityOf<"project">; desk: Desk }) {
   const params = useParams({ strict: false }) as { threadId?: string; agentId?: string };
   const { threads, error, refresh } = useThreads(space.id as ProjectId);
-  const version = useThreadsVersion();
+  const version = useProjectThreadsVersion(space.id);
   const now = useMinute();
   const rows = useMemo(() => sidebarThreads(threads), [threads]);
   const cleanup = useCleanup();
