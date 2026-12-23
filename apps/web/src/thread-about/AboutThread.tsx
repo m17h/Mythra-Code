@@ -21,7 +21,6 @@ import { useCapability, useTask } from "./data.ts";
 import { FollowUps } from "./FollowUps.tsx";
 import { PlanItem } from "./PlanItem.tsx";
 import { Related } from "./Related.tsx";
-import { SeesSlot } from "./SeesSlot.tsx";
 import { clock } from "./words.ts";
 
 type Thread = EntityOf<"thread">;
@@ -47,7 +46,6 @@ export function AboutThread({ thread, close }: { thread: Thread; close: () => vo
       <DoneWhen threadId={thread.id} close={close} />
       <FollowUps threadId={thread.id} projectId={thread.projectId} openThread={openThread} />
       <Related thread={thread} openThread={openThread} />
-      <SeesSlot threadId={thread.id} />
       <Actions thread={thread} close={close} />
     </>
   );

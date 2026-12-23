@@ -13,7 +13,7 @@ export type GalleryEntry =
       title: string;
       /** The `mythra_show` item, when the visual is one; fenced blocks carry their content. */
       item?: ItemOf<"visual">;
-      /** Every version of it that is here, when there are several (Versions.tsx). */
+      /** Every version of it that is here, when there are several (VisualRow.tsx). */
       versions?: readonly ItemOf<"visual">[] | undefined;
       content?: string;
     }

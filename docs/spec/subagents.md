@@ -56,7 +56,8 @@ PLAN §2 says "a session token for each run". Claude's SDK and Codex's config fi
   `ceiling` (the thread's permission mode when the run started), and a `capabilities` set. A child at
   maximum depth isn't given `delegate`.
 - **One handler per tool.** `apps/engine/src/mcp/tools.ts` checks a call's arguments and hands it to the engine
-  side: `delegation/agent.ts` and `followups/agent.ts` in `packages/core/src`.
+  side: `delegation/agent.ts` and `followups/agent.ts` in `packages/core/src`. Its access (`read`, `mutate` or
+  `mutate-child`) is declared with its schema, in `packages/protocol/src/mcp/delegation.ts`.
 - **Tools can't Keep or Land, or answer Morgan's requests** (PLAN §2). The one exception is
   `mythra_request_answer`: a parent answers its own children's approvals and questions, within its own
   access (§4.5, decisions/0006).
