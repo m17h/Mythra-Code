@@ -11,6 +11,8 @@ import { entityIdOf, type ItemPaging, type Store } from "./store.ts";
 /** As many as the snapshot has (protocol.md §3.4). */
 const KEEP_ITEMS = 100;
 const KEEP_TURNS = 20;
+/** The most one `thread.items` returns. */
+const MOST_ITEMS = 200;
 /** A turn in one of these always stays, as in the snapshot. */
 const LIVE: ReadonlySet<string> = new Set([
   "queued",
@@ -39,7 +41,8 @@ export class ItemPages {
     this.isOpen = isOpen;
   }
 
-  async loadOlder(threadId: string, limit = 100): Promise<void> {
+  /** One page, or with `downTo` as many as it takes to hold the item at that `seq`, at once. */
+  async loadOlder(threadId: string, limit = 100, downTo?: number): Promise<void> {
     const { store } = this;
     const holder = holderOf(threadId);
     if (!this.isOpen(holder)) {
@@ -57,20 +60,25 @@ export class ItemPages {
     store.update((tx) => tx.setPaging(threadId, pending));
     const current = () => store.getSnapshot().itemPaging.get(threadId) === pending;
     try {
-      const page = await this.fetch({
-        threadId,
-        ...(oldest === undefined ? {} : { beforeSeq: oldest }),
-        limit,
-      });
+      const read = (before: number | undefined, limit: number) =>
+        this.fetch({ threadId, ...(before === undefined ? {} : { beforeSeq: before }), limit });
+      let page = await read(oldest, downTo === undefined ? limit : MOST_ITEMS);
+      const pages = [page];
+      while (downTo !== undefined && page.hasMore && current()) {
+        const first = page.items[0]?.seq;
+        if (first === undefined || first <= downTo) break;
+        page = await read(first, MOST_ITEMS);
+        pages.push(page);
+      }
       store.update((tx) => {
         if (!current()) return;
-        for (const item of page.items) {
+        for (const item of pages.flatMap((p) => p.items)) {
           if (item.threadId !== threadId || tx.get("item", item.id)) continue;
           const now = changed.has(item.id) ? changed.get(item.id) : item;
           if (now) tx.upsert(holder, "item", entityIdOf("item", item), now);
         }
         // How older turns ended and which model ran them: the snapshot has only the latest ones.
-        for (const turn of page.turns ?? []) {
+        for (const turn of pages.flatMap((p) => p.turns ?? [])) {
           if (turn.threadId !== threadId || tx.get("turn", turn.id)) continue;
           tx.upsert(holder, "turn", entityIdOf("turn", turn), turn);
         }

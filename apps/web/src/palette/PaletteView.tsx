@@ -1,5 +1,5 @@
 // The command palette (keyboard.md › Ctrl+K; primitives.md › Search field): one field over the
-// threads, agents at work, actions, projects and Settings sections, each with the keys that do the
+// threads, what was said in them, agents at work, actions, projects and Settings sections, each with the keys that do the
 // same. It's modal: the app under it is inert and hears no keys, Tab stays in the field, Esc
 // closes, and focus is back where it was before the chosen item runs.
 import {
@@ -16,16 +16,11 @@ import {
 import { Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { IS_MAC, matches } from "../ui/keys.ts";
+import type { FoundMessages } from "./messages.tsx";
 import styles from "./Palette.module.css";
-import { type Mark, markParts, rankPalette } from "./rank.ts";
-import { GROUPS, type PaletteCommand, type PaletteItem } from "./types.ts";
-
-const OPTIONS = {
-  groups: GROUPS,
-  limits: { Threads: 30, Agents: 10 },
-  // A command, a project or a section that matches as well as a thread title comes first.
-  weights: { Actions: 1.1, Projects: 1.05, Settings: 1.05 },
-};
+import { PaletteRow } from "./Row.tsx";
+import { paletteSections } from "./sections.ts";
+import type { PaletteCommand, PaletteItem } from "./types.ts";
 
 /**
  * A held key never answers two requests: after Enter runs an item, its repeats are swallowed until
@@ -50,19 +45,6 @@ function holdEnter() {
   window.addEventListener("blur", done);
 }
 
-function Marked({ text, marks }: { text: string; marks: readonly Mark[] }) {
-  let at = 0;
-  return (
-    <>
-      {markParts(text, marks).map((part) => {
-        const key = at;
-        at += part.text.length;
-        return part.mark ? <mark key={key}>{part.text}</mark> : <span key={key}>{part.text}</span>;
-      })}
-    </>
-  );
-}
-
 export function PaletteView({
   open,
   state,
@@ -71,6 +53,8 @@ export function PaletteView({
   items,
   loading = false,
   error,
+  messages = null,
+  onQuery,
 }: {
   /** False while it plays its exit. */
   open: boolean;
@@ -82,11 +66,22 @@ export function PaletteView({
   /** The threads are still being read; `error` when reading them failed. */
   loading?: boolean;
   error?: string | undefined;
+  /** What was found in the conversations for what `onQuery` heard; null while nothing is searched. */
+  messages?: FoundMessages | null;
+  onQuery?: (query: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string>();
-  const groups = useMemo(() => rankPalette(items, query, OPTIONS), [items, query]);
-  const rows = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const noThreads = error
+    ? `Couldn't load the threads: ${error}`
+    : loading
+      ? "Loading threads…"
+      : undefined;
+  const sections = useMemo(
+    () => paletteSections(items, query, messages, noThreads),
+    [items, query, messages, noThreads],
+  );
+  const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   const at = Math.max(
     0,
     rows.findIndex((r) => r.item.id === activeId),
@@ -119,10 +114,11 @@ export function PaletteView({
     held.current = true;
     if (appRoot.current) appRoot.current.inert = true;
     setQuery("");
+    onQuery?.("");
     setActiveId(undefined);
     field.current?.focus({ preventScroll: true });
     return release;
-  }, [open, appRoot, release]);
+  }, [open, appRoot, release, onQuery]);
 
   // A row moved to by the keys scrolls into view (the first one with its group's name); one under
   // the pointer stays where it is. The bottom edge fades while more rows wait below.
@@ -203,17 +199,18 @@ export function PaletteView({
             ref={field}
             className={styles.field}
             role="combobox"
-            aria-label="Search threads, projects and commands"
+            aria-label="Search threads, conversations and commands"
             aria-expanded="true"
             aria-controls={`${id}-list`}
             aria-autocomplete="list"
             aria-activedescendant={active ? optionId(at) : undefined}
-            placeholder="Search threads, projects and commands"
+            placeholder="Search threads, conversations and commands"
             autoComplete="off"
             spellCheck={false}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              onQuery?.(e.target.value);
               setActiveId(undefined);
               fromKeys.current = true;
             }}
@@ -227,54 +224,55 @@ export function PaletteView({
             el.dataset.below = String(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
           }}
         >
-          {error && !threadsShown ? (
-            <p className={styles.note}>Couldn't load the threads: {error}</p>
-          ) : loading && !threadsShown && !query.trim() ? (
-            <p className={styles.note}>Loading threads…</p>
-          ) : null}
+          {noThreads && !threadsShown && !messages && (error || !query.trim()) && (
+            <p className={styles.note}>{noThreads}</p>
+          )}
           <div role="listbox" id={`${id}-list`} aria-label="Results">
-            {groups.map((g) => (
+            {sections.map((s) => (
               // biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, where a fieldset can't go
-              <div key={g.group} role="group" aria-labelledby={`${id}-${g.group}`}>
-                <div id={`${id}-${g.group}`} className={styles.group}>
-                  {g.group}
+              <div
+                key={s.group}
+                role="group"
+                className={styles.section}
+                aria-labelledby={`${id}-${s.group}`}
+                aria-describedby={s.note ? `${id}-${s.group}-note` : undefined}
+              >
+                <div id={`${id}-${s.group}`} className={styles.group}>
+                  {s.group}
                 </div>
-                {g.items.map(({ item, marks }) => {
+                {s.rows.map(({ item, marks }) => {
                   const i = index++;
                   return (
-                    // biome-ignore lint/a11y/useKeyWithClickEvents: the field owns the keys (aria-activedescendant)
-                    <div
+                    <PaletteRow
                       key={item.id}
                       id={optionId(i)}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={i === at}
-                      aria-disabled={item.primary.disabled ? true : undefined}
-                      data-active={i === at || undefined}
-                      className={styles.row}
-                      onPointerMove={() => i !== at && setActiveId(item.id)}
+                      item={item}
+                      marks={marks}
+                      active={i === at}
+                      onPoint={() => i !== at && setActiveId(item.id)}
                       onClick={(e) => choose(item, IS_MAC ? e.metaKey : e.ctrlKey)}
-                    >
-                      <span className={styles.glyph}>{item.icon}</span>
-                      <span className={styles.label}>
-                        <Marked text={item.label} marks={marks} />
-                      </span>
-                      {item.sub && <span className={styles.sub}>{item.sub}</span>}
-                      <span className={styles.end}>
-                        {item.keys ? <Kbd keys={item.keys} /> : item.meta}
-                      </span>
-                    </div>
+                    />
                   );
                 })}
-                {g.more > 0 && (
+                {s.waiting && (
+                  <div className={`${styles.more} ${styles.waiting}`} aria-hidden="true">
+                    Searching…
+                  </div>
+                )}
+                {s.more > 0 && (
                   <div className={styles.more} aria-hidden="true">
-                    …and {g.more} more. Keep typing to narrow.
+                    …and {s.more} more. Keep typing to narrow.
+                  </div>
+                )}
+                {s.note && (
+                  <div id={`${id}-${s.group}-note`} className={styles.more}>
+                    {s.note}
                   </div>
                 )}
               </div>
             ))}
           </div>
-          {!rows.length && query.trim() && (
+          {!rows.length && !messages && query.trim() && (
             <p className={styles.empty} role="status">
               Nothing matches “{query.trim()}”.
             </p>

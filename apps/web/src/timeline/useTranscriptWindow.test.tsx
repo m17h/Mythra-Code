@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectWeb } from "../data/connect.ts";
 import { EngineContext } from "../data/hooks.ts";
-import { showPassage, useScrollToPassage } from "../feedback/reveal.ts";
+import { showMessage, showPassage, useScrollToPassage } from "../feedback/reveal.ts";
 import { Timeline } from "./Timeline.tsx";
 
 const { id: threadId } = makeThread({ id: "thr_A" });
@@ -30,7 +30,10 @@ beforeEach(async () => {
   const engine = new FakeEngine();
   engine.put("thread", makeThread({ id: "thr_A" }));
   for (let seq = 1; seq <= 450; seq++)
-    engine.put("item", makeItem({ threadId, seq, id: `itm_${seq}`, text: `${seq}` }));
+    engine.put(
+      "item",
+      makeItem({ threadId, seq, id: `itm_${seq}`, text: seq === 12 ? "message twelve" : `${seq}` }),
+    );
   client = connectWeb(
     async () => ({ ticket: engine.issueTicket(), wsUrl: "ws://127.0.0.1:5012/ws" }),
     { createSocket: engine.createSocket, logger: { warn: () => {} } },
@@ -78,9 +81,27 @@ it("lets go of older messages at the end, and not while you read them", async ()
   expect(held()).toBeLessThan(200);
 });
 
+it("brings a message that a search found far up, with everything after it", async () => {
+  const asked = vi.spyOn(client, "loadOlderItems");
+  await act(async () =>
+    showMessage({ threadId, itemId: "itm_12", seq: 12, texts: ["message twelve"] }),
+  );
+  // The page would say it scrolled; this one doesn't.
+  const lit = () =>
+    act(async () => {
+      scroller().dispatchEvent(new Event("scroll"));
+      return host.querySelector('[class*="light"]');
+    });
+  await vi.waitUntil(lit);
+  expect(host.textContent).toContain("message twelve");
+  expect(held()).toBeGreaterThanOrEqual(439);
+  // All the pages at once, not one for each time it's drawn.
+  expect(asked).toHaveBeenCalledOnce();
+});
+
 /** The part of the timeline that looks for a passage. */
 function Looking() {
-  const t = { threadId, rows: [], hasMore: true, loadOlder: null };
+  const t = { threadId, rows: [], live: true, hasMore: true, loadOlder: null };
   useScrollToPassage({ ...t, leave() {}, scrollTo() {} });
   return null;
 }

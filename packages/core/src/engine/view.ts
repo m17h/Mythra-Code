@@ -19,6 +19,7 @@ import type {
   TurnStatus,
 } from "@mythra/protocol";
 import { deriveActivity } from "../lifecycle/activity.ts";
+import { indexText } from "../search/index-text.ts";
 import type { Store } from "../store/store.ts";
 import { deskEntriesFor } from "./desk.ts";
 import { type FollowUpDesk, followUpDeskReads, parseFollowUpDesk } from "./desk-follow-ups.ts";
@@ -156,6 +157,8 @@ export class ThreadStep {
   /** Check runs that ended in this step: one may have been the last thing going on. */
   readonly endedChecks: CheckRun[] = [];
   readonly #before: ThreadView;
+  /** Items written here, to index for search once the thread itself is written. */
+  readonly #written = new Map<string, Item>();
   readonly #prevRevs = new Map<string, number | null>();
   readonly #dirty = new Map<string, { kind: AggregateKind; entity: AggregateMap[AggregateKind] }>();
   #itemSeq: number;
@@ -230,12 +233,14 @@ export class ThreadStep {
     } as Item;
     putItem(this.tx, full, true);
     this.known.set(full.id, full);
+    this.#written.set(full.id, full);
     return full;
   }
 
   updateItem(item: Item): void {
     putItem(this.tx, item, false);
     this.known.set(item.id, item);
+    this.#written.set(item.id, item);
   }
 
   /** Appends streamed text to an assistant or reasoning item already written. */
@@ -331,6 +336,10 @@ export class ThreadStep {
     } else if (!sameJson(v.thread, this.#before.thread)) {
       const thread = this.#quiet ? v.thread : { ...v.thread, updatedAt: this.at };
       putAggregate(this.tx, "thread", thread, this.#before.thread.rev);
+    }
+    for (const item of this.#written.values()) {
+      const words = indexText(item);
+      if (words) this.tx.write(words);
     }
     this.#deskDelta();
     return this.tx;

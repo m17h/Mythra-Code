@@ -99,7 +99,8 @@ export function useTranscript(threadId: ThreadId) {
   return {
     ...page,
     status,
-    loadOlder: () => client.loadOlderItems(threadId),
+    /** A page; with `downTo`, everything back to the message at that `seq`. */
+    loadOlder: (downTo?: number) => client.loadOlderItems(threadId, undefined, downTo),
     /** Lets go of the older pages again, for a timeline that's back at the end. */
     trim: (keep: number) => client.trimItems(threadId, keep),
   };

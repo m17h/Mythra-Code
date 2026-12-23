@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useFrame } from "../frame/state.tsx";
 import { usePresence } from "../ui/presence.ts";
 import { usePaletteItems } from "./items.tsx";
+import { useFoundMessages } from "./messages.tsx";
 import { PaletteView } from "./PaletteView.tsx";
 import { closePalette, usePaletteOpen } from "./store.ts";
 
@@ -18,6 +20,8 @@ export function Palette() {
 function Mounted({ open, state }: { open: boolean; state: "open" | "closed" }) {
   const frame = useFrame();
   const { items, loading, error } = usePaletteItems(open);
+  const [query, setQuery] = useState("");
+  const messages = useFoundMessages(query, open);
   return createPortal(
     <PaletteView
       open={open}
@@ -27,6 +31,8 @@ function Mounted({ open, state }: { open: boolean; state: "open" | "closed" }) {
       items={items}
       loading={loading}
       error={error}
+      messages={messages}
+      onQuery={setQuery}
     />,
     document.body,
   );

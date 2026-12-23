@@ -116,7 +116,7 @@ private folder of its own.
 
 | Keys | What they do |
 | --- | --- |
-| `Ctrl+K` | Search threads, projects and commands |
+| `Ctrl+K` | Search threads, what was said in them, projects and commands |
 | `Ctrl+N` | New thread |
 | `Ctrl+1` | Inbox |
 | `Enter` | Send |

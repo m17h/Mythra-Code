@@ -478,6 +478,29 @@ over its thread, with Back.
 - The sidebar row is **Inbox** with its count in `--accent-text`, the only accent in the sidebar.
 - All its keys: [keyboard.md › Inbox](keyboard.md#inbox).
 
+## Search (Ctrl+K)
+
+The palette, also behind the sidebar's search button. With nothing typed: recent threads, the usual actions,
+projects. While you type, two sections stay apart, a hairline between them, each with its own heading:
+
+- **Threads**: titles that match, one line each, the five best and how many more. The letters that match are semibold.
+- **In conversations**: messages that match, always right under Threads. Each has a message icon (yours: a
+  person), the thread's title, its project and the message's age, and under them up to two lines of what was
+  said, from "You:" or "Agent:", with the words marked in `--selection`. At most three from one thread.
+
+Actions, projects, Settings sections and agents at work that match better than the best title come over the two; the rest
+come under them. So Enter always runs the best match by name.
+
+- **From two letters on** (one, in Chinese or Japanese). Every word has to be in the message, as the start of a
+  word at least; `"words in quotes"` have to be side by side.
+- **Nothing blinks.** What was found stays until the next answer is there (90 ms after the last letter, then a few
+  more). "Searching…" shows only when an answer takes over 400 ms.
+- **Nothing found** says so per section: "No thread titles match.", "No messages match." Right after the update that
+  brought search, "Older conversations are still being read, and can be found in a moment."
+- **Enter on a message** opens its thread at that message, in the middle of the view, however far up it is, and lights
+  what was found once, as a feedback card does.
+- **Not searched:** archived threads, sub-agents' threads, reasoning, tool calls and their output.
+
 ## Disk space
 
 [M4.6; designed from these rules, not in the prototype]

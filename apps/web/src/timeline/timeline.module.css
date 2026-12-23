@@ -183,6 +183,8 @@
 }
 
 .bubble {
+  /* The light over it, when a search leads here */
+  position: relative;
   max-width: min(86%, var(--measure));
   padding: var(--sp-8) var(--sp-16);
   border-radius: var(--r-lg);

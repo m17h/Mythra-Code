@@ -11,6 +11,7 @@ import { EvidenceService } from "../evidence/service.ts";
 import { FindingFollower } from "../findings/follower.ts";
 import { drainLands } from "../land/run.ts";
 import { pinCriteria } from "../plans/criteria.ts";
+import { scheduleSearchFill } from "../search/fill.ts";
 import { BlobStore } from "../store/blobs.ts";
 import { pruneBackups } from "../store/migrate.ts";
 import { packBackups } from "../store/pack-backups.ts";
@@ -218,6 +219,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     scheduleSnapshotGc(core),
     scheduleBlobGc(core),
     scheduleHistoryPacking(core),
+    scheduleSearchFill(core),
     scheduleLogGc(core),
     periodic(core, "backup pruning", PRUNE_BACKUPS, async () =>
       pruneBackups(join(o.dataDir, "backups"), store.dbPath, new Date(clock.now())),

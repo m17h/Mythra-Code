@@ -7,7 +7,7 @@ same table. Keycaps in tooltips and menus come from this table; nothing else inv
 
 | Keys | Does |
 | --- | --- |
-| Ctrl+K | the palette: threads, agents at work, projects, actions, each with its keys |
+| Ctrl+K | the palette: threads, what was said in them ([screens.md › Search](screens.md#search-ctrlk)), agents at work, projects, actions, each with its keys |
 | Ctrl+N | new thread, in the project you chose last (or a chat, if that was last), ready to type; already on New thread, focus goes to the composer |
 | Ctrl+1 | the Inbox |
 | Ctrl+B | show or hide the sidebar (a peek in a narrow window) |
@@ -92,7 +92,7 @@ Enter by reflex allows nothing.
 | Receipt: a finding being written | Esc | leave the field and keep what's typed; with nothing typed, drop it |
 | Sidebar, any list | ↓ / ↑, Home / End, Enter | move, jump, open |
 | Sidebar in edit mode | ↓ / ↑, Home / End, Space or Enter, Esc | move, jump, pick or unpick the row, leave edit mode (Select all, Cancel and Remove N are their own Tab stops) |
-| Palette | ↓ / ↑, Enter | move, run the item |
+| Palette | ↓ / ↑, Enter | move through every section, run the item (a message opens its thread there) |
 | Palette | Ctrl+Enter | the item's second action (the footer says which) |
 | Drawer tabs, section lists | ← / → (↑ / ↓ vertical), Home / End | move and select |
 | Drawer tab | Delete, middle-click | close a terminal tab |

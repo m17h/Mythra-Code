@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import styles from "./feedback.module.css";
 import { useLitPassage } from "./reveal.ts";
 
-/** The light over a passage a chip asked for, in the reply's own `box`: it fades once and goes. */
+/** The light over a passage a card or a search asked for, in the message's own `box`: it fades once. */
 export function PassageLight({
   itemId,
   box,
