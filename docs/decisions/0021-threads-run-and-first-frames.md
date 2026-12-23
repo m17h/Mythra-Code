@@ -61,3 +61,13 @@
    - Ctrl+B works when the key event has no `code` (PLATFORM-075).
    - Narrowing the window leaves the sidebar closed, and a peek never changes whether it's docked.
    - Settings › Providers rows open from their arrows too.
+9. **Replies can use underline and highlight, sparingly.** Morgan asked that agents can use bold, italics,
+   underline and highlight "but to use those tools tastefully".
+   - Underline is `<u>` and highlight is `<mark>`: only those two exact tags, without attributes. Any other HTML
+     shows as typed, and code is never affected. `==` was ruled out because it turns up in ordinary text about code.
+   - Highlight uses its own soft colour (`--highlight`), not the accent, which is kept for "needs you".
+   - Every provider gets the same fixed "Formatting replies" note, identical in new and resumed sessions:
+     - Claude: appended to the system prompt.
+     - Codex: `developerInstructions`.
+     - Cursor: the `/mcp` server's instructions (CURSOR-018).
+   - Threads already open take one prompt-cache miss on their first resume after the update.
