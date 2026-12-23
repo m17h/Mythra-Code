@@ -85,6 +85,7 @@ function UserMessage({ item }: { item: ItemOf<"user"> }) {
       >
         <div ref={bubble} className={styles.bubble}>
           <LinkedText text={item.text} openUrl={env.openUrl} />
+          <PassageLight itemId={item.id} box={bubble} />
         </div>
       </MessageLine>
       {files > 0 && (

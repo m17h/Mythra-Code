@@ -67,8 +67,11 @@ export interface MythraClient {
     topic: T,
     ...params: keyof TopicParams<T> extends never ? [] : [TopicParams<T>]
   ): TopicSubscription;
-  /** Fetches the page of items before the oldest one held. Needs the thread topic open. */
-  loadOlderItems(threadId: string, limit?: number): Promise<void>;
+  /**
+   * Fetches the page of items before the oldest one held; with `downTo`, everything back to the item
+   * at that `seq`. Needs the thread topic open.
+   */
+  loadOlderItems(threadId: string, limit?: number, downTo?: number): Promise<void>;
   /**
    * Lets go of a thread's older pages: the newest `keep` items stay (100 by default), and the rest
    * loads again with `loadOlderItems`. Does nothing until more than twice `keep` are held, so it can
@@ -153,7 +156,7 @@ export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
     store: { getSnapshot: store.getSnapshot, subscribe: store.subscribe },
     call,
     subscribe: (topic, ...params) => subs.acquire(TopicRef.parse({ ...(params[0] ?? {}), topic })),
-    loadOlderItems: (threadId, limit) => pages.loadOlder(threadId, limit),
+    loadOlderItems: (threadId, limit, downTo) => pages.loadOlder(threadId, limit, downTo),
     trimItems: (threadId, keep) => pages.trim(threadId, keep),
     keepItems: (threadId) => pages.keep(threadId),
     onVisualCheck(listener) {

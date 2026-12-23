@@ -1,6 +1,7 @@
-// A press on a feedback card shows its passage where the agent wrote it: the timeline scrolls to the
-// reply (loading older pages when it's further up), then the reply brings the passage to the middle
-// and lights it once. The request waits here until the reply is drawn.
+// A press on a feedback card shows its passage where the agent wrote it, and a search result (Ctrl+K)
+// its message: the timeline scrolls to the message (loading older pages when it's further up), then the
+// message brings the passage to the middle and lights it once. The request waits here until the message
+// is drawn, which for a search result is after its thread has opened.
 import type { FeedbackPassage } from "@mythra/protocol";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { newValue, useValue } from "../data/value.ts";
@@ -10,13 +11,20 @@ import { findPassage, rectsOf } from "./passage.ts";
 
 interface Wanted {
   threadId: string;
-  passage: FeedbackPassage;
+  itemId: string;
+  /** Its place in the thread, when it's known: the pages back to it then load at once. */
+  seq?: number;
+  /** What to light: the first of these that's in the message, or all of it. */
+  texts: readonly string[];
 }
 
 const wanted = newValue<Wanted | null>(null);
 
 export const showPassage = (threadId: string, passage: FeedbackPassage) =>
-  wanted.set({ threadId, passage });
+  wanted.set({ threadId, itemId: passage.itemId, texts: [passage.text] });
+
+/** Shows a message, in the thread that's open or the one about to be. */
+export const showMessage = (to: Required<Wanted>) => wanted.set(to);
 
 const useWanted = () => useValue(wanted);
 
@@ -24,24 +32,26 @@ const useWanted = () => useValue(wanted);
 export function useScrollToPassage(t: {
   threadId: string;
   rows: readonly Row[];
+  /** The thread has loaded: a message that isn't there now, with no more to load, is gone. */
+  live: boolean;
   /** Stop following the end: you asked to be somewhere else. */
   leave(): void;
   scrollTo(row: number): void;
   hasMore: boolean;
   /** Loads the previous page; null while it can't. */
-  loadOlder: (() => void) | null;
+  loadOlder: ((downTo?: number) => void) | null;
 }) {
   const want = useWanted();
   // The pages it loads stay until it's found, even while the view is still at the end.
   useKeepWhole(t.threadId, want?.threadId === t.threadId);
   // On every render while something is wanted: an older page may bring its reply.
   useEffect(() => {
-    if (want?.threadId !== t.threadId) return;
+    if (want?.threadId !== t.threadId || !t.live) return;
     t.leave();
     if (wanted.get() !== want) return; // on screen already: the reply took it
-    const row = t.rows.findIndex((r) => r.key === want.passage.itemId);
+    const row = t.rows.findIndex((r) => r.key === want.itemId);
     if (row >= 0) t.scrollTo(row);
-    else if (t.loadOlder) t.loadOlder();
+    else if (t.loadOlder) t.loadOlder(want.seq);
     else if (!t.hasMore) wanted.set(null);
   });
 }
@@ -55,27 +65,41 @@ interface Line {
 
 let shown = 0;
 
-/** For a reply: the lines to light, relative to `box`, after a card asked for a passage in it. */
+/** For a message: the lines to light, relative to `box`, after something asked for it. */
 export function useLitPassage(itemId: string, box: RefObject<HTMLElement | null>) {
   const want = useWanted();
   const [lit, setLit] = useState<{ key: number; lines: Line[] } | null>(null);
-  const mine = want?.passage.itemId === itemId ? want : null;
+  const mine = want?.itemId === itemId ? want : null;
   const frame = useRef(0);
+  /** Taken, and not lit yet. */
+  const taken = useRef<Wanted | null>(null);
   useEffect(() => {
     const el = box.current;
     if (!mine || !el || wanted.get() !== mine) return;
     wanted.set(null);
-    const target = findPassage(el, mine.passage.text) ?? whole(el);
+    taken.current = mine;
+    let target: Range | null = null;
+    for (const text of mine.texts) target ??= findPassage(el, text);
+    const range = target ?? whole(el);
     cancelAnimationFrame(frame.current);
     // Two frames on, when the timeline's own scroll to the row has landed.
     frame.current = requestAnimationFrame(() => {
       frame.current = requestAnimationFrame(() => {
-        center(el, target);
-        setLit({ key: ++shown, lines: linesOf(target, el.getBoundingClientRect()) });
+        taken.current = null;
+        center(el, range);
+        setLit({ key: ++shown, lines: linesOf(range, el.getBoundingClientRect()) });
       });
     });
   }, [mine, box]);
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  // A row that goes before that (the list still settles, or React mounts it twice) gives it back.
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      if (taken.current && !wanted.get()) wanted.set(taken.current);
+      taken.current = null;
+    },
+    [],
+  );
   return { lit, done: () => setLit(null) };
 }
 
