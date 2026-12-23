@@ -70,7 +70,7 @@ export function useFrameKeys() {
       const { frame, params, settings, projectLayer, router, settingsNav, projectNav } =
         live.current;
       // It lies over a layer too (layout.ts).
-      if (frame.layout.sidebar === "peek") return frame.closePeek();
+      if (frame.layout.sidebar === "peek") return frame.toggleSidebar();
       if (settings) return settingsNav.close();
       // A project's layer hears Esc itself while focus is in it. Focus gets out when the first Esc
       // leaves a field, and when the button it was on goes away.
