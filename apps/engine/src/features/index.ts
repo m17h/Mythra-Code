@@ -251,6 +251,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       relay.close();
       usage.close();
       usageHistory?.close();
+      outputs.close();
       // Ending the processes may still write their final status; then nothing more is written.
       await Promise.all([
         run.close(),

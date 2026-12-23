@@ -15,8 +15,8 @@ export const PACK_HISTORY = {
   everyMs: 15 * MINUTE,
   /** Streaming text is appended to its row many times a second: not until it's done. */
   olderThanMs: 10 * MINUTE,
-  /** Rows per transaction: some 20 ms, so a write never waits long behind a pass. */
-  batch: 250,
+  /** Rows per transaction: some 10 ms, so a write never waits long behind a pass. */
+  batch: 100,
 };
 
 export async function packHistory(core: EngineCore, batch = PACK_HISTORY.batch): Promise<void> {
@@ -30,10 +30,7 @@ export async function packHistory(core: EngineCore, batch = PACK_HISTORY.batch):
       UPDATE ${table} SET packed = old.p, body = iif(length(old.p) > 0, '{}', body),
           rowid = top.r + old.n
         FROM old, top WHERE ${table}.rowid = old.r`;
-    while (
-      core.state !== "stopped" &&
-      (await core.store.get(`SELECT 1 ${old} LIMIT 1`, [before]))
-    ) {
+    while (core.state === "ready" && (await core.store.get(`SELECT 1 ${old} LIMIT 1`, [before]))) {
       await core.store.transact({ writes: [{ sql, params: [before, batch] }] });
     }
   }

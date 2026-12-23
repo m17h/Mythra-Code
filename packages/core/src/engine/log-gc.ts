@@ -22,7 +22,10 @@ export const LOG_GC = {
   pagesAtATime: 1_000,
 };
 
-/** One pass: removes what's older than its limit, oldest first, a batch per transaction. */
+/**
+ * One pass: removes what's older than its limit, oldest first, a batch per transaction. An engine
+ * that's closing waits for it, so it ends early then.
+ */
 export async function collectLogGarbage(
   core: EngineCore,
   { batch, keepPages } = LOG_GC,
@@ -31,7 +34,7 @@ export async function collectLogGarbage(
   const { store } = core;
   const remove = async (table: string, at: string, key: string, limit: string) => {
     const old = `FROM ${table} WHERE ${at} < ?`;
-    while (core.state !== "stopped" && (await store.get(`SELECT 1 ${old} LIMIT 1`, [limit]))) {
+    while (core.state === "ready" && (await store.get(`SELECT 1 ${old} LIMIT 1`, [limit]))) {
       await store.transact({
         writes: [
           {
@@ -63,7 +66,7 @@ async function releasePages(core: EngineCore, keep: number): Promise<void> {
   const free = await count("freelist_count");
   if (free * 4 < (await count("page_count"))) return;
   for (let left = free - keep; left > 0; left -= LOG_GC.pagesAtATime) {
-    if (core.state === "stopped") return;
+    if (core.state !== "ready") return;
     await core.store.all(`PRAGMA incremental_vacuum(${Math.min(left, LOG_GC.pagesAtATime)})`);
   }
 }

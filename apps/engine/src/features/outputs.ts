@@ -39,6 +39,7 @@ export class Outputs {
   readonly #dir: string;
   readonly #live = new Map<string, Live>();
   #timer: (() => void) | null = null;
+  #closing = false;
 
   constructor(a: Attached, dataDir: string) {
     this.#a = a;
@@ -148,9 +149,15 @@ export class Outputs {
     if (live?.ended) this.#live.delete(id);
   }
 
+  /** Lets a pass of `archive` end early. */
+  close(): void {
+    this.#closing = true;
+  }
+
   /** Moves what ended outputs left in their folders to where it takes less room. */
   archive(): Promise<void> {
-    return archiveOutputs(this.#a, this.#dir, (id) => this.#live.has(id));
+    const isLive = (id: string) => this.#live.has(id);
+    return archiveOutputs(this.#a, this.#dir, isLive, () => this.#closing);
   }
 
   /** `kept` is its text on the disk, if there is any. */

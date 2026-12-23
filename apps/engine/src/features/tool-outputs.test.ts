@@ -142,9 +142,10 @@ it("moves ended outputs out of their files, once per text, and still reads every
   await h.restart();
   const a = new Attached();
   a.set(h.host);
+  const no = () => false;
   // The first pass moves them, the next deletes what it left.
-  await archiveOutputs(a, dir, () => false);
-  await archiveOutputs(a, dir, () => false);
+  await archiveOutputs(a, dir, no, no);
+  await archiveOutputs(a, dir, no, no);
   expect(readdirSync(dir)).toEqual([]);
   const count = async (table: string) =>
     (await h.engine.store.get<{ n: number }>(`SELECT count(DISTINCT digest) AS n FROM ${table}`))

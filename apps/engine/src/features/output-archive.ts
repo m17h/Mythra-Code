@@ -26,14 +26,18 @@ export const ARCHIVE = {
 const SHORT_BYTES = 128 * 1024;
 const PACKED_BYTES = 16 * 1024;
 
-/** One pass over `dir`. `isLive` says an output is still being written. */
+/**
+ * One pass over `dir`. `isLive` says an output is still being written, `stopped` that the engine is
+ * closing: it waits for the pass, so the rest is left for next time.
+ */
 export async function archiveOutputs(
   a: Attached,
   dir: string,
   isLive: (id: string) => boolean,
+  stopped: () => boolean,
 ): Promise<void> {
   const ids = (await readdir(dir).catch(() => [])).filter((id) => !isLive(id));
-  for (let i = 0; i < ids.length && !a.closed; i += ARCHIVE.batch) {
+  for (let i = 0; i < ids.length && !stopped(); i += ARCHIVE.batch) {
     const some = ids.slice(i, i + ARCHIVE.batch);
     const rows = await a.store.all<{ id: string; digest: string | null }>(
       "SELECT id, digest FROM outputs WHERE id IN (SELECT value FROM json_each(?))",
@@ -41,7 +45,7 @@ export async function archiveOutputs(
     );
     const moved: { id: string; digest: string; packed: Uint8Array | null }[] = [];
     for (const { id, digest } of rows) {
-      if (a.closed) return;
+      if (stopped()) return;
       const folder = path.join(dir, id);
       try {
         if (digest) await rm(folder, { recursive: true, force: true });
@@ -53,7 +57,7 @@ export async function archiveOutputs(
         a.log(`output ${id} stays where it is for now`, err); // open in another program, say
       }
     }
-    if (!moved.length || a.closed) continue;
+    if (!moved.length) continue;
     await a.write((tx, at) => {
       for (const { id, digest, packed } of moved) {
         tx.write(
