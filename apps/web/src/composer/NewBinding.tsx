@@ -1,7 +1,7 @@
 // What a new thread starts with: model, effort, access and account. The composer on New thread and a
 // plan's send bar choose them with the same chips and start from the same defaults.
 import type { EntityOf } from "@mythra/client";
-import type { BindingInput, ProjectId } from "@mythra/protocol";
+import { type BindingInput, findModel, type ProjectId } from "@mythra/protocol";
 import { useState } from "react";
 import { useProviders } from "../data/hooks.ts";
 import {
@@ -58,7 +58,7 @@ export function useNewBinding(project: EntityOf<"project"> | null) {
   const options = models.get(String(providerId)) ?? [];
   const model = chosen.model ?? (loading ? undefined : start.model);
   const effort = effortOn(
-    options.find((m) => m.id === model),
+    findModel(options, model),
     provider,
     chosen.effort ?? own?.effort,
     settings,

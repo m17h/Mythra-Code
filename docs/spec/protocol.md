@@ -783,9 +783,6 @@ interface ProviderInfo {
   // "needsSetup": nothing is broken; the user has to give it something first (OpenRouter, or Claude
   // and Codex on API-key billing: a key).
   version?: string; minVersion: string; binaryPath?: string;
-  // Released models the installed program is too old for ("Opus 5.6"), the first version that has them,
-  // and the command that updates it. Absent: none that Mythra knows of.
-  newerModels?: { models: string[]; version: string; update?: string };
   auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
   apiKey?: ProviderKeyInfo; // a key Mythra keeps in the OS keychain; set with providers.setKey/clearKey
   billingOptions?: BillingOptions; // the user chooses who pays: their sign-in or the key above
@@ -825,7 +822,10 @@ interface PermissionMode {
   // Absent (older engines, adapters that don't say): clients claim nothing.
   enforcement?: "osSandbox" | "approvalOnly" | "none";
 }
-interface ModelInfo { id: string; provider: ProviderId; label: string; efforts?: string[]; default?: boolean; contextWindow?: number; pricingKey?: string }
+interface ModelInfo { id: string; provider: ProviderId; label: string; efforts?: string[]; default?: boolean; contextWindow?: number; pricingKey?: string;
+                     unlisted?: boolean /* the installed program runs it but doesn't list it yet; refused, the turn fails and says so */ }
+// A saved model id is looked up by `id`, else by `pricingKey` (findModel): a program that starts listing
+// it under an alias keeps favorites, defaults and roles working.
 interface Settings {
   rev: number;
   providers: Record<ProviderId, { isolated: boolean; billing?: BillingChoice /* absent: the sign-in */; defaultModel?: string; defaultEffort?: string; defaultPermissionMode?: string;

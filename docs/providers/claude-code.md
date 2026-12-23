@@ -507,7 +507,7 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Symptom: A model newer than the CLI fails with `API Error: 400 Claude Code X.Y.Z does not support this
   model; version A.B.C or newer is required.` The model that actually runs can also differ from the
   request (for example an organization disallows it).
-- Handling: Match that message and show "Update Claude Code to A.B.C". Record the executed model from the
+- Handling: Match that message and say which version the model needs and where to update. Record the executed model from the
   assistant messages, not the requested one.
 - Proof: unit test on the regex with a recorded result.
 - Last known versions: SDK 0.3.321.
@@ -1643,30 +1643,33 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Removal condition: it reports the result in a documented form.
 - Source: `packages/provider-claude/src/updates.ts`, `apps/engine/src/features/program-updates.ts`
 
-### CLAUDE-085 — Claude Code lists only the models its own version knows
+### CLAUDE-085 — Claude Code runs newer models than it lists
 - Status: active
 - Seen in: 2.0 dev build (2026-12-22): CLI 2.1.346 listed Opus 5.5 and Sonnet 5.5 on the day Opus 5.6 and
-  Sonnet 5.6 were out; CLI 2.1.356 lists both.
+  Sonnet 5.6 were out; CLI 2.1.356 lists both. Corrected 2026-12-23: this entry said 2.1.346 couldn't run them.
 - Symptom: The rows in the initialize answer come with the CLI version. 2.1.346 lists no 5.6 model, says
-  nothing about newer ones, and resolves `opus` and `sonnet` to 5.5; the changelog adds both in 2.1.354, which
-  also moves the aliases. The API refuses a model the CLI is too old for (CLAUDE-024), so a missing row
-  can't be added by hand. Nothing in Mythra's probes or SDK sessions updated the installed CLI: it stayed at
-  2.1.346 while 2.1.356 was out. On an API key (or signed out) the alias rows are named just "Opus" and
-  "Sonnet", with the version only in `resolvedModel` and the description.
-- Handling: The list is always the CLI's own, so a new model appears once Claude Code is updated, with no
-  change in Mythra. The engine looks at the program's file every 30 s (no process is started) and detects
-  the provider again when it was replaced, so the new models show without a restart. When the installed
-  version is older than one known to have added models (`MODEL_RELEASES`), detection reports
-  `newerModels`, and the model picker and Settings › Providers say which models need which version and
-  how to update. An alias row without a version in its name gets it from `resolvedModel`. `opus`,
-  `sonnet` and `haiku` stay the saved ids, so favorites, the default model and automatic titles move with
-  the alias. A model missing from `MODEL_RELEASES` still shows up after an update; only the hint is absent.
+  nothing about newer ones, and resolves `opus` and `sonnet` to 5.5; 2.1.354 adds both and moves the aliases.
+  But the list isn't a limit: the CLI sends any id given with `--model`, and the API decides. The same
+  2.1.346 answers as `claude-opus-5-6` when another app passes that id (tens of thousands of replies in this
+  PC's session logs), though Anthropic's docs ask for 2.1.354. Sonnet 5.6 on 2.1.346 is unproven: no log has
+  a reply from it. On an API key (or signed out) the alias rows are named just "Opus" and "Sonnet", with the
+  version only in `resolvedModel` and the description.
+- Handling: The list is the CLI's own plus, on a version older than the one that lists them, the models in
+  `RELEASES`, by full id and marked `unlisted` (the picker says so on their rows). From `listedFrom` on, the
+  CLI's list is final, so one an organization turned off stays out. The default stays the CLI's. If the API
+  refuses one, the turn fails (CLAUDE-024, CLAUDE-087). Once an updated CLI lists the model under its alias,
+  what was saved by full id still finds it (`findModel`, by `pricingKey`). The engine looks at the program's
+  file every 30 s (no process is started) and detects the provider again when it was replaced, so new models
+  show without a restart. An alias row without a version in its name gets it from `resolvedModel`. `opus`,
+  `sonnet` and `haiku` stay the saved ids, so what was saved by alias moves with it. A model missing from
+  `RELEASES` shows up once the CLI lists it.
 - Proof: `packages/provider-claude/fixtures/claude/models.json` (both versions' rows, recorded with the
-  passive probe) in `models.test.ts`; `apps/engine/src/program-watch.test.ts` replaces a program on disk.
-- Last known versions: CLI 2.1.346 (signed in), 2.1.356 (decoy key and signed out).
-- Removal condition: drop a `MODEL_RELEASES` row once `MIN_CLAUDE_VERSION` reaches it; the rest when the
-  CLI reads its model list from Anthropic at run time.
-- Source: `packages/provider-claude/src/version.ts`, `probe.ts`, `apps/engine/src/program-watch.ts`
+  passive probe) in `models.test.ts`; `defaults.test.ts` (a favorite across the update);
+  `apps/engine/src/program-watch.test.ts` replaces a program on disk.
+- Last known versions: CLI 2.1.346 (signed in; Opus 5.6 run), 2.1.356 (decoy key and signed out; list only).
+- Removal condition: drop a `RELEASES` row once `MIN_CLAUDE_VERSION` reaches its `listedFrom`; the rest when
+  the CLI reads its model list from Anthropic at run time.
+- Source: `packages/provider-claude/src/models.ts`, `apps/engine/src/program-watch.ts`
 
 ### CLAUDE-086 — The plan's name is in the session's account, not in `claude auth status`
 - Status: active
@@ -1679,3 +1682,20 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Last known versions: CLI 2.1.346
 - Removal condition: Never.
 - Source: `packages/provider-claude/src/billing.ts`
+
+### CLAUDE-087 — A refused model can be answered by another one
+- Status: active
+- Seen in: Claude Code's docs (model-config, "When a model is not available to your account"), read
+  2026-12-23. Never seen live: it needs a paid request.
+- Symptom: When the API refuses a model for the account, Claude Code can retry the request on another model by
+  itself ("Switched to ... because ... is not available"), with no fallback configured. The SDK's types name
+  no message for it, so a turn asked of one model could look answered by it.
+- Handling: A session on a model Mythra may have added (`RELEASES`) runs with
+  `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1` (its name is in the 2.1.346 program), so the request fails with
+  "There's an issue with the selected model (...)", and the turn fails naming the model. Other models keep
+  Claude Code's own behavior, and so does a `fallbackModel` chain the user put in their Claude settings.
+- Proof: `models.test.ts` with the fake CLI's `modelRefused`, which answers as another model unless the
+  variable is set. Its frames are synthetic: the message is quoted from the docs' errors page.
+- Last known versions: unverified live; CLI 2.1.346 (variable present).
+- Removal condition: `RELEASES` is gone (CLAUDE-085), or the SDK reports the switch in a message.
+- Source: `packages/provider-claude/src/env.ts`, `usage.ts`

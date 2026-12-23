@@ -68,6 +68,13 @@ recorded under each.
      to Settings › Updates (from a small table of releases, so a future model still appears after an update but
      is named in the note only once the table has it). API-key users see "Opus 5.6", not "Opus". Prices for both
      5.6 models are added. Codex was not missing any.
+   - Correction (2026-12-23): the cause above was wrong where it matters. 2.1.346 doesn't *list* the 5.6 models,
+     but it passes on any model id it's given: T3 Code runs Opus 5.6 through the same program on Morgan's PC.
+     So Mythra hid a model that worked. Now an older Claude Code's list gets the released models it lacks (Opus
+     5.6 and Sonnet 5.6), each row saying it's newer than that list, and the "needs a newer version" notes in
+     the picker and Settings › Providers are gone, since no model is known to need one. If Anthropic refuses
+     such a model, the turn fails and says so, and no other model answers instead (CLAUDE-085, CLAUDE-087).
+     Sonnet 5.6 on 2.1.346 hasn't been seen running; Anthropic's docs ask for 2.1.354 for both.
 6. **G6 · Settings › Updates.** One place for updates: Mythra Code's own check for updates, and an Update button
    for the installed Claude Code and Codex, run the right way for how each was installed.
    - As built: rows for Mythra Code (check for updates moved here from General; the tray keeps its shortcut),

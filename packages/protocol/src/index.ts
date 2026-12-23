@@ -22,6 +22,7 @@ export type {
 export { DISK_CLEAN_MAX } from "./methods/disk.ts";
 export { ProjectGitHub } from "./methods/projects.ts";
 export { ThreadCheckoutChoice } from "./methods/threads.ts";
+export * from "./models.ts";
 export * from "./primitives.ts";
 export * from "./registry.ts";
 export * from "./rpc.ts";

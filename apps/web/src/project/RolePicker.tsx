@@ -1,6 +1,6 @@
 // The model and effort a role uses by default (M3.18), from what the engine reports: ready
 // providers, their models and efforts. Logos come from ProviderLogo, never from a model's name.
-import type { ModelInfo, RoleDefaults } from "@mythra/protocol";
+import { findModel, type ModelInfo, type RoleDefaults } from "@mythra/protocol";
 import { effortLabel, effortsFor, type Provider } from "../composer/binding.ts";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { ModelPopover } from "../model-picker/ModelPopover.tsx";
@@ -37,7 +37,7 @@ export function RolePicker({
 }) {
   const provider = providers.find((p) => p.id === value.provider);
   const list = value.provider ? models.get(value.provider) : undefined;
-  const model = list?.find((m) => m.id === value.model);
+  const model = findModel(list, value.model);
   const efforts = effortsFor(model, provider);
   const effort = value.effort && efforts.includes(value.effort) ? value.effort : undefined;
   const name = model?.label ?? value.model ?? inheritLabel;

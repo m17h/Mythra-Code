@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PermissionMode } from "@mythra/protocol";
-import { CLAUDE_PERMISSION_MODES, newerModels } from "@mythra/provider-claude";
+import { CLAUDE_PERMISSION_MODES } from "@mythra/provider-claude";
 import { PERMISSION_MODES as CODEX_PERMISSION_MODES } from "@mythra/provider-codex";
 import type { DetectResult, FakeScript, ProviderAdapter } from "@mythra/provider-kit";
 import { memoryBackend } from "@mythra/voice";
@@ -61,9 +61,12 @@ const base = (
   permissionModes,
 });
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-// What Claude Code lists, as recorded (CLAUDE-085). With `--old-claude`, a version before the 5.6 models.
+// What Claude Code lists, as recorded (CLAUDE-085). With `--old-claude`, a version that runs the 5.6 models
+// but only lists 5.5.
 const oldClaude = process.env.MYTHRA_DEV_OLD_CLAUDE === "1";
 const newest = oldClaude ? "5.5" : "5.6";
+const unlisted = (id: string, label: string) =>
+  oldClaude ? [{ id, label, efforts: EFFORTS, pricingKey: id, unlisted: true }] : [];
 const slots = {
   codex: {
     model: "gpt-6.3-astra",
@@ -82,8 +85,10 @@ const slots = {
       base("subscription", "opus", CLAUDE_PERMISSION_MODES, "Claude Ultra"),
       [
         { id: "opus", label: `Opus ${newest}`, default: true, efforts: EFFORTS },
+        ...unlisted("claude-opus-5-6", "Opus 5.6"),
         { id: "fable", label: "Fable 5.2", efforts: EFFORTS },
         { id: "sonnet", label: `Sonnet ${newest}`, efforts: EFFORTS },
+        ...unlisted("claude-sonnet-5-6", "Sonnet 5.6"),
         { id: "haiku", label: "Haiku 5.5" },
       ],
       { displayName: "Claude Code", logo: "claude" },
@@ -118,10 +123,8 @@ const userHome = join(run, "user-home");
 const claudeSlot: ProviderAdapter = {
   ...slots.claude.slot.adapter,
   async detect(ctx) {
-    const version = oldClaude ? "2.1.346" : "2.1.356";
-    const newer = newerModels(version);
     const found = await slots.claude.slot.adapter.detect(ctx);
-    return { ...found, version, ...(newer ? { newerModels: newer } : {}) };
+    return { ...found, version: oldClaude ? "2.1.346" : "2.1.356" };
   },
 };
 const adapters = {

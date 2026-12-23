@@ -44,6 +44,8 @@ export interface ClaudeEnvOptions {
   platform: NodeJS.Platform;
   /** Only under API-key billing: the key the user saved in Mythra, set as ANTHROPIC_API_KEY. */
   apiKey?: string;
+  /** Only this model may answer: a refusal fails the turn instead of moving it to another model. */
+  exactModel?: boolean;
 }
 
 /**
@@ -77,6 +79,9 @@ export function withClaudeEnv(
     // quirk: CLAUDE-077
     set.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = "1";
   }
+  // A refused model would otherwise be answered by another one, with nothing Mythra could show.
+  // quirk: CLAUDE-087
+  if (o.exactModel) set.CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK = "1";
   for (const [name, value] of Object.entries(set)) {
     for (const existing of Object.keys(out))
       if (fold(existing) === fold(name)) delete out[existing];

@@ -7,7 +7,6 @@ import type {
   BillingOptions,
   BlobRef,
   ImageMime,
-  NewerModels,
   ProviderInfo,
   ProviderKeyInfo,
 } from "@mythra/protocol";
@@ -45,8 +44,6 @@ export interface DetectResult {
   status: ProviderInfo["status"];
   version?: string;
   binaryPath?: string;
-  /** Released models this version of the program can't run. */
-  newerModels?: NewerModels;
   auth?: AuthSource;
   error?: string;
   /** For a provider that runs on a key Mythra keeps: whether one is saved. Never the key. */
@@ -68,6 +65,8 @@ export interface ProviderModel {
   default?: boolean;
   contextWindow?: number;
   pricingKey?: string;
+  /** The installed program runs it but is too old to list it; the adapter added it. */
+  unlisted?: boolean;
 }
 
 // ── Sessions ───────────────────────────────────────────────────────────────────────────────────

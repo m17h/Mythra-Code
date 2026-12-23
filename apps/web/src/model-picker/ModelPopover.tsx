@@ -1,6 +1,7 @@
 // The one model picker (decisions/0017): every place that picks a model gives it an opener, the
 // providers and models offered there, and what to do with the pick. Below its two panes sit the
 // effort of the current model, where the caller takes one, and a footnote.
+import { findModel } from "@mythra/protocol";
 import type { ReactNode } from "react";
 import { effortsFor, type Model, type Provider } from "../composer/binding.ts";
 import { type OpenerProps, Picker, PickerFoot } from "../ui/Picker/index.ts";
@@ -50,7 +51,7 @@ export function ModelPopover({
 }) {
   const favorites = useFavorites();
   const provider = providers.find((p) => p.id === value?.provider);
-  const model = models.get(value?.provider ?? "")?.find((m) => m.id === value?.model);
+  const model = findModel(models.get(value?.provider ?? ""), value?.model);
   const efforts = onEffort ? effortsFor(model, provider) : [];
   return (
     <Picker panel label={label} align={align} disabled={disabled} opener={opener}>

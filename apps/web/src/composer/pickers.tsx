@@ -1,6 +1,6 @@
 // The composer's two chips (screens.md › Composer, primitives.md › Pickers): model and effort, and
 // access. Built from what the engine reports: providers' capabilities, their models, the binding.
-import type { AccessLevel, BindingInput } from "@mythra/protocol";
+import { type AccessLevel, type BindingInput, findModel } from "@mythra/protocol";
 import { ModelPopover } from "../model-picker/ModelPopover.tsx";
 import { Picker, PickerFoot, PickerItem } from "../ui/Picker/index.ts";
 import {
@@ -43,7 +43,7 @@ export function ModelPicker({
 }) {
   const provider = providers.find((p) => p.id === value.provider);
   const list = models.get(value.provider);
-  const model = list?.find((m) => m.id === value.model);
+  const model = findModel(list, value.model);
   const efforts = effortsFor(model, provider);
   const name = value.model ? agentName(list, value.model) : "Model";
   const effort = value.effort && efforts.includes(value.effort) ? value.effort : undefined;

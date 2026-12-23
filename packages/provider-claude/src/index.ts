@@ -6,6 +6,6 @@ export { type ResolvedBinary, resolveClaudeBinary } from "./binary.ts";
 export { buildClaudeEnv, withClaudeEnv } from "./env.ts";
 export { checkToolDescription, mythraMcpServer, TOOL_DESCRIPTION_BUDGET } from "./mcp.ts";
 export { CLAUDE_PERMISSION_MODES } from "./permissions.ts";
-export { MIN_CLAUDE_VERSION, newerModels } from "./version.ts";
+export { MIN_CLAUDE_VERSION } from "./version.ts";
 
 export const packageName = "@mythra/provider-claude";

@@ -105,7 +105,19 @@ export function classifyFailure(result: Rec, ctx: FailureContext): TurnFailure {
   // quirk: CLAUDE-024
   const update = message.match(/does not support this model; version (\d+\.\d+\.\d+)/i);
   if (update) {
-    return { kind: "unknown", message: `Update Claude Code to ${update[1]} to use this model.` };
+    return {
+      kind: "unknown",
+      message: `This model needs Claude Code ${update[1]} or later. Update it in Settings › Updates, or pick another model.`,
+    };
+  }
+  // Refused by name: it doesn't exist, or this account can't use it. No other model answered.
+  // quirk: CLAUDE-087
+  const refused = message.match(/issue with the selected model \(([^)]+)\)/i);
+  if (refused || ctx.assistantError === "model_not_found") {
+    return {
+      kind: "unknown",
+      message: `Claude refused ${refused?.[1] ?? "this model"}: it may not exist, or your account may not have access to it. Pick another model.`,
+    };
   }
   // `rejected` means no continuation, whatever the grace flag says.
   // quirk: CLAUDE-045

@@ -1,6 +1,11 @@
 // What a new thread starts with (decisions/0017, F13 and F14), and what the model picker marks
 // "Default": one rule for both, from what the engine reports.
-import { DEFAULT_EFFORT, type ResolvedAgentConfig, startingEffort } from "@mythra/protocol";
+import {
+  DEFAULT_EFFORT,
+  findModel,
+  type ResolvedAgentConfig,
+  startingEffort,
+} from "@mythra/protocol";
 import {
   accessChoices,
   effortsFor,
@@ -29,7 +34,7 @@ export function topFavorite(
   return favorites.find((f) => {
     if (unavailable(providers.find((p) => p.id === f.provider))) return false;
     const list = models.get(f.provider);
-    return !list || list.some((m) => m.id === f.model);
+    return !list || !!findModel(list, f.model);
   });
 }
 

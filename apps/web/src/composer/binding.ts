@@ -2,8 +2,7 @@
 // capabilities (permission modes, efforts), its models, and the thread's binding. Never from a
 // provider's name (AGENTS.md, "The UI reads provider capabilities").
 import type { EntityOf } from "@mythra/client";
-import type { AccessLevel, ModelInfo, PermissionMode } from "@mythra/protocol";
-import { listText } from "../locale.ts";
+import { type AccessLevel, findModel, type ModelInfo, type PermissionMode } from "@mythra/protocol";
 
 export type Provider = EntityOf<"provider">;
 export type Model = ModelInfo;
@@ -117,18 +116,7 @@ export function effortLabel(effort: string): string {
 /** The name the composer uses for the agent: its model's label ("Queue a message for Opus 5.5"). */
 export function agentName(models: readonly Model[] | undefined, modelId: string | undefined) {
   if (!modelId) return "the agent";
-  return models?.find((m) => m.id === modelId)?.label ?? modelId;
-}
-
-/** Why models its provider has released aren't listed: the installed program is too old for them. */
-export function newerModelsNote(provider: Provider): string | undefined {
-  const newer = provider.newerModels;
-  if (!newer) return undefined;
-  const names = listText(newer.models);
-  const need = newer.models.length > 1 ? "need" : "needs";
-  const have = provider.version ? ` You have ${provider.version}.` : "";
-  const how = " Update it in Settings › Updates.";
-  return `${names} ${need} ${provider.displayName ?? "version"} ${newer.version} or later.${have}${how}`;
+  return findModel(models, modelId)?.label ?? modelId;
 }
 
 /** Group label for a provider's models: the account it bills ("Claude Max", "API key"). */

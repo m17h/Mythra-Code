@@ -1,5 +1,6 @@
 // What the model picker's right pane lists: one provider's models, the starred ones, or a search
 // across every provider. Every provider given here is set up. At most SHOWN rows of a provider at once (OpenRouter lists hundreds).
+import { findModel } from "@mythra/protocol";
 import type { Model, Provider } from "../composer/binding.ts";
 import { providerName } from "../composer/ProviderLogo.tsx";
 import type { ModelRef } from "./favorites.ts";
@@ -60,8 +61,9 @@ export function favoriteRows(
     const provider = providers.find((p) => p.id === f.provider);
     if (!provider) return [];
     const list = models.get(provider.id);
-    const model = list?.find((m) => m.id === f.model);
-    if (model) return [rowOf(provider, model)];
+    const model = findModel(list, f.model);
+    // Under the id that was starred: that's what its star, its place and a pick go by.
+    if (model) return [rowOf(provider, { ...model, id: f.model })];
     return [
       {
         key: `${provider.id}:${f.model}`,

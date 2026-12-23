@@ -14,6 +14,7 @@ import {
   echoKeyFrames,
   FAKE_VERSION,
   REC_SESSION,
+  refusalFrames,
   say,
   syntheticFrames,
 } from "./scenarios.ts";
@@ -269,6 +270,9 @@ async function run(): Promise<void> {
       if (d.op === "restart") break;
       if (d.op === "echoKey") {
         frames.splice(pos, 0, ...echoKeyFrames(String(d.id), process.env, mode));
+      }
+      if (d.op === "modelRefused") {
+        frames.splice(pos, 0, ...refusalFrames(String(d.id), process.env, arg("--model") ?? ""));
       }
       if (d.op === "modeAsks") frames.splice(pos, 0, ...modeAskFrames(mode, process.cwd()));
       // Answers with what the prompt carried, so a test sees the bytes that crossed stdin, and
