@@ -32,7 +32,9 @@ health. They fixed what was clearly wrong. These eight asked for a decision, and
      its own part of the prompt on every resume (CLAUDE-089), which costs nothing after 65 minutes but can miss the
      cache when a session resumes sooner, such as after an engine restart. A Claude agent that scheduled a wake-up
      (CLAUDE-090) and Cursor with background work running (CURSOR-029) are never closed, because only their process
-     can carry that work on. "Allow for this session" answers must survive the close; a follow-up keeps them.
+     can carry that work on. "Allow for this session" answers survive the close and an engine restart: the engine keeps them with the
+     thread's session and hands them back on resume in the same permission mode (CLAUDE-093, CODEX-083, CURSOR-032).
+     Archiving, a new session, or a change of provider, account or permission mode ends them.
 5. **One sidebar row is highlighted:** the page you're on.
 6. **Request cards don't repeat the command in their title.** The title says what kind of request it is, and the
    command block shows the command.
