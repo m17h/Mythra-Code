@@ -2,6 +2,7 @@
 // models a child can run on, what bills them, and the project's allowed-target list.
 import {
   type Billing,
+  findModel,
   type ModelInfo,
   overBudgetText,
   type ProjectId,
@@ -77,7 +78,7 @@ export async function resolveTarget(
       ? parent.binding.model
       : (models.find((m) => m.default)?.id ?? models[0]?.id);
   const model = t.model ?? fallback;
-  if (!model || (models.length > 0 && t.model && !models.some((m) => m.id === t.model))) {
+  if (!model || (models.length > 0 && t.model && !findModel(models, t.model))) {
     throw new ToolError("target_unavailable", `${provider} has no model ${t.model ?? ""}.`, NEXT);
   }
   if (!allowed(limits, provider, model)) {
@@ -90,7 +91,7 @@ export async function resolveTarget(
   // An effort the provider doesn't list is dropped, never passed through (project-config).
   const efforts = info.capabilities.efforts;
   const effort = t.effort && efforts?.includes(t.effort) ? t.effort : null;
-  const levels = models.find((m) => m.id === model)?.efforts ?? efforts ?? [];
+  const levels = findModel(models, model)?.efforts ?? efforts ?? [];
   return { provider, model, effort, efforts: levels, info };
 }
 

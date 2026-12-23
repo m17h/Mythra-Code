@@ -123,9 +123,8 @@ One component everywhere a model is picked (decisions/0017): a dialog of one siz
   Favorites (rule: [screens.md › New thread](screens.md#new-thread)).
 - **It opens** on Favorites when the current model is starred, otherwise on its provider, so the current model
   is always in view.
-- **Newer models:** when the engine reports models the installed program is too old for (`newerModels`), a note
-  under the pane's title names them, the version they need and how to update. A search that finds nothing
-  shows it too.
+- **Newer models:** one the installed program runs but is too old to list (`unlisted`) is a row like any other.
+  In its provider's pane, quiet text beside its name says "Newer than the list in Claude Code 2.1.346".
 - Under both panes: **Effort** and the footnote, where the picker has them. Choosing an effort applies it and
   leaves the picker open; picking a model closes it. A right-click on a level (Shift+F10 or the menu key when
   it has focus; the tooltip says "Right-click to make default") makes it the default for new threads

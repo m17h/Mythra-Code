@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import type { Model, Provider } from "../composer/binding.ts";
 import { effortOn, startingAccess, startingModel, topFavorite } from "./defaults.ts";
 import { arranged, type ModelRef } from "./favorites.ts";
+import { favoriteRows } from "./rows.ts";
 
 const provider = (id: string, status = "ready") =>
   ({
@@ -44,6 +45,17 @@ it("skips a favorite that can't run: its provider isn't set up, or dropped the m
   const listed = new Map([...models, ["openrouter", [model("openrouter", "x")]]]);
   const favorites = ["openrouter/x", "claude/opus"].map(ref);
   expect(topFavorite(favorites, ready, listed)).toEqual(ref("openrouter/x"));
+});
+
+it("keeps a favorite saved by its full name once the provider lists it under an alias (CLAUDE-085)", () => {
+  const updated = new Map([
+    ["claude", [model("claude", "opus", { label: "Opus 9", pricingKey: "claude-opus-9" })]],
+  ]);
+  const starred = ref("claude/claude-opus-9");
+  expect(topFavorite([starred], providers, updated)).toEqual(starred);
+  expect(favoriteRows([starred], providers, updated).rows).toMatchObject([
+    { id: "claude-opus-9", label: "Opus 9", why: undefined },
+  ]);
 });
 
 it("reorders what's shown, and leaves a hidden favorite in its place", () => {

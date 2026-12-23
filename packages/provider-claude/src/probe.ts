@@ -2,7 +2,7 @@
 // close it, without a model request, a session file, settings hooks or MCP servers.
 // quirk: CLAUDE-063
 import { type ModelInfo, query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ProcessLauncher, ProviderModel, ProviderProcess } from "@mythra/provider-kit";
+import type { ProcessLauncher, ProviderProcess } from "@mythra/provider-kit";
 import { managedMcpPresent } from "./options.ts";
 import { bridgeSpawn } from "./spawn-bridge.ts";
 
@@ -138,34 +138,3 @@ async function readUsage(q: ReturnType<typeof query>, aborted: Promise<never>): 
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref());
-
-/**
- * A row's name. On an API key Claude Code calls its aliases just "Opus", so the version comes from the
- * model the alias stands for: "claude-opus-5-6" is "Opus 5.6".
- * quirk: CLAUDE-085
- */
-function labelOf(m: ModelInfo): string {
-  const label = m.displayName || m.value;
-  const [, family, version] =
-    /^claude-([a-z]+)-(\d+(?:-\d{1,2})?)(?!\d)/.exec(m.resolvedModel ?? "") ?? [];
-  if (!version || label.toLowerCase() !== family) return label;
-  return `${label} ${version.replace("-", ".")}`;
-}
-
-/** The catalog Mythra shows: the CLI's own rows, minus its "default" alias row. */
-export function toProviderModels(models: readonly ModelInfo[]): ProviderModel[] {
-  const target = models.find((m) => m.value === "default")?.resolvedModel;
-  const out: ProviderModel[] = [];
-  for (const m of models) {
-    if (!m.value || m.value === "default") continue;
-    const isDefault = !!target && (m.value === target || m.resolvedModel === target);
-    out.push({
-      id: m.value,
-      label: labelOf(m),
-      ...(m.supportedEffortLevels?.length ? { efforts: [...m.supportedEffortLevels] } : {}),
-      ...(m.resolvedModel ? { pricingKey: m.resolvedModel } : {}),
-      ...(isDefault && !out.some((o) => o.default) ? { default: true } : {}),
-    });
-  }
-  return out;
-}

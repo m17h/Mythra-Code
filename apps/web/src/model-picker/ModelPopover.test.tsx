@@ -115,15 +115,12 @@ it("offers only providers that are set up, keeps a new order, and stays open for
     },
   });
   const providers = [
-    {
-      ...fake("claude", "Claude Code"),
-      newerModels: { models: ["Opus 9", "Sonnet 9"], version: "9.0.0", update: "claude update" },
-    },
+    { ...fake("claude", "Claude Code"), version: "8.0.0" },
     fake("codex", "Codex"),
     fake("cursor", "Cursor", "notInstalled"),
   ];
   const models: Record<string, Model[]> = {
-    claude: [model("claude", "opus")],
+    claude: [model("claude", "opus"), { ...model("claude", "claude-opus-9"), unlisted: true }],
     codex: [model("codex", "gpt")],
     cursor: [model("cursor", "auto")],
   };
@@ -182,11 +179,9 @@ it("offers only providers that are set up, keeps a new order, and stays open for
   expect(patches).toEqual([{ favoriteModels: [cursor, gpt, opus] }]);
   expect(marked()).toEqual(["gptCodexDefault", "opusClaude Code"]);
 
-  // A model that isn't listed because the installed program is too old: the provider's pane says so.
+  // A model the installed program runs but is too old to list can be picked, and its row says so.
   await act(async () => $('[role="tab"][aria-label="Claude Code"]').click());
-  expect($('[role="tabpanel"]').textContent).toContain(
-    "Opus 9 and Sonnet 9 need Claude Code 9.0.0 or later.",
-  );
+  expect(marked()).toEqual(["opus", "claude-opus-9Newer than the list in Claude Code 8.0.0"]);
 
   await act(async () => $('[role="radio"][data-value="high"]').click());
   expect(onEffort).toHaveBeenCalledWith("high");

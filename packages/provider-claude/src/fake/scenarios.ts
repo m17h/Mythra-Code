@@ -270,6 +270,13 @@ const SCENARIOS: Record<string, () => RawFrame[]> = {
     result([PROMPT], { is_error: true, result: "You've hit your limit", api_error_status: 429 }),
     lifecycle(PROMPT, "completed"),
   ],
+  // A model the API refuses. The fake CLI answers by its environment (refusalFrames).
+  // quirk: CLAUDE-086
+  modelRefused: () => [
+    ...begin(PROMPT),
+    out({ type: "mythra_fake", op: "modelRefused", id: PROMPT }),
+    lifecycle(PROMPT, "completed"),
+  ],
   resume: () => [
     ...answer(PROMPT, "msg_r1", "Noted: 7."),
     out({ type: "mythra_fake", op: "restart" }),
@@ -339,6 +346,32 @@ export function echoKeyFrames(
   const asks = [canUseTool(id, "Bash", { command: ECHO_KEY }), permissionAnswer(id)];
   const key = scrubbed ? "" : (env.ANTHROPIC_API_KEY ?? "");
   return [...(mode === "bypassPermissions" ? [] : asks), bashResult(id, `KEY=[${key}]\n`)];
+}
+
+/**
+ * What Claude Code does when the API refuses the model by name: it answers with another one, unless
+ * told not to; then the turn fails. Not recorded (a refusal needs a paid request): the wording and the
+ * switch are from Claude Code's docs, the frames follow its other API errors.
+ * quirk: CLAUDE-086
+ */
+export function refusalFrames(
+  id: string,
+  env: Record<string, string | undefined>,
+  model: string,
+): RawFrame[] {
+  if (env.CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK !== "1")
+    return [...say("msg_other", "Another model answered."), result([id])];
+  const text = `There's an issue with the selected model (${model}). It may not exist or you may not have access to it. Run --model to pick a different model.`;
+  return [
+    out({
+      type: "assistant",
+      error: "model_not_found",
+      message: { id: "msg_refused", role: "assistant", content: [{ type: "text", text }] },
+      parent_tool_use_id: null,
+      ...base,
+    }),
+    result([id], { is_error: true, result: text, api_error_status: 404 }),
+  ];
 }
 
 export function syntheticFrames(name: string): RawFrame[] {

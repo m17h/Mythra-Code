@@ -31,17 +31,13 @@ import { type ClaudeBilling, checkBilling } from "./billing.ts";
 import { type ResolvedBinary, resolveClaudeBinary } from "./binary.ts";
 import { buildClaudeEnv, withClaudeEnv } from "./env.ts";
 import { usageReport } from "./limits.ts";
+import { isReleasedId, toProviderModels } from "./models.ts";
 import { buildSessionOptions } from "./options.ts";
 import { autoDecision, CLAUDE_PERMISSION_MODES, takeMode } from "./permissions.ts";
-import { probeClaude, toProviderModels } from "./probe.ts";
+import { probeClaude } from "./probe.ts";
 import { ClaudeSession } from "./session.ts";
 import { claudeUpdates } from "./updates.ts";
-import {
-  isSupportedVersion,
-  MIN_CLAUDE_VERSION,
-  newerModels,
-  outdatedCliMessage,
-} from "./version.ts";
+import { isSupportedVersion, MIN_CLAUDE_VERSION, outdatedCliMessage } from "./version.ts";
 
 /**
  * Who pays comes with each detection (`DetectContext.billing`) and each open (`OpenOptions.billing`):
@@ -146,22 +142,20 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     }
     try {
       const p = await probe(ctx, bin, billing, key);
-      catalog = { at: Date.now(), models: toProviderModels(p.models) };
       // The running process's version wins over the file's.
       // quirk: CLAUDE-052
       const version = p.version ?? bin.version;
+      catalog = { at: Date.now(), models: toProviderModels(p.models, version) };
       const check = checkBilling(p.account, billing);
       if (!check.ok) {
         const status = check.refusal === "noCredential" ? "signedOut" : "billingAmbiguous";
         return { ...base, ...offer, version, status, error: check.message };
       }
       const email = accountEmail(p.account);
-      const newer = newerModels(version);
       return {
         ...base,
         ...offer,
         version,
-        ...(newer ? { newerModels: newer } : {}),
         status: "ready",
         auth: billed(check.auth, key),
         ...(email ? { email } : {}),
@@ -247,7 +241,12 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     const sdkOptions = buildSessionOptions({
       open: {
         ...o,
-        env: withClaudeEnv(o.env, { billing, platform, ...(key ? { apiKey: key } : {}) }),
+        env: withClaudeEnv(o.env, {
+          billing,
+          platform,
+          ...(key ? { apiKey: key } : {}),
+          exactModel: isReleasedId(o.model),
+        }),
       },
       executablePath,
       isolated: options.isolated?.() ?? false,

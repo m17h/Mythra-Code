@@ -2,13 +2,7 @@
 // beside it a search over every provider and the models of what's picked in the rail.
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import {
-  accountLabel,
-  type Model,
-  newerModelsNote,
-  type Provider,
-  unavailable,
-} from "../composer/binding.ts";
+import { accountLabel, type Model, type Provider, unavailable } from "../composer/binding.ts";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
 import { flip } from "../frame/flip.ts";
 import { usePickerClose } from "../ui/Picker/index.ts";
@@ -150,11 +144,6 @@ export function Panes({
     });
   }
 
-  // Models that aren't here because a program needs updating: in its own pane, or when a search finds
-  // nothing, which is where someone looking for one of them ends up.
-  const newer = (searching ? (rows.length ? [] : providers) : provider ? [provider] : []).flatMap(
-    (p) => newerModelsNote(p) ?? [],
-  );
   const title = searching
     ? "All providers"
     : provider
@@ -177,7 +166,12 @@ export function Panes({
     const from = provider && !searching ? undefined : providerName(r.provider);
     // A provider's own pane says how it's billed in its title.
     const billed = from && r.provider.auth.billing === "apiKey" ? "API key" : undefined;
-    const sub = [from, note?.(ref) ?? billed].filter(Boolean).join(" · ");
+    const { version } = r.provider;
+    const unlisted =
+      !from && r.model?.unlisted
+        ? `Newer than the list in ${providerName(r.provider)}${version ? ` ${version}` : ""}`
+        : undefined;
+    const sub = [from, note?.(ref) ?? billed ?? unlisted].filter(Boolean).join(" · ");
     return (
       <Row
         key={r.key}
@@ -258,11 +252,6 @@ export function Panes({
             </ul>
           )}
           <div className={styles.title}>{title}</div>
-          {newer.map((text) => (
-            <p key={text} className={styles.note}>
-              {text}
-            </p>
-          ))}
           <ul ref={list} data-mp-list="" aria-label="Models" className={styles.list}>
             {rows.map(modelRow)}
           </ul>
