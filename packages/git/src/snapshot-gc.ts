@@ -1,3 +1,4 @@
+import { FETCH_REF_PREFIX, staleFetchRef } from "./remote.ts";
 import { locateRepo } from "./repo.ts";
 import type { Git } from "./run.ts";
 import { SNAPSHOT_REF_PREFIX, snapshotRef } from "./snapshots.ts";
@@ -103,7 +104,8 @@ export interface PruneOptions {
 
 /**
  * Deletes this owner's snapshot refs whose tree nothing references any more, in one transaction,
- * each bound to the commit it was seen at. Objects go with the user's next `git gc`.
+ * each bound to the commit it was seen at, and with them what a fetch that was cut short left
+ * (GIT-016). Objects go with the user's next `git gc`.
  */
 export async function pruneSnapshotRefs(git: Git, at: string, o: PruneOptions): Promise<GcResult> {
   if (!/^[A-Za-z0-9_-][A-Za-z0-9_-]*\.$/.test(o.scopePrefix)) {
@@ -115,7 +117,8 @@ export async function pruneSnapshotRefs(git: Git, at: string, o: PruneOptions): 
       "for-each-ref",
       "--sort=committerdate",
       "--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(tree)",
-      `${SNAPSHOT_REF_PREFIX}`,
+      SNAPSHOT_REF_PREFIX,
+      FETCH_REF_PREFIX,
     ],
     { cwd: loc.root },
   );
@@ -130,6 +133,10 @@ export async function pruneSnapshotRefs(git: Git, at: string, o: PruneOptions): 
   for (const line of out.split("\n")) {
     const [ref, commit, time, tree] = line.split("\0");
     if (!ref || !commit || !time || !tree) continue;
+    if (staleFetchRef(ref, now)) {
+      doomed.push({ ref, commit });
+      continue;
+    }
     const age = now - Number(time) * 1000;
     if (unownedPrefixes.some((p) => ref.startsWith(p))) unowned.push({ ref, commit, tree, age });
     if (!ref.startsWith(prefix)) continue;

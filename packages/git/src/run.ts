@@ -46,7 +46,7 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 /** For commands that write a work tree. A big one takes long, and the limit cuts them off halfway. */
 export const CHECKOUT_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_MAX_OUTPUT = 64 * 1024 * 1024;
-const MAX_STDERR = 64 * 1024;
+export const MAX_STDERR = 64 * 1024;
 /** How long to keep reading pipes after git itself exited. */
 const PIPE_GRACE_MS = 2_000;
 export const WINDOWS_COMMAND_LINE_LIMIT = 32_767;

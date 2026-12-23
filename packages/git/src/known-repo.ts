@@ -123,8 +123,10 @@ async function branchCommit(loc: RepoLocation, ref: string): Promise<string | nu
   // Git packs a ref before it deletes the ref's own file, so one that isn't here either isn't there.
   try {
     const packed = await readFile(path.join(loc.commonDir, "packed-refs"), "utf8");
-    const line = packed.split("\n").find((l) => l.slice(l.indexOf(" ") + 1).trimEnd() === ref);
-    return line ? (OBJECT_ID.exec(line.slice(0, line.indexOf(" ")))?.[1] ?? null) : "none";
+    // Found without taking it apart: a big project has thousands, and this is read before every command.
+    const at = packed.indexOf(` ${ref}\n`);
+    if (at < 0) return "none";
+    return OBJECT_ID.exec(packed.slice(packed.lastIndexOf("\n", at) + 1, at))?.[1] ?? null;
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT" ? "none" : null;
   }

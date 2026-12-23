@@ -18,6 +18,7 @@ import { locateHead, locateRepo } from "./repo.ts";
 import { inRepoLane } from "./repo-lane.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 import { captureTrees } from "./snapshots.ts";
+import { writeOutside } from "./sparse.ts";
 import { listWorktrees } from "./worktrees.ts";
 
 export interface PinnedTree {
@@ -99,8 +100,10 @@ export class DisposableTrees {
     await inRepoLane(git, at.repo, () => git.run(add, { ...o, cwd: at.repo }));
     await rememberWorktree(await locateRepo(git, at.repo), dir);
     await git.run(["read-tree", "--reset", "-u", at.tree], { ...o, cwd: dir });
+    const loc = await locateHead(git, dir);
+    await writeOutside(git, loc, at.head, at.tree);
     // Hashed again from disk: what runs here is evidence about this exact tree.
-    const now = await captureTrees(git, await locateHead(git, dir));
+    const now = await captureTrees(git, loc);
     if (now.tree !== at.tree) {
       throw new GitError("restore-mismatch", `The copy of ${at.tree} came out as ${now.tree}`);
     }

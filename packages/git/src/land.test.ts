@@ -6,8 +6,9 @@ import { isGitError } from "./errors.ts";
 import { createGh, createPullRequest, ghStatus } from "./gh.ts";
 import { commitTree, fastForwardCheckout, planLand, undoCutMove } from "./land.ts";
 import { mergedInto } from "./merged.ts";
-import { pushBranch, remoteBranchTip } from "./remote.ts";
+import { fetchBranch, pushBranch, remoteBranchTip } from "./remote.ts";
 import { createGit, type Git } from "./run.ts";
+import { pruneSnapshotRefs } from "./snapshot-gc.ts";
 import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
 import { createWorktree, removeWorktree } from "./worktrees.ts";
 
@@ -127,6 +128,21 @@ describe("land", () => {
   });
 });
 
+// quirk: PLATFORM-062
+it("another Git command that has the index is waited for, and never reported as the user's changes", async () => {
+  const { repo, feat } = forked(null, "from feat");
+  const from = repo.git(["rev-parse", "main"]);
+  const lock = repo.write(".git/index.lock", "");
+  const move = (indexBusyMs?: number) =>
+    fastForwardCheckout(git, { cwd: repo.dir, from, to: feat, message: "land", indexBusyMs });
+  expect(isGitError(await rejection(move(0)), "index-locked")).toBe(true);
+  expect(repo.read("f.txt")).toBe("a\nb\nc\n");
+  setTimeout(() => rmSync(lock), 100);
+  await move();
+  expect(repo.read("f.txt")).toBe("a\nfrom feat\nc\n");
+  expect(repo.git(["status", "--porcelain"])).toBe("");
+});
+
 describe("merged branches", () => {
   it("counts squash and rebase merges as merged, and cleanup removes them; other work stays", async () => {
     const { repo, feat } = forked(null, "from feat");
@@ -176,6 +192,24 @@ describe("merged branches", () => {
     const later = repo.commitAll("later");
     expect(await mergedInto(git, repo.dir, { tip: later, target: "main" })).toBeNull();
   });
+
+  it("a branch whose merge commit holds a change of its own isn't rebased away", async () => {
+    const { repo } = forked("from main", "from feat");
+    // `main` gets the same patch; the branch then merges main and changes one more file while at it.
+    repo.git(["checkout", "-q", "-b", "other", "main"]);
+    repo.write("o.txt", "o\n");
+    repo.commitAll("other");
+    repo.git(["checkout", "-q", "main"]);
+    repo.write("m.txt", "m\n");
+    repo.commitAll("main moves on");
+    repo.git(["checkout", "-q", "other"]);
+    repo.git(["merge", "-q", "--no-commit", "main"]);
+    repo.write("only-here.txt", "in the merge\n");
+    const tip = repo.commitAll("merge");
+    repo.git(["checkout", "-q", "main"]);
+    repo.git(["cherry-pick", "other^1"]);
+    expect(await mergedInto(git, repo.dir, { tip, target: "main" })).toBeNull();
+  });
 });
 
 describe("push", () => {
@@ -196,6 +230,19 @@ describe("push", () => {
       "rejected",
     );
     expect(await remoteBranchTip(git, repo.dir, target)).toBe(feat);
+
+    // quirk: GIT-016
+    expect(await fetchBranch(git, repo.dir, target)).toBe(feat);
+    expect(await fetchBranch(git, repo.dir, { remote: "origin", branch: "none" })).toBeNull();
+    expect(repo.git(["for-each-ref", "refs/mythra"])).toBe("");
+    const nowhere = fetchBranch(git, repo.dir, { remote: "no-such-remote", branch: "main" });
+    await expect(nowhere).rejects.toThrow();
+    // What a fetch left when the engine was ended goes with old snapshots; one under way stays.
+    const at = (ms: number) => `refs/mythra/fetch/${ms.toString(36)}-abcdef`;
+    const [old, fresh] = [at(Date.now() - 2 * 60 * 60_000), at(Date.now())];
+    for (const ref of [old, fresh]) repo.git(["update-ref", ref, feat]);
+    const o = { scopePrefix: "hst_ME.", keepTrees: new Set<string>(), minAgeMs: 0, max: 9 };
+    expect((await pruneSnapshotRefs(git, repo.dir, o)).deleted).toEqual([old]);
   });
 });
 
@@ -212,23 +259,28 @@ if (a.startsWith("auth status")) {
   process.exit(1);
 }
 if (a.startsWith("pr create")) {
+  const body = (await import("node:fs")).readFileSync(0, "utf8");
+  if (body.length !== 40_000 || process.env.GIT_DIR) process.exit(3);
   process.stderr.write('a pull request for branch "mythra/x" into branch "main" already exists:\\nhttps://github.com/acme/web/pull/7\\n');
   process.exit(1);
 }
 process.exit(2);
 `,
     );
-    const gh = createGh({ command: [process.execPath, fake] });
+    const env = { ...process.env, GIT_DIR: "elsewhere" };
+    const gh = createGh({ command: [process.execPath, fake], env });
     expect(await ghStatus(gh, dir, "github.com")).toMatchObject({ state: "signedOut" });
     const missing = createGh({ command: [path.join(dir, "no-such-gh")] });
     expect(await ghStatus(missing, dir, "github.com")).toMatchObject({ state: "missing" });
+    const gone = path.join(dir, "gone");
+    expect(await ghStatus(gh, gone, "github.com")).toMatchObject({ state: "error" });
     const repo = { host: "github.com", owner: "acme", name: "web" };
     const pr = await createPullRequest(gh, dir, {
       repo,
       head: "mythra/x",
       base: "main",
       title: "t",
-      body: "",
+      body: "x".repeat(40_000), // More than Windows takes as an argument.
     });
     expect(pr).toEqual({
       number: 7,

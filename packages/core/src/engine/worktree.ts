@@ -42,6 +42,7 @@ export async function setupWorktree(
   again?: { note: string | null },
 ): Promise<void> {
   const actor = core.actor(threadId);
+  let where: { repo: string; root: string; slug: string } | null = null;
   try {
     const project = parseDoc<Project>(
       await core.store.get(
@@ -53,7 +54,7 @@ export async function setupWorktree(
     if (!base) throw new Error("the files it starts from aren't kept any more");
     const { settings } = await loadSettings(core.store, core.worktreeRoots);
     const { git } = core.ports;
-    const where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
+    where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
     if (again) await git.clearCutWorktree(where);
     const made =
       typeof base === "string"
@@ -88,9 +89,16 @@ export async function setupWorktree(
   } catch (err) {
     core.log(`worktree for ${threadId} failed`, err);
     const message = err instanceof Error ? err.message : String(err);
-    await actor
-      .step((s) => fail(s, actor, checkoutId, `Mythra couldn't create the worktree: ${message}`))
+    const text = `Mythra couldn't create the worktree: ${message}`;
+    const failed = await actor
+      .step((s) => fail(s, actor, checkoutId, text))
       .catch((e) => core.log("worktree failure step", e));
+    // Its row names no folder, so nothing would list or remove what the try left on disk.
+    if (failed?.value === "" && where) {
+      await core.ports.git
+        .clearCutWorktree(where)
+        .catch((e) => core.log(`clearing what's left of ${threadId}'s worktree failed`, e));
+    }
   }
 }
 
@@ -246,11 +254,18 @@ async function pinBase(s: ThreadStep, actor: ThreadActor, core: EngineCore): Pro
   s.put("task", { ...task, baseSnapshotId: id } satisfies Task);
 }
 
-async function fail(s: ThreadStep, actor: ThreadActor, checkoutId: CheckoutId, text: string) {
+/** Settles a setup that failed. The worktree's folder as recorded, or null when it was settled before. */
+async function fail(
+  s: ThreadStep,
+  actor: ThreadActor,
+  checkoutId: CheckoutId,
+  text: string,
+): Promise<string | null> {
   const c = s.view.checkout;
-  if (!c || c.id !== checkoutId || (c.setup !== "pending" && c.setup !== "running")) return;
+  if (!c || c.id !== checkoutId || (c.setup !== "pending" && c.setup !== "running")) return null;
   s.setCheckout({ ...c, setup: "failed" });
   await stopFirstTurn(s, actor, text);
+  return c.path;
 }
 
 /** A notice, and the queued first turn ends before anything was sent (T4). */

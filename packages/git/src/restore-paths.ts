@@ -274,7 +274,7 @@ async function differsOnDisk(
   // quirk: GIT-001
   // Seeded from a tree object, so no stat data: `add` hashes each listed path from disk.
   await git.run(["read-tree", seed], { cwd, env });
-  await git.run(["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], {
+  await git.run(["add", "-A", "--sparse", "--pathspec-from-file=-", "--pathspec-file-nul"], {
     cwd,
     env,
     input: nul(present),

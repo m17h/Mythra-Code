@@ -148,15 +148,19 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Removal condition: Never.
 - Source: git_workspace.rs:164-185 (`repository_lock`); project_git.rs:952; `packages/git/src/repo-lane.ts`
 
-### GIT-009 — Worktree paths: no `\\?\`, prune stale registrations first
+### GIT-009 — Worktree paths: no `\\?\`, and a gone folder's registration goes first
 - Status: active
 - Seen in: 1.x
 - Symptom: `git worktree add` can't read a `\\?\` path. A worktree folder deleted outside Mythra leaves a
   registration that blocks re-adding its branch ("already checked out").
-- Handling: Pass normal drive/UNC paths (PLATFORM-009). Run `git worktree prune` before re-attaching a
-  surviving branch to a new folder, when a registered worktree's folder is gone. Create worktrees under a short app-data path (PLAN: short paths on
+- Handling: Pass normal drive/UNC paths (PLATFORM-009). Before a new worktree, drop the
+  registration of one of Mythra's own on the same branch whose folder is gone, by its path. Never a plain
+  `git worktree prune`: it also drops the user's own worktree on a drive that isn't connected, and Git can't use
+  that folder afterwards ("not a git repository"). Registrations that aren't whole go with `prune --expire=3.months.ago`,
+  which leaves the others as Git's own `gc` does. Create worktrees under a short app-data path (PLAN: short paths on
   Windows); 1.x used `<app data>\worktrees\<project-slug>\<slug>-<suffix>`.
-- Proof: Git safety test: create worktree, delete its folder by hand, re-create → succeeds.
+- Proof: Git safety test: create worktree, delete its folder by hand, re-create → succeeds. "keeps the user's own
+  worktree whose folder isn't there now" in `packages/git/src/worktrees.test.ts`.
 - Last known versions: Git 2.4x
 - Removal condition: Never.
 - Source: project_git.rs:1480-1499, :1620-1632
@@ -255,8 +259,10 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   by a concurrent fetch; following a symbolic name can merge another branch.
 - Handling: Fetch into a uniquely named temporary ref with an exact expected old value, merge only that
   object, then re-verify the source branch and commit before changing the checkout. Clean up the temp
-  ref by name and old value.
-- Proof: Git safety test with a concurrent fetch.
+  ref by name and old value. Its name says when it was made: one that an engine left when it was ended goes
+  with old snapshots once it's an hour old, or it would keep its commits for good.
+- Proof: `packages/git/src/land.test.ts`, "pushes once with an exact lease; a second push expecting no branch is
+  refused" (the fetch, a branch that isn't there, and a ref left behind).
 - Last known versions: Git 2.4x
 - Removal condition: Never.
 - Source: git_workspace.rs:2372-2440
@@ -372,8 +378,13 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   remote snapshot deliberately carried exactly these keys.
 - Handling: Snapshots must run with the repository's own values for these keys (don't override them), so
   a snapshot matches what the user's Git sees. Cover Windows `autocrlf=true` in the safety tests.
+  In a sparse checkout `add -A` refuses a new file outside the chosen folders, and with `--sparse` it takes every
+  file that was left out for deleted. So a snapshot first marks what the user's index has marked, then uses
+  `--sparse`; a restore resets the index with `read-tree --reset`, which keeps the marks, and writes the new files
+  from outside by name (`packages/git/src/sparse.ts`).
 - Proof: Git safety test on Windows with `core.autocrlf=true` and a CRLF file: snapshot, no edit, snapshot
-  again → identical trees, and no spurious diff.
+  again → identical trees, and no spurious diff. "keeps what a sparse checkout leaves out, takes along what's new
+  outside it, and restores both" in `packages/git/src/snapshots.test.ts`.
 - Last known versions: Git 2.4x
 - Removal condition: Verified on the PC.
 - Source: remote/git_metadata.rs:176, :231-232
@@ -405,8 +416,8 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   `a pull request for branch "<head>" into branch "<base>" already exists:` and the URL on stderr. A
   create that timed out may still have opened the pull request. Without `--title`, `--body` and
   `GH_PROMPT_DISABLED`, gh prompts on a terminal nobody sees; without `--head` it offers to push.
-- Handling: Always pass `--repo`, `--head`, `--base`, `--title` and `--body` with
-  `GH_PROMPT_DISABLED=1`. Record the intent before the call and never call it again for the same
+- Handling: Always pass `--repo`, `--head`, `--base`, `--title` and `--body-file -` (the body on stdin, so
+  a long one fits: PLATFORM-006) with `GH_PROMPT_DISABLED=1`. Record the intent before the call and never call it again for the same
   click. "Already exists" returns the named pull request instead of failing. After a timeout, look it
   up (`gh pr list --head --base`) when the user asks; never create again blindly.
 - Proof: `packages/git/src/land.test.ts` ("reuses a pull request gh says already exists", against a
@@ -442,12 +453,14 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   locked, then the branch, bound to the tip it saw (GIT-021). It does so only for a checkout that is
   still `pending`, where nothing has run yet, and only for a folder right under the worktree root: a
   half-made one has no marker to say it's Mythra's, and the user may have switched another folder to
-  that branch. It never does when the branch holds commits no other branch has.
+  that branch. It never does when the branch holds commits no other branch has. The same clears up after a
+  worktree that couldn't be made, as when a `post-checkout` hook fails: its row names no folder, so nothing else would.
 - Proof: `packages/git/src/worktrees.test.ts`, "clears a worktree whose making was cut short, so it can be
   made again, but never commits" and "never clears a folder that isn't Mythra's, the project's own
   included, for having the branch"; `apps/engine/src/kill-reopen-land.test.ts`, "a plan's item, with its
   worktree half made", made again from the commit it was sent from; `apps/engine/src/kill-reopen.test.ts`,
-  the same for a sub-agent and for a thread an agent launched, made again from the parent's files.
+  the same for a sub-agent and for a thread an agent launched, made again from the parent's files;
+  `packages/core/src/engine/engine.test.ts`, "leaves nothing of a worktree it couldn't make".
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
 - Source: `packages/git/src/cut-worktree.ts`, `packages/core/src/engine/worktree.ts`
@@ -535,12 +548,13 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   of 90 snapshots taken three at a time failed. Each of those sub-agents had no worktree and didn't start.
 - Handling: A snapshot runs `add` and `write-tree` again, up to five times with a short pause (`storing`).
   They only add objects, to an index of the snapshot's own, and what the other process stored is skipped
-  the next time. Any other failure is reported at once.
+  the next time. A file another program has open for itself (`open("…"): Permission denied`) gets two more tries.
+  Any other failure is reported at once.
 - Proof: `packages/git/src/snapshots.test.ts`, "goes on when another Git was storing the same new file, and
   fails at once on anything else". With it, none of 250 snapshots taken three and eight at a time failed.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Git for Windows takes an object that is already there for stored.
-- Source: `packages/git/src/snapshots.ts`
+- Source: `packages/git/src/add-all.ts`
 
 ### GIT-034 — A clean `git status` hides work that goes with a worktree's folder
 - Status: active

@@ -88,6 +88,10 @@ export class ThreadActor implements ActorIo {
     return this.#host.ports;
   }
 
+  log(message: string, err?: unknown): void {
+    this.#host.log(message, err);
+  }
+
   nextItemId(): ItemId {
     return this.ports.ids.next("ItemId");
   }

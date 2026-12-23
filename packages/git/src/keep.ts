@@ -6,6 +6,7 @@
 // and whatever else the user had staged stays staged. Nothing is pushed or merged.
 import path from "node:path";
 import { GitError } from "./errors.ts";
+import { onceIndexIsFree } from "./index-lock.ts";
 import { rememberTree } from "./known-repo.ts";
 import { toGitEnvPath } from "./paths.ts";
 import { locateHead, resolveCommit } from "./repo.ts";
@@ -96,7 +97,7 @@ async function changedEntries(git: Git, cwd: string, from: string, to: string): 
  * commit changed (from its parent), so they no longer show as staged reversals. Every other entry,
  * including what the user staged before or during the task, is left as it was. A refresh then
  * restores stat data, so `git status` needn't re-hash the kept files. False when Git refused
- * (another Git command holds `index.lock`, say). Doing it again changes nothing, so a Keep that was
+ * (another Git command kept `index.lock` for seconds, say). Doing it again changes nothing, so a Keep that was
  * cut short after its commit finishes with it.
  */
 export async function syncIndexToKept(
@@ -108,11 +109,10 @@ export async function syncIndexToKept(
   try {
     const entries = await changedEntries(git, cwd, parent, commit);
     if (entries.length > 0) {
-      const set = await git.run(["update-index", "-z", "--index-info"], {
-        cwd,
-        input: `${entries.join("\0")}\0`,
-        okCodes: [0, 1, 128],
-      });
+      const input = `${entries.join("\0")}\0`;
+      const set = await onceIndexIsFree(() =>
+        git.run(["update-index", "-z", "--index-info"], { cwd, input, okCodes: [0, 1, 128] }),
+      );
       if (set.code !== 0) return false;
     }
     // Exit 1 means some files differ from the index (later edits): expected, not a failure.

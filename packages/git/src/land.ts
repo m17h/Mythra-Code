@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { betweenCommits } from "./between-commits.ts";
 import { GitError } from "./errors.ts";
+import { onceIndexIsFree } from "./index-lock.ts";
 import { identityEnv } from "./keep.ts";
 import { knownLocation, knownTree } from "./known-repo.ts";
 import { splitNul } from "./parse.ts";
@@ -159,7 +160,7 @@ const GIT_BUSY_MS = 10_000;
  */
 export async function fastForwardCheckout(
   git: Git,
-  o: { cwd: string; from: string; to: string; message: string },
+  o: { cwd: string; from: string; to: string; message: string; indexBusyMs?: number | undefined },
 ): Promise<void> {
   const { head, branch } = await locateHead(git, o.cwd);
   if (head !== o.from) {
@@ -173,7 +174,7 @@ export async function fastForwardCheckout(
   // The files move first and the branch last, so the folder says so until both have.
   await git.run(["update-ref", MOVE_REF, o.to], { cwd: o.cwd });
   try {
-    await moveFiles(git, o.cwd, o.from, o.to);
+    await moveFiles(git, o.cwd, o.from, o.to, o.indexBusyMs);
   } catch (err) {
     await forgetMove(git, o.cwd);
     throw err;
@@ -220,19 +221,24 @@ export async function undoCutMove(git: Git, cwd: string): Promise<boolean> {
   return true;
 }
 
-/** The index and the files go from commit `from` to `to`, or nothing changes (`dirty`). */
-async function moveFiles(git: Git, cwd: string, from: string, to: string): Promise<void> {
+/** The index and the files go from commit `from` to `to`, or nothing changes (`dirty`, `index-locked`). */
+async function moveFiles(
+  git: Git,
+  cwd: string,
+  from: string,
+  to: string,
+  busyMs?: number,
+): Promise<void> {
   const okCodes = [0, 1, 128];
-  // Fresh stat data, so files only touched (not changed) don't count as local changes.
-  await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes });
-  // quirk: GIT-017
-  // Two-tree `read-tree -m -u` refuses to overwrite untracked and ignored files, unlike `ort`.
-  // Paths that are already as `to` has them stay, so moving back a move that never began is a no-op.
-  const move = await git.run(["read-tree", "-m", "-u", from, to], {
-    cwd,
-    okCodes,
-    timeoutMs: CHECKOUT_TIMEOUT_MS,
-  });
+  const move = await onceIndexIsFree(async () => {
+    // Fresh stat data, so files only touched (not changed) don't count as local changes.
+    await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes });
+    // quirk: GIT-017
+    // Two-tree `read-tree -m -u` refuses to overwrite untracked and ignored files, unlike `ort`.
+    // Paths that are already as `to` has them stay, so moving back a move that never began is a no-op.
+    const args = ["read-tree", "-m", "-u", from, to];
+    return git.run(args, { cwd, okCodes, timeoutMs: CHECKOUT_TIMEOUT_MS });
+  }, busyMs);
   if (move.code === 0) return;
   const why = move.stderr.split(/\r?\n/).find((l) => l.trim() !== "") ?? "local changes";
   throw new GitError("dirty", `Local changes are in the way: ${why}`, { stderr: move.stderr });

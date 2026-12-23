@@ -14,6 +14,7 @@ import type { EngineCore } from "../engine/core.ts";
 import { leaseState, loadLeaseRow } from "../engine/leases.ts";
 import { parseDocs } from "../engine/rows.ts";
 import type { Landable } from "./facts.ts";
+import { whyStopped } from "./record.ts";
 import { plural } from "./words.ts";
 
 export interface Cleanup {
@@ -92,45 +93,34 @@ export async function folderReason(
 
 /**
  * Removes the worktree and its branch when `keepReason` finds nothing, and takes the inventory. The
- * caller holds the checkout's Git-op lease, so no turn or check starts meanwhile.
+ * caller holds the checkout's Git-op lease, so no turn or check starts meanwhile. Once the work landed,
+ * a removal that fails (a program still uses the folder) is one more reason it was kept, not an error.
  */
 export async function cleanUp(core: EngineCore, x: Landable, t: CleanupTarget): Promise<Cleanup> {
   const c = x.checkout;
-  const why = await keepReason(core, x, t);
+  let gone: RemovedWorktree | null = null;
+  let why: string | null;
+  try {
+    why = await keepReason(core, x, t);
+    if (!why) gone = await remove(core, x, t);
+  } catch (err) {
+    if (!t.into) throw err;
+    core.log(`cleaning up ${c.path} after it landed failed`, err);
+    why = whyStopped(err);
+  }
   const removed: LandInventoryEntry[] = [];
   const kept: LandInventoryEntry[] = [];
-  if (why) {
-    kept.push({ kind: "worktree", label: "Worktree folder", detail: `${c.path}. ${why}` });
+  if (!gone) {
+    kept.push({ kind: "worktree", label: "Worktree folder", detail: `${c.path}. ${why ?? ""}` });
     kept.push({ kind: "branch", label: `Branch ${x.branch}`, detail: "Kept with its worktree." });
   } else {
-    // No turn runs here, but an idle provider process may still sit in the folder.
-    // quirk: PLATFORM-028
-    const threads = await core.store.all<{ id: ThreadId }>(
-      `SELECT t.id FROM threads t JOIN checkouts c ON c.id = t.checkout_id WHERE c.identity = ?`,
-      [c.identity],
-    );
-    await Promise.all(threads.map((th) => core.actor(th.id).runner.closeIdle()));
-    const r = await core.ports.git
-      .removeWorktree({
-        repo: x.repo,
-        path: c.path,
-        discardUncommitted: false,
-        ...(t.into ? { mergedInto: t.into.ref } : {}),
-      })
-      .catch((err: unknown) => {
-        // Already gone (removed by hand): nothing to free.
-        if (isGitError(err, "not-found")) {
-          return { freedBytes: 0, branch: { name: x.branch, deleted: false, keptReason: "" } };
-        }
-        throw err;
-      });
     removed.push({
       kind: "worktree",
       label: "Worktree folder",
       detail: c.path,
-      bytes: r.freedBytes,
+      bytes: gone.freedBytes,
     });
-    if (r.branch.deleted) {
+    if (gone.branch.deleted) {
       removed.push({
         kind: "branch",
         label: `Branch ${x.branch}`,
@@ -138,8 +128,8 @@ export async function cleanUp(core: EngineCore, x: Landable, t: CleanupTarget): 
           ? `Its work is on ${t.into.name}.`
           : "It had no commits that aren't on another branch.",
       });
-    } else if (r.branch.keptReason) {
-      kept.push({ kind: "branch", label: `Branch ${x.branch}`, detail: r.branch.keptReason });
+    } else if (gone.branch.keptReason) {
+      kept.push({ kind: "branch", label: `Branch ${x.branch}`, detail: gone.branch.keptReason });
     }
     await markRemoved(core, x);
   }
@@ -158,7 +148,32 @@ export async function cleanUp(core: EngineCore, x: Landable, t: CleanupTarget): 
     }
   }
   kept.push(...(await alwaysKept(core, c)));
-  return { cleaned: !why, inventory: { removed, kept } };
+  return { cleaned: gone !== null, inventory: { removed, kept } };
+}
+
+type RemovedWorktree = Awaited<ReturnType<EngineCore["ports"]["git"]["removeWorktree"]>>;
+
+async function remove(core: EngineCore, x: Landable, t: CleanupTarget): Promise<RemovedWorktree> {
+  const c = x.checkout;
+  // No turn runs here, but an idle provider process may still sit in the folder.
+  // quirk: PLATFORM-028
+  const threads = await core.store.all<{ id: ThreadId }>(
+    `SELECT t.id FROM threads t JOIN checkouts c ON c.id = t.checkout_id WHERE c.identity = ?`,
+    [c.identity],
+  );
+  await Promise.all(threads.map((th) => core.actor(th.id).runner.closeIdle()));
+  return core.ports.git
+    .removeWorktree({
+      repo: x.repo,
+      path: c.path,
+      discardUncommitted: false,
+      ...(t.into ? { mergedInto: t.into.ref } : {}),
+    })
+    .catch((err: unknown) => {
+      // Already gone (removed by hand): nothing to free.
+      if (!isGitError(err, "not-found")) throw err;
+      return { freedBytes: 0, branch: { name: x.branch, deleted: false, keptReason: "" } };
+    });
 }
 
 /**

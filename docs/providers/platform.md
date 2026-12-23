@@ -891,3 +891,52 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Windows 11 (10.0.26300)
 - Removal condition: Never.
 - Source: `apps/engine/src/features/program-updates.ts`
+
+### PLATFORM-060 — One file Git can't hold stops `git add -A` for the whole folder
+- Status: active
+- Seen in: Windows 11 (10.0.26300), Git 2.53.0.windows.1, 2026-12-23
+- Symptom: `> nul` in Git Bash, which agents use, makes a real file called `nul`. Git can't open it: `add -A` ends with
+  `error: short read while indexing nul` and `fatal: adding files failed`. The same goes for `aux`, `con.txt`, `com1` and
+  names that end in a dot or a space. On every system, a folder where somebody ran `git init` and never committed does
+  it too (`does not have a commit checked out`). Each snapshot failed from then on, so the thread silently
+  had no Receipt, no Undo and nothing to Keep, and the worktree counted as changed for good.
+- Handling: Snapshots use `add -A --ignore-errors` and accept its exit code 1 only when each file it left out is one of
+  these. Any other file that couldn't be read still fails the snapshot, since it would look deleted. An untracked `nul`
+  isn't a change (`readStatus`). A snapshot that fails is in the engine's log.
+- Proof: `packages/git/src/snapshots.test.ts`, "leaves out only what Git can never hold, so one such file doesn't cost
+  every snapshot" and "goes on when another Git was storing the same new file, and fails at once on anything else".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Git skips such files by itself.
+- Source: `packages/git/src/add-all.ts`, `packages/git/src/repo.ts`
+
+### PLATFORM-061 — A worktree that is in use is deleted halfway
+- Status: active
+- Seen in: Windows 11 (10.0.26300), 2026-12-23
+- Symptom: With a program running in a folder inside a worktree (PLATFORM-028 is about Mythra's own), deleting the
+  worktree fails at that folder, after most files, `.git` among them, are gone. The next try found no worktree there,
+  dropped Git's registration and reported it removed, while the rest stayed on disk where nothing lists it.
+- Handling: `deleteWorktreeFolder` deletes `.git` last. When something can't be deleted, it puts `.git` back and has Git
+  write the tracked files that are gone (`checkout-index -a`), so the worktree is clean and whole and a later try
+  removes it. Ignored files such as `node_modules` can be gone by then. The error says to close the program. A
+  folder that has lost its `.git` but not its files is only removed when the user discards what's in it. Renaming the
+  folder first was no way out: Windows refuses that also for an open file or a watcher, with which deleting works.
+- Proof: `packages/git/src/worktrees.test.ts`, "leaves a worktree whole when a program still runs in it, so it can be
+  removed later". After Land it's one more reason the worktree was kept: `apps/engine/src/features/land.test.ts`,
+  "keeps the attempt when a terminal holds its lease, or it has uncommitted work, or can't be removed, and says why".
+- Last known versions: Windows 11 (10.0.26300)
+- Removal condition: Never.
+- Source: `packages/git/src/disk.ts`, `packages/core/src/land/cleanup.ts`
+
+### PLATFORM-062 — An editor's Git has the index for a moment
+- Status: active
+- Seen in: Git 2.53.0.windows.1, 2026-12-23
+- Symptom: Editors run Git in the project folder all the time, and one that writes the index has `index.lock` meanwhile.
+  Land then failed, and told the user that uncommitted changes of theirs were in the way (`…/index.lock`).
+- Handling: A command that writes the index is run again for up to 3 s when Git refused because of that file, since
+  it did nothing then (`onceIndexIsFree`). After that the error is `index-locked`: it says that another Git
+  command is using the folder, and which file to delete when none is. Mythra never deletes the lock itself.
+- Proof: `packages/git/src/land.test.ts`, "another Git command that has the index is waited for, and never reported as
+  the user's changes".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/index-lock.ts`

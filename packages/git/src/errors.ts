@@ -12,6 +12,7 @@ export type GitErrorCode =
   | "not-found"
   | "not-owned" // a worktree Mythra didn't create
   | "dirty" // uncommitted changes would be lost
+  | "index-locked" // another Git command has the checkout's index; nothing was done
   | "unmerged" // commits only this worktree's branch holds would be lost
   | "head-moved" // a hook moved HEAD or the branch after Git succeeded
   | "restore-mismatch" // a restored tree doesn't match its snapshot by content

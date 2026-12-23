@@ -12,10 +12,13 @@
 // A ref stays while its tree is the tree of a snapshot row that something still needs: a Receipt
 // (its tree or its base), a task's base, a hand-off lineage, or any snapshot of a checkout a live
 // (not archived) thread uses (its turn diffs), or a tree a check run of such a thread, or one still
-// going, had before or after it. A ref younger than an hour stays too: its row may
+// going, had before or after it. Threads the user removed need nothing: they can't come back. So a
+// project that was removed is looked at too, or its refs would stay in the user's repository for good.
+// A ref younger than an hour stays too: its row may
 // not be committed yet. Several rows with the same trees may share one ref, made up to half an hour
 // before the last of them (git's known-pin.ts), so `minAgeMs` has to stay well above that. Each run
 // removes at most `max` refs per repository.
+import { existsSync } from "node:fs";
 import type { HostId } from "@mythra/protocol";
 import type { EngineCore } from "./core.ts";
 import type { GitPort } from "./ports.ts";
@@ -51,11 +54,15 @@ export function ownedGitPort(inner: GitPort, hostId: HostId): GitPort {
 /** The trees of every snapshot row still referenced (see the header). */
 async function referencedTrees(core: EngineCore): Promise<Set<string>> {
   const rows = await core.store.all<{ tree: string }>(
-    `SELECT DISTINCT tree FROM snapshots
-      WHERE id IN (SELECT json_extract(doc, '$.snapshotId') FROM receipts)
-         OR id IN (SELECT json_extract(doc, '$.baseSnapshotId') FROM receipts)
-         OR id IN (SELECT json_extract(doc, '$.baseSnapshotId') FROM tasks)
-         OR id IN (SELECT json_extract(doc, '$.lineage.snapshotId') FROM threads)
+    `WITH here AS (SELECT id, task_id, doc FROM threads
+                    WHERE json_extract(doc, '$.removedAt') IS NULL),
+          needed AS (SELECT doc FROM receipts WHERE thread_id IN (SELECT id FROM here))
+     SELECT DISTINCT tree FROM snapshots
+      WHERE id IN (SELECT json_extract(doc, '$.snapshotId') FROM needed)
+         OR id IN (SELECT json_extract(doc, '$.baseSnapshotId') FROM needed)
+         OR id IN (SELECT json_extract(doc, '$.baseSnapshotId') FROM tasks
+                    WHERE id IN (SELECT task_id FROM here))
+         OR id IN (SELECT json_extract(doc, '$.lineage.snapshotId') FROM here)
          OR checkout_id IN (SELECT checkout_id FROM threads
                              WHERE state <> 'archived' AND checkout_id IS NOT NULL)
      UNION
@@ -73,9 +80,10 @@ export async function collectSnapshotGarbage(
 ): Promise<{ deleted: number }> {
   const prune = core.ports.git.pruneSnapshots;
   if (!prune) return { deleted: 0 };
-  const projects = await core.store.all<{ path: string }>(
-    "SELECT DISTINCT path FROM projects WHERE kind = 'git' AND state = 'ready'",
+  const known = await core.store.all<{ path: string }>(
+    "SELECT DISTINCT path FROM projects WHERE kind = 'git'",
   );
+  const projects = known.filter((p) => existsSync(p.path));
   if (projects.length === 0) return { deleted: 0 };
   const keepTrees = await referencedTrees(core);
   let deleted = 0;

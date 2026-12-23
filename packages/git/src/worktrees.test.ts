@@ -1,4 +1,14 @@
-import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearCutWorktree } from "./cut-worktree.ts";
@@ -215,6 +225,57 @@ describe("managed worktrees", () => {
     const again = await createWorktree(git, { repo: repo.dir, root, slug: "gone", base: "main" });
     expect(existsSync(path.join(again.path, "a.txt"))).toBe(true);
   });
+
+  it("keeps a branch that alone holds the work of the task it was forked from", async () => {
+    const make = (slug: string, from: string) =>
+      createWorktree(git, { repo: repo.dir, root, slug, base: from });
+    const parent = await make("parent", "main");
+    writeFileSync(path.join(parent.path, "a.txt"), "kept in the parent\n");
+    repo.git(["commit", "-q", "-am", "kept"], parent.path);
+    const child = await make("child", "mythra/parent");
+    const remove = (wt: { path: string }) =>
+      removeWorktree(git, {
+        repo: repo.dir,
+        path: wt.path,
+        deleteBranch: true,
+        unmerged: "keepBranch",
+      });
+    expect((await remove(parent)).branchDeleted).toBe(true);
+    expect((await remove(child)).branchKept).toContain("1 commit");
+    expect(repo.git(["show", "mythra/child:a.txt"])).toBe("kept in the parent");
+  });
+
+  // quirk: GIT-009
+  it("keeps the user's own worktree whose folder isn't there now", async () => {
+    const at = path.join(tempDir(), "on-a-drive");
+    repo.git(["worktree", "add", "-q", "-b", "on-a-drive", at, "main"]);
+    renameSync(at, `${at}-unplugged`);
+    const wt = await createWorktree(git, { repo: repo.dir, root, slug: "drive", base: "main" });
+    rmSync(wt.path, { recursive: true, force: true });
+    await removeWorktree(git, { repo: repo.dir, path: wt.path, deleteBranch: true });
+    renameSync(`${at}-unplugged`, at);
+    expect(repo.git(["rev-parse", "--abbrev-ref", "HEAD"], at)).toBe("on-a-drive");
+  });
+
+  // quirk: PLATFORM-061
+  it.runIf(process.platform === "win32")(
+    "leaves a worktree whole when a program still runs in it, so it can be removed later",
+    async () => {
+      const wt = await createWorktree(git, { repo: repo.dir, root, slug: "busy", base: "main" });
+      const inside = path.join(wt.path, "z");
+      mkdirSync(inside);
+      const child = spawn(process.execPath, ["-e", "process.stdin.resume()"], { cwd: inside });
+      await once(child, "spawn");
+      const o = { repo: repo.dir, path: wt.path, deleteBranch: true };
+      const e = await rejection(removeWorktree(git, o));
+      expect((e as Error).message).toContain("Close it, then try again");
+      expect(repo.git(["status", "--porcelain"], wt.path)).toBe("");
+      child.kill();
+      await once(child, "exit");
+      expect((await removeWorktree(git, o)).branchDeleted).toBe(true);
+      expect(existsSync(wt.path)).toBe(false);
+    },
+  );
 
   // quirk: GIT-028
   it("clears a worktree whose making was cut short, so it can be made again, but never commits", async () => {

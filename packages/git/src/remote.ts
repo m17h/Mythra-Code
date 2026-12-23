@@ -6,7 +6,7 @@ import { GitError, isGitError } from "./errors.ts";
 import { isAncestor } from "./land.ts";
 import { splitNul } from "./parse.ts";
 import { resolveCommit } from "./repo.ts";
-import type { Env, Git } from "./run.ts";
+import { type Env, failed, type Git } from "./run.ts";
 
 export interface RemoteBranch {
   remote: string;
@@ -79,6 +79,20 @@ export function parseGitHubUrl(url: string): GitHubRepo | null {
   return { host: host.toLowerCase(), owner, name };
 }
 
+/**
+ * Where `fetchBranch` puts what it fetched, for a moment: `<time, base 36>-<random>`. One that an engine
+ * left when it was ended goes with old snapshots (`staleFetchRef`).
+ */
+export const FETCH_REF_PREFIX = "refs/mythra/fetch/";
+const FETCH_REF_STALE_MS = 60 * 60_000;
+
+/** Whether no fetch can need this ref any more. Names without a time are from before they had one. */
+export function staleFetchRef(ref: string, now: number): boolean {
+  if (!ref.startsWith(FETCH_REF_PREFIX)) return false;
+  const at = /^([0-9a-z]+)-/.exec(ref.slice(FETCH_REF_PREFIX.length))?.[1];
+  return at === undefined || now - Number.parseInt(at, 36) > FETCH_REF_STALE_MS;
+}
+
 // quirk: GIT-016
 /**
  * The remote branch's tip, fetched into a uniquely named private ref that is removed again (by
@@ -89,12 +103,15 @@ export async function fetchBranch(
   cwd: string,
   o: RemoteBranch & { timeoutMs?: number },
 ): Promise<string | null> {
-  if (!(await remoteBranchTip(git, cwd, o))) return null;
-  const temp = `refs/mythra/fetch/${randomBytes(6).toString("hex")}`;
-  await git.run(
-    ["fetch", "--no-tags", "--no-write-fetch-head", o.remote, `+refs/heads/${o.branch}:${temp}`],
-    { cwd, env: NO_PROMPT, timeoutMs: o.timeoutMs ?? NETWORK_TIMEOUT_MS },
-  );
+  const temp = `${FETCH_REF_PREFIX}${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
+  const from = `+refs/heads/${o.branch}:${temp}`;
+  const args = ["fetch", "--no-tags", "--no-write-fetch-head", o.remote, from];
+  const timeoutMs = o.timeoutMs ?? NETWORK_TIMEOUT_MS;
+  const r = await git.run(args, { cwd, env: NO_PROMPT, timeoutMs, okCodes: [0, 128] });
+  if (r.code !== 0) {
+    if (/couldn't find remote ref/i.test(r.stderr)) return null;
+    throw failed(args, r.code, r.stderr);
+  }
   const tip = await resolveCommit(git, cwd, temp);
   await git.run(["update-ref", "-d", temp, tip], { cwd, okCodes: [0, 1, 128] });
   return tip;

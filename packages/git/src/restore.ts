@@ -2,6 +2,7 @@ import { GitError } from "./errors.ts";
 import { locateHead } from "./repo.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 import { captureTrees, type Snapshot } from "./snapshots.ts";
+import { writeOutside } from "./sparse.ts";
 import { type CreatedWorktree, createWorktree, runSetup, type SetupHook } from "./worktrees.ts";
 
 export interface RestoreOptions {
@@ -37,8 +38,15 @@ export async function restoreSnapshot(git: Git, o: RestoreOptions): Promise<Crea
   // The fresh worktree holds nothing but the checkout, so writing the snapshot's files here can't
   // overwrite anything the user owns (GIT-011): no clean, no ignored neighbours.
   await git.run(["read-tree", "--reset", "-u", snap.tree], { cwd, timeoutMs: CHECKOUT_TIMEOUT_MS });
+  await writeOutside(
+    git,
+    { root: cwd, gitDir: wt.adminDir },
+    snap.indexTree ?? snap.head,
+    snap.tree,
+  );
   // Then the index alone goes back to the staged state; files the snapshot had untracked stay so.
-  await git.run(["read-tree", snap.indexTree ?? snap.head], { cwd });
+  // `--reset` keeps its marks, so what a sparse checkout leaves out doesn't show as deleted (GIT-024).
+  await git.run(["read-tree", "--reset", snap.indexTree ?? snap.head], { cwd });
   await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes: [0, 1] });
 
   const loc = await locateHead(git, cwd);
