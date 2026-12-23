@@ -55,8 +55,8 @@ PLAN §2 says "a session token for each run". Claude's SDK and Codex's config fi
 - **What the credential binds:** `threadId`, `sessionGeneration`, `providerId`, `depth`, a
   `ceiling` (the thread's permission mode when the run started), and a `capabilities` set. A child at
   maximum depth isn't given `delegate`.
-- **One handler per tool.** Each tool's handler lives in `packages/core/src/delegation/tools/<tool>.ts`,
-  stays under 400 lines, and declares its access statically: `read`, `mutate` or `mutate-child`.
+- **One handler per tool.** `apps/engine/src/mcp/tools.ts` checks a call's arguments and hands it to the engine
+  side: `delegation/agent.ts` and `followups/agent.ts` in `packages/core/src`.
 - **Tools can't Keep or Land, or answer Morgan's requests** (PLAN §2). The one exception is
   `mythra_request_answer`: a parent answers its own children's approvals and questions, within its own
   access (§4.5, decisions/0006).
@@ -414,7 +414,7 @@ There's an index on `(parent_thread_id, status)` and one on `(child_thread_id)`.
 There's a unique partial index on `(parent_thread_id) WHERE state IN ('planned','dispatched')`. That index
 **is** the one-open-wake rule.
 
-### 3.4 Task status (pure reducer `delegationReducer`, with table tests)
+### 3.4 Task status (pure reducer `reduceChildTask`, with table tests)
 
 ```
 awaiting_launch_approval ──approve──▶ queued ──▶ starting ──▶ running ⇄ waiting_children
@@ -843,7 +843,7 @@ All tests use the scripted fake provider (M1.6) unless marked live. The target i
 which fits PLAN's 90 s budget.
 
 **Pure (table tests)**
-1. `delegationReducer`: every allowed transition, completion arriving before the start reply, and that no
+1. `reduceChildTask`: every allowed transition, completion arriving before the start reply, and that no
    terminal state reopens.
 2. `resolveChildAccess`: inherit, step down, explicit escalation, unsupported explicit mode, read-only on each
    provider.
@@ -934,13 +934,13 @@ which fits PLAN's 90 s budget.
 | Piece | Location | Plan item |
 | --- | --- | --- |
 | Zod schemas, error codes, TaskView | `packages/protocol/src/mcp/delegation.ts` | M3.11 |
-| Reducer, planner, `resolveChildAccess`, limits | `packages/core/src/delegation/{reducer,planner,access,limits}.ts` | M3.11 |
-| Commands: `delegation.request`, `.settle`, `.acknowledge`, `.cancel`, `.wakePolicy`, `.approveLaunch` | `packages/core/src/delegation/commands.ts` | M3.11 |
-| Effects: `prepareChildCheckout`, `startChildRun`, `deliverWake`, `stopSubtree` | `packages/core/src/delegation/effects.ts` | M3.11 |
-| Credential registry and `/mcp` routing | `apps/engine/src/mcp/` (registry, tools/*.ts) | M3.5 and M3.11 |
+| The task's states (`reduceChildTask`) and the wake that carries results (`planWake`) | `packages/core/src/lifecycle/{child-task,wake}.ts` | M3.11 |
+| Access, limits and the project's policy | `packages/core/src/delegation/{access,profile,targets}.ts` | M3.11 |
+| The tools' engine side; launching, sending, settling and cancelling, wakes, restart recovery | `packages/core/src/delegation/{agent,launch,send,settle,wakes,recover}.ts` | M3.11 |
+| Credential registry, `/mcp` routing, tool descriptions | `apps/engine/src/mcp/{registry,endpoint,tools,descriptions}.ts` | M3.5 and M3.11 |
 | Adapter capabilities `steer.midTurnSafe` and read-only mapping | `packages/provider-claude` and `packages/provider-codex` | M3.2 and M2.2 |
-| Launch pacer | `packages/core/src/delegation/pacer.ts` | M3.11 |
-| Roster, nesting, notice card, child view | `apps/web/src/features/delegation/` | M3.12 |
+| Launch pacing (§8, F22) | not built | M3.11 |
+| Roster, nesting, notice card, child view | `apps/web/src/agents/`, `apps/web/src/frame/AgentsPanel.tsx` | M3.12 |
 | Child requests: routes, delivery, answer, fail-closed | `packages/core/src/delegation/{child-requests,request-views,answer,access}.ts`, `apps/engine/src/mcp/tools.ts` | decisions/0006 |
 
 M3.11 is large for one agent session. Split it as: (a) schemas, reducer and planner with their tests;

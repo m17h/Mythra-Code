@@ -31,14 +31,9 @@ Keychain, Secret Service). Prebuilt binaries ship as optional dependencies, so n
 install; Windows x64 is `@napi-rs/keyring-win32-x64-msvc` (one 1.9 MB `.node` file). Checked on
 2026-12-19: a set/get/delete round trip works on Node 22.18 and on the staged Node 24.24.
 
-The engine is an esbuild bundle, and esbuild can't inline a `.node` file. When the engine starts
-using this package, the desktop stage step has to:
-
-1. mark `@napi-rs/keyring` as `external` in `bundleEngine` (`apps/desktop/scripts/desktop.mjs`);
-2. copy `node_modules/@napi-rs/keyring/` and the platform package
-   (`@napi-rs/keyring-win32-x64-msvc/`) into `binaries/engine/node_modules/@napi-rs/`, which the
-   `resources` mapping already ships next to `engine.mjs`;
-3. sign the `.node` file with the other sidecars once signing exists (D6).
+The engine is an esbuild bundle, and esbuild can't inline a `.node` file. So the desktop stage step
+(`apps/desktop/scripts/desktop.mjs`) leaves `@napi-rs/keyring` external and copies it, with its platform
+package, into `binaries/engine/node_modules/@napi-rs/`, which ships next to `engine.mjs`.
 
 The module is imported lazily, so a bundle without it still starts; voice then fails with `keychain`.
 Tests use `memoryBackend()` and never touch the real credential store.

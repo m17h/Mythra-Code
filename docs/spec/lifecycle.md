@@ -317,7 +317,7 @@ Engine stop → `closed`. Shared lease only. A terminal keeps the engine from id
 
 ## 8. Child tasks (managed sub-agents)
 
-[`subagents.md`](subagents.md) §3.4–§5 is authoritative for the delegation reducer (`delegationReducer`), wakes
+[`subagents.md`](subagents.md) §3.4–§5 is authoritative for the delegation reducer (`reduceChildTask`), wakes
 and cascade; this section lists only the states and the guarantees other machines rely on. Wire values are
 the camelCase forms in `protocol.md` §5.7.
 
