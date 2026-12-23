@@ -17,8 +17,10 @@ recorded under each.
 1. **G1 · The model picker's effort explanation goes.** In its place, one quiet line with a small up-pointing
    right-angle arrow says that right-clicking a level makes it the default across the app (F14).
    - As built: "Right-click a level to make it the default everywhere", with a drawn arrow, only where levels show.
-   - Follow-up (2026-12-23, Morgan's change): the arrow is larger and bold, runs right and bends round up at the
-     levels, after Morgan's own drawing. The "Effort" title is gone, and the "Default" tag moved from under its
+   - Follow-up (2026-12-23, Morgan's change): the arrow is bold and comes after the text: its line runs on from the
+     last word, turns up through a clean, rounded right angle and points at the levels. It's drawn on whole pixels
+     like the app's icons, a little bolder (2 px); a first version, before the text and close to Morgan's rough
+     sketch, looked hand-drawn. The "Effort" title is gone, and the "Default" tag moved from under its
      level to right over it, so nothing but the hint is below. A model without that level shows "Default: High"
      there instead. Screen readers still hear "Effort" and the default.
 2. **G2 · Every sub-agent goes through Mythra.** Morgan asked Haiku to start a sub-agent and nothing appeared: the
