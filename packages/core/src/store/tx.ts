@@ -6,6 +6,7 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { CommandIdReused, classifySqliteError, GuardFailed } from "./errors.ts";
 import type { CommittedChange, SqlParams, TxMessage, TxReply } from "./messages.ts";
+import { registerPacking } from "./pack.ts";
 
 interface StoredReceipt {
   payload_hash: string;
@@ -20,12 +21,15 @@ interface StoredReceipt {
  * it's set, anything else that has the file open for a moment (a database browser) fails the next line,
  * and with it the engine's start. The page cache holds 32 MB, taken only as pages are read. At
  * SQLite's 2 MB a bigger table reads its pages over and over: summing a usage history of 244,000
- * requests took five times as long (M7.6).
+ * requests took five times as long (M7.6). `auto_vacuum` only counts for a new file, and only before
+ * WAL mode writes it; `makeShrinkable` sees to an older one.
  */
 export function openWriter(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
+  registerPacking(db);
   db.exec(`
     PRAGMA busy_timeout = 5000;
+    PRAGMA auto_vacuum = INCREMENTAL;
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
     PRAGMA foreign_keys = ON;
@@ -33,6 +37,26 @@ export function openWriter(path: string): DatabaseSync {
   `);
   return db;
 }
+
+/**
+ * Rewrites a database made before the engine could give room back (schema v17). Once: from then on
+ * the log's cleanup (engine/log-gc.ts) does it bit by bit. The shell waits 10 s for the engine and
+ * this can take a few per 50 MB, so a bigger file stays as it is: what's freed in it is used again,
+ * but not given back.
+ */
+export function makeShrinkable(db: DatabaseSync): void {
+  const read = (what: string) =>
+    Number(Object.values(db.prepare(`PRAGMA ${what}`).get() as Record<string, unknown>)[0]);
+  if (read("auto_vacuum") === INCREMENTAL) return;
+  if (read("page_count") * read("page_size") > REWRITE_MAX_BYTES) return;
+  try {
+    db.exec("PRAGMA auto_vacuum = INCREMENTAL; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+  } catch {
+    // A full disk, say. A VACUUM that fails changes nothing, and the next start tries again.
+  }
+}
+const REWRITE_MAX_BYTES = 32 * 1024 * 1024;
+const INCREMENTAL = 2;
 
 /** Statements kept ready per connection: every SQL text the engine repeats, with room to spare. */
 const MAX_STATEMENTS = 256;
@@ -141,7 +165,7 @@ function apply(db: DatabaseSync, tx: TxMessage): TxReply {
       op.op,
       type,
       id,
-      JSON.stringify(op),
+      JSON.stringify(logged(op)),
     );
     return { seq: Number(lastInsertRowid), op };
   });
@@ -165,6 +189,23 @@ function apply(db: DatabaseSync, tx: TxMessage): TxReply {
     );
   }
   return { duplicate: false, appliedAt: tx.at, seq, changes: committed };
+}
+
+/**
+ * A change as the log keeps it: what happened, without the text and output it carried. Those are in
+ * the item and the output already, nothing reads them here, and they were most of the log.
+ */
+function logged(op: TxMessage["changes"][number]): object {
+  switch (op.op) {
+    case "text":
+      return { op: op.op, itemId: op.itemId, chars: op.append.length };
+    case "output":
+      return { op: op.op, outputId: op.outputId, offset: op.offset, chars: op.data.length };
+    case "upsert":
+      return op.ref.type === "item" ? { op: op.op, ref: op.ref } : op;
+    default:
+      return op;
+  }
 }
 
 function entityOf(op: TxMessage["changes"][number]): { type: string | null; id: string } {

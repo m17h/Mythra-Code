@@ -1,4 +1,4 @@
-import { utimes, writeFile } from "node:fs/promises";
+import { stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BlobStore, blobRef, blobRefCount, blobUnref, gcBlobs } from "./blobs.ts";
@@ -13,6 +13,8 @@ afterEach(async () => {
 
 const AT = "2026-12-19T10:00:00.000Z";
 const HOUR = 60 * 60 * 1000;
+/** Text per frame of a packed file (packed-file.ts). */
+const FRAME = 256 * 1024;
 
 async function age(path: string, ms: number) {
   const t = new Date(Date.now() - ms);
@@ -67,5 +69,49 @@ describe("digest blobs", () => {
     expect(
       (await gcBlobs(blobs, store, { graceMs: HOUR, now: () => later })).deleted.sort(),
     ).toEqual([shared.digest, fresh.digest].sort());
+  });
+
+  it("keeps text compressed, and reads any part of it as it was", async () => {
+    const t = tempDir();
+    cleanups.push(t.cleanup);
+    const store = await openStore({ dataDir: t.dir });
+    cleanups.push(() => store.close());
+    const blobs = new BlobStore(join(t.dir, "blobs"));
+
+    // Three frames and a bit, with characters of several bytes across their edges.
+    const text = Buffer.from(
+      Array.from({ length: 20_000 }, (_, i) => `${i} ✓ ein Prüfschritt läuft → 例\n`).join(""),
+    );
+    expect(text.length).toBeGreaterThan(3 * FRAME);
+    const file = join(t.dir, "tool.log");
+    await writeFile(file, text);
+    const stored = await blobs.putFile(file);
+    expect(stored).toEqual({ digest: sha256Hex(text), size: text.length });
+    expect(await blobs.put(text)).toEqual(stored);
+    const packed = `${blobs.path(stored.digest)}.z`;
+    expect((await stat(packed)).size).toBeLessThan(text.length / 4);
+
+    expect((await blobs.read(stored.digest)).equals(text)).toBe(true);
+    for (const [from, length] of [
+      [0, 10],
+      [FRAME - 5, 10],
+      [FRAME, FRAME],
+      [FRAME + 7, 2 * FRAME],
+      [text.length - 3, 100],
+      [text.length, 10],
+    ] as const) {
+      const part = await blobs.readRange(stored.digest, from, length);
+      expect(part.size).toBe(text.length);
+      expect(part.data.equals(text.subarray(from, from + length))).toBe(true);
+    }
+
+    // Exactly one frame, and bytes that aren't text, which stay as they are.
+    const whole = await blobs.put("x".repeat(FRAME));
+    expect((await blobs.read(whole.digest)).toString()).toBe("x".repeat(FRAME));
+    const image = await blobs.put(Buffer.alloc(10_000, 0));
+    expect((await stat(blobs.path(image.digest))).size).toBe(10_000);
+
+    await age(packed, 2 * HOUR);
+    expect((await gcBlobs(blobs, store, { graceMs: HOUR })).deleted).toEqual([stored.digest]);
   });
 });

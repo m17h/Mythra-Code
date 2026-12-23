@@ -19,7 +19,7 @@ import { cleanupPreview } from "./cleanup/preview.ts";
 import type { EngineCore } from "./core.ts";
 import { type DiffScope, diffFile, diffSummary } from "./diffs.ts";
 import { unsupported } from "./errors.ts";
-import { turnsWithin } from "./item-turns.ts";
+import { firstPage, turnsWithin } from "./item-turns.ts";
 import { featureFor } from "./routes.ts";
 import { parseDocs } from "./rows.ts";
 
@@ -57,7 +57,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
           : "SELECT doc FROM items WHERE thread_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?",
         [p.threadId, after ? p.afterSeq : (p.beforeSeq ?? Number.MAX_SAFE_INTEGER), limit + 1],
       );
-      return page(rows.slice(0, limit), rows.length > limit, !after);
+      const first = firstPage(rows, limit);
+      return page(first.rows, first.more, !after);
     }
     case "thread.turns": {
       const limit = p.limit ?? 20;

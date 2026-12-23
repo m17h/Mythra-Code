@@ -1,12 +1,13 @@
 // Process outputs (protocol.md §5.8): the `outputs` rows, the `output` topic and `output.read`.
 // Output text is batched (about every 50 ms) into `output` delta ops committed through the store,
 // like streaming item text, so a subscriber's watermark covers it. The bytes themselves live in the
-// source's buffer and, for Run sessions, in a spill file under the data dir.
-import { open, readdir, stat } from "node:fs/promises";
+// source's buffer and in a spill file under the data dir, until output-archive.ts moves them.
+import { open, readdir } from "node:fs/promises";
 import path from "node:path";
 import { insertRow } from "@mythra/core";
 import type { OutputId, OutputInfo } from "@mythra/protocol";
 import { type Attached, notFound, type Tx } from "./base.ts";
+import { archiveOutputs, readArchived } from "./output-archive.ts";
 
 export type OutputSourceKind = OutputInfo["source"]["kind"];
 
@@ -24,6 +25,9 @@ interface Live {
   ended: boolean;
 }
 
+/** Bytes [offset, offset + length) of an output's text on the disk, and its whole size. */
+type Kept = (offset: number, length: number) => Promise<{ data: Buffer; size: number }>;
+
 /** The `output` topic's snapshot carries at most this much text (§3.3). */
 export const TAIL_BYTES = 256 * 1024;
 const FLUSH_MS = 50;
@@ -35,6 +39,7 @@ export class Outputs {
   readonly #dir: string;
   readonly #live = new Map<string, Live>();
   #timer: (() => void) | null = null;
+  #closing = false;
 
   constructor(a: Attached, dataDir: string) {
     this.#a = a;
@@ -144,56 +149,72 @@ export class Outputs {
     if (live?.ended) this.#live.delete(id);
   }
 
-  async info(id: string): Promise<{ info: OutputInfo; live: Live | null }> {
+  /** Lets a pass of `archive` end early. */
+  close(): void {
+    this.#closing = true;
+  }
+
+  /** Moves what ended outputs left in their folders to where it takes less room. */
+  archive(): Promise<void> {
+    const isLive = (id: string) => this.#live.has(id);
+    return archiveOutputs(this.#a, this.#dir, isLive, () => this.#closing);
+  }
+
+  /** `kept` is its text on the disk, if there is any. */
+  async #find(id: string): Promise<{ info: OutputInfo; live: Live | null; kept: Kept | null }> {
     const live = this.#live.get(id);
-    if (live) return { info: { ...live.info, source: { ...live.info.source } }, live };
+    if (live) {
+      const info = { ...live.info, source: { ...live.info.source } };
+      return { info, live, kept: await this.#spilled(live.spillDir) };
+    }
     const row = await this.#a.store.get<{
       source_kind: OutputSourceKind;
       source_id: string;
       size: number;
-      retained_from: number;
-      ended: number;
+      digest: string | null;
     }>("SELECT * FROM outputs WHERE id = ?", [id]);
     if (!row) throw notFound("output", id);
-    const spill = await this.#spillFile(id);
-    const size = spill ? (await stat(spill)).size : row.size;
+    const { digest } = row;
+    const kept: Kept | null = digest
+      ? (offset, length) => readArchived(this.#a, digest, offset, length)
+      : await this.#spilled(this.spillDir(id));
+    const size = kept ? (await kept(0, 0)).size : row.size;
     return {
       info: {
         id: id as OutputId,
         source: { kind: row.source_kind, id: row.source_id },
         size,
-        retainedFrom: spill ? 0 : size,
+        retainedFrom: kept ? 0 : size,
         ended: true, // nothing is live for it in this engine process
       },
       live: null,
+      kept,
     };
   }
 
   /** The `output` topic snapshot. */
   async snapshot(id: string): Promise<{ output: OutputInfo; tail: string; tailOffset: number }> {
-    const { info, live } = await this.info(id);
+    const { info, live, kept } = await this.#find(id);
     let tail = "";
     if (live?.reader) tail = live.reader.tail(TAIL_BYTES).text;
-    else {
-      const spill = await this.#spillFile(id);
-      if (spill)
-        tail = (await readRange(spill, Math.max(0, info.size - TAIL_BYTES), TAIL_BYTES)).text;
+    else if (kept) {
+      const from = Math.max(0, info.size - TAIL_BYTES);
+      tail = wholeChars((await kept(from, TAIL_BYTES)).data, from).text;
     }
     // Bytes published but not yet flushed are in the tail too; the client places by offset.
     const size = Math.max(info.size, live?.reader?.tail(1).size ?? 0);
     return { output: { ...info, size }, tail, tailOffset: size - Buffer.byteLength(tail) };
   }
 
-  /** `output.read`: the spill file when there is one, else what the live buffer still holds. */
+  /** `output.read`: the text on the disk when there is one, else what the live buffer still holds. */
   async read(
     id: string,
     offset: number,
     length: number,
   ): Promise<{ data: string; offset: number; eof: boolean }> {
-    const { info, live } = await this.info(id);
-    const spill = await this.#spillFile(id);
-    if (spill) {
-      const r = await readRange(spill, offset, length);
+    const { info, live, kept } = await this.#find(id);
+    if (kept) {
+      const r = wholeChars((await kept(offset, length)).data, offset);
       return { data: r.text, offset: r.offset, eof: info.ended && r.end >= info.size };
     }
     const held = live?.reader?.tail(Number.MAX_SAFE_INTEGER);
@@ -206,16 +227,11 @@ export class Outputs {
     return { data: r.text, offset: r.offset, eof: info.ended && r.end >= held.size };
   }
 
-  async #spillFile(id: string): Promise<string | null> {
-    const live = this.#live.get(id);
-    const dir = live ? live.spillDir : this.spillDir(id);
+  async #spilled(dir: string | null): Promise<Kept | null> {
     if (!dir) return null;
-    try {
-      const name = (await readdir(dir)).find((f) => f.endsWith(".log"));
-      return name ? path.join(dir, name) : null;
-    } catch {
-      return null;
-    }
+    const names = await readdir(dir).catch(() => []);
+    const name = names.find((f) => f.endsWith(".log"));
+    return name ? (offset, length) => readRange(path.join(dir, name), offset, length) : null;
   }
 
   #schedule(): void {
@@ -227,17 +243,17 @@ export class Outputs {
   }
 }
 
-/** Reads bytes [offset, offset + length) and trims them to whole UTF-8 characters. */
 async function readRange(
   file: string,
   offset: number,
   length: number,
-): Promise<{ text: string; offset: number; end: number }> {
+): Promise<{ data: Buffer; size: number }> {
   const fh = await open(file, "r");
   try {
-    const buf = Buffer.alloc(length);
-    const { bytesRead } = await fh.read(buf, 0, length, offset);
-    return wholeChars(buf.subarray(0, bytesRead), offset);
+    const { size } = await fh.stat();
+    const buf = Buffer.alloc(Math.max(0, Math.min(length, size - offset)));
+    const { bytesRead } = await fh.read(buf, 0, buf.length, offset);
+    return { data: buf.subarray(0, bytesRead), size };
   } finally {
     await fh.close();
   }

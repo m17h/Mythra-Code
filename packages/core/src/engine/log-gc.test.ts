@@ -33,7 +33,7 @@ it("removes old change records and receipts in batches, and the sequence never g
   await add("yesterday", LOG_GC.changesMs + 1, 4);
   await add("recent", LOG_GC.changesMs - 1, 3);
   const core = { store, state: "ready", ports: { clock: { now: () => now } } };
-  const pass = () => collectLogGarbage(core as unknown as EngineCore, 2);
+  const pass = () => collectLogGarbage(core as unknown as EngineCore, { ...LOG_GC, batch: 2 });
 
   await pass();
   const left = await store.all<{ id: string }>("SELECT command_id AS id FROM changes");

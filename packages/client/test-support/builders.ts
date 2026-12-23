@@ -48,6 +48,23 @@ export const makeThread = (o: Overrides & { id: string }) =>
     o,
   );
 
+export const makeTurn = (o: Overrides & { id: string; threadId: string; seq: number }) =>
+  build(
+    "turn",
+    {
+      rev: 1,
+      input: { text: "Go on" },
+      origin: "user",
+      binding,
+      runtime: { generation: 1 },
+      stopRequested: false,
+      status: "completed",
+      delivery: "accepted",
+      createdAt: TEST_TIME,
+    },
+    o,
+  );
+
 export const makeItem = (o: Overrides & { id: string; threadId: string; seq: number }) =>
   build("item", { turnId: null, at: TEST_TIME, type: "assistant", text: "", streaming: false }, o);
 

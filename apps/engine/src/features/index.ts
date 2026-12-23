@@ -5,7 +5,7 @@
 // for receipts); compose passes it to `createEngine({ features })`. Live Run sessions, terminals,
 // checks, finds and reviews are counted by `activeWork()` on that port, for idle exit.
 import path from "node:path";
-import type { engine } from "@mythra/core";
+import { engine } from "@mythra/core";
 import { createGit } from "@mythra/git";
 import type {
   ProjectId,
@@ -24,6 +24,7 @@ import type { FeatureDeps } from "./deps.ts";
 import { GitHubFeature } from "./github.ts";
 import { HostActions } from "./host-actions.ts";
 import { hostPlatform, nodeLauncher } from "./host-open.ts";
+import { ARCHIVE } from "./output-archive.ts";
 import { Outputs } from "./outputs.ts";
 import { ProgramUpdatesFeature } from "./program-updates.ts";
 import { ProviderKeys } from "./provider-keys.ts";
@@ -48,6 +49,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
   const a = new Attached();
   const git = deps.git ?? createGit();
   const outputs = new Outputs(a, deps.dataDir);
+  let archiving: engine.Periodic | null = null;
   const run = new RunSessions(a, outputs, {
     spawner: deps.spawner,
     ...(deps.env ? { env: deps.env } : {}),
@@ -239,6 +241,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       await checks.recover();
       await reviews.recover();
       await toolOutputs.recover();
+      archiving = engine.periodic(host, "output archive", ARCHIVE, () => outputs.archive());
       await usage.attach();
       await usageHistory?.attach();
       await relay.attach();
@@ -248,6 +251,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       relay.close();
       usage.close();
       usageHistory?.close();
+      outputs.close();
       // Ending the processes may still write their final status; then nothing more is written.
       await Promise.all([
         run.close(),
@@ -260,6 +264,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
         setups.close(),
         titles.close(),
         toolOutputs.close(),
+        archiving?.stop(),
       ]);
       await outputs.flush();
       await a.lane.idle();

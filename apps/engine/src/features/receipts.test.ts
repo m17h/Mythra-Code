@@ -112,7 +112,7 @@ describe("what the agent and the user said", () => {
     await h.engine.store.transact({
       writes: [
         {
-          sql: `INSERT INTO items (id, thread_id, turn_id, seq, type, at, doc)
+          sql: `INSERT INTO items (id, thread_id, turn_id, seq, type, at, body)
             VALUES (?, ?, ?, ?, 'user', ?, ?)`,
           params: [wake.id, threadId, wake.turnId, wake.seq, wake.at, JSON.stringify(wake)],
         },

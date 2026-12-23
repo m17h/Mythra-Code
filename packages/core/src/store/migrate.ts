@@ -7,6 +7,7 @@ import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { classifySqliteError, MigrationFailed, SchemaTooNew } from "./errors.ts";
+import { registerPacking } from "./pack.ts";
 
 export interface Migration {
   /** 1, 2, 3… with no gaps. Never renumber or edit a shipped migration; add a new one. */
@@ -59,6 +60,7 @@ export function migrate(
   opts: MigrateOptions,
 ): MigrationReport {
   assertNumbered(migrations);
+  registerPacking(db);
   const from = schemaVersion(db);
   const latest = latestVersion(migrations);
   if (from > latest) throw new SchemaTooNew(from, latest);

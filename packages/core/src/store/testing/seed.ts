@@ -47,7 +47,7 @@ export function seedThreadWrites(suffix = "1"): { threadId: string; writes: Writ
 
 export function itemWrite(threadId: string, seq: number, text = `item ${seq}`): Write {
   return {
-    sql: `INSERT INTO items (id, thread_id, seq, type, at, doc) VALUES (?, ?, ?, 'assistant', ?, ?)`,
+    sql: `INSERT INTO items (id, thread_id, seq, type, at, body) VALUES (?, ?, ?, 'assistant', ?, ?)`,
     params: [`itm_${threadId.slice(4)}x${seq}`, threadId, seq, AT, JSON.stringify({ text })],
     expectChanges: 1,
   };

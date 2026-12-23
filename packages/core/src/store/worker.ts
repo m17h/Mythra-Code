@@ -7,7 +7,7 @@ import { CursorPool } from "./cursors.ts";
 import { classifySqliteError, StoreClosed, toWireError } from "./errors.ts";
 import type { Envelope, ReadyMessage, Reply, Request, WorkerInit } from "./messages.ts";
 import { migrate } from "./migrate.ts";
-import { allRows, currentSeq, openWriter, runTransaction } from "./tx.ts";
+import { allRows, currentSeq, makeShrinkable, openWriter, runTransaction } from "./tx.ts";
 
 const init = workerData as WorkerInit;
 const port = parentPort;
@@ -17,6 +17,7 @@ function start() {
   const db = openWriter(init.dbPath);
   try {
     const report = migrate(db, init.migrations, init);
+    makeShrinkable(db);
     return { db, report };
   } catch (err) {
     db.close();

@@ -8,6 +8,9 @@ import { pathToFileURL } from "node:url";
 import { builtScript } from "@mythra/provider-kit";
 import { openStore } from "../store.ts";
 
+/** For a test that opens an engine's database itself: its history needs these to be read. */
+export { registerPacking } from "../pack.ts";
+
 /** The store's worker for engines in a test: every one starts it, and the bundle starts faster. */
 export const DB_WORKER: URL = pathToFileURL(builtScript(new URL("../worker.ts", import.meta.url)));
 

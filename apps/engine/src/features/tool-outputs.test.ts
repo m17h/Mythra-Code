@@ -2,7 +2,7 @@
 // case plays the tool events the real parser makes from the recorded `approval.jsonl` (many small
 // `outputDelta` chunks); the Claude case plays the one whole chunk CLAUDE-072 produces, which
 // `provider-claude/src/command-output.test.ts` proves through the real SDK.
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Item, OutputInfo, ThreadSnapshot } from "@mythra/protocol";
@@ -15,6 +15,8 @@ import {
   replayFixture,
 } from "@mythra/provider-kit";
 import { afterEach, expect, it } from "vitest";
+import { Attached } from "./base.ts";
+import { archiveOutputs } from "./output-archive.ts";
 import { FeatureHarness, until } from "./test-harness.ts";
 
 const CODEX_FIXTURE = fileURLToPath(
@@ -114,4 +116,52 @@ it("links a Claude command's whole result as its output, and nothing for a silen
   const [command, read] = await runTurn("claude");
   expect((await endedOutput(command?.outputId as string)).tail).toBe(text);
   expect(read?.outputId).toBeUndefined();
+});
+
+// Thousands of commands, many with the same output: each text is kept once, compressed, and reads as
+// it did from its own file, also after a restart.
+it("moves ended outputs out of their files, once per text, and still reads every byte", async () => {
+  const short = "Tests  1 passed (1) ✓\n";
+  const long = Array.from({ length: 30_000 }, (_, i) => `${i} ✓ ${Math.sqrt(i)}\n`).join("");
+  const texts = [short, short, long, long];
+  const steps = texts.flatMap((output, i): FakeStep[] => [
+    { op: "toolStart", id: `t${i}`, kind: "command", title: "Test", cmd: "npm t" },
+    { op: "toolOutput", id: `t${i}`, output },
+    { op: "toolEnd", id: `t${i}`, status: "done" },
+  ]);
+  h = await FeatureHarness.start({
+    claude: { turns: [{ steps: [...steps, { op: "end", status: "completed" }] }] },
+  });
+  const ids = (await runTurn("claude")).map((t) => t.outputId as string);
+  const before = [];
+  for (const id of ids) before.push(await endedOutput(id));
+
+  const dir = join(h.dataDir, "outputs");
+  const anHourAgo = new Date(Date.now() - 3_600_000);
+  for (const id of ids) utimesSync(join(dir, id, "tool.log"), anHourAgo, anHourAgo);
+  await h.restart();
+  const a = new Attached();
+  a.set(h.host);
+  const no = () => false;
+  // The first pass moves them, the next deletes what it left.
+  await archiveOutputs(a, dir, no, no);
+  await archiveOutputs(a, dir, no, no);
+  expect(readdirSync(dir)).toEqual([]);
+  const count = async (table: string) =>
+    (await h.engine.store.get<{ n: number }>(`SELECT count(DISTINCT digest) AS n FROM ${table}`))
+      ?.n;
+  expect([await count("output_texts"), await count("blob_refs")]).toEqual([1, 1]);
+
+  for (const [i, id] of ids.entries()) {
+    expect(await endedOutput(id)).toEqual(before[i]);
+    let text = "";
+    for (let eof = false, offset = 0; !eof; ) {
+      const params = { outputId: id, offset, length: 200_001 };
+      const r = await h.query<{ data: string; eof: boolean }>("output.read", params);
+      text += r.data;
+      offset += Buffer.byteLength(r.data);
+      eof = r.eof;
+    }
+    expect(text).toBe(texts[i]);
+  }
 });

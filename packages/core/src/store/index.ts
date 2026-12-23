@@ -5,6 +5,7 @@ export {
   blobUnref,
 } from "./blobs.ts";
 export type { Write } from "./messages.ts";
+export { packBytes, unpackBytes } from "./pack.ts";
 export {
   insertRow,
   upsertRow,

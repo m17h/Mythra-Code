@@ -35,7 +35,7 @@ import { deskEntriesFor, sortDesk } from "./desk.ts";
 import { followUpDeskReadsFor, parseFollowUpDesk } from "./desk-follow-ups.ts";
 import { notFound, unsupported } from "./errors.ts";
 import type { RecentlyFinished } from "./finished-work.ts";
-import { turnsWithin } from "./item-turns.ts";
+import { firstPage, turnsWithin } from "./item-turns.ts";
 import type { FeaturePorts, ProviderPort } from "./ports.ts";
 import type { TopicSnapshotRead } from "./publish.ts";
 import { parseReview, reviewReadsFor } from "./review.ts";
@@ -269,7 +269,8 @@ async function threadSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSn
   const thread = parseDoc<Thread>(rows.thread[0]);
   // A thread bulk cleanup removed is gone (protocol.md §5.3b).
   if (!thread || thread.removedAt) throw notFound("thread", id);
-  const items = parseDocs<Item>(rows.items.slice(0, ITEMS_IN_SNAPSHOT)).reverse();
+  const page = firstPage(rows.items, ITEMS_IN_SNAPSHOT);
+  const items = parseDocs<Item>(page.rows).reverse();
   const checkout = parseDoc<Checkout>(rows.checkout[0]);
   const parent = rows.parent[0];
   const launchedBy = rows.launchedBy[0];
@@ -280,7 +281,7 @@ async function threadSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSn
     queue: parseDocs<QueueEntry>(rows.queue),
     requests: parseDocs<Request>(rows.requests),
     items,
-    itemsHasMore: rows.items.length > ITEMS_IN_SNAPSHOT,
+    itemsHasMore: page.more,
     draft: parseDoc(rows.draft[0]),
     checkout,
     latestReceipt: evidence.receipts[0] ?? null,

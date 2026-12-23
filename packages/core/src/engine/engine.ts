@@ -23,6 +23,7 @@ import { EngineCore, type EngineState } from "./core.ts";
 import { FirstCommits } from "./first-commits.ts";
 import { createGitPort } from "./git-port.ts";
 import { scheduleLogGc } from "./log-gc.ts";
+import { scheduleHistoryPacking } from "./pack-history.ts";
 import type {
   EnginePorts,
   ExecPort,
@@ -207,7 +208,12 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   ports.providers.accounts?.set(accountLists(startSettings));
   void ports.providers.accounts?.sweep().catch((err) => core.log("accounts: sweep failed", err));
   await applyBillingChoices(core, startSettings);
-  const upkeep = [scheduleSnapshotGc(core), scheduleBlobGc(core), scheduleLogGc(core)];
+  const upkeep = [
+    scheduleSnapshotGc(core),
+    scheduleBlobGc(core),
+    scheduleHistoryPacking(core),
+    scheduleLogGc(core),
+  ];
   const stopUpkeep = () => Promise.all(upkeep.map((u) => u.stop()));
   const closeFeatures = () =>
     Promise.all(

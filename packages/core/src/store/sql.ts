@@ -21,6 +21,11 @@ function encodeValue(v: CellValue): SqlValue {
   return v;
 }
 
+/** Tables whose `doc` is computed: a new one goes in `body`, and upkeep packs it (schema v17). */
+export const PACKED_TABLES = ["items", "turns", "receipts"] as const;
+const inBody = (table: string, column: string) =>
+  column === "doc" && (PACKED_TABLES as readonly string[]).includes(table);
+
 function defined(row: RowInput): [string, CellValue][] {
   const entries = Object.entries(row).filter(([, v]) => v !== undefined);
   if (entries.length === 0) throw new Error("row has no columns");
@@ -43,10 +48,9 @@ function whereClause(where: RowInput): { sql: string; params: SqlValue[] } {
 
 export function insertRow(table: string, row: RowInput): Write {
   const cols = defined(row);
+  const names = cols.map(([k]) => (inBody(table, k) ? "body" : ident(k)));
   return {
-    sql: `INSERT INTO ${ident(table)} (${cols.map(([k]) => ident(k)).join(", ")}) VALUES (${cols
-      .map(() => "?")
-      .join(", ")})`,
+    sql: `INSERT INTO ${ident(table)} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
     params: cols.map(([, v]) => encodeValue(v)),
     expectChanges: 1,
   };
@@ -80,8 +84,11 @@ export function updateRows(
 ): Write {
   const sets = defined(set);
   const w = whereClause(where);
+  const cells = sets.map(([k]) =>
+    inBody(table, k) ? "body = ?, packed = NULL" : `${ident(k)} = ?`,
+  );
   const write: Write = {
-    sql: `UPDATE ${ident(table)} SET ${sets.map(([k]) => `${ident(k)} = ?`).join(", ")} WHERE ${w.sql}`,
+    sql: `UPDATE ${ident(table)} SET ${cells.join(", ")} WHERE ${w.sql}`,
     params: [...sets.map(([, v]) => encodeValue(v)), ...w.params],
   };
   return expectChanges === undefined ? write : { ...write, expectChanges };

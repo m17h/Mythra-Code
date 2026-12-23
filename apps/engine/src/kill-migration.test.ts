@@ -6,6 +6,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { registerPacking } from "@mythra/core/testing";
 import { turn } from "@mythra/provider-kit";
 import { afterAll, describe, expect, it } from "vitest";
 import { findSpawnHelper } from "./testing/engine-process.ts";
@@ -21,6 +22,7 @@ afterAll(() => f?.close());
 
 function withDb<T>(file: string, fn: (db: DatabaseSync) => T, readOnly = false): T {
   const db = new DatabaseSync(file, { readOnly });
+  registerPacking(db);
   try {
     // The engine may have the file to itself for a moment, as it starts.
     db.exec("PRAGMA busy_timeout = 5000");
