@@ -177,7 +177,7 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Handling: Answers a mode gives by itself use `allow-once` or `reject-once` only. Without a
   one-off deny, Read-only cancels the request, which Cursor treats as a refusal. "Allow always"
   is offered as "Allow for this session"; the button says "Allow for this thread", as for every
-  provider. It lands in Mythra's settings copy, which the next Cursor start replaces. Other Mythra
+  provider. It lands in Mythra's settings copy, which the next Cursor start replaces (CURSOR-032). Other Mythra
   Cursor sessions running at the same time may also see it until they restart.
 - Proof: `parser.test.ts` (option labels); `session.test.ts` (Full access answers `allow-once`);
   `home.test.ts` (the copy is replaced).
@@ -482,3 +482,20 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Last known versions: cursor-agent 2026.08.11-e8db854 (code)
 - Removal condition: ACP reports the end of background work.
 - Source: `packages/provider-cursor/src/native-agents.ts`
+
+### CURSOR-032 — A resumed session has lost what was allowed "for this session"
+- Status: active
+- Seen in: CLI (code); not seen live
+- Symptom: "Allow always" is a rule in the settings copy, and the next process starts from a fresh copy (CURSOR-008).
+  After a `session/load` in a new process Cursor asks again.
+- Handling: The session keeps a key for each request allowed (a hash of its folder, kind, title, text and paths; the
+  engine saves them with the thread), and a resumed one gets them back. The same request gets the same "Allow
+  always" once; then Cursor has its rule again, and if it still asks, the user is asked. The rules themselves aren't
+  written into the copy: other Mythra sessions share it. So this covers less than before the resume: Cursor's rule can
+  be wider than the request (a command with other arguments), and applies again only once that very request came
+  back. A request that names no command, path or MCP tool (web access) is always asked again.
+- Proof: `packages/provider-cursor/src/session.test.ts` ("what was allowed for the session still is after a resume, and
+  nothing more"), hand-written frames.
+- Last known versions: cursor-agent 2026.08.11-e8db854 (code)
+- Removal condition: Cursor takes a session's rules in `session/load`, or keeps them with the session.
+- Source: `packages/provider-cursor/src/permissions.ts` (`requestGrant`), `session.ts` (`#allowed`)

@@ -10,6 +10,7 @@ import {
   type FrameRecorder,
   isProviderError,
   MCP_INSTRUCTIONS_HEADER,
+  type ProviderSession,
   type RawFrame,
   TurnReader,
 } from "@mythra/provider-kit";
@@ -171,6 +172,43 @@ describe("permission modes", () => {
     expect(frames.length).toBeGreaterThan(0);
     expect(JSON.stringify(frames)).not.toContain("tok-123");
   });
+});
+
+// quirk: CURSOR-032
+it("what was allowed for the session still is after a resume, and nothing more", async () => {
+  const logPath = fake.path("allowed.log");
+  const sessionId = "5e0a7f0e-1111-4222-8333-944445555777";
+  const end = { end: "end_turn" };
+  const a = fake.adapter({
+    logPath,
+    sessionId,
+    knownSessions: [sessionId],
+    turns: [{ steps: [...ask(0, shell("npm test")), end] }],
+    // The same command, another one, and the first again though Cursor was told: it has a reason.
+    resumeTurns: [
+      { steps: ["npm test", "npm run x", "npm test"].flatMap((c, i) => ask(i + 1, shell(c))) },
+    ].map(({ steps }) => ({ steps: [...steps, end] })),
+  });
+  const allow = async (s: ProviderSession, optionId: string, times: number) => {
+    const r = new TurnReader(s.send({ text: "Go." }));
+    const seen = new Map<string, unknown>();
+    for (let i = 0; i < times; i++) {
+      const q = await r.waitFor("request.opened", WAIT, (e) => !seen.has(e.requestId));
+      seen.set(q.requestId, q.prompt.kind === "approval" && q.prompt.command);
+      await s.respond(q.requestId, { kind: "approval", optionId });
+    }
+    await r.finish(WAIT);
+    await s.close();
+    return [...seen.values()];
+  };
+  const opened = await a.open(fakeOpenOptions(fake));
+  expect(await allow(opened, "allow-always", 1)).toEqual(["npm test"]);
+  const { sessionGrants = [] } = opened;
+  const again = await a.resume(sessionId, fakeOpenOptions(fake, { sessionGrants }));
+  expect(await allow(again, "allow-once", 2)).toEqual(["npm run x", "npm test"]);
+  expect([1, 2, 3].map((id) => answer(logPath, id))).toEqual(
+    ["allow-always", "allow-once", "allow-once"].map(selected),
+  );
 });
 
 describe("the session", () => {
