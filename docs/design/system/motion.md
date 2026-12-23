@@ -95,7 +95,7 @@ is one switch.
 
 | Moment | Motion |
 | --- | --- |
-| The welcome | [the scene](#the-welcome-scene), 12 s or until it's skipped. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Skip works from the first frame. Coming back shows the settled scene and the words at once |
+| The welcome | [the scene](#the-welcome-scene), 18 s, with no controls over it: nothing skips it. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Coming back shows the settled scene and the words at once |
 | Welcome → first step | the big mark travels to the top corner and becomes the small one (560 ms, eased in and out): a long way, so slower than a step |
 | Step to step | the old step fades and moves `--nudge`; the new one comes in from `--push`, `--dur-4` glide, its parts `--stagger` apart. Back mirrors it. The top and the foot stay still |
 | A tour stop | the names make room with FLIP; the picture plays once, on 260 ms beats, and rests on a frame that says it all. Nothing loops |
@@ -133,11 +133,17 @@ the motion setting (decisions/0017).
 
 ## The welcome scene
 
-`brand/welcome-scene/`, the first thing onboarding shows. It plays once, 12 s, then idles. It never reads the
-motion setting (decisions/0017). `timeline.ts` holds every time below; one unbroken camera move runs through it.
+`brand/welcome-scene/`, the first thing onboarding shows. It plays once, 18 s, then idles. It never reads the
+motion setting (decisions/0017). `timeline.ts` holds every time below. Its clock starts at −6: a flower is drawn
+before 0, and the bunch it becomes part of plays from there. The camera is still over the paper, then moves without a break.
 
 | From | What happens | Camera |
 | --- | --- | --- |
+| −6 s | a blank sheet, in the app's own canvas colour | still, over the paper |
+| −5.6 s | a graphite pencil draws a poppy: a faint circle, the petals, the stem, two leaves. On a dark canvas its lines are silver, as on black paper | still |
+| −3.3 s | coral, green and wine pencils colour it in, each filling its own part with strokes along the petals and veins | still |
+| −1.9 s | the drawing turns real from its heart outwards, line on line: it's the big poppy at the top of the bunch, still wearing its drawing | starts back and down |
+| −1.4 s | the other stems come up round it as shoots, then leaves and the first flowers | arrives low, facing the bunch |
 | 0 s | a bunch of flowers opens from bud, stirring in the wind | low and close, drifting round |
 | 2.2 s | the stems let go; the flowers lift and turn, each to the side it was already on | rises to look straight down |
 | 4.9 s | they land as the mark: amber sides, coral middle, wine fold, daisies for the caret | still |
@@ -150,8 +156,10 @@ motion setting (decisions/0017). `timeline.ts` holds every time below; one unbro
 
 - **The fold is always darkest, the middle deep and the sides bright,** in every living material and the drawing,
   so the mark is read before its outline is. Each change crosses it its own way.
-- **Skipping:** a click in it, or Enter, Space or Esc when no focused control wants it, goes to the settled frame (a
-  320 ms fade). The click that brings the window to the front doesn't count, nor does a key still held down.
+- **The drawing is made from the flower's own shapes** (`hero.ts`, `sketch.ts`), seen by the opening's camera, so it isn't
+  crossfaded: the flower's surface first carries the drawing, then its own colour and light.
+- **Nothing skips it:** no click, no key, no button, and the setup's own keys and × wait until it has settled. Someone who
+  has seen it in this window gets the settled frame (a 320 ms fade).
 - **It gives way before it stutters:** when 24 frames average 21 ms or more it lowers its sharpness, then its shadows,
   in three steps; still over 55 ms for five such windows in a row (over 6 s), it goes to the settled frame. Settled, it draws about 30 frames a second.
 - **It stops** while the window isn't in front of the user (behind another program, minimized, in the tray) or it's off

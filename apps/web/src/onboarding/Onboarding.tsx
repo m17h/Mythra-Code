@@ -1,12 +1,13 @@
 // The first-run setup (screens.md › First run): the welcome, then agents, GitHub, a project, the look
 // and how the app works. It covers the window; only the bar at its foot and the steps along its top
 // stay put, and the steps slide between them. Enter goes on, Esc leaves, and every step after the
-// agents can be skipped.
+// agents can be skipped. While the welcome's scene plays there are no controls, and no key does anything.
 import { ONBOARDING_STEPS, type OnboardingStep } from "@mythra/protocol";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -75,11 +76,14 @@ export function Onboarding({
   state,
   step,
   kind,
+  seen,
 }: {
   flow: ReturnType<typeof useOnboarding>;
   state: "open" | "closed";
   step: OnboardingStep;
   kind: Flow["kind"];
+  /** The welcome's scene has played in this window. */
+  seen: RefObject<boolean>;
 }) {
   const navigate = useNavigate();
   const { projects } = useProjects();
@@ -117,9 +121,23 @@ export function Onboarding({
     if (to) at.go(to);
     else done();
   };
-  const welcomed = useRef(false);
+  const [welcomed, setWelcomed] = useState(kind === "first" && seen.current);
+  const onWelcomed = () => {
+    seen.current = true;
+    setWelcomed(true);
+  };
   const returning = kind === "first" && at.at?.returning === true;
-  const value: Flow = { kind, returning, foot, next, welcomed, leave: at.leave, done };
+  const value: Flow = {
+    kind,
+    returning,
+    foot,
+    next,
+    welcomed,
+    onWelcomed,
+    leave: at.leave,
+    done,
+  };
+  const playing = step === "welcome" && !welcomed;
 
   // The model picker's "+" opens Settings › Providers: here, that's the step for it.
   const { settings } = useSearch({ strict: false }) as { settings?: string };
@@ -161,13 +179,11 @@ export function Onboarding({
   const leave = useRef(at.leave);
   leave.current = at.leave;
   useEffect(() => {
-    if (state !== "open") return;
+    if (state !== "open" || playing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.repeat) return;
       if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
       if ([...document.querySelectorAll(OPEN)].at(-1) !== box.current) return;
-      // While the welcome's scene plays, a key takes it to its end (brand/welcome-scene).
-      if (box.current?.querySelector('[data-pane="current"] [data-playing]')) return;
       const on = e.target instanceof HTMLElement ? e.target : null;
       if (e.key === "Escape") {
         e.preventDefault();
@@ -180,7 +196,7 @@ export function Onboarding({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [state]);
+  }, [state, playing]);
 
   const welcome = step === "welcome";
   const panes = [slide.from, step].filter((s) => s !== null);
@@ -223,26 +239,13 @@ export function Onboarding({
               </nav>
             )}
             <div className={styles.headEnd}>
-              {welcome && (
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    welcomed.current = true;
-                    next();
-                  }}
-                >
-                  Skip
-                </Button>
-              )}
-              {kind !== "first" ? (
-                <IconButton icon="x" label="Close" kbd="Esc" onClick={at.leave} />
-              ) : (
-                !welcome && (
-                  <Button variant="ghost" kbd="Esc" tip="Go on any time" onClick={at.leave}>
-                    Finish later
-                  </Button>
-                )
-              )}
+              {kind !== "first"
+                ? !playing && <IconButton icon="x" label="Close" kbd="Esc" onClick={at.leave} />
+                : !welcome && (
+                    <Button variant="ghost" kbd="Esc" tip="Go on any time" onClick={at.leave}>
+                      Finish later
+                    </Button>
+                  )}
             </div>
           </header>
           <div className={styles.stage}>

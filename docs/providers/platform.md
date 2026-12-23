@@ -866,7 +866,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Handling: The shell asks Windows for the foreground window (`front.rs`) at each `EVENT_SYSTEM_FOREGROUND` and
   each focus or size change of its own, and tells the page (`ShellWindowState.inFront`). Windows can announce the
   change before `GetForegroundWindow` agrees and then stay silent, so it's asked again 100 and 500 ms later. The page uses
-  `followFront` (`apps/web/src/frame/front.ts`) for what should wait until it's seen. A browser gets both right.
+  `followFront` (`apps/web/src/frame/front.ts`) for what should wait until it's seen, and
+  takes a press or a key in the page as proof that the user is there. A browser gets both right.
 - Proof: `apps/web/src/brand/welcome-scene/watched.test.tsx`. By hand in a debug shell with its own identity: opened
   behind another program, minimized, restored, beside another window, and brought back with a real click.
 - Last known versions: WebView2 159.0.4402.72, wry 0.58.2, Tauri 2.13.1, Windows 11 (10.0.26300)

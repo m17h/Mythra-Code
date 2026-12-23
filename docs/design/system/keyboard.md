@@ -120,7 +120,7 @@ Enter by reflex allows nothing.
 
 | Keys | Does |
 | --- | --- |
-| Enter, Space or Esc, while the welcome scene plays | go to its end |
+| Any key, while the welcome scene plays | nothing: it can't be skipped. The keys below work once it has settled |
 | Enter | the step's main button, unless focus is on another control |
 | Esc | leave a text field; else finish later (or close, when it was opened again) |
 | ← / →, ↑ / ↓ (tour) | the stop before or after |

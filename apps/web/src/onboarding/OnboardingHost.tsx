@@ -17,11 +17,15 @@ export function OnboardingHost() {
   const last = useRef<{ step: Rerun["step"]; kind: Rerun["kind"] | "first" } | null>(null);
   if (step) last.current = { step, kind: flow.rerun?.kind ?? "first" };
 
+  // The scene can't be skipped, so it isn't played again to someone who left the first run after it
+  // and comes back to it. Opening the setup again plays it anew.
+  const seen = useRef(false);
+
   if (hold) return <div className={styles.hold} />;
   if (!mounted || !last.current) return null;
   return (
     <Suspense fallback={<div className={styles.hold} />}>
-      <Onboarding flow={flow} state={state} {...last.current} />
+      <Onboarding flow={flow} state={state} {...last.current} seen={seen} />
     </Suspense>
   );
 }

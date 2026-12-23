@@ -1,11 +1,12 @@
 import { buildScene, type Look, type Scene } from "./scene.ts";
-import { SETTLED_AT } from "./timeline.ts";
+import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
 
 /** Plays the scene on a canvas: its clock, its sharpness, and what it does when it can't keep up. */
 export interface Player {
   /** The user came to the window, or left it (`watched`): the clock runs only while they're there. */
   sync(): void;
-  /** Straight to the settled frame, which goes on idling. */
+  /** Straight to the settled frame, which goes on idling: for someone who has seen it, and a computer
+   *  that can't keep up. */
   finish(): void;
   /** Development: hold the clock at a moment, or let it run again with `null`. */
   hold(t: number | null): void;
@@ -36,7 +37,7 @@ const LEVELS = [
 const WINDOW = 24;
 const LATE_MS = 21;
 const HOPELESS_MS = 55;
-/** How many windows in a row have to be hopeless, with everything given up, before it skips to the end:
+/** How many windows in a row have to be hopeless, with everything given up, before it goes to the end:
  *  over 6 s of them. An app that is still starting is slow for a moment, and mustn't cost the scene. */
 const HOPELESS_WINDOWS = 5;
 /** Settled, the drift is slow enough for about 30 frames a second, and the fan stays quiet. */
@@ -56,7 +57,7 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
   if (!gl) return null;
 
   let scene: Scene;
-  let t = 0;
+  let t = STARTS_AT;
   let held: number | null = null;
   let level = 0;
   let frame = 0;
@@ -92,7 +93,7 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     t = Math.max(t, SETTLED_AT);
     settle();
     if (!frame) draw(t);
-    // It comes up from the canvas on its last frame, so a skip isn't a jolt.
+    // It comes up from the canvas on its last frame, so it isn't a jolt.
     canvas.animate({ opacity: [0, 1] }, { duration: 320, easing: "ease-out" });
   };
 
@@ -165,8 +166,10 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     scene = buildScene(gl);
     host.append(canvas);
     fit();
-    // The first draw checks every program; a driver that refuses one is found here.
+    // A program is checked the first time it's used: a driver that refuses one is found here, and the
+    // bunch's are ready before the drawing needs them.
     draw(0);
+    draw(t);
   } catch (error) {
     console.error("The welcome scene couldn't start", error);
     dispose();
