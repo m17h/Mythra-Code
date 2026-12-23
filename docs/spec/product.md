@@ -156,7 +156,23 @@ unknown), `checking` (post-run checks running), `waitingChildren` (run ended, ch
 
 Checkout kinds: **managed worktree** (default for every attempt in a Git project, branch
 `mythra/<task-slug>-<label>`, pinned to the displayed base commit), **project folder** (shared; one writer
-at a time), **conversation only** (non-Git). While a repository has no commits there is nothing to make a
+at a time), **conversation only** (a chat).
+
+**Every project is a Git repository** (H3). Adding a folder that's in none makes one there, on `main`, with a
+first commit of its files, and says what stayed out: likely secrets, files over 50 MB and repositories inside
+(GIT-044). A `.gitignore` is written only when there's none. A drive, the home folder and what holds
+everything in it are never made one, and a folder inside a repository means that whole repository, which Add project says. A
+project from before this is changed only when the user says so, on the new-thread screen or in its settings;
+until then, and while Git can't be set up, it's a plain folder whose threads work in it directly.
+
+**Where a thread starts.** From a local branch: the project folder's current one, or the one picked on the
+new-thread screen. That branch is the task's for good, and its work lands there (§2.10), whatever is checked
+out later. The branch's remote is asked for up to 5 s (GIT-045): when it only has more commits, the worktree
+starts from those. When both have commits of their own, or there's no answer, it starts from the local branch and the thread
+says so in one line. The user's branch, index and files never move. Uncommitted changes aren't in a
+worktree, so the new-thread screen says so before sending, with **Commit them first** and **Start anyway**.
+
+While a repository has no commits there is nothing to make a
 worktree from, so a new thread works in the project folder, the new-thread screen says so (decisions/0017), and what
 needs a worktree is refused with the reason.
 
@@ -435,7 +451,7 @@ that commit.
 ### 2.10 Land [M4.8, not in A1]
 
 One **Land** button on a kept attempt's Receipt (decisions/0010), with two choices: **Merge into my
-branch** (the branch checked out in the project folder) and **Push and open a pull request** (via `gh`,
+branch** (the one the task started from, §2.4, whatever is checked out now) and **Push and open a pull request** (via `gh`,
 into that branch's upstream on GitHub). Before anything starts it shows the route, what the attempt
 changes, the checks that run first and any files that would conflict. A choice that can't run is shown
 unavailable with the reason (`gh` missing or signed out, no GitHub remote, nothing to merge), and the
@@ -776,8 +792,8 @@ Rules:
 - **An item** is a list entry that starts with `[ ]` or `[x]`. Its ID (`M5.1`), `[P]` and tags in brackets
   (`(PC)`, `(Mac)`) count only at its start. Whatever is indented under it, notes and sub-items, belongs
   to it. Code blocks, comments and quotes are skipped.
-- **Each item sent is a task with its own thread in its own new worktree**, all from the project folder's
-  current commit. The agent gets the item as the plan has it, where it stands there and the note, and is
+- **Each item sent is a task with its own thread in its own new worktree**, all from one
+  commit: the newest of the project folder's branch, here or on its remote (§2.4). The agent gets the item as the plan has it, where it stands there and the note, and is
   told to do only that item and to leave its checkbox alone. What the item says becomes the task's done
   criteria (§2.3): its open sub-items if it has any, else the parts of its sentence.
 - **`[P]` is advice, not a lock.** Sending several items that aren't all marked `[P]` says they may depend

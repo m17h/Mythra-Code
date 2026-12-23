@@ -25,7 +25,7 @@ export function GitSetupOutcome({ added }: { added: GitAdded }) {
   if (!setup) return null;
   if (setup.problem) {
     return (
-      <Group title="Your project is ready, but without its own copies yet">
+      <Group title="Your project is ready, but Git isn't all set up">
         <Problem text={setup.problem} />
       </Group>
     );

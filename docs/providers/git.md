@@ -305,11 +305,12 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   "repaired" into a nested repo; another process can init the same folder concurrently. `git init` makes no
   commit, so a worktree can't start there ("No such commit: HEAD"), and neither can one in any repository
   whose branch has no commit yet.
-- Handling: Init only on request, with `--template=` (empty). A new project then gets an empty first commit as
+- Handling: Init only for a folder in no repository, when the user adds it or asks (GIT-044), with `--template=` (empty) and on `main`. A
+  folder with a `.git` Git can't read is left alone, and the project stays a plain folder. A new, empty project gets an empty first commit as
   the user, or with the GitHub account's identity when Git has none (GIT-018) (`mktree`, `commit-tree`, `update-ref`: no hook runs), with `user.useConfigOnly` so Git doesn't guess
   an identity; without one there's no commit and the project is still made. `Project.hasCommit` says whether
   HEAD has a commit: while it doesn't, the engine watches the Git folder and reads HEAD again when a branch
-  moves, and it's also read when the engine starts, the folder is added and a thread starts. Without a commit, a
+  moves, and it's also read when the engine starts, the folder is added and a thread starts. A plain folder is watched for a `.git` the same way. Without a commit, a
   new thread works in the project folder (a notice says so if it asked for a worktree), and so does a thread an
   agent launches, in its launcher's folder, unless it asked for a worktree. What needs a copy is refused before
   anything is made: an agent's own request for a worktree, a hand-off to one, plan items, and another attempt

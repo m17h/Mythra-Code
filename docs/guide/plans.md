@@ -32,7 +32,7 @@ own editor.
 3. Press **Send**.
 
 Each item gets its own thread and its own copy of the project. The agent gets the item as you wrote it, and
-the item becomes the list of what "done" means. Your project needs Git for this.
+the item becomes the list of what "done" means. Your project needs Git, with at least one commit, for this.
 
 If it costs extra, or may use up your plan, Mythra [asks first](usage.md#before-extra-work-starts).
 

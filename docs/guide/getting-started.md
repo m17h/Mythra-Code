@@ -7,7 +7,8 @@ Install Mythra Code, connect an agent, and get your first piece of work done.
 - **A PC with 64-bit Windows.** We test on Windows 11. A Mac version is coming.
 - **A coding agent.** Claude Code or Codex, with a subscription or an API key.
 - **[Git](https://git-scm.com/downloads).** It keeps track of changes to files. Mythra uses it to give each
-  thread its own copy of your project, and to show you exactly what changed.
+  thread its own copy of your project, and to show you exactly what changed. You don't have to know Git, but it
+  has to be installed.
 
 ## 1. Install the app
 
@@ -58,8 +59,8 @@ OpenRouter and Cursor work too. See [Providers, accounts and API keys](providers
 A project is a folder you work in.
 
 1. Press **Add project** in the sidebar.
-2. Choose **A folder you have** or **A new folder**. A new one is a
-   Git repository from the start. **Make a private repository on GitHub** also puts it on your GitHub account.
+2. Choose **A folder you have** or **A new folder**. If your folder has no Git yet, Mythra
+   [sets it up](#if-your-folder-has-no-git-yet). A new one has it from the start. **Make a private repository on GitHub** also puts it on your GitHub account.
    If you aren't signed in, press **Sign in to GitHub** right there, or in **Settings › GitHub**.
 3. Go through the other steps, or skip them:
    - **Instructions**: notes every agent reads before it starts.
@@ -72,6 +73,24 @@ A project is a folder you work in.
 You can change all of this later, from the ⋯ button beside the project's name. **Agents** there sets what
 new threads start with. Threads you already have keep their access, model and effort.
 
+### If your folder has no Git yet
+
+Mythra makes the folder a Git repository and saves your files as its first commit. Nothing is sent anywhere,
+and none of your files are changed or moved. It leaves out:
+
+- files that look like passwords or keys, such as `.env`
+- files over 50 MB
+- folders that are Git repositories of their own
+- if the folder has no `.gitignore`, what a program can make again, such as `node_modules`
+
+Mythra names the files it left out for one of the first three reasons. They stay in your folder, but a
+thread's own copy doesn't have them.
+
+If you choose a folder inside a Git repository, the project is the whole repository.
+
+A project you added before Mythra did this isn't changed until you say so. Press **Set up Git** on the New
+thread screen, or in the project's settings. Until then agents work straight on your files, one thread at a time.
+
 ## 4. Start a thread
 
 1. Press **New thread** and choose the project.
@@ -81,10 +100,8 @@ new threads start with. Threads you already have keep their access, model and ef
 4. Press Enter.
 
 The agent works in its own copy of your project, so your files stay as they are until you decide to land
-the work. You can start another thread right away.
-
-In a folder without Git there's no copy. Agents work straight on your files, one thread at a time: a thread
-that says **Queued** starts when the one before it is done.
+the work. You can start another thread right away. [Where a thread starts](threads.md#where-a-thread-starts)
+explains which version of your code it gets.
 
 ## 5. Look at the result
 

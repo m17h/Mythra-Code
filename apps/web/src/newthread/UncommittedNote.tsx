@@ -107,12 +107,11 @@ export function UncommittedNote({
         </>
       }
     >
-      You have{" "}
+      The agent won't see your{" "}
       <span className={styles.files} title={files.join("\n") + more}>
-        {count === 1 ? "1 uncommitted change" : `${count} uncommitted changes`}
+        {count === 1 ? "uncommitted change" : `${count} uncommitted changes`}
       </span>
-      . The agent starts from the last commit on {branch} and won't see{" "}
-      {count === 1 ? "it" : "them"}.
+      . It starts from the last commit on {branch}.
     </Note>
   );
 }

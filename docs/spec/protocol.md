@@ -403,7 +403,14 @@ interface RpcError { code: number; message: string; data: { code: ErrorCode; ret
 interface Commands {
   // ── Projects [A1] ───────────────────────────────────────────── target       exp   scope
   "project.add":        { args: { path: string; name?: string };                                       // —      —    host
-                          result: { projectId: ProjectId } };
+                          result: { projectId: ProjectId; setup?: ProjectGitSetup /* a folder in no repository became one */;
+                                    wholeRepository?: string /* the folder is inside this repository, which is the project */ } };
+  "project.setUpGit":   { args: { projectId: ProjectId };                                              // —      —    host
+                          result: { setup?: ProjectGitSetup } };  // the same for a project that's a plain folder, or a first commit in a repository without one; LEASE_BUSY while anything works there
+  "project.commitChanges": { args: { projectId: ProjectId; branch: string; message: string };          // —      —    host
+                          result: { commit: string; files: number; leftOut: LeftOutFile[]; leftOutCount: number } };
+                          // everything uncommitted in the project folder, on `branch`, which must be checked out there (`headMoved`);
+                          // `cantCommit` with nothing to commit or in the middle of a merge or rebase; LEASE_BUSY as above. Pushes nothing (GIT-046)
   "project.create":     { args: { parent: string; name: string; github?: { name: string } };           // —      —    host
                           result: { projectId: ProjectId; path: string; github?: ProjectGitHub } };  // new empty folder `name` in `parent` (absolute, existing), `git init` and an empty first commit (with the GitHub account's identity, kept in this repository only, when the user has none; without either there's no commit), then adopted; an existing target only when empty
                           // `github` also makes a private repository with the user's `gh`, as `origin`, and pushes that commit
@@ -439,12 +446,14 @@ interface Commands {
 
   // ── Threads, tasks, drafts [A1] ──
   "thread.create":      { args: { projectId: ProjectId; binding: BindingInput;
-                            checkout: { kind: "newWorktree"; baseRef?: string /* default: current branch HEAD */ }
+                            checkout: { kind: "newWorktree"; baseRef?: string /* a local branch, or a commit; default: the current branch */ }
                                     | { kind: "projectFolder" } | { kind: "existing"; checkoutId: CheckoutId };
                             title?: string; message?: TurnInput };                                     // —      —    send
                           result: { taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
+                          // From a branch, the worktree starts at the newest commit it has here or on its remote (5 s, GIT-045), and
+                          // the task keeps it (`Task.baseBranch`); a notice says when that isn't simply the local branch.
                           // newWorktree without baseRef, while HEAD has no commit: the project folder instead, and a notice says so.
-                          // A baseRef that doesn't exist there either: INVALID_STATE `unborn`
+                          // A baseRef that doesn't exist there either: INVALID_STATE `unborn`; with commits there, `noBase`
   "chat.create":        { args: { binding: BindingInput; title?: string; message?: TurnInput };       // —      —    send
                           result: { projectId: ProjectId; taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
                           // a chat (§5.3a): a thread in the chats project, made on first use, in a new private folder
@@ -718,6 +727,7 @@ interface Queries {
   "checkout.list":      { params: { projectId: ProjectId }; result: { checkouts: Checkout[] } };
   "handoff.preview":    { params: { sourceThreadId: ThreadId; target: BindingInput; excerptItemIds?: ItemId[] }; result: HandoffPreview };
   "undo.preview":       { params: { threadId: ThreadId; turnId: TurnId }; result: UndoPreview };     // §6 "Undo this turn"
+  "project.gitState":   { params: { projectId: ProjectId }; result: ProjectGitState };                 // what the new-thread screen offers
   "files.search":       { params: ({ threadId: ThreadId } | { projectId: ProjectId }) & { query: string /* ≤ 256 */; limit?: number /* ≤ 100, default 50 */ };
                           result: { files: { path: string }[]; truncated: boolean } };              // §5.5b
   "files.locate":       { params: { threadId: ThreadId; paths: string[] /* ≤ 200 of ≤ 1,024 characters */ };
@@ -901,6 +911,17 @@ interface Project {
   createdAt: Iso;
   builtin?: "chats";                                       // the engine's own chats project (§5.3a)
 }
+interface ProjectGitSetup {                                // what Mythra did about a folder's Git (GIT-044)
+  initialized: boolean; committed: boolean; files: number; // a repository made; its first commit, and how many files that has
+  wroteIgnore: boolean; leftOut: LeftOutFile[] /* ≤ 50 */; leftOutCount: number;
+  problem: string | null;                                  // why there's no repository or no commit, to show as it is
+}
+interface LeftOutFile { path: string; reason: "secret" | "large" /* over 50 MB */ | "repository" }
+interface ProjectGitState {                                // `project.gitState`; empty for a plain folder
+  current: string | null; fallback: string | null;         // the branch checked out (null: detached), and the repository's default
+  branches: string[];                                      // local ones, the latest commit first, without `mythra/*`
+  uncommitted: { count: number; files: string[] /* ≤ 20 */ } | null;
+}
 interface Checkout {
   id: CheckoutId; rev: number; projectId: ProjectId;
   kind: "worktree" | "projectFolder" | "conversationOnly";
@@ -913,7 +934,7 @@ interface Checkout {
 }
 interface CheckoutLease {
   state: "free" | "held" | "quarantined";
-  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" | "undo" | "tick" };
+  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" | "undo" | "tick" | "commit" };
   shared: { runSessions: number; terminals: number };
   quarantine?: { pid: number; exePath: string; since: Iso };
 }
@@ -955,7 +976,7 @@ chats folder beside the state folder (`~/.mythra/code-chats`, never inside it: C
 its own empty folder there, named after its thread id, as a `conversationOnly` checkout: no lease, no Git,
 no snapshots. The engine makes the folder again before a session opens if someone deleted it.
 
-- **No project tools.** `thread.create`, `project.update|trust|remove|restore|relink`,
+- **No project tools.** `thread.create`, `project.update|trust|remove|restore|relink|setUpGit|commitChanges`,
   `runConfig.edit|find`, `runSession.start`, `checks.save|run`, `terminal.open`, `host.openTerminal`,
   `instructions.write|link`, `projectConfig.update|setPersonal`, `checkout.remove`, `git.removeLock`,
   `attempt.keep|finishKeep|tryAnother`, `review.start` and `land.start` on the chats project or one of its threads fail with
@@ -1044,6 +1065,7 @@ interface Task {
   id: TaskId; rev: number; projectId: ProjectId; title: string;
   state: "open" | "kept" | "abandoned" | "archived";
   baseSnapshotId: SnapshotId | null;                       // null for non-Git
+  baseBranch?: string;                                     // the user's branch it started from, where it lands; absent without one, and on older tasks
   request: { itemId: ItemId; text: string };               // the original first message
   parentChildTaskId?: ChildTaskId;                         // set when this task is a managed child
   planItem?: TaskPlanItem;                                 // [M5] set when it was sent from a plan (§5.12)
@@ -1631,7 +1653,7 @@ interface LandPreview {                                    // a pure read: pins 
   previewId: string;                                       // the attempt's HEAD, the kept commit, the target and its tip, the
                                                            // latest Land; land.start refuses (STALE_SOURCE) once any changed
   threadId: ThreadId; branch: string /* mythra/<slug> */; source: string /* the kept commit */;
-  target: string | null;                                   // "my branch": checked out in the project folder; null when detached
+  target: string | null;                                   // "my branch": `Task.baseBranch`, else the one checked out in the project folder; null when that's detached
   behind: number; ahead: number;                           // the target's commits the attempt lacks; the attempt's own
   patchStat: Receipt["stats"];                             // what the attempt changes since it and the target parted
   conflicts: string[];                                     // paths both change in ways Git can't merge: Land would stop
@@ -2246,7 +2268,7 @@ interface PlanTickPreview {                                // a pure read: pins 
   `filesChanged` once a file undo changed was edited since, so Redo never overwrites newer edits. The undo
   notice becomes `redone` and a `redo` notice follows.
 - **Land** (`land.*`, capability `land`, decisions/0010, M4.8) takes a kept attempt in its own worktree to
-  "my branch", the branch checked out in the project folder (`LandPreview.target`): `merge` ("Merge into
+  "my branch", the one its task started from (`LandPreview.target`): `merge` ("Merge into
   my branch") or `pr` ("Push and open a pull request", whose base is that branch's upstream on its GitHub
   remote). `land.preview` is a read that pins nothing; it shows both choices, each with the reason it
   can't run (`LandChoice.reason`), so a missing or signed-out `gh`, a remote that isn't GitHub or no remote
@@ -2317,7 +2339,7 @@ interface PlanTickPreview {                                // a pure read: pins 
     place is itself while it still has a neighbour it had and about half its words. When several fit, a
     link shows the likeliest and a tick asks (`choose`).
   - **`plan.dispatch`** starts its items in one transaction of the global lane: for each, a task, a thread
-    and a new managed worktree, all from the project folder's HEAD. So a resend, a second click or a
+    and a new managed worktree, all from one commit, the newest of the project folder's branch (as `thread.create`). So a resend, a second click or a
     crash never starts an item twice, or half of a batch. There, each item is checked against the plan and
     the links as they are now. One that is gone, says something else than its `digest`, is ticked, is with
     an agent, has landed work to settle, is part of such an item or of one being sent, or holds one an
