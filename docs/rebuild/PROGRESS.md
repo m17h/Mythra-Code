@@ -4172,3 +4172,12 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   fakes are bundled once per run, test repos and stores are copied from templates, and snapshots and Land run
   fewer Git commands. Two full suites at once still pass the 90 s cap; don't run them side by side.
   **`pnpm check`:** passed in 61.4 s on `main` (273 files).
+
+- **M7.8 dev-build findings, round 2 (2026-12-22, coordinator):** G1–G16 (decisions/0019) were built by Opus 5.6
+  agents in worktrees and merged one by one, plus follow-ups: Cursor's own sub-agents shown, personal sub-agent
+  and follow-up limits applied, windows Mythra opens allowed to the front (PLATFORM-047). Parallel branches kept
+  taking the same quirk IDs; the coordinator renumbered at merge (Settings › Updates: CLAUDE-083, CLAUDE-084,
+  CODEX-074, CODEX-075; missing models: CLAUDE-085) and agents now number after main's highest. A last round
+  cut the engine's Git process starts (5,788 to 4,114 in the suite). About 1,770 test folders left in `%TEMP%`
+  by runs stopped at the 90 s cap were removed by hand.
+  **`pnpm check`:** passed in 67.2 s and 61.8 s on `main` (289 files), on a quiet PC.
