@@ -1,5 +1,4 @@
-// What the harness's scenes share (seed-land.ts, seed-plan.ts, seed-attempts.ts, seed-criteria.ts):
-// commands sent as the user, waiting on what the engine reports, and an attempt taken from its
+// What seed.ts and its scenes (the other seed-*.ts files) share: a sample project in Git, commands sent as the user, waiting on what the engine reports, and an attempt taken from its
 // agent's edits to kept or landed.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -16,7 +15,7 @@ import {
 import type { FakeTurn } from "@mythra/provider-kit";
 import type { RoutedSlot } from "./routed-adapter.ts";
 
-/** The fake provider's slots, as seed.ts holds them. */
+/** The fake provider's slots. */
 export type Slots = Record<"codex" | "claude", { slot: RoutedSlot; model: string }>;
 
 const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
@@ -30,11 +29,48 @@ export interface Scene {
   log: (line: string) => void;
 }
 
-/** A binding on the slot's model, in its own "ask first" mode (mode ids are provider-native). */
-export function askFirst(s: Pick<Scene, "slots">, provider: keyof Slots) {
+/** A binding on the slot's model, in its own mode of that level (mode ids are provider-native). */
+export function bindingAt(
+  s: Pick<Scene, "slots">,
+  provider: keyof Slots,
+  level: "ask" | "autoEdit",
+) {
   const { slot, model } = s.slots[provider];
   const modes = slot.adapter.capabilities(model, NO_AUTH).permissionModes;
-  return { provider, model, permissionMode: modes.find((m) => m.level === "ask")?.id ?? "ask" };
+  return { provider, model, permissionMode: modes.find((m) => m.level === level)?.id ?? "ask" };
+}
+
+export const askFirst = (s: Pick<Scene, "slots">, provider: keyof Slots) =>
+  bindingAt(s, provider, "ask");
+
+/** Writes `files` in a new Git repository at `dir` and adds it as a project, trusted unless told not to. */
+export async function addProject(
+  e: engine.Engine,
+  dir: string,
+  files: Record<string, string>,
+  o: { commit?: string; trusted?: boolean } = {},
+): Promise<string> {
+  writeFiles(dir, files);
+  run(dir, ["init", "-q", "-b", "main"]);
+  run(dir, ["config", "user.email", "dev-ui@example.invalid"]);
+  run(dir, ["config", "user.name", "Dev UI"]);
+  run(dir, ["config", "commit.gpgsign", "false"]);
+  run(dir, ["add", "."]);
+  run(dir, ["commit", "-q", "-m", o.commit ?? "Initial commit"]);
+  const { projectId } = await ok<{ projectId: string }>(e, "project.add", { path: dir });
+  if (o.trusted === false) return projectId; // as a project the user just added
+  const row = await e.store.get<{ rev: number }>("SELECT rev FROM projects WHERE id = ?", [
+    projectId,
+  ]);
+  await ok(e, "project.trust", { projectId, trusted: true }, row?.rev);
+  return projectId;
+}
+
+export function writeFiles(dir: string, files: Record<string, string>): void {
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), body);
+  }
 }
 
 /** Edits `files`: the turn waits to be allowed, so the scene can write them as its agent would. */
@@ -57,10 +93,7 @@ export async function finish(
 ): Promise<void> {
   const open = await poll(s.e, threadId, (t) => t.requests.find((r) => r.state === "open"));
   const dir = (await snap(s.e, threadId)).checkout?.path ?? "";
-  for (const [rel, body] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, rel)), { recursive: true });
-    writeFileSync(join(dir, rel), body);
-  }
+  writeFiles(dir, files);
   const allow = open.options.find((o) => o.kind === "allow")?.id ?? "allow";
   await ok(
     s.e,
@@ -148,11 +181,19 @@ export async function poll<T>(
   threadId: string,
   pick: (s: ThreadSnapshot) => T | null | undefined,
 ): Promise<T> {
+  return until(threadId, async () => pick(await snap(e, threadId)));
+}
+
+/** Waits for what `look` finds; `what` names it if it never comes. */
+export async function until<T>(
+  what: string,
+  look: () => Promise<T | null | undefined>,
+): Promise<T> {
   const end = Date.now() + 30_000;
   for (;;) {
-    const v = pick(await snap(e, threadId));
+    const v = await look();
     if (v) return v;
-    if (Date.now() > end) throw new Error(`seed: ${threadId} never got there`);
+    if (Date.now() > end) throw new Error(`seed: never got there: ${what}`);
     await new Promise((r) => setTimeout(r, 50));
   }
 }

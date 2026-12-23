@@ -4,15 +4,24 @@
 // test and skipped another, which its Receipt flags and the approved script catches; it was reviewed
 // after its first run, so one finding moved with its lines and another is outdated. C still works.
 // And a pair in billing-api: one attempt asks, the other is done after it was told something more.
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { engine } from "@mythra/core";
 import type { SnapshotOf, ThreadSnapshot } from "@mythra/protocol";
 import type { FakeTurn } from "@mythra/provider-kit";
-import { ok, pin, poll, runChecks, type Slots, signOff, snap } from "./seed-kit.ts";
+import {
+  addProject,
+  bindingAt,
+  ok,
+  pin,
+  poll,
+  runChecks,
+  type Slots,
+  signOff,
+  snap,
+  writeFiles,
+} from "./seed-kit.ts";
 
-const NO_AUTH = { billing: "unknown", label: "", fingerprint: "" } as const;
 const TITLE = "Round invoice totals to whole cents";
 const LIVE = ["queued", "preparing", "running", "verifying"];
 
@@ -26,24 +35,7 @@ interface Scene {
 
 /** Returns the threads of the two finished attempts. */
 export async function seedAttempts(s: Scene): Promise<{ first: string; second: string }> {
-  write(s.dir, BASE);
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: s.dir,
-      stdio: "pipe",
-      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-    });
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "dev-ui@example.invalid");
-  git("config", "user.name", "Dev UI");
-  git("config", "commit.gpgsign", "false");
-  git("add", ".");
-  git("commit", "-q", "-m", "Totals, tax and their tests");
-  const { projectId } = await ok<{ projectId: string }>(s.e, "project.add", { path: s.dir });
-  const row = await s.e.store.get<{ rev: number }>("SELECT rev FROM projects WHERE id = ?", [
-    projectId,
-  ]);
-  await ok(s.e, "project.trust", { projectId, trusted: true }, row?.rev);
+  const projectId = await addProject(s.e, s.dir, BASE, { commit: "Totals, tax and their tests" });
   await ok(s.e, "checks.save", {
     projectId,
     draft: { name: "Tests", command: "node --test", kind: "candidate" },
@@ -177,11 +169,8 @@ async function open(
   turns: FakeTurn[],
   start: (binding: object) => Promise<{ threadId: string }>,
 ): Promise<string> {
-  const { slot, model } = s.slots[provider];
-  const modes = slot.adapter.capabilities(model, NO_AUTH).permissionModes;
-  const permissionMode = modes.find((m) => m.level === "autoEdit")?.id ?? "ask";
-  const opened = slot.next({ turns });
-  const { threadId } = await start({ provider, model, permissionMode });
+  const opened = s.slots[provider].slot.next({ turns });
+  const { threadId } = await start(bindingAt(s, provider, "autoEdit"));
   await opened;
   return threadId;
 }
@@ -195,7 +184,7 @@ async function finish(
 ): Promise<void> {
   const before = (await snap(s.e, threadId)).latestReceipt?.id;
   const ask = await poll(s.e, threadId, (t) => t.requests.find((r) => r.state === "open"));
-  write((await snap(s.e, threadId)).checkout?.path ?? "", files);
+  writeFiles((await snap(s.e, threadId)).checkout?.path ?? "", files);
   const optionId = ask.options.find((o) => o.kind === "allow")?.id ?? "allow";
   const answer = { kind: "approval", optionId };
   await ok(s.e, "request.answer", { requestId: ask.id, answer }, ask.rev);
@@ -205,13 +194,6 @@ async function finish(
     (!checks || t.checkRuns.some((r) => r.status === "passed" || r.status === "failed")) &&
     !t.checkRuns.some((r) => LIVE.includes(r.status));
   await poll(s.e, threadId, checked);
-}
-
-function write(dir: string, files: Record<string, string>): void {
-  for (const [rel, body] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, rel)), { recursive: true });
-    writeFileSync(join(dir, rel), body);
-  }
 }
 
 const done = (says: string, command = "node --test"): FakeTurn => ({
