@@ -94,7 +94,7 @@ export class Reproductions {
     const named = await nameReproductions(this.#a.store, receipt, p.runs);
     await this.insert(tx, p, call.at);
     tx.write({
-      sql: "UPDATE receipts SET doc = ? WHERE id = ?",
+      sql: "UPDATE receipts SET body = ?, packed = NULL WHERE id = ?",
       params: [JSON.stringify(named), named.id],
       expectChanges: 1,
     });

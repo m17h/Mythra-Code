@@ -277,7 +277,8 @@ export function putItem(tx: Tx, item: Item, isNew: boolean): void {
 /** Streaming text: appended in SQL so the engine never rewrites a long item to add a few words. */
 export function appendItemText(tx: Tx, threadId: string, itemId: string, text: string): void {
   tx.write({
-    sql: `UPDATE items SET doc = json_set(doc, '$.text', json_extract(doc, '$.text') || ?) WHERE id = ?`,
+    sql: `UPDATE items SET body = json_set(doc, '$.text', json_extract(doc, '$.text') || ?),
+            packed = NULL WHERE id = ?`,
     params: [text, itemId],
     expectChanges: 1,
   });

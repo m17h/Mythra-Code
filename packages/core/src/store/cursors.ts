@@ -7,6 +7,7 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { classifySqliteError, StoreClosed } from "./errors.ts";
 import type { SqlParams } from "./messages.ts";
+import { registerPacking } from "./pack.ts";
 
 interface Cursor {
   db: DatabaseSync;
@@ -109,6 +110,7 @@ export class CursorPool {
 
   private connect(): DatabaseSync {
     const db = new DatabaseSync(this.dbPath, { readOnly: true });
+    registerPacking(db);
     db.exec("PRAGMA busy_timeout = 5000; PRAGMA query_only = ON;");
     return db;
   }

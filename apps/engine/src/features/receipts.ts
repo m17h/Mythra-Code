@@ -3,7 +3,7 @@
 // check runs queued after it (step 7), the agent's report or else its last message, risk flags
 // (risks.ts) and a commit message for Keep to start from. Stored without its freshness, which core
 // computes (§9.3).
-import { engine } from "@mythra/core";
+import { engine, insertRow } from "@mythra/core";
 import type {
   AgentReport,
   CheckRun,
@@ -98,12 +98,17 @@ export class Receipts {
 
   /** Writes the receipt in the thread's step, so the thread's review state and Desk follow it. */
   insert(tx: Tx, r: Receipt, step?: engine.FeatureStep, runs: readonly CheckRun[] = []): void {
-    tx.write({
-      sql: `INSERT INTO receipts (id, thread_id, task_id, turn_id, outcome, created_at, doc)
-            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      params: [r.id, r.threadId, r.taskId, r.turnId, r.outcome, r.createdAt, JSON.stringify(r)],
-      expectChanges: 1,
-    });
+    tx.write(
+      insertRow("receipts", {
+        id: r.id,
+        thread_id: r.threadId,
+        task_id: r.taskId,
+        turn_id: r.turnId,
+        outcome: r.outcome,
+        created_at: r.createdAt,
+        doc: r,
+      }),
+    );
     tx.change({ op: "upsert", ref: { type: "receipt", id: r.id }, value: r }, [
       `thread:${r.threadId}`,
       `task:${r.taskId}`,
