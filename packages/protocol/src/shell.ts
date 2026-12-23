@@ -137,6 +137,11 @@ export const ShellWindowState = z.object({
    * true again when the user opens it. The app then opens on the Inbox if something is new there.
    */
   shown: z.boolean(),
+  /**
+   * The user has the window in front of them: not minimized, in the tray or behind another program.
+   * The page can't tell by itself in WebView2 (PLATFORM-048).
+   */
+  inFront: z.boolean(),
   maximized: z.boolean(),
   /**
    * The pointer is over the maximize button, or pressing it. The shell's Snap Layouts target lies

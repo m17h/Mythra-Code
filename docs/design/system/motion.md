@@ -150,10 +150,12 @@ motion setting (decisions/0017). `timeline.ts` holds every time below; one unbro
 
 - **The fold is always darkest, the middle deep and the sides bright,** in every living material and the drawing,
   so the mark is read before its outline is. Each change crosses it its own way.
-- **Skipping:** a click in it, or a key that no focused control wants, goes to the settled frame (a 320 ms fade).
+- **Skipping:** a click in it, or Enter, Space or Esc when no focused control wants it, goes to the settled frame (a
+  320 ms fade). The click that brings the window to the front doesn't count, nor does a key still held down.
 - **It gives way before it stutters:** when 24 frames average 21 ms or more it lowers its sharpness, then its shadows,
-  in three steps; still over 55 ms, it goes to the settled frame. Settled, it draws about 30 frames a second.
-- **It stops** while the window is hidden or it's off screen, and carries on from the same moment.
+  in three steps; still over 55 ms for five such windows in a row (over 6 s), it goes to the settled frame. Settled, it draws about 30 frames a second.
+- **It stops** while the window isn't in front of the user (behind another program, minimized, in the tray) or it's off
+  screen, and carries on from the same moment. A window that opens behind another plays it when the user gets there.
 - **Without WebGL2 on a real graphics card,** or if the card is lost, the animated mark stands in its place.
 - It isn't bound by rule 1 (`transform` and `opacity`): it's one canvas, and nothing in the page moves.
 

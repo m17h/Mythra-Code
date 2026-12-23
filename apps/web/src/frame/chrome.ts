@@ -28,6 +28,8 @@ let state: ShellWindowState = {
   maximizeHover: false,
   maximizePressed: false,
   shown: true,
+  // Until the shell has said: a window that never hears from it isn't held back.
+  inFront: true,
 };
 const listeners = new Set<() => void>();
 const set = (next: ShellWindowState) => {
@@ -49,14 +51,15 @@ export async function followWindow(): Promise<void> {
   if (first.success && !heard) set(first.data);
 }
 
+export const windowState = () => state;
+
+export function onWindowState(l: () => void): () => void {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+
 export function useWindowState(): ShellWindowState {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => state,
-  );
+  return useSyncExternalStore(onWindowState, windowState);
 }
 
 /** The window is the active one: the caption glyphs dim when it isn't, as native ones do. */
