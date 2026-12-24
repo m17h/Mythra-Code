@@ -16,7 +16,7 @@ import { useCover } from "./cover.ts";
 import { ThreadRow, useRovingRows } from "./ProjectList.tsx";
 import { glideBlock, LAST_BLOCK } from "./projectsGlide.tsx";
 import styles from "./Sidebar.module.css";
-import { age, sidebarThreads, threadGlyph } from "./threads.ts";
+import { age, inPlace, NOWHERE, sidebarThreads, threadGlyph } from "./threads.ts";
 
 type Desk = ReadonlyMap<string, EntityOf<"deskEntry">[]>;
 
@@ -26,7 +26,7 @@ type Desk = ReadonlyMap<string, EntityOf<"deskEntry">[]>;
  * section holds only its hint. One Tab stop, like the projects. In edit mode the label selects
  * every chat, and the rows are checkboxes; the chats project itself always stays.
  */
-export function ChatList() {
+export function ChatList({ elsewhere = NOWHERE }: { elsewhere?: ReadonlySet<string> }) {
   const { projects } = useProjects();
   const desk = useDeskByThread();
   const navigate = useNavigate();
@@ -67,7 +67,7 @@ export function ChatList() {
           />
         )}
       </div>
-      {space ? <ChatRows space={space} desk={desk} /> : <Hint />}
+      {space ? <ChatRows space={space} desk={desk} elsewhere={elsewhere} /> : <Hint />}
     </nav>
   );
 }
@@ -76,7 +76,15 @@ function Hint() {
   return <p className={styles.chatsHint}>For questions that don't need a project.</p>;
 }
 
-function ChatRows({ space, desk }: { space: EntityOf<"project">; desk: Desk }) {
+function ChatRows({
+  space,
+  desk,
+  elsewhere,
+}: {
+  space: EntityOf<"project">;
+  desk: Desk;
+  elsewhere: ReadonlySet<string>;
+}) {
   const params = useParams({ strict: false }) as { threadId?: string; agentId?: string };
   const covered = useCover() !== undefined;
   const { threads, error, refresh } = useThreads(space.id as ProjectId);
@@ -122,7 +130,7 @@ function ChatRows({ space, desk }: { space: EntityOf<"project">; desk: Desk }) {
   }
   return (
     <>
-      {rows.map((t) => (
+      {inPlace(rows, elsewhere).map((t) => (
         <ThreadRow
           key={t.id}
           thread={t}

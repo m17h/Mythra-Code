@@ -32,6 +32,18 @@ function storage(): Storage | null {
 }
 const prefsStore = createPrefsStore(storage());
 
+/** One of the sidebar's remembered switches, for Settings too. */
+export function useSidebarPref(
+  key: "sidebarInbox" | "sidebarWorking",
+): [on: boolean, set: (on: boolean) => void] {
+  const on = useSyncExternalStore(prefsStore.subscribe, () => prefsStore.get()[key]);
+  const set = useCallback(
+    (next: boolean) => prefsStore.set((p) => (p[key] === next ? p : { ...p, [key]: next })),
+    [key],
+  );
+  return [on, set];
+}
+
 const CLOSED_DRAWER: DrawerPref = { open: false, tab: "run" };
 
 export type SizeKey = "sidebarW" | "agentsW" | "drawerH";

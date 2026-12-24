@@ -1,0 +1,61 @@
+/* The sidebar as the inbox (SidebarInbox.tsx): rows of two lines over the projects, and Working, folded. */
+.box {
+  position: relative;
+}
+
+/* Rows on their way out (inbox/glide.ts) */
+.ghosts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.row > button {
+  align-items: flex-start;
+  height: auto;
+  padding-block: var(--sp-6);
+}
+
+/* On the first line, whose height they get */
+.row > button > :not([data-truncate]) {
+  height: var(--lh-row);
+  line-height: var(--lh-row);
+}
+
+.title,
+.why {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title[data-unseen] {
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.why {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--fw-regular);
+  color: var(--text-3);
+}
+
+.fold:not(:first-child) {
+  margin-top: var(--sp-4);
+}
+
+.chevron {
+  flex: none;
+  width: var(--glyph-col);
+  transition: transform var(--dur-3) var(--spring-snap);
+}
+
+.fold [aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.rest {
+  margin-top: var(--sp-16);
+}

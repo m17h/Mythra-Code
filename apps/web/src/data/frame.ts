@@ -1,6 +1,6 @@
 import { type EntityOf, selectDesk } from "@mythra/client";
 import { useMemo } from "react";
-import { inboxSections, isUnseen } from "../inbox/model.ts";
+import { inboxSections, isUnseen, threadRows } from "../inbox/model.ts";
 import { useDesk, useSelector } from "./hooks.ts";
 import { seeing } from "./seeing.ts";
 import { useValue } from "./value.ts";
@@ -9,7 +9,10 @@ import { useValue } from "./value.ts";
 
 type DeskEntry = EntityOf<"deskEntry">;
 
-/** What the Inbox holds (inbox/model.ts), and how much of it the user hasn't seen: its count. */
+/**
+ * What the Inbox holds (inbox/model.ts), how much of it the user hasn't seen (its count), and the same
+ * as `rows` for a sidebar that works as the inbox.
+ */
 export function useInbox() {
   const { entries, status } = useDesk();
   const inFront = useValue(seeing);
@@ -20,7 +23,8 @@ export function useInbox() {
         .length,
     [sections, inFront],
   );
-  return { ...sections, unseen, status };
+  const rows = useMemo(() => threadRows(sections, inFront), [sections, inFront]);
+  return { ...sections, unseen, rows, status };
 }
 
 /** The count in words, for the sidebar, the toolbar and Ctrl+K. */

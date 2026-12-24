@@ -35,7 +35,15 @@ import { bumpThreads, useMinute, useProjectThreadsVersion } from "./clock.ts";
 import { useCover } from "./cover.ts";
 import { EMPTY_BLOCK, FIRST_BLOCK, glideBlock } from "./projectsGlide.tsx";
 import styles from "./Sidebar.module.css";
-import { age, deskMoved, initials, sidebarThreads, threadGlyph } from "./threads.ts";
+import {
+  age,
+  deskMoved,
+  initials,
+  inPlace,
+  NOWHERE,
+  sidebarThreads,
+  threadGlyph,
+} from "./threads.ts";
 
 type Project = EntityOf<"project">;
 type Thread = EntityOf<"thread">;
@@ -44,9 +52,10 @@ type Thread = EntityOf<"thread">;
  * Projects and their threads, from the engine (projects topic, threads.list per project, the Desk
  * for glyphs). The engine's own chats project isn't one of them (ChatList shows its threads). One
  * Tab stop: ↑/↓ move between rows, Home/End jump, → reaches a row's actions. Edit (in the label)
- * turns the rows into checkboxes for bulk cleanup.
+ * turns the rows into checkboxes for bulk cleanup. Threads in `elsewhere` have their row in the
+ * sidebar's inbox (SidebarInbox.tsx).
  */
-export function ProjectList() {
+export function ProjectList({ elsewhere = NOWHERE }: { elsewhere?: ReadonlySet<string> }) {
   const { projects, status } = useProjects();
   const desk = useDeskByThread();
   const list = useMemo(() => userProjects(projects), [projects]);
@@ -104,7 +113,7 @@ export function ProjectList() {
         {canEdit && <EditButton />}
       </div>
       {list.map((p) => (
-        <ProjectGroup key={p.id} project={p} desk={desk} />
+        <ProjectGroup key={p.id} project={p} desk={desk} elsewhere={elsewhere} />
       ))}
     </nav>
   );
@@ -155,9 +164,11 @@ const bringIntoView = (row: HTMLElement | null) => row?.scrollIntoView({ block: 
 function ProjectGroup({
   project,
   desk,
+  elsewhere,
 }: {
   project: Project;
   desk: ReadonlyMap<string, EntityOf<"deskEntry">[]>;
+  elsewhere: ReadonlySet<string>;
 }) {
   const navigate = useNavigate();
   const params = useParams({ strict: false }) as {
@@ -177,6 +188,7 @@ function ProjectGroup({
   const held = useRef(listed);
   if (!going) held.current = listed;
   const rows = held.current;
+  const here = inPlace(rows, elsewhere);
   const cleanup = useCleanup();
   const { editing, show } = cleanup;
   useEffect(
@@ -198,8 +210,8 @@ function ProjectGroup({
   // Its own layer's row, and the one that stands for the thread on screen while its rows are folded.
   const current =
     cover === project.id ||
-    (!cover && collapsed && !onPlan && rows.some((t) => t.id === params.threadId));
-  const needsInside = collapsed && rows.some((t) => threadGlyph(t, desk.get(t.id)) === "needs");
+    (!cover && collapsed && !onPlan && here.some((t) => t.id === params.threadId));
+  const needsInside = collapsed && here.some((t) => threadGlyph(t, desk.get(t.id)) === "needs");
   const tile = (
     <span className={styles.tile} aria-hidden="true">
       {initials(project.name)}
@@ -248,7 +260,7 @@ function ProjectGroup({
             needsInside ? (
               <span className={styles.needsDot} role="img" aria-label="Needs you" />
             ) : (
-              rows.length
+              here.length
             )
           ) : undefined
         }
@@ -281,7 +293,7 @@ function ProjectGroup({
       )}
       {!collapsed && error && <p className={styles.rowError}>Couldn't load threads · {error}</p>}
       {!collapsed &&
-        rows.map((t) => (
+        here.map((t) => (
           <ThreadRow
             key={t.id}
             thread={t}
@@ -306,6 +318,24 @@ function RowMark({ thread, kind }: { thread: Thread; kind: ReturnType<typeof thr
   );
 }
 
+/** The sub-agent on screen, under its thread's row. */
+export function AgentRow({ agentId, covered }: { agentId: string; covered: boolean }) {
+  const title = useSelector((s) => selectThread(s, agentId)?.title);
+  const glyph = useAgentGlyph(agentId);
+  return (
+    <ListRow
+      data-row=""
+      tabIndex={0}
+      tone="child"
+      current={!covered}
+      glyph={<StateGlyph kind={glyph} size={12} />}
+      aria-label={`Sub-agent: ${title ?? "agent"}`}
+      title={title ?? "Sub-agent"}
+      data-tip-overflow=""
+    />
+  );
+}
+
 /** Memoised: a sidebar holds hundreds, and a Desk change is about one or two. */
 export const ThreadRow = memo(function ThreadRow({
   thread,
@@ -324,13 +354,13 @@ export const ThreadRow = memo(function ThreadRow({
   agentId: string | undefined;
 }) {
   const navigate = useNavigate();
+  const name = attemptTitle(thread);
   const archive = useCommand("thread.archive");
   const toast = useToast();
-  const agentTitle = useSelector((s) => (agentId ? selectThread(s, agentId)?.title : undefined));
-  const agentGlyph = useAgentGlyph(agentId);
-  const name = attemptTitle(thread);
   const setArchived = async (archived: boolean) => {
-    const done = await archive.run({ threadId: thread.id as ThreadId, archived });
+    // The list's revision: only a thread that's open has one in the client.
+    const at = archived ? { expectRev: thread.rev } : {};
+    const done = await archive.run({ threadId: thread.id as ThreadId, archived }, at);
     if (!done) return;
     bumpThreads();
     if (!archived) return;
@@ -377,18 +407,7 @@ export const ThreadRow = memo(function ThreadRow({
           </Menu>
         }
       />
-      {agentId && (
-        <ListRow
-          data-row=""
-          tabIndex={0}
-          tone="child"
-          current={!covered}
-          glyph={<StateGlyph kind={agentGlyph} size={12} />}
-          aria-label={`Sub-agent: ${agentTitle ?? "agent"}`}
-          title={agentTitle ?? "Sub-agent"}
-          data-tip-overflow=""
-        />
-      )}
+      {agentId && <AgentRow agentId={agentId} covered={covered} />}
     </>
   );
 });
