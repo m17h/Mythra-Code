@@ -571,7 +571,7 @@ practical.**
 - [x] M2.11 Basic Receipt (diff stats, checks, risk flags) and Desk (needs you / ready / running), with Keep making a reviewed commit.
 - [x] M2.12 Shell: tray counts, notifications, open in editor/terminal.
 - [x] M2.13 [P] Run v1: saved Run and "Before each run" commands per project, run in the thread's checkout, a Run panel with live output, Stop, and survival across a window close.
-- [ ] M2.14 Morgan's release-candidate test on the PC replaces the dogfood week (decisions/0014): findings become plan items, then a re-scope review.
+- [x] M2.14 Morgan's release-candidate test on the PC replaces the dogfood week (decisions/0014): findings become plan items, then a re-scope review. Done through Morgan's rounds on the dev build (0017, 0019, 0021).
 
 ### M3 · Claude, the Mac, and two providers
 Deliverable: Claude and Codex both work end to end on both machines, with Hand off between them.
@@ -663,7 +663,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [ ] (Mac, after the green light) The same on WKWebView. `pnpm perf` drives WebView2 over its debugging
     port, which WKWebView doesn't have, so the Mac needs another way to drive the page.
 - [x] M7.7 [P] README, user docs, and release notes that list what was dropped and why.
-- [ ] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light.
+- [x] M7.8 Release candidate: the coordinator judges the PC build ready, Morgan tests it and gives the green light or files findings (decisions/0014). The Mac items follow the green light. Morgan gave the green light on the dev build on 2026-12-23, with no separate installer test. The Mac items wait until Morgan says the release is ready.
   - Findings from Morgan's look at the dev build, 2026-12-22 ([0017](../decisions/0017-dev-build-findings-round-1.md)):
   - [x] F1 A new project is always a Git repository; a switch makes a private GitHub repository, named after the project unless the user renames it.
   - [x] F2 The sidebar footer shows the plan left, and dollars only for API-key billing; never a meaningless $0.00. Hovering it lists every plan's 5-hour and weekly limits, and any of them can be pinned.
@@ -707,6 +707,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] H4 Land notices the user's own uncommitted edits before running checks and offers to commit them or set them aside.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
+  - At release, refresh the README, release notes and user guide, Mythra Work's info tab about Mythra Code, and the mythra.work website (Morgan, 2026-12-23).
 
 ### After 2.0 (planned, not cut)
 - Other machine and phone access, M6 below (decisions/0008).
