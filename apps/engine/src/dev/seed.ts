@@ -19,6 +19,7 @@ import type { FakeGitHub } from "./fake-github.ts";
 import { samplePng } from "./sample-png.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
+import { seedAgents } from "./seed-agents.ts";
 import { seedAttempts, seedPair } from "./seed-attempts.ts";
 import { seedCriteria } from "./seed-criteria.ts";
 import { ORBIT_FILES, seedGit } from "./seed-git.ts";
@@ -169,6 +170,19 @@ export class Seeder {
       await this.#send(threadId, "And the next part?");
       await this.#until(threadId, "completed", n);
     }
+  }
+
+  /** `--agents`: threads with sub-agents at work, and nothing else. */
+  async runAgents(projectsDir: string): Promise<void> {
+    await this.#codexOnKey();
+    const dir = join(projectsDir, "acme-web");
+    const projectId = await addProject(this.#e, dir, WEB_FILES);
+    await seedAgents({
+      ...{ ...this.#scene(), projectId, dir },
+      thread: (title, turns) =>
+        this.#thread(projectId, "claude", title, turns, { worktree: true, wait: "running" }),
+      delegate: (server, args) => this.#tool(server, "mythra_delegate", args),
+    });
   }
 
   #scene() {

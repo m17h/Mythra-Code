@@ -69,6 +69,16 @@ export function useThreadAgents(threadId: string | undefined): ThreadAgents {
   );
 }
 
+/** The same with the last ones to finish, also once the thread is done with them. */
+export function useLatestAgents(threadId: string): ThreadAgents {
+  const table = useSelector(children);
+  const natives = useNatives(threadId);
+  return useMemo(
+    () => threadAgents(threadId, table.values(), natives, true),
+    [table, natives, threadId],
+  );
+}
+
 /** How many of the thread's sub-agents are working, waiting or queued (the toolbar's count). */
 export function useAgentsAtWork(threadId: string | undefined): number {
   return useThreadAgents(threadId).active.length;

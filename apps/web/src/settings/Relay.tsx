@@ -13,6 +13,7 @@ import { Button } from "../ui/Button.tsx";
 import { callFailure, type RelayStatus, useRelay } from "./data.ts";
 import { Group, Problem, Row, SectionHead, StatusLine } from "./parts.tsx";
 import { AboutRelay, NotInstalled } from "./relay/AboutRelay.tsx";
+import relayIcon from "./relay/icon.svg";
 import styles from "./Settings.module.css";
 
 type RelayAgent = NonNullable<RelayStatus["agents"][ProviderId]>;
@@ -92,6 +93,7 @@ export function Relay() {
     <>
       <SectionHead
         title="Agent Relay"
+        icon={<img src={relayIcon} alt="" width={28} height={28} />}
         sub={`Keeps your skills and your own instruction files the same on every computer.${missing ? "" : " Mythra reads what Relay set up and changes nothing here."}`}
       />
       {!status ? (

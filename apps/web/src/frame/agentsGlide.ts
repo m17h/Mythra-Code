@@ -10,14 +10,14 @@ import { GLIDE_EASE } from "./glide.ts";
  * It plays the same whatever the motion setting says, so its times stand here and not in the motion
  * tokens, which that setting shortens: Morgan's rule (decisions/0017, decisions 5 and 6).
  */
-const MOVE_MS = 360;
-const IN_MS = 220;
+export const MOVE_MS = 360;
+export const IN_MS = 220;
 /** By then the rows below are out of the new one's way. */
 const IN_DELAY_MS = 90;
-const OUT_MS = 120;
+export const OUT_MS = 120;
 const DROP_PX = 8;
 
-const ROW = "data-glide-row";
+export const ROW = "data-glide-row";
 
 interface Row {
   el: HTMLElement;
@@ -56,8 +56,8 @@ function measure(box: HTMLElement): Map<string, Row> {
   return new Map(rows.map((el) => [el.getAttribute(ROW) ?? "", { el, top: el.offsetTop }]));
 }
 
-function arrive(el: HTMLElement) {
-  const timing = { delay: IN_DELAY_MS, fill: "backwards" } as const;
+export function arrive(el: HTMLElement, delay = IN_DELAY_MS) {
+  const timing = { delay, fill: "backwards" } as const;
   el.animate([{ opacity: 0 }, {}], { ...timing, duration: IN_MS, easing: "ease-out" });
   el.animate([{ transform: `translateY(${-DROP_PX}px)` }, { transform: "none" }], {
     ...timing,
@@ -67,11 +67,17 @@ function arrive(el: HTMLElement) {
 }
 
 /** A copy of a row that's gone, where it was, on its way out. */
-function leave(ghosts: HTMLElement, { el, top }: Row) {
+export function leave(
+  ghosts: HTMLElement,
+  el: HTMLElement,
+  at: { top: number; left?: number; width?: number },
+) {
   const copy = el.cloneNode(true) as HTMLElement;
   copy.removeAttribute(ROW);
   copy.style.position = "absolute";
-  copy.style.top = `${top}px`;
+  copy.style.top = `${at.top}px`;
+  if (at.left !== undefined) copy.style.left = `${at.left}px`;
+  if (at.width !== undefined) copy.style.width = `${at.width}px`;
   ghosts.append(copy);
   copy.animate([{}, { opacity: 0 }], { duration: OUT_MS, easing: "ease-out", fill: "both" });
   window.setTimeout(() => copy.remove(), OUT_MS);
@@ -99,7 +105,10 @@ export function useAgentsGlide(ready: boolean) {
     );
     for (const [key, dy] of moved) slide((after.get(key) as Row).el, 0, dy, MOVE_MS, GLIDE_EASE);
     for (const key of arrived) arrive((after.get(key) as Row).el);
-    for (const key of left) leave(ghosts.current, before.get(key) as Row);
+    for (const key of left) {
+      const row = before.get(key) as Row;
+      leave(ghosts.current, row.el, row);
+    }
   });
   return { box, ghosts };
 }

@@ -2,7 +2,7 @@ import { makeChildTask, makeItem } from "@mythra/client/test-support";
 import { expect, it } from "vitest";
 import { changes } from "../frame/agentsGlide.ts";
 import { buildRows } from "../timeline/rows.ts";
-import { type Child, isNative, type Listed, threadAgents } from "./model.ts";
+import { atWork, type Child, isNative, type Listed, moreLabel, threadAgents } from "./model.ts";
 
 const HERE = "thr_HERE";
 const child = (id: string, minute: number, status = "running", parentThreadId = HERE) =>
@@ -61,4 +61,27 @@ it("moves the rows below a new one from where they are on screen, and no others"
   // One leaves from the middle: what's below closes up, and what's above stays.
   const gone = changes(at({ c: 0, b: 45, a: 90 }), at({ c: 0, a: 45 }));
   expect(gone).toEqual({ arrived: [], left: ["b"], moved: new Map([["a", 45]]) });
+});
+
+// The conversation's card: a wrong count, or a finished agent in the place of one at work, misleads.
+it("shows the agents at work that fit, and counts the rest for what they are", () => {
+  const show = (all: Child[], cols: number, rows: number) => {
+    const { shown, hidden } = atWork(threadAgents(HERE, all, [], true), cols, rows);
+    return [ids(shown).join(" "), ids(hidden).join(" "), moreLabel(hidden)] as const;
+  };
+  const four = [child("A", 1), child("B", 2), child("C", 3), child("D", 4)];
+  expect(show(four, 2, 2)[0]).toBe("dlg_A dlg_B dlg_C dlg_D");
+  const five = [...four, child("E", 5)];
+  expect(show(five, 2, 2)).toEqual([
+    "dlg_A dlg_B dlg_C",
+    "dlg_D dlg_E",
+    { more: "+2 more running", what: "Show all" },
+  ]);
+  const waiting = [...four, child("E", 5, "queued")];
+  expect(show(waiting, 2, 2)[2]).toEqual({ more: "+2 more", what: "1 working · 1 queued" });
+  // One that finished keeps its place while nobody at work needs it, and adds no row of its own.
+  const done = [child("X", 0, "completed"), ...four.slice(0, 3)];
+  expect(show(done, 2, 2)[0]).toBe("dlg_X dlg_A dlg_B dlg_C");
+  expect(show([...done, child("D", 4)], 2, 2)[0]).toBe("dlg_A dlg_B dlg_C dlg_D");
+  expect(show(done.slice(0, 3), 2, 2)[0]).toBe("dlg_A dlg_B");
 });

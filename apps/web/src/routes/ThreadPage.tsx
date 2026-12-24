@@ -89,9 +89,17 @@ const marginWheel = (e: React.WheelEvent<HTMLElement>) =>
 
 /** The conversation column, centred at --measure. The timeline inside it is M2.8's. */
 function ThreadColumn({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
+  const frame = useFrame();
+  // All the agents, from the conversation's count of those it has no room for: focus goes with it.
+  const showAgents = () => {
+    if (frame.layout.agents === "hidden") frame.toggleAgents();
+    frame.agentsEl.current
+      ?.querySelector<HTMLElement>('[data-nav][tabindex="0"]')
+      ?.focus({ preventScroll: true });
+  };
   return (
     <div className={styles.column} data-thread-column="">
-      <Thread key={threadId} projectId={projectId} threadId={threadId} />
+      <Thread key={threadId} projectId={projectId} threadId={threadId} showAgents={showAgents} />
     </div>
   );
 }

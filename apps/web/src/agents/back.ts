@@ -63,15 +63,17 @@ export function goBack(history: RouterHistory): void {
 }
 
 /** Where the agent you're leaving was opened from, so Back returns focus there. */
-let openedFrom: { agentId: string; from: "panel" | "record" } | null = null;
+export type From = "panel" | "record" | "work";
+let openedFrom: { agentId: string; from: From } | null = null;
 
-export function noteOpened(agentId: string, from: "panel" | "record") {
+export function noteOpened(agentId: string, from: From) {
   openedFrom = { agentId, from };
 }
 
 /**
  * Back in the parent: focus returns to the control that opened the agent (its panel row while the
- * panel is open, otherwise its row in the agents record), and that row glows once (rule 8).
+ * panel is open, its place among the agents at work, otherwise its row in the agents record), and
+ * that row glows once (rule 8).
  */
 export function cameBack(agentId: string): void {
   const from = openedFrom?.agentId === agentId ? openedFrom.from : "record";
@@ -82,9 +84,11 @@ export function cameBack(agentId: string): void {
   const recordRow =
     document.querySelector<HTMLElement>(`[data-arow="${CSS.escape(agentId)}"]`) ??
     document.querySelector<HTMLElement>(`[data-record-agents~="${CSS.escape(agentId)}"]`);
-  const target = (from === "panel" && panelRow) || recordRow || panelRow;
+  const tile = document.querySelector<HTMLElement>(`[data-agent-tile="${CSS.escape(agentId)}"]`);
+  const target =
+    (from === "panel" && panelRow) || (from === "work" && tile) || recordRow || tile || panelRow;
   // The thread comes back where you left it: the row was on screen when you used it.
   target?.focus({ preventScroll: true });
-  const row = recordRow ?? target;
+  const row = from === "work" ? target : (recordRow ?? target);
   if (row) glow(row);
 }

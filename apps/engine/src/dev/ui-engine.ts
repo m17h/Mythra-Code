@@ -330,6 +330,7 @@ shutdown.onShutdown(() => seeder.close());
 try {
   // `--first-run`: nothing is seeded, so the app opens on its first-run setup.
   if (process.env.MYTHRA_DEV_LONG === "1") await seeder.runLong(join(run, "projects"));
+  else if (process.env.MYTHRA_DEV_AGENTS === "1") await seeder.runAgents(join(run, "projects"));
   else if (process.env.MYTHRA_DEV_FIRST_RUN !== "1") {
     if (githubAs !== "off") await seeder.signIn();
     await seeder.run(join(run, "projects"));

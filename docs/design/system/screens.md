@@ -210,7 +210,8 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
 8. **The live line** while it works: spinner, what it's doing ("Waiting on 6 agents"), elapsed time from
    the engine's timestamp, `--text-3`. Needs you: `--accent-text`.
 
-The column is `--measure` wide, starts 32 px under the toolbar, and its top 16 px fade. Then the composer.
+The column is `--measure` wide, starts 32 px under the toolbar, and its top 16 px fade. Over its bottom edge lie
+[the agents at work](#agents-at-work), while there are any. Then the composer.
 
 **Toolbar here:** sidebar toggle · project / **title ⌄** (opens About this thread) · checkout chip · Run
 control · terminal · **Share** (icon, tooltip) · ⋯ (Rename, Fork, Copy link, Share…, Archive) · | · Agents.
@@ -327,6 +328,29 @@ over its parent:
 glows once and takes focus. Esc with a draft in the field first leaves the field, keeping the draft.
 The pill always goes to the agent's own thread; Alt+← retraces history (they differ only when you came
 from elsewhere). Sub-agents are one level deep: an agent never shows its own agents.
+
+## Agents at work
+
+[decisions/0022, I4; `pnpm dev:ui --agents`; `apps/web/src/agents/AgentsAtWork.tsx`]
+
+While sub-agents work for the thread, a card on the bottom edge of the conversation shows them, as wide as the
+composer and 12 px above it (`--bg-raised`, hairline, `--r-lg`, `--shadow-1`; never the accent). It's there and not
+at the turn that started them because that turn scrolls away while they work; the agents record stays with the turn
+as its history.
+
+- **It never scrolls the conversation** (decisions/0021). It lies over the bottom of the view, and the
+  conversation gets as much room past its end, so "Jump to latest" (which sits above the card) shows everything.
+  That room goes when it can without moving what you see.
+- **A place** is 48 px high, on two lines like a panel row: state glyph and title; then logo, model, and what it's doing
+  now. A click opens its thread; Back returns to it. One the provider ran itself isn't a button.
+- **As many as fit:** three across, two or one in a narrower window (a place is at least 200 px), and two rows
+  (three when they're one under the other; one fewer in a conversation under 360 px high). The oldest is first, so
+  what you're reading keeps its place.
+- **The rest** are counted in the last place: "+7 more running" over "Show all"; if some only wait, "+7 more" over
+  "4 working · 3 queued". It opens the Agents panel, with focus on its first row.
+- **A finished one** stays in its place, greyed, with its tick and "Finished", "Stopped" or "Failed", until an
+  agent at work needs the place or the row is no longer needed. When all have finished, the card stays 1.2 s and fades.
+- Every state is the engine's. [Motion](motion.md#moments-inside-a-thread).
 
 ## The Agents panel
 
@@ -812,7 +836,7 @@ version, "Check for updates", and "Update to 2.0.1…" as the row's key button o
 and **Push to GitHub** when there's something to push. A project that isn't there has **Publish to GitHub…**, a dialog
 with the repository's name (the folder's at first) and **Private repository**, on by default.
 
-**Agent Relay** shows what Relay set up here: the sync and **Sync now**, the library folder, the skills, what each
+**Agent Relay** has Relay's own icon (28 px, the same in light and dark) before its name. It shows what Relay set up here: the sync and **Sync now**, the library folder, the skills, what each
 agent gets, and at the end **About Agent Relay** (small ghost), which opens the dialog below.
 
 - **Not on this computer** (decisions/0017, 11): in place of the rows, one bordered panel, centred: Relay's icon

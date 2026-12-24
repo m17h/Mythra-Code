@@ -9,17 +9,23 @@ import styles from "./Settings.module.css";
 
 export function SectionHead({
   title,
+  icon,
   sub,
   end,
 }: {
   title: string;
+  /** The logo of what the section is about, before its name. */
+  icon?: ReactNode;
   sub: string;
   /** A control for the whole section, at the right. */
   end?: ReactNode;
 }) {
   const text = (
     <>
-      <h2 className={styles.setTitle}>{title}</h2>
+      <h2 className={styles.setTitle}>
+        {icon}
+        {title}
+      </h2>
       <p className={styles.setSub}>{sub}</p>
     </>
   );
