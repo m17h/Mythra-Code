@@ -133,7 +133,7 @@ it.skipIf(!hasLfs)("uploads Git LFS files with a push, and a clone has them", as
   expect(readFileSync(join(target, "picture.bin"), "utf8")).toBe(big);
   expect(sh(target, "status", "--porcelain")).toBe("");
   expect(sh(target, "remote", "get-url", "origin")).toBe(url);
-  console.log(seen);
-  expect(new Set(seen)).toEqual(new Set(["connecting", "downloading", "largeFiles"]));
+  // A slow Git also says how far it is with the other steps.
+  expect(seen).toEqual(expect.arrayContaining(["connecting", "downloading", "largeFiles"]));
   expect(contents(join(target, ".git"))).not.toContain(TOKEN);
 });
