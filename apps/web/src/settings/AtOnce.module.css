@@ -1,0 +1,33 @@
+/* The sub-agent limits: a short number field beside its "No limit" box. Tokens only. */
+.number {
+  width: 64px;
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-row);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.number:focus {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}
+
+.number[aria-invalid="true"] {
+  border-color: var(--negative);
+}
+
+.number:disabled {
+  opacity: var(--ghost);
+}
+
+.problem {
+  display: block;
+  color: var(--negative);
+}

@@ -245,6 +245,16 @@ export const SUBAGENT_GUIDANCE_MAX = 2_000;
  */
 export const SubagentGuidance = z.string().max(SUBAGENT_GUIDANCE_MAX);
 
+/** The most sub-agents at work at once (M7.8 I6); null is no limit. */
+const MostAtOnce = z.int().min(1).nullable();
+/**
+ * How many sub-agents work at the same time (decisions/0022): for one thread, and on this computer
+ * across all threads. The engine enforces both: more than that wait, and start as others finish.
+ */
+export const SubagentsAtOnce = z.object({ perThread: MostAtOnce, machine: MostAtOnce });
+export type SubagentsAtOnce = z.infer<typeof SubagentsAtOnce>;
+export const DEFAULT_SUBAGENTS_AT_ONCE: SubagentsAtOnce = { perThread: 6, machine: 12 };
+
 /**
  * How plan limits, spending limits and credits read (M3.37): what's left ("62% left", "$0.09 left
  * of $0.55") or what's used ("38% used", "$0.46 of $0.55 used"). Bars fill to match; warnings
@@ -331,6 +341,8 @@ const settingsShape = {
   window: z.object({ onClose: WindowCloseBehavior }).optional(),
   /** Sub-agent guidance (M3.24). Absent (older stored settings) = none. */
   subagentGuidance: SubagentGuidance.optional(),
+  /** Absent (older stored settings) = `DEFAULT_SUBAGENTS_AT_ONCE`. */
+  subagentsAtOnce: SubagentsAtOnce.optional(),
   /** Limits read as remaining or used (M3.37). Absent (older stored settings) = remaining. */
   usage: z.object({ show: UsageShow, pinned: UsagePin.nullable().optional() }).optional(),
   /** Pins and order in the Inbox (M4.6). Absent (older stored settings) = the default order. */
@@ -368,6 +380,7 @@ export const SettingsPatch = z
     titles: TitleSettings.partial(),
     window: z.object({ onClose: WindowCloseBehavior }).partial(),
     subagentGuidance: SubagentGuidance,
+    subagentsAtOnce: SubagentsAtOnce.partial(),
     usage: z.object({ show: UsageShow, pinned: UsagePin.nullable() }).partial(),
     /** Each list replaces the stored one. */
     inbox: InboxSettings.partial(),

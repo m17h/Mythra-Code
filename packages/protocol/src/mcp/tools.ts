@@ -8,6 +8,7 @@ import { AskInput, AskResult } from "./ask.ts";
 import { DELEGATION_TOOLS, McpReport } from "./delegation.ts";
 import { FOLLOWUP_TOOLS } from "./followups.ts";
 import { ShowInput, ShowResult } from "./show.ts";
+import { THREAD_TOOLS } from "./threads.ts";
 
 const ListOfText = z.array(z.string().max(4000)).max(50);
 
@@ -113,7 +114,12 @@ export const OTHER_TOOLS = {
 } as const;
 
 /** Every tool the engine's `/mcp` server can offer. Names are unique and prefixed (CODEX-007). */
-export const AGENT_TOOLS = { ...DELEGATION_TOOLS, ...FOLLOWUP_TOOLS, ...OTHER_TOOLS } as const;
+export const AGENT_TOOLS = {
+  ...DELEGATION_TOOLS,
+  ...FOLLOWUP_TOOLS,
+  ...THREAD_TOOLS,
+  ...OTHER_TOOLS,
+} as const;
 export type AgentToolName = keyof typeof AGENT_TOOLS;
 export const AGENT_TOOL_NAMES = Object.keys(AGENT_TOOLS) as AgentToolName[];
 

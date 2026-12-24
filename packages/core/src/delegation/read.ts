@@ -1,14 +1,15 @@
-// mythra_thread_read (subagents.md §2.3): any thread with the caller's root, paged by position
-// (the item's seq), each item capped, each response at most 30 KB.
+// mythra_thread_read (subagents.md §2.3), from Mythra's own records: any thread for a top-level agent
+// (PLAN I3), an archived one too; a sub-agent reads its own delegation tree. Paged by position (the
+// item's seq), each item capped, each response at most 30 KB.
 import { Buffer } from "node:buffer";
 import type { Item, Thread } from "@mythra/protocol";
 import type { ThreadReadArgs, ThreadReadOutcome } from "@mythra/protocol/mcp";
 import { loadThread, parseDocs } from "../engine/rows.ts";
-import { launchedBy } from "../followups/records.ts";
 import { type AgentCaller, type DelegationCtx, ToolError } from "./context.ts";
 import { renderReport } from "./results.ts";
 
 const RESPONSE_MAX = 30 * 1024;
+const LINK = /^mythra:\/\/thread\//;
 const MESSAGE_TYPES = "('user', 'assistant', 'report')";
 
 function textOf(i: Item): string {
@@ -55,16 +56,17 @@ export async function readThread(
   a: ThreadReadArgs,
 ): Promise<{ out: ThreadReadOutcome; thread: Thread; lastItemSeq: number | null }> {
   const { store } = ctx.core;
-  const [mine, theirs] = await Promise.all([rootOf(ctx, c.threadId), rootOf(ctx, a.threadId)]);
-  const thread = theirs ? await loadThread(store, a.threadId) : null;
-  const inScope =
-    mine !== null &&
-    (mine === theirs || (thread !== null && (await launchedBy(store, c.threadId, thread.id))));
-  if (!thread || !inScope) {
+  const id = a.threadId.trim().replace(LINK, "");
+  const [mine, theirs] = await Promise.all([rootOf(ctx, c.threadId), rootOf(ctx, id)]);
+  if (c.depth > 0 && (mine === null || mine !== theirs)) {
     throw new ToolError(
       "outside_subtree",
-      "You can read only threads in your own delegation tree and threads you launched.",
+      "A sub-agent can read only the threads of the agents it works with.",
     );
+  }
+  const thread = theirs ? await loadThread(store, id) : null;
+  if (!thread || thread.removedAt) {
+    throw new ToolError("not_found", `No thread ${id}.`, "Look for it with mythra_thread_find.");
   }
   const lineage = await store.get<{ parent_thread_id: string | null; depth: number }>(
     "SELECT parent_thread_id, depth FROM threads WHERE id = ?",
@@ -135,6 +137,7 @@ export async function readThread(
         model: thread.binding.model,
         parentThreadId: lineage?.parent_thread_id ?? null,
         depth: Number(lineage?.depth ?? 0),
+        ...(thread.state === "archived" ? { archived: true } : {}),
       },
       items,
       nextPosition: last,

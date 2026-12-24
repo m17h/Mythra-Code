@@ -2,7 +2,7 @@
 // HTTP endpoint (apps/engine/src/mcp) resolves a bearer token to an AgentCaller and calls these.
 // Each call runs once: nothing here retries a write, and a retried `clientRequestId` returns the
 // stored outcome instead of acting again (F7).
-import type { AgentReport, TurnId } from "@mythra/protocol";
+import type { AgentReport, ThreadId, TurnId } from "@mythra/protocol";
 import {
   type AskArgs,
   type AskOutcome,
@@ -17,6 +17,8 @@ import {
   type TaskCancelOutcome,
   type TaskStatusArgs,
   type TaskView,
+  type ThreadFindArgs,
+  type ThreadFindOutcome,
   type ThreadReadArgs,
   type ThreadReadOutcome,
   type ThreadSendArgs,
@@ -34,16 +36,18 @@ import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
 import { ask } from "./ask.ts";
 import { closeRoute } from "./child-requests.ts";
 import { type AgentCaller, activeTurn, commit, requireRun, ToolError } from "./context.ts";
+import { findThreads } from "./find.ts";
 import { delegate, taskIdFor } from "./launch.ts";
 import { limitsFor } from "./profile.ts";
 import { inSubtree, readThread } from "./read.ts";
-import { taskView } from "./results.ts";
+import { queuedText, taskView } from "./results.ts";
 import { createRunGate, type RunGate, type RunGateAsk } from "./run-gate.ts";
 import { checkCeiling, type SendStep, sendToRunning, startIfIdle } from "./send.ts";
 import type { Delegation } from "./service.ts";
 import { cancelByAgent, viewFacts } from "./settle.ts";
+import { atOnceIn } from "./slots.ts";
 import { listTargets, refuseOverBudget } from "./targets.ts";
-import { activeChildCount, insertTask, latestTaskOf, loadTasks, type TaskRecord } from "./tasks.ts";
+import { insertTask, latestTaskOf, loadTasks, type TaskRecord } from "./tasks.ts";
 
 const MAX_WAIT = 45_000;
 
@@ -58,6 +62,8 @@ export interface AgentApi extends FollowUpApi {
   taskCancel(c: AgentCaller, a: TaskCancelArgs): Promise<TaskCancelOutcome>;
   threadSend(c: AgentCaller, a: ThreadSendArgs, o: { callId: string }): Promise<ThreadSendOutcome>;
   threadRead(c: AgentCaller, a: ThreadReadArgs): Promise<ThreadReadOutcome>;
+  /** mythra_thread_find: the user's threads, for a top-level agent. */
+  threadFind(c: AgentCaller, a: ThreadFindArgs): Promise<ThreadFindOutcome>;
   report(c: AgentCaller, a: ReportArgs): Promise<{ recorded: true; report: AgentReport }>;
   /** mythra_show: a visual or image on the caller's running turn (decisions/0007). */
   show(c: AgentCaller, a: ShowArgs): Promise<Shown>;
@@ -86,7 +92,8 @@ export function createAgentApi(d: Delegation): AgentApi {
         run.id,
       );
     }
-    return taskView(t, { ...facts, waitTimedOut });
+    const waitsFor = t.status === "queued" ? await d.slots.waitOf(t.childThreadId) : null;
+    return taskView(t, { ...facts, waitTimedOut, waitsFor });
   };
 
   /** Waits for a terminal status, a pending question/approval, or the timeout (§4.4). */
@@ -119,14 +126,18 @@ export function createAgentApi(d: Delegation): AgentApi {
       const project = thread && (await loadProject(d.core.store, thread.projectId));
       const limits = await limitsFor(d.core.ports.agentConfig, project?.id ?? "");
       const turn = await activeTurn(d, c.threadId);
+      const atOnce = await atOnceIn(d.core, project?.id ?? "");
       const launched = turn ? await loadTasks(d.core.store, "parent_run_id = ?", [turn.id]) : [];
       return {
         providers: await listTargets(d.core, a.search, limits),
         limits: {
           depth: c.depth,
           maxDepth: Math.min(c.maxDepth, limits.maxDepth),
-          activeChildren: await activeChildCount(d.core.store, c.threadId),
-          maxActiveChildren: limits.maxActiveChildren,
+          activeChildren: d.slots.working(c.threadId),
+          maxActiveChildren: atOnce.perThread,
+          queuedChildren: d.slots.waiting(c.threadId),
+          activeOnMachine: d.slots.working(),
+          maxOnMachine: atOnce.machine,
           launchesThisRun: launched.length,
           maxLaunchesPerRun: limits.maxLaunchesPerRun,
         },
@@ -161,11 +172,18 @@ export function createAgentApi(d: Delegation): AgentApi {
 
     async threadSend(c, a, o) {
       const r = await d.lane(() => send(d, c, a, o.callId));
-      if (!("steer" in r)) return r;
+      if (!("steer" in r)) {
+        const wait = r.taskId ? await d.slots.waitOf(r.threadId as ThreadId) : null;
+        return wait ? { ...r, delivery: "queued", next: queuedText(wait) } : r;
+      }
       // Provider I/O, off the lane: one bounded write RPC, sent once and never retried.
       const outcome = await d.core.actor(r.steer.threadId).runner.steerOutcome({ text: a.message });
       const steerRead = outcome === "accepted";
       return { threadId: r.steer.threadId, runId: r.steer.turnId, delivery: "steered", steerRead };
+    },
+
+    threadFind(c, a) {
+      return findThreads(d, c, a);
     },
 
     async threadRead(c, a) {
@@ -282,12 +300,6 @@ async function send(
   refuseOverBudget(d.core, freshBinding(d.core.ports.providers, target, null), target.id);
   const project = await loadProject(d.core.store, target.projectId);
   const limits = await limitsFor(d.core.ports.agentConfig, project?.id ?? "");
-  if ((await activeChildCount(d.core.store, c.threadId)) >= limits.maxActiveChildren) {
-    throw new ToolError(
-      "fanout_limit",
-      "This thread already has the most active children allowed.",
-    );
-  }
   if (
     (await loadTasks(d.core.store, "parent_run_id = ?", [run.id])).length >=
     limits.maxLaunchesPerRun

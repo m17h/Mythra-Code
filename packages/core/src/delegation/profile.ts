@@ -13,8 +13,8 @@ import type { ThreadView } from "../engine/view.ts";
  */
 export const DEFAULT_LIMITS: SubagentLimits = {
   maxDepth: 1,
-  maxActiveChildren: 6,
-  maxLaunchesPerRun: 12,
+  // How many work at once is the user's setting, with a queue (slots.ts).
+  maxLaunchesPerRun: 50,
   allowedTargets: "any",
   // decisions/0006 §5: launch and show the cost source; spending limits still refuse at the budget.
   paidLaunch: "notify",

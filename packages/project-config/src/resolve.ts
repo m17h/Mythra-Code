@@ -29,8 +29,8 @@ export const BUILTIN_DEFAULTS: EffectiveAgentSettings = {
   // One level, like T3 Code (decisions/0008): a sub-agent can't start sub-agents of its own.
   subagents: {
     maxDepth: 1,
-    maxActiveChildren: 6,
-    maxLaunchesPerRun: 12,
+    // No limit at once of its own: the user's Settings say how many work at the same time.
+    maxLaunchesPerRun: 50,
     allowedTargets: "any",
     paidLaunch: "notify",
   },
@@ -65,14 +65,10 @@ export const BUILTIN_PRESETS: readonly AgentPreset[] = [
   {
     id: "autonomous",
     label: "Autonomous",
-    description: "Full access, more delegation, launches and follows up on its own threads.",
+    description: "Full access, launches threads and follows up on them when their checks pass.",
     builtin: true,
     settings: {
       access: "full",
-      subagents: {
-        maxActiveChildren: 6,
-        maxLaunchesPerRun: 20,
-      },
       followUps: { agentsMayLaunch: true, defaultWhen: "checksPassed" },
     },
   },

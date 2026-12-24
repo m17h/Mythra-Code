@@ -50,7 +50,7 @@ States: `queued → starting → running → stopping → {completed, failed, in
 | --- | --- | --- | --- | --- | --- |
 | T1 | — | `turn.send` / `attempt.requestChanges` / queue dispatch (Q3) / handoff / retry | thread `open`, no active turn, no hold, empty queue (or this is Q4), paid gate open for `apiKey` billing | `queued` | `thread.activeTurnId = id`; `delivery = notSent`; enqueue resource acquisition |
 | T2 | `queued` | resources ready | lease acquired (L1/L2), provider session ready, dispatch gate open (§4.3) | `starting` | **persist** start intent + new `startSnapshot`; open/resume provider session if needed; begin billing check |
-| T3 | `queued` | resources not ready | — | `queued` | set `waitingFor` (`lease`/`provider`/`dispatchGate`) |
+| T3 | `queued` | resources not ready | — | `queued` | set `waitingFor` (`lease`/`provider`/`dispatchGate`, or `agentSlot` for a sub-agent's run: subagents.md §6) |
 | T4 | `queued` | `turn.stop` / thread archived | — | `cancelled` | release lease; `delivery` stays `notSent`; clear the `engineRestart` hold, which was about this turn |
 | T5 | `starting` | billing/auth check fails (e.g. `BILLING_AMBIGUOUS`) | `delivery = notSent` | `failed` (`billingRefused`/`auth`) | release lease; no user content was sent |
 | T6 | `starting` | `send.writeBegin` (internal, persisted **before** writing bytes) | — | `starting` | `delivery = inFlight`; arm `T_startAck` |

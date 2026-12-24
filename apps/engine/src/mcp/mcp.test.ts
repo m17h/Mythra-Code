@@ -384,12 +384,11 @@ describe("/mcp managed sub-agents", () => {
     expect(await finished(f)).toEqual([[parent.turnId, "interrupted"]]);
   });
 
-  it("enforces depth and fan-out limits, idempotency, and per-session tokens", async () => {
+  it("enforces the depth limit, idempotency, and per-session tokens", async () => {
     // The default depth: one level of sub-agents (decisions/0008).
     f = await McpFixture.start({
       parent: blocking,
       child: blocking,
-      limits: { maxActiveChildren: 1 },
     });
     await setGuidance(f, GUIDANCE);
     const parent = await f.parentRunning();
@@ -408,11 +407,6 @@ describe("/mcp managed sub-agents", () => {
     expect(again.body.taskId).toBe(first.body.taskId);
     const conflict = await call<{ code: string }>(agent, "mythra_delegate", { ...args, task: "B" });
     expect(conflict.body.code).toBe("idempotency_conflict");
-    const fanout = await call<{ code: string }>(agent, "mythra_delegate", {
-      task: "B",
-      target: { providerId: "claude" },
-    });
-    expect(fanout.body.code).toBe("fanout_limit");
 
     // The child sits at the maximum depth: no delegation tools, and a direct call is refused. It
     // can't delegate, so it doesn't get the guidance either.
@@ -520,7 +514,7 @@ describe("/mcp tool definitions", () => {
       { depth: 0, maxDepth: 1, canDelegate: true },
       { depth: 0, maxDepth: 1, canDelegate: true, asks: true },
       { depth: 1, maxDepth: 1, canDelegate: false },
-      { depth: 0, maxDepth: 1, canDelegate: true, chat: true },
+      { depth: 0, maxDepth: 1, canDelegate: true, asks: true, chat: true },
     ]) {
       expect(Buffer.byteLength(agentInstructions(p))).toBeLessThan(2048);
     }

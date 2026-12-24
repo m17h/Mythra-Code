@@ -113,6 +113,9 @@ function from(desc: string, path: string, { resolved, presetNames }: Props): str
   return origin && origin !== "Default" ? `${desc} · ${origin}` : desc;
 }
 
+/** What a project's own limit starts at. */
+const OWN_AT_ONCE = 3;
+
 export function SubagentGroup(props: Props) {
   const { effective, resolved, write, disabled } = props;
   const s = effective.subagents;
@@ -152,19 +155,37 @@ export function SubagentGroup(props: Props) {
             <Row
               title="At most at once"
               desc={from(
-                "Per thread. Another can start once one finishes.",
+                "Per thread. More wait until one finishes. The limits in Settings hold here too.",
                 "subagents.maxActiveChildren",
                 props,
               )}
             >
-              <Stepper
-                label="Sub-agents at once"
-                value={s.maxActiveChildren}
-                min={1}
-                max={16}
+              {s.maxActiveChildren === undefined ? (
+                <span className={parts.tag}>As in Settings</span>
+              ) : (
+                <Stepper
+                  label="Sub-agents at once"
+                  value={s.maxActiveChildren}
+                  min={1}
+                  max={99}
+                  disabled={disabled}
+                  onChange={(n) => write({ subagents: { maxActiveChildren: n } })}
+                />
+              )}
+              <button
+                type="button"
+                className={parts.linkBtn}
                 disabled={disabled}
-                onChange={(n) => write({ subagents: { maxActiveChildren: n } })}
-              />
+                onClick={() =>
+                  write({
+                    subagents: {
+                      maxActiveChildren: s.maxActiveChildren === undefined ? OWN_AT_ONCE : null,
+                    },
+                  })
+                }
+              >
+                {s.maxActiveChildren === undefined ? "Set a lower number" : "As in Settings"}
+              </button>
             </Row>
             <Row
               title="Launches per turn"
@@ -178,7 +199,7 @@ export function SubagentGroup(props: Props) {
                 label="Sub-agent launches per turn"
                 value={s.maxLaunchesPerRun}
                 min={1}
-                max={50}
+                max={200}
                 disabled={disabled}
                 onChange={(n) => write({ subagents: { maxLaunchesPerRun: n } })}
               />
@@ -235,7 +256,7 @@ export function FollowUpGroup(props: Props) {
         <Row
           title="Agents may start threads"
           desc={from(
-            "An agent can start a new thread in this project and follow up on it.",
+            "When you ask, an agent can start a new thread here, or a chat, and follow up on it.",
             "followUps.agentsMayLaunch",
             props,
           )}

@@ -30,7 +30,7 @@ export interface TurnState {
   readonly stopRequested: boolean;
   /** Who pressed Stop; picks `userStop` or `parentStop` at T19. */
   readonly stopBy?: StopSource;
-  readonly waitingFor?: "lease" | "provider" | "dispatchGate";
+  readonly waitingFor?: "lease" | "provider" | "dispatchGate" | "agentSlot";
   readonly endReason?: TurnEndReason;
   readonly errorKind?: TurnErrorKind;
   readonly runtime: {
@@ -48,6 +48,8 @@ export type TurnEvent =
   /** T2/T3: the engine reports which resources are ready. */
   | {
       readonly type: "resources";
+      /** False: a sub-agent's run that has to wait for others to end (slots.ts). */
+      readonly agentSlot?: boolean;
       readonly leaseHeld: boolean;
       readonly providerReady: boolean;
       readonly dispatchGateOpen: boolean;

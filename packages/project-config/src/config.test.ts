@@ -95,7 +95,7 @@ describe("resolveAgentConfig", () => {
     expect(r.effective.subagents).toMatchObject({
       maxDepth: 1,
       maxActiveChildren: 3,
-      maxLaunchesPerRun: 12,
+      maxLaunchesPerRun: 50,
     });
     expect(r.origins["subagents.maxDepth"]).toEqual({ source: "preset", presetId: "fast" });
     expect(r.origins["subagents.maxActiveChildren"]).toEqual({ source: "project" });

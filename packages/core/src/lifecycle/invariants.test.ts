@@ -106,7 +106,6 @@ const CHILD_EVENTS: ChildTaskEvent[] = [
 const launchBase = {
   parentTurnStatus: "running",
   depthOk: true,
-  fanoutOk: true,
   runLaunchesOk: true,
   billingAmbiguous: false,
   budgetReached: false,

@@ -12,6 +12,7 @@ import {
 import { parseDocs } from "../engine/rows.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import type { Store } from "../store/store.ts";
+import type { SlotWait } from "./slots.ts";
 import type { TaskRecord } from "./tasks.ts";
 
 /** Stored inline up to 64 KB (the column's CHECK); a tool result carries at most 16 KB. */
@@ -92,7 +93,15 @@ export interface ViewFacts {
   /** The child's open requests, routed to this parent (decisions/0006). */
   requests?: ChildRequestView[];
   waitTimedOut?: boolean;
+  /** Its run waits for a slot (slots.ts). */
+  waitsFor?: SlotWait | null;
 }
+
+/** What an agent hears about a sub-agent that has to wait its turn. */
+export const queuedText = (w: SlotWait): string => {
+  const where = w.limit === "thread" ? "in this thread" : "on this computer";
+  return `Queued: the user lets ${w.most} sub-agent${w.most === 1 ? "" : "s"} work at once ${where}. It starts by itself when one finishes; don't start it again.`;
+};
 
 /** The agent's view of a task. `blocked` is derived from open requests on the child. */
 export function taskView(t: TaskRecord, f: ViewFacts): TaskView {
@@ -118,7 +127,9 @@ export function taskView(t: TaskRecord, f: ViewFacts): TaskView {
       ? NEXT.approval
       : status === "blocked"
         ? NEXT.blocked
-        : NEXT.async;
+        : status === "queued" && f.waitsFor
+          ? `${queuedText(f.waitsFor)} ${NEXT.async}`
+          : NEXT.async;
   return {
     taskId: t.id,
     childThreadId: t.childThreadId,
@@ -141,6 +152,7 @@ export function taskView(t: TaskRecord, f: ViewFacts): TaskView {
       approval: f.pendingApproval,
       ...(f.requests?.length ? { requests: f.requests } : {}),
     },
+    ...(status === "queued" && f.waitsFor ? { waitsFor: f.waitsFor } : {}),
     result,
     waitTimedOut: f.waitTimedOut ?? false,
     next,

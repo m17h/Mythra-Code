@@ -707,11 +707,11 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] H4 Land notices the user's own uncommitted edits before running checks and offers to commit them or set them aside.
   - Asked for by Morgan, 2026-12-24 ([0022](../decisions/0022-agents-across-threads-and-the-inbox.md)); tested on Windows, the Mac checked once at release:
   - [ ] I1 Agent Relay's logo next to its name in Settings › Agent Relay.
-  - [ ] I2 When the user asks, an agent can start agents in other threads, which can have sub-agents of their own.
-  - [ ] I3 When the user asks about another thread, an agent can find and read it.
+  - [x] I2 When the user asks, an agent can start agents in other threads, which can have sub-agents of their own.
+  - [x] I3 When the user asks about another thread, an agent can find and read it.
   - [ ] I4 The transcript shows the agents working for the thread, as many as fit, with a count of the rest.
   - [ ] I5 The Inbox lists threads that need the user (questions, approvals) or finished unseen, drops them once seen anywhere or working again, has a closed-by-default Working section with every working thread, and the sidebar's Inbox shows the unseen count.
-  - [ ] I6 Settings limit sub-agents working at once per thread and on the whole machine, to any number or none.
+  - [x] I6 Settings limit sub-agents working at once per thread and on the whole machine, to any number or none.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
   - At release, refresh the README, release notes and user guide, Mythra Work's info tab about Mythra Code, and the mythra.work website (Morgan, 2026-12-23).

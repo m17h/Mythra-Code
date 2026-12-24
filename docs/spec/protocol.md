@@ -886,6 +886,10 @@ interface Settings {
   window?: { onClose: "quit" | "tray" };                   // M3.23, read by the desktop shell; absent = "quit"
   subagentGuidance?: string;                               // M3.24, ≤ 2,000 chars; "" or absent = none. Added to the
                                                            // instructions of sessions that can delegate, from their next run
+  subagentsAtOnce?: { perThread: number | null; machine: number | null };
+                                                           // M7.8 I6 (decisions/0022); absent = { perThread: 6, machine: 12 }. The
+                                                           // most sub-agents at work at once, whole numbers from 1; null = no
+                                                           // limit. More wait (subagents.md §6). A patch can name one of the two
   usage?: { show: "remaining" | "used"; pinned?: string | null };
                                                            // pinned (decisions/0017, F2): what the sidebar's Usage row shows, a
                                                            // ProviderLimit's id or "apiSpend"; null or absent = the default.
@@ -999,8 +1003,9 @@ no snapshots. The engine makes the folder again before a session opens if someon
   `INVALID_STATE` and one calm reason. Everything else works as in a project: streaming,
   requests, queue, hand-off to the same checkout, sub-agents (sharing the chat's folder; a worktree is
   refused), visuals, archive. `criteria.pin` is refused too, as in any folder that isn't Git (`NOT_GIT`, §5.4).
-- **`/mcp`.** An agent in a chat is told so, isn't offered `mythra_thread_launch`, `mythra_followup_*`,
-  `mythra_run_*` or `mythra_checks_*`, and gets `refused` if it calls one anyway.
+- **`/mcp`.** An agent in a chat is told so, isn't offered `mythra_run_*`
+  or `mythra_checks_*`, and gets `refused` if it calls one anyway. It can start other chats with
+  `mythra_thread_launch`, but no project threads.
 - **Adopting.** `project.add` and `project.create` refuse the chats folder and anything inside it.
 - **Clients** tell the chats project by `builtin`, never by name or path. It is in the `projects` topic
   like any project; clients list its threads as chats and leave it out wherever the user picks a project.
@@ -1359,7 +1364,7 @@ interface Turn {
   origin: "user" | "queue" | "handoff" | "requestChanges" | "delegated" /* a child's first send */ | "childWake" | "retry" | "runFind";
   retryOf?: TurnId; queueEntryId?: QueueEntryId;
   status: TurnStatus; delivery: Delivery; stopRequested: boolean;
-  waitingFor?: "lease" | "provider" | "dispatchGate";      // only while queued
+  waitingFor?: "lease" | "provider" | "dispatchGate" | "agentSlot";      // only while queued
   endReason?: "completed" | "userStop" | "parentStop" | "forcedStop" | "providerError" | "processExited" | "engineLost" | "startTimeout" | "resolvedByUser" | "reconciled";
   error?: { kind: "usageLimit" | "auth" | "billingRefused" | "crash" | "protocol" | "startTimeout" | "unknown"; message: string; retryAt?: Iso };
   runtime: { generation: number; sessionId?: string; providerTurnId?: string };

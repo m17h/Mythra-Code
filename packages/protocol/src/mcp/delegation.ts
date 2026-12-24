@@ -65,8 +65,13 @@ export const DelegateTargetsResult = z.object({
   limits: z.object({
     depth: z.int().min(0),
     maxDepth: z.int().min(0),
+    /** Your sub-agents at work now, and the most at once; null is no limit. More of them wait. */
     activeChildren: z.int().min(0),
-    maxActiveChildren: z.int().min(0),
+    maxActiveChildren: z.int().min(0).nullable(),
+    queuedChildren: z.int().min(0),
+    /** The same for every thread on this computer. */
+    activeOnMachine: z.int().min(0),
+    maxOnMachine: z.int().min(0).nullable(),
     launchesThisRun: z.int().min(0),
     maxLaunchesPerRun: z.int().min(0),
   }),
@@ -154,6 +159,8 @@ export const TaskView = z.object({
     /** The child's open requests, for you to answer with mythra_request_answer (decisions/0006). */
     requests: z.array(ChildRequestView).optional(),
   }),
+  /** Why it hasn't started: as many as `most` sub-agents of the thread, or in all, are at work. */
+  waitsFor: z.object({ limit: z.enum(["thread", "machine"]), most: z.int().min(1) }).optional(),
   result: TaskResult.nullable(),
   waitTimedOut: z.boolean(),
   next: z.string(),
@@ -212,12 +219,14 @@ export const ThreadSendResult = z.object({
   taskId: z.string().optional(),
   delivery: z.enum(["started", "queued", "steered"]),
   steerRead: z.boolean().optional(),
+  /** It starts later: other sub-agents are at work. */
+  next: z.string().optional(),
 });
 
 // ── mythra_thread_read (read; acknowledges) ──────────────────────────────────
 
 export const ThreadReadInput = z.strictObject({
-  threadId: z.string(),
+  threadId: z.string().describe("Its ID, or its mythra://thread/ link."),
   view: z.enum(["messages", "activity"]).default("messages"),
   before: z.int().min(0).optional(),
   after: z.int().min(-1).optional(),
@@ -237,6 +246,7 @@ export const ThreadReadResult = z.object({
     model: z.string(),
     parentThreadId: z.string().nullable(),
     depth: z.int().min(0),
+    archived: z.boolean().optional(),
   }),
   items: z.array(
     z.object({
@@ -263,7 +273,6 @@ export const McpErrorCode = z.enum([
   "access_escalation_denied",
   "access_unsupported",
   "depth_limit",
-  "fanout_limit",
   "run_launch_limit",
   "idempotency_conflict",
   "isolation_unavailable",

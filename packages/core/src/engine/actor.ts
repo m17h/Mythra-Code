@@ -10,6 +10,7 @@ import type {
   RequestAnswer,
   RequestId,
   ThreadId,
+  Turn,
   TurnId,
   TurnInput,
 } from "@mythra/protocol";
@@ -253,10 +254,36 @@ export class ThreadActor implements ActorIo {
     });
   }
 
-  /** T2/T3: report which resources are ready; the lease is taken here (L1/L2) or waited for (L6). */
+  /** A sub-agent's run starts when it has a slot (I6), and keeps none while something else is missing. */
   async #kick(s: ThreadStep): Promise<void> {
     const t = s.view.activeTurn;
-    if (t?.status !== "queued" || s.thread.hold) return;
+    if (t?.status !== "queued") return;
+    const { lineage } = s.thread;
+    if (lineage.kind !== "child") return this.#start(s, t);
+    const { delegation } = this.ports.features;
+    if (!s.thread.hold) {
+      const ask = {
+        turnId: t.id,
+        threadId: s.thread.id,
+        parentThreadId: lineage.parentThreadId,
+        projectId: s.thread.projectId,
+        byUser: t.origin === "user",
+      };
+      if (delegation.agentSlot?.(ask) === false) {
+        const none = { leaseHeld: false, providerReady: false, dispatchGateOpen: false };
+        await turnEvent(s, this, t, { type: "resources", agentSlot: false, ...none });
+        return;
+      }
+      await this.#start(s, t);
+    }
+    if (s.view.activeTurn?.status === "queued") {
+      s.tx.afterCommit(() => delegation.agentSlotFree?.(t.id));
+    }
+  }
+
+  /** T2/T3: report which resources are ready; the lease is taken here (L1/L2) or waited for (L6). */
+  async #start(s: ThreadStep, t: Turn): Promise<void> {
+    if (s.thread.hold) return;
     const c = s.view.checkout;
     let leaseHeld = true;
     if (c && c.kind !== "conversationOnly") {

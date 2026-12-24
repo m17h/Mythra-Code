@@ -31,6 +31,9 @@
       "maxDepth": 2,
       "activeChildren": 1,
       "maxActiveChildren": 6,
+      "queuedChildren": 0,
+      "activeOnMachine": 1,
+      "maxOnMachine": 12,
       "launchesThisRun": 1,
       "maxLaunchesPerRun": 12
     },

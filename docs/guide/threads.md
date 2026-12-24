@@ -145,11 +145,17 @@ Just ask, in your own words:
 
 - "Have Codex review this when you're done."
 - "Start three threads, one for each of these bugs."
+- "Open a chat that looks into venues for the offsite."
+- "What did we decide in the thread about the login page?"
 
 Helpers an agent starts are listed under **Agents**, at the top right. You see the ones of the thread you're in.
 Press one to follow its work. They ask the agent
 that started them for permission, never you, and never get more access than it has. In
-**Settings › Sub-agents** you can say how and when to use other models.
+**Settings › Sub-agents** you can say how and when to use other models, and how many may work at once, in one
+thread and on your computer. More than that wait, and start by themselves when another finishes.
+
+Threads and chats an agent starts are in the sidebar like your own. They ask you, not the agent that started
+them, and their agents can have helpers too.
 
 ## See what the agent knows
 

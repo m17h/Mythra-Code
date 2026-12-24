@@ -31,6 +31,7 @@ import {
 } from "../delegation/send.ts";
 import { refuseOverBudget } from "../delegation/targets.ts";
 import { freshBinding } from "../engine/binding.ts";
+import { isChats } from "../engine/chats.ts";
 import {
   LIVE_TURN_STATUSES,
   loadCheckout,
@@ -115,13 +116,19 @@ async function launchView(
     link: `mythra://thread/${thread.id}`,
     title: thread.title,
     target: { providerId: thread.binding.provider, model: thread.binding.model },
-    isolation: shared || checkout?.kind !== "worktree" ? "shared" : "worktree",
+    isolation: shared
+      ? "shared"
+      : checkout?.kind === "conversationOnly"
+        ? "folder"
+        : checkout?.kind === "worktree"
+          ? "worktree"
+          : "shared",
     checkoutPath: checkout?.path || (shared ? (project?.path ?? "") : ""),
     access: accessToMcp(thread.binding.accessLevel),
     billing: { source: billingToMcp(auth?.billing ?? "unknown"), label: auth?.label ?? "unknown" },
     followUp: fu ? followUpView(fu, thread.title) : null,
     notes,
-    next: `It's a normal thread in the user's sidebar and is starting on your brief. ${watch} Don't poll; end your turn when you're done.`,
+    next: `It's a normal ${isChats(project) ? "chat" : "thread"} in the user's sidebar and is starting on your brief. ${watch} Don't poll; end your turn when you're done.`,
   };
 }
 

@@ -10,6 +10,7 @@ import { useClient, useProviders } from "../data/hooks.ts";
 import { count } from "../locale.ts";
 import { Tag } from "../ui/Badge.tsx";
 import { Button } from "../ui/Button.tsx";
+import { AtOnce } from "./AtOnce.tsx";
 import { callFailure, useEngineSettings } from "./data.ts";
 import {
   canSave,
@@ -141,6 +142,7 @@ export function Subagents() {
       <div className={s.group}>
         <Guidance />
       </div>
+      <AtOnce />
       <Group>
         <Row
           title="Access"

@@ -16,6 +16,7 @@ import { EngineError, notFound } from "../engine/errors.ts";
 import type {
   CommandCall,
   DelegationPort,
+  SlotAsk,
   TurnChangedEvent,
   TurnEndedEvent,
 } from "../engine/ports.ts";
@@ -44,6 +45,7 @@ import {
   onChildTurn,
   onStop,
 } from "./settle.ts";
+import { AgentSlots } from "./slots.ts";
 import { loadTask, loadTasks, type TaskRecord, updateTask } from "./tasks.ts";
 import {
   dropFromWake,
@@ -68,6 +70,8 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
   readonly core: EngineCore;
   /** Follow-ups on launched threads (followups.md); they share this lane and its wakes. */
   readonly followUps: FollowUpService;
+  /** How many sub-agents work at once (I6). */
+  readonly slots: AgentSlots;
   readonly #waiters = new Map<string, Set<() => void>>();
   /** Answer-window timers of routed child requests (decisions/0006); in memory, like the requests. */
   readonly #deadlines = new Map<string, () => void>();
@@ -77,6 +81,7 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
   constructor(core: EngineCore) {
     this.core = core;
     this.followUps = new FollowUpService(this);
+    this.slots = new AgentSlots(core);
   }
 
   // ── lane ────────────────────────────────────────────────────────────────────────────────────
@@ -181,7 +186,19 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
 
   // ── DelegationPort ──────────────────────────────────────────────────────────────────────────
 
+  agentSlot(a: SlotAsk): boolean {
+    return this.slots.ask(a);
+  }
+
+  agentSlotFree(turnId: TurnId): void {
+    this.slots.free(turnId);
+  }
+
   turnChanged(e: TurnChangedEvent): void {
+    // An unresolved run's process is gone: it isn't at work any more.
+    if (e.isChild && (TERMINAL.has(e.status) || e.status === "unresolved")) {
+      this.slots.free(e.turnId);
+    }
     this.post("turn changed", async () => {
       const over = TERMINAL.has(e.status);
       // The restart ended this turn: `recover` settles its task, requests and wakes.
@@ -320,6 +337,7 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
 
   async close(): Promise<void> {
     this.followUps.close();
+    this.slots.close();
     for (const cancel of this.#deadlines.values()) cancel();
     this.#deadlines.clear();
   }

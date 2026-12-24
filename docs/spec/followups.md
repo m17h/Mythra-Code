@@ -39,12 +39,14 @@ Served by `/mcp` with the delegation tools (subagents.md §2.1: same per-session
 
 | Tool | Access | What it does |
 | --- | --- | --- |
-| `mythra_thread_launch` | mutate | Create a top-level thread on a brief, optionally with a follow-up. |
+| `mythra_thread_launch` | mutate | Create a top-level thread, in the project or as a chat, on a brief, optionally with a follow-up. |
 | `mythra_followup_create` | mutate | Add a follow-up on a thread this thread launched. |
 | `mythra_followup_list` | read | This thread's follow-ups (open by default) and its limits. |
 | `mythra_followup_cancel` | mutate | Cancel one of this thread's follow-ups. |
 
-The instructions block (subagents.md §2.4) gets two lines at depth 0 pointing at `mythra_thread_launch`.
+The instructions block (subagents.md §2.4) gets two lines at depth 0 pointing at `mythra_thread_launch`, and at
+`mythra_thread_find` and `mythra_thread_read` for the user's other threads. All four tools are offered to
+top-level agents only, in projects and in chats; a sub-agent that calls one anyway is refused.
 
 ### 2.1 `mythra_thread_launch`
 
@@ -52,9 +54,11 @@ The instructions block (subagents.md §2.4) gets two lines at depth 0 pointing a
 input: {
   brief: string;                          // 1..120,000 chars; the launched thread's first message, verbatim
   title?: string;                         // default: the brief's first line, cut to 80 chars
+  where?: "project" | "chat";             // default: like the launcher. "project" from a chat is `refused`
   target?: { providerId?; model?; effort? };   // default: the launcher's binding (subagents.md §2.3 rules)
   isolation?: "shared" | "worktree";      // default: worktree in a Git project, else shared.
-                                          // Without a commit: shared, with a note; an asked-for worktree is isolation_unavailable
+                                          // Without a commit: shared, with a note; an asked-for worktree is isolation_unavailable.
+                                          // A chat always gets a folder of its own: isolation_unavailable if set
   base?: "snapshot" | "head";             // worktree base; default snapshot of the launcher's checkout
   access?: "inherit" | McpAccess;         // never above the launcher's ceiling
   followUp?: { when: "finished" | "after_delay" | "checks_passed" | "none";
@@ -67,10 +71,15 @@ result: LaunchView = { launchId; threadId; link; title; target; isolation; check
 
 Checks, in order: a running turn owned by this session; depth 0 (sub-agents can't launch: `depth_limit`);
 the policy (§6: `launch_disabled`, `depth_limit` for the launch chain, `run_launch_limit`,
-`followup_limit`); the target (as for `mythra_delegate`); a paid target under the opt-in `delegation.paidLaunch:
+`followup_limit`); the place (`followups/place.ts`); the target (as for `mythra_delegate`); a paid target under the opt-in `delegation.paidLaunch:
 "confirm"` is `refused` (launch approval exists only for children so far; the `next` suggests a
 subscription target or `mythra_delegate`). Under the default `notify` (decisions/0006 §5) a paid launch
 goes ahead; access within the ceiling; isolation available.
+
+**A launched thread is an ordinary thread** (I2, decisions/0022): it's in the sidebar, the user can work in it,
+its own requests go to the user, and at depth 0 its agent can have sub-agents of its own. Launched as a chat, it's
+in the chats project, in a new private folder (`LaunchView.isolation: "folder"`). `ThreadSnapshot.launchedBy` says
+which thread started it, and that thread's `launches` list it.
 
 One transaction writes the thread, its task, its checkout (a pending worktree, or the launcher's checkout
 when shared), its first turn (origin `delegated`, the brief as input), the `thread_launches` row and the
@@ -101,8 +110,8 @@ truncated } | null, next }`.
 
 ### 2.4 Reading and messaging a launched thread
 
-`mythra_thread_read` and `mythra_thread_send` accept a thread the caller launched (and its sub-agents) as
-well as its own subtree. A send to a launched thread is a plain message: steer when it's running and
+`mythra_thread_read` accepts any of the user's threads (subagents.md §2.3); `mythra_thread_send` accepts a thread
+the caller launched (and its sub-agents) as well as its own subtree. A send to a launched thread is a plain message: steer when it's running and
 steerable, queue when busy, start a run (origin `delegated`) when idle. It creates no task and the child
 limits don't apply; Morgan's access ceiling still does (`outside_ceiling`).
 
@@ -216,8 +225,8 @@ Per project, the resolved `followUps.*` that Settings shows (M3.18): the user's 
 `.mythra/project.json`, which can only make a limit stricter (decisions/0018):
 `agentsMayLaunch` (default true), `defaultWhen` (`finished`), `delayMinutes` (30, the default delay),
 `maxPending` (10 open follow-ups per owner thread). An unreadable config disables launches until it reads
-again. Also enforced: launches count against the sub-agent `maxLaunchesPerRun` (per run, counted separately
-from children), and a launch chain is at most 3 hops from a thread Morgan started.
+again. Also enforced: a run launches at most 12 threads, or the project's `maxLaunchesPerRun` when that is lower
+(counted separately from children), as nothing queues them; and a launch chain is at most 3 hops from a thread Morgan started.
 
 ## 7. On the Desk
 

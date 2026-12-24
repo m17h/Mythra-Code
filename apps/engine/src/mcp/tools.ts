@@ -48,6 +48,9 @@ export async function callTool(
     if (!ctx.cred.canDelegate && DELEGATE_ONLY.includes(name)) {
       throw fail("depth_limit", "You are at the maximum depth and can't delegate.");
     }
+    if (ctx.cred.depth > 0 && name === "mythra_thread_find") {
+      throw fail("outside_subtree", "Only the agent the user talks to can look through threads.");
+    }
     if (ctx.cred.chat && PROJECT_ONLY.includes(name)) throw fail("refused", CHAT_REFUSAL);
     if (!ctx.cred.asks && name === "mythra_ask") throw fail("unsupported", ASK_REFUSAL);
     const parsed = AGENT_TOOLS[name].input.safeParse(rawArgs ?? {});
@@ -116,6 +119,8 @@ async function run(
       return e.agent.threadSend(c, a, { callId: randomUUID() });
     case "mythra_thread_read":
       return e.agent.threadRead(c, a);
+    case "mythra_thread_find":
+      return e.agent.threadFind(c, a);
     case "mythra_report":
       return e.agent.report(c, a);
     case "mythra_ask":

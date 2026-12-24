@@ -22,7 +22,6 @@ const task = (
 const launch = (o: Partial<LaunchInput> = {}): LaunchInput => ({
   parentTurnStatus: "running",
   depthOk: true,
-  fanoutOk: true,
   runLaunchesOk: true,
   billing: "subscription",
   billingAmbiguous: false,
@@ -70,7 +69,6 @@ describe("child tasks: launch (C1)", () => {
   it.each<[Partial<LaunchInput>, string]>([
     [{ parentTurnStatus: "completed" }, "parent_not_active"],
     [{ depthOk: false }, "depth_limit"],
-    [{ fanoutOk: false }, "fanout_limit"],
     [{ runLaunchesOk: false }, "run_launch_limit"],
     [{ billingAmbiguous: true }, "billing_ambiguous"],
     [{ billing: "apiKey", budgetReached: true }, "spending_limit"],
