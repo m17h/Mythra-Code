@@ -1,7 +1,9 @@
 // Starting and supervising provider processes. In the engine every provider tree runs inside a Job
 // Object (Windows) or process group (macOS) through `mythra-spawn run`, so killing the helper kills
 // the whole tree. Until the helper's path is configured (and in tests) the launcher spawns directly.
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
+import type { EventEmitter } from "node:events";
+import type { Readable, Writable } from "node:stream";
 import { ProviderError } from "../errors.ts";
 import { AsyncQueue } from "../queue.ts";
 import { LineSplitter } from "./lines.ts";
@@ -94,8 +96,19 @@ export function createProcessLauncher(options: LauncherOptions = {}): ProcessLau
   };
 }
 
-function supervise(
-  child: ChildProcessWithoutNullStreams,
+/** What supervising takes of a child process. */
+export interface SupervisedChild extends EventEmitter {
+  readonly pid?: number | undefined;
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | null;
+  readonly stdin: Writable;
+  readonly stdout: Readable;
+  readonly stderr: Readable;
+  kill(): unknown;
+}
+
+export function supervise(
+  child: SupervisedChild,
   spec: ProcessSpec,
   contained: boolean,
 ): ProviderProcess {

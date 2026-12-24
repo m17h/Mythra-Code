@@ -139,6 +139,7 @@ export class FeatureHarness {
       const a = createFakeAdapter({
         script: { session: { billing }, turns: TURNS, ...extra },
         closeGraceMs: 300,
+        local: true,
         ...(this.#o.models?.[provider] ? { models: this.#o.models[provider] } : {}),
       });
       return {

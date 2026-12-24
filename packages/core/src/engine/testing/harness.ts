@@ -1,5 +1,6 @@
-// Engine test harness: a real engine on a temp data dir, the scripted fake provider (a real child
-// process) behind the adapter port, and helpers to dispatch commands and wait for state.
+// Engine test harness: a real engine on a temp data dir, the scripted fake provider (its own process
+// only for a script that needs one) behind the adapter port, and helpers to dispatch commands and
+// wait for state.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -218,19 +219,22 @@ export class Harness {
   /** `setsUpGit`: from now on, as in `start`. */
   async boot(o: { setsUpGit?: boolean } = {}): Promise<void> {
     this.#setsUpGit = o.setsUpGit ?? this.#setsUpGit;
-    const signIn = createFakeAdapter({ script: this.#script, closeGraceMs: 300 });
+    const signIn = createFakeAdapter({ script: this.#script, closeGraceMs: 300, local: true });
     const choice = this.#apiKey
-      ? billingChoice(signIn, createFakeAdapter({ script: this.#apiKey, closeGraceMs: 300 }))
+      ? billingChoice(
+          signIn,
+          createFakeAdapter({ script: this.#apiKey, closeGraceMs: 300, local: true }),
+        )
       : signIn;
     const extra = this.#extra
-      ? createFakeAdapter({ script: this.#extra, closeGraceMs: 300 })
+      ? createFakeAdapter({ script: this.#extra, closeGraceMs: 300, local: true })
       : null;
     const codex = this.accountsRoot ? withAccounts(choice, this.mainHome, extra) : choice;
     const providers = createAdapterProviderPort({
       adapters: {
         codex: counted(codex, this.counts, () => this.#gate),
         ...(this.#claude
-          ? { claude: createFakeAdapter({ script: this.#claude, closeGraceMs: 300 }) }
+          ? { claude: createFakeAdapter({ script: this.#claude, closeGraceMs: 300, local: true }) }
           : {}),
       },
       launcher: createProcessLauncher(),
