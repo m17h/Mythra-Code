@@ -1,0 +1,18 @@
+{
+  "params": {},
+  "result": {
+    "repositories": [
+      {
+        "name": "acme/web",
+        "private": true,
+        "description": "The storefront"
+      },
+      {
+        "name": "morgan/notes",
+        "private": false,
+        "description": null
+      }
+    ],
+    "more": false
+  }
+}

@@ -59,8 +59,9 @@ OpenRouter and Cursor work too. See [Providers, accounts and API keys](providers
 A project is a folder you work in.
 
 1. Press **Add project** in the sidebar.
-2. Choose **A folder you have** or **A new folder**. If your folder has no Git yet, Mythra
+2. Choose **A folder you have**, **A new folder** or **Clone a repository**. If your folder has no Git yet, Mythra
    [sets it up](#if-your-folder-has-no-git-yet). A new one has it from the start. **Make a private repository on GitHub** also puts it on your GitHub account.
+   Cloning copies a repository from GitHub, picked from your list or by its address.
    If you aren't signed in, press **Sign in to GitHub** right there, or in **Settings › GitHub**.
 3. Go through the other steps, or skip them:
    - **Instructions**: notes every agent reads before it starts.
@@ -72,6 +73,12 @@ A project is a folder you work in.
 
 You can change all of this later, from the ⋯ button beside the project's name. **Agents** there sets what
 new threads start with. Threads you already have keep their access, model and effort.
+
+### Put a project on GitHub
+
+Press ⋯ beside the project's name, open its settings and choose **Publish to GitHub…**. The repository is private
+unless you turn that off. Once it's there, the same place shows whether GitHub has everything, with **Push to GitHub**
+when it doesn't. Mythra pushes only when you press a button for it.
 
 ### If your folder has no Git yet
 

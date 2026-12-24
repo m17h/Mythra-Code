@@ -1,9 +1,10 @@
 // Land (decisions/0010, product.md §2.10, protocol.md §6 "Land"): one button on a kept attempt's
 // Receipt. "Merge into my branch" merges the attempt's branch into the branch checked out in the
-// project folder; "Push and open a pull request" pushes it and opens one with `gh`. The preview is
+// project folder; "Push and open a pull request" pushes it and opens one on GitHub. The preview is
 // `LandPreview` (receipts.ts); the thread carries the latest Land as `Thread.land`.
 import { z } from "zod";
 import { Count, GitOid, Iso } from "../primitives.ts";
+import { MergeMethod } from "./github.ts";
 
 export const LandMode = z.enum(["merge", "pr"]);
 export type LandMode = z.infer<typeof LandMode>;
@@ -118,15 +119,22 @@ export const LandRecord = z.object({
     .optional(),
   pr: z
     .object({
-      /** `intent` is written before gh runs; `unknown`: gh stopped without saying. */
+      /** `intent` is written before GitHub is asked; `unknown`: no answer came. */
       state: z.enum(["intent", "open", "merged", "closed", "unknown"]),
       /** `owner/name`, and the base branch on the remote. */
       repo: z.string(),
       base: z.string(),
       url: z.string().optional(),
       number: Count.optional(),
+      /**
+       * `land.mergePullRequest` asked GitHub to merge it: `intent` is written before it asks, `unknown`
+       * when no answer came. `land.refresh` finds out.
+       */
+      merge: z.object({ method: MergeMethod, state: z.enum(["intent", "unknown"]) }).optional(),
     })
     .optional(),
+  /** A digest of the title and body Mythra gave it: words someone changed since are left alone. */
+  prWords: z.string().optional(),
   /** After the pull request merged: what happened to the local branch (fast-forward only). */
   baseUpdate: z
     .object({ state: z.enum(["updated", "upToDate", "skipped"]), detail: z.string() })
@@ -141,6 +149,8 @@ export const LandRecord = z.object({
   setAside: z.array(LandSetAside).optional(),
   /** Why it stopped, in words the UI shows as they are. */
   error: z.string().optional(),
+  /** On `failed`: signing in to GitHub in Mythra is what's missing. */
+  signIn: z.literal(true).optional(),
   /** On `failed`: the Git lock file that stopped it, until `git.removeLock` takes it away. */
   lock: z.string().optional(),
   startedAt: Iso,

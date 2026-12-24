@@ -92,6 +92,11 @@ export const EngineCapability = z.enum([
   "disk",
   /** `github.*`: signing in to GitHub in Mythra (decisions/0017, 7). */
   "github",
+  /**
+   * GitHub beyond signing in: `git.remote` and `git.push`, `project.publish`, `project.clone`, and
+   * merging a Land's pull request.
+   */
+  "remotes",
   /** The `updates` topic and `updates.*`: updating the providers' programs (Settings › Updates). */
   "programUpdates",
 ]);

@@ -3,6 +3,7 @@
 
 export { betweenCommits } from "./between-commits.ts";
 export { type Branches, branchTip, readBranches, shortBranch } from "./branches.ts";
+export { type CloneProgress, cloneRepository } from "./clone.ts";
 export { type CommittedChanges, commitChanges } from "./commit-changes.ts";
 export {
   type CommittedFile,
@@ -28,18 +29,10 @@ export {
   listFiles,
 } from "./files.ts";
 export { finishKeep, type KeepFinish, type UnfinishedKeep } from "./finish-keep.ts";
-export { addOrigin, makeFirstCommit, pushFirstCommit } from "./first-commit.ts";
+export { addRemote, makeFirstCommit, pushHead } from "./first-commit.ts";
 export { commitFirstFiles, type FirstFiles } from "./first-files.ts";
-export {
-  createGh,
-  createPullRequest,
-  findPullRequest,
-  type Gh,
-  GhError,
-  ghStatus,
-  type PullRequest,
-  viewPullRequest,
-} from "./gh.ts";
+export { createGh, type Gh, GhError, ghStatus, type PullRequest } from "./gh.ts";
+export { GITHUB_SITE, type GitHubAccess, type GitHubRepo, parseGitHubUrl } from "./github-url.ts";
 export { hiddenWork } from "./hidden-work.ts";
 export { fillIdentity, type GitIdentity, hasIdentity } from "./identity.ts";
 export {
@@ -63,6 +56,7 @@ export { type Latest, latestOf } from "./latest.ts";
 export type { LeftOut } from "./left-out.ts";
 export { mergedInto } from "./merged.ts";
 export { changedNested, type NestedRepos, readNested } from "./nested.ts";
+export { runNetwork, withGitHub } from "./network.ts";
 export { type OwnChange, type OwnChanges, ownChanges } from "./own-changes.ts";
 export { applyOwnCommit, makeOwnCommit, type OwnCommit } from "./own-commit.ts";
 export { splitNul } from "./parse.ts";
@@ -71,11 +65,19 @@ export {
   samePath,
 } from "./paths.ts";
 export {
+  ghPullRequests,
+  type MergeMethod,
+  type MergeRules,
+  mergeRules,
+  type PullRequestDetail,
+  type PullRequests,
+} from "./pulls.ts";
+export {
   fetchBranch,
-  type GitHubRepo,
-  parseGitHubUrl,
   pushBranch,
+  type RemoteDistance,
   remoteBranchTip,
+  remoteDistance,
   remoteUrl,
   upstreamOf,
 } from "./remote.ts";

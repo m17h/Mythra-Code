@@ -165,6 +165,19 @@ export function landLine(l: Land): { glyph: GlyphKind; word: string; text: strin
     case "landing":
       return { glyph: "working", word: "Landing", text: stepWords(l) };
     case "prOpen":
+      if (l.pr?.merge) {
+        return l.pr.merge.state === "intent"
+          ? {
+              glyph: "working",
+              word: "Merging",
+              text: `Asking GitHub to merge ${pr.replace("Pull", "pull")}`,
+            }
+          : {
+              glyph: "queued",
+              word: "Not sure",
+              text: `GitHub didn't say whether it merged ${pr.replace("Pull", "pull")}. Check it again before you merge it.`,
+            };
+      }
       return {
         glyph: "queued",
         word: "Waiting for the merge",

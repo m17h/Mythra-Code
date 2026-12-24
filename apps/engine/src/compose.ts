@@ -142,7 +142,7 @@ const CAPABILITIES: Partial<Record<keyof FeaturePorts, EngineCapability[]>> = {
   usage: ["usage", "spendingLimits"],
   usageHistory: ["usageHistory"],
   relay: ["relay"],
-  github: ["github"],
+  github: ["github", "remotes"],
   programUpdates: ["programUpdates"],
   handoff: ["handoff"],
   checks: ["checks", "reproChecks"],

@@ -1,5 +1,6 @@
 // Commands and queries: signing in to GitHub in Mythra (decisions/0017, 7).
 import { z } from "zod";
+import { GitHubRepository } from "../entities/index.ts";
 import { Empty } from "../primitives.ts";
 import { command, none, query } from "./define.ts";
 
@@ -14,6 +15,8 @@ export const githubCommands = {
   "github.cancelSignIn": command("host", none, Empty, Empty),
   /** Deletes the token from the OS keychain, and asks GitHub once to end it. */
   "github.signOut": command("host", none, Empty, Empty),
+  /** Stops the clone that runs (`project.clone`), which then fails. Does nothing when there's none. */
+  "github.cancelClone": command("host", none, Empty, Empty),
 } as const;
 
 export const githubQueries = {
@@ -22,4 +25,12 @@ export const githubQueries = {
    * `github` account Mythra is signed in to, or `none` (then it starts without a first commit).
    */
   "github.status": query(Empty, z.object({ identity: z.enum(["own", "github", "none"]) })),
+  /**
+   * The repositories the signed-in account can reach, last pushed first. `more`: there are others.
+   * INVALID_STATE when Mythra isn't signed in.
+   */
+  "github.repositories": query(
+    Empty,
+    z.object({ repositories: z.array(GitHubRepository), more: z.boolean() }),
+  ),
 } as const;

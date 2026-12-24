@@ -1,30 +1,20 @@
-// Remotes for Land's pull requests: which remote and branch a local branch tracks, where that
-// remote is, the remote branch's tip, and the push. Network commands never prompt and always have
-// a deadline; nothing here changes the user's Git config.
+// Remotes: which remote and branch a local branch tracks, where that remote is, the remote branch's tip,
+// how far apart the two are, and the push. What talks to the remote goes through `runNetwork`; nothing
+// here changes the user's Git config.
 import { randomBytes } from "node:crypto";
 import { GitError, isGitError } from "./errors.ts";
 import { isAncestor } from "./land.ts";
+import { pushLfs } from "./lfs.ts";
+import { NETWORK_TIMEOUT_MS, runNetwork } from "./network.ts";
 import { splitNul } from "./parse.ts";
 import { resolveCommit } from "./repo.ts";
-import { type Env, failed, type Git } from "./run.ts";
+import { failed, type Git } from "./run.ts";
 
 export interface RemoteBranch {
   remote: string;
   /** The branch's name on the remote, without `refs/heads/`. */
   branch: string;
 }
-
-export interface GitHubRepo {
-  host: string;
-  owner: string;
-  name: string;
-}
-
-const NETWORK_TIMEOUT_MS = 120_000;
-
-// quirk: GIT-004
-// Network commands must never wait on a credential prompt nobody can see.
-const NO_PROMPT: Env = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "Never" };
 
 async function config(git: Git, cwd: string, key: string): Promise<string | null> {
   const r = await git.run(["config", "--get", key], { cwd, okCodes: [0, 1] });
@@ -67,18 +57,6 @@ export async function upstreamOf(
   return pick ? { remote: pick, branch } : null;
 }
 
-/** `owner/name` on a GitHub host, from an https, ssh or scp-style URL; null for anything else. */
-export function parseGitHubUrl(url: string): GitHubRepo | null {
-  const m =
-    /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(
-      url,
-    ) ?? /^(?:[^@/]+@)?([^/:]+):([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url);
-  if (!m) return null;
-  const [, host = "", owner = "", name = ""] = m;
-  if (!/github/i.test(host) || owner === "" || name === "") return null;
-  return { host: host.toLowerCase(), owner, name };
-}
-
 /**
  * Where `fetchBranch` puts what it fetched, for a moment: `<time, base 36>-<random>`. One that an engine
  * left when it was ended goes with old snapshots (`staleFetchRef`).
@@ -107,7 +85,7 @@ export async function fetchBranch(
   const from = `+refs/heads/${o.branch}:${temp}`;
   const args = ["fetch", "--no-tags", "--no-write-fetch-head", o.remote, from];
   const timeoutMs = o.timeoutMs ?? NETWORK_TIMEOUT_MS;
-  const r = await git.run(args, { cwd, env: NO_PROMPT, timeoutMs, okCodes: [0, 128] });
+  const r = await runNetwork(git, args, { cwd, remote: o.remote, timeoutMs, okCodes: [0, 128] });
   if (r.code !== 0) {
     if (/couldn't find remote ref/i.test(r.stderr)) return null;
     throw failed(args, r.code, r.stderr);
@@ -124,16 +102,44 @@ export async function remoteBranchTip(
   o: RemoteBranch & { timeoutMs?: number },
 ): Promise<string | null> {
   const ref = `refs/heads/${o.branch}`;
-  const out = await git.text(["ls-remote", "--heads", o.remote, ref], {
+  const { stdout } = await runNetwork(git, ["ls-remote", "--heads", o.remote, ref], {
     cwd,
-    env: NO_PROMPT,
+    remote: o.remote,
     timeoutMs: o.timeoutMs ?? NETWORK_TIMEOUT_MS,
   });
-  for (const line of out.split("\n")) {
+  for (const line of stdout.toString("utf8").split("\n")) {
     const [oid, name] = line.split("\t");
     if (name === ref && oid) return oid;
   }
   return null;
+}
+
+/** How a local branch and the remote branch it goes to differ. */
+export interface RemoteDistance {
+  /** The remote branch's tip; null when it isn't there yet. */
+  tip: string | null;
+  ahead: number;
+  behind: number;
+}
+
+/** Asks the remote where its branch is now, and counts from `commit`. */
+export async function remoteDistance(
+  git: Git,
+  cwd: string,
+  o: RemoteBranch & { commit: string },
+): Promise<RemoteDistance> {
+  const tip = await fetchBranch(git, cwd, o);
+  const count = async (...range: string[]) =>
+    Number(await git.text(["rev-list", "--count", ...range], { cwd }));
+  if (!tip) {
+    const ahead = await count(o.commit, "--not", `--remotes=${o.remote}`);
+    return { tip, ahead, behind: 0 };
+  }
+  const [ahead, behind] = await Promise.all([
+    count(o.commit, `^${tip}`),
+    count(tip, `^${o.commit}`),
+  ]);
+  return { tip, ahead, behind };
 }
 
 export type PushResult = "pushed" | "rejected" | "unknown";
@@ -143,7 +149,8 @@ export type PushResult = "pushed" | "rejected" | "unknown";
  * Pushes `commit` to the remote branch with an exact lease: the branch must still be at `expected`
  * (or absent, for null), so nothing someone else pushed is ever overwritten, and `commit` must
  * follow `expected`. `rejected`: the remote moved, nothing changed. A push that timed out may have
- * landed: the remote is asked, and `unknown` means it couldn't say. Never retried here.
+ * landed: the remote is asked, and `unknown` means it couldn't say. Never retried here. Git LFS's files
+ * go first: no hook runs, and one of the hooks is what uploads them (GIT-041).
  */
 export async function pushBranch(
   git: Git,
@@ -162,10 +169,12 @@ export async function pushBranch(
     o.remote,
     `${o.commit}:${ref}`,
   ];
+  await pushLfs(git, cwd, o);
   try {
-    const r = await git.run(args, {
+    const r = await runNetwork(git, args, {
       cwd,
-      env: NO_PROMPT,
+      remote: o.remote,
+      push: true,
       timeoutMs: o.timeoutMs ?? NETWORK_TIMEOUT_MS,
       okCodes: [0, 1],
     });

@@ -93,9 +93,9 @@ under **Who pays**. If it costs extra, or may use up your plan, Mythra
 1. **Keep A** saves the work as a commit on the attempt's own branch. Nothing is merged or sent anywhere.
 2. **Land** puts it where you want it. You can also do this from **Ready to land** in your Inbox.
    - **Merge into my branch** puts it on the branch the thread started from, on this computer.
-     Nothing is pushed.
-   - **Push and open a pull request** sends it to GitHub for review. It needs
-     [GitHub's command-line tool](https://cli.github.com), signed in.
+     Nothing is pushed. If the branch is on GitHub too, **Push to GitHub** appears afterwards, for when you want it there.
+   - **Push and open a pull request** sends it to GitHub for review. You need to be signed in to GitHub; if you
+     aren't, there's a button for it right there. When it's ready, press **Merge pull request** on the Receipt.
 
 ![The Land window, with its two ways to land](images/land.png)
 
@@ -113,7 +113,7 @@ Your checks run first, on exactly what would land. If a check fails, or your bra
 nothing lands. **Hand to the agent** asks the agent to sort out a conflict.
 
 Once the work has landed, Mythra removes the attempt's copy, unless it holds unsaved changes or something
-is still working in it. For a pull request, that's after it's merged on GitHub. The Receipt lists what was
+is still working in it. For a pull request, that's after it's merged, from Mythra or on GitHub. The Receipt lists what was
 removed and what was kept.
 
 ## Not using it?

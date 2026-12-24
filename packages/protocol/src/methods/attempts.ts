@@ -7,6 +7,7 @@ import {
   LandMine,
   LandMode,
   LandState,
+  MergeMethod,
   ReviewRef,
 } from "../entities/index.ts";
 import {
@@ -132,6 +133,18 @@ export const attemptCommands = {
     opt("thread"),
     z.object({ threadId: ThreadId }),
     z.object({ state: LandState }),
+  ),
+  /**
+   * Merges the attempt's open pull request on GitHub (`land.pullRequest` says whether it can be), if
+   * it's still at `head`; then does what `land.refresh` does for a merged one. GitHub is asked once.
+   * INVALID_STATE with GitHub's reason when it refused, and nothing changed. `unknown`: no answer
+   * came, and `land.refresh` finds out.
+   */
+  "land.mergePullRequest": command(
+    "host",
+    req("thread"),
+    z.object({ threadId: ThreadId, method: MergeMethod, head: GitOid }),
+    z.object({ state: LandState, unknown: z.boolean() }),
   ),
   /**
    * Puts back changes of the user's a Land set aside and couldn't put back (`LandRecord.setAside`). Files

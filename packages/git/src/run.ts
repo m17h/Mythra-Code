@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { GitError } from "./errors.ts";
+import type { GitHubAccess } from "./github-url.ts";
 import { indexLocked, lockIn } from "./index-lock.ts";
 import { toChildPath } from "./paths.ts";
 
@@ -16,7 +17,7 @@ export interface GitOptions {
   timeoutMs?: number;
 }
 
-interface RunOptions {
+export interface RunOptions {
   cwd: string;
   /** Variables set after the environment is cleaned, e.g. `GIT_INDEX_FILE` for a snapshot. */
   env?: Env;
@@ -28,6 +29,8 @@ interface RunOptions {
   /** Exit codes that aren't failures. Default `[0]`. */
   okCodes?: readonly number[];
   signal?: AbortSignal;
+  /** Told what stderr says as it comes (a clone's progress); then its end is kept, not its start. */
+  onStderr?: (text: string) => void;
 }
 
 export interface RunResult {
@@ -41,6 +44,8 @@ export interface Git {
   run(args: readonly string[], options: RunOptions): Promise<RunResult>;
   /** Stdout as UTF-8 with exactly one trailing newline removed, never trimmed (GIT-007). */
   text(args: readonly string[], options: RunOptions): Promise<string>;
+  /** Mythra's sign-in to GitHub, which `runNetwork` uses. */
+  readonly github?: GitHubAccess;
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -57,14 +62,17 @@ const COMMAND_LINE_MARGIN = 2_048;
 /**
  * On Windows these end with the engine when it's killed; every other command goes on and finishes,
  * as it may be halfway through the user's files, index or branches. Cut short, these leave nothing
- * half done: they read, fill an index of Mythra's own, make an object, or talk to a remote. They
+ * half done: they read, fill an index of Mythra's own, make an object, or talk to a remote (a clone's
+ * folder is new, and nobody uses it yet). They
  * also start the user's own programs (filters, SSH, GnuPG), some of them after every turn, and those
  * may open a window unless Git has a console to share with them (PLATFORM-004).
  */
 const ENDS_WITH_ENGINE: ReadonlySet<string> = new Set([
   "add",
+  "clone",
   "commit-tree",
   "fetch",
+  "lfs",
   "ls-remote",
   "push",
   "status",
@@ -168,7 +176,10 @@ function runGit(
   args: readonly string[],
   o: RunOptions,
 ): Promise<RunResult> {
-  const argv = [...PLATFORM_ARGS, ...SAFETY_ARGS, ...args];
+  // quirk: GIT-042
+  // Git LFS asks Git for its files with a pathspec that's a pattern: taken literally, it finds none.
+  const patterns = args[0] === "lfs" ? ["--no-literal-pathspecs"] : [];
+  const argv = [...PLATFORM_ARGS, ...SAFETY_ARGS, ...patterns, ...args];
   if (
     windowsCommandLineLength([binary, ...argv]) >
     WINDOWS_COMMAND_LINE_LIMIT - COMMAND_LINE_MARGIN
@@ -258,6 +269,8 @@ function runGit(
       outLen += b.length;
     });
     child.stderr.on("data", (b: Buffer) => {
+      o.onStderr?.(b.toString("utf8"));
+      while (o.onStderr && errLen >= MAX_STDERR) errLen -= err.shift()?.length ?? errLen;
       if (errLen < MAX_STDERR) {
         err.push(b);
         errLen += b.length;

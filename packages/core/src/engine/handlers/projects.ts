@@ -8,11 +8,14 @@ import {
   DEFAULT_WINDOW_CLOSE,
   type Project,
   type ProjectGitSetup,
+  type ProjectId,
   repoNameProblem,
   type Settings,
   type SettingsPatch,
   type Task,
 } from "@mythra/protocol";
+import { cloneProject, publishProject } from "../../remotes/projects.ts";
+import { gitProject } from "../../remotes/status.ts";
 import { upsertRow } from "../../store/sql.ts";
 import { applyBillingChoices, billingChoices } from "../billing-choice.ts";
 import { insideChats } from "../chats.ts";
@@ -191,10 +194,29 @@ export const projectHandlers: HandlerTable = {
     if (a.github && !hub?.makeRepository) throw unsupported("making a GitHub repository");
     const identity = async () => (await hub?.identity?.()) ?? null;
     const made = await createProjectFolder(git, a, identity, ctx.core.log);
-    const github = a.github && (await hub?.makeRepository?.({ ...made, name: a.github.name }));
+    const repo = { private: true, remote: "origin", ...made };
+    const github = a.github && (await hub?.makeRepository?.({ ...repo, name: a.github.name }));
     return onGlobal(ctx, async (tx, at) => {
       const p = await adopt(ctx, tx, at, made.folder, a.name);
       tx.result = { projectId: p.id, path: p.path, ...(github ? { github } : {}) };
+    });
+  },
+
+  /** A clone, adopted like `project.add`. A resend after the engine died finds the folder in use. */
+  "project.clone": async (ctx, a: { parent: string; source: string; name: string }) => {
+    refuseChatsFolder(ctx, a.parent);
+    const { folder, problem } = await cloneProject(ctx, a);
+    return onGlobal(ctx, async (tx, at) => {
+      const p = await adopt(ctx, tx, at, folder, a.name);
+      tx.result = { projectId: p.id, path: p.path, problem };
+    });
+  },
+
+  "project.publish": async (ctx, a: { projectId: ProjectId; name: string; private: boolean }) => {
+    const p = await gitProject(ctx.core, a.projectId);
+    const github = await publishProject(ctx, p, { name: a.name, private: a.private });
+    return onGlobal(ctx, (tx) => {
+      tx.result = { github };
     });
   },
 

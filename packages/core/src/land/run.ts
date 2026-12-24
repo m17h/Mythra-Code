@@ -8,15 +8,12 @@
 //   to) → the project's checks on exactly that tree → the target fast-forwards to it → the plan
 //   item's tick, when asked for (plans/tick.ts) → cleanup.
 // pr: the remote base, fetched into a private ref → the same plan, commit and checks → the push
-//   (its intent recorded first; an exact lease; never retried) → the pull request (intent first;
-//   gh's "already exists" is reused) → `prOpen`. `land.refresh` (refresh.ts) takes it from there.
+//   (its intent recorded first; an exact lease; never retried) → the pull request (open-pr.ts:
+//   intent first; one that's open already is reused) → `prOpen`. `land.refresh` (refresh.ts) takes it from there.
 import {
   commitTree,
-  createPullRequest,
   fastForwardCheckout,
   fetchBranch,
-  findPullRequest,
-  GhError,
   isGitError,
   type LandPlan,
   planLand,
@@ -34,9 +31,11 @@ import { advanceBranch, checkoutAt, folderOfBranch } from "./branch.ts";
 import { type Cleanup, type CleanupTarget, cleanUp } from "./cleanup.ts";
 import { ACTIVE_LAND, type Landable, landable, prFacts } from "./facts.ts";
 import { commitMine, withMineAside } from "./mine.ts";
+import { openPullRequest } from "./open-pr.ts";
 import {
   type LandPatch,
   LandStop,
+  landNeedsSignIn,
   landNotice,
   patchLand,
   releaseLand,
@@ -134,7 +133,8 @@ export class LandJob {
   fail(err: unknown): Promise<void> {
     const why = whyStopped(err);
     const lock = isGitError(err, "index-locked") ? (err.lockFile ?? undefined) : undefined;
-    return this.stop({ state: "failed", error: why, lock }, landWords.failed(why));
+    const signIn = landNeedsSignIn(err) ? (true as const) : undefined;
+    return this.stop({ state: "failed", error: why, lock, signIn }, landWords.failed(why));
   }
 
   /** Before each step that changes something: a closing engine stops the Land here. */
@@ -206,7 +206,7 @@ export class LandJob {
   async pullRequest(): Promise<void> {
     const { repo, branch } = this.x;
     const pr = await prFacts(this.core, repo, this.land.target);
-    if (!pr.available || !pr.repo || !pr.remote || !pr.base) {
+    if (!pr.tools || !pr.repo || !pr.remote || !pr.base) {
       throw new LandStop(pr.reason ?? landWords.noRemote);
     }
     const { remote, base } = pr;
@@ -245,42 +245,7 @@ export class LandJob {
     }
     await this.update({ push: { remote, branch, state: "pushed" }, step: "pullRequest" });
 
-    const repoName = `${pr.repo.owner}/${pr.repo.name}`;
-    const gh = this.core.ports.land.gh;
-    const open = await findPullRequest(gh, repo, { repo: pr.repo, head: branch, base });
-    let opened = open?.state === "OPEN" ? { ...open, existed: true } : null;
-    if (!opened) {
-      this.ready();
-      await this.update({ pr: { state: "intent", repo: repoName, base } });
-      const { title, body } = await this.message();
-      try {
-        opened = await createPullRequest(gh, repo, {
-          repo: pr.repo,
-          head: branch,
-          base,
-          title,
-          body,
-        });
-      } catch (err) {
-        // A timeout may have opened it: only a later look can tell (never a second create).
-        const unknown = err instanceof GhError && err.code === "timeout";
-        const error = unknown ? landWords.prUnknown : whyStopped(err);
-        const pr = unknown ? { state: "unknown" as const, repo: repoName, base } : undefined;
-        await this.stop({ state: "failed", error, pr }, landWords.failed(error));
-        return;
-      }
-    }
-    const done = {
-      state: "open" as const,
-      repo: repoName,
-      base,
-      url: opened.url,
-      number: opened.number,
-    };
-    await this.stop(
-      { state: "prOpen", pr: done },
-      landWords.prOpened(opened.number, name, opened.existed),
-    );
+    await openPullRequest(this, { pulls: pr.tools.pulls, repo: pr.repo, base, name });
   }
 
   /** The commit that lands: the source itself, or a merge the attempt's branch moves to. */

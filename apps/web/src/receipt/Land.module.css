@@ -34,6 +34,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* On a line of its own: what the target and its remote have. */
+.remote {
+  flex-basis: 100%;
+  font-size: var(--fs-meta);
+}
+
+.prTitle {
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.lineProblem {
+  display: block;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-meta);
+  color: var(--negative);
+}
+
+.lineAction {
+  display: block;
+  margin-top: var(--sp-6);
+}
+
 .label {
   margin-bottom: var(--sp-6);
   padding: 0;

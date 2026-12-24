@@ -24,12 +24,11 @@ export function folderNameProblem(name: string): string | null {
 }
 
 /**
- * Creates `<parent>/<name>`, runs `git init` in it and makes an empty first commit, so threads can
+ * Creates `<parent>/<name>` (`newFolder`), runs `git init` in it and makes an empty first commit, so threads can
  * have worktrees from the start. A user with no Git identity gets `identity`'s, in this
  * repository's own config, so later commits here work too. `committed` is false when Git wouldn't
  * (there's no identity at all); the project is made anyway, and its threads work in the folder until
- * there's a commit. The parent must be absolute and exist; its real path is used, so the new folder
- * is where it looks. An existing target is used only when it's an empty folder, so a retry after a
+ * there's a commit. An existing target is used only when it's an empty folder, so a retry after a
  * failed `git init` works and nothing is ever adopted by accident.
  */
 export async function createProjectFolder(
@@ -38,31 +37,10 @@ export async function createProjectFolder(
   identity: () => Promise<GitIdentity | null>,
   log: (message: string, err: unknown) => void,
 ): Promise<{ folder: string; committed: boolean }> {
-  const problem = folderNameProblem(a.name);
-  if (problem) throw refuse(problem);
-  if (!path.isAbsolute(a.parent)) throw refuse("choose the folder to create it in");
   if (!git.init) {
     throw new EngineError("CAPABILITY_UNSUPPORTED", "this engine can't create repositories");
   }
-  // quirk: PLATFORM-010
-  // realPath refuses network and device paths before touching them.
-  const parent = await git.realPath(a.parent).catch((err: unknown) => {
-    throw refuse(`${a.parent} doesn't exist`, err);
-  });
-  if (!(await lstat(parent)).isDirectory()) throw refuse(`${a.parent} isn't a folder`);
-  const target = path.join(parent, a.name);
-  try {
-    await mkdir(target);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
-      throw refuse(`can't create ${target}`, err);
-    }
-    const s = await lstat(target);
-    if (!s.isDirectory() || s.isSymbolicLink()) throw refuse(`${target} already exists`);
-    if ((await readdir(target)).length > 0) {
-      throw refuse(`${target} already exists and isn't empty; add it as a project instead`);
-    }
-  }
+  const { folder: target } = await newFolder(git, a);
   await git.init(target).catch((err: unknown) => {
     throw new EngineError("GIT_FAILED", `git init failed in ${target}`, {
       cause: err,
@@ -82,4 +60,38 @@ export async function createProjectFolder(
     log(`no first commit in ${target}`, err);
     return { folder: target, committed: false };
   }
+}
+
+/**
+ * The empty folder `<parent>/<name>`, made unless it's there already (`made`). The parent must be absolute
+ * and exist; its real path is used.
+ */
+export async function newFolder(
+  git: GitPort,
+  a: { parent: string; name: string },
+): Promise<{ folder: string; made: boolean }> {
+  const problem = folderNameProblem(a.name);
+  if (problem) throw refuse(problem);
+  if (!path.isAbsolute(a.parent)) throw refuse("choose the folder to create it in");
+  // quirk: PLATFORM-010
+  // realPath refuses network and device paths before touching them.
+  const parent = await git.realPath(a.parent).catch((err: unknown) => {
+    throw refuse(`${a.parent} doesn't exist`, err);
+  });
+  if (!(await lstat(parent)).isDirectory()) throw refuse(`${a.parent} isn't a folder`);
+  const target = path.join(parent, a.name);
+  try {
+    await mkdir(target);
+    return { folder: target, made: true };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
+      throw refuse(`can't create ${target}`, err);
+    }
+    const s = await lstat(target);
+    if (!s.isDirectory() || s.isSymbolicLink()) throw refuse(`${target} already exists`);
+    if ((await readdir(target)).length > 0) {
+      throw refuse(`${target} already exists and isn't empty; add it as a project instead`);
+    }
+  }
+  return { folder: target, made: false };
 }

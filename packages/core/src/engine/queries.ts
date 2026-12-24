@@ -8,9 +8,11 @@ import { searchFiles } from "../files/search.ts";
 import { previewChanges } from "../findings/request.ts";
 import { previewHandoff } from "../handoff/preview.ts";
 import { previewLand } from "../land/facts.ts";
+import { pullRequestInfo } from "../land/merge-pr.ts";
 import { readBoard } from "../plans/board.ts";
 import { listPlans } from "../plans/files.ts";
 import { previewTick } from "../plans/tick-facts.ts";
+import { remoteStatus } from "../remotes/status.ts";
 import { searchMessages } from "../search/search.ts";
 import type { Row } from "../store/messages.ts";
 import { previewUndo } from "../undo/plan.ts";
@@ -113,6 +115,10 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return previewUndo(core, p);
     case "land.preview":
       return previewLand(core, p);
+    case "land.pullRequest":
+      return pullRequestInfo(core, p);
+    case "git.remote":
+      return remoteStatus(core, p);
     case "github.status": {
       if ((await ports.git.hasIdentity?.()) ?? true) return { identity: "own" };
       return { identity: (await ports.features.github?.identity?.()) ? "github" : "none" };

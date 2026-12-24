@@ -1,0 +1,123 @@
+/* GitHub where it's needed: the sign-in beside what asked for it, and Clone's list and progress. */
+
+.signIn {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.problem {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--negative);
+}
+
+.repos {
+  display: grid;
+  max-height: 224px;
+  margin: 0;
+  padding: var(--sp-4);
+  overflow-y: auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.repo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-6) var(--sp-8);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-1);
+  text-align: left;
+}
+
+.repo:hover {
+  background: var(--fill-hover);
+}
+
+.repo[aria-pressed="true"] {
+  background: var(--fill-selected);
+}
+
+.repo:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.repoName {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repoDesc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repoTag {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.note {
+  margin: 0;
+  padding: var(--sp-6) var(--sp-8);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.progress {
+  display: grid;
+  gap: var(--sp-8);
+}
+
+.progressLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.step {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--fill-press);
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--key);
+}

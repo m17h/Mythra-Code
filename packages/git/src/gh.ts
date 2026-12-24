@@ -1,9 +1,9 @@
-// The GitHub CLI for Land's pull requests: is `gh` there and signed in, open a pull request, find
-// one, read its state. It never signs in and never changes gh's or Git's config; prompts are off and
+// The GitHub CLI, for pull requests when Mythra isn't signed in to GitHub itself (pulls.ts): is `gh`
+// there and signed in, open a pull request, find one, change its words. It never signs in and never changes gh's or Git's config; prompts are off and
 // every call has a deadline. A missing or signed-out gh is a reason to show, not an error to throw.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import type { GitHubRepo } from "./remote.ts";
+import type { GitHubRepo } from "./github-url.ts";
 import { type Env, gitChildEnv } from "./run.ts";
 
 export interface GhOptions {
@@ -19,7 +19,8 @@ interface GhResult {
   stderr: string;
 }
 
-export type GhErrorCode = "missing" | "timeout" | "failed";
+/** `signIn`: Mythra's own sign-in to GitHub ended, and signing in again is the way on. */
+export type GhErrorCode = "missing" | "timeout" | "failed" | "signIn";
 
 export class GhError extends Error {
   readonly code: GhErrorCode;
@@ -141,19 +142,19 @@ export interface PullRequest {
   state: "OPEN" | "CLOSED" | "MERGED";
 }
 
-function repoArg(repo: GitHubRepo): string {
+export function repoArg(repo: GitHubRepo): string {
   const path = `${repo.owner}/${repo.name}`;
   return repo.host === "github.com" ? path : `${repo.host}/${path}`;
 }
 
-function prFrom(raw: unknown): PullRequest | null {
+export function pullRequestFrom(raw: unknown): PullRequest | null {
   const p = raw as { number?: unknown; url?: unknown; state?: unknown };
   if (typeof p?.number !== "number" || typeof p.url !== "string") return null;
   const state = p.state === "MERGED" || p.state === "CLOSED" ? p.state : "OPEN";
   return { number: p.number, url: p.url, state };
 }
 
-function ghFailed(what: string, r: GhResult): GhError {
+export function ghFailed(what: string, r: GhResult): GhError {
   return new GhError("failed", `gh ${what}: ${firstLine(`${r.stderr}\n${r.stdout}`)}`, r.stderr);
 }
 
@@ -184,22 +185,18 @@ export async function findPullRequest(
   );
   if (r.code !== 0) throw ghFailed("pr list", r);
   const list = JSON.parse(r.stdout || "[]") as unknown[];
-  return list.length > 0 ? prFrom(list[0]) : null;
+  return list.length > 0 ? pullRequestFrom(list[0]) : null;
 }
 
-/** A pull request's state now. */
-export async function viewPullRequest(
+/** Replaces a pull request's title and body. */
+export async function updatePullRequest(
   gh: Gh,
   cwd: string,
-  o: { repo: GitHubRepo; number: number },
-): Promise<PullRequest> {
-  const r = await gh.run(
-    ["pr", "view", String(o.number), "--repo", repoArg(o.repo), "--json", "number,url,state"],
-    { cwd },
-  );
-  const pr = r.code === 0 ? prFrom(JSON.parse(r.stdout)) : null;
-  if (!pr) throw ghFailed("pr view", r);
-  return pr;
+  o: { repo: GitHubRepo; number: number; title: string; body: string },
+): Promise<void> {
+  const args = ["pr", "edit", String(o.number), "--repo", repoArg(o.repo), "--title", o.title];
+  const r = await gh.run([...args, "--body-file", "-"], { cwd, input: o.body });
+  if (r.code !== 0) throw ghFailed("pr edit", r);
 }
 
 // quirk: GIT-026

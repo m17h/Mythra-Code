@@ -29,7 +29,12 @@
               "login": "sam-example",
               "name": "Sam"
             },
-            "problem": null
+            "problem": null,
+            "clone": {
+              "name": "web",
+              "step": "downloading",
+              "percent": 42
+            }
           }
         }
       ]

@@ -1,15 +1,18 @@
 // The Land button on a kept attempt's Receipt (decisions/0010): one key button and a dialog with
-// the two ways to land, each shown unavailable with the engine's reason when it can't run (gh
-// missing or signed out, no GitHub remote, no branch checked out). Beside it: Check pull request
-// while one is open, and Hand to the agent after a conflict.
+// the two ways to land, each shown unavailable with the engine's reason when it can't run (not
+// signed in to GitHub, no GitHub remote, no branch checked out). Beside it: Merge pull request and Check
+// pull request while one is open, and Hand to the agent after a conflict.
 import type { EntityOf } from "@mythra/client";
-import { type ReactNode, useState } from "react";
+import type { ProjectId } from "@mythra/protocol";
+import { useState } from "react";
+import { remoteWords, useProjectRemote } from "../github/remote.ts";
+import { SignInHere } from "../github/SignInHere.tsx";
 import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { Checkbox } from "../ui/Checkbox.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import styles from "./Land.module.css";
-import { Choice } from "./LandChoice.tsx";
+import { Choice, Notice } from "./LandChoice.tsx";
 import {
   firstChoice,
   type LandMine,
@@ -22,6 +25,7 @@ import {
   startBlocked,
   startLabel,
 } from "./land.ts";
+import { MergePullRequest } from "./MergePullRequest.tsx";
 import { OwnChanges } from "./OwnChanges.tsx";
 import rc from "./Receipt.module.css";
 import { useLand } from "./useLand.ts";
@@ -82,6 +86,7 @@ export function LandActions({
           {button.phase === "running" ? "Landing" : "Land"}
         </Button>
       )}
+      <MergePullRequest thread={thread} />
       {look && (
         <Button
           busy={h.busy === "refresh"}
@@ -120,12 +125,20 @@ export function LandDialog({
       title={`Land attempt ${thread.label || ""}`.trim()}
       description="The project's checks run first, on exactly what would land. A conflict or a failed check stops it, with nothing landed."
     >
-      {open && <Body h={h} close={onClose} />}
+      {open && <Body projectId={thread.projectId} h={h} close={onClose} />}
     </Dialog>
   );
 }
 
-function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }) {
+function Body({
+  projectId,
+  h,
+  close,
+}: {
+  projectId: string;
+  h: ReturnType<typeof useLand>;
+  close: () => void;
+}) {
   const [chosen, setChosen] = useState<LandMode | null>(null);
   const [tick, setTick] = useState(true);
   const [as, setAs] = useState<LandMine["as"]>("setAside");
@@ -167,7 +180,7 @@ function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }
         )
       ) : (
         <>
-          <Route p={p} />
+          <Route p={p} projectId={projectId} />
           <fieldset className={styles.choices}>
             <legend className={styles.label}>How it lands</legend>
             <Choice
@@ -189,12 +202,13 @@ function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }
               title="Push and open a pull request"
               hint={
                 p.pr.available
-                  ? `Pushes ${p.branch} to ${p.pr.remote} and opens a pull request into ${p.pr.base} on ${p.pr.repo}, with gh.`
+                  ? `Pushes ${p.branch} to ${p.pr.remote} and opens a pull request into ${p.pr.base} on ${p.pr.repo}${p.pr.via === "gh" ? ", with the GitHub CLI" : ""}.`
                   : (p.pr.reason ?? "Not available now")
               }
               onPick={() => setChosen("pr")}
             />
           </fieldset>
+          {p.pr.signIn && <SignInHere onSignedIn={() => void h.load()} />}
           {own && (
             <OwnChanges
               own={own}
@@ -252,8 +266,9 @@ function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }
   );
 }
 
-/** Where it goes: the branch, the target, and how far apart they are. */
-function Route({ p }: { p: LandPreview }) {
+/** Where it goes: the branch, the target, and how far apart they are; and the target and its remote. */
+function Route({ p, projectId }: { p: LandPreview; projectId: string }) {
+  const remote = useProjectRemote(projectId as ProjectId).data;
   const s = p.patchStat;
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return (
@@ -267,18 +282,11 @@ function Route({ p }: { p: LandPreview }) {
         <span className={rc.neg}>−{s.deletions}</span>
         {p.behind > 0 && ` · ${p.target} has ${plural(p.behind, "commit")} it doesn't`}
       </span>
+      {remote?.remote && remote.branch === p.target && (
+        <span className={styles.remote} role="status">
+          {remoteWords(remote)}
+        </span>
+      )}
     </p>
-  );
-}
-
-function Notice({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
-  return (
-    <div className={styles.notice} role="status">
-      <div className={styles.noticeText}>
-        <strong>{title}</strong>
-        <span>{body}</span>
-      </div>
-      {children}
-    </div>
   );
 }

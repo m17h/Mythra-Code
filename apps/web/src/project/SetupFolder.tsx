@@ -1,11 +1,13 @@
 // The first step of Add project: a folder that exists, adopted with `project.add` (which makes a plain
-// folder a Git repository), or a new empty one made with `project.create`: always a Git repository, and a
-// private one on GitHub if asked (SetupGitHub.tsx). The desktop app adds "Browse…"; the engine says
+// folder a Git repository); a new empty one made with `project.create`: always a Git repository, and a
+// private one on GitHub if asked (SetupGitHub.tsx); or a repository to clone (SetupClone.tsx). The desktop
+// app adds "Browse…"; the engine says
 // what's wrong with a path. For a project that exists already, what the engine found in it.
 import type { ProjectId } from "@mythra/protocol";
 import { type FormEvent, type RefObject, useEffect, useId, useState } from "react";
 import { useCommand } from "../data/commands.ts";
 import type { CardOption } from "../settings/parts.tsx";
+import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { TextField } from "../ui/Field.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -14,8 +16,9 @@ import { useEngineQuery, useInstructions, useProjectTopic, useSkills } from "./d
 import { GitSetupOutcome } from "./GitSetupOutcome.tsx";
 import type { GitAdded } from "./gitSetup.ts";
 import styles from "./Layer.module.css";
-import { Cards, Group, Rows, SectionHead } from "./parts.tsx";
+import { Cards, Group, Problem, Rows, SectionHead } from "./parts.tsx";
 import { canPickFolder, pickFolder } from "./pickFolder.ts";
+import { CloneProgress, CloneSourceFields, useClone } from "./SetupClone.tsx";
 import {
   GitHubOutcome,
   GitHubRepoFields,
@@ -58,7 +61,7 @@ export function FolderStep({
   );
 }
 
-type Mode = "existing" | "create";
+type Mode = "existing" | "create" | "clone";
 
 const MODES: readonly CardOption<Mode>[] = [
   {
@@ -72,6 +75,12 @@ const MODES: readonly CardOption<Mode>[] = [
     desc: "An empty folder, set up as a Git repository.",
   },
 ];
+
+const CLONE: CardOption<Mode> = {
+  value: "clone",
+  title: "Clone a repository",
+  desc: "Copies one from GitHub to a new folder.",
+};
 
 function NewFolder({
   onAdded,
@@ -90,12 +99,21 @@ function NewFolder({
   const folder = path.trim();
   const newName = name.trim();
   const repo = useGitHubRepo(newName, mode === "create");
+  const clones = useCapability("remotes");
+  const clone = useClone(mode === "clone");
   const guess = folder.split(/[\\/]/).filter(Boolean).pop() ?? "";
   const sep = folder.includes("/") && !folder.includes("\\") ? "/" : "\\";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!folder || (mode === "create" && (!newName || repo.problem))) return;
     setBusy(true);
+    if (mode === "clone") {
+      const made = await clone.run(folder);
+      setBusy(false);
+      const { projectId, problem } = made ?? {};
+      if (projectId) onAdded(projectId, problem ? { state: "cloned", problem } : undefined);
+      return;
+    }
     if (mode === "existing") {
       const done = await add.run({ path: folder, ...(newName ? { name: newName } : {}) });
       setBusy(false);
@@ -116,7 +134,12 @@ function NewFolder({
         />
       )}
       <form id="setup-folder" className={`${styles.fields} ${styles.form}`} onSubmit={submit}>
-        <Cards label="Which folder" options={MODES} value={mode} onChange={setMode} />
+        <Cards
+          label="Which folder"
+          options={clones ? [...MODES, CLONE] : MODES}
+          value={mode}
+          onChange={setMode}
+        />
         {mode === "existing" ? (
           <>
             <FolderField
@@ -135,6 +158,33 @@ function NewFolder({
               autoComplete="off"
               onChange={(e) => setName(e.target.value)}
               hint="Optional. The folder's name if you leave it empty."
+            />
+          </>
+        ) : mode === "clone" && clone.running ? (
+          <CloneProgress clone={clone} />
+        ) : mode === "clone" ? (
+          <>
+            {clone.error && <Problem text={clone.error} />}
+            <CloneSourceFields clone={clone} />
+            <FolderField
+              label="Clone into"
+              value={path}
+              onChange={setPath}
+              error={undefined}
+              hint="The folder the new one goes in."
+              pickTitle="Choose where to put the repository"
+            />
+            <TextField
+              label="Folder name"
+              placeholder="my-app"
+              value={clone.name}
+              autoComplete="off"
+              onChange={(e) => clone.setName(e.target.value)}
+              hint={
+                folder && clone.name
+                  ? `Creates ${folder.replace(/[\\/]+$/, "")}${sep}${clone.name}`
+                  : "The repository's name until you change it."
+              }
             />
           </>
         ) : (

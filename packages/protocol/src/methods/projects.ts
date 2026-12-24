@@ -19,7 +19,7 @@ import {
   RunFindId,
   ThreadId,
 } from "../ids.ts";
-import { Count, Empty, ProviderId } from "../primitives.ts";
+import { Count, Empty, GitOid, ProviderId } from "../primitives.ts";
 import { command, none, opt, req } from "./define.ts";
 
 /**
@@ -29,7 +29,7 @@ import { command, none, opt, req } from "./define.ts";
  */
 export const ProjectGitHub = z.object({
   state: z.enum(["created", "notCreated", "unsure"]),
-  /** The repository's page, when `gh` gave it. */
+  /** The repository's page. */
   url: z.string().nullable(),
   /** What went wrong, as a sentence to show. */
   problem: z.string().nullable(),
@@ -100,6 +100,53 @@ export const projectCommands = {
       github: z.object({ name: z.string().min(1).max(100) }).optional(),
     }),
     z.object({ projectId: ProjectId, path: z.string(), github: ProjectGitHub.optional() }),
+  ),
+  /**
+   * Clones a repository into the new folder `name` in `parent`, with its Git LFS files, and adopts it.
+   * `source`: `owner/name` on GitHub, or a URL. Answers when it's done; the `github` topic says how far it
+   * is, and `github.cancelClone` stops it. One at a time. When it fails or is stopped, the folder is
+   * removed again. `problem`: the project is there, but something about it isn't (its LFS files).
+   */
+  "project.clone": command(
+    "host",
+    none,
+    z.object({
+      parent: z.string().min(1),
+      source: z.string().min(1).max(2_000),
+      name: z.string().min(1).max(255),
+    }),
+    z.object({ projectId: ProjectId, path: z.string(), problem: z.string().nullable() }),
+  ),
+  /**
+   * Makes a GitHub repository for a project that has none, adds it as a remote (`origin`, or `github` when
+   * that's taken), and pushes the branch checked out in the project folder. Refused unless the project
+   * has a branch with a commit and no remote on GitHub.
+   */
+  "project.publish": command(
+    "host",
+    none,
+    z.object({ projectId: ProjectId, name: z.string().min(1).max(100), private: z.boolean() }),
+    z.object({ github: ProjectGitHub }),
+  ),
+  /**
+   * Pushes the project folder's branch to its remote: exactly `commit`, if the remote branch is still at
+   * `tip` (both from `git.remote`). Never forced, asked once. `rejected`: the remote moved, and nothing
+   * was pushed. `unknown`: no answer came in time. `failed`: `problem` says why.
+   */
+  "git.push": command(
+    "host",
+    none,
+    z.object({
+      projectId: ProjectId,
+      branch: z.string().min(1),
+      commit: GitOid,
+      tip: GitOid.nullable(),
+    }),
+    z.object({
+      state: z.enum(["pushed", "rejected", "unknown", "failed"]),
+      problem: z.string().nullable(),
+      signIn: z.boolean(),
+    }),
   ),
   "project.update": command(
     "host",

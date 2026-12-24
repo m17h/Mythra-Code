@@ -68,7 +68,7 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
   }
   if (a.mode === "pr") {
     const pr = await prFacts(core, x.repo, facts.target);
-    if (!pr.available) throw invalidState("prUnavailable", pr.reason ?? landWords.noRemote);
+    if (!pr.tools) throw invalidState("prUnavailable", pr.reason ?? landWords.noRemote);
   }
   // One Land per command: its id is the command's, so a retry names the same Land.
   const landId = `lnd_${ctx.cmd.id.replace(/[^0-9A-Za-z]/g, "")}`;
@@ -97,6 +97,7 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
         state: "checking",
         step: null,
         source: facts.head as string,
+        ...(a.mode === "pr" && open?.prWords ? { prWords: open.prWords } : {}),
         ...(a.mode === "merge" && a.tickPlan ? { tickPlan: true as const } : {}),
         ...(a.mine && inTheWay.length > 0 ? { mine: a.mine } : {}),
         ...(setAside.length > 0 ? { setAside } : {}),

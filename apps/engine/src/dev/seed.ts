@@ -12,9 +12,10 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { engine } from "@mythra/core";
-import type { ProviderInfo, ThreadSnapshot } from "@mythra/protocol";
+import type { GitHubStatus, ProviderInfo, ThreadSnapshot } from "@mythra/protocol";
 import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
 import { CHAT_LINKS_TURN, CHAT_QUESTION_TURN } from "./chat-scripts.ts";
+import type { FakeGitHub } from "./fake-github.ts";
 import { samplePng } from "./sample-png.ts";
 import * as S from "./scripts.ts";
 import { seedAccounts } from "./seed-accounts.ts";
@@ -37,12 +38,28 @@ export class Seeder {
   readonly #e: engine.Engine;
   readonly #slots: Slots;
   readonly #log: (line: string) => void;
+  readonly #github: FakeGitHub;
   readonly #clients: Client[] = [];
 
-  constructor(e: engine.Engine, slots: Slots, log: (line: string) => void) {
+  constructor(e: engine.Engine, slots: Slots, github: FakeGitHub, log: (line: string) => void) {
     this.#e = e;
     this.#slots = slots;
+    this.#github = github;
     this.#log = log;
+  }
+
+  /** Signs in to the stand-in GitHub, whose page is approved at once. */
+  async signIn(): Promise<void> {
+    await ok(this.#e, "github.signIn", {});
+    for (;;) {
+      const { snapshot } = await this.#e.snapshot("github");
+      if ((snapshot as { status: GitHubStatus }).status.state === "signedIn") return;
+      await new Promise((done) => setTimeout(done, 20));
+    }
+  }
+
+  async signOut(): Promise<void> {
+    await ok(this.#e, "github.signOut", {});
   }
 
   async run(projectsDir: string): Promise<void> {
@@ -132,7 +149,7 @@ export class Seeder {
     // Land's scenes last: they move acme-web's main. A failure there leaves the rest usable.
     const land = { ...this.#scene(), projectId: web, dir: join(projectsDir, "acme-web") };
     const apiAt = { projectId: api, dir: join(projectsDir, "billing-api") };
-    await seedLand({ ...land, api: apiAt }).catch((err: Error) =>
+    await seedLand({ ...land, api: apiAt, github: this.#github }).catch((err: Error) =>
       this.#log(`seed: Land scenes skipped: ${err.message}`),
     );
   }

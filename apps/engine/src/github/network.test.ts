@@ -1,0 +1,139 @@
+// Mythra's token in real Git commands, against the stand-in GitHub (real Git over HTTP and a Git LFS
+// server that only take the token): a push uploads the Git LFS files, a clone gets them, no hook runs with
+// the token, and it's in no file, argument or error afterwards.
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type CloneProgress,
+  cloneRepository,
+  createGit,
+  pushBranch,
+  resolveCommit,
+  withGitHub,
+} from "@mythra/git";
+import { initRepo } from "@mythra/git/testing";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { type FakeGitHub, fakeGitHub } from "../dev/fake-github.ts";
+
+const TOKEN = "gho_onlyfortests";
+const hasLfs = spawnSync("git", ["lfs", "version"], { windowsHide: true }).status === 0;
+
+let home: string;
+let hub: FakeGitHub;
+let signedIn: boolean;
+
+const sh = (cwd: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+const git = () =>
+  withGitHub(createGit(), {
+    site: hub.site.web,
+    token: async () => (signedIn ? TOKEN : null),
+    renew: async () => null,
+  });
+/** Everything in the files under `dir`, as text. */
+const contents = (dir: string) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => readFileSync(join(e.parentPath, e.name), "latin1"))
+    .join("\n");
+
+beforeEach(async () => {
+  home = mkdtempSync(join(tmpdir(), "mythra-network-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("XDG_CONFIG_HOME", join(home, "xdg"));
+  vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+  // The user's own helper: asked only without Mythra's sign-in, and never given the token to keep.
+  writeFileSync(
+    join(home, ".gitconfig"),
+    '[credential]\n\thelper = "!f() { echo \\"$1\\" >> \\"$HOME/helper.log\\"; cat >> \\"$HOME/helper.log\\"; }; f"\n',
+  );
+  hub = await fakeGitHub(home);
+  hub.tokens = [TOKEN];
+  signedIn = true;
+});
+afterEach(async () => {
+  await hub.close();
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+});
+
+async function project(name: string): Promise<{ dir: string; push(): Promise<string> }> {
+  const dir = join(home, name);
+  mkdirSync(dir);
+  writeFileSync(join(dir, "notes.txt"), "hello\n");
+  initRepo(dir);
+  await hub.addRepo(`acme/${name}`);
+  sh(dir, "remote", "add", "origin", `${hub.site.web}/acme/${name}.git`);
+  const push = async () =>
+    pushBranch(git(), dir, {
+      remote: "origin",
+      branch: "main",
+      commit: await resolveCommit(createGit(), dir, "HEAD"),
+      expected: null,
+    });
+  return { dir, push };
+}
+
+// quirk: GIT-039
+it("pushes with the token, runs no hook with it, and says so when it can't", async () => {
+  const { dir, push } = await project("web");
+  for (const hook of ["pre-push", "reference-transaction"]) {
+    const file = join(dir, ".git", "hooks", hook);
+    mkdirSync(join(dir, ".git", "hooks"), { recursive: true });
+    writeFileSync(file, `#!/bin/sh\nenv >> "$HOME/hook.log"\n`);
+    chmodSync(file, 0o755);
+  }
+  expect(await push()).toBe("pushed");
+  const head = sh(dir, "rev-parse", "HEAD");
+  expect(sh(hub.repoDir("acme/web"), "rev-parse", "main")).toBe(head);
+  expect(existsSync(join(home, "hook.log"))).toBe(false);
+  expect(existsSync(join(home, "helper.log"))).toBe(false);
+  expect(contents(join(dir, ".git"))).not.toContain(TOKEN);
+
+  sh(dir, "commit", "-q", "--allow-empty", "-m", "more");
+  hub.denyPush = true;
+  await expect(push()).rejects.toMatchObject({ code: "github-denied" });
+  signedIn = false;
+  await expect(push()).rejects.toMatchObject({ code: "github-sign-in" });
+  expect(readFileSync(join(home, "helper.log"), "utf8")).not.toContain(TOKEN);
+});
+
+// quirk: GIT-041
+// quirk: GIT-042
+it.skipIf(!hasLfs)("uploads Git LFS files with a push, and a clone has them", async () => {
+  const { dir, push } = await project("art");
+  sh(dir, "lfs", "install", "--local");
+  sh(dir, "lfs", "track", "*.bin");
+  const big = "a large file\n".repeat(1000);
+  writeFileSync(join(dir, "picture.bin"), big);
+  sh(dir, "add", ".");
+  sh(dir, "commit", "-q", "-m", "Add a picture");
+  const config = readFileSync(join(dir, ".git", "config"), "utf8");
+  expect(await push()).toBe("pushed");
+  expect([...hub.lfs.files.values()].map(String)).toEqual([big]);
+  expect(readFileSync(join(dir, ".git", "config"), "utf8")).toBe(config);
+
+  const target = join(home, "copy");
+  const seen: CloneProgress["step"][] = [];
+  const url = `${hub.site.web}/acme/art.git`;
+  const clone = { url, target, signal: new AbortController().signal };
+  const r = await cloneRepository(git(), { ...clone, onProgress: (p) => seen.push(p.step) });
+  expect(r).toEqual({ lfsProblem: null });
+  expect(readFileSync(join(target, "picture.bin"), "utf8")).toBe(big);
+  expect(sh(target, "status", "--porcelain")).toBe("");
+  expect(sh(target, "remote", "get-url", "origin")).toBe(url);
+  // A slow Git also says how far it is with the other steps.
+  expect(seen).toEqual(expect.arrayContaining(["connecting", "downloading", "largeFiles"]));
+  expect(contents(join(target, ".git"))).not.toContain(TOKEN);
+});

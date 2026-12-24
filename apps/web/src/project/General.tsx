@@ -5,6 +5,7 @@ import { plain } from "../newthread/plain.ts";
 import { Button } from "../ui/Button.tsx";
 import { EditableCommand } from "./Commands.tsx";
 import { useAgentConfig, useProjectTopic } from "./data.ts";
+import { GitHubGroup } from "./GitHubGroup.tsx";
 import { SET_UP_GIT, setupText, useSetUpGit } from "./gitSetup.ts";
 import { useProjectNav } from "./nav.ts";
 import { accessTitle } from "./Policies.tsx";
@@ -64,6 +65,7 @@ export function GeneralSection({ projectId }: { projectId: ProjectId }) {
         </Rows>
         {update.error && <Problem text={update.error} />}
       </Group>
+      {project && <GitHubGroup key={String(project.hasCommit)} project={project} />}
       <Group title="Agents">
         <Rows>
           <Row

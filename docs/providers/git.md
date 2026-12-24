@@ -75,8 +75,8 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Seen in: 1.x
 - Symptom: A network Git command (fetch, push) waits on a terminal or Git Credential Manager prompt that
   nobody can see.
-- Handling: For network commands set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=Never`; set
-  `GIT_ASKPASS=` when the operation must not prompt. Bound the command by a deadline and kill its tree
+- Handling: Every network command runs through `runNetwork`, which sets `GIT_TERMINAL_PROMPT=0`,
+  `GCM_INTERACTIVE=Never` and an empty `GIT_ASKPASS`. Bound the command by a deadline and kill its tree
   (credential helpers are descendants).
 - Proof: fixture remote over a local `http` server that returns 401; the push fails fast with a clear error.
 - Last known versions: Git 2.4x, GCM 2.x
@@ -246,6 +246,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   intended object and treat that as success. Record the published object in the effective fetch mapping
   only if no newer observation exists. Revalidate the whole snapshot under the mutation lock before any
   network process.
+  Git LFS files go up first (GIT-041), and Mythra's pushes run no hooks (`--no-verify`).
 - Proof: Git safety test against a local bare remote: concurrent push between check and push → lease
   refusal; simulated timeout after landing → reported as published.
 - Last known versions: Git 2.4x
@@ -412,7 +413,8 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Source: `packages/git/src/files.ts`, `packages/core/src/files/search.ts`.
 
 ### GIT-026 — `gh pr create` isn't idempotent, and asks questions unless told not to
-- Status: active
+- Status: active. gh is only the fallback: with Mythra's sign-in, pull requests go through GitHub's REST API, whose
+  `POST /pulls` answers 422 "already exists" and is handled the same way
 - Seen in: 2.0 (M4.8 Land), gh 2.97
 - Symptom: A second `gh pr create` for a branch that already has an open pull request exits 1 with
   `a pull request for branch "<head>" into branch "<base>" already exists:` and the URL on stderr. A
@@ -584,31 +586,34 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   the first push come after it, and can each fail while the repository exists.
 - Handling: Asked once, with a 60 s limit. No answer or a 5xx is `unsure`, and the UI says to look on GitHub first.
   Only a 401, where nothing was made, is asked once more, with a renewed token (GIT-038). A connection that was
-  never made is `notCreated`. The remote is added and the first commit pushed by a `git push -u` of its own,
-  once, with a 60 s limit (GIT-036). When that fails the repository is still `created`, with a problem that says
-  nothing was pushed. Names are checked first (`repoNameProblem`).
+  never made is `notCreated`. The remote is added and the branch pushed by a `git push -u` of its own,
+  once, with a 10-minute limit (GIT-036), its Git LFS files first (GIT-041). When that fails the repository is still
+  `created`, with a problem that says nothing was pushed. Names are checked first (`repoNameProblem`).
 - Proof: `apps/engine/src/features/github.test.ts`, "says what became of the repository, and asks GitHub only
   once"; `packages/protocol/src/github-name.test.ts`.
 - Last known versions: GitHub REST API, 2026-12
 - Removal condition: GitHub makes creating a repository idempotent.
 - Source: `apps/engine/src/github/repository.ts`
 
-### GIT-036 — Git has no sign-in for a repository Mythra made
+### GIT-036 — Git has no sign-in for GitHub, or another account's
 - Status: active
 - Seen in: 2.0 (M7.8 F7, 2026-12-22)
 - Symptom: Git may have no sign-in for github.com, or another account's, and then an HTTPS push asks or fails. A
   token in the URL ends up in `.git/config`, one in `-c http.extraHeader` on a command line. The user's own helpers
   store what worked.
-- Handling: For the one push, `credential.<site>.helper` is set through `GIT_CONFIG_COUNT` in the command's
+- Handling: For each network command to GitHub, `credential.<site>.helper` is set through `GIT_CONFIG_COUNT` in the command's
   environment (the same as `git -c`): an empty value first, which drops the user's own helpers, so none of them
   keeps the token, then a shell function that answers `get` with the variable the token is in. The helper's text
   has only the variable's name. The token is never on a command line, in a file or in config, and only that
-  command's own processes have it in their environment. `--no-verify`, so no hook runs with it.
+  command's own processes have it in their environment; the project's hooks don't run (GIT-039). A remote with an SSH
+  address is reached over https for that command, by an `insteadOf` for exactly its URL. A user's own `insteadOf`
+  for exactly that URL wins, and then no token is offered. The token goes to `site` only.
 - Proof: `apps/engine/src/features/github.test.ts`, "makes a private repository and pushes to it, with no secret
-  anywhere else" (Git's real `http-backend` behind the token).
+  anywhere else" (Git's real `http-backend` behind the token); `packages/git/src/network.test.ts`, "signs in to %s,
+  over https, with the token only in the environment".
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: none.
-- Source: `packages/git/src/first-commit.ts`
+- Source: `packages/git/src/network.ts`
 
 ### GIT-037 — GitHub's browser sign-in comes back to a port of this computer
 - Status: active
@@ -644,6 +649,84 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: GitHub, 2026-12
 - Removal condition: none.
 - Source: `apps/engine/src/github/tokens.ts`, `apps/engine/src/features/github.ts`
+
+### GIT-039 — A hook, or maintenance Git leaves running, would have the sign-in
+- Status: active
+- Seen in: 2.0 (2026-12-23), from Git's documented behaviour, and in the test
+- Symptom: Git runs a repository's hooks (`pre-push`, `reference-transaction`, `post-checkout`) and `git maintenance`
+  with the command's own environment, which has the token (GIT-036). A hook is the project's code. A network command
+  that GitHub refuses says so in many ways, and one that failed for another reason may have worked.
+- Handling: `runNetwork` is the one place fetch, push, clone, `ls-remote` and Git LFS run. Signed in, a command has
+  `core.hooksPath=/dev/null`, `maintenance.auto=false`, `gc.auto=0` and `GIT_TRACE_REDACT=1`. Only a command GitHub
+  turned away over who's asking runs again: with a renewed token, then with Git's own credentials, each once, all
+  within one limit. Then it's `github-sign-in` ("Sign in to GitHub in Mythra to use acme/web.") or `github-denied`,
+  with GitHub's words. A push that failed over anything else is never repeated.
+- Proof: `packages/git/src/network.test.ts`; `apps/engine/src/github/network.test.ts`, "pushes with the token, runs no
+  hook with it, and says so when it can't".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/network.ts`
+
+### GIT-040 — GitHub refuses a push that changes workflow files without the `workflow` scope
+- Status: active
+- Seen in: 2.0 (2026-12-23), from GitHub's docs; a real push wasn't run
+- Symptom: An OAuth App's token with `repo` alone can't push a commit that changes a file in `.github/workflows`:
+  "refusing to allow an OAuth App to create or update workflow `…` without `workflow` scope". The rest of the push
+  is refused with it. A sign-in made before Mythra asked for the scope still lacks it.
+- Handling: Mythra asks for `repo workflow`. When GitHub refuses over it, and Git's own credentials don't get in
+  either, the message says to sign out and in again.
+- Proof: `packages/git/src/network.test.ts`, "says how to get past a sign-in that doesn't cover workflows".
+- Last known versions: GitHub, 2026-12
+- Removal condition: GitHub drops the scope.
+- Source: `packages/git/src/network.ts`, `apps/engine/src/github/browser-flow.ts`
+
+### GIT-041 — A push without hooks leaves the Git LFS files behind
+- Status: active
+- Seen in: 2.0 (2026-12-23)
+- Symptom: Commits hold only pointers to Git LFS files. The `pre-push` hook that Git LFS installs uploads the files,
+  and Mythra pushes with `--no-verify`. GitHub then refuses the push (GH008), and other servers take commits whose
+  files nobody else can get.
+- Handling: Hooks stay off, since they're the project's code and would have the token (GIT-039). Before each push
+  Mythra runs what that hook runs, `git lfs pre-push <remote>` with the hook's input, signed in the same way, for up to
+  30 minutes. When a file is missing or doesn't go up, or Git LFS isn't installed and the commit's `.gitattributes`
+  needs it, nothing is pushed and the message says why. Only the top `.gitattributes`, or files stored for Git LFS
+  in the repository, make it run.
+- Proof: `packages/git/src/lfs.test.ts` and `apps/engine/src/github/network.test.ts`, both with the real Git LFS,
+  skipped where it isn't installed.
+- Last known versions: git-lfs 3.7.1, Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/lfs.ts`
+
+### GIT-042 — A clone fails over one large file, and `git lfs pull` can do nothing and say it worked
+- Status: active
+- Seen in: 2.0 (2026-12-23)
+- Symptom: Git LFS downloads during the checkout, so one file that can't be had fails the whole clone after all the
+  rest arrived. And Mythra runs Git with `--literal-pathspecs`, which `git lfs pull` inherits: its own patterns
+  then match nothing, every file stays a pointer and it exits 0.
+- Handling: The clone runs with `GIT_LFS_SKIP_SMUDGE=1`. Then, when any `.gitattributes` asks for Git LFS,
+  `git lfs install --local` and `git lfs pull`; if those fail the project is still made and says what's missing. Every
+  `git lfs` command runs with `--no-literal-pathspecs`. A clone that stands still for 2 minutes ends, and the folder of
+  one that fails or is stopped goes (PLATFORM-096).
+- Proof: `apps/engine/src/github/network.test.ts` (the cloned file's content); `apps/engine/src/features/remotes.test.ts`,
+  "clones a repository of the account's as a new project, and leaves nothing when it can't".
+- Last known versions: git-lfs 3.7.1, Git 2.53.0.windows.1
+- Removal condition: Git LFS ignores `GIT_LITERAL_PATHSPECS`.
+- Source: `packages/git/src/clone.ts`, `packages/git/src/run.ts`
+
+### GIT-043 — Merging a pull request can't be taken back, and its answer can get lost
+- Status: active
+- Seen in: 2.0 (2026-12-23), from GitHub's docs
+- Symptom: `PUT /repos/{owner}/{repo}/pulls/{n}/merge` merges whatever the head is by then, unless `sha` names it.
+  A request that timed out may have merged it, and a second one is refused with 405. Only GraphQL
+  (`viewerDefaultMergeMethod`) has the way GitHub's own button starts on.
+- Handling: The user confirms one method and one head, which goes along as `sha`; a 409 means new commits came and
+  nothing was merged. The intent is recorded first and GitHub is asked once. No answer is `unknown`, and
+  `land.refresh` finds out. When GitHub refuses, Mythra looks whether it's merged already before it says so.
+- Proof: `apps/engine/src/features/remotes.test.ts`, "opens a pull request and merges it once confirmed, all with the
+  sign-in; then main follows".
+- Last known versions: GitHub REST API, 2026-12
+- Removal condition: Never.
+- Source: `apps/engine/src/github/pulls.ts`, `packages/core/src/land/merge-pr.ts`
 
 ### GIT-044 — A first commit of a folder nobody reviewed can take secrets and huge files
 - Status: active

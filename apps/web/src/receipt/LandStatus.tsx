@@ -8,12 +8,14 @@ import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { GitFix } from "../git/GitFix.tsx";
 import { RemoveLock } from "../git/RemoveLock.tsx";
+import { SignInHere } from "../github/SignInHere.tsx";
 import { PlanTickRow } from "../plan/PlanTickRow.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import styles from "./Land.module.css";
 import { inventoryLines, type Land, landLine } from "./land.ts";
+import { PushLanded } from "./PushLanded.tsx";
 import rc from "./Receipt.module.css";
 
 type Thread = EntityOf<"thread">;
@@ -30,11 +32,16 @@ export function LandStatus({ thread }: { thread: Thread }) {
         Land <span className={rc.meta}>{how}</span>
       </h2>
       <div className={rc.rows}>
-        <div className={land.lock ? `${styles.line} ${styles.tall}` : styles.line}>
+        <div className={land.lock || land.signIn ? `${styles.line} ${styles.tall}` : styles.line}>
           <StateGlyph kind={line.glyph} label={line.word} />
           <span className={styles.lineText} role="status">
             {line.text}
             {land.lock && <RemoveLock threadId={thread.id} lock={land.lock} />}
+            {land.signIn && (
+              <span className={styles.lineAction}>
+                <SignInHere />
+              </span>
+            )}
           </span>
           <PullRequestLink land={land} />
         </div>
@@ -46,6 +53,9 @@ export function LandStatus({ thread }: { thread: Thread }) {
           .map((e) => (
             <SetAside key={e.stash} threadId={thread.id} entry={e} />
           ))}
+        {land.state === "landed" && land.mode === "merge" && (
+          <PushLanded projectId={thread.projectId} target={land.target} />
+        )}
         <PlanTickRow thread={thread} />
         {inv.removed.length > 0 && <List title="Removed" items={inv.removed} />}
         {inv.kept.length > 0 && <List title="Kept" items={inv.kept} />}

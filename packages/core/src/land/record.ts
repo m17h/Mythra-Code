@@ -1,6 +1,6 @@
 // The thread's Land record (`Thread.land`), its timeline notices and its Git-op leases. All of it
 // changes only inside the thread's actor, so a Land's state commits with the thread's revision.
-import { isGitError } from "@mythra/git";
+import { GhError, isGitError } from "@mythra/git";
 import type { Checkout, LandRecord } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
 import { releaseGitOp } from "../engine/git-ops.ts";
@@ -36,6 +36,10 @@ export function landNotice(s: ThreadStep, text: string, lock?: string): void {
 export function releaseLand(core: EngineCore, s: ThreadStep, c: Checkout): Promise<void> {
   return releaseGitOp(s, core.store, c, "land", (id) => core.wakeLeaseWaiters(id));
 }
+
+/** Whether signing in to GitHub in Mythra is what `err` asks for. */
+export const landNeedsSignIn = (err: unknown): boolean =>
+  isGitError(err, "github-sign-in") || (err instanceof GhError && err.code === "signIn");
 
 /** Why a step failed, in a sentence for the notice. */
 export function whyStopped(err: unknown): string {

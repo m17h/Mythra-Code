@@ -58,7 +58,8 @@ export async function latestOf(
     return { from: "remote", commit: tip, upstream, ahead: Number(count) || 1 };
   } catch (err) {
     if (!isGitError(err)) throw err;
-    const refused = REFUSED.test(err.stderr);
+    const refused =
+      err.code === "github-sign-in" || err.code === "github-denied" || REFUSED.test(err.stderr);
     const why = err.code === "timeout" ? "timeout" : refused ? "refused" : "failed";
     return { from: "unreached", commit, upstream, why };
   }
