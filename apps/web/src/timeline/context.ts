@@ -14,6 +14,8 @@ export interface TimelineEnv {
   /** Opens a detected link: a URL, or a file in the editor (host.openInEditor). */
   openLink(link: TextLink): void;
   openThread?: ((threadId: string) => void) | undefined;
+  /** Opens the Agents panel on the sub-agents a turn started. */
+  showAgents?: ((turnId: string) => void) | undefined;
   /** Sends a message to this thread's agent (turn.send); absent without the scope. */
   sendMessage?: ((text: string) => void) | undefined;
   /** Asks the user to open a link in an agent's page (visuals/PageLinks.tsx). */

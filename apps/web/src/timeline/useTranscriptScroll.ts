@@ -52,7 +52,7 @@ const ESTIMATE: Record<Row["kind"] | "live", number> = {
   notice: 36,
   request: 36,
   report: 36,
-  agents: 64,
+  agents: 36,
   native: 36,
   launched: 36,
   ended: 40,
@@ -94,10 +94,6 @@ export function useTranscriptScroll({
   const state = useRef(initialStick);
   const [stuck, setStuck] = useState(true);
   const [below, setBelow] = useState(false);
-  // Room past the end for the agents at work, which lie over the bottom of the view. What they need now,
-  // and what the list has: that never shrinks under what you're looking at.
-  const needed = useRef(0);
-  const [room, setRoom] = useState(0);
   const lastTop = useRef(0);
   const bar = useRef<ScrollbarFade>(undefined);
   const dispatch = (e: StickEvent) => {
@@ -114,7 +110,7 @@ export function useTranscriptScroll({
     estimateSize: (i) => ESTIMATE[rows[i]?.kind ?? "live"],
     getItemKey: keyAt,
     paddingStart: PAD_TOP + (hasMore ? OLDER_H : 0),
-    paddingEnd: PAD_END + room,
+    paddingEnd: PAD_END,
     anchorTo: "end",
     scrollEndThreshold: stuck ? AT_END_PX : NEVER,
     overscan: 6,
@@ -143,17 +139,6 @@ export function useTranscriptScroll({
     el.scrollTop = el.scrollHeight;
     // The scroll event it causes isn't the user's, and doesn't show the scrollbar.
     lastTop.current = el.scrollTop;
-  };
-
-  /**
-   * The agents at work take `px` at the bottom of the view, or give it back. Their coming and going moves
-   * nothing, as with what an agent writes. `opened`: they were there when the thread opened, at its end.
-   */
-  const takeRoom = (px: number, opened: boolean) => {
-    needed.current = px;
-    if (px <= room) return;
-    if (!opened) dispatch({ type: "agent" });
-    setRoom(px);
   };
 
   // The agent wrote something: let go of the end now, before it's measured. Setting state here draws
@@ -212,16 +197,11 @@ export function useTranscriptScroll({
     dispatch({ type: "scroll", metrics, previousTop: lastTop.current });
     lastTop.current = metrics.top;
     if (metrics.top < OLDER_AT) older?.();
-    // Scrolled above it: spare room can go without moving anything.
-    const spare = room - needed.current;
-    if (spare > 0 && metrics.height - metrics.client - metrics.top >= spare)
-      setRoom(needed.current);
     if (state.current.stuck) settle();
   };
 
   const jump = () => {
     dispatch({ type: "jump" });
-    setRoom(needed.current);
     if (count) list.scrollToIndex(count - 1, { align: "end" });
     requestAnimationFrame(() => {
       if (state.current.stuck) toEnd();
@@ -244,7 +224,6 @@ export function useTranscriptScroll({
     /** The end is in view, so what takes room around the conversation keeps it there. */
     atEnd: stuck || !below,
     jump,
-    takeRoom,
     /** Stop following the end: the user asked to be somewhere else. */
     leave: () => {
       dispatch({ type: "leave" });

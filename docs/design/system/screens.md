@@ -181,7 +181,7 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
    inside a code block). Only `http` and `https`. A click opens your browser without asking; the app
    never goes there itself. Where the words differ from the address, hover or focus shows the
    address, and where they name another site, a small dialog shows the address and asks first.
-4. **The agents record**, where the agent started sub-agents (below).
+4. **The agents' line**, where the agent started sub-agents: "3 agents working · 1 waiting" ([below](#agents-at-work)).
 5. **The request card**, only ever for the thread's own agent (decision 0006): `--accent-soft`, hairline
    `--accent-line`, `--r-lg`, 16 px padding. Head: the dot, "**Opus** wants to run a command", "just
    now". Then why (`--fs-row`, `--text-2`), the exact command in a command well with its folder (and
@@ -210,8 +210,7 @@ Nothing above the conversation but the toolbar (rule 18). The timeline, top to b
 8. **The live line** while it works: spinner, what it's doing ("Waiting on 6 agents"), elapsed time from
    the engine's timestamp, `--text-3`. Needs you: `--accent-text`.
 
-The column is `--measure` wide, starts 32 px under the toolbar, and its top 16 px fade. Over its bottom edge lie
-[the agents at work](#agents-at-work), while there are any. Then the composer.
+The column is `--measure` wide, starts 32 px under the toolbar, and its top 16 px fade. Then the composer.
 
 **Toolbar here:** sidebar toggle · project / **title ⌄** (opens About this thread) · checkout chip · Run
 control · terminal · **Share** (icon, tooltip) · ⋯ (Rename, Fork, Copy link, Share…, Archive) · | · Agents.
@@ -308,7 +307,7 @@ another attempt, hang under the thread's first message.
 
 [`#/agent/tests`; shot `c-subagent-`; clip `02-agent-and-back`]
 
-Clicking an agent (a panel row, a record row, the palette) **pushes** its thread into the main window
+Clicking an agent (a panel row, the palette) **pushes** its thread into the main window
 over its parent:
 
 - **Toolbar:** sidebar toggle · **← <thread title>**: a bordered pill named after where it goes (96–300
@@ -331,28 +330,25 @@ from elsewhere). Sub-agents are one level deep: an agent never shows its own age
 
 ## Agents at work
 
-[decisions/0022, I4; `pnpm dev:ui --agents`; `apps/web/src/agents/AgentsAtWork.tsx`]
+[decisions/0022, I7; `pnpm dev:ui --agents`; `apps/web/src/timeline/AgentsRecord.tsx`]
 
-While sub-agents work for the thread, a card on the bottom edge of the conversation shows them, as wide as the
-composer and 12 px above it (`--bg-raised`, hairline, `--r-lg`, `--shadow-1`; never the accent). It's there and not
-at the turn that started them because that turn scrolls away while they work; the agents record stays with the turn
-as its history.
+The sub-agents a turn started are one quiet line in the conversation, 28 px high like the other records
+(`--fs-ui`, `--text-2`, no surface, never the accent). It stands where the agent started the first of them and stays
+there; nothing lies over the conversation or the composer. The detail is the Agents panel's.
 
-- **It never scrolls the conversation** (decisions/0021). It lies over the bottom of the view, and the
-  conversation gets as much room past its end, so "Jump to latest" (which sits above the card) shows everything.
-  That room goes when it can without moving what you see.
-- **A place** is 48 px high, on two lines like a panel row: state glyph and title; then logo, model, and what it's doing
-  now. A click opens its thread; Back returns to it. One the provider ran itself isn't a button.
-- **As many as fit:** three across, two or one in a narrower window (a place is at least 200 px), and two rows
-  (three when they're one under the other; one fewer in a conversation under 360 px high). The oldest is first, so
-  what you're reading keeps its place.
-- **The rest** are counted in the last place: "+7 more running" over "Show all"; if some only wait, "+7 more" over
-  "4 working · 3 queued". It opens the Agents panel, with focus on its first row.
-- **One that waits for a slot** (decisions/0022, I6) says so in place of its model, so it fits: "Waits for a slot in
-  this thread" or "Waits for a slot on this computer", for the limit in Settings › Sub-agents that holds it back.
-- **A finished one** stays in its place, greyed, with its tick and "Finished", "Stopped" or "Failed", until an
-  agent at work needs the place or the row is no longer needed. When all have finished, the card stays 1.2 s and fades.
-- Every state is the engine's. [Motion](motion.md#moments-inside-a-thread).
+- **It counts them:** state glyph, "3 agents working · 1 waiting", then ›. While some still work the finished ones come
+  after ("2 agents working · 5 finished"); then "4 agents finished", with "1 failed" or "1 stopped" if any did. One a
+  limit holds back (decisions/0022, I6) counts as waiting, here and in the panel's header, as its row says it waits.
+- **The glyph is the live sign:** the turning arc while any works, the clock while all wait, then a tick (⊗ if one
+  failed, ■ if all were stopped). Reduced motion: the arc pulses instead.
+- **A click, or Enter, opens the Agents panel on them:** it shows if it was hidden, focus goes to the first of them, and
+  their rows glow once. Finished ones are unfolded, also from a turn long ago, until the panel is hidden or you go to
+  another thread. Pressed with the panel open, it never closes it.
+- **Who answered their requests** stands after it in `--text-3`, once there were any: "Opus 5.5 answered 5 requests,
+  1 denied ›". It unfolds to one line per request (rule 17, decisions/0006).
+- **The live line** isn't drawn right under it when it would only say "Waiting on 6 agents".
+- **In a shared page** there's no panel, so the line unfolds to the agents: glyph, name, model, time or state.
+- Every state is the engine's.
 
 ## The Agents panel
 
@@ -374,7 +370,7 @@ sidebar, and Ctrl+K finds them by name.
   line: "/list-routes, a sub-agent Claude Code ran itself, not through Mythra".
 - **Finished agents** fold into one 28 px line, "› 5 done · 1 stopped", names aligned with the
   active names; unfolded, one line each with the time it took. When all have finished the line stays until
-  the thread lands.
+  the thread lands. [The conversation's line](#agents-at-work) brings back those of an earlier turn.
 - **Empty:** "No agents are working. When this thread starts sub-agents, each one shows up here while it
   works. Click one to open its thread." in `--text-3`, top-aligned. With no thread open: "No thread is open.
   Open a thread to see its sub-agents at work."

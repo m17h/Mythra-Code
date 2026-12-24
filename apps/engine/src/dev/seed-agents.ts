@@ -1,5 +1,5 @@
 // `pnpm dev:ui --agents`: threads whose agents have sub-agents at work, for looking at how the
-// conversation shows them (decisions/0022, I4): two, five and twelve, "Bring the billing API up to date", whose
+// conversation shows them (decisions/0022, I7): two, five and twelve, "Bring the billing API up to date", whose
 // project lets three work at once, so three more wait for a slot (I6), and "Get the site ready for launch",
 // where the first message sent from the window starts seven that come in and finish one after another.
 import { rmSync, writeFileSync } from "node:fs";
@@ -97,6 +97,8 @@ export async function seedAgents(s: AgentsScene): Promise<void> {
     const split = say(`I'll split this across ${count} agents and put the results together.`);
     const turns = [{ steps: [split, held.step, end] }];
     const { threadId, server } = await s.thread(title, turns, projectId);
+    // An agent says so first, then starts them.
+    await poll(s.e, threadId, (t) => t.items.some((i) => i.type === "assistant"));
     const most = projectId === s.limitedId ? AT_ONCE : count;
     for (const [n, job] of JOBS.slice(0, count).entries()) {
       if (n < most) await start(server, job, working(job[2]));

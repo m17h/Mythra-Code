@@ -712,7 +712,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] I4 The transcript shows the agents working for the thread, as many as fit, with a count of the rest.
   - [x] I5 The Inbox lists threads that need the user (questions, approvals) or finished unseen, drops them once seen anywhere or working again, has a closed-by-default Working section with every working thread, and the sidebar's Inbox shows the unseen count.
   - [x] I6 Settings limit sub-agents working at once per thread and on the whole machine, to any number or none.
-  - [ ] I7 The transcript shows agents at work as a small line in the chat history, not a panel over the composer; the Agents sidebar on the right has the detail.
+  - [x] I7 The transcript shows agents at work as a small line in the chat history, not a panel over the composer; the Agents sidebar on the right has the detail.
   - [ ] I8 A setting turns the sidebar into the inbox: threads that need the user or finished unseen show there, working ones fold away. Off by default; the Inbox page stays as it is.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.

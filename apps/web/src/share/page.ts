@@ -11,7 +11,7 @@ const POLICY =
 
 /** Attributes that only mean something to the running app. */
 const APP_ONLY =
-  /^(?:on.*|tabindex|role|draggable|download|aria-(?:expanded|haspopup|live|busy|pressed|controls)|data-(?:share|url|doc|tip.*|kbd|truncate|visual|arow|record-agents|came|open))$/;
+  /^(?:on.*|tabindex|role|draggable|download|aria-(?:expanded|haspopup|live|busy|pressed|controls)|data-(?:share|url|doc|tip.*|kbd|truncate|visual|record-agents|came|open))$/;
 
 /** A copy of `el` as another element, with its attributes and children. */
 function as(tag: string, el: Element): HTMLElement {

@@ -361,7 +361,7 @@ export class Seeder {
           : wait === "ended"
             ? st.some((x) => ["failed", "interrupted", "cancelled", "completed"].includes(x))
             : wait === "running"
-              ? st.includes("running")
+              ? st.some((x) => x === "running" || x === "completed") // a short turn can be over by now
               : s.requests.some((r) => r.state === "open");
       if (ok) return;
       if (Date.now() > end) throw new Error(`seed: ${threadId} never reached ${wait} (${st})`);

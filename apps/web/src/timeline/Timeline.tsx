@@ -4,8 +4,6 @@
 // position, and older pages load as the top nears. The scrolling is useTranscriptScroll.ts's.
 import type { TextLink, ThreadId } from "@mythra/protocol";
 import { useMemo, useRef, useState } from "react";
-import { AgentsAtWork } from "../agents/AgentsAtWork.tsx";
-import type { From } from "../agents/back.ts";
 import { useCommand } from "../data/commands.ts";
 import { useScrollToShown } from "../done-when/reveal.ts";
 import { FeedbackButton } from "../feedback/FeedbackButton.tsx";
@@ -29,16 +27,17 @@ export function Timeline({
 }: {
   threadId: ThreadId;
   /** Opens another thread (a sub-agent's) in the main window. */
-  openThread?: (threadId: string, from?: From) => void;
-  /** Opens the list of all the thread's agents. */
-  showAgents?: (() => void) | undefined;
+  openThread?: (threadId: string) => void;
+  /** Opens the Agents panel on the sub-agents a turn started. */
+  showAgents?: ((turnId: string) => void) | undefined;
 }) {
   const data = useTimeline(threadId);
   const { rows, keyAt, hasMore, loadingOlder, status, loadOlder, thread, activeTurn } = data;
-  const live = thread ? liveLine(thread, data.childCount) : null;
+  // Right under the line that counts the agents at work, "Waiting on 6 agents" says it twice.
+  const said = thread?.activity === "waitingChildren" && rows.at(-1)?.kind === "agents";
+  const live = thread && !said ? liveLine(thread, data.childCount) : null;
   const view = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const jumpButton = useRef<HTMLButtonElement>(null);
   const [olderError, setOlderError] = useState<string>();
 
   // Commands change identity every render; rows read them through a ref so the context stays put.
@@ -52,6 +51,7 @@ export function Timeline({
     sendCmd,
     checkoutId: thread?.checkoutId ?? null,
     openThread,
+    showAgents,
   });
   latest.current = {
     askLink: links.ask,
@@ -59,6 +59,7 @@ export function Timeline({
     sendCmd,
     checkoutId: thread?.checkoutId ?? null,
     openThread,
+    showAgents,
   };
   const [disclosure] = useState(() => new Disclosure());
   const [viewer] = useState(() => new ViewerState());
@@ -80,6 +81,7 @@ export function Timeline({
         });
       },
       openThread: (id: string) => latest.current.openThread?.(id),
+      showAgents: (turnId: string) => latest.current.showAgents?.(turnId),
       sendMessage: (text: string) => void latest.current.sendCmd.run({ threadId, input: { text } }),
       askLink: (...a) => latest.current.askLink(...a),
       disclosure,
@@ -180,15 +182,7 @@ export function Timeline({
             </p>
           )}
         </div>
-        <AgentsAtWork
-          threadId={threadId}
-          jump={jumpButton}
-          onRoom={scroll.takeRoom}
-          onOpen={(id) => openThread?.(id, "work")}
-          onMore={showAgents}
-        />
         <button
-          ref={jumpButton}
           type="button"
           className={styles.jump}
           data-shown={!atEnd || undefined}

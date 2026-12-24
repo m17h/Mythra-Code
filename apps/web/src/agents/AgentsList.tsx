@@ -12,11 +12,13 @@ import { useAgentsGlide } from "../frame/agentsGlide.ts";
 import { useMinute } from "../frame/clock.ts";
 import { age } from "../frame/threads.ts";
 import { formatDuration } from "../timeline/rows.ts";
+import { glow } from "../ui/glow.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import styles from "./Agents.module.css";
 import { noteOpened } from "./back.ts";
 import { useAgentNames, useAgentNow, useAgentsLoaded, useRunBy } from "./data.ts";
+import type { AgentsAsk } from "./focus.ts";
 import {
   AGENT_GLYPH,
   agentState,
@@ -26,6 +28,7 @@ import {
   type Listed,
   type Native,
   nativeState,
+  paidBy,
   type ThreadAgents,
   waitsForSlot,
 } from "./model.ts";
@@ -35,11 +38,14 @@ type Provider = Pick<EntityOf<"provider">, "id">;
 export function AgentsList({
   threadId,
   agents: { active, finished },
+  ask,
   shown,
   onOpen,
 }: {
   threadId: string | undefined;
   agents: ThreadAgents;
+  /** The turn whose line in the conversation was pressed. */
+  ask: AgentsAsk | null;
   shown: boolean;
   /** A row was pressed, before its thread opens. */
   onOpen?: () => void;
@@ -50,6 +56,12 @@ export function AgentsList({
   const parentAgent = useAgentNames([thread])(thread);
   const { box, ghosts } = useAgentsGlide(useAgentsLoaded(threadId) && shown);
   const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState<AgentsAsk | null>(null);
+  if (ask !== seen) {
+    setSeen(ask);
+    // None of those asked for is at work any more: they're in the fold.
+    if (ask && !active.some((a) => a.turnId === ask.turnId)) setOpen(true);
+  }
 
   // The list is one Tab stop: the agent on screen if it's listed, else the first row.
   useLayoutEffect(() => {
@@ -58,6 +70,19 @@ export function AgentsList({
     const here = rows.find((r) => r.getAttribute("aria-current") === "page");
     (here ?? rows[0])?.setAttribute("tabindex", "0");
   });
+
+  // Asked for: focus goes to the first of them, and each glows once.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per ask, not as the agents change
+  useLayoutEffect(() => {
+    if (!ask) return;
+    const mine = [...active, ...finished].flatMap((a) => {
+      if (!a.child || a.turnId !== ask.turnId) return [];
+      const id = CSS.escape(a.child.childThreadId);
+      return [...(box.current?.querySelectorAll<HTMLElement>(`[data-agent-row="${id}"]`) ?? [])];
+    });
+    if (mine[0]) focusRow(box.current, mine[0]);
+    for (const row of mine) glow(row);
+  }, [ask]);
 
   const openAgent = (c: Child) => {
     if (!thread) return;
@@ -150,8 +175,11 @@ function rove(box: HTMLElement | null, e: KeyboardEvent) {
   else return;
   e.preventDefault();
   const row = rows[to];
-  if (!row) return;
-  for (const r of rows) r.tabIndex = -1;
+  if (row) focusRow(box, row);
+}
+
+function focusRow(box: HTMLElement | null, row: HTMLElement) {
+  for (const r of box?.querySelectorAll<HTMLElement>("[data-nav]") ?? []) r.tabIndex = -1;
   row.tabIndex = 0;
   row.focus();
 }
@@ -175,6 +203,8 @@ function AgentRow({
   const since = child.startedAt ?? child.createdAt;
   const models = useModels([String(child.provider)]);
   const model = agentName(models.get(String(child.provider)), child.executedModel ?? child.model);
+  // The cost source of a paid launch: a notice, nothing waits on you.
+  const paid = paidBy(child);
   return (
     <button
       type="button"
@@ -184,7 +214,7 @@ function AgentRow({
       tabIndex={-1}
       className={styles.row}
       aria-current={current ? "page" : undefined}
-      aria-label={`${child.title}: ${doing}, ${model}`}
+      aria-label={`${child.title}: ${doing}, ${model}${paid ? `, ${paid}` : ""}`}
       onClick={onOpen}
     >
       <span className={styles.l1}>
@@ -203,6 +233,14 @@ function AgentRow({
           <>
             <span className={styles.model}>{model}</span>
             <span className={styles.dot} aria-hidden="true" />
+            {paid && (
+              <>
+                <span className={styles.paid} data-tip={child.billing.label || paid}>
+                  {paid}
+                </span>
+                <span className={styles.dot} aria-hidden="true" />
+              </>
+            )}
           </>
         )}
         <span className={styles.ell} data-tip-overflow="">

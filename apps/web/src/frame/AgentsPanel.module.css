@@ -39,7 +39,7 @@
   flex: none;
   align-items: baseline;
   gap: var(--sp-8);
-  padding: var(--sp-12) var(--sp-16) var(--sp-8);
+  padding: var(--sp-12) var(--sp-16) var(--sp-4);
 }
 
 .title {
@@ -56,6 +56,7 @@
   overflow-y: auto;
   /* A new agent on top pushes the others down, also when the list is scrolled. */
   overflow-anchor: none;
-  padding: 0 var(--sp-8) var(--sp-24);
+  /* The top is room for the first row's focus ring. */
+  padding: var(--sp-4) var(--sp-8) var(--sp-24);
   scrollbar-gutter: stable;
 }

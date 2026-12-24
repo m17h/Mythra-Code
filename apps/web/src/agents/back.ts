@@ -63,17 +63,16 @@ export function goBack(history: RouterHistory): void {
 }
 
 /** Where the agent you're leaving was opened from, so Back returns focus there. */
-export type From = "panel" | "record" | "work";
-let openedFrom: { agentId: string; from: From } | null = null;
+let openedFrom: { agentId: string; from: "panel" | "record" } | null = null;
 
-export function noteOpened(agentId: string, from: From) {
+export function noteOpened(agentId: string, from: "panel" | "record") {
   openedFrom = { agentId, from };
 }
 
 /**
  * Back in the parent: focus returns to the control that opened the agent (its panel row while the
- * panel is open, its place among the agents at work, otherwise its row in the agents record), and
- * that row glows once (rule 8).
+ * panel is open, otherwise the line in the conversation that counts it), and that line glows once
+ * (rule 8).
  */
 export function cameBack(agentId: string): void {
   const from = openedFrom?.agentId === agentId ? openedFrom.from : "record";
@@ -81,14 +80,12 @@ export function cameBack(agentId: string): void {
   const panelRow = document.querySelector<HTMLElement>(
     `[data-agents-panel]:not([data-state="hidden"]) [data-agent-row="${CSS.escape(agentId)}"]`,
   );
-  const recordRow =
-    document.querySelector<HTMLElement>(`[data-arow="${CSS.escape(agentId)}"]`) ??
-    document.querySelector<HTMLElement>(`[data-record-agents~="${CSS.escape(agentId)}"]`);
-  const tile = document.querySelector<HTMLElement>(`[data-agent-tile="${CSS.escape(agentId)}"]`);
-  const target =
-    (from === "panel" && panelRow) || (from === "work" && tile) || recordRow || tile || panelRow;
+  const line = document.querySelector<HTMLElement>(
+    `[data-record-agents~="${CSS.escape(agentId)}"]`,
+  );
+  const target = (from === "panel" && panelRow) || line || panelRow;
   // The thread comes back where you left it: the row was on screen when you used it.
   target?.focus({ preventScroll: true });
-  const row = from === "work" ? target : (recordRow ?? target);
+  const row = line ?? target;
   if (row) glow(row);
 }

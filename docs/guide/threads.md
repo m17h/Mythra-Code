@@ -148,8 +148,8 @@ Just ask, in your own words:
 - "Open a chat that looks into venues for the offsite."
 - "What did we decide in the thread about the login page?"
 
-While helpers work, the conversation shows them just above the message box, with what each is doing. All of them are
-listed under **Agents**, at the top right. You see the ones of the thread you're in.
+Where an agent starts helpers, the conversation shows one line, such as "3 agents working · 1 waiting". Press it to
+see what each is doing. The list opens on the right, and **Agents** at the top right opens it too. You see the ones of the thread you're in.
 Press one to follow its work. They ask the agent
 that started them for permission, never you, and never get more access than it has. In
 **Settings › Sub-agents** you can say how and when to use other models, and how many may work at once, in one

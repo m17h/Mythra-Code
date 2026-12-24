@@ -140,7 +140,7 @@ top of `marks.generated.ts`. Read the logo from provider metadata, never from a 
 ## List rows [`.row`, `.arow`]
 
 One status-glyph column (`--glyph-col` 16) on the left in every list, so glyphs align across the
-sidebar, the Inbox, the Agents panel, the agents record and the palette. Ages and counts right-aligned
+sidebar, the Inbox, the Agents panel and the palette. Ages and counts right-aligned
 and tabular.
 
 | Row | Anatomy |
@@ -149,7 +149,7 @@ and tabular.
 | Sub-agent in the sidebar | only the one you're viewing: 26 high, indented, a 2 px guide line, the one filled row; its thread's row reads in `--text-1` |
 | Sidebar in edit mode (M3.30) | checkbox · glyph (or a project's tile) · title · age; the whole row is the checkbox (`role="checkbox"`, `aria-checked` true, false or mixed), Space or Enter toggles; no hover actions; a picked row reads in `--text-1` with no fill, so it never passes for the current page |
 | Agents panel | two lines: glyph · name (`--text-1`) · coarse age ("3m"); then provider logo · model · what it's doing now (`--text-3`, one line, cut with tooltip) |
-| Agents record | 30 px: glyph · name · model · time or state · › |
+| Agents' line in the conversation | 28 px: glyph · "3 agents working · 1 waiting" · › |
 | Inbox | two lines: glyph · **title** (semibold until seen) · project · age; then why it's here · detail (`--text-3`, one line). Open Receipt, Mark as seen and ⋯ float over the age on hover and on the selected row |
 
 States: default · hover (`--fill-hover`) · current or selected (`--fill-selected`, `--text-1`,
@@ -194,7 +194,7 @@ One meaning each, everywhere. Status never relies on colour alone: a shape, a wo
 | ● 6 px dot | Run is up | `--live` |
 
 A sub-agent is always **working, waiting, queued, done** or **stopped**: the same five words in the
-record, the panel, the palette and About this thread. A changed glyph pops in (`--spring-pop`).
+panel, the palette and About this thread. The conversation's line says "finished" for done. A changed glyph pops in (`--spring-pop`).
 
 ## Badges and counts
 

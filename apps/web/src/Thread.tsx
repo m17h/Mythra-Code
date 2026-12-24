@@ -1,7 +1,7 @@
 import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { type From, noteOpened } from "./agents/back.ts";
+import { noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
 import { dropGlide, landGlide } from "./frame/glide.ts";
@@ -16,11 +16,11 @@ import { Timeline } from "./timeline/Timeline.tsx";
 import { Button } from "./ui/Button.tsx";
 
 // A sub-agent's thread opens in the main window, pushed over this one (feedback rule 20); Back
-// returns focus to the record row it was opened from (agents/back.ts).
+// returns focus to the row or line it was opened from (agents/back.ts).
 function useOpenAgent(projectId: ProjectId, threadId: ThreadId) {
   const navigate = useNavigate();
-  return (agentId: string, from: From = "record") => {
-    noteOpened(agentId, from);
+  return (agentId: string) => {
+    noteOpened(agentId, "record");
     void navigate({
       to: "/projects/$projectId/threads/$threadId/agents/$agentId",
       params: { projectId, threadId, agentId },
@@ -41,8 +41,8 @@ export function Thread({
 }: {
   projectId: ProjectId;
   threadId: ThreadId;
-  /** Opens the Agents panel. */
-  showAgents?: (() => void) | undefined;
+  /** Opens the Agents panel on the sub-agents a turn started. */
+  showAgents?: ((turnId: string) => void) | undefined;
 }) {
   const { thread, status } = useThread(threadId);
   const starting = useStarting();

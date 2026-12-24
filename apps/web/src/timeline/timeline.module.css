@@ -135,8 +135,7 @@
   position: absolute;
   z-index: 2;
   left: 50%;
-  /* Above the agents at work, when they're there (agents/AgentsAtWork.tsx) */
-  bottom: calc(var(--sp-12) + var(--agents-room, 0px));
+  bottom: var(--sp-12);
   display: inline-flex;
   align-items: center;
   gap: var(--sp-6);
@@ -470,55 +469,62 @@ code.wlText {
   color: var(--negative);
 }
 
-/* ── The agents record ── */
-.dlg {
+/* ── The agents a turn started: one line that opens the Agents panel (AgentsRecord.tsx) ── */
+.agents {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  padding: var(--sp-4) 0 var(--sp-16);
+  padding-bottom: var(--sp-8);
 }
 
-.dlgHead {
-  position: relative;
-  display: grid;
-  grid-template-columns: 12px auto;
+.agentsHead {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px var(--sp-6);
-  margin-left: calc(var(--sp-6) * -1);
-  padding: var(--sp-4) var(--sp-8) var(--sp-4) var(--sp-6);
+  gap: 0 var(--sp-4);
+  min-width: 0;
+}
+
+.agentsLine,
+.agentsAnswered {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-height: 28px;
+  padding: 0 var(--sp-8);
   border: 0;
   border-radius: var(--r-sm);
   background: none;
   font: inherit;
   font-size: var(--fs-ui);
   line-height: var(--lh-ui);
-  color: var(--text-3);
+  color: var(--text-2);
   text-align: left;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
-.dlgHead:hover {
-  background: var(--fill-hover);
-  color: var(--text-2);
+/* Its glyph stands under the other records' */
+.agentsLine {
+  margin-left: calc(var(--sp-8) * -1);
 }
 
-.dlgL1,
-.dlgL2 {
-  display: flex;
-  align-items: center;
+.agentsAnswered {
   gap: var(--sp-6);
-  min-width: 0;
+  color: var(--text-3);
 }
 
-.dlgStarted {
+.agentsLine:hover,
+.agentsAnswered:hover {
+  background: var(--fill-hover);
+}
+
+.agentsAnswered:hover {
   color: var(--text-2);
 }
 
-.dlgL2 {
-  grid-column: 2;
-}
-
-.dlgRows {
+.agentsFold {
   justify-self: stretch;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -528,35 +534,16 @@ code.wlText {
   animation: fadeIn var(--dur-2) var(--ease-out) both;
 }
 
-.arow {
-  position: relative;
+.sharedAgent {
   display: flex;
   align-items: center;
   gap: var(--sp-8);
-  width: calc(100% + var(--sp-8));
   height: calc(30px * var(--density));
-  margin-left: calc(var(--sp-8) * -1);
-  padding: 0 var(--sp-8);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  font: inherit;
   font-size: var(--fs-ui);
   color: var(--text-1);
-  text-align: left;
-  cursor: pointer;
 }
 
-.arow:hover {
-  background: var(--fill-hover);
-}
-
-.arow:disabled {
-  cursor: default;
-  background: none;
-}
-
-.arowTitle {
+.agentTitle {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -580,25 +567,19 @@ code.wlText {
 }
 
 .go {
+  margin-left: calc(var(--sp-4) * -1);
   color: var(--text-3);
-  opacity: 0;
-  transition: opacity var(--dur-1) linear;
 }
 
-.arow:hover .go,
-.arow:focus-visible .go {
-  opacity: 1;
-}
-
-/* Unfolded record: "Requests Opus answered", then one line per request (M3.12) */
-.dlgSub {
-  padding: var(--sp-8) 0 var(--sp-4);
+/* "Requests Opus answered", then one line per request (M3.12) */
+.agentsSub {
+  padding: var(--sp-4) 0;
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
   color: var(--text-3);
 }
 
-.dlgReq {
+.agentsReq {
   display: flex;
   align-items: center;
   gap: var(--sp-8);
@@ -607,15 +588,14 @@ code.wlText {
   color: var(--text-2);
 }
 
-.dlgReq code {
+.agentsReq code {
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
   color: var(--text-1);
 }
 
-/* Back in a thread, the agent row you came from glows once (motion.md › Back) */
-.arow::after,
-.dlgHead::after {
+/* Back in a thread, the line that counts the agent you came from glows once (motion.md › Back) */
+.agentsLine::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -625,8 +605,7 @@ code.wlText {
   pointer-events: none;
 }
 
-.arow[data-came]::after,
-.dlgHead[data-came]::after {
+.agentsLine[data-came]::after {
   animation: came var(--dur-came) var(--ease-out) 1 both;
 }
 

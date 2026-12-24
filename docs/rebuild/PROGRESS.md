@@ -4326,3 +4326,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **45 s isn't reached.** Nearly all of the time is starting Git: about 23 ms each alone, over twice that with twelve
     workers, while files and SQLite cost next to nothing. It would take some 1,400 processes less, and the tests that
     start the most (undo, own changes, Land) each guard something of their own.
+- **Agents at work as one line (2026-12-24, Opus 5.6 agent; I7).** I4's card is gone. The agents record is now one line,
+  "3 agents working · 1 waiting", that stays where the first agent was started and opens the Agents panel on them, also on
+  ones finished in an earlier turn. A paid launch's billing moved from the record's rows to the panel's.
+  `pnpm dev:ui --agents` no longer fails when a seeded turn ends before the seeder looks.

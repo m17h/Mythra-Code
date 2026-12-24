@@ -1,4 +1,4 @@
-// What the Agents panel, its toolbar count and the agents records show about sub-agents, as pure
+// What the Agents panel, its toolbar count and the conversation's line show about sub-agents, as pure
 // functions of what the engine reported (child tasks, threads, items). Nothing here reads a clock to
 // decide a state (AGENTS.md: the UI never infers state from timers).
 import type { EntityOf } from "@mythra/client";
@@ -25,15 +25,6 @@ const STATE: Record<string, AgentState> = {
   failed: "failed",
 };
 
-const STATE_ORDER: readonly AgentState[] = [
-  "working",
-  "waiting",
-  "queued",
-  "done",
-  "stopped",
-  "failed",
-];
-
 export const agentState = (c: Pick<Child, "status">): AgentState => STATE[c.status] ?? "working";
 
 export const isActive = (s: AgentState) => s === "working" || s === "waiting" || s === "queued";
@@ -41,6 +32,11 @@ export const isActive = (s: AgentState) => s === "working" || s === "waiting" ||
 /** Queued by a limit on sub-agents at work. Its row says which one, in place of the model. */
 export const waitsForSlot = (c: Pick<Child, "status" | "waitsForSlot">): boolean =>
   c.status === "queued" && c.waitsForSlot !== undefined;
+
+/** A launch is paid when it bills an API key, or nobody can tell (subagents.md §5.4). */
+const PAID: Record<string, string> = { apiKey: "API key", unknown: "billing unknown" };
+
+export const paidBy = (c: Child): string | undefined => PAID[c.billing.source];
 
 /** One glyph per state, from the shared set (primitives.md › State glyphs); never the accent. */
 export const AGENT_GLYPH: Record<AgentState, GlyphKind> = {
@@ -52,23 +48,44 @@ export const AGENT_GLYPH: Record<AgentState, GlyphKind> = {
   failed: "failed",
 };
 
+/** What the counts call an agent: one a limit holds back waits, as its row says. */
+const countedAs = (c: Child): AgentState => (waitsForSlot(c) ? "waiting" : agentState(c));
+
+function tally(states: readonly AgentState[]): (s: AgentState) => number {
+  const n = new Map<AgentState, number>();
+  for (const s of states) n.set(s, (n.get(s) ?? 0) + 1);
+  return (s) => n.get(s) ?? 0;
+}
+
 /** "7 working · 1 waiting · 2 queued" (only what's at work), or "" when nothing is. */
-export function totals(agents: Iterable<Listed>): string {
-  const n = { working: 0, waiting: 0, queued: 0 };
-  for (const { state: s } of agents) {
-    if (s === "working" || s === "waiting" || s === "queued") n[s]++;
-  }
+export function totals(agents: readonly Listed[]): string {
+  const n = tally(agents.map((a) => (a.child ? countedAs(a.child) : a.state)));
   return (["working", "waiting", "queued"] as const)
-    .filter((k) => n[k])
-    .map((k) => `${n[k]} ${k}`)
+    .filter(n)
+    .map((s) => `${n(s)} ${s}`)
     .join(" · ");
 }
 
-/** "Started 12 agents · 3 working · 1 waiting · 2 queued · 5 done · 1 stopped". */
-export function stateCounts(children: readonly Child[]): string {
-  const n = new Map<AgentState, number>();
-  for (const c of children) n.set(agentState(c), (n.get(agentState(c)) ?? 0) + 1);
-  return STATE_ORDER.flatMap((s) => (n.get(s) ? [`${n.get(s)} ${s}`] : [])).join(" · ");
+const LINE_ORDER = ["working", "waiting", "queued", "done", "failed", "stopped"] as const;
+
+/**
+ * The agents one turn started, as its line in the conversation counts them: "3 agents working ·
+ * 1 waiting", "2 agents working · 2 finished", then "4 agents finished".
+ */
+export function lineLabel(children: readonly Child[]): string {
+  const n = tally(children.map(countedAs));
+  return LINE_ORDER.filter(n)
+    .map((s, i) => {
+      const agents = i ? "" : n(s) === 1 ? " agent" : " agents";
+      return `${n(s)}${agents} ${s === "done" ? "finished" : s}`;
+    })
+    .join(" · ");
+}
+
+/** The state that line's glyph shows: turning while any works, a tick only once all are through. */
+export function lineState(children: readonly Child[]): AgentState {
+  const n = tally(children.map(countedAs));
+  return (["working", "waiting", "queued", "failed", "done"] as const).find(n) ?? "stopped";
 }
 
 /** "5 done · 1 stopped" for the folded line. */
@@ -110,7 +127,10 @@ export type Listed = {
 export interface ThreadAgents {
   /** Working, waiting or queued, the newest first: a new one pushes the others down. */
   active: Listed[];
-  /** Finished in the thread's latest turn that started any, shown folded until the thread lands. */
+  /**
+   * Finished in the thread's latest turn that started any, shown folded until the thread lands, and in
+   * the turn asked for.
+   */
   finished: Listed[];
 }
 
@@ -123,6 +143,7 @@ export function threadAgents(
   children: Iterable<Child>,
   natives: readonly Native[],
   busy: boolean,
+  asked?: string,
 ): ThreadAgents {
   const all: Listed[] = natives.map((n) => ({
     ...{ id: n.id, turnId: String(n.turnId), at: n.at, state: nativeState(n) },
@@ -134,42 +155,11 @@ export function threadAgents(
   }
   all.sort(newestFirst);
   const active = all.filter((a) => isActive(a.state));
-  const latest = all[0]?.turnId;
-  const finished =
-    busy || active.length ? all.filter((a) => !isActive(a.state) && a.turnId === latest) : [];
+  const latest = busy || active.length ? all[0]?.turnId : undefined;
+  const finished = all.filter(
+    (a) => !isActive(a.state) && (a.turnId === latest || a.turnId === asked),
+  );
   return { active, finished };
-}
-
-export interface AtWork {
-  /** In the order they started, so what's on screen keeps its place. */
-  shown: Listed[];
-  /** At work without a place. */
-  hidden: Listed[];
-}
-
-/**
- * The agents the conversation shows in `cols` × `rows` places (AgentsAtWork.tsx). When not all of those
- * at work fit, the last place is the count of the rest. Finished ones stay where they are while there's a
- * place to spare, the latest to finish first; they never take one from an agent at work, or add a row.
- */
-export function atWork({ active, finished }: ThreadAgents, cols: number, rows: number): AtWork {
-  const oldest = [...active].reverse();
-  const places = cols * rows;
-  if (oldest.length > places)
-    return { shown: oldest.slice(0, places - 1), hidden: oldest.slice(places - 1) };
-  const spare = cols * Math.max(1, Math.ceil(oldest.length / cols)) - oldest.length;
-  const ended = (a: Listed) => a.child?.endedAt ?? a.at;
-  const kept = [...finished].sort((a, b) => (ended(a) > ended(b) ? -1 : 1)).slice(0, spare);
-  return { shown: [...oldest, ...kept].sort((a, b) => newestFirst(b, a)), hidden: [] };
-}
-
-/** "+7 more running", or what they are when some only wait: "+7 more", "4 working · 3 queued". */
-export function moreLabel(hidden: readonly Listed[]): { more: string; what: string } {
-  const running = hidden.every((a) => a.state === "working");
-  return {
-    more: `+${hidden.length} more${running ? " running" : ""}`,
-    what: running ? "Show all" : totals(hidden),
-  };
 }
 
 function toolNow(item: Extract<Item, { type: "tool" | "unknown" }>): string {
