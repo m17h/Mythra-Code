@@ -53,6 +53,7 @@ const ESTIMATE: Record<Row["kind"] | "live", number> = {
   request: 36,
   report: 36,
   agents: 36,
+  updates: 36,
   native: 36,
   launched: 36,
   ended: 40,

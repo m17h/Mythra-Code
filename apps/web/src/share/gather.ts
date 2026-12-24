@@ -38,6 +38,7 @@ const PART: Record<Row["kind"], "conversation" | "work"> = {
   run: "work",
   request: "work",
   agents: "work",
+  updates: "work",
   native: "work",
   launched: "work",
 };
@@ -174,10 +175,7 @@ export async function gather(
   });
   signal.throwIfAborted();
 
-  // An update from a sub-agent is Mythra talking to the agent, drawn as one line.
-  const messages = rows.filter(
-    (r) => r.kind === "text" || (r.kind === "user" && r.item.origin !== "childWake"),
-  ).length;
+  const messages = rows.filter((r) => r.kind === "text" || r.kind === "user").length;
   return { threadId, rows, messages, stills: { pictures, outputs }, secrets };
 }
 

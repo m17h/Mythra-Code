@@ -346,7 +346,10 @@ there; nothing lies over the conversation or the composer. The detail is the Age
   another thread. Pressed with the panel open, it never closes it.
 - **Who answered their requests** stands after it in `--text-3`, once there were any: "Opus 5.5 answered 5 requests,
   1 denied ›". It unfolds to one line per request (rule 17, decisions/0006).
-- **The live line** isn't drawn right under it when it would only say "Waiting on 6 agents".
+- **What the agents send back** is one more record, `--text-3`, once per turn and where the first came: "Agent updates
+  went to Opus 5.6 · 7 times", with the time of the latest. It counts the times, for one update can bring several
+  results, or a request. An update that starts a turn has its line there, as the reason the agent goes on.
+- **The live line** isn't drawn under these two when it would only say "Waiting on 6 agents".
 - **In a shared page** there's no panel, so the line unfolds to the agents: glyph, name, model, time or state.
 - Every state is the engine's.
 

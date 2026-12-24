@@ -34,7 +34,8 @@ export function Timeline({
   const data = useTimeline(threadId);
   const { rows, keyAt, hasMore, loadingOlder, status, loadOlder, thread, activeTurn } = data;
   // Right under the line that counts the agents at work, "Waiting on 6 agents" says it twice.
-  const said = thread?.activity === "waitingChildren" && rows.at(-1)?.kind === "agents";
+  const lastRow = rows.findLast((r) => r.kind !== "updates");
+  const said = thread?.activity === "waitingChildren" && lastRow?.kind === "agents";
   const live = thread && !said ? liveLine(thread, data.childCount) : null;
   const view = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);

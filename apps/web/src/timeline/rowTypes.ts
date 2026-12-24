@@ -12,6 +12,8 @@ export type WorkItem = ItemOf<"tool"> | ItemOf<"reasoning">;
 
 export type Row =
   | { kind: "user"; key: string; item: ItemOf<"user"> }
+  /** What Mythra passed to the agent from its agents during one turn, oldest first. */
+  | { kind: "updates"; key: string; items: readonly ItemOf<"user">[] }
   | { kind: "run"; key: string; turn: Turn | undefined; work: readonly WorkItem[] }
   | { kind: "text"; key: string; item: ItemOf<"assistant"> }
   /** `versions`: all of them, oldest first, once there's more than one. `item` is the newest. */

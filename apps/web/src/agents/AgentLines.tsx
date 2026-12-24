@@ -70,17 +70,22 @@ export function AgentBrief({ item }: { item: UserItem }) {
 }
 
 /**
- * A wake: Mythra passing its agents' results or requests to this thread's agent. The words are for
- * the agent, not you, so the conversation keeps one quiet line; the record above has the details.
+ * Mythra passing on its agents' results or requests to this thread's agent. The words are for the
+ * agent, not you, so a turn keeps one quiet line of it. The number is of times, not of agents: one
+ * message can bring several results, and an agent can send more than one.
  */
-export function WakeLine({ item }: { item: UserItem }) {
-  const thread = useSelector((s) => selectThread(s, item.threadId));
+export function UpdatesLine({ items }: { items: readonly UserItem[] }) {
+  const last = items.at(-1);
+  const thread = useSelector((s) => selectThread(s, last?.threadId ?? ""));
   const names = useAgentNames([thread]);
   return (
     <div className={tl.rec}>
       <Icon name="agents" className={tl.recIcon} />
-      <span className={tl.recText}>Agent updates went to {names(thread)}</span>
-      <span className={tl.meta}>{clockTime(item.at)}</span>
+      <span className={tl.recText}>
+        Agent updates went to {names(thread)}
+        {items.length > 1 && ` · ${items.length} times`}
+      </span>
+      <span className={tl.meta}>{clockTime(last?.at)}</span>
     </div>
   );
 }
