@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createGh } from "@mythra/git";
+import { tipOf } from "@mythra/git/testing";
 import type {
   GitHubStatus,
   LandPreview,
@@ -150,7 +151,7 @@ it("publishes a project once, private, and pushes only what the user saw", async
   expect(requests(/^POST \/api\/user\/repos$/)).toBe(1);
 
   const bare = hub.repoDir("notes");
-  const there = () => sh(bare, "rev-parse", "main");
+  const there = () => tipOf(bare, "main");
   const commit = (text: string) => {
     writeFileSync(join(h.projectDir, "notes.txt"), text);
     sh(h.projectDir, "commit", "-q", "-am", text);
@@ -168,7 +169,7 @@ it("publishes a project once, private, and pushes only what the user saw", async
   expect(await push(await remote(projectId))).toMatchObject({
     result: { result: { state: "pushed", problem: null } },
   });
-  expect(there()).toBe(sh(h.projectDir, "rev-parse", "main"));
+  expect(there()).toBe(tipOf(h.projectDir, "main"));
 
   // Someone else's commit is never overwritten.
   const mine = await remote(projectId);
@@ -239,14 +240,14 @@ it("opens a pull request and merges it once confirmed, all with the sign-in; the
   const shown = await info();
   expect(shown).toMatchObject({ methods: ["squash", "merge"], blocked: null, state: "open" });
 
-  const main = sh(bare, "rev-parse", "main");
+  const main = tipOf(bare, "main");
   const merge = async (head: string) =>
     h.dispatch("land.mergePullRequest", { threadId, method: "squash", head }, await rev());
   expect(await merge("1".repeat(40))).toMatchObject({
     ok: false,
     error: { data: { details: { state: "notMerged" } } },
   });
-  expect(sh(bare, "rev-parse", "main")).toBe(main);
+  expect(tipOf(bare, "main")).toBe(main);
 
   // GitHub merges it, and the answer is lost: nothing asks again until the user does.
   hub.repositories.dropMerge = true;
@@ -260,7 +261,7 @@ it("opens a pull request and merges it once confirmed, all with the sign-in; the
     ok: true,
     result: { result: { state: "landed", unknown: false } },
   });
-  expect(sh(h.projectDir, "rev-parse", "main")).toBe(sh(bare, "rev-parse", "main"));
+  expect(tipOf(h.projectDir, "main")).toBe(tipOf(bare, "main"));
   expect(readFileSync(join(h.projectDir, "notes.txt"), "utf8").trim()).toBe("changed");
   expect((await snap(threadId)).checkout?.removedAt).toBeTruthy();
 });

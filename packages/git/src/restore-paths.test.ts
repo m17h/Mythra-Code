@@ -6,6 +6,7 @@ import { restorePaths } from "./restore-paths.ts";
 import { createGit } from "./run.ts";
 import { captureTrees } from "./snapshots.ts";
 import { makeRepo, removeTempDirs, tempDir } from "./test-repo.ts";
+import { tipOf } from "./testing/repo-template.ts";
 
 const git = createGit();
 afterAll(removeTempDirs);
@@ -46,7 +47,7 @@ describe("restorePaths", () => {
     expect(repo.read("keep.txt")).toBe("k manual\n");
     expect(repo.read("build.log")).toBe("ignored\n");
     expect(readFileSync(path.join(repo.dir, ".git", "index")).equals(index)).toBe(true);
-    expect(repo.git(["rev-parse", "HEAD"])).toBe(head);
+    expect(tipOf(repo.dir)).toBe(head);
     expect(r.tree).toBe(await treeOf(repo.dir));
     expect(r.changes.map((c) => `${c.status} ${c.path}`).sort()).toEqual([
       "added gone.txt",

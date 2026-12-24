@@ -2,7 +2,7 @@
 // attempt that's kept, and a Land up to where it settles.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { git } from "@mythra/git/testing";
+import { git, tipOf } from "@mythra/git/testing";
 import type { Item, LandMine, LandPreview, LandRecord, ThreadSnapshot } from "@mythra/protocol";
 import { FeatureHarness, type HarnessOptions, until } from "./test-harness.ts";
 
@@ -95,7 +95,7 @@ export const landNotices = async (threadId: string) =>
 /** Everything Land could change: every ref, both folders' HEAD, index and status. */
 export function gitState(project: string, worktree: string) {
   const one = (dir: string) => ({
-    head: git(dir, "rev-parse", "HEAD"),
+    head: tipOf(dir),
     index: git(dir, "ls-files", "-s"),
     status: git(dir, "status", "--porcelain", "--untracked-files=all"),
   });

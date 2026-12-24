@@ -4,7 +4,7 @@
 // HTTP (Git's own `http-backend`) that lets nobody in without the token. `browse` is the user's browser.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import {
   createServer,
   type IncomingMessage,
@@ -214,6 +214,12 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
     await backend(req, url, raw, res);
   }
 
+  /**
+   * Git's answer to the first question of a fetch: what it can do, the same for every repository here.
+   * Answering takes two processes, so it's kept.
+   */
+  let abilities: { headers: Record<string, string>; body: Buffer } | null = null;
+
   /** Runs Git's CGI program for one request. */
   async function backend(
     req: IncomingMessage,
@@ -221,8 +227,13 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
     body: Buffer,
     res: ServerResponse,
   ): Promise<void> {
+    const asksAbilities =
+      url.search === "?service=git-upload-pack" && req.headers["git-protocol"] === "version=2";
+    if (asksAbilities && abilities && existsSync(join(root, url.pathname, "..", ".."))) {
+      res.writeHead(200, abilities.headers);
+      return void res.end(abilities.body);
+    }
     const child = spawn("git", ["http-backend"], {
-      windowsHide: true,
       env: {
         ...process.env,
         GIT_PROJECT_ROOT: root,
@@ -253,8 +264,10 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
       if (colon > 0) headers[line.slice(0, colon).toLowerCase()] = line.slice(colon + 1).trim();
     }
     const { status, ...rest } = headers;
+    const answer = all.subarray(end + 4);
+    if (asksAbilities && !status) abilities = { headers: rest, body: answer };
     res.writeHead(Number.parseInt(status ?? "200", 10), rest);
-    res.end(all.subarray(end + 4));
+    res.end(answer);
   }
 
   return hub;

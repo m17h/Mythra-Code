@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
-import { git } from "@mythra/git/testing";
+import { git, tipOf } from "@mythra/git/testing";
 import type {
   CommandName,
   Project,
@@ -139,7 +139,7 @@ it("starts from the remote's newest commit or says why not, and commits what the
   const bare = join(dirname(dir), "origin.git");
   git(dir, "clone", "-q", "--bare", dir, bare);
   git(dir, "remote", "add", "origin", bare);
-  const base = git(dir, "rev-parse", "HEAD");
+  const base = tipOf(dir);
   const tree = git(dir, "rev-parse", "HEAD^{tree}");
   const theirs = git(bare, "commit-tree", tree, "-p", base, "-m", "theirs");
   git(bare, "update-ref", "refs/heads/main", theirs);
@@ -157,7 +157,7 @@ it("starts from the remote's newest commit or says why not, and commits what the
     "Started from origin/main, which has 1 commit your main doesn't have yet.",
   ]);
   // The user's branch and files stay as they were.
-  expect(git(dir, "rev-parse", "main")).toBe(base);
+  expect(tipOf(dir, "main")).toBe(base);
   expect(git(dir, "status", "--porcelain")).toBe("M README.md");
 
   // Another branch than the one checked out.

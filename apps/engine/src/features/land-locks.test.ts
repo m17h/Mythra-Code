@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { git } from "@mythra/git/testing";
+import { git, tipOf } from "@mythra/git/testing";
 import { afterEach, expect, it } from "vitest";
 import { closeEngine, h, keptAttempt, land, settled, slash, snap, start } from "./land-fixture.ts";
 
@@ -80,7 +80,7 @@ it("finishes a Keep whose index a lock blocked, once asked, so a commit no longe
 
   expect(await finish()).toMatchObject({ ok: true });
   expect(git(dir, "status", "--porcelain")).toBe("");
-  expect(git(dir, "rev-parse", "HEAD")).toBe(kept);
+  expect(tipOf(dir)).toBe(kept);
   expect(await notices()).toEqual([]);
   expect(await finish()).toMatchObject({ ok: false });
 });

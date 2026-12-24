@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { git } from "@mythra/git/testing";
+import { git, tipOf } from "@mythra/git/testing";
 import { afterEach, expect, it } from "vitest";
 import { fakeGh } from "../dev/fake-gh.ts";
 import {
@@ -41,7 +41,7 @@ function squashOnRemote(bare: string, branch: string): string {
   git(clone, "merge", "-q", "--squash", `origin/${branch}`);
   git(clone, "commit", "-q", "-m", "Change the notes (#1)");
   git(clone, "push", "-q", "origin", "main");
-  return git(clone, "rev-parse", "HEAD");
+  return tipOf(clone);
 }
 
 it("pushes once and opens one pull request for a double click; once squash-merged, main follows and the attempt goes", async () => {
@@ -105,7 +105,7 @@ it("pushes once and opens one pull request for a double click; once squash-merge
     expect(r).toEqual({ state: "landed" });
     const landed = (await snap(a.threadId)).thread.land;
     expect(landed?.baseUpdate?.state).toBe("updated");
-    expect(git(h.projectDir, "rev-parse", "main")).toBe(squashed);
+    expect(tipOf(h.projectDir, "main")).toBe(squashed);
     expect(readFileSync(join(h.projectDir, "notes.txt"), "utf8")).toBe("from the attempt\n");
     expect(existsSync(a.dir)).toBe(false);
     expect(git(h.projectDir, "branch", "--list", a.branch)).toBe("");

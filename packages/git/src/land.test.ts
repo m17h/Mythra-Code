@@ -10,6 +10,7 @@ import { fetchBranch, pushBranch, remoteBranchTip } from "./remote.ts";
 import { createGit, type Git } from "./run.ts";
 import { pruneSnapshotRefs } from "./snapshot-gc.ts";
 import { removeTempDirs, repoLike, type TestRepo, tempDir } from "./test-repo.ts";
+import { tipOf } from "./testing/repo-template.ts";
 import { createWorktree, removeWorktree } from "./worktrees.ts";
 
 const git = createGit();
@@ -25,7 +26,7 @@ const rejection = (p: Promise<unknown>) =>
 function state(repo: TestRepo, dir = repo.dir) {
   return {
     refs: repo.git(["for-each-ref", "--format=%(refname) %(objectname)"], dir),
-    head: repo.git(["rev-parse", "HEAD"], dir),
+    head: tipOf(dir),
     index: repo.git(["ls-files", "-s"], dir),
     status: repo.git(["status", "--porcelain", "--untracked-files=all"], dir),
     file: repo.read("f.txt"),
@@ -83,7 +84,7 @@ describe("land", () => {
 
   it("fast-forwards a checked-out branch, keeping unrelated edits and refusing over others", async () => {
     const { repo, feat } = forked(onlyFeat);
-    const main = repo.git(["rev-parse", "main"]);
+    const main = tipOf(repo.dir, "main");
     repo.write("f.txt", "a\nmine, unsaved\nc\n");
     const before = state(repo);
     const refused = await rejection(
@@ -95,7 +96,7 @@ describe("land", () => {
     repo.git(["checkout", "--", "f.txt"]);
     repo.write("notes.txt", "kept\n");
     await fastForwardCheckout(git, { cwd: repo.dir, from: main, to: feat, message: "land" });
-    expect(repo.git(["rev-parse", "main"])).toBe(feat);
+    expect(tipOf(repo.dir, "main")).toBe(feat);
     expect(repo.read("f.txt")).toBe("a\nfrom feat\nc\n");
     expect(repo.read("notes.txt")).toBe("kept\n");
     expect(repo.git(["status", "--porcelain"])).toBe("?? notes.txt");
@@ -104,7 +105,7 @@ describe("land", () => {
   // quirk: GIT-032
   it("a move cut short is undone once, after the Git still at it, and never over later edits", async () => {
     const { repo, feat } = forked(onlyFeat);
-    const from = repo.git(["rev-parse", "main"]);
+    const from = tipOf(repo.dir, "main");
     repo.write("staged.txt", "the user's\n");
     repo.git(["add", "staged.txt"]);
     const before = state(repo);
@@ -136,7 +137,7 @@ describe("land", () => {
 // quirk: PLATFORM-062
 it("another Git command that has the index is waited for, and never reported as the user's changes", async () => {
   const { repo, feat } = forked(onlyFeat);
-  const from = repo.git(["rev-parse", "main"]);
+  const from = tipOf(repo.dir, "main");
   const lock = repo.write(".git/index.lock", "");
   const move = (indexBusyMs?: number) =>
     fastForwardCheckout(git, { cwd: repo.dir, from, to: feat, message: "land", indexBusyMs });
@@ -151,7 +152,7 @@ it("another Git command that has the index is waited for, and never reported as 
 // quirk: PLATFORM-062
 it("a file that was only touched is no local change, though another Git had the index just before", async () => {
   const { repo, feat } = forked(onlyFeat);
-  const from = repo.git(["rev-parse", "main"]);
+  const from = tipOf(repo.dir, "main");
   utimesSync(path.join(repo.dir, "f.txt"), new Date(0), new Date(0));
   let raced = false;
   const racing: Git = {
@@ -178,7 +179,7 @@ describe("merged branches", () => {
     repo.git(["commit", "-q", "-m", "w1"], wt.path);
     writeFileSync(path.join(wt.path, "w.txt"), "one\ntwo\n");
     repo.git(["commit", "-q", "-am", "w2"], wt.path);
-    const tip = repo.git(["rev-parse", "HEAD"], wt.path);
+    const tip = tipOf(wt.path);
 
     expect(await mergedInto(git, repo.dir, { tip, target: "main" })).toBeNull();
     const refused = await rejection(
@@ -249,7 +250,7 @@ describe("push", () => {
     );
     expect(await remoteBranchTip(git, repo.dir, target)).toBe(feat);
     // Someone else's push in between: the lease refuses, nothing is overwritten.
-    const main = repo.git(["rev-parse", "main"]);
+    const main = tipOf(repo.dir, "main");
     expect(await pushBranch(git, repo.dir, { ...target, commit: main, expected: null })).toBe(
       "rejected",
     );

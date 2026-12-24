@@ -3,8 +3,16 @@
 // `commit` are four processes, a fifth of a second. So each worker makes a repository with Git once
 // and writes its `.git` folder out again for the next test that wants the same one.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { join, relative, resolve } from "node:path";
 
 /** Files by path; null is a folder, which Git may need even when it's empty. */
 type Folder = Map<string, Buffer | null>;
@@ -95,6 +103,25 @@ export const git = (cwd: string, ...args: string[]): string =>
     cwd,
     encoding: "utf8",
     stdio: "pipe",
-    windowsHide: true,
     env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
   }).trim();
+
+/** The commit a branch is at (HEAD's when none is named). Read, not asked for: it's one process less. */
+export function tipOf(dir: string, branch?: string): string {
+  const ref = branch ? `refs/heads/${branch}` : "HEAD";
+  let gitDir = join(dir, ".git");
+  if (!existsSync(gitDir))
+    gitDir = dir; // A bare one.
+  else if (statSync(gitDir).isFile()) {
+    // A worktree's own folder has its HEAD, and its repository's has the branches.
+    gitDir = resolve(dir, readFileSync(gitDir, "utf8").replace("gitdir:", "").trim());
+  }
+  const shared = join(gitDir, "commondir");
+  const common = existsSync(shared) ? resolve(gitDir, readFileSync(shared, "utf8").trim()) : gitDir;
+  const found = [join(gitDir, ref), join(common, ref)].find((file) => existsSync(file));
+  const text = found ? readFileSync(found, "utf8").trim() : "";
+  const at = /^ref: refs\/heads\/(.+)$/.exec(text)?.[1];
+  if (at) return tipOf(dir, at);
+  // Packed, or not there: Git knows.
+  return text || git(dir, "rev-parse", ref);
+}

@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import os from "node:os";
 import path from "node:path";
 import { gitChildEnv } from "./run.ts";
-import { initRepo } from "./testing/repo-template.ts";
+import { initRepo, tipOf } from "./testing/repo-template.ts";
 
 const IDENTITY = {
   GIT_AUTHOR_NAME: "Test",
@@ -82,10 +82,7 @@ function repoAt(dir: string): TestRepo {
     commitAll(message) {
       git(["add", "-A"]);
       git(["commit", "-q", "--no-verify", "-m", message]);
-      // Read, not asked for: it's one process less for every commit.
-      const head = readFileSync(path.join(dir, ".git", "HEAD"), "utf8").trim();
-      const ref = /^ref: (.+)$/.exec(head)?.[1];
-      return ref ? readFileSync(path.join(dir, ".git", ref), "utf8").trim() : head;
+      return tipOf(dir);
     },
   };
 }

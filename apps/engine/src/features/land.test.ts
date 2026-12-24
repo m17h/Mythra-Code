@@ -4,7 +4,7 @@
 // Land finish; cleanup keeps the attempt while a terminal holds its lease or it has uncommitted work.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { git } from "@mythra/git/testing";
+import { git, tipOf } from "@mythra/git/testing";
 import { afterEach, expect, it } from "vitest";
 import {
   closeEngine,
@@ -27,7 +27,7 @@ it("lands on the branch the task started from, whatever is checked out by then",
   const projectId = await start();
   const a = await keptAttempt(projectId, { "new.txt": "from the attempt\n" });
   git(h.projectDir, "checkout", "-q", "-b", "elsewhere");
-  const here = git(h.projectDir, "rev-parse", "HEAD");
+  const here = tipOf(h.projectDir);
   // In the way only if this folder were on main: not a thing to ask about.
   writeFileSync(join(h.projectDir, "new.txt"), "the user's own\n");
   const p = await preview(a.threadId);
@@ -37,7 +37,7 @@ it("lands on the branch the task started from, whatever is checked out by then",
   await settled(a.threadId, "landed");
   expect(git(h.projectDir, "show", "main:new.txt")).toBe("from the attempt");
   // The folder the user is in, and its branch, didn't move.
-  expect(git(h.projectDir, "rev-parse", "elsewhere")).toBe(here);
+  expect(tipOf(h.projectDir, "elsewhere")).toBe(here);
   expect(readFileSync(join(h.projectDir, "new.txt"), "utf8")).toBe("the user's own\n");
 });
 
@@ -65,7 +65,7 @@ it("runs the checks first: a failure stops it with main untouched; then it lands
   writeFileSync(join(h.projectDir, "main.txt"), "main moved on\n");
   git(h.projectDir, "add", "main.txt");
   git(h.projectDir, "commit", "-q", "-m", "main moves on");
-  const main = git(h.projectDir, "rev-parse", "main");
+  const main = tipOf(h.projectDir, "main");
   const { flag, hold } = await gateCheck(projectId);
   writeFileSync(flag, "");
 
@@ -73,10 +73,10 @@ it("runs the checks first: a failure stops it with main untouched; then it lands
   await land(a.threadId, "merge");
   const failed = await settled(a.threadId, "checksFailed", "failed", "landed");
   expect(failed).toMatchObject({ state: "checksFailed", checks: { total: 1, failed: ["gate"] } });
-  expect(git(h.projectDir, "rev-parse", "main")).toBe(main);
+  expect(tipOf(h.projectDir, "main")).toBe(main);
   // The checks ran on what would land: main merged into the attempt, which keeps that merge.
   const merge = failed.commit ?? "";
-  expect(git(a.dir, "rev-parse", "HEAD")).toBe(merge);
+  expect(tipOf(a.dir)).toBe(merge);
   expect(git(a.dir, "show", "-s", "--format=%P", merge)).toBe(`${main} ${a.kept}`);
 
   rmSync(flag);
@@ -89,7 +89,7 @@ it("runs the checks first: a failure stops it with main untouched; then it lands
   rmSync(hold);
   const landed = await settled(a.threadId, "landed", "failed", "checksFailed", "interrupted");
   expect(landed.state).toBe("landed");
-  expect(git(h.projectDir, "rev-parse", "main")).toBe(merge);
+  expect(tipOf(h.projectDir, "main")).toBe(merge);
   expect(readFileSync(join(h.projectDir, "notes.txt"), "utf8")).toBe("from the attempt\n");
   expect(git(h.projectDir, "status", "--porcelain")).toBe("");
   expect(existsSync(a.dir)).toBe(false);
