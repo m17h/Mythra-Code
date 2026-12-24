@@ -90,6 +90,8 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
     const setAside = open?.setAside ?? [];
     s.view.thread = {
       ...s.thread,
+      // An earlier Land's merge, when the engine stopped before it said so (`LandJob.landing`).
+      keptCommit: facts.head as string,
       land: {
         id: landId,
         mode: a.mode,

@@ -13,7 +13,7 @@ import { isResolved, resolveBinding } from "../engine/binding.ts";
 import type { EngineCore } from "../engine/core.ts";
 import { invalidState } from "../engine/errors.ts";
 import { hasCommit } from "../engine/first-commits.ts";
-import type { ThreadView } from "../engine/view.ts";
+import { loadView, type ThreadView } from "../engine/view.ts";
 import { sha256Hex } from "../store/hash.ts";
 import { renderBriefing } from "./briefing.ts";
 import { gatherFacts, gitCheckoutOf, revisionOf } from "./facts.ts";
@@ -37,15 +37,23 @@ export function refuseSource(v: ThreadView): void {
     );
   }
   const c = v.checkout;
+  if (c?.removedAt) {
+    throw invalidState(
+      "checkoutRemoved",
+      "This thread's worktree was removed, so there are no files to hand off. Start a new thread instead.",
+    );
+  }
   if (c && c.kind !== "conversationOnly" && !isResolved(c)) {
     throw invalidState(c.setup, "This thread's worktree isn't ready.");
   }
 }
 
 export async function previewHandoff(core: EngineCore, p: PreviewParams): Promise<HandoffPreview> {
+  // Before the facts: they read the checkout with Git.
+  const loaded = await loadView(core.store, p.sourceThreadId);
+  if (loaded) refuseSource(loaded.view);
   const f = await gatherFacts(core, p.sourceThreadId, p.excerptItemIds ?? []);
   const v = f.view;
-  refuseSource(v);
   // Resolving the binding refuses an unknown provider or permission mode, as a send would.
   const binding = resolveBinding(core.ports.providers, p.target, v.checkout);
   const auth = core.ports.providers.info(binding.provider)?.auth;

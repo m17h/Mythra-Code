@@ -4,7 +4,7 @@
 // when that can tell something (an open pull request, a push or pull request Mythra couldn't
 // confirm), so opening a thread doesn't run gh for nothing.
 import { describe, expect, it } from "vitest";
-import { type Land, landButton, needsLook } from "./land.ts";
+import { type Land, landButton, landLine, needsLook } from "./land.ts";
 
 const K1 = "1".repeat(40);
 const K2 = "2".repeat(40);
@@ -54,5 +54,19 @@ describe("looking at the remote again", () => {
     expect(needsLook(land({ state: "landed", step: null }))).toBe(false);
     expect(needsLook(land({ state: "conflict", step: null }))).toBe(false);
     expect(needsLook(undefined)).toBe(false);
+  });
+
+  it("finishes a pull request GitHub merged when the rest stopped here, instead of landing it again", () => {
+    const pr = { state: "merged" as const, repo: "acme/web", base: "main", number: 2 };
+    for (const state of ["failed", "interrupted"] as const) {
+      const l = land({ mode: "pr", state, step: null, pr, error: "Git said: offline." });
+      expect(needsLook(l)).toBe(true);
+      expect(landButton({ ...on, thread: thread(l) }).phase).toBe("hidden");
+      expect(landButton({ ...on, thread: thread(l, K2) }).phase).toBe("available");
+      expect(landLine(l).text).toContain("#2 was merged on GitHub");
+      expect(landLine(l).text).toContain("Git said: offline. Look again");
+    }
+    expect(needsLook(land({ mode: "pr", state: "landing", step: "baseUpdate", pr }))).toBe(false);
+    expect(needsLook(land({ mode: "pr", state: "landed", step: null, pr }))).toBe(false);
   });
 });

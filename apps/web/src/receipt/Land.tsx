@@ -255,7 +255,7 @@ function Body({
         <Button
           variant="key"
           busy={h.busy === "start"}
-          disabled={!p || Boolean(blocked) || h.busy !== null || !h.canStart}
+          disabled={!p || Boolean(blocked) || h.loading || h.busy !== null || !h.canStart}
           {...(blocked ? { tip: blocked } : {})}
           onClick={() => void go()}
         >

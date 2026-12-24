@@ -2,7 +2,8 @@
 // the thread revision and preview on screen, a look at an open pull request (`land.refresh`), and
 // handing a conflict to the agent (`turn.send`). Each sends once: a lock covers the gesture, and
 // the client keeps the command's id if the reply is lost (protocol §4.1). A refusal is shown as the
-// engine's reason and never sent again on its own; Morgan decides again on a fresh preview.
+// engine's reason and never sent again on its own; the preview is asked for again, and Morgan decides
+// again on that one.
 import { CallError, type EntityOf } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,7 +20,11 @@ import {
 type Thread = EntityOf<"thread">;
 type Busy = "start" | "refresh" | "hand";
 
-const describe = (err: unknown) => (err instanceof CallError ? err.message : String(err));
+const describe = (err: unknown) => {
+  if (!(err instanceof CallError)) return String(err);
+  if (err.code !== "STALE_SOURCE") return err.message;
+  return "Not landed: the attempt or your branch changed since this was shown. This is how it is now.";
+};
 
 export function useLand(thread: Thread) {
   const client = useClient();
@@ -69,11 +74,12 @@ export function useLand(thread: Thread) {
 
   /**
    * One `land.start` for this preview, ticking its plan item too when the user left that on, with what they
-   * chose for their own changes in the way. True once the engine claimed it.
+   * chose for their own changes in the way. True once the engine claimed it. Refused: looks again, since
+   * the same preview would only be refused again.
    */
-  const start = (mode: LandMode, tickPlan: boolean, mine?: LandMine) => {
+  const start = async (mode: LandMode, tickPlan: boolean, mine?: LandMine) => {
     const p = preview;
-    if (!p?.target || !canStart) return Promise.resolve(false);
+    if (!p?.target || !canStart || loading) return false;
     const args = {
       threadId,
       mode,
@@ -82,7 +88,13 @@ export function useLand(thread: Thread) {
       ...(tickPlan ? { tickPlan: true as const } : {}),
       ...(mine ? { mine } : {}),
     };
-    return once("start", () => client.call("land.start", args, { expectRev: thread.rev }));
+    const sent = await once("start", () =>
+      client.call("land.start", args, { expectRev: thread.rev }).catch((err: unknown) => {
+        void load();
+        throw err;
+      }),
+    );
+    return sent;
   };
 
   const refresh = () =>

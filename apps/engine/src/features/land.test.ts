@@ -82,6 +82,18 @@ it("runs the checks first: a failure stops it with main untouched; then it lands
   expect(tipOf(a.dir)).toBe(merge);
   expect(git(a.dir, "show", "-s", "--format=%P", merge)).toBe(`${main} ${a.kept}`);
 
+  // The attempt is kept as that merge now, also once a Land that got no further says nothing of it.
+  expect((await snap(a.threadId)).thread.keptCommit).toBe(merge);
+  writeFileSync(join(h.projectDir, "notes.txt"), "from main\n");
+  git(h.projectDir, "commit", "-q", "-am", "main changes the notes too");
+  await land(a.threadId, "merge");
+  expect(await settled(a.threadId, "conflict", "failed", "landed")).toMatchObject({
+    state: "conflict",
+    source: merge,
+  });
+  git(h.projectDir, "reset", "-q", "--hard", main);
+  expect((await preview(a.threadId)).blocked).toBeNull();
+
   rmSync(flag);
   writeFileSync(hold, "");
   await land(a.threadId, "merge");
@@ -100,6 +112,11 @@ it("runs the checks first: a failure stops it with main untouched; then it lands
   expect((await snap(a.threadId)).checkout?.removedAt).toBeTruthy();
   expect(landed.inventory?.removed.map((e) => e.kind)).toEqual(["worktree", "branch"]);
   expect(landed.inventory?.kept.map((e) => e.kind)).toContain("transcript");
+  // Its files are gone: a hand-off says so instead of failing on Git in a folder that isn't there.
+  const target = { provider: "claude", model: "fake-model", permissionMode: "ask" };
+  await expect(h.query("handoff.preview", { sourceThreadId: a.threadId, target })).rejects.toThrow(
+    "worktree was removed",
+  );
 });
 
 it("keeps the attempt when a terminal holds its lease, or it has uncommitted work, or can't be removed, and says why", async () => {

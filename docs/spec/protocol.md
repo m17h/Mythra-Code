@@ -2268,7 +2268,7 @@ interface PlanTickPreview {                                // a pure read: pins 
 - **`disk.clean`** never deletes uncommitted work, nor a folder Mythra didn't make: see §5.10b.
 - **`handoff.preview`** lists the task's done criteria with where the source stands on each (M4.1): passed,
   signed off, fails, fails but accepted, or not proven yet. The new attempt inherits the criteria, never the
-  verdicts.
+  verdicts. A source whose worktree was removed is refused (`INVALID_STATE checkoutRemoved`).
 - **`handoff.start`** refuses while the source or its children run (`THREAD_BUSY`). It pins a `handoff`
   snapshot of the source checkout; if its tree differs from `sourceTree`, or the source has run or its queue
   changed since `previewId`, → `STALE_SOURCE`. The new thread joins the source's task (next label, `A2`),
@@ -2356,7 +2356,8 @@ interface PlanTickPreview {                                // a pure read: pins 
   - **Merge.** The merge is planned in memory (`git merge-tree --write-tree`). A conflict ends it
     `conflict` with the paths, and nothing has changed: no ref, index or file moved in either folder.
     When the target has commits the attempt lacks, the merge of the target into the attempt is committed
-    (`commit-tree`) and the attempt's branch fast-forwards to it. The project's approved checks then run
+    (`commit-tree`) and the attempt's branch fast-forwards to it; `Thread.keptCommit` follows, so a Land that
+    stops after this can be started again. The project's approved checks then run
     on exactly that tree (`step: "checks"`); one that doesn't pass ends it `checksFailed` with nothing
     landed, and checks that were stopped end it `interrupted`. Then the target fast-forwards: in the folder
     where it's checked out (Land takes that checkout's Git-op lease too, so it's refused while a turn
