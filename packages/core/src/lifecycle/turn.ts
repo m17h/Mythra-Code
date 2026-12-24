@@ -66,13 +66,16 @@ export function reduceTurn(s: TurnState, e: TurnEvent): TurnStep {
   switch (e.type) {
     case "resources": {
       if (s.status !== "queued") return bad();
-      const waitingFor = !e.leaseHeld
-        ? "lease"
-        : !e.providerReady
-          ? "provider"
-          : !e.dispatchGateOpen
-            ? "dispatchGate"
-            : null;
+      const waitingFor =
+        e.agentSlot === false
+          ? "agentSlot"
+          : !e.leaseHeld
+            ? "lease"
+            : !e.providerReady
+              ? "provider"
+              : !e.dispatchGateOpen
+                ? "dispatchGate"
+                : null;
       if (waitingFor !== null) return ok({ ...s, waitingFor }); // T3
       const { waitingFor: _, ...rest } = s;
       return ok({ ...rest, status: "starting" }, [

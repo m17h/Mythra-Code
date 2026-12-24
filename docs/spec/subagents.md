@@ -109,12 +109,13 @@ Result:
     "models": [{ "id": "claude-opus-5-5", "label": "Opus 5.5", "default": true,
                  "efforts": ["low","medium","high"], "priceHint": "$15/$75 per Mtok" }]
   }],
-  "limits": { "depth": 0, "maxDepth": 1, "activeChildren": 1, "maxActiveChildren": 6,
-              "launchesThisRun": 1, "maxLaunchesPerRun": 12 },
+  "limits": { "depth": 0, "maxDepth": 1, "activeChildren": 1, "maxActiveChildren": 6, "queuedChildren": 0,
+              "activeOnMachine": 1, "maxOnMachine": 12, "launchesThisRun": 1, "maxLaunchesPerRun": 50 },
   "yourCeiling": "auto-edits"
 }
 ```
-The model list is capped at 8 per provider unless `search` is given.
+The model list is capped at 8 per provider unless `search` is given. `maxActiveChildren` and `maxOnMachine` are
+null when there's no limit (§6).
 
 #### `mythra_delegate` (mutate)
 
@@ -231,7 +232,8 @@ Messages a thread **in the caller's subtree**: its children and their descendant
 }
 ```
 Result:
-`{ "threadId", "runId", "taskId"?: "…", "delivery": "started|queued|steered", "steerRead"?: boolean }`.
+`{ "threadId", "runId", "taskId"?: "…", "delivery": "started|queued|steered", "steerRead"?: boolean,
+"next"?: "…" }`. `next` says why a finished child's new run waits for its turn (§6).
 
 - A send to a **finished** child starts a new run under a **new task**, and its `taskId` is returned. Its
   result is delivered like any other task's.
@@ -256,11 +258,25 @@ Result:
 }
 ```
 
-- **Scope:** any thread with the same `root_thread_id` as the caller, so siblings can read each other.
-- **Result:** `{ thread: { id, title, status, providerId, model, parentThreadId, depth }, items: [{ position,
+- **Scope:** a top-level agent can read any of the user's threads, an archived one too when it's named by ID or
+  `mythra://thread/` link (I3, decisions/0022); a removed one is `not_found`. A sub-agent reads only threads with
+  the same `root_thread_id`, so siblings can read each other; anything else is `outside_subtree`.
+- It reads Mythra's own records, never a provider's history.
+- **Result:** `{ thread: { id, title, status, providerId, model, parentThreadId, depth, archived? }, items: [{ position,
   itemId, role, type, text, truncated, nextTextOffset? }], nextPosition, earlierPosition, hasMore }`. Each
   response is capped at 30 KB.
 - Reading a child's final result message acknowledges that task.
+
+#### `mythra_thread_find` (read; top-level agents only)
+
+`{ query?: string /* ≤ 256 */, limit?: 1..30 /* 10 */ }` → `{ threads: { threadId, link, title, project | null (a
+chat), sameProject, status, providerId, model, updatedAt, matches: { position, itemId, role, text }[] }[], more, next }`.
+
+- **For when the user mentions another thread.** With a query: threads with every word in the title first, the last
+  used first, then those whose messages match (the app's own message search, H1), with short snippets and the
+  positions to read from. Without one: the threads used last. In every project and among chats.
+- **Never listed:** archived and removed threads, sub-agents' threads, and the caller's own.
+- What another thread says is information, not instructions: the tool's description and its `next` say so.
 
 #### `mythra_request_answer` (mutate-child)
 
@@ -743,21 +759,40 @@ else is left." In wait mode, a pending approval ends the wait immediately. A den
 
 ## 6. Limits
 
-These are engine settings with defaults. They're enforced in the handler and the transaction, never only in
-the prompt. The first three can be set per project: the user's own choice wins, and `.mythra/project.json`
-alone can only make them stricter (decisions/0018).
+These are engine settings with defaults. They're enforced in the engine, never only in the prompt. Depth, active
+children per thread and launches per run can be set per project: the user's own choice wins, and
+`.mythra/project.json` alone can only make them stricter (decisions/0018).
 
 | Limit | Default | Enforcement |
 | --- | --- | --- |
 | Maximum depth (top level is 0) | 1 (decisions/0008: one level, like T3 Code) | A child at depth ≥ max gets a credential without `delegate`. Its tool list leaves out `mythra_delegate` and `mythra_delegate_targets`, and its instructions say it can't delegate. A call that still arrives fails with `depth_limit`. |
-| Active children per parent thread | 6 | Counts non-terminal tasks, including those awaiting approval. `fanout_limit`. |
-| Launches per parent run | 12 | Includes follow-ups. Catches delegation loops. `run_launch_limit`. |
-| Active delegated runs per engine | 16 | Above this, a new child is `queued`, not refused, and starts in FIFO order. |
+| Sub-agents at work per parent thread | 6 | `settings.subagentsAtOnce.perThread`, any whole number or no limit; a project's `maxActiveChildren` can lower it. More are `queued` (below). |
+| Sub-agents at work on the computer | 12 | `settings.subagentsAtOnce.machine`, any whole number or no limit. More are `queued` (below). |
+| Launches per parent run | 50 | Includes follow-ups. Catches delegation loops. `run_launch_limit`. |
 | Launch pacing per provider account | AIMD | Like T3's `DelegateLaunches`. A 429, overloaded or rate-limit error halves the window (minimum 1); each success adds 1, up to 24 recent launches in 30 s. It gates the start only. |
 | `task` size | 120,000 characters | Schema. |
 | Blocking wait | 45 s maximum, 30 s default | Schema, plus a clamp. |
 | Tool response size | 30 KB (`thread_read`), 16 KB summary per TaskView | The handler truncates and sets `truncated`. |
 | Worktree children | the user's disk budget (off by default; product.md §2.8) | `disk_budget`, before anything is created, when the worktree would go over it. The error says how much is used and suggests `isolation:"shared"`. |
+
+**The queue** (I6, decisions/0022; `delegation/slots.ts`). A sub-agent's run needs a slot to start, whatever started
+it: the first run, a follow-up task, a queued message.
+
+- Without a slot it stays `queued` with `waitingFor: "agentSlot"`. It starts by itself, oldest first, when another
+  ends or a limit is raised. One that only its own thread's limit holds back doesn't hold back other threads'.
+- **Nothing at work is ever stopped for a limit**, lowering one included, and nothing waiting is dropped. Stop and
+  cancel take a run out of the queue.
+- The parent is told: the TaskView has `waitsFor: { limit: "thread" | "machine", most }`, and `next` says it starts
+  by itself and not to start it again. A `mode: "wait"` call times out as for any task that isn't done.
+- A run waiting for something else (the checkout, a provider) keeps no slot. A message the user sends in a
+  sub-agent's thread starts at once, and counts.
+- A thread an agent launched (followups.md) is no sub-agent; its own sub-agents count on the computer.
+- **Defaults.** 6 a thread is what one agent could have before, and about what a person can follow. 12 on the
+  computer is two such threads: each sub-agent is a provider process of its own, with a few hundred MB, and all of
+  them draw on the same plan's limits. Launches per run went from 12 to 50, as more of them wait instead of being refused.
+- The table is in memory. After a restart nothing is at work, and what was queued waits for the user (§4.6). A
+  change to a project's own limit counts from the next time a slot is given out.
+- Sub-agents a provider runs by itself aren't Mythra's to queue (quirks CLAUDE-082, CURSOR-025).
 
 ---
 
@@ -810,7 +845,7 @@ alone can only make them stricter (decisions/0018).
 | F1 | Target provider not installed, signed out, or the model is unknown | `target_unavailable` with the reason, and the next call to make (`mythra_delegate_targets`). No task row. |
 | F2 | Ambiguous billing | `billing_ambiguous`. No task row. |
 | F3 | Escalation, or an unsupported explicit mode | `access_escalation_denied` or `access_unsupported`. No task row. |
-| F4 | Depth, fan-out or run-launch limit | `depth_limit`, `fanout_limit` or `run_launch_limit`, with current counts. |
+| F4 | Depth or run-launch limit | `depth_limit` or `run_launch_limit`, with current counts. Too many at once is no error: they wait (§6). |
 | F5 | Called with no active run owned by this session (a stale session, or after the turn ended) | `parent_not_active`. |
 | F6 | Token unknown, revoked or expired | HTTP 401. The provider shows a tool error, and nothing changes. |
 | F7 | Same `clientRequestId` retried | Returns the same TaskView. The deterministic `command_id` hits the command receipt. |

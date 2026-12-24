@@ -29,7 +29,7 @@ import { type AgentCaller, commit, type DelegationCtx, requireRun, ToolError } f
 import { limitsFor } from "./profile.ts";
 import { briefOf, openLaunchRequest } from "./requests.ts";
 import { refuseOverBudget, refuseOverDiskBudget, resolveTarget } from "./targets.ts";
-import { activeChildCount, insertTask, loadTasks, type TaskRecord } from "./tasks.ts";
+import { insertTask, loadTasks, type TaskRecord } from "./tasks.ts";
 
 export function taskIdFor(commandId: string): ChildTaskId {
   return `dlg_${commandId.slice(0, 26)}` as ChildTaskId;
@@ -106,7 +106,6 @@ export async function delegate(
   const decision = launchChildTask({
     parentTurnStatus: turn.status,
     depthOk: c.depth + 1 <= Math.min(c.maxDepth, limits.maxDepth),
-    fanoutOk: (await activeChildCount(core.store, c.threadId)) < limits.maxActiveChildren,
     runLaunchesOk: launches.length < limits.maxLaunchesPerRun,
     billing: target.info.auth.billing,
     billingAmbiguous: false, // refused by resolveTarget (F2)
@@ -121,7 +120,6 @@ export async function delegate(
       {
         depth: c.depth,
         maxDepth: limits.maxDepth,
-        maxActiveChildren: limits.maxActiveChildren,
         launchesThisRun: launches.length,
         maxLaunchesPerRun: limits.maxLaunchesPerRun,
       },
@@ -214,8 +212,6 @@ function limitMessage(code: string): string {
   switch (code) {
     case "depth_limit":
       return "This thread is at the maximum sub-agent depth.";
-    case "fanout_limit":
-      return "This thread already has the most active children the project allows.";
     case "run_launch_limit":
       return "This run already launched the most children the project allows.";
     case "spending_limit":

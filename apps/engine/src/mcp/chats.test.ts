@@ -50,7 +50,7 @@ describe("/mcp in a chat", () => {
     for (const [name, args] of [
       ["mythra_run_start", {}],
       ["mythra_run_read", {}],
-      ["mythra_thread_launch", { title: "x", task: "y" }],
+      ["mythra_thread_launch", { brief: "y", where: "project" }],
     ] as const) {
       const r = await call<{ code: string; message: string }>(agent, name, args);
       expect(r.isError, name).toBe(true);

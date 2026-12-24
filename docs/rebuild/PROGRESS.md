@@ -4300,3 +4300,16 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     An idle WebKit page's frames read 19 ms at p95 too: its clock ticks in whole ms. First paint 128 ms, the last thread
     178 ms after the start; the long thread opens in 44 ms, and in 48 with 8 streaming; the engine uses 24% of a core and
     the page 14%. WebKit gives no heap, no long frames and no throttling, so those rows are Windows only.
+
+- **Agents across threads, and sub-agent limits (2026-12-24, Opus 5.6 agent; I2, I3, I6).**
+  - **I2:** `mythra_thread_launch` starts chats too (`where`), and works in chats. The new thread is an ordinary one, so its
+    agent can have sub-agents. Where it works is `followups/place.ts`.
+  - **I3:** `mythra_thread_find` (`delegation/find.ts`), and `mythra_thread_read` takes any of the user's threads for a
+    top-level agent. A sub-agent stays in its own tree, and isn't offered the thread tools any more.
+  - **I6:** `settings.subagentsAtOnce`, 6 a thread and 12 on the computer by default, enforced by a queue
+    (`delegation/slots.ts`; turns wait with `waitingFor: "agentSlot"`). `fanout_limit` is gone. A project's
+    `maxActiveChildren` has no default any more: it only lowers the setting. Launches per run went from 12 to 50.
+  - **Live:** `pnpm live:smoke --paid acrossThreads` passes. Haiku started a thread whose agent started a sub-agent, and
+    GPT-6 Luna, in a third thread, found and read the answer.
+  - **Not covered:** sub-agents a provider starts by itself aren't counted (CLAUDE-082, CURSOR-025), and Cursor and
+    OpenRouter weren't run live.

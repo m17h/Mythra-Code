@@ -6,7 +6,8 @@
 // Starts `node src/main.ts` on a temporary MYTHRA_HOME (never ~/.mythra/code), with mythra-spawn
 // from the shared Cargo target when a current build is there, and drives it with the real
 // @mythra/client: plain turns, approvals, Stop, steer and queue, Run, a Claude parent delegating to
-// a Codex child, Haiku asked for a sub-agent in plain words, and M1.9's kill-and-reopen mid-turn, mid-approval and mid-Run. Each step reports
+// a Codex child, Haiku asked for a sub-agent, a new thread and another thread's
+// answer in plain words, and M1.9's kill-and-reopen mid-turn, mid-approval and mid-Run. Each step reports
 // pass or fail; the engine and every folder it made are removed at the end. The engine is only
 // ever killed by the PID this script spawned.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -20,6 +21,7 @@ import {
   startEngineProcess,
   until,
 } from "../testing/engine-process.ts";
+import { acrossThreads } from "./across-step.ts";
 import { askForSubagent, delegateToCodex } from "./delegate-step.ts";
 import { makeRepo, state, waitReady } from "./drive.ts";
 import { killMidApproval, killMidRun, killMidTurn } from "./kill-steps.ts";
@@ -46,6 +48,7 @@ const STEPS: Record<string, (x: Ctx) => Promise<void>> = {
   runSession,
   delegateToCodex,
   askForSubagent,
+  acrossThreads,
   killMidTurn,
   killMidApproval,
   killMidRun,

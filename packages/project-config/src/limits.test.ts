@@ -13,6 +13,14 @@ const claudeOnly: AgentPreset = {
   settings: { subagents: { allowedTargets: [{ provider: "claude", model: "opus" }] } },
 };
 
+const busy: AgentPreset = {
+  id: "busy",
+  label: "Busy",
+  description: "",
+  builtin: false,
+  settings: { subagents: { maxLaunchesPerRun: 80 } },
+};
+const launches = (maxLaunchesPerRun: number) => ({ subagents: { maxLaunchesPerRun } });
 const active = (maxActiveChildren: number) => ({ subagents: { maxActiveChildren } });
 
 type Row = [
@@ -28,18 +36,20 @@ type Row = [
 it.each<Row>([
   ["the user's own", {}, active(2), "subagents.maxActiveChildren", 2, "personal"],
   ["the repo is stricter", active(3), {}, "subagents.maxActiveChildren", 3, "project"],
-  ["the repo is looser", active(9), {}, "subagents.maxActiveChildren", 6, "builtin", active(9)],
+  // Mythra's own default is no limit here: Settings' limits still count (decisions/0022).
+  ["the repo's own limit", active(9), {}, "subagents.maxActiveChildren", 9, "project"],
+  ["nobody set one", {}, {}, "subagents.maxActiveChildren", undefined, "builtin"],
   ["the user beats the repo", active(9), active(2), "subagents.maxActiveChildren", 2, "personal"],
   ["the user chose more", active(3), active(9), "subagents.maxActiveChildren", 9, "personal"],
   ["and the repo asks the same", active(9), active(9), "subagents.maxActiveChildren", 9, "project"],
   [
     "the repo names a loose preset",
-    { preset: "autonomous" },
+    { preset: "busy" },
     {},
     "subagents.maxLaunchesPerRun",
-    12,
+    50,
     "builtin",
-    { subagents: { maxLaunchesPerRun: 20 } },
+    { subagents: { maxLaunchesPerRun: 80 } },
   ],
   [
     "the repo can't switch launches back on",
@@ -62,7 +72,7 @@ it.each<Row>([
   // One level is all anyone gets (decisions/0008), so there's nothing to allow.
   ["the repo wants depth", { subagents: { maxDepth: 3 } }, {}, "subagents.maxDepth", 1, "builtin"],
 ])("%s", (_why, project, personal, path, value, source, refused) => {
-  const r = resolveAgentConfig({ project, personal, customPresets: [claudeOnly] });
+  const r = resolveAgentConfig({ project, personal, customPresets: [claudeOnly, busy] });
   const [section, key] = path.split(".") as ["subagents", "maxDepth"];
   expect([r.effective[section][key], r.origins[path]?.source, r.refusedLimits]).toEqual([
     value,
@@ -76,15 +86,13 @@ it("keeps a limit the user raises for the project, and only that", () => {
     patch: Record<string, unknown>,
     file: AgentSettingsLayer,
     personal: AgentSettingsLayer = {},
-  ) => ownLimitsAfter(patch, file, personal, BUILTIN_PRESETS, BUILTIN_DEFAULTS);
-  expect(after(active(9), active(9))).toEqual(active(9));
-  expect(after({ preset: "autonomous" }, { preset: "autonomous" })).toEqual({
-    subagents: { maxLaunchesPerRun: 20 },
-  });
+  ) => ownLimitsAfter(patch, file, personal, [...BUILTIN_PRESETS, busy], BUILTIN_DEFAULTS);
+  expect(after(launches(90), launches(90))).toEqual(launches(90));
+  expect(after({ preset: "busy" }, { preset: "busy" })).toEqual(launches(80));
   // Another setting accepts nothing the file already asked for.
-  expect(after({ followUps: { maxPending: 3 } }, active(9))).toEqual({});
+  expect(after({ followUps: { maxPending: 3 } }, launches(90))).toEqual({});
   // Lowering it, or clearing it, takes the loose one away; the user's own stricter one stays.
-  expect(after(active(4), active(4), active(9))).toEqual({});
-  expect(after({ subagents: null }, {}, active(9))).toEqual({});
+  expect(after(launches(4), launches(4), launches(90))).toEqual({});
+  expect(after({ subagents: null }, {}, launches(90))).toEqual({});
   expect(after(active(9), active(9), active(2))).toEqual(active(2));
 });

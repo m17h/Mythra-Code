@@ -33,6 +33,16 @@ const rows: Row[] = [
     effects: [],
   },
   {
+    row: "T3 sub-agent slot",
+    from: turn(),
+    event: {
+      ...{ type: "resources", leaseHeld: true, providerReady: true, dispatchGateOpen: true },
+      agentSlot: false,
+    },
+    to: { status: "queued", waitingFor: "agentSlot" },
+    effects: [],
+  },
+  {
     row: "T3 gate",
     from: turn(),
     event: { type: "resources", leaseHeld: true, providerReady: true, dispatchGateOpen: false },

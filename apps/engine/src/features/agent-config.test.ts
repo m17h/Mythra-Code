@@ -2,7 +2,7 @@
 // reported, not applied, and the user's choice in Mythra is kept outside the repository.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ResultOf, ThreadId } from "@mythra/protocol";
+import type { ResultOf, SnapshotOf, ThreadId } from "@mythra/protocol";
 import { afterEach, expect, it } from "vitest";
 import { FeatureHarness } from "./test-harness.ts";
 
@@ -68,6 +68,7 @@ it("gives agents the limits Settings shows: the user's own, never more than that
     return [
       limits.maxDepth,
       limits.maxActiveChildren,
+      limits.maxOnMachine,
       limits.maxLaunchesPerRun,
       followUps.limits.maxOpen,
       followUps.limits.agentsMayLaunch,
@@ -86,14 +87,19 @@ it("gives agents the limits Settings shows: the user's own, never more than that
     followUps: { maxPending: 50 },
   };
   writeFileSync(join(h.projectDir, ".mythra", "project.json"), JSON.stringify(repo));
-  expect(await applied()).toEqual([1, 6, 5, 10, true]);
+  expect(await applied()).toEqual([1, 6, 12, 5, 10, true]);
 
   await setPersonal({
     subagents: { maxActiveChildren: 2 },
     followUps: { maxPending: 1, agentsMayLaunch: false },
   });
-  expect(await applied()).toEqual([1, 2, 5, 1, false]);
+  expect(await applied()).toEqual([1, 2, 12, 5, 1, false]);
 
+  // Settings' own limits hold everywhere (decisions/0022): the smaller one counts.
   await setPersonal({ subagents: { maxDepth: 0, maxActiveChildren: 8 } });
-  expect(await applied()).toEqual([0, 8, 5, 10, true]);
+  expect(await applied()).toEqual([0, 6, 12, 5, 10, true]);
+  const { settings } = (await h.engine.snapshot("settings", {})).snapshot as SnapshotOf<"settings">;
+  const patch = { subagentsAtOnce: { perThread: 30, machine: null } };
+  await h.ok("settings.update", { patch }, { expectRev: settings.rev });
+  expect(await applied()).toEqual([0, 8, null, 5, 10, true]);
 });

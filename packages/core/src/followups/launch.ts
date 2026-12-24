@@ -1,5 +1,5 @@
 // mythra_thread_launch (followups.md §2.1): checks, then one transaction that writes the new
-// top-level thread (task, checkout, first turn carrying the brief), its `thread_launches` link and
+// top-level thread, in this project or as a chat (place.ts): its task, checkout, first turn carrying the brief, its `thread_launches` link and
 // the launching thread's follow-up. A worktree is created after the commit; the first turn waits
 // for it. A retried `clientRequestId` returns the stored launch instead of launching again.
 import {
@@ -17,16 +17,22 @@ import { type AgentCaller, commit, requireRun, ToolError } from "../delegation/c
 import { limitsFor } from "../delegation/profile.ts";
 import { refuseOverBudget, resolveTarget } from "../delegation/targets.ts";
 import { resolveBinding } from "../engine/binding.ts";
-import { isChats } from "../engine/chats.ts";
-import { hasCommit, NO_COMMIT } from "../engine/first-commits.ts";
-import { briefTitle, newThreadStep, pendingWorktree } from "../engine/new-thread.ts";
-import { loadCheckout, loadProject, loadSettings, loadTask, loadThread } from "../engine/rows.ts";
+import { dropChatFolder } from "../engine/chats.ts";
+import { briefTitle, newThreadStep } from "../engine/new-thread.ts";
+import { loadProject, loadSettings, loadTask, loadThread } from "../engine/rows.ts";
 import { currentBranch } from "../engine/start-point.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
+import { mergeTx, Tx } from "../engine/tx.ts";
 import { setupWorktree } from "../engine/worktree.ts";
 import { launchRefusal } from "../lifecycle/follow-up.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
-import { type FollowUpHost, followUpPolicyFor, MAX_LAUNCH_CHAIN } from "./host.ts";
+import {
+  type FollowUpHost,
+  followUpPolicyFor,
+  MAX_LAUNCH_CHAIN,
+  MAX_LAUNCHES_PER_RUN,
+} from "./host.ts";
+import { makePlace, placeFor } from "./place.ts";
 import {
   buildFollowUp,
   followUpIdFor,
@@ -48,7 +54,6 @@ export interface Launched {
   launch: LaunchRecord;
   thread: Thread;
   followUp: FollowUpRecord | null;
-  checkoutPath: string;
   notes: string[];
 }
 
@@ -92,20 +97,17 @@ export async function launchThread(
   const launcher = await loadThread(core.store, c.threadId);
   const project = launcher && (await loadProject(core.store, launcher.projectId));
   if (!launcher || !project) throw new ToolError("not_found", "The calling thread is gone.");
-  if (isChats(project)) {
-    throw new ToolError(
-      "refused",
-      "This is a chat: it has no project to start threads in.",
-      "Delegate with mythra_delegate instead; the child works in this chat's folder.",
-    );
-  }
+  const place = await placeFor(core, launcher, project, args);
   const policy = await followUpPolicyFor(core.ports.agentConfig, project.id);
   const limits = await limitsFor(core.ports.agentConfig, project.id);
-  const { plan, notes } = planFollowUp(
+  const inChat = place.isolation === "folder";
+  const planned = planFollowUp(
     args.followUp,
     policy,
-    await projectRunsChecks(core.store, project, null),
+    !inChat && (await projectRunsChecks(core.store, project, null)),
   );
+  const { plan } = planned;
+  const notes = [...planned.notes, ...place.notes];
   const chain = (await launchOf(core.store, c.threadId))?.chain ?? 0;
   const launchesThisRun = await core.store.get<{ n: number }>(
     "SELECT count(*) AS n FROM thread_launches WHERE launcher_turn_id = ?",
@@ -119,7 +121,7 @@ export async function launchThread(
     launcherChain: chain,
     maxChain: MAX_LAUNCH_CHAIN,
     launchesThisRun: Number(launchesThisRun?.n ?? 0),
-    maxLaunchesPerRun: limits.maxLaunchesPerRun,
+    maxLaunchesPerRun: Math.min(limits.maxLaunchesPerRun, MAX_LAUNCHES_PER_RUN),
   });
   if (refusal) {
     throw new ToolError(refusal, MESSAGES[refusal] ?? refusal, undefined, {
@@ -149,34 +151,6 @@ export async function launchThread(
   if (!access.ok) {
     throw new ToolError(access.code, `Access ${args.access} isn't possible here.`);
   }
-  let isolation = args.isolation ?? (project.kind === "git" ? "worktree" : "shared");
-  if (isolation === "worktree" && project.kind !== "git") {
-    throw new ToolError("isolation_unavailable", "This project isn't a Git repository.");
-  }
-  const launcherCheckout = launcher.checkoutId
-    ? await loadCheckout(core.store, launcher.checkoutId)
-    : null;
-  if (isolation === "worktree") {
-    // quirk: GIT-019
-    const has = await hasCommit(core.ports.git, launcherCheckout?.path || project.path);
-    if (has === false && args.isolation === "worktree") {
-      throw new ToolError(
-        "isolation_unavailable",
-        NO_COMMIT,
-        'Use isolation:"shared", or make a first commit and launch again.',
-      );
-    }
-    if (has === false) {
-      isolation = "shared";
-      notes.push(NO_COMMIT);
-    }
-  }
-  if (isolation === "shared" && !launcherCheckout) {
-    throw new ToolError("isolation_unavailable", "This thread has no checkout to share.");
-  }
-  if (isolation === "shared") {
-    notes.push("It shares this thread's checkout, so it may wait for your turn to end to start.");
-  }
   const mode = target.info.capabilities.permissionModes.find((m) => m.level === access.access);
   // A new thread like any other: with no effort asked for, it starts on the user's default.
   const { settings } = await loadSettings(core.store, core.worktreeRoots);
@@ -184,13 +158,18 @@ export async function launchThread(
     target.effort ?? startingEffort(settings.defaultEffort ?? DEFAULT_EFFORT, target.efforts);
   const nowMs = core.ports.clock.now();
   const at = new Date(nowMs).toISOString();
-  const baseBranch =
-    (await loadTask(core.store, launcher.taskId))?.baseBranch ??
-    (project.kind === "git" ? await currentBranch(core.ports.git, project.path) : null);
+  // Its work lands where the launching thread's does; a chat's lands nowhere.
+  const baseBranch = inChat
+    ? null
+    : ((await loadTask(core.store, launcher.taskId))?.baseBranch ??
+      (project.kind === "git" ? await currentBranch(core.ports.git, project.path) : null));
+  const tx = new Tx();
+  const threadId = core.ports.ids.next("ThreadId");
+  const made = await makePlace(core, tx, { place, project, threadId, at });
   const built = buildThread(h, {
-    project,
+    ...made,
+    threadId,
     baseBranch,
-    checkout: isolation === "worktree" ? null : launcherCheckout,
     title: args.title?.trim() || briefTitle(args.brief, "Launched thread"),
     brief: args.brief,
     binding: {
@@ -207,7 +186,7 @@ export async function launchThread(
         id: followUpIdFor(commandId),
         commandId,
         digest,
-        project,
+        project: made.project,
         caller: c,
         ownerTurnId: turn.id,
         threadId: built.thread.id,
@@ -219,7 +198,7 @@ export async function launchThread(
     : null;
   const launch: LaunchRecord = {
     id: launchId,
-    projectId: project.id,
+    projectId: made.project.id,
     launcherThreadId: c.threadId,
     launcherTurnId: turn.id,
     threadId: built.thread.id,
@@ -229,28 +208,33 @@ export async function launchThread(
     commandId,
     digest,
   };
-  const tx = built.tx;
+  mergeTx(tx, built.tx);
   insertLaunch(tx, launch);
   const fu = followUp ? insertFollowUp(tx, followUp) : null;
-  await commit(h, tx);
-  if (built.checkout?.setup === "pending") {
-    startWorktree(h, built.thread.id, built.checkout, launcherCheckout, args.base);
+  try {
+    await commit(h, tx);
+  } catch (err) {
+    if (inChat) await dropChatFolder(made.checkout.path);
+    throw err;
+  }
+  if (made.checkout.setup === "pending") {
+    startWorktree(h, built.thread.id, made.checkout, place.from, args.base);
   }
   return {
     launch,
     thread: built.thread,
     followUp: fu,
-    checkoutPath: built.checkout?.path || (isolation === "shared" ? project.path : ""),
     notes,
   };
 }
 
 interface ThreadSpec {
+  threadId: Thread["id"];
   project: Project;
-  /** Its work lands where the launching thread's does. */
   baseBranch: string | null;
-  /** The launcher's checkout to share, or null for a new worktree. */
-  checkout: Checkout | null;
+  checkout: Checkout;
+  /** The checkout is written with it (a worktree or a chat's folder), not shared. */
+  isNew: boolean;
   title: string;
   brief: string;
   binding: { provider: ProviderId; model: string; effort: string | null; permissionMode: string };
@@ -261,10 +245,8 @@ interface ThreadSpec {
 function buildThread(h: FollowUpHost, o: ThreadSpec) {
   const { core } = h;
   const ids = core.ports.ids;
-  const isNew = !o.checkout;
-  const checkout = o.checkout ?? pendingWorktree(core, o.project.id, o.at);
+  const { threadId, checkout } = o;
   const binding = resolveBinding(core.ports.providers, o.binding, checkout);
-  const threadId = ids.next("ThreadId");
   const itemId = ids.next("ItemId");
   const task: Task = {
     id: ids.next("TaskId"),
@@ -284,7 +266,7 @@ function buildThread(h: FollowUpHost, o: ThreadSpec) {
     title: o.title,
     binding,
     checkout,
-    newCheckout: isNew,
+    newCheckout: o.isNew,
     lineage: { kind: "root" },
     at: o.at,
   });
@@ -294,7 +276,7 @@ function buildThread(h: FollowUpHost, o: ThreadSpec) {
     binding,
     itemId,
   });
-  return { tx: s.finish(), thread: s.thread, checkout, firstTurnSeq: turn.seq };
+  return { tx: s.finish(), thread: s.thread, firstTurnSeq: turn.seq };
 }
 
 /** The worktree is made after the commit (as for children); the first turn waits for it. */

@@ -34,7 +34,6 @@ export const isChildTerminal = (s: ChildStatus): boolean => CHILD_TERMINAL.inclu
 export interface LaunchInput {
   readonly parentTurnStatus: TurnStatus;
   readonly depthOk: boolean;
-  readonly fanoutOk: boolean;
   readonly runLaunchesOk: boolean;
   readonly billing: Billing;
   readonly billingAmbiguous: boolean;
@@ -93,7 +92,6 @@ export function launchChildTask(i: LaunchInput): ChildStep {
   const refuse = (code: Parameters<typeof reject>[3]): ChildStep => reject(M, "—", "launch", code);
   if (i.parentTurnStatus !== "running") return refuse("parent_not_active");
   if (!i.depthOk) return refuse("depth_limit");
-  if (!i.fanoutOk) return refuse("fanout_limit");
   if (!i.runLaunchesOk) return refuse("run_launch_limit");
   if (i.billingAmbiguous) return refuse("billing_ambiguous"); // I-C3
   const paid = i.billing === "apiKey" || i.billing === "unknown";

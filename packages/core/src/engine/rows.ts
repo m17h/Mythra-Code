@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   type Checkout,
   type Criterion,
+  DEFAULT_SUBAGENTS_AT_ONCE,
   DEFAULT_TITLE_SETTINGS,
   DEFAULT_USAGE_SHOW,
   DEFAULT_WINDOW_CLOSE,
@@ -99,6 +100,7 @@ function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
     titles: DEFAULT_TITLE_SETTINGS,
     window: { onClose: DEFAULT_WINDOW_CLOSE },
     subagentGuidance: "",
+    subagentsAtOnce: DEFAULT_SUBAGENTS_AT_ONCE,
     usage: { show: DEFAULT_USAGE_SHOW },
   };
 }

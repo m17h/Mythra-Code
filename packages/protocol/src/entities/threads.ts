@@ -296,7 +296,7 @@ export const Turn = z.object({
   delivery: Delivery,
   stopRequested: z.boolean(),
   /** Only while queued. */
-  waitingFor: z.enum(["lease", "provider", "dispatchGate"]).optional(),
+  waitingFor: z.enum(["lease", "provider", "dispatchGate", "agentSlot"]).optional(),
   endReason: TurnEndReason.optional(),
   error: TurnError.optional(),
   runtime: z.object({

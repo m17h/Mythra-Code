@@ -238,10 +238,24 @@ export interface GitHubPort extends FeaturePort {
   clone?(e: { source: string; target: string }): Promise<string | null>;
 }
 
+/** A sub-agent's run that wants to start (delegation/slots.ts). */
+export interface SlotAsk {
+  turnId: TurnId;
+  threadId: ThreadId;
+  parentThreadId: ThreadId;
+  projectId: string;
+  /** The user sent this message themselves. */
+  byUser: boolean;
+}
+
 /** Managed sub-agents (subagents.md); core's `delegation/` implements it. */
 export interface DelegationPort extends FeaturePort {
   /** Any turn's status or delivery changed: child task status, and wake acceptance. */
   turnChanged?(e: TurnChangedEvent): void;
+  /** Whether a sub-agent's run may start now (I6). If not, its thread is kicked once it may. */
+  agentSlot?(a: SlotAsk): boolean;
+  /** That run can't start yet for another reason: its slot goes to the next. */
+  agentSlotFree?(turnId: TurnId): void;
   /** A child thread's turn ended (§2.1 step 4). */
   childTurnEnded?(e: TurnEndedEvent): void;
   /** A user Stop on a running turn: stop its descendants (C8, I-C2). */

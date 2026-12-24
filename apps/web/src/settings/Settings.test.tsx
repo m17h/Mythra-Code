@@ -157,6 +157,32 @@ it("keeps the guidance on a failed save, says why, and sends it again only when 
   expect(area().value).toBe("Use GPT for code review.");
 });
 
+it("saves any whole number of sub-agents at once, or no limit, and nothing else", async () => {
+  engine.handle("settings.update", (args, ctx) => {
+    ctx.update("settings", "_", args.patch as Record<string, unknown>);
+    return {};
+  });
+  const c = await mount(<Subagents />);
+  await act(() => waitFor(c, (s) => s.topics.get("settings")?.phase === "live"));
+  const field = () => host.querySelector("input[inputmode]") as HTMLInputElement;
+  const enter = async (text: string) => {
+    await act(async () => setValue(field(), text));
+    await act(async () => field().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    await settle();
+  };
+  const sent = () => calls("settings.update").map((r) => r.params.args);
+
+  expect(field().value).toBe("6");
+  for (const wrong of ["0", "2.5", "many", ""]) await enter(wrong);
+  expect(sent()).toEqual([]);
+  expect(host.textContent).toContain("Not saved: use a whole number");
+  await enter("250");
+  expect(sent()).toEqual([{ patch: { subagentsAtOnce: { perThread: 250 } } }]);
+  await act(async () => (host.querySelector("input[type=checkbox]") as HTMLElement).click());
+  await settle();
+  expect(sent().at(-1)).toEqual({ patch: { subagentsAtOnce: { perThread: null } } });
+});
+
 it("never sends guidance past the limit, and keeps the text so it can be shortened", async () => {
   engine.handle("settings.update", (args, ctx) => {
     ctx.update("settings", "_", args.patch as Record<string, unknown>);

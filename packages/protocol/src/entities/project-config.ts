@@ -36,8 +36,13 @@ export type DelegationTarget = z.infer<typeof DelegationTarget>;
 /** subagents.md §5.4 and §6: the engine enforces these in the handler, never in the prompt. */
 export const SubagentLimits = z.object({
   maxDepth: z.int().min(0).max(5),
-  maxActiveChildren: z.int().min(1).max(16),
-  maxLaunchesPerRun: z.int().min(1).max(50),
+  /**
+   * At work at once in one thread, when the project has a limit of its own. The user's
+   * `settings.subagentsAtOnce` applies as well: the smaller one counts, and the rest wait.
+   */
+  maxActiveChildren: z.int().min(1).optional(),
+  /** Stops a run that delegates in a loop; more than this is refused, not queued. */
+  maxLaunchesPerRun: z.int().min(1),
   allowedTargets: z.union([z.literal("any"), z.array(DelegationTarget)]),
   paidLaunch: z.enum(["confirm", "notify"]),
 });

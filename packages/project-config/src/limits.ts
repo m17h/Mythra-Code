@@ -6,11 +6,13 @@ import type { AgentPreset, AgentSettingsLayer, DelegationTarget } from "@mythra/
 type Layer = Pick<AgentSettingsLayer, "subagents" | "followUps" | "preset">;
 type Presets = readonly Pick<AgentPreset, "id" | "settings">[];
 type Section = "subagents" | "followUps";
-/** A limit's value: a count, a switch, the paid-launch mode or the allowed targets. */
-type Value = number | boolean | string | readonly DelegationTarget[];
+/** A limit's value: a count, a switch, the paid-launch mode or the allowed targets; none: no limit. */
+type Value = number | boolean | string | readonly DelegationTarget[] | undefined;
 export type Limits = Pick<AgentSettingsLayer, Section>;
 
 const lower = (a: Value, b: Value): Value => Math.min(a as number, b as number);
+const lowerIfAny = (a: Value, b: Value): Value =>
+  a === undefined ? b : b === undefined ? a : lower(a, b);
 const both = (a: Value, b: Value): Value => a === true && b === true;
 const confirmed = (a: Value, b: Value): Value =>
   a === "confirm" || b === "confirm" ? "confirm" : "notify";
@@ -30,7 +32,7 @@ function common(a: Value, b: Value): Value {
 /** Every limit, and the stricter of two values. When a follow-up wakes its agent isn't a limit. */
 const LIMITS: readonly [Section, string, (a: Value, b: Value) => Value][] = [
   ["subagents", "maxDepth", lower],
-  ["subagents", "maxActiveChildren", lower],
+  ["subagents", "maxActiveChildren", lowerIfAny],
   ["subagents", "maxLaunchesPerRun", lower],
   ["subagents", "allowedTargets", common],
   ["subagents", "paidLaunch", confirmed],

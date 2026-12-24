@@ -8,7 +8,7 @@ for the delegation reducer. Each item below is a candidate fix for the specs.
 
 1. **C1 refusals.** lifecycle.md C1 says a launch that fails its guard becomes `launchDenied`. subagents.md
    §8 (F2–F5) says the call is refused and **no task row** is created. `launchChildTask` returns a
-   rejection with the `McpErrorCode` (`parent_not_active`, `depth_limit`, `fanout_limit`,
+   rejection with the `McpErrorCode` (`parent_not_active`, `depth_limit`,
    `run_launch_limit`, `billing_ambiguous`, `spending_limit`). `launchDenied` happens only from
    `awaitingLaunchApproval`, by denial or by a Stop.
 2. **C8 final status.** lifecycle.md C8 says every cancel ends `cancelled`. subagents.md says a Stop ends

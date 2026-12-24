@@ -26,6 +26,9 @@ const DEFAULT_FOLLOW_UP_POLICY: FollowUpPolicy = {
 /** A launched thread may launch threads too, up to this many hops from a thread Morgan started. */
 export const MAX_LAUNCH_CHAIN = 3;
 
+/** The most threads one run starts, whatever the project allows for sub-agents: nothing queues these. */
+export const MAX_LAUNCHES_PER_RUN = 12;
+
 /**
  * `checksPassed` is evaluated when the checks feature reports that a thread's checks settled
  * (`FollowUpService.checksSettled`, followups.md §4.3). A build without a checks runner sets this

@@ -57,7 +57,8 @@ export const LaunchView = z.object({
   link: z.string().startsWith("mythra://thread/"),
   title: z.string(),
   target: z.object({ providerId: ProviderId, model: z.string() }),
-  isolation: z.enum(["shared", "worktree"]),
+  /** "folder": a chat, in a private folder of its own. */
+  isolation: z.enum(["shared", "worktree", "folder"]),
   checkoutPath: z.string(),
   access: McpAccess,
   billing: z.object({ source: McpBillingSource, label: z.string() }),
@@ -77,6 +78,12 @@ export const ThreadLaunchInput = z.strictObject({
     .max(120_000)
     .describe("Complete brief. The new thread sees only this; the user can read and continue it."),
   title: z.string().max(120).optional(),
+  where: z
+    .enum(["project", "chat"])
+    .optional()
+    .describe(
+      "'chat' only if the user asks for a chat: it has no project. Default: like this thread.",
+    ),
   target: z
     .strictObject({
       providerId: z.string().optional().describe("From mythra_delegate_targets. Default: yours."),
