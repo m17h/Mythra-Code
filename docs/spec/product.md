@@ -165,6 +165,11 @@ everything in it are never made one, and a folder inside a repository means that
 project from before this is changed only when the user says so, on the new-thread screen or in its settings;
 until then, and while Git can't be set up, it's a plain folder whose threads work in it directly.
 
+**A project's repository on GitHub.** Add project can clone one, picked from the account's or by its address. A project
+that isn't on GitHub can be published from its settings: private unless the user says otherwise, with its current
+branch. There too, its branch is compared with GitHub's and can be pushed. All of it uses the one sign-in in
+Settings › GitHub; without it, Git's own credentials.
+
 **Where a thread starts.** From a local branch: the project folder's current one, or the one picked on the
 new-thread screen. That branch is the task's for good, and its work lands there (§2.10), whatever is checked
 out later. The branch's remote is asked for up to 5 s (GIT-045): when it only has more commits, the worktree
@@ -451,11 +456,11 @@ that commit.
 ### 2.10 Land [M4.8, not in A1]
 
 One **Land** button on a kept attempt's Receipt (decisions/0010), with two choices: **Merge into my
-branch** (the one the task started from, §2.4, whatever is checked out now) and **Push and open a pull request** (via `gh`,
-into that branch's upstream on GitHub). Before anything starts it shows the route, what the attempt
+branch** (the one the task started from, §2.4, whatever is checked out now) and **Push and open a pull request**
+(into that branch's upstream on GitHub, with Mythra's sign-in to GitHub). Before anything starts it shows the route, what the attempt
 changes, the checks that run first and any files that would conflict. A choice that can't run is shown
-unavailable with the reason (`gh` missing or signed out, no GitHub remote, nothing to merge), and the
-other still works.
+unavailable with the reason (not signed in to GitHub, no GitHub remote, nothing to merge), and the
+other still works. When signing in is what's missing, the button for it is right there.
 
 - **Checks run first**, on exactly what would land: the attempt, merged with the branch's newer commits
   when it has some. A failure stops Land with nothing landed.
@@ -470,7 +475,11 @@ other still works.
 - **Your changes are never lost.** When they no longer fit after the merge, they stay in the stash, and the
   Receipt names it and offers **Put them back**: files changed on both sides then get both versions, marked,
   and the stash stays. After a crash they go back when Mythra starts again.
-- **Once the pull request merges**, the local branch fast-forwards to it (never a reset) when you come
+- **Push to GitHub** is offered after a merge into your branch, while that branch has commits its remote doesn't.
+  Land shows how the two compare. Mythra never pushes it unless you press the button.
+- **Merge pull request** merges the open one on GitHub from the Receipt. It asks first, with the ways the
+  repository allows and GitHub's default chosen. When GitHub doesn't allow it yet, it says why.
+- **Once the pull request merges**, there or on GitHub's page, the local branch fast-forwards to it (never a reset) when you come
   back to the thread or choose Check pull request. Nothing polls.
 - **Then cleanup.** The worktree and its branch are removed only when nothing in it is uncommitted or
   saved only there, the branch is really merged (squash and rebase merges count) and nothing works in the

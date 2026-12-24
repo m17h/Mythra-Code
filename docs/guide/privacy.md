@@ -10,7 +10,8 @@ Mythra keeps your work on your own computer. There's no Mythra account, and the 
 | Your first message in a thread | The provider that writes the thread's title: Codex when it's ready, otherwise Claude Code, unless you choose another | Once per thread. To turn it off, use **Name new threads for me** in **Settings › General** |
 | Your voice | OpenAI or OpenRouter, whichever key you saved | Only when you dictate |
 | Your API key | The provider it belongs to | When you save it, and when it's used |
-| Your changes | GitHub | Only when you choose **Push and open a pull request** |
+| Your changes | GitHub | Only when you choose **Push and open a pull request** or **Push to GitHub** |
+| A project with its history | GitHub | Only when you choose **Publish to GitHub** |
 | A new project's name and its empty first commit, with your name and email | GitHub | Only when you turn on **Make a private repository on GitHub** |
 
 Sharing a thread as a web page uploads nothing: Mythra saves a file, and you decide who gets it.
@@ -28,6 +29,8 @@ Good to know:
 - With OpenRouter, a few technical details go along, such as the path of your project folder.
 - If you sign in to GitHub, Mythra asks GitHub for your account's name and number, and now and then whether the
   sign-in still works. You sign in on GitHub's own page, so Mythra never sees your password.
+- With that sign-in Mythra also fetches from your projects' repositories, lists your repositories when you
+  clone one, and opens and merges pull requests when you ask.
 
 ## Where your data is
 

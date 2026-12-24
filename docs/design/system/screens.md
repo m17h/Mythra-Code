@@ -133,8 +133,9 @@ Code", one sentence, **Add project** (key, lg), Clone a repository and **Start a
 
 [`?setup=new`; M3.16, decisions/0017]
 
-Two cards: **A folder you have** (a folder without Git is made a repository with a first commit; the
-hint under the field says so) and **A new folder** (Create in, Folder name). When that left files out, didn't work, or
+Three cards: **A folder you have** (a folder without Git is made a repository with a first commit; the
+hint under the field says so) , **A new folder** (Create in, Folder name) and
+**Clone a repository** (below). When setting up Git left files out, didn't work, or
 the folder is inside a bigger repository, the next page is the Folder step, which says so at the top and names every file
 left out; otherwise a toast says it. A new folder is always a Git repository, with an empty first commit, so nothing asks about it. Under its name:
 
@@ -151,6 +152,12 @@ left out; otherwise a toast says it. A new folder is always a Git repository, wi
   answered, it says the repository may or may not exist. When it was made but the first commit isn't on it, it
   says "Your project is ready, but its GitHub repository isn't set up yet" and what to run. When all of it
   worked, a toast says so and setup goes on.
+
+**Clone a repository** has **Repository** (`owner/name` or an address), the signed-in account's repositories under it
+as a list that narrows while you type, **Clone into** and **Folder name**, which follows the repository's. Signed out, a
+row with **Sign in to GitHub** is in the list's place, and any address still works. While it runs, one panel with a
+bar takes the fields' place: what Git is doing, how far, and **Cancel**. A clone that failed brings the fields back as
+they were, with the reason above them.
 
 ## Running thread
 
@@ -435,6 +442,13 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
 - **The action bar:** **Keep A** (key), Request changes, Mark reviewed, Try another approach, Discard, and ⋯ (Hand
   off to the main checkout, Create a pull request, Open in VS Code, Copy branch name). Once kept, Request changes
   stays beside Land until it landed.
+- **After a merge**, a line under Land's says how the branch compares with GitHub: "main has 2 commits that aren't on
+  GitHub yet." with **Push to GitHub** (key, sm), then "GitHub has everything on main." It's not there without a remote.
+- **With a pull request open**, **Merge pull request** (key) opens a dialog: its title and number, the ways the
+  repository allows as cards with GitHub's default chosen, and the button in GitHub's own words ("Squash and merge").
+  When it can't be merged, a notice says why, with **Look again**. Focus starts on Cancel.
+- **Whenever signing in to GitHub is what's missing** (here, in Land's dialog and in project settings), **Sign in to
+  GitHub** stands beside the reason, and what was asked goes on once it's done.
 - **The plan item** (M5.4), for an attempt sent from a plan. Land's dialog has a checkbox, on by default:
   "Tick M5.1 in PLAN.md once it lands". When a merge won't tick it, or it lands by pull request, a line
   says so instead. Once it landed, a row says how that ended: "M5.1 isn't ticked in PLAN.md yet." with
@@ -793,6 +807,10 @@ version, "Check for updates", and "Update to 2.0.1…" as the row's key button o
 - **Waiting for your browser:** **Cancel** and **Open GitHub again**. The browser ends on a page that says "You're
   signed in to Mythra Code. You can close this tab.", and Mythra's window comes to the front.
 - **Signed in:** the name, "Signed in as @login", and **Sign out**, which asks first.
+
+**A project's GitHub group** (its settings, General) is one row: `owner/name`, how the branch compares, **Open on GitHub**
+and **Push to GitHub** when there's something to push. A project that isn't there has **Publish to GitHub…**, a dialog
+with the repository's name (the folder's at first) and **Private repository**, on by default.
 
 **Agent Relay** shows what Relay set up here: the sync and **Sync now**, the library folder, the skills, what each
 agent gets, and at the end **About Agent Relay** (small ghost), which opens the dialog below.

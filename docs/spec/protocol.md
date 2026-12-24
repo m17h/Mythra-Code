@@ -128,6 +128,7 @@ type EngineCapability =
   | "disk"                                    // the disk topic, disk.measure, disk.clean and disk.preview (§5.10b, M4.6)
   | "feedback"                                // feedback on TurnInput and on drafts (§5.5c, decisions/0017)
   | "github"                                  // the github topic and github.* commands (§5.10c, decisions/0017)
+  | "remotes"                                 // git.remote, git.push, project.clone, project.publish, github.repositories and land.mergePullRequest (§6 "Remotes")
   | "programUpdates";                         // the updates topic and updates.* (§5.10d)
 ```
 
@@ -413,10 +414,16 @@ interface Commands {
                           // `cantCommit` with nothing to commit or in the middle of a merge or rebase; LEASE_BUSY as above. Pushes nothing (GIT-046)
   "project.create":     { args: { parent: string; name: string; github?: { name: string } };           // —      —    host
                           result: { projectId: ProjectId; path: string; github?: ProjectGitHub } };  // new empty folder `name` in `parent` (absolute, existing), `git init` and an empty first commit (with the GitHub account's identity, kept in this repository only, when the user has none; without either there's no commit), then adopted; an existing target only when empty
-                          // `github` also makes a private repository with the user's `gh`, as `origin`, and pushes that commit
+                          // `github` also makes a private repository with Mythra's sign-in, as `origin`, and pushes that commit
                           // (decisions/0017). When any of it fails the project is still made. ProjectGitHub = { state: "created" | "notCreated" | "unsure";
-                          // url: string | null; problem: string | null /* a sentence to show */ }; `unsure`: gh never answered (GIT-035);
+                          // url: string | null; problem: string | null /* a sentence to show */ }; `unsure`: GitHub never answered (GIT-035);
                           // `created` with a problem: not connected, or nothing was pushed
+  "project.clone":      { args: { parent: string; source: string /* owner/name on GitHub, or a URL */; name: string }; // — — host
+                          result: { projectId: ProjectId; path: string; problem: string | null } };  // §6 "Remotes"
+  "project.publish":    { args: { projectId: ProjectId; name: string; private: boolean };              // —      —    host
+                          result: { github: ProjectGitHub } };                                        // §6 "Remotes"
+  "git.push":           { args: { projectId: ProjectId; branch: string; commit: string; tip: string | null }; // — —  host
+                          result: { state: "pushed" | "rejected" | "unknown" | "failed"; problem: string | null; signIn: boolean } };
   "project.update":     { args: { projectId: ProjectId; patch: Partial<Pick<Project,
                             "name" | "worktreeSetupCommand" | "defaultProvider" | "defaultModel">> };   // project opt  host
                           result: {} };
@@ -532,6 +539,8 @@ interface Commands {
                           result: { landId: string } };                                                // thread  req  host  [M4.8]
   "land.refresh":       { args: { threadId: ThreadId }; result: { state: LandState } };              // thread  opt  host  [M4.8]
                           // looks again at a Land's pull request; never pushes or opens one (§6 "Land")
+  "land.mergePullRequest": { args: { threadId: ThreadId; method: MergeMethod; head: string /* PullRequestInfo.head */ };
+                          result: { state: LandState; unknown: boolean /* no answer came: land.refresh finds out */ } }; // thread  req  host
   "land.putBack":       { args: { threadId: ThreadId; stash: string /* LandSetAside.stash */ };         // thread  opt  host
                           result: { marked: string[] /* files with both versions in them */ } };
 
@@ -597,6 +606,7 @@ interface Commands {
   "github.signIn":       { args: {}; result: {} };                                                   // —      none host
   "github.cancelSignIn": { args: {}; result: {} };                                                   // —      none host
   "github.signOut":      { args: {}; result: {} };                                                   // —      none host
+  "github.cancelClone":  { args: {}; result: {} };                                                   // —      none host
   // Updating the providers' programs (§5.10d). How it goes arrives on the updates topic.
   "updates.check":       { args: {}; result: {} };                                                   // —      none host
   "updates.run":         { args: { provider: ProviderId; whileRunning?: boolean }; result: {} };     // —      none host
@@ -738,6 +748,9 @@ interface Queries {
   "messages.search":    { params: { query: string /* ≤ 256 */; limit?: number /* ≤ 50, default 20 */ };
                           result: { matches: MessageMatch[]; more: number; reading: boolean } };    // §5.5e
   "land.preview":       { params: { threadId: ThreadId }; result: LandPreview };                     // [M4.8] §6 "Land"
+  "land.pullRequest":   { params: { threadId: ThreadId }; result: PullRequestInfo };                 // asks GitHub now; §6 "Land"
+  "git.remote":         { params: { projectId: ProjectId }; result: RemoteStatus };                  // asks the remote now; §6 "Remotes"
+  "github.repositories": { params: {}; result: { repositories: GitHubRepository[] /* last pushed first */; more: boolean } }; // INVALID_STATE unless signed in
   "github.status":      { params: {}; result: { identity: "own" | "github" | "none" } };              // who a new project's commits would be made as (§5.10c)
   "updates.agents":     { params: { provider: ProviderId }; result: { running: number } };           // turns running on that provider's program (§5.10d)
   "plan.list":          { params: { projectId: ProjectId }; result: { plans: PlanFile[] /* ≤ 50, the likeliest first */ } }; // [M5] §5.12
@@ -1663,7 +1676,8 @@ interface LandPreview {                                    // a pure read: pins 
   conflicts: string[];                                     // paths both change in ways Git can't merge: Land would stop
   checks: string[];                                        // the approved checks that run first, by name (none if untrusted)
   merge: LandChoice;
-  pr: LandChoice & { repo: string | null /* owner/name */; remote: string | null; base: string | null /* the target's upstream */ };
+  pr: LandChoice & { repo: string | null /* owner/name */; remote: string | null; base: string | null /* the target's upstream */;
+                     signIn?: true /* signing in to GitHub in Mythra makes it available */; via?: "mythra" | "gh" };
   blocked: string | null;                                  // why land.start is refused right now, in words
   dirty: string[];                                         // uncommitted paths in the attempt's folder, ≤ 20
   planTick?: PlanTickPreview;                              // [M5] what `tickPlan` would do now; absent when no plan item waits
@@ -1690,7 +1704,9 @@ interface LandRecord {                                     // Thread.land
   conflicts?: string[];                                    // on "conflict"
   checks?: { total: number; failed: string[] };
   push?: { remote: string; branch: string; state: "intent" | "pushed" | "unknown" };
-  pr?: { state: "intent" | "open" | "merged" | "closed" | "unknown"; repo: string; base: string; url?: string; number?: number };
+  pr?: { state: "intent" | "open" | "merged" | "closed" | "unknown"; repo: string; base: string; url?: string; number?: number;
+         merge?: { method: MergeMethod; state: "intent" | "unknown" } /* land.mergePullRequest, until GitHub answered */ };
+  prWords?: string;                                        // a digest of the title and body Mythra gave it
   baseUpdate?: { state: "updated" | "upToDate" | "skipped"; detail: string };  // after the pull request merged
   inventory?: { removed: LandInventoryEntry[]; kept: LandInventoryEntry[] };   // the retention inventory
   tickPlan?: true;                                         // [M5] the user asked for the plan item's tick
@@ -1698,6 +1714,7 @@ interface LandRecord {                                     // Thread.land
   mineCommit?: { state: "intent" | "done"; commit: string; parent: string; staged: string; files: string[]; folder: string };
   setAside?: LandSetAside[];                               // still set aside, by this Land or an earlier one of the attempt
   error?: string;                                          // why it stopped, shown as is
+  signIn?: true;                                           // on "failed": signing in to GitHub in Mythra is what's missing
   lock?: string;                                           // on "failed": the Git lock file in the way, until git.removeLock takes it away
   startedAt: Iso; updatedAt: Iso;
 }
@@ -2057,8 +2074,9 @@ interface DiskFolder {                                     // one worktree Mythr
 
 ### 5.10c GitHub [A1]
 
-Mythra's own sign-in to GitHub, for a new project's private repository and its identity for commits (M7.8 F7,
-decisions/0017). Capability `github`. Land's pull requests don't use it: they stay with `gh` (§6 "Land").
+Mythra's own sign-in to GitHub (M7.8 F7, decisions/0017), for everything Mythra does there: every fetch, push and
+clone, new repositories, pull requests, and the identity for commits. Capability `github`; what's built on it is
+`remotes` (§6 "Remotes") and Land's pull requests (§6 "Land").
 
 ```ts
 interface GitHubStatus {                                   // the `github` topic
@@ -2066,7 +2084,11 @@ interface GitHubStatus {                                   // the `github` topic
   available: boolean;                                      // false in a build without Mythra's OAuth App
   account: { login: string; name: string | null } | null;  // while signed in
   problem: string | null;                                  // why the last sign-in didn't work, or ended by itself
+  clone?: { name: string; step: "connecting" | "downloading" | "unpacking" | "files" | "largeFiles";
+            percent: number | null };                      // the clone that runs (project.clone)
 }
+type MergeMethod = "merge" | "squash" | "rebase";
+interface GitHubRepository { name: string /* owner/name */; private: boolean; description: string | null }
 ```
 
 - **`github.signIn`** opens GitHub's page in the browser of the engine's computer and listens on 127.0.0.1 for it to come
@@ -2075,7 +2097,11 @@ interface GitHubStatus {                                   // the `github` topic
 - **The tokens** are in the OS keychain (`github-token`, under the build's identifier like the keys) and in
   the engine's memory. No status, event, receipt, log line or error has one. The engine renews them (GIT-038).
 - **`github.signOut`** deletes them, then asks GitHub once to end the access token. That may fail unseen.
-- **The scope is `repo`**, the smallest an OAuth App can make a private repository with.
+- **The scope is `repo workflow`**: `repo` is the smallest an OAuth App can use private repositories with, and without
+  `workflow` GitHub refuses a push that changes a workflow file (GIT-040).
+- **Git gets the token** for one command at a time, in that command's environment only (GIT-036, GIT-039). Not signed
+  in, or refused, Git's own credentials are tried; when those don't get in either, the error says to sign in to GitHub in
+  Mythra, and the UI shows the button.
 - **The OAuth App's ID and secret** are built into the engine and never in the repository (`apps/desktop/README.md`).
 
 ### 5.10d The providers' programs and their updates [A1]
@@ -2290,8 +2316,8 @@ interface PlanTickPreview {                                // a pure read: pins 
   "my branch", the one its task started from (`LandPreview.target`): `merge` ("Merge into
   my branch") or `pr` ("Push and open a pull request", whose base is that branch's upstream on its GitHub
   remote). `land.preview` is a read that pins nothing; it shows both choices, each with the reason it
-  can't run (`LandChoice.reason`), so a missing or signed-out `gh`, a remote that isn't GitHub or no remote
-  at all makes only `pr` unavailable.
+  can't run (`LandChoice.reason`), so no sign-in to GitHub, a remote that isn't GitHub or no remote
+  at all makes only `pr` unavailable. With `pr.signIn`, signing in is what's missing and the UI offers it there.
   - **Claimed once.** `land.start` is one step of the thread's actor: it checks `expectRev` and `previewId`
     (`STALE_SOURCE` once the attempt, the kept commit, the target or its tip moved), takes the checkout's
     Git-op lease `land` by resolved path, records `Thread.land` as `checking` and answers `{landId}`; the
@@ -2336,10 +2362,19 @@ interface PlanTickPreview {                                // a pure read: pins 
     same way. The push runs once, with an exact lease (`--force-with-lease=<branch>:<expected oid>`), after
     its intent is committed; a rejection ends it `failed` with nothing pushed, and a push that didn't
     finish is recorded `unknown`. An open pull request for the branch is reused; otherwise the intent is
-    committed and `gh pr create` runs once, with prompts off and every argument given (GIT-026). gh's
-    "already exists" returns that pull request; a timeout is recorded `unknown`. It ends `prOpen`.
+    committed and it's opened, asked once (GIT-026). GitHub's "already exists" returns that pull request; a
+    timeout is recorded `unknown`. It ends `prOpen`. One that was open already gets the new commit's title and body,
+    unless someone changed the ones Mythra gave it (`prWords`).
+  - **Who is asked.** GitHub's REST API, with Mythra's sign-in. The `gh` on PATH is used only when Mythra isn't signed in or
+    its account can't get at that repository; its prompts and update checks are off and every call has a limit.
+    Mythra never signs gh in and never changes gh's or Git's config.
+  - **`land.mergePullRequest`** merges the open pull request on GitHub once the user confirmed. `land.pullRequest`
+    says first whether it can be merged (`blocked`), what GitHub warns about, the commit (`head`) and the ways the
+    repository allows, GitHub's default for the account first. `pr.merge` is recorded `intent`, then GitHub is asked once
+    to merge exactly `head` (GIT-043). A refusal is `INVALID_STATE` with GitHub's reason and nothing changed. No answer
+    is `unknown`. Once it's merged, everything goes on as below, as if it had been merged on GitHub's page.
   - **`land.refresh`** looks again when the user comes back to the thread or asks; the engine never polls
-    and the UI never infers it. It reads first (`ls-remote`, `gh pr view|list`), and a push or pull
+    and the UI never infers it. It reads first (`ls-remote`, and the pull request), and a push or pull
     request recorded `intent` or `unknown` is only ever looked up, never redone: one that didn't happen
     says so and Land can start again. A closed pull request ends `prClosed`. A merged one is claimed again
     (`landing`, `step: "baseUpdate"`, so a second refresh finds it running): the base is fetched and the
@@ -2353,13 +2388,41 @@ interface PlanTickPreview {                                // a pure read: pins 
     there. Otherwise both stay. `Thread.land.inventory` lists what was removed (with the bytes freed) and
     what was kept and why: a worktree or branch that had to stay, the remote branch and the pull request
     (Mythra never deletes either), the thread's snapshots and the thread with its transcript.
-  - **`gh`** runs only from PATH, with prompts and update checks off and a time limit on every call.
-    Mythra never signs it in and never changes gh's or Git's config.
   - **Restart.** A Land still `checking` or `landing` when the engine stopped is settled at the next
     start (lifecycle.md §10.4), with its leases freed and by what Git says: files that had moved without
     their branch go back, a merge the target already has is `landed` (its worktree kept, and the
     inventory says why), and any other Land is `interrupted`. A push or pull request it had only started
     becomes `unknown`. Nothing is retried.
+- **Remotes** (capability `remotes`): a project's repository on GitHub, or any other remote. Nothing is pushed unless
+  the user asks for that push, and every write is asked once.
+  - **`git.remote`** asks the remote, now, how the project folder's branch compares with the one it goes to. It
+    moves no branch and writes no config. A remote that couldn't be asked is an answer too (`problem`, `signIn`).
+
+    ```ts
+    interface RemoteStatus {
+      branch: string | null; commit: string | null;          // null on no branch, or without a commit
+      remote: string | null; remoteBranch: string | null;    // null without a remote
+      repo: string | null /* owner/name on GitHub */; url: string | null /* its page */;
+      tip: string | null;                                    // the remote branch's; null when it isn't there yet
+      ahead: number; behind: number;
+      problem: string | null; signIn: boolean;               // why it couldn't be asked, and that signing in is what's missing
+    }
+    interface PullRequestInfo {                              // land.pullRequest
+      state: "open" | "merged" | "closed"; number: number; title: string; repo: string; base: string; head: string;
+      methods: MergeMethod[]; blocked: string | null; warning: string | null;
+    }
+    ```
+  - **`git.push`** sends exactly `commit` to the remote branch if that is still at `tip`, both as `git.remote` said
+    (GIT-015), its Git LFS files first (GIT-041). Never forced. `STALE_SOURCE` when the branch here moved, `rejected`
+    when the remote did; both push nothing. A resend after a lost answer finds the commit there: `pushed`.
+  - **`project.publish`** makes a repository for a project without one on GitHub, adds it as `origin` (or `github` when
+    that's taken) and pushes the checked-out branch. Refused without a commit (`noCommit`; `project.setUpGit` makes one),
+    on no branch (`detached`), and when a remote is on GitHub already (`onGitHub`). What became of it is a
+    `ProjectGitHub`, as for `project.create`.
+  - **`project.clone`** clones into a new folder and adopts it like `project.add`. It's a repository already, so
+    nothing is set up in it; an empty one gets its first commit through `project.setUpGit`. One at a time; the `github`
+    topic says how far it is, and `github.cancelClone` stops it. When it fails or is stopped the folder goes again
+    (PLATFORM-096). `problem` is set when only its Git LFS files are missing (GIT-042).
 - **Plans** (`plan.*`, capability `plans`, M5, product.md §2.23). The file is the user's: everything here
   reads it, except `plan.tick` and Land's `tickPlan`.
   - **Reading.** `plan.list` looks at the project's `.md` and `.markdown` files (Git's own list, or a walk

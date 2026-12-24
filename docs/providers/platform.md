@@ -1017,3 +1017,15 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Edge 159.0.4402.78
 - Removal condition: Never.
 - Source: `apps/web/src/ui/keys.ts`, `apps/web/src/composer/voice/text.ts`
+
+### PLATFORM-096 — A Git that was just stopped can still hold files in its folder
+- Status: active
+- Seen in: Git 2.53.0.windows.1 on Windows 11 (10.0.26300), 2026-12-23
+- Symptom: After a clone is cancelled its processes are gone, but for a moment Windows can still refuse to delete a
+  file one had open (`EBUSY`, `EPERM`), so half a clone would stay in the user's folder.
+- Handling: Removing the folder tries again up to 10 times, a little later each time. Only a folder the command
+  made, or found empty, is cleared.
+- Proof: `apps/engine/src/features/remotes.test.ts`, "stops a clone when asked, and removes its folder".
+- Last known versions: Windows 11 (10.0.26300)
+- Removal condition: Never.
+- Source: `packages/core/src/remotes/projects.ts`
