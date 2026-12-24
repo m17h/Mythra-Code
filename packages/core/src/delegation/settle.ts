@@ -81,7 +81,10 @@ export async function applyTaskEvents(
   if (JSON.stringify(next) === JSON.stringify(task)) return task;
   const tx = new Tx();
   const written = updateTask(tx, task, next);
-  if (isChildTerminal(next.status)) touchDesk(tx, task.parentThreadId);
+  // Its parent is at work until it ends, or until it's cancelled and its result comes back to nobody.
+  if (isChildTerminal(next.status) || next.delivery !== task.delivery) {
+    touchDesk(tx, task.parentThreadId);
+  }
   await commit(ctx, tx);
   await runEffects(ctx, fx, written, effects);
   if (isChildTerminal(written.status) && !isChildTerminal(task.status)) {

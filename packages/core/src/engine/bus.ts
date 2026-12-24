@@ -98,6 +98,7 @@ const CAPTURES_BINDING: ReadonlySet<string> = new Set([
   "turn.resolve",
   "queue.release",
   "queue.steer",
+  "child.deliverHeld",
   "handoff.start",
   "attempt.tryAnother",
   "attempt.requestChanges",

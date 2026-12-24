@@ -2,7 +2,7 @@
 // ready to review. It's at work until they're done, and only then does its end reach the Inbox (I5).
 import type { SnapshotOf } from "@mythra/protocol";
 import type { FakeScript } from "@mythra/provider-kit";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, it } from "vitest";
 import { call, McpFixture, until } from "./testing.ts";
 
 const steered = (text: string): FakeScript["turns"][number] => ({

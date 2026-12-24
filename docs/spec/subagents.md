@@ -265,7 +265,7 @@ Result:
 - **Result:** `{ thread: { id, title, status, providerId, model, parentThreadId, depth, archived? }, items: [{ position,
   itemId, role, type, text, truncated, nextTextOffset? }], nextPosition, earlierPosition, hasMore }`. Each
   response is capped at 30 KB.
-- Reading a child's final result message acknowledges that task.
+- Reading a child's final result message acknowledges that task. Reading any other part of the thread doesn't.
 
 #### `mythra_thread_find` (read; top-level agents only)
 
@@ -518,6 +518,9 @@ Each provider gets the wake differently:
 - On the adapter's acceptance, through the steer acknowledgement or the run start reply:
   - the wake becomes `accepted` and its tasks `delivered`;
   - the planner runs again for any `pending` siblings, which become generation n+1.
+- **A steer the provider refused** goes back to `planned` and out as a run once the turn ends. One it **never
+  confirmed** may have arrived, so the wake is held (§4.6): only the user sends it again (I-D2).
+- **A wake behind a held queue entry** waits for it, and goes out when that entry is run or removed.
 - **The bound context** (account, model, permissions, checkout) is rechecked at dispatch, as for any queue.
   If it changed, the wake is held and shows on the parent's queue as held, as PLAN requires.
 - A wake that would start a **new paid run** goes through the spending-limit check (M3.15). If new paid turns
@@ -857,7 +860,7 @@ it: the first run, a follow-up task, a queued message.
 | F11 | The child's provider fails to start, or exits early | The child run fails. The task is `failed`, its result is the failure text, and the wake is delivered. |
 | F12 | The child completes before the start reply (PLAN's execution rule) | The reducer accepts the terminal state from `starting`. Covered by a table test. |
 | F13 | The parent finishes while children are still running | The parent's status becomes `waiting_children`, and the wakes start new parent runs later. |
-| F14 | A wake can't be dispatched: parent session can't resume, context changed, spending paused | The wake is `held`, with a Desk item offering Deliver or Dismiss. Results stay readable. |
+| F14 | A wake can't be dispatched: parent session can't resume, its provider or account is gone, context changed, spending paused | The wake is `held`, with a Desk item offering Deliver or Dismiss. Results stay readable. |
 | F15 | The engine crashes after dispatching a wake | The wake becomes `delivery_unknown`, with the standard retry choice. Never a silent replay. |
 | F16 | The engine restarts with children running | See §4.6. |
 | F17 | Stop arrives during launch (`starting`, before the provider replies) | Stop is latched. The run is interrupted as soon as it starts, and the task ends `interrupted`. |

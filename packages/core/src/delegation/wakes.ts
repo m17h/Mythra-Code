@@ -8,6 +8,7 @@ import type { Thread, TurnId } from "@mythra/protocol";
 import { bindingInput, resolveBinding } from "../engine/binding.ts";
 import type { TurnChangedEvent } from "../engine/ports.ts";
 import { loadThread } from "../engine/rows.ts";
+import { Halted } from "../engine/support.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
 import { Tx } from "../engine/tx.ts";
 import {
@@ -51,8 +52,12 @@ export interface WakeRow {
 }
 
 const ids = (w: WakeRow): string[] => JSON.parse(w.task_ids) as string[];
+const hasResults = (w: WakeRow) => ids(w).length + followUpIdsOf(w).length > 0;
 
-async function openWake(ctx: DelegationCtx, parentThreadId: string): Promise<WakeRow | null> {
+export async function openWake(
+  ctx: DelegationCtx,
+  parentThreadId: string,
+): Promise<WakeRow | null> {
   return (
     (await ctx.core.store.get<WakeRow>(
       "SELECT * FROM parent_wakes WHERE parent_thread_id = ? AND state IN ('planned', 'dispatched')",
@@ -233,7 +238,8 @@ function midTurnSafe(ctx: DelegationCtx, parent: Thread): boolean {
 
 /**
  * A new parent run carrying the wake, which is `dispatched` in the commit that creates the run: a
- * crash can't leave it held as well. Returns its turn id, or null when the parent got busy.
+ * crash can't leave it held as well. Returns its turn id, or null when the parent got busy. When the
+ * run can't be made (its provider or account is gone), the wake is held for the user (F14).
  */
 export async function startWakeRun(
   ctx: DelegationCtx,
@@ -241,7 +247,7 @@ export async function startWakeRun(
   text: string,
 ): Promise<TurnId | null> {
   const actor = ctx.core.actor(w.parent_thread_id as Thread["id"]);
-  const r = await actor.step((s) => {
+  const made = actor.step((s) => {
     const v = s.view;
     if (v.activeTurn || v.thread.hold || v.queue.length > 0 || v.thread.state !== "open")
       return null;
@@ -254,7 +260,12 @@ export async function startWakeRun(
     setWake(s.tx, w, { state: "dispatched", via: "new_run", run_id: run.id }, s.at);
     return run.id;
   });
-  return r.value;
+  try {
+    return (await made).value;
+  } catch (err) {
+    if (!(err instanceof Halted)) await settleWake(ctx, w.id, "held");
+    throw err;
+  }
 }
 
 /**
@@ -268,8 +279,7 @@ export async function holdWakes(ctx: DelegationCtx): Promise<void> {
   const tx = new Tx();
   for (const w of open) {
     const carried = w.state === "dispatched" && w.via === "new_run";
-    const empty = ids(w).length + followUpIdsOf(w).length === 0;
-    const state = carried ? "delivery_unknown" : empty ? "superseded" : "held";
+    const state = carried ? "delivery_unknown" : hasResults(w) ? "held" : "superseded";
     setWake(tx, w, { state }, now(ctx));
   }
   await commit(ctx, tx);
@@ -293,7 +303,8 @@ export async function settleWake(
       break;
     case "held":
       if (w.state !== "dispatched" && w.state !== "planned") return false;
-      setWake(tx, w, { state: "held" }, at);
+      // Requests are never held, so a wake with nothing else is over.
+      setWake(tx, w, { state: hasResults(w) ? "held" : "superseded" }, at);
       break;
     case "deliveryUnknown":
       if (w.state !== "dispatched") return false;

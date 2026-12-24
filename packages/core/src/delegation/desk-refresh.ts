@@ -19,7 +19,7 @@ export interface DeskCore {
 
 const touched = new WeakMap<Tx, Set<string>>();
 
-/** This transaction changes a follow-up or a wake that `threadId` owns, or ends a sub-agent of its. */
+/** This transaction changes a follow-up or a wake that `threadId` owns, or ends or cancels a sub-agent of its. */
 export function touchDesk(tx: Tx, threadId: string): void {
   const set = touched.get(tx) ?? new Set<string>();
   set.add(threadId);
