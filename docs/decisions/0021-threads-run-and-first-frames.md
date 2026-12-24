@@ -103,3 +103,9 @@
     - Land notices the user's own edits before running checks.
     - Left for after 2.0: a pull request's GitHub checks and review comments, submodules, organisation and public
       repositories, moved project folders, signed commits, and GitLab or Bitbucket.
+13. **A real GitHub run before release, 2026-12-23.** Morgan asked for a live test through the app: a private
+    repository, a small calculator built over several turns, branches, Land by merge and by pull request, undo,
+    fetch, clone and publish, then the test repositories deleted. Everything worked except four bugs, now fixed:
+    Keep refuses while a merge is unfinished (GIT-054); undone files no longer show as changed because of Windows
+    line endings (GIT-055); after an undo the remaining work can still be kept and landed, because the thread goes
+    back to the Receipt of the last turn still standing; and Land works in an untrusted project that has no checks.
