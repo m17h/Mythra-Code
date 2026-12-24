@@ -3,7 +3,7 @@
 // the repository over and over, and an edit that lands while a read runs must not be lost.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { realClock } from "../engine/support.ts";
 import { until } from "../engine/testing/harness.ts";
@@ -34,7 +34,8 @@ beforeEach(async () => {
       },
       ignoredPaths: async (_, paths) => {
         asked.push(...paths);
-        return new Set(paths.filter((p) => p.startsWith("dist")));
+        // macOS also tells that the folder itself was made, by its name, when that was just before.
+        return new Set(paths.filter((p) => p.startsWith("dist") || p === basename(dir)));
       },
     },
     clock: realClock,

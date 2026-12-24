@@ -4,7 +4,13 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { connectWeb } from "./data/connect.ts";
 import { CaptionButtons } from "./frame/CaptionButtons.tsx";
-import { appChrome, followWindow, installWindowDrag } from "./frame/chrome.ts";
+import {
+  appChrome,
+  followWindow,
+  installWindowDrag,
+  onWindowState,
+  windowState,
+} from "./frame/chrome.ts";
 import { followClicks } from "./frame/notifications.ts";
 import "./styles/index.css";
 import { startAppearance } from "./theme/persist.ts";
@@ -15,12 +21,16 @@ if (!root) throw new Error("Missing #root element");
 
 // The saved appearance; public/appearance-boot.js already set the mode before the first paint.
 startAppearance();
-// Windows' desktop app draws its own frame (layout.md › Platform): every header leaves the caption
-// zone free, the top bars drag the window, and the caption buttons get a root of their own.
+// The desktop app's frame (layout.md › Platform): every header leaves the window's buttons free, and the
+// top bars drag the window. On Windows the app draws those buttons, in a root of their own.
 const chrome = appChrome();
 if (chrome) {
-  document.documentElement.dataset.caption = "app";
+  document.documentElement.dataset.caption = chrome;
   installWindowDrag();
+  // In full screen macOS takes its buttons away, and the headers take their room back.
+  onWindowState(() => {
+    document.documentElement.toggleAttribute("data-fullscreen", windowState().fullscreen);
+  });
 }
 if (isTauri()) {
   followMode();
@@ -48,7 +58,7 @@ if (import.meta.env.DEV && location.hash.startsWith("#/dev/welcome-scene")) {
     </StrictMode>,
   );
 }
-if (chrome) {
+if (chrome === "app") {
   createRoot(document.body.appendChild(document.createElement("div"))).render(
     <StrictMode>
       <CaptionButtons />

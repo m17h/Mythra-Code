@@ -29,9 +29,14 @@ export function cargoTargetDir(...args) {
   return (platform === "win32" ? win32 : posix).join(devDir(...args), "cargo-target");
 }
 
-/** A copy of `env` with CARGO_TARGET_DIR set. */
+/**
+ * A copy of `env` with CARGO_TARGET_DIR set. On a Mac cargo doesn't strip: what its own tool leaves
+ * can't always be loaded, macros included. macos-sign.mjs strips our programs with Apple's.
+ */
+// quirk: PLATFORM-104
 export function cargoEnv(env = process.env) {
-  return { ...env, CARGO_TARGET_DIR: cargoTargetDir(env) };
+  const strip = process.platform === "darwin" ? { CARGO_PROFILE_RELEASE_STRIP: "false" } : {};
+  return { ...env, ...strip, CARGO_TARGET_DIR: cargoTargetDir(env) };
 }
 
 if (isMain(import.meta.url)) console.log(cargoTargetDir());

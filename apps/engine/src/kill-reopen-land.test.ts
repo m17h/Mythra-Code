@@ -1,4 +1,4 @@
-// M1.9 (PC): the engine killed in the middle of Keep, Land, a plan item's tick, a check and a second
+// M1.9: the engine killed in the middle of Keep, Land, a plan item's tick, a check and a second
 // opinion, and while it makes a new thread's worktree. One real engine process works on fourteen threads,
 // each in its own repository, and is stopped at a different step in each (testing/holds.ts); then it is
 // killed, once, and a new engine starts on the same home. Each test looks at one thread afterwards, all

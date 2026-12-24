@@ -66,7 +66,9 @@ async function onUnix(): Promise<GitProcess[]> {
 
 function ask(file: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    const o = { timeout: QUERY_TIMEOUT_MS, windowsHide: true, encoding: "utf8" as const };
+    // `ps` writes dates in the user's language otherwise.
+    const env = process.platform === "win32" ? process.env : { ...process.env, LC_ALL: "C" };
+    const o = { timeout: QUERY_TIMEOUT_MS, windowsHide: true, encoding: "utf8" as const, env };
     execFile(file, args, { ...o, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) =>
       err ? reject(err) : resolve(stdout),
     );

@@ -4,6 +4,9 @@
 /// Milliseconds of slack between the OS creation time and the engine's `processStartedAt`.
 const START_SLACK_MS: i64 = 5_000;
 
+/// The process ended, and the system doesn't say how.
+pub const EXIT_UNKNOWN: i64 = -1;
+
 /// Parse `YYYY-MM-DDTHH:MM:SS(.mmm)Z` into Unix milliseconds.
 pub fn parse_iso_ms(s: &str) -> Option<i64> {
     let b = s.as_bytes();
@@ -76,7 +79,11 @@ mod imp {
             }
             let mut code = 0u32;
             let ok = unsafe { GetExitCodeProcess(self.0, &mut code) };
-            Some(if ok == 0 { -1 } else { code as i64 })
+            Some(if ok == 0 {
+                super::EXIT_UNKNOWN
+            } else {
+                code as i64
+            })
         }
         pub(crate) fn created_ms(&self) -> Option<i64> {
             let z = FILETIME {
@@ -136,22 +143,69 @@ mod imp {
 
 #[cfg(unix)]
 mod imp {
-    // macOS: liveness only for now; start time and image checks arrive with the Mac items.
-    pub struct Owned(u32);
+    use std::mem::{size_of, zeroed};
+
+    /// A process, known by its PID and when it started: a reused PID has a later start.
+    pub struct Owned {
+        pid: u32,
+        created_ms: i64,
+    }
+
     impl Owned {
         pub fn open(pid: u32) -> Option<Owned> {
-            alive(pid).then_some(Owned(pid))
+            created_ms(pid).map(|created_ms| Owned { pid, created_ms })
         }
+        /// None while it runs. macOS tells only a parent the code, and the engine isn't our child.
         pub fn exit_code(&self) -> Option<i64> {
-            if alive(self.0) { None } else { Some(-1) }
+            let runs = created_ms(self.pid) == Some(self.created_ms);
+            if runs {
+                None
+            } else {
+                Some(super::EXIT_UNKNOWN)
+            }
+        }
+        #[cfg(test)]
+        pub(crate) fn created_ms(&self) -> Option<i64> {
+            Some(self.created_ms)
         }
     }
-    fn alive(pid: u32) -> bool {
-        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+
+    /// None when it's gone, or is waiting for its parent to notice that it ended.
+    fn created_ms(pid: u32) -> Option<i64> {
+        // SAFETY: the kernel fills at most `size` bytes of a plain struct we own.
+        let info = unsafe {
+            let mut info: libc::proc_bsdinfo = zeroed();
+            let size = size_of::<libc::proc_bsdinfo>() as libc::c_int;
+            let into = (&raw mut info).cast();
+            let got = libc::proc_pidinfo(pid as _, libc::PROC_PIDTBSDINFO, 0, into, size);
+            if got != size || info.pbi_status == libc::SZOMB {
+                return None;
+            }
+            info
+        };
+        Some(info.pbi_start_tvsec as i64 * 1000 + info.pbi_start_tvusec as i64 / 1000)
     }
-    pub fn is_same_process(pid: u32, _started_ms: i64, _exe_path: &str) -> bool {
-        alive(pid)
+
+    fn image(pid: u32) -> Option<String> {
+        let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        // SAFETY: the kernel writes at most the size it's given.
+        let len =
+            unsafe { libc::proc_pidpath(pid as _, buf.as_mut_ptr().cast(), buf.len() as u32) };
+        let len = usize::try_from(len).ok().filter(|n| *n > 0)?;
+        String::from_utf8(buf[..len].to_vec()).ok()
     }
+
+    /// The PID is alive, was created when `engine.json` says, and runs the image it names.
+    /// quirk: PLATFORM-002
+    pub fn is_same_process(pid: u32, started_ms: i64, exe_path: &str) -> bool {
+        // The kernel's path has no links in it (/tmp is one to /private/tmp).
+        let real = std::fs::canonicalize(exe_path);
+        let real = real.map_or_else(|_| exe_path.into(), |p| p.to_string_lossy().into_owned());
+        created_ms(pid).is_some_and(|c| (c - started_ms).abs() <= super::START_SLACK_MS)
+            && image(pid).is_some_and(|i| super::same_path(&i, &real))
+    }
+
+    /// Rust opens every descriptor of its own close-on-exec, so nothing leaks.
     pub fn prepare_for_spawn() {}
 }
 
@@ -190,7 +244,6 @@ mod tests {
         assert!(!same_path(r"C:\a\node.exe", r"C:\b\node.exe"));
     }
 
-    #[cfg(windows)]
     #[test]
     fn verifies_a_pid_by_start_time_and_image() {
         let me = std::process::id();
@@ -204,6 +257,11 @@ mod tests {
             !is_same_process(me, created - 60_000, &exe),
             "a reused PID starts later"
         );
-        assert!(!is_same_process(me, created, r"C:\Windows\notepad.exe"));
+        let other = if cfg!(windows) {
+            r"C:\Windows\notepad.exe"
+        } else {
+            "/bin/sh"
+        };
+        assert!(!is_same_process(me, created, other));
     }
 }

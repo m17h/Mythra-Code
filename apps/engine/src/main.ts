@@ -10,6 +10,7 @@ import {
   enginePaths,
   resolveHome,
   type SecureDir,
+  useLoginEnv,
 } from "./bootstrap/index.ts";
 import { hadV1 } from "./bootstrap/v1.ts";
 import { startComposedEngine } from "./compose.ts";
@@ -49,6 +50,8 @@ const github = {
 // Agents and Git inherit the engine's environment.
 delete process.env.MYTHRA_GITHUB_CLIENT_ID;
 delete process.env.MYTHRA_GITHUB_CLIENT_SECRET;
+
+await useLoginEnv(paths.home, log);
 
 // The packaged engine always has its helper next to node; refusing to start is safer than writing
 // the bootstrap secret into a folder other accounts can read. Run from source, warn and go on.

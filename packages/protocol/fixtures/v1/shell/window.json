@@ -2,6 +2,7 @@
   "shown": true,
   "inFront": true,
   "maximized": true,
+  "fullscreen": false,
   "maximizeHover": true,
   "maximizePressed": false
 }

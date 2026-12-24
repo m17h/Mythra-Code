@@ -18,8 +18,9 @@
   padding-right: calc(var(--caption-zone) + var(--sp-8));
 }
 
-:global([data-platform="mac"]) .toolbar[data-sidebar="closed"] {
-  padding-left: 84px;
+/* With the sidebar away, macOS's own buttons lie over this bar */
+:global([data-caption="mac"]) .toolbar:not([data-sidebar="open"]) {
+  padding-left: var(--lights-zone);
 }
 
 .left {

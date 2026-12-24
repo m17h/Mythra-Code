@@ -7,14 +7,37 @@ export const IS_MAC =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
+/** Where the app's icon stays when its window is closed, in this system's words. */
+export const TRAY = IS_MAC ? "menu bar" : "tray";
+
 /** The menu entry, and what a file link does, in this system's words. */
 export const SHOW_IN_FILES = IS_MAC ? "Show in Finder" : "Show in File Explorer";
 
-const MAC_CAPS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧", Backspace: "⌫" };
+const MAC_CAPS: Record<string, string> = {
+  Ctrl: "⌘",
+  Control: "⌃",
+  Alt: "⌥",
+  Shift: "⇧",
+  Backspace: "⌫",
+};
+
+/**
+ * What a Mac has other keys for, where Ctrl → ⌘ and Alt → ⌥ would land on one the system or a text
+ * field owns (keyboard.md › On a Mac). "Control" is the Mac's own ⌃.
+ */
+// quirk: PLATFORM-102
+const ON_MAC: Record<string, string> = {
+  F5: "Ctrl+R",
+  "Shift+F5": "Ctrl+Shift+R",
+  "Alt+←": "Ctrl+[",
+  "Alt+→": "Ctrl+]",
+  "Ctrl+`": "Control+`",
+  "Ctrl+Space": "Control+Space",
+};
 
 /** The keycaps for a shortcut on this platform: "Ctrl+Shift+A" → ["Ctrl", "Shift", "A"] or ["⌘", "⇧", "A"]. */
 export function keycaps(shortcut: string, mac = IS_MAC): string[] {
-  return shortcut.split("+").map((part, i, all) => {
+  return (mac ? (ON_MAC[shortcut] ?? shortcut) : shortcut).split("+").map((part, i, all) => {
     // "Ctrl++" style is never used; a trailing empty part means the key itself is "+".
     const key = part === "" && i === all.length - 1 ? "+" : part;
     return mac ? (MAC_CAPS[key] ?? key) : key;
@@ -25,6 +48,8 @@ const CODE_FOR: Record<string, string> = {
   "`": "Backquote",
   ",": "Comma",
   ".": "Period",
+  "[": "BracketLeft",
+  "]": "BracketRight",
   "←": "ArrowLeft",
   "→": "ArrowRight",
   "↑": "ArrowUp",
@@ -49,13 +74,13 @@ export function codeOf(e: Pick<KeyboardEvent, "code" | "key">): string {
  * letters, so Ctrl+` and Ctrl+1 work on any keyboard layout, and on `key` for named keys.
  */
 export function matches(e: KeyboardEvent, shortcut: string, mac = IS_MAC): boolean {
-  const parts = shortcut.split("+");
+  const parts = (mac ? (ON_MAC[shortcut] ?? shortcut) : shortcut).split("+");
   const key = parts.at(-1) ?? "";
   const want = new Set(parts.slice(0, -1));
   const ctrl = mac ? e.metaKey : e.ctrlKey;
   const other = mac ? e.ctrlKey : e.metaKey;
   if (ctrl !== want.has("Ctrl") || e.shiftKey !== want.has("Shift")) return false;
-  if (e.altKey !== want.has("Alt") || other) return false;
+  if (e.altKey !== want.has("Alt") || other !== want.has("Control")) return false;
   if (CODE_FOR[key]) return codeOf(e) === CODE_FOR[key];
   if (/^\d$/.test(key)) return codeOf(e) === `Digit${key}`;
   if (key.length === 1) return codeOf(e) === `Key${key.toUpperCase()}`;

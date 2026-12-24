@@ -56,7 +56,9 @@ function resolvePath(token: string, hasLine: boolean, ctx: LinkContext): string 
 function resolveFileUrl(urlPath: string, ctx: LinkContext): string | null {
   let raw = decodeURIComponentSafe(urlPath);
   if (isWindows(ctx)) raw = raw.replace(/^\/(?=[A-Za-z]:)/, "");
-  return path.isAbsolute(raw) ? resolvePath(raw, false, ctx) : null;
+  return (isWindows(ctx) ? path.win32 : path.posix).isAbsolute(raw)
+    ? resolvePath(raw, false, ctx)
+    : null;
 }
 
 function decodeURIComponentSafe(s: string): string {

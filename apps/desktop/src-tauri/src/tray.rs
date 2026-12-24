@@ -27,6 +27,9 @@ const LEAVE_THEM: &str = "Leave them running";
 const STOP_AND_QUIT: &str = "Stop them and quit";
 const CANCEL: &str = "Cancel";
 
+/// Where the icon is, in this system's words.
+const TRAY: &str = if cfg!(windows) { "tray" } else { "menu bar" };
+
 /// A close is being decided (its dialog may be open): a second click on X does nothing.
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
@@ -216,6 +219,21 @@ pub fn window_close_requested(app: &AppHandle) {
     });
 }
 
+/// Quit in the Mac's menu bar, where people end an app: what closing the window with "Quit" does,
+/// whatever Settings says about closing.
+#[cfg(target_os = "macos")]
+pub fn quit_from_menu(app: &AppHandle) {
+    if CLOSING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    show_main(app);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        close_window(&app);
+        CLOSING.store(false, Ordering::SeqCst);
+    });
+}
+
 fn close_window(app: &AppHandle) {
     let engine = app.state::<Engine>();
     // No engine known: there's nothing to stop.
@@ -238,6 +256,7 @@ fn close_window(app: &AppHandle) {
         // Nothing runs: the engine exits at once. Work that starts meanwhile still finishes.
         "wait"
     };
+    engine.hold(true);
     if let Err(e) = engine_http::drain(&info, mode) {
         log_line(&engine.home, &format!("close: drain({mode}) failed: {e}"));
     }
@@ -256,7 +275,7 @@ fn ask_about_agents(app: &AppHandle, active: u32) -> MessageDialogResult {
     app.dialog()
         .message(format!(
             "{working} still working.\n\n{LEAVE_THEM}: only the window closes. Open it again from \
-             the tray icon, or by starting {name} again.\n\n{STOP_AND_QUIT}: they show as \
+             the {TRAY} icon, or by starting {name} again.\n\n{STOP_AND_QUIT}: they show as \
              interrupted the next time you open {name}."
         ))
         .title(format!("Close {name}"))
@@ -330,6 +349,7 @@ fn quit_app(app: &AppHandle) {
                 &format!("tray quit with {active} active: {choice:?}"),
             );
             if let Some(mode) = mode {
+                engine.hold(true);
                 if let Err(e) = engine_http::drain(&info, mode) {
                     log_line(&engine.home, &format!("drain({mode}) failed: {e}"));
                 }

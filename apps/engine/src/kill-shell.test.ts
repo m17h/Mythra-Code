@@ -1,10 +1,11 @@
-// M1.9 (PC), M1's deliverable: "the shell is killed and reopened, the approval is answered exactly
+// M1.9, M1's deliverable: "the shell is killed and reopened, the approval is answered exactly
 // once". With real processes: the app starts the engine through mythra-spawn, as the shell does, is
 // killed while the agent waits for an approval, and is opened again; the engine and the agent went
 // on without it. Needs a current mythra-spawn build; skips cleanly without one. The window's side
 // alone runs in-process, and always.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -51,7 +52,7 @@ describe("the app killed mid-approval", () => {
     async () => {
       const f = new KillFixture((helper as { bin: string }).bin);
       cleanups.push(() => f.close());
-      const project = `${f.root}\\project`;
+      const project = join(f.root, "project");
       newRepo(project);
       const script = {
         turns: [turn().process().approval("a1", "Run it", "echo hi").text("done").end()],
@@ -68,7 +69,7 @@ describe("the app killed mid-approval", () => {
       });
       const [line] = (await once(createInterface(app.stdout), "line")) as [string];
       const { enginePid, threadId, turnId } = JSON.parse(line) as Window;
-      app.kill();
+      app.kill("SIGKILL");
       await once(app, "exit");
 
       // The engine, its provider (behind mythra-spawn) and the provider's own process.

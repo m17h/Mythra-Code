@@ -11,7 +11,7 @@ import { logFor } from "./log.ts";
 import { RunPanel } from "./RunPanel.tsx";
 import { runName, runView } from "./runState.ts";
 import { TerminalPanel, useTerminalTheme } from "./TerminalPanel.tsx";
-import { disposeHost, loadTerminals } from "./terminalHost.ts";
+import { disposeHost, loadTerminals, openingSize } from "./terminalHost.ts";
 
 /**
  * The drawer's inside (screens.md › The Run and Terminal drawer): the header (tabs · + · spacer ·
@@ -59,13 +59,10 @@ export function DrawerContent({ threadId, hide }: { threadId: string; hide: Reac
     setOpening("new");
     void loadTerminals();
     const body = self.current?.querySelector<HTMLElement>(`.${styles.body}`);
-    const cols = Math.max(20, Math.floor((body?.clientWidth ?? 800) / 7.8));
-    const rows = Math.max(5, Math.floor((body?.clientHeight ?? 240) / 18));
     try {
       const r = await client.call("terminal.open", {
         threadId: threadId as ThreadId,
-        cols: Math.min(cols, 500),
-        rows: Math.min(rows, 200),
+        ...openingSize(body),
       });
       const id = r.result.terminalId;
       setOpening(id);

@@ -100,6 +100,7 @@
   --pane-head-h: 40px; /* the drawer's tab row */
   --caption-w: 46px; /* one Windows caption button */
   --caption-zone: 138px; /* three of them: every header leaves this free */
+  --lights-zone: 84px; /* macOS: the window's three buttons, over the top left header */
 
   --sidebar-w: 256px; /* resizable 220–360 */
   --sidebar-min: 220px;

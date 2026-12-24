@@ -1,18 +1,27 @@
-//! macOS (and other Unix): process groups instead of Job Objects. Compiled, not yet exercised; the
-//! Mac plan items (M0.9, M1.9 Mac) prove it.
+//! macOS: what a Job Object does on Windows. The program leads a process group of its own, and the
+//! helper follows every process it starts (tree.rs), because an agent's shells and tools leave that
+//! group: Claude Code starts each command in a session of its own.
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio, exit};
-use std::thread::sleep;
-use std::time::Duration;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::process::{Command, ExitStatus, Stdio, exit};
 
-/// Run `cmd` as the leader of a new process group. When it exits, or the parent dies, the whole
-/// group gets SIGKILL. Unlike a Job Object, a descendant can leave the group with `setsid`.
-/// quirk: PLATFORM-001
+use crate::tree::{Event, Tree, Watch};
+
+/// Run `cmd` as the leader of a new process group. When it exits, when the parent dies or when this
+/// helper is asked to end, the whole tree gets SIGKILL.
+/// quirk: PLATFORM-001, PLATFORM-099
 /// `raw_args` never reaches here as true: `parse` rejects `--raw-args` off Windows.
 pub fn run_contained(parent_pid: Option<u32>, _raw_args: bool, cmd: &[OsString]) -> ! {
+    // Before the program starts, so that no request to end is missed.
+    let watch = match Watch::new(parent_pid.map(|pid| pid as libc::pid_t)) {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("mythra-spawn: watch: {e}");
+            exit(70)
+        }
+    };
     let mut child = match Command::new(&cmd[0])
         .args(&cmd[1..])
         .process_group(0)
@@ -24,40 +33,36 @@ pub fn run_contained(parent_pid: Option<u32>, _raw_args: bool, cmd: &[OsString])
             exit(71)
         }
     };
-    let pgid = child.id() as libc::pid_t;
-    let original_parent = unsafe { libc::getppid() };
+    let mut tree = Tree::new(&watch, child.id() as libc::pid_t);
     loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                kill_group(pgid);
-                exit(status.code().unwrap_or(1))
+        // `child` is reaped only here, so its PID, and with it the group's, is still ours below.
+        let ended = match watch.next() {
+            Event::Forked(pid) => {
+                tree.look_below(pid);
+                None
             }
-            Ok(None) => {}
-            Err(_) => {
-                kill_group(pgid);
-                exit(70)
-            }
-        }
-        // We are the parent's direct child, so a re-parented helper means the parent died; this
-        // never signals a PID we didn't start.
-        // quirk: PLATFORM-002
-        let parent_gone = match parent_pid {
-            Some(_) => (unsafe { libc::getppid() }) != original_parent,
-            None => false,
+            Event::ProgramMayHaveExited => None,
+            Event::ParentGone => Some(75),
+            Event::AskedToEnd(signal) => Some(128 + signal),
         };
-        if parent_gone {
-            kill_group(pgid);
+        if let Some(code) = ended {
+            tree.kill();
             let _ = child.wait();
-            exit(75)
+            exit(code)
         }
-        sleep(Duration::from_millis(100));
+        if tree.program_exited() {
+            // The rest goes while the program is a zombie: its PID can't be anyone else's yet.
+            tree.kill();
+            exit(child.wait().map_or(70, code_of))
+        }
     }
 }
 
-fn kill_group(pgid: libc::pid_t) {
-    unsafe {
-        libc::kill(-pgid, libc::SIGKILL);
-    }
+/// The program's exit code, or a shell's way of saying which signal ended it.
+fn code_of(status: ExitStatus) -> i32 {
+    status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0))
 }
 
 /// The engine trampoline: a new session (no controlling terminal, own process group), null stdio.
@@ -67,6 +72,7 @@ pub fn detach_and_exit(cmd: &[OsString]) -> ! {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    // SAFETY: `setsid` is async-signal-safe, which is all that may run between fork and exec.
     unsafe {
         c.pre_exec(|| {
             if libc::setsid() == -1 {

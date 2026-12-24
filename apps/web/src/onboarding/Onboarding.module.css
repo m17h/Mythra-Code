@@ -78,8 +78,13 @@
   padding-right: calc(var(--caption-zone) + var(--sp-8));
 }
 
-:global([data-platform="mac"]) .head {
-  padding-left: 84px;
+/* The window's buttons sit at the middle of a toolbar, so the head is as tall as one there */
+:global([data-caption="mac"]) .box {
+  --head: var(--toolbar-h);
+}
+
+:global([data-caption="mac"]) .head {
+  padding-left: var(--lights-zone);
 }
 
 .brand {

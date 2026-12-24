@@ -3,7 +3,7 @@
 
 export { BUILTIN_SKILL, detectRelay } from "./detect.ts";
 export type { Provider, RelayEnv } from "./env.ts";
-export { PROVIDERS } from "./env.ts";
+export { PROVIDERS, relayConfigDir } from "./env.ts";
 export type { InstructionSource } from "./instructions.ts";
 export { resolveInstructions } from "./instructions.ts";
 export { isWithin, sameName, samePath } from "./paths.ts";

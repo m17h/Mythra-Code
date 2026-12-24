@@ -63,7 +63,13 @@ function resolveCommand(command: CommandSpec): {
     };
   }
   const shell = process.env.SHELL || (process.platform === "darwin" ? "/bin/zsh" : "/bin/sh");
-  return { file: shell, args: ["-lc", command.line], verbatim: false };
+  // The login shell reads the user's files, and macOS's own puts the system's folders in front of the PATH
+  // it's given. So that one goes back in front (`launch` passes it); fish and others keep what they made.
+  // quirk: PLATFORM-005
+  const line = /(?:^|\/)(?:zsh|bash|sh|dash|ksh)$/.test(shell)
+    ? `export PATH="\${MYTHRA_PATH:+$MYTHRA_PATH:}$PATH"; unset MYTHRA_PATH\n${command.line}`
+    : command.line;
+  return { file: shell, args: ["-lc", line], verbatim: false };
 }
 
 interface Launch {
@@ -127,9 +133,11 @@ function wrap(
 }
 
 function launch(l: Launch, request: SpawnRequest): ChildProcess {
+  const env = (request.env ?? process.env) as NodeJS.ProcessEnv;
+  const login = !isWindows && request.command.kind === "shell";
   const child = nodeSpawn(l.file, l.args, {
     cwd: request.cwd,
-    env: (request.env ?? process.env) as NodeJS.ProcessEnv,
+    env: login ? { ...env, MYTHRA_PATH: env.PATH } : env,
     stdio: ["ignore", "pipe", "pipe"],
     // quirk: PLATFORM-004
     windowsHide: true,

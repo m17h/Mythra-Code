@@ -33,8 +33,28 @@ export function killTree(child) {
     const args = ["/pid", String(child.pid), "/T", "/F"];
     spawnSync("taskkill", args, { stdio: "ignore", timeout: 10_000, windowsHide: true });
   } else {
+    const below = descendants(child.pid);
     child.kill("SIGKILL");
+    for (const pid of below) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Ended with its parent.
+      }
+    }
   }
+}
+
+/** The PIDs below `root` right now, on a system without `taskkill /T`. */
+function descendants(root) {
+  const args = ["-axo", "pid=,ppid="];
+  const { stdout } = spawnSync("ps", args, { encoding: "utf8", timeout: 10_000 });
+  const table = (stdout ?? "").split("\n").map((line) => line.trim().split(/\s+/).map(Number));
+  const found = [root];
+  for (const parent of found) {
+    for (const [pid, ppid] of table) if (ppid === parent) found.push(pid);
+  }
+  return found.slice(1);
 }
 
 /**

@@ -37,6 +37,7 @@ const WINDOW = {
   shown: true,
   inFront: true,
   maximized: false,
+  fullscreen: false,
   maximizeHover: false,
   maximizePressed: false,
 };

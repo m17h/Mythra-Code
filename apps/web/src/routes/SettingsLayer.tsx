@@ -63,7 +63,11 @@ export function SettingsLayer({ section }: { section?: SettingsSection | undefin
       aria-label="Settings"
       inert={!open}
     >
-      <header className={styles.head} data-window-drag>
+      <header
+        className={styles.head}
+        data-window-drag
+        data-sidebar-away={sidebar !== "open" || undefined}
+      >
         {sidebar !== "open" && (
           <IconButton
             icon="sidebar"

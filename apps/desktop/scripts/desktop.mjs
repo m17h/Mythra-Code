@@ -6,56 +6,42 @@
 //   perf            the shell `pnpm perf` measures in (com.mythra.code.perf): the built UI in a debug
 //                   shell, no sidecars (the harness starts its own engine), never bundled
 //   build [--flavor beta|release|staging] [--config <file>]...
-//                   stage, then `tauri build`: the NSIS installer. Older installers of this product
-//                   are deleted first, so only the latest stays. The flavor is the identity it's
+//                   stage, then `tauri build`: the NSIS installer, or on a Mac the signed app
+//                   (macos-sign.mjs). Older ones of this product are deleted first, so only the latest
+//                   stays. The flavor is the identity it's
 //                   built with (beta by default); `pnpm release:build` and the staging kit use the
-//                   others. Extra config files are merged last.
+//                   others. Extra config files are merged last. `--qa` adds the Mac's test driver
+//                   (src-tauri/src/mac/driver.rs), never in a release.
 //
 // Every cargo and tauri command gets the shared CARGO_TARGET_DIR. Steps have hard time limits.
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   cpSync,
-  createReadStream,
-  createWriteStream,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { cargoEnv, cargoTargetDir, devDir } from "../../../scripts/cargo-env.mjs";
+import { cargoEnv, cargoTargetDir } from "../../../scripts/cargo-env.mjs";
 import { isMain, killTree } from "../../../scripts/lib/proc.mjs";
 import { readOAuthApp } from "../../engine/src/github/oauth-app.ts";
+import { signApp } from "./macos-sign.mjs";
+import { ensureNode, NODE_VERSION, nodePin } from "./node-runtime.mjs";
 
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = resolve(desktopDir, "..", "..");
 const tauriDir = join(desktopDir, "src-tauri");
 const binDir = join(tauriDir, "binaries");
 const require = createRequire(join(desktopDir, "package.json"));
-
-// One place for the pinned runtime. A re-download that differs fails the build.
-// SHA-256 from SHASUMS256.txt, whose signature was checked with gpgv against nodejs/release-keys.
-const NODE = {
-  version: "v24.24.0",
-  "win32-x64": {
-    file: "win-x64/node.exe",
-    sha256: "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e",
-    size: 91_081_032,
-    triple: "x86_64-pc-windows-msvc",
-  },
-};
 
 const MIN = 60_000;
 
@@ -93,50 +79,6 @@ export function readConf(configs = []) {
 
 /** The full config of a flavor's build. */
 export const flavorConf = (flavor, configs = []) => readConf([...FLAVORS[flavor], ...configs]);
-
-function platformKey() {
-  const key = `${process.platform}-${process.arch}`;
-  if (!NODE[key]) {
-    throw new Error(`no pinned Node for ${key} yet (Windows x64 only in Alpha 1; Mac is M0.9)`);
-  }
-  return key;
-}
-
-const cacheDir = () => join(devDir(), "cache");
-
-async function sha256(path) {
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(path), hash);
-  return hash.digest("hex");
-}
-
-/** The pinned node binary, from the cache or freshly downloaded and checked. */
-async function ensureNode() {
-  const pin = NODE[platformKey()];
-  const cached = join(cacheDir(), "node", NODE.version, pin.file);
-  if (existsSync(cached) && (await sha256(cached)) === pin.sha256) return cached;
-
-  // A fresh, empty directory per download; the file moves into the cache only once it checks out.
-  mkdirSync(cacheDir(), { recursive: true });
-  const tmp = mkdtempSync(join(cacheDir(), "download-"));
-  try {
-    const url = `https://nodejs.org/dist/${NODE.version}/${pin.file}`;
-    console.log(`downloading ${url}`);
-    const res = await fetch(url, { signal: AbortSignal.timeout(10 * MIN) });
-    if (!res.ok || !res.body) throw new Error(`download failed: HTTP ${res.status}`);
-    const file = join(tmp, "node.bin");
-    await pipeline(Readable.fromWeb(res.body), createWriteStream(file));
-    const got = await sha256(file);
-    if (got !== pin.sha256 || statSync(file).size !== pin.size) {
-      throw new Error(`node ${NODE.version} failed verification: sha256 ${got}`);
-    }
-    mkdirSync(dirname(cached), { recursive: true });
-    renameSync(file, cached);
-    return cached;
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-}
 
 /** Run a command with a hard time limit; on timeout, name the step and stop. */
 function run(step, cmd, args, { cwd = desktopDir, env = process.env, timeoutMs } = {}) {
@@ -242,7 +184,7 @@ const NATIVE = [
   {
     name: "@napi-rs/keyring",
     from: "packages/voice",
-    platform: ["@napi-rs/keyring-win32-x64-msvc"],
+    platform: ["@napi-rs/keyring-win32-x64-msvc", "@napi-rs/keyring-darwin-arm64"],
   },
   { name: "node-pty", from: "packages/exec", platform: [] },
 ];
@@ -262,6 +204,8 @@ function stageNative(modules) {
     const pre = base.match(/\/prebuilds\/([^/]+)/);
     return !pre || pre[1] === `${process.platform}-${process.arch}`;
   };
+  // quirk: PLATFORM-105
+  const helper = join(modules, "node-pty", "prebuilds", "darwin-arm64", "spawn-helper");
   for (const mod of NATIVE) {
     const dir = packageDir(mod.name, join(repoRoot, mod.from));
     cpSync(dir, join(modules, mod.name), { recursive: true, filter: keep, dereference: true });
@@ -274,16 +218,17 @@ function stageNative(modules) {
       });
     }
   }
+  if (existsSync(helper)) chmodSync(helper, 0o755);
 }
 
 async function stage(conf, dev = false) {
-  const pin = NODE[platformKey()];
+  const pin = nodePin();
   mkdirSync(binDir, { recursive: true });
   const [node] = await Promise.all([ensureNode(), buildSpawn(pin.triple), bundleEngine(conf, dev)]);
   const exe = process.platform === "win32" ? ".exe" : "";
   const target = join(binDir, `mythra-node-${pin.triple}${exe}`);
   if (!existsSync(target) || statSync(target).size !== pin.size) copyFileSync(node, target);
-  console.log(`staged Node ${NODE.version}, mythra-spawn and the engine in ${binDir}`);
+  console.log(`staged Node ${NODE_VERSION}, mythra-spawn and the engine in ${binDir}`);
 }
 
 export function tauriBin() {
@@ -292,17 +237,21 @@ export function tauriBin() {
   return join(dirname(require.resolve("@tauri-apps/cli/package.json")), bin);
 }
 
-/** Keep only the latest installer: delete this product's older NSIS bundles first. */
-function removeOldInstallers({ productName }) {
-  const dir = join(cargoTargetDir(), "release", "bundle", "nsis");
+const MAC = process.platform === "darwin";
+const bundleDir = () => join(cargoTargetDir(), "release", "bundle", MAC ? "macos" : "nsis");
+
+/** Keep only the latest build: delete this product's older NSIS installers, or its app, first. */
+function removeOldBuilds({ productName }) {
+  const dir = bundleDir();
   if (!existsSync(dir)) return;
   for (const name of readdirSync(dir)) {
-    if (name.startsWith(`${productName}_`)) rmSync(join(dir, name), { force: true });
+    const old = MAC ? name === `${productName}.app` : name.startsWith(`${productName}_`);
+    if (old) rmSync(join(dir, name), { force: true, recursive: true });
   }
 }
 
-const installerPath = ({ productName, version }) =>
-  join(cargoTargetDir(), "release", "bundle", "nsis", `${productName}_${version}_x64-setup.exe`);
+const builtPath = ({ productName, version }) =>
+  join(bundleDir(), MAC ? `${productName}.app` : `${productName}_${version}_x64-setup.exe`);
 
 /**
  * One packaging run at a time on this machine. The Cargo target is shared, and Tauri's bundler works
@@ -326,15 +275,22 @@ async function takePackagingLock(limitMs = 40 * MIN) {
   }
 }
 
-async function buildFlavor(flavor, configs) {
+async function buildFlavor(flavor, configs, qa) {
   const conf = flavorConf(flavor, configs);
   await takePackagingLock();
   await stage(conf);
-  removeOldInstallers(conf);
+  removeOldBuilds(conf);
   const files = [...FLAVORS[flavor], ...configs].map((file) => resolve(tauriDir, file));
   const args = [tauriBin(), "build", ...files.flatMap((file) => ["--config", file])];
-  await run("tauri build", process.execPath, args, { env: cargoEnv(), timeoutMs: 20 * MIN });
-  const installer = installerPath(conf);
+  if (qa) args.push("--features", "qa-driver");
+  // Tauri would sign and notarize by itself with these, in its own way (macos-sign.mjs).
+  const { APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID, ...env } = cargoEnv();
+  await run("tauri build", process.execPath, args, { env, timeoutMs: 20 * MIN });
+  const installer = builtPath(conf);
+  if (MAC) {
+    await signApp(installer);
+    return console.log(`app: ${installer}`);
+  }
   console.log(`installer: ${installer} (${(statSync(installer).size / 2 ** 20).toFixed(1)} MiB)`);
 }
 
@@ -355,7 +311,7 @@ async function buildPerfShell() {
 
 /**
  * For other scripts: `build` as one named step with its output in the step's log. Returns the
- * installer's path.
+ * path of the installer, or of the signed app on a Mac.
  */
 export async function buildInstaller(steps, { flavor, configs = [] }) {
   const conf = flavorConf(flavor, configs);
@@ -365,7 +321,7 @@ export async function buildInstaller(steps, { flavor, configs = [] }) {
     cwd: desktopDir,
     limitMs: 75 * MIN,
   });
-  return installerPath(conf);
+  return builtPath(conf);
 }
 
 async function main() {
@@ -375,6 +331,7 @@ async function main() {
       dev: { type: "boolean", default: false },
       flavor: { type: "string", default: "beta" },
       config: { type: "string", multiple: true, default: [] },
+      qa: { type: "boolean", default: false },
     },
   });
   const [command] = positionals;
@@ -388,7 +345,8 @@ async function main() {
   }
   if (command === "perf") return buildPerfShell();
   if (command === "build" && values.flavor !== "dev" && Object.hasOwn(FLAVORS, values.flavor)) {
-    return buildFlavor(values.flavor, values.config);
+    if (values.qa && values.flavor === "release") throw new Error("a release has no test driver");
+    return buildFlavor(values.flavor, values.config, values.qa);
   }
   console.error(
     "usage: node scripts/desktop.mjs stage [--dev] | dev | perf | build [--flavor beta|release|staging]",

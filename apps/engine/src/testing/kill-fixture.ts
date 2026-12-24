@@ -104,7 +104,7 @@ export class KillFixture {
         return when();
       });
     } finally {
-      child?.kill();
+      child?.kill("SIGKILL");
       await started;
     }
   }

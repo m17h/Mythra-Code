@@ -108,9 +108,12 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   `~/.npm-global/bin`, `~/.bun/bin`, `~/.volta/bin`, `/opt/homebrew/{bin,sbin}`, `/usr/local/{bin,sbin}`,
   `/opt/local/{bin,sbin}`, system dirs. macOS may also ask the login shell (`$SHELL -lc 'command -v x'`,
   3 s timeout). Engine started by the shell inherits the shell's PATH, so do this in the engine.
+  - In 2.0 the packaged engine on a Mac asks the login shell for its PATH as it starts
+    (`apps/engine/src/bootstrap/login-env.ts`), so a Node from a version manager is found too. The answer is kept
+    for the next start. Without one it goes on with the list above.
 - Proof: the PLAN's Windows launch fixture with PATH reduced to `C:\Windows\System32`; Codex, Git and
   `npx` still resolve.
-- Last known versions: Windows 11, macOS 14
+- Last known versions: Windows 11, macOS 27.0.1
 - Removal condition: Never.
 - Source: lib.rs:10236-10271 (`runtime_path`); src-tauri/src/project_git.rs:164-264
   (`git_runtime_path`, `windows_git_runtime_directories`); lib.rs:4482-4508; commit `571f1de`
@@ -539,7 +542,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   desktop app, loads the shell's frame origin and posts the document, never srcdoc"). Manual QA in the
   built app on 2026-12-20: charts, Mermaid diagrams and agent pages draw inline and full size, in light
   and dark.
-- Last known versions: Windows 11 10.0.26300, Tauri 2.13.1 (wry 0.58.2), WebView2 159.0.4402.72
+- Last known versions: Windows 11 10.0.26300, Tauri 2.13.1 (wry 0.58.2), WebView2 159.0.4402.72. WKWebView on
+  macOS 27.0.1 draws charts and diagrams from `mythra-frame://localhost` too (2026-12-24)
 - Removal condition: Never while the app's page has a CSP without inline script (CSP inheritance is
   specified behaviour).
 - Source: new in 2.0 (HTML: policy containers of `about:srcdoc`, `blob:` and `data:` documents)
@@ -786,8 +790,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   - Not with Tauri's `profile_identifier`: on Windows that's a second profile inside the same folder, 1.x's.
   - Not inside the data root: the engine sets the permissions of everything in there at every start
     (`mythra-spawn --secure-dir`), just when WebView2 starts too.
-  - Windows only. On the Mac, WebKit keeps the storage by bundle identifier, so there the release would still have
-    1.x's. There `profile_identifier` separates them (macOS 14 and later).
+  - On the Mac, WebKit keeps the storage by bundle identifier. `profile_identifier` gives the release and staging
+    one of their own there (chrome.rs), which macOS has had since 14. On 13 they share 1.x's.
 - Proof: the tests in paths.rs and erase.rs, and `scripts/uninstaller.test.mjs`. `pnpm staging:drill` updates a real
   1.37.3 to 2.0 and checks that 2.0's window uses its own folder, that nothing in 1.x's two folders changes from
   then on, and that the uninstaller's box deletes 2.0's.
@@ -798,7 +802,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 
 ### PLATFORM-045 — WebView2 brings a browser's menu, keys and language, and its docs differ from what it does
 - Status: active (shell)
-- Seen in: Windows 11 (10.0.26300), WebView2 159.0.4402.72, 2026-12-22
+- Seen in: Windows 11 (10.0.26300), WebView2 159.0.4402.72, 2026-12-22; WKWebView, macOS 27.0.1, 2026-12-24
 - Symptom: Right-clicking offers Back, Refresh, Save as, Print, More tools and Inspect, and Ctrl+P, Ctrl+R or F12 work
   as in Edge. `ContextMenuRequested` can filter the menu, but:
   - The names aren't all as documented: a suggestion is `spellcheck` (the docs say `spellCheck`), and copying a
@@ -817,7 +821,13 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   - An added word stays underlined until the next edit near it.
   - Text put in by the page, such as a restored draft, isn't checked until the user types in it.
   - A PC without Windows' English (US) spelling files hasn't been tried. Expect no underlines there.
-- Proof: the tests in browser.rs, with the menus as WebView2 159 filled them; `scripts/spelling.test.mjs`; by
+  - WKWebView has the same trouble: Reload, Look Up, Translate, Share, Services and more. wry has no hook, so
+    `mac/web_view.rs` gives wry's class AppKit's `willOpenMenu:withEvent:` and keeps a short list, by WebKit's
+    identifiers and, for the items it gives none, by their numbers. Its browser keys come from the menu bar, which
+    has none of them. Spelling is the Mac's own, in the languages of System Settings: `--lang` means nothing there.
+  - AppKit also opens a menu with nothing left in it: none is seen, and the app waits in it for the next click, so
+    even quitting hung (54 s once). Such a menu is closed the moment it's open.
+- Proof: the tests in browser.rs, with the menus as WebView2 159 filled them, and in mac/web_view.rs; `scripts/spelling.test.mjs`; by
   hand in a build with its own identity: each menu, a suggestion picked, undone and redone, an added word, the
   keys, and `--lang` with `fr`, `de-DE` and `en-US`.
 - Last known versions: WebView2 159.0.4402.72, wry 0.58.2, Tauri 2.13.1
@@ -1067,6 +1077,115 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   context ran and the iframe stayed suspended even after resume(). See also `watched.test.tsx` for
   the separate check that playback waits until the user sees the window. `pnpm staging:drill` checks the
   installed build: Windows' volume mixer shows sound from the app's processes, with no input to the page.
-- Last known versions: WebView2 159.0.4402.78
+- Last known versions: WebView2 159.0.4402.78. WKWebView on macOS 27.0.1 needs nothing: Web Audio runs on first
+  launch, before any input
 - Removal condition: The default settings let the welcome play on first launch without enabling audio in frames.
 - Source: `apps/desktop/src-tauri/src/mode.rs`, `apps/web/src/brand/welcome-scene/soundtrack.ts`
+
+### PLATFORM-099 — macOS has no Job Object
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: Nothing ends a program's descendants with it. A process group doesn't hold one that starts a session of its
+  own (`setsid`, Node's `detached: true`), and nothing ends when the process that started the tree is killed.
+- Handling: `mythra-spawn` keeps the list of descendants itself. The kernel says when one of them forks (kqueue,
+  `NOTE_FORK`), and the helper then looks at its children. When the program ends, the engine goes or the helper is
+  asked to end, it ends every one it knows, each checked by PID and start time.
+  - A process that forks and exits before the helper has looked, whose child also starts a session, gets away. That
+    is a program making itself a daemon on purpose.
+  - The helper can't hear SIGKILL. If someone kills it that way, the tree stays.
+- Proof: the tests of `mythra-spawn`, and `apps/engine/src/kill-*.test.ts` on a Mac.
+- Last known versions: macOS 27.0.1
+- Removal condition: macOS gets a container that ends with its owner.
+- Source: apps/desktop/mythra-spawn/src/{tree,unix}.rs; `man kqueue`
+
+### PLATFORM-100 — macOS tells only the parent how a process ended
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: The shell starts the engine through a helper that has exited by then, so the engine isn't its child and its exit
+  code can't be read. "Another engine has the lock" looked like a crash, and the shell gave up although the other
+  engine was fine.
+- Handling: `Owned::exit_code` says `EXIT_UNKNOWN`. When the start ended that way and `engine.json` names a live engine, the
+  shell looks again instead of failing.
+- Proof: the tests in process.rs; two starts of the app at once.
+- Last known versions: macOS 27.0.1
+- Removal condition: Never.
+- Source: apps/desktop/src-tauri/src/{process,bootstrap}.rs
+
+### PLATFORM-101 — Quit from the menu bar or the Dock ends a Mac app at once
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: Tauri's default menu has AppKit's own Quit and Close Window, and the Dock's Quit goes straight to
+  `terminate:`. The app was gone without asking about the agents at work, and its engine went on without it.
+- Handling: The app builds its own menu bar (`mac/menu.rs`), whose Quit and Close go the way the window's button goes. The
+  editing items have to stay in it: ⌘C and ⌘V reach a text field only through the menu bar. For the Dock and other
+  programs, `mac/quit.rs` adds `applicationShouldTerminate:` to tao's delegate, which has none. A logout, restart or
+  shutdown (the quit event has a reason, `why?`) isn't held up.
+- Proof: by hand: Quit in the Dock and `NSRunningApplication.terminate`, twice each. The app and its engine were gone.
+- Last known versions: macOS 27.0.1, tao 0.38.0, Tauri 2.13.1
+- Removal condition: tao has a hook for `applicationShouldTerminate:`.
+- Source: tao src/platform_impl/macos/app_delegate.rs; tauri src/menu (`Menu::default`)
+
+### PLATFORM-102 — Some Windows shortcuts are the system's or a text field's on a Mac
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: With Ctrl → ⌘ and Alt → ⌥, ⌘Space is Spotlight, ⌘` goes to the app's next window, and ⌥← moves the caret by a
+  word. A laptop's F5 is dictation unless the user holds fn.
+- Handling: `ON_MAC` in `apps/web/src/ui/keys.ts` names the Mac's own key for each: ⌘R and ⇧⌘R, ⌘[ and ⌘], ⌃` and ⌃Space
+  ([keyboard.md](../design/system/keyboard.md#on-a-mac)). Keycaps come from the same table.
+- Proof: `apps/web/src/ui/keys.test.ts`.
+- Last known versions: macOS 27.0.1
+- Removal condition: Never.
+- Source: Apple's list of Mac keyboard shortcuts
+
+### PLATFORM-103 — Tauri signs only the app, with one set of entitlements for every program in it
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: Apple refuses to notarize an app with an unsigned native file inside, and Tauri leaves what's in Resources alone
+  (`.node` files, `spawn-helper`). It also gives the app's entitlements to each program, so the engine's
+  `allow-jit` and the window's microphone would go to all of them.
+- Handling: `apps/desktop/scripts/macos-sign.mjs` signs from the inside out with the hardened runtime: the native files and
+  `mythra-spawn` with no entitlement, Node with only `com.apple.security.cs.allow-jit`, the app with only
+  `com.apple.security.device.audio-input`. A signature for this Mac only (`-`) has no team, and the hardened runtime
+  then refuses the native modules, so such a build goes without it. notarytool gets the password on its input:
+  arguments can be read by every program on the Mac.
+- Proof: notarized (`Accepted`), stapled, and `spctl` says `source=Notarized Developer ID`; the engine starts with a PATH
+  that has no Node.
+- Last known versions: macOS 27.0.1
+- Removal condition: Tauri can sign nested programs each with their own.
+- Source: PLAN.md M0.9; tauri-bundler src/bundle/macos/sign.rs
+
+### PLATFORM-104 — What cargo strips can't always be loaded on macOS 27
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: With `strip` in the release profile, rustc runs its own strip tool. The system's loader refused some of the
+  results, procedural macros included, so the build itself failed.
+- Handling: `cargoEnv` (scripts/cargo-env.mjs) turns stripping off on a Mac, and `macos-sign.mjs` strips our programs with
+  Apple's `strip` before it signs them.
+- Proof: a clean release build on the Mac.
+- Last known versions: macOS 27.0.1
+- Removal condition: a release build with cargo's own strip loads its macros.
+- Source: scripts/cargo-env.mjs
+
+### PLATFORM-105 — node-pty's `spawn-helper` isn't executable in its npm package
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: No terminal opens: `posix_spawnp failed`. The package leaves the executable bit off the program that starts each shell.
+- Handling: `packages/exec/src/node-pty.ts` sets the bit when it loads node-pty from `node_modules`, and `desktop.mjs` when it
+  stages the packaged engine, whose files are signed and never changed afterwards.
+- Proof: `packages/exec/src/terminal.test.ts` on a Mac.
+- Last known versions: macOS 27.0.1
+- Removal condition: the package has the bit set.
+- Source: node-pty's npm package, prebuilds/darwin-arm64
+
+### PLATFORM-106 — Finder leaves a `.DS_Store` in every folder it opens
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: Show in Finder puts a `.DS_Store` in the project. In a repository that doesn't ignore it, that's a changed file:
+  the Receipt went stale at once, and Keep would have committed it.
+- Handling: On a Mac the Git commands that look for untracked files (add, check-ignore, grep, ls-files, status) read a copy of
+  the user's own ignore file with `.DS_Store` before it (`packages/git/src/finder-files.ts`). The user's settings
+  aren't changed, a rule of theirs or the project's can still take it back in, and a tracked one stays tracked.
+- Proof: `packages/git/src/run.test.ts`; by hand: Show in Finder, then the Receipt and Keep.
+- Last known versions: macOS 27.0.1
+- Removal condition: Never.
+- Source: packages/git/src/{finder-files,run}.ts

@@ -56,6 +56,10 @@
   padding-right: calc(var(--caption-zone) + var(--sp-8));
 }
 
+:global([data-caption="mac"]) .head[data-sidebar-away] {
+  padding-left: var(--lights-zone);
+}
+
 .title {
   flex: 1;
   min-width: 0;

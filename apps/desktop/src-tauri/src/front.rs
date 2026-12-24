@@ -4,11 +4,14 @@
 // quirk: PLATFORM-048
 
 use std::sync::OnceLock;
+#[cfg(windows)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+#[cfg(windows)]
+use tauri::Manager;
 
 use crate::{chrome, tray};
 
@@ -24,6 +27,7 @@ const AGAIN: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(
 const BEHIND: Duration = Duration::from_millis(250);
 
 /// The window Windows last announced. 0 until it has: ours opened before anything listened.
+#[cfg(windows)]
 static ANNOUNCED: AtomicUsize = AtomicUsize::new(0);
 
 /// How long until it's asked again without news; `None` waits for news. `asked` counts the answers

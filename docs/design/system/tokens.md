@@ -148,6 +148,7 @@ gaps between ideas.
 | `--toolbar-h` | 44 | also a layer's header |
 | `--pane-head-h` | 40 | the drawer's tab row |
 | `--caption-zone` | 138 | three Windows caption buttons; every header leaves it free |
+| `--lights-zone` | 84 | the Mac's three window buttons; the header at the top left leaves it free |
 | `--glyph-col` | 16 | the status-glyph column in every list |
 | `--icon-sm` · `--icon-lg` | 14 · 20 | 14 chips and menus, 20 the model picker. An `Icon`'s `size` is 12 (dense metadata), 14, 16 (rows and toolbars), 20 or 32 |
 | `--dot-needs` / `--dot-review` / `--dot-live` | 7 / 6 / 6 | the three dots |

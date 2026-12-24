@@ -33,6 +33,10 @@
   padding-right: calc(var(--caption-zone) + var(--sp-8));
 }
 
+:global([data-caption="mac"]) .bar {
+  padding-left: var(--lights-zone);
+}
+
 .kindIcon {
   display: grid;
   place-items: center;

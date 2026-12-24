@@ -14,6 +14,7 @@ const shell = vi.hoisted(() => ({
     shown: true,
     inFront: false,
     maximized: false,
+    fullscreen: false,
     maximizeHover: false,
     maximizePressed: false,
   },

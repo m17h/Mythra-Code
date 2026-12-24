@@ -26,6 +26,7 @@ scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; perf; buil
 | `pnpm desktop:build` | Stages the sidecars, deletes this product's older installers, then `tauri build`: `<CARGO_TARGET_DIR>\release\bundle\nsis\Mythra Code Beta_<version>_x64-setup.exe`. |
 | `pnpm --filter @mythra/desktop run stage` | Only the staging step (`run` is needed: pnpm 12 has its own `stage` command). |
 | `node scripts/desktop.mjs perf` | The shell `pnpm perf` measures in: the built UI in a debug shell with `tauri.perf.conf.json`, without the sidecars (the harness starts its own engine) and never as an installer. `pnpm perf` runs it for you. |
+| `node scripts/desktop.mjs build --qa` | On a Mac: a beta that can be driven without its screen (below). Never for a release. |
 | `pnpm release:*` | Builds, signs and publishes a release: [releasing](../../docs/operations/releasing.md). |
 | `pnpm staging:drill` | Installs a staging build of 1.x and lets it update itself to this checkout, twice more after that, then installs fresh: [update drill](../../docs/operations/update-drill.md). |
 
@@ -274,6 +275,7 @@ and no Updates group in Settings, and ask nobody.
   - Terminal: Windows Terminal (`wt -d .` in the folder) with `settings.terminal.shell` if set, else
     a new console running that shell, `pwsh`, `powershell` or `cmd`.
   - Reveal: `%SystemRoot%\explorer.exe /select,"<path>"`.
+  - On a Mac: an editor is also looked for inside its own app, the terminal is Terminal, and Finder reveals.
 - **Visual frames** (`frame_host.rs`, PLATFORM-032 and PLATFORM-033). Agent charts, diagrams and pages
   render in a sandboxed frame (protocol.md §5.5a). A `srcdoc` frame would inherit the app's CSP, which
   allows no inline script, so the shell gives the frames an origin of their own. It registers the
@@ -314,7 +316,8 @@ On Windows the main window has no native title bar. The app draws its caption bu
 bar's `--caption-zone` (layout.md › Platform). The window is built in code
 (`chrome::create_main_window`; `create: false` in `tauri.conf.json`), so that only Windows gets
 `decorations(false)` and an init script that sets `globalThis.__MYTHRA_CHROME__ = "app"`
-(`SHELL_CHROME_GLOBAL`). macOS keeps its native frame for now (M3.8).
+(`SHELL_CHROME_GLOBAL`). On a Mac the same global is `"mac"`: the title bar is
+see-through, the page runs under it, and the system's own three buttons sit in `--lights-zone`.
 
 - **What stays native.** An undecorated Tauri window keeps the system shadow, Windows 11's rounded
   corners and the resize borders. tao handles the left, right and bottom edges, and Tauri's
@@ -368,11 +371,7 @@ bar's `--caption-zone` (layout.md › Platform). The window is built in code
 - A toast works while it's on screen. Clicked later, in Windows' notification center, it does nothing
   (seen 2026-12-21 with the update toast): `tauri-winrt-notification` lets go of a toast once it's shown,
   and the shell registers no COM activator. That holds for every toast.
-- macOS: `mythra-spawn` type-checks for `aarch64-apple-darwin`, using process groups, `setsid` and
-  mode 0700. The shell can't be checked from this PC (no `cc` for objc2). Neither has run on a Mac,
-  and the Mac PID check is liveness only. The window keeps its native title bar there; layout.md's
-  traffic lights in the brand row wait for M3.8. The visual frames' `mythra-frame://localhost`
-  origin hasn't been tried in WKWebView either.
+- macOS can't end a tree whose `mythra-spawn` was itself killed with SIGKILL (PLATFORM-099).
 
 ## The right-click menu, spelling and the browser's keys
 
@@ -396,13 +395,27 @@ against a short list of what stays, so it keeps its look and its spelling sugges
 - **Add to dictionary** adds the word to Windows' own dictionary for the user, because that's the checker
   WebView2 uses. Other programs that use it know the word too.
 
-**For the Mac pass (M3.8).** None of this is in place there yet, and none of it has been tried:
-- WKWebView's menu has its own items (Reload, Look Up, Share, Services). wry has no option to filter it. The way
-  is a subclass of the web view with `willOpenMenu:withEvent:`, matching each item's `identifier`.
-- Its browser keys come from the app's menu bar, so there's nothing to block as long as that has no such item.
-- Spelling uses the Mac's checker with its own Learn Spelling, and follows the languages chosen in System
-  Settings. `--lang` does nothing there. Whether `NSSpellChecker`'s `setLanguage` can fix it to US English for
-  WKWebView is still to be found out.
+**On a Mac** (`src/mac/web_view.rs`) the menu is WebKit's, filtered the same way. Its browser keys would come from
+the menu bar, which has none of them. Spelling is the Mac's own, with its Learn Spelling, in the languages chosen
+in System Settings; `--lang` does nothing there.
+
+## The Mac build
+
+`pnpm desktop:build` on a Mac with Apple silicon makes
+`<CARGO_TARGET_DIR>/release/bundle/macos/Mythra Code Beta.app`. It needs Apple's Command Line Tools, Rust, Node
+and pnpm, not Xcode. Node's program is downloaded and checked as on Windows (`scripts/node-runtime.mjs`).
+
+- **What only the Mac has** is in `src-tauri/src/mac/`: the menu bar and Quit (PLATFORM-101), notifications, the
+  right-click menu. `tauri.macos.conf.json` has the bundle's settings; the oldest macOS is 13.5, but only 27 was tried.
+- **Signing** (`scripts/macos-sign.mjs`, PLATFORM-103). With `APPLE_SIGNING_IDENTITY` ("Developer ID Application: …")
+  the build signs everything with the hardened runtime. Without it, the app is signed for this Mac only.
+  `signApp(app)` and `notarizeApp(app)` can be imported, or run by hand:
+  `node scripts/macos-sign.mjs notarize <app>` with `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_PASSWORD`.
+- **Over SSH** the login keychain is locked, and `codesign` fails with `errSecInternalComponent`. Run
+  `security unlock-keychain` in the same SSH session as the build. A second session needs its own.
+- **`--qa`** adds the `qa-driver` feature (`src/mac/driver.rs`), because WKWebView has no debugging port. With
+  `MYTHRA_QA_DIR` set, the app takes scripts for its page from that folder, and gives answers and pictures of the
+  page and the window, so it can be checked while someone else uses the Mac's screen.
 
 ## Verified on the PC (2026-12-19, Windows 11 Home 10.0.26300, installed NSIS build)
 
@@ -560,3 +573,20 @@ window was put in front with a real mouse click.
 | In the tray, opened without a click | | ✔ The Inbox, as before |
 
 Not checked: a click on a real toast's popup. What a click calls was, and it's the same function.
+
+## Verified on the Mac (2026-12-24, macOS 27.0.1, M4)
+
+The signed beta with a data root of its own, driven with `--qa`; real turns with Claude Haiku.
+
+| Check | Result |
+| --- | --- |
+| Signed and notarized | ✔ `Accepted`, stapled, `spctl`: `source=Notarized Developer ID`. The engine starts with no Node on the PATH and only `allow-jit`. |
+| First launch | ✔ The welcome scene with its music, before any input, then every step of the setup. |
+| A thread | ✔ Models listed, a permission asked for, files written; file links and Show in Finder open Finder; charts and diagrams drawn, in light and dark. |
+| Undo, Redo, Receipt, Keep, Land | ✔ With the Git that comes with macOS. No `.DS_Store` in the commit (PLATFORM-106). |
+| Search, scroll, terminal | ✔ ⌘K finds words in conversations; scrolling up keeps its place; zsh opens in the thread's folder. |
+| The app killed with SIGKILL | ✔ The engine lives on; the next start attaches in about 1 ms, on the same thread. |
+| Close, Dock Quit | ✔ Both leave nothing running. With "keep running", the app stays in the menu bar and `open` brings it back. |
+| GitHub sign-in | Opens the browser and takes only the right answer back; Cancel works. Not finished with a real account. |
+
+Not tried: macOS before 27, an Intel Mac (not built), full screen, a notification on the screen, the microphone.

@@ -71,6 +71,11 @@ export function codexCandidates(
           path: p.join(root, "ChatGPT.app", "Contents", "Resources", "codex"),
           source: "macApp",
         });
+        const inside = ["codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex"];
+        out.push({
+          path: p.join(root, "ChatGPT.app", "Contents", "Resources", ...inside),
+          source: "macApp",
+        });
         out.push({
           path: p.join(root, "Codex.app", "Contents", "Resources", "codex"),
           source: "macApp",

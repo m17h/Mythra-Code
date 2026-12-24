@@ -40,7 +40,6 @@ const NEVER_1X: [&str; 3] = [
 /// It isn't inside the data root: at every start the engine sets the permissions of all that's in
 /// there.
 // quirk: PLATFORM-044
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn window_files(identifier: &str, root: &Path) -> Option<PathBuf> {
     (!NEVER_1X.contains(&identifier)).then(|| beside(root, "window"))
 }

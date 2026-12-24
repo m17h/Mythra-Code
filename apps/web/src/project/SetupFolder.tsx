@@ -11,6 +11,7 @@ import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { TextField } from "../ui/Field.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { IS_MAC } from "../ui/keys.ts";
 import { EditableCommand } from "./Commands.tsx";
 import { useEngineQuery, useInstructions, useProjectTopic, useSkills } from "./data.ts";
 import { GitSetupOutcome } from "./GitSetupOutcome.tsx";
@@ -246,7 +247,7 @@ function FolderField({
         <TextField
           data-autofocus=""
           label={label}
-          placeholder={"C:\\dev\\my-app"}
+          placeholder={IS_MAC ? "/Users/you/my-app" : "C:\\dev\\my-app"}
           value={value}
           spellCheck={false}
           autoComplete="off"

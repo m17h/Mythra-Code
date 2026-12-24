@@ -5,9 +5,10 @@
 //!       and (when allowed) outside any job, prints "<pid> breakaway|no-breakaway" and exits at
 //!       once, so "End process tree" on the shell can't reach the engine.
 //!   mythra-spawn [run] [--parent-pid <pid>] [--raw-args] -- <program> [args...]
-//!       For PROVIDERS. Runs <program> and every descendant in a kill-on-close Job Object (a
-//!       process group on macOS). The tree dies when <program> exits, when this helper is killed,
-//!       or when the parent PID dies. stdio is inherited.
+//!       For PROVIDERS. Runs <program> and every descendant in a kill-on-close Job Object (on macOS
+//!       the helper follows them itself, tree.rs). The tree dies when <program> exits, when this
+//!       helper is killed (on macOS: with anything but SIGKILL), or when the parent PID dies.
+//!       stdio is inherited.
 //!       --raw-args (Windows only): [args...] go into the child's command line exactly as given,
 //!       joined by single spaces and never re-quoted, for `cmd.exe /d /s /c "<line>"`. Elsewhere
 //!       it is a usage error (exit 64): POSIX has no command line to keep verbatim, and exec runs
@@ -18,6 +19,8 @@
 //! Exit codes: 64 usage, 70 OS call failed, 71 spawn failed, 75 parent died; otherwise the child's.
 //! Nothing is ever killed by image name or by a PID this helper didn't start.
 
+#[cfg(unix)]
+mod tree;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]

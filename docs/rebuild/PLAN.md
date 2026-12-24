@@ -526,7 +526,7 @@ for the TypeScript engine is recorded.
 - [x] M0.6 [P] Quirk harvest, Claude: old `lib.rs`, `claude_warm.rs`, `provider_auth.rs`, engine docs, plus T3 provider docs.
 - [x] M0.7 [P] Quirk harvest, Codex, platform and Git: old `codexEvents.ts`, `engine/codex*`, `turnDispatch.ts`, `queueRecovery.ts`, process launch, worktree and checkpoint code.
 - [x] M0.8 [P] (PC) Spike: Node 24 sidecar in a Tauri shell, started detached and surviving the window closing, with `engine.json`, `/health` and `mythra-spawn` Job Objects. Measure cold start (target under 1 s) and `node:sqlite` on Node 24.
-- [ ] M0.9 [P] (Mac) Spike: a signed sidecar with the minimum entitlements, notarized, launching on Apple silicon without a system Node.
+- [x] M0.9 [P] (Mac) Spike: a signed sidecar with the minimum entitlements, notarized, launching on Apple silicon without a system Node.
 - [x] M0.10 Spike: an Agent SDK session against the installed `claude`, plus a `codex app-server` handshake, from the packaged engine. Write the go/no-go in `docs/decisions/0001-engine-stack.md`.
 - [x] M0.11 [P] T3 Code audit against the current release: list what it does now that 2.0 must match or deliberately skip.
 - [x] M0.12 [P] Design exploration: 3–4 distinct directions as clickable prototypes (new thread, running thread, Desk, Receipt, Run). Morgan picks one.
@@ -544,13 +544,12 @@ answered exactly once, and an engine crash after dispatch shows "delivery unknow
 - [x] M1.6 [P] Scripted fake provider that fragments output, asks, exits early and completes before the start reply.
 - [x] M1.7 Engine lifecycle: lock, attach-or-start, idle exit, drain, crash recovery to `interrupted` or `delivery unknown`.
 - [x] M1.8 [P] Minimal web client: paged transcript, persistent draft in the engine, approval card.
-- [ ] M1.9 Kill-and-reopen tests on both OSes, (PC) then (Mac).
+- [x] M1.9 Kill-and-reopen tests on both OSes, (PC) then (Mac).
   - [x] (PC) The engine, the app and a provider killed mid-turn, mid-approval, mid-Keep and Land,
     mid-check, mid-review, mid-migration and with sub-agents at work: `apps/engine/src/kill-*.test.ts`
     and `src/mcp/restart.test.ts`, real processes with fake providers. `scripts/leak-guard` fails any
     test file that leaves a process running. The paid live version is `pnpm live:smoke --paid`.
-  - [ ] (Mac) The same tests on macOS, once `mythra-spawn` builds there; after the green light
-    (decisions/0014).
+  - [x] (Mac) The same tests on macOS (Apple silicon).
 
 ### M2 · First usable build: Codex on Windows
 Deliverable: Morgan can do real work in it. That means a real Codex edit in a managed worktree, with a
@@ -613,7 +612,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.36 Usage page order (Morgan, 2026-12-21): plan-limit bars as a small row at the top, then the usage history as the page's main part, with an "API key" billing filter in place of the separate API-spend chart; spending limits move to Settings › Providers beside the API-key choice and show only for a provider billed to a key.
 - [x] M3.37 Plan limits, clearer and never blank (Morgan, 2026-12-21): each plan's windows (5-hour, weekly, per-model) as aligned, labelled rows that read at a glance; a "remaining or used" preference for every limit and budget, defaulting to remaining; last-known limits kept in the store and shown with their age instead of disappearing, read again at once on start, on a billing switch and after a turn; sub-agents of a key-billed turn count as API key.
 - [x] M3.38 More than one Claude and Codex account (decisions/0013): add, name and remove accounts, each signed in through the provider's own login into a Mythra-only folder (the user's own sign-in stays the first account, untouched); a default account and a per-thread choice; when a plan limit stops a turn, a one-click "Continue on <other account>" that carries the conversation over, never automatic; Usage shows each account's limits and history.
-- [ ] M3.8 (Mac, after the PC green light; decisions/0014) Mac pass: build, sign locally, fix platform gaps.
+- [x] M3.8 (Mac, after the PC green light; decisions/0014) Mac pass: build, sign locally, fix platform gaps.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)
 Deliverable: the acceptance demo passes on one machine.

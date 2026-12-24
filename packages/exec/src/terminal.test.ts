@@ -65,8 +65,11 @@ describe("TerminalManager", () => {
 
   // The real native module, as it will be packaged: prebuilds load, the shell runs, links are found,
   // and a shell that exits by itself is reported with its code.
-  it.runIf(process.platform === "win32")("runs a real shell through node-pty", async () => {
-    const terms = new TerminalManager({ shell: { file: "cmd.exe", args: ["/d", "/q", "/k"] } });
+  // quirk: PLATFORM-105
+  it.skipIf(process.platform === "linux")("runs a real shell through node-pty", async () => {
+    const cmd = { file: "cmd.exe", args: ["/d", "/q", "/k"] };
+    const shell = process.platform === "win32" ? cmd : { file: "/bin/sh", args: [] };
+    const terms = new TerminalManager({ shell });
     const events: TerminalEvent[] = [];
     terms.on((e) => events.push(e));
     const t = await terms.open({ cwd: os.tmpdir(), cols: 100, rows: 30 });

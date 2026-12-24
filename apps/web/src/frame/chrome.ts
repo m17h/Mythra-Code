@@ -1,6 +1,6 @@
-// The window's frame, when the app draws it (layout.md › Platform): Windows' desktop app. The shell
-// says so before any script runs (`SHELL_CHROME_GLOBAL`); in a browser and on macOS the frame is
-// native and none of this runs. Window actions go through the shell's commands, like every other
+// The window's frame in the desktop app (layout.md › Platform). On Windows the page draws all of it; on
+// macOS the system's buttons sit in the page's top bar. The shell says which before any script runs
+// (`SHELL_CHROME_GLOBAL`); in a browser the frame is native and none of this runs. Window actions go through the shell's commands, like every other
 // shell call (`SHELL_COMMANDS.window*`).
 import {
   SHELL_CHROME_GLOBAL,
@@ -14,9 +14,13 @@ import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import { newValue, useValue } from "../data/value.ts";
 
-/** The page draws the caption buttons and drags the window from its top bars. */
-export function appChrome(): boolean {
-  return isTauri() && (globalThis as Record<string, unknown>)[SHELL_CHROME_GLOBAL] === "app";
+/**
+ * Who draws the frame: "app", the page does, caption buttons included; "mac", the system's buttons lie
+ * over the page. Either way the page drags the window from its top bars. Null: the frame is native.
+ */
+export function appChrome(): "app" | "mac" | null {
+  const chrome = isTauri() && (globalThis as Record<string, unknown>)[SHELL_CHROME_GLOBAL];
+  return chrome === "app" || chrome === "mac" ? chrome : null;
 }
 
 export const minimize = () => void invoke(SHELL_COMMANDS.windowMinimize);
@@ -26,6 +30,7 @@ export const close = () => void invoke(SHELL_COMMANDS.windowClose);
 
 const state = newValue<ShellWindowState>({
   maximized: false,
+  fullscreen: false,
   maximizeHover: false,
   maximizePressed: false,
   shown: true,

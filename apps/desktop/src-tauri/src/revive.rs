@@ -2,7 +2,7 @@
 //! browser process down. The window is dead for good then: a reload does nothing, and the buttons
 //! that would close it were the web view's. The engine and its agents are processes of their own and
 //! don't notice, so the shell puts a new window in its place. When only the page's process ended, a
-//! reload is enough, and it keeps the user's place.
+//! reload is enough, and it keeps the user's place. On a Mac only the page's process can end.
 // quirk: PLATFORM-021
 
 use std::sync::Mutex;
@@ -63,12 +63,11 @@ pub fn watch(window: &WebviewWindow) {
 }
 
 /// `whole`: all of WebView2, not just the page.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn crashed(app: &AppHandle, whole: bool) {
+pub fn crashed(app: &AppHandle, whole: bool) {
     let app = app.clone();
     // Not from inside WebView2's event: a new window needs the main thread free.
     std::thread::spawn(move || {
-        let what = if whole { "WebView2" } else { "the page" };
+        let what = if whole { "the web view" } else { "the page" };
         let again = may_come_back(&mut came_back(), Instant::now());
         let next = if again {
             "bringing it back"

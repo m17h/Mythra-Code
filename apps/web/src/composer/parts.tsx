@@ -3,10 +3,9 @@ import type { EntityOf } from "@mythra/client";
 import type { BlobRef } from "@mythra/protocol";
 import type { ReactNode } from "react";
 import { Icon } from "../ui/Icon.tsx";
+import { IS_MAC, keycaps } from "../ui/keys.ts";
 import styles from "./Composer.module.css";
 import { type Upload, usePreview } from "./uploads.ts";
-
-const MOD = typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 /** A tooltip with keycaps, on hover after --tip-delay and on keyboard focus. */
 export function Tip({
@@ -27,8 +26,8 @@ export function Tip({
         {label}
         {keys && (
           <span className={styles.keys}>
-            {keys.split("+").map((k) => (
-              <kbd key={k}>{k === "Ctrl" ? MOD : k}</kbd>
+            {keycaps(keys).map((k) => (
+              <kbd key={k}>{k}</kbd>
             ))}
           </span>
         )}
@@ -193,7 +192,13 @@ export function SendButton({
   onSend: () => void;
 }) {
   const label = queues ? "Queue message" : "Send";
-  const tip = reason ?? (queues ? (steerHint ? "Queue · Ctrl+Enter steers now" : "Queue") : "Send");
+  const tip =
+    reason ??
+    (queues
+      ? steerHint
+        ? `Queue · ${IS_MAC ? "⌘↩" : "Ctrl+Enter"} steers now`
+        : "Queue"
+      : "Send");
   return (
     <Tip label={tip} keys={reason ? undefined : "Enter"} align="end">
       <button

@@ -122,7 +122,13 @@ describe("onRelayChange", () => {
     const got = new Promise<RelayChange>((resolve) => {
       const w = onRelayChange(resolve, { env: fx.env, debounceMs: 20 });
       closers.push(w.close);
-      void w.ready.then(() => writeSettings(fx, { libraryPath: join(fx.root, "elsewhere") }));
+      // Saved again until it's heard: on a busy Mac a watch starts a moment after it says it has.
+      const save = () => writeSettings(fx, { libraryPath: join(fx.root, "elsewhere") });
+      void w.ready.then(() => {
+        save();
+        const again = setInterval(save, 500);
+        closers.push(() => clearInterval(again));
+      });
     });
     const change = await got;
     expect(change.settingsChanged).toEqual(["libraryPath"]);
