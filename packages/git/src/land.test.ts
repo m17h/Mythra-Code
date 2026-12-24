@@ -1,5 +1,5 @@
 // Git safety tests for Land (M4.8) on temporary repositories and a local bare remote.
-import { rmSync, writeFileSync } from "node:fs";
+import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
@@ -9,7 +9,7 @@ import { mergedInto } from "./merged.ts";
 import { fetchBranch, pushBranch, remoteBranchTip } from "./remote.ts";
 import { createGit, type Git } from "./run.ts";
 import { pruneSnapshotRefs } from "./snapshot-gc.ts";
-import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
+import { removeTempDirs, repoLike, type TestRepo, tempDir } from "./test-repo.ts";
 import { createWorktree, removeWorktree } from "./worktrees.ts";
 
 const git = createGit();
@@ -32,9 +32,8 @@ function state(repo: TestRepo, dir = repo.dir) {
   };
 }
 
-/** main and a `feat` branch from one base; each changes line 2 of f.txt as given. */
-function forked(mainLine: string | null, featLine: string) {
-  const repo = makeRepo();
+/** main and a `feat` branch from one base; `feat` changes line 2 of f.txt, and main as given. */
+const history = (mainLine: string | null, featLine: string) => (repo: TestRepo) => {
   repo.write("f.txt", "a\nb\nc\n");
   repo.commitAll("base");
   repo.git(["branch", "feat"]);
@@ -47,12 +46,18 @@ function forked(mainLine: string | null, featLine: string) {
   repo.write("g.txt", "new\n");
   const feat = repo.commitAll("feat");
   repo.git(["checkout", "-q", "main"]);
+  return feat;
+};
+const onlyFeat = repoLike(history(null, "from feat"));
+const both = repoLike(history("from main", "from feat"));
+function forked(like: typeof onlyFeat) {
+  const { repo, built: feat } = like();
   return { repo, feat };
 }
 
 describe("land", () => {
   it("a conflict is found before anything changes, and nothing does", async () => {
-    const { repo } = forked("from main", "from feat");
+    const { repo } = forked(both);
     repo.write("local.txt", "uncommitted\n");
     const before = state(repo);
     const plan = await planLand(git, repo.dir, { target: "main", source: "feat" });
@@ -61,7 +66,7 @@ describe("land", () => {
   });
 
   it("a clean merge is a commit of the merged tree on both tips", async () => {
-    const { repo, feat } = forked(null, "from feat");
+    const { repo, feat } = forked(onlyFeat);
     repo.write("h.txt", "main only\n");
     const main = repo.commitAll("main");
     const plan = await planLand(git, repo.dir, { target: "main", source: "feat" });
@@ -77,7 +82,7 @@ describe("land", () => {
   });
 
   it("fast-forwards a checked-out branch, keeping unrelated edits and refusing over others", async () => {
-    const { repo, feat } = forked(null, "from feat");
+    const { repo, feat } = forked(onlyFeat);
     const main = repo.git(["rev-parse", "main"]);
     repo.write("f.txt", "a\nmine, unsaved\nc\n");
     const before = state(repo);
@@ -98,7 +103,7 @@ describe("land", () => {
 
   // quirk: GIT-032
   it("a move cut short is undone once, after the Git still at it, and never over later edits", async () => {
-    const { repo, feat } = forked(null, "from feat");
+    const { repo, feat } = forked(onlyFeat);
     const from = repo.git(["rev-parse", "main"]);
     repo.write("staged.txt", "the user's\n");
     repo.git(["add", "staged.txt"]);
@@ -130,7 +135,7 @@ describe("land", () => {
 
 // quirk: PLATFORM-062
 it("another Git command that has the index is waited for, and never reported as the user's changes", async () => {
-  const { repo, feat } = forked(null, "from feat");
+  const { repo, feat } = forked(onlyFeat);
   const from = repo.git(["rev-parse", "main"]);
   const lock = repo.write(".git/index.lock", "");
   const move = (indexBusyMs?: number) =>
@@ -143,9 +148,28 @@ it("another Git command that has the index is waited for, and never reported as 
   expect(repo.git(["status", "--porcelain"])).toBe("");
 });
 
+// quirk: PLATFORM-062
+it("a file that was only touched is no local change, though another Git had the index just before", async () => {
+  const { repo, feat } = forked(onlyFeat);
+  const from = repo.git(["rev-parse", "main"]);
+  utimesSync(path.join(repo.dir, "f.txt"), new Date(0), new Date(0));
+  let raced = false;
+  const racing: Git = {
+    ...git,
+    run: async (args, o) => {
+      if (args[0] !== "update-index" || raced) return git.run(args, o);
+      raced = true;
+      const lock = repo.write(".git/index.lock", "");
+      return git.run(args, o).finally(() => rmSync(lock));
+    },
+  };
+  await fastForwardCheckout(racing, { cwd: repo.dir, from, to: feat, message: "land" });
+  expect(repo.read("f.txt")).toBe("a\nfrom feat\nc\n");
+});
+
 describe("merged branches", () => {
   it("counts squash and rebase merges as merged, and cleanup removes them; other work stays", async () => {
-    const { repo, feat } = forked(null, "from feat");
+    const { repo, feat } = forked(onlyFeat);
     const root = path.join(tempDir(), "wt");
     const wt = await createWorktree(git, { repo: repo.dir, root, slug: "sq", base: "main" });
     // Work on the worktree's branch: two commits.
@@ -183,7 +207,7 @@ describe("merged branches", () => {
   });
 
   it("a branch with a change the target lacks isn't merged", async () => {
-    const { repo, feat } = forked(null, "from feat");
+    const { repo, feat } = forked(onlyFeat);
     repo.git(["merge", "-q", "--squash", "feat"]);
     repo.git(["commit", "-q", "-m", "Squashed"]);
     expect(await mergedInto(git, repo.dir, { tip: feat, target: "main" })).not.toBeNull();
@@ -194,7 +218,7 @@ describe("merged branches", () => {
   });
 
   it("a branch whose merge commit holds a change of its own isn't rebased away", async () => {
-    const { repo } = forked("from main", "from feat");
+    const { repo } = forked(both);
     // `main` gets the same patch; the branch then merges main and changes one more file while at it.
     repo.git(["checkout", "-q", "-b", "other", "main"]);
     repo.write("o.txt", "o\n");
@@ -214,7 +238,7 @@ describe("merged branches", () => {
 
 describe("push", () => {
   it("pushes once with an exact lease; a second push expecting no branch is refused", async () => {
-    const { repo, feat } = forked(null, "from feat");
+    const { repo, feat } = forked(onlyFeat);
     const bare = path.join(tempDir(), "remote.git");
     repo.git(["init", "-q", "--bare", bare]);
     repo.git(["remote", "add", "origin", bare]);

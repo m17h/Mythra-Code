@@ -1,12 +1,13 @@
 // A push whose Git LFS files can't go up pushes nothing (GIT-041). Needs `git lfs`; the uploads and a
 // clone over HTTP are in apps/engine/src/github/network.test.ts.
 import { spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { pushBranch } from "./remote.ts";
 import { createGit } from "./run.ts";
 import { makeRepo, removeTempDirs, tempDir } from "./test-repo.ts";
+import { LFS_FILTER } from "./testing/repo-template.ts";
 
 afterEach(removeTempDirs);
 
@@ -18,7 +19,8 @@ it.skipIf(!hasLfs)("pushes nothing when a Git LFS file of the commit is missing"
   const bare = tempDir();
   repo.git(["init", "-q", "--bare", "-b", "main", bare]);
   repo.git(["remote", "add", "origin", bare]);
-  repo.git(["lfs", "install", "--local"]);
+  // What `git lfs install --local` does, without its hooks: a push here runs none.
+  appendFileSync(path.join(repo.dir, ".git", "config"), LFS_FILTER);
   repo.write(".gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n");
   const file = repo.write("picture.bin", "a large file\n");
   const commit = repo.commitAll("Add a picture");

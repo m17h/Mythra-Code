@@ -1,6 +1,6 @@
 // Temporary repositories for this package's tests. Not exported from the package.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gitChildEnv } from "./run.ts";
@@ -39,6 +39,28 @@ export function removeTempDirs(): void {
 export function makeRepo(): TestRepo {
   const dir = path.join(tempDir(), "repo");
   mkdirSync(dir);
+  initRepo(dir, { commit: false, identity: false });
+  return repoAt(dir);
+}
+
+/**
+ * For the tests of a file that start from the same history: `build` makes it once, and each call gives a
+ * repository of its own like it. Git makes the first; the others are copies, which start no process.
+ */
+export function repoLike<T>(build: (repo: TestRepo) => T): () => { repo: TestRepo; built: T } {
+  let made: { dir: string; built: T } | null = null;
+  return () => {
+    if (!made) {
+      const repo = makeRepo();
+      made = { dir: repo.dir, built: build(repo) };
+    }
+    const dir = path.join(tempDir(), "repo");
+    cpSync(made.dir, dir, { recursive: true });
+    return { repo: repoAt(dir), built: made.built };
+  };
+}
+
+function repoAt(dir: string): TestRepo {
   const git = (args: string[], cwd = dir) =>
     execFileSync("git", ["-c", "core.longpaths=true", "-c", "commit.gpgSign=false", ...args], {
       cwd,
@@ -52,7 +74,6 @@ export function makeRepo(): TestRepo {
     writeFileSync(file, content);
     return file;
   };
-  initRepo(dir, { commit: false, identity: false });
   return {
     dir,
     git,

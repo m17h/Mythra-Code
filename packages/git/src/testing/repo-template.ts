@@ -54,6 +54,10 @@ const IDENTITY = `[user]
 	gpgsign = false
 `;
 
+/** For `config`: what `git lfs install --local` writes there. Running it takes a second, and adds hooks. */
+export const LFS_FILTER =
+  '[filter "lfs"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n\tprocess = git-lfs filter-process\n\trequired = true\n';
+
 export interface InitOptions {
   /** Whether `main` holds one commit of the files already there (the default), or none yet. */
   commit?: boolean;

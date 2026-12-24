@@ -22,7 +22,7 @@ import {
   resolveCommit,
   withGitHub,
 } from "@mythra/git";
-import { initRepo } from "@mythra/git/testing";
+import { initRepo, LFS_FILTER } from "@mythra/git/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type FakeGitHub, fakeGitHub } from "../dev/fake-github.ts";
 
@@ -68,11 +68,15 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 });
 
-async function project(name: string): Promise<{ dir: string; push(): Promise<string> }> {
+async function project(
+  name: string,
+  o: { files?: Record<string, string>; config?: string } = {},
+): Promise<{ dir: string; push(): Promise<string> }> {
   const dir = join(home, name);
   mkdirSync(dir);
   writeFileSync(join(dir, "notes.txt"), "hello\n");
-  initRepo(dir);
+  for (const [file, text] of Object.entries(o.files ?? {})) writeFileSync(join(dir, file), text);
+  initRepo(dir, o.config ? { config: o.config } : {});
   await hub.addRepo(`acme/${name}`);
   sh(dir, "remote", "add", "origin", `${hub.site.web}/acme/${name}.git`);
   const push = async () =>
@@ -112,13 +116,11 @@ it("pushes with the token, runs no hook with it, and says so when it can't", asy
 // quirk: GIT-041
 // quirk: GIT-042
 it.skipIf(!hasLfs)("uploads Git LFS files with a push, and a clone has them", async () => {
-  const { dir, push } = await project("art");
-  sh(dir, "lfs", "install", "--local");
-  sh(dir, "lfs", "track", "*.bin");
   const big = "a large file\n".repeat(1000);
-  writeFileSync(join(dir, "picture.bin"), big);
-  sh(dir, "add", ".");
-  sh(dir, "commit", "-q", "-m", "Add a picture");
+  const { dir, push } = await project("art", {
+    files: { ".gitattributes": "*.bin filter=lfs diff=lfs merge=lfs -text\n", "picture.bin": big },
+    config: LFS_FILTER,
+  });
   const config = readFileSync(join(dir, ".git", "config"), "utf8");
   expect(await push()).toBe("pushed");
   expect([...hub.lfs.files.values()].map(String)).toEqual([big]);

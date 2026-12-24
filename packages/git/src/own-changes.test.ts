@@ -11,7 +11,7 @@ import { applyOwnCommit, makeOwnCommit } from "./own-commit.ts";
 import { createGit, type Git } from "./run.ts";
 import { makeStash, putBack, setAside } from "./set-aside.ts";
 import { dropStash, storeStash } from "./stash-list.ts";
-import { makeRepo, removeTempDirs, type TestRepo } from "./test-repo.ts";
+import { removeTempDirs, repoLike, type TestRepo } from "./test-repo.ts";
 
 const git = createGit();
 afterAll(removeTempDirs);
@@ -20,8 +20,7 @@ const LINES = ["one", "two", "three", "four", "five", "six", "seven"];
 const lines = (at: number, text: string) => `${LINES.with(at, text).join("\n")}\n`;
 
 /** main, and a `feat` commit that changes the first line of a.txt, adds new.txt, .env and dir/x. */
-function repoAhead() {
-  const repo = makeRepo();
+const ahead = repoLike((repo) => {
   repo.write("a.txt", lines(0, "one"));
   repo.write("b.txt", "b\n");
   repo.write("gone.txt", "gone\n");
@@ -35,8 +34,12 @@ function repoAhead() {
   rmSync(path.join(repo.dir, "gone.txt"));
   const feat = repo.commitAll("feat");
   repo.git(["reset", "-q", "--hard", main]);
-  return { repo, main, feat };
-}
+  return { main, feat };
+});
+const repoAhead = () => {
+  const { repo, built } = ahead();
+  return { repo, ...built };
+};
 
 const forward = (repo: TestRepo, from: string, to: string) =>
   fastForwardCheckout(git, { cwd: repo.dir, from, to, message: "land" });

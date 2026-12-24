@@ -4,7 +4,7 @@
 // HTTP (Git's own `http-backend`) that lets nobody in without the token. `browse` is the user's browser.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync } from "node:fs";
 import {
   createServer,
   type IncomingMessage,
@@ -87,7 +87,7 @@ export async function fakeGitHub(dir: string): Promise<FakeGitHub> {
       const dir = hub.repoDir(name);
       mkdirSync(dir, { recursive: true });
       await createGit().run(["init", "--bare", "--quiet", "--initial-branch=main"], { cwd: dir });
-      await createGit().run(["config", "http.receivepack", "true"], { cwd: dir });
+      appendFileSync(join(dir, "config"), "[http]\n\treceivepack = true\n");
       const shown = { private: o.private ?? true, description: o.description ?? null, push: true };
       hub.repositories.repos.set(name, shown);
       return dir;
