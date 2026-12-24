@@ -1,82 +1,69 @@
 import { topicKey } from "@mythra/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useInbox } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { DiskLine } from "../disk/DiskLine.tsx";
 import { useMinute } from "../frame/clock.ts";
 import { NewThreadMenu } from "../frame/NewThreadMenu.tsx";
-import { landRunning } from "../receipt/land.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { type CurrentInbox, offerInbox } from "./current.ts";
-import { useAgentNames, useHeldActions, useThreadTopics } from "./data.ts";
+import { useHeldActions, useThreadTopics } from "./data.ts";
 import flow from "./Flow.module.css";
+import { useInboxGlide } from "./glide.ts";
 import { useHeldMessage } from "./HeldBody.tsx";
 import styles from "./Inbox.module.css";
-import { Fold, type RowContext, Section } from "./InboxList.tsx";
+import { type RowContext, Section, Working } from "./InboxList.tsx";
 import { KeysDialog } from "./KeysDialog.tsx";
 import { HELP_KEY } from "./keys.ts";
-import { LandHost } from "./LandHost.tsx";
-import { isHold } from "./model.ts";
-import { type InboxRow, SECTIONS, type SectionKind, type Sections } from "./order.ts";
+import { type DeskEntry, isHold, stopsOf } from "./model.ts";
 import type { CardKeys } from "./RequestCard.tsx";
-import { PAGE_ROWS, stopsOf } from "./stops.ts";
 import { useRowActions } from "./useActions.ts";
 import { useDoubleClick } from "./useDoubleClick.ts";
 import { useInboxKeys } from "./useInboxKeys.ts";
-import { useInboxRows } from "./useRows.ts";
-import { useOpenFolds, useSelection } from "./view.ts";
-
-const TITLES: Record<SectionKind, string> = {
-  pinned: "Pinned",
-  needs: "Needs you",
-  failed: "Failed checks",
-  review: "Ready to review",
-  land: "Ready to land",
-  running: "Running",
-  followUps: "Follow-ups waiting",
-  idle: "Idle",
-};
-const WAITING = ["needs", "failed", "review", "land"] as const;
-const FOLDS = ["running", "followUps", "idle"] as const;
+import { useSelection, useWorkingOpen } from "./view.ts";
 
 /**
- * Every task across projects (screens.md › Inbox, product.md §2.8): what needs you, what failed, what
- * is ready to review and to land, then what runs, waits and idles. The whole page works from the
- * keyboard (keys.ts); the selected request opens in place as its card. Opening never accepts
- * anything, and landing always asks how first.
+ * What waits on the user, across projects (screens.md › Inbox, product.md §2.8): threads that need
+ * them, then those that finished and they haven't seen, and folded under those what works. The engine
+ * says what's here and what was seen; the page only shows it. It works from the keyboard (keys.ts),
+ * and a request or a hold is answered in place. Opening never accepts anything.
  */
 export function InboxPage() {
-  const rows = useInboxRows();
-  const { base, shown } = rows;
+  const { needs, finished, working, status } = useInbox();
+  const loading = status?.phase !== "live" && status?.phase !== "stale";
   const { projects } = useProjects();
   const now = useMinute();
   const page = useRef<HTMLDivElement>(null);
-  const folds = useOpenFolds();
-  const stops = useMemo(() => stopsOf(shown, folds.open, folds.limit), [shown, folds]);
-  const selected = useSelection(stops, rows.settled);
-  const row = stops.find((s) => s.id === selected.id)?.row;
-  const { act, off, note, reset, landing, closeLanding } = useRowActions(page, rows, selected.id);
+  const list = useRef<HTMLDivElement>(null);
+  const ghosts = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useWorkingOpen();
+  const stops = useMemo(
+    () => stopsOf({ needs, finished, working }, open),
+    [needs, finished, working, open],
+  );
+  const selected = useSelection(stops, !loading);
+  const row = stops.find((s) => s.id === selected.id)?.entry;
+  const { act, off, note } = useRowActions(list, selected.id);
   const [help, setHelp] = useState(false);
+  useInboxGlide(list, ghosts, !loading, open);
 
-  const { followed, named } = useFollowed(base, shown);
-  useThreadTopics(followed);
+  useThreadTopics(useMemo(() => followed(needs, row), [needs, row]));
   const held = useHeldActions();
   const message = useHeldMessage();
-  const names = useAgentNames(named);
   const requests = useSelector((s) => s.entities.request);
   const topics = useSelector((s) => s.topics);
   const cardKeys = useRef<CardKeys | null>(null);
   const bindKeys = useCallback((k: CardKeys | null) => {
     cardKeys.current = k;
   }, []);
-  const heldId = row?.entry?.kind === "childResultsHeld" ? row.threadId : undefined;
+  const heldId = row?.kind === "childResultsHeld" ? row.threadId : undefined;
   const card = () => cardKeys.current ?? (heldId ? held.keys(heldId) : null);
 
   const ctx: RowContext = {
     selected: selected.id,
     now,
     projectName: (id) => projects.get(id)?.name ?? "",
-    agentName: (id) => (id ? names.get(id) : undefined),
     request: (e) => (e.refs.requestId ? requests.get(e.refs.requestId) : undefined),
     message,
     live: (e) =>
@@ -86,124 +73,66 @@ export function InboxPage() {
     select: selected.set,
     act,
     off,
-    isPinned: rows.isPinned,
     note,
     bindKeys,
     seen: selected.seen,
     held,
-    onPage: rows.onPage,
   };
 
   useInboxKeys(page, {
     stops,
     selected: selected.id,
     move: selected.move,
-    fold: folds.set,
-    isOpen: (kind) => folds.open.has(kind),
-    more: folds.more,
+    open,
+    fold: setOpen,
     act: (action) => row && act(row, action),
     card,
     seen: selected.seen,
     help: () => setHelp(true),
   });
   useDoubleClick((id) => {
-    const on = stops.find((s) => s.id === id)?.row;
+    const on = stops.find((s) => s.id === id)?.entry;
     if (on) act(on, "open");
   });
-  useOffered({
-    row,
-    pinned: row !== undefined && rows.isPinned(row),
-    card,
-    off,
-    act,
-    showKeys: () => setHelp(true),
-  });
+  useOffered({ row, card, off, act, showKeys: () => setHelp(true) });
 
-  const waiting = WAITING.reduce((n, k) => n + base[k].length, 0);
-
+  const waits = needs.length + finished.length > 0;
   return (
     <div className={styles.scroll}>
       <div ref={page} className={styles.page} data-flip="page" data-flip-x="center">
-        <Head reset={reset} showKeys={() => setHelp(true)} />
-        <Section kind="pinned" title={TITLES.pinned} rows={shown.pinned} ctx={ctx} />
-        {rows.loading && waiting === 0 ? (
-          <div
-            className={styles.skeleton}
-            role="status"
-            aria-busy="true"
-            aria-label="Loading the Inbox"
-          />
-        ) : waiting === 0 ? (
-          <Calm running={base.running} />
-        ) : (
-          WAITING.map((k) => (
-            <Section key={k} kind={k} title={TITLES[k]} rows={shown[k]} ctx={ctx} />
-          ))
-        )}
-        <div className={flow.folds}>
-          {FOLDS.map((k) => (
-            <Fold
-              key={k}
-              kind={k}
-              title={TITLES[k]}
-              rows={shown[k]}
-              max={folds.limit.get(k) ?? PAGE_ROWS}
-              open={folds.open.has(k)}
-              toggle={() => folds.set(k, !folds.open.has(k))}
-              more={() => folds.more(k)}
-              ctx={ctx}
-            />
-          ))}
+        <Head showKeys={() => setHelp(true)} />
+        <div ref={list} className={flow.glide}>
+          <div ref={ghosts} className={flow.ghosts} aria-hidden="true" inert />
+          <Section kind="needs" title="Needs you" rows={needs} ctx={ctx} />
+          <Section kind="finished" title="Finished" rows={finished} ctx={ctx} />
+          {!waits && (loading ? <Loading /> : <Calm working={working.length} />)}
+          <Working rows={working} open={open} toggle={() => setOpen(!open)} ctx={ctx} />
+          {status?.reason && (
+            <p className={styles.error} role="alert">
+              {status.reason}
+            </p>
+          )}
+          <div data-glide-row="foot">
+            <DiskLine />
+          </div>
         </div>
-        {rows.problems.map((p) => (
-          <p key={p} className={styles.error} role="alert">
-            {p}
-          </p>
-        ))}
-        <DiskLine />
         <KeysDialog open={help} onClose={() => setHelp(false)} />
-        {landing?.row.thread && (
-          <LandHost
-            key={landing.row.thread.id}
-            thread={landing.row.thread}
-            open={landing.open}
-            onClose={closeLanding}
-          />
-        )}
       </div>
     </div>
   );
 }
 
 /**
- * The threads the page keeps open: a request and a held message need their thread to be answered,
- * held results the revision they're delivered at, and a Land that runs is followed until it's done.
- * And the rows that name their agent: what asks, and a task's attempts.
+ * The threads the page keeps open: a request and a held message need their thread to be answered, held
+ * results the revision they're delivered at, and the selected one is archived at its own.
  */
-function useFollowed(base: ReturnType<typeof useInboxRows>["base"], shown: Sections) {
-  const followed = useMemo(() => {
-    const threads = (rows: readonly InboxRow[], which: (r: InboxRow) => boolean) =>
-      rows.flatMap((r) => (r.threadId && which(r) ? [r.threadId] : []));
-    return [
-      ...threads(base.needs, asks),
-      ...threads(
-        base.needs,
-        (r) => !!r.entry && (r.entry.kind === "childResultsHeld" || isHold(r.entry)),
-      ),
-      ...threads(base.land, (r) => landRunning(r.thread?.land)),
-    ];
-  }, [base.needs, base.land]);
-  const named = useMemo(
-    () => [
-      ...base.needs.filter(asks),
-      ...SECTIONS.flatMap((k) => shown[k].flatMap((r) => r.attempts ?? [])),
-    ],
-    [base.needs, shown],
-  );
-  return { followed, named };
+function followed(needs: readonly DeskEntry[], selected: DeskEntry | undefined): string[] {
+  const answered = (e: DeskEntry) =>
+    e.refs.requestId !== undefined || e.kind === "childResultsHeld" || isHold(e);
+  const rows = needs.filter(answered);
+  if (selected && selected.kind !== "running") rows.push(selected);
+  return rows.flatMap((e) => (e.threadId ? [e.threadId] : []));
 }
-
-const asks = (r: InboxRow) => r.entry?.refs.requestId !== undefined;
 
 /** Ctrl+K reads the selected row from here while the page is open (current.ts). */
 function useOffered(inbox: CurrentInbox) {
@@ -215,42 +144,36 @@ function useOffered(inbox: CurrentInbox) {
   }, []);
 }
 
-/** The title, and the way back to the default order once the user changed it. */
-function Head({ reset, showKeys }: { reset: (() => void) | undefined; showKeys: () => void }) {
-  return (
-    <header className={flow.head}>
-      <h1 className={styles.title}>Inbox</h1>
-      {reset && (
-        <button type="button" className={flow.reset} onClick={reset}>
-          Back to the default order
-        </button>
-      )}
-      <Button
-        variant="ghost"
-        icon="keyboard"
-        className={flow.shortcuts}
-        tip="Inbox shortcuts"
-        kbd={HELP_KEY}
-        onClick={showKeys}
-      >
-        Shortcuts
-      </Button>
-    </header>
-  );
-}
+const Head = ({ showKeys }: { showKeys: () => void }) => (
+  <header className={flow.head}>
+    <h1 className={styles.title}>Inbox</h1>
+    <Button
+      variant="ghost"
+      icon="keyboard"
+      className={flow.shortcuts}
+      tip="Inbox shortcuts"
+      kbd={HELP_KEY}
+      onClick={showKeys}
+    >
+      Shortcuts
+    </Button>
+  </header>
+);
+
+const Loading = () => (
+  <div className={styles.skeleton} role="status" aria-busy="true" aria-label="Loading the Inbox" />
+);
 
 /** Nothing waiting: calm, centred, one way forward. */
-function Calm({ running }: { running: readonly InboxRow[] }) {
-  const working = new Set(running.map((r) => r.threadId ?? r.id)).size;
+function Calm({ working }: { working: number }) {
+  const at = working === 1 ? "One thread is working." : `${working} threads are working.`;
   return (
     <div className={styles.calm}>
       <Icon name="inbox" size={32} />
-      <h2 className={styles.calmTitle}>Nothing is waiting on you</h2>
+      <h2 className={styles.calmTitle}>Nothing is waiting for you</h2>
       <p>
-        {working === 0
-          ? "No threads are working."
-          : `${working === 1 ? "One thread is" : `${working} threads are`} working.`}{" "}
-        When one asks you something, finishes, or fails a check, it lands here.
+        {working === 0 ? "No threads are working." : at} When one asks you something, finishes or
+        fails, it shows up here.
       </p>
       <NewThreadMenu
         trigger={(p) => (

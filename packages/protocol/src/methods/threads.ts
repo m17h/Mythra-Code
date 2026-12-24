@@ -91,6 +91,11 @@ export const threadCommands = {
     z.object({ threadId: ThreadId, archived: z.boolean(), stopChildren: z.boolean().optional() }),
     Empty,
   ),
+  /**
+   * The thread is open in front of the user, or they said they've seen it: its `finished` Desk entry
+   * goes, and what needs the user there is `seen`. Doing it again changes nothing.
+   */
+  "thread.seen": command("send", none, z.object({ threadId: ThreadId }), Empty),
   "thread.releaseHold": command("send", req("thread"), z.object({ threadId: ThreadId }), Empty),
   "task.update": command(
     "send",

@@ -8,7 +8,7 @@ import { useAgentNames, useAgentsAtWork } from "../agents/data.ts";
 import { stopOnScreen } from "../composer/stopKey.ts";
 import { CHAT_NO_RUN, useIsChat, userProjects } from "../data/chats.ts";
 import { useCanCall } from "../data/commands.ts";
-import { useInbox } from "../data/frame.ts";
+import { unseenWords, useInbox } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { openDiskSpace } from "../disk/open.ts";
 import { useRunConfig } from "../drawer/data.ts";
@@ -176,7 +176,7 @@ export function useActionItems(): PaletteItem[] {
   const frame = useFrame();
   const settings = useSettingsNav();
   const projects = useProjectNav();
-  const { needs } = useInbox();
+  const { unseen } = useInbox();
   const { projectId, threadId, agentId } = useParams({ strict: false }) as {
     projectId?: string;
     threadId?: string;
@@ -192,7 +192,7 @@ export function useActionItems(): PaletteItem[] {
   const planItems = usePlanItems(projectId);
   const inboxItems = useInboxItems();
   const setup = useOnboarding();
-  const n = needs.length;
+  const n = unseen;
 
   const items: PaletteItem[] = [
     ...inboxItems,
@@ -214,7 +214,7 @@ export function useActionItems(): PaletteItem[] {
         ]
       : []),
     action("inbox", "Inbox", icon("inbox"), () => void navigate({ to: "/inbox" }), {
-      sub: n ? `${n} ${n === 1 ? "needs" : "need"} you` : "Nothing needs you",
+      sub: n ? unseenWords(n) : "Nothing new",
       keys: "Ctrl+1",
       keywords: ["desk", "requests", "approvals", "waiting on you", "review"],
       suggested: true,

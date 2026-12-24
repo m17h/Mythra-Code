@@ -3,12 +3,11 @@
 // answered elsewhere the Inbox selects the next, whose Allow must not appear under the cursor for a
 // key already on its way down.
 
-import { makeThread } from "@mythra/client/test-support";
+import { makeDeskEntry } from "@mythra/client/test-support";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { offerInbox } from "../inbox/current.ts";
-import type { InboxRow } from "../inbox/order.ts";
 import type { CardKeys } from "../inbox/RequestCard.tsx";
 import { useInboxItems } from "./inbox.tsx";
 import type { PaletteItem } from "./types.ts";
@@ -26,11 +25,7 @@ function Items() {
 }
 
 it("answers the request it was opened on, never the next one, and not as its first row", async () => {
-  const thread = makeThread({ id: "thr_A", title: "Queue entries survive a restart" });
-  const row: InboxRow = {
-    ...{ id: thread.id, section: "needs", title: thread.title, since: thread.updatedAt },
-    ...{ thread, threadId: thread.id, projectId: thread.projectId, entry: undefined },
-  };
+  const row = makeDeskEntry({ id: "request:1", title: "Queue entries survive a restart" });
   const allowed: string[] = [];
   const card = (id: string): CardKeys => ({
     id,
@@ -40,7 +35,6 @@ it("answers the request it was opened on, never the next one, and not as its fir
   let asked = card("req_1");
   offerInbox(() => ({
     row,
-    pinned: false,
     card: () => asked,
     off: () => null,
     act: () => {},

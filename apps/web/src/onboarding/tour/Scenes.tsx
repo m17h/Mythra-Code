@@ -6,7 +6,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { ProviderLogo } from "../../composer/ProviderLogo.tsx";
 import { useModels } from "../../composer/useModels.ts";
 import { useProviders } from "../../data/hooks.ts";
-import { Icon, type IconName } from "../../ui/Icon.tsx";
+import { Icon } from "../../ui/Icon.tsx";
 import { type GlyphKind, StateGlyph } from "../../ui/StateGlyph.tsx";
 import s from "./Scenes.module.css";
 
@@ -314,10 +314,10 @@ export function Land() {
 
 export function Inbox() {
   const [first, second] = useAgents();
-  const rows: [string, GlyphKind | IconName, string, string][] = [
+  const rows: [string, GlyphKind, string, string][] = [
     ["Needs you", "needs", "Pick a chart library", `${first.model} has a question`],
-    ["Ready to review", "review", "Add a dark mode toggle", "4 files changed, 2 checks passed"],
-    ["Ready to land", "land", "Fix the flaky login test", `Kept from ${second.model}`],
+    ["Finished", "review", "Add a dark mode toggle", "4 files changed, 2 checks passed"],
+    ["Working", "working", "Fix the flaky login test", `${second.model} is at work`],
   ];
   return (
     <div className={s.scene}>
@@ -325,7 +325,7 @@ export function Inbox() {
         <Icon name="inbox" size={16} />
         Inbox
         <span className={`${s.count} ${s.pop}`} style={beat(1.4)}>
-          1
+          2
         </span>
       </div>
       {rows.map(([section, glyph, title, what], i) => (
@@ -333,11 +333,7 @@ export function Inbox() {
           <p className={s.section}>{section}</p>
           <div className={s.item}>
             <span className={s.glyph}>
-              {glyph === "land" ? (
-                <Icon name="land" size={14} />
-              ) : (
-                <StateGlyph kind={glyph as GlyphKind} label="" />
-              )}
+              <StateGlyph kind={glyph} label="" />
             </span>
             <span className={s.agentText}>
               {title}

@@ -86,7 +86,7 @@ describe("engine", () => {
       [turnId],
     );
     expect(usage).toEqual([{ input_tokens: 12, output_tokens: 5 }]);
-    expect(await h.desk()).toEqual([]);
+    expect(await h.desk()).toMatchObject([{ kind: "finished", outcome: "completed" }]);
     subscription.close();
   });
 

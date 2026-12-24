@@ -2,7 +2,7 @@ import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 import { MythraMark } from "../brand/MythraMark.tsx";
 import { userProjects } from "../data/chats.ts";
-import { useInbox } from "../data/frame.ts";
+import { unseenWords, useInbox } from "../data/frame.ts";
 import { useProjects } from "../data/hooks.ts";
 import { ResumeRow } from "../onboarding/ResumeRow.tsx";
 import { openPalette } from "../palette/store.ts";
@@ -45,7 +45,7 @@ function SidebarBody() {
   const { pathname } = useLocation();
   const { chat } = useSearch({ strict: false }) as { chat?: boolean };
   const cover = useCover();
-  const { needs } = useInbox();
+  const { unseen } = useInbox();
   const { projects, status } = useProjects();
   const addProject = useAddProject();
   const settingsNav = useSettingsNav();
@@ -100,12 +100,7 @@ function SidebarBody() {
             label="Inbox"
             current={here("/inbox")}
             onClick={() => void navigate({ to: "/inbox" })}
-            end={
-              <NeedsCount
-                n={needs.length}
-                label={`${needs.length} ${needs.length === 1 ? "needs" : "need"} you`}
-              />
-            }
+            end={<NeedsCount n={unseen} label={unseenWords(unseen)} />}
           />
           <NavRow
             icon="folder-plus"

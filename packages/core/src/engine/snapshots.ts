@@ -23,13 +23,14 @@ import {
   type Turn,
 } from "@mythra/protocol";
 import { readAgents } from "../delegation/agents-topic.ts";
-import { fromRow, toChildTask } from "../delegation/tasks.ts";
+import { fromRow, TERMINAL_SQL, toChildTask } from "../delegation/tasks.ts";
 import type { LiveTrees } from "../evidence/live-trees.ts";
 import { evidenceQueries, oneThread, threadsOfTask, toEvidence } from "../evidence/read.ts";
 import { followUpFromRow, launchFromRow, toFollowUp, toLaunch } from "../followups/records.ts";
 import { parseWatermark } from "../store/hash.ts";
 import type { Row } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
+import { attentionReadFor, parseAttention } from "./attention.ts";
 import { deskEntriesFor, sortDesk } from "./desk.ts";
 import { followUpDeskReadsFor, parseFollowUpDesk } from "./desk-follow-ups.ts";
 import { notFound, unsupported } from "./errors.ts";
@@ -295,12 +296,14 @@ async function threadSnapshot(ctx: SnapshotContext, id: string): Promise<TopicSn
 }
 
 /**
- * Threads that can have a Desk entry: not idle (lifecycle.md §11), with a Receipt to review, or
- * owning held results or waiting follow-ups. Only those are read. Finding them looks at every
+ * Threads that can have a Desk entry: not idle (lifecycle.md §11), with a Receipt to review, with work
+ * that ended unseen, or owning held results, waiting follow-ups or sub-agents at work. Only those are read. Finding them looks at every
  * thread, so it's done once and the other reads take their ids.
  */
 const BUSY_THREADS = `SELECT id, doc FROM threads WHERE state = 'open' AND (json_extract(doc, '$.activity') != 'idle'
   OR (json_extract(doc, '$.review') = 'unreviewed' AND json_extract(doc, '$.latestReceiptId') IS NOT NULL)
+  OR id IN (SELECT thread_id FROM thread_attention WHERE finished IS NOT NULL)
+  OR id IN (SELECT parent_thread_id FROM delegated_tasks WHERE status NOT IN ${TERMINAL_SQL})
   OR id IN (SELECT owner_thread_id FROM follow_ups WHERE status = 'waiting')
   OR id IN (SELECT parent_thread_id FROM parent_wakes WHERE state = 'held'))`;
 
@@ -326,6 +329,7 @@ async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
               AND thread_id IN (${BUSY}) ORDER BY position, created_at`,
     },
     ...reviewReadsFor(BUSY),
+    attentionReadFor(BUSY),
     ...followUpDeskReadsFor(BUSY),
   ];
   const { watermark, results } = await ctx.store.read([
@@ -353,7 +357,8 @@ async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
           requests: requests.filter((x) => x.threadId === thread.id),
           queue: queue.filter((x) => x.threadId === thread.id),
           review: parseReview(thread.id, results[6] ?? [], results[7] ?? []),
-          followUps: parseFollowUpDesk(thread.id, results[8] ?? [], results[9] ?? []),
+          attention: parseAttention(thread.id, results[8] ?? []),
+          followUps: parseFollowUpDesk(thread.id, results.slice(9)),
         },
         ctx.hostId,
       ),

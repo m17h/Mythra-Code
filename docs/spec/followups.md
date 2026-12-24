@@ -237,7 +237,7 @@ Derived with the owner thread's other entries (`core/src/engine/desk-follow-ups.
   held for you. Deliver or dismiss." (`child.deliverHeld` / `child.dismissHeld`). Like every bucket-1
   entry it keeps the thread out of "running".
 - **Waiting follow-ups** the thread owns: `DeskEntry.waitingOn` (`{followUpId, threadId, title, when,
-  dueAt?}[]`) on the thread's first entry (lowest bucket), so the thread stays in one place. A thread
+  dueAt?}[]`) on the thread's first entry (lowest bucket, never a `finished` one), so the thread stays in one place. A thread
   with no other entry (an idle launcher) gets a bucket-4 `followUpWaiting` entry that carries them:
   "Waiting on “Fix the flaky upload test” — when its checks pass", or "Waiting on 2 follow-ups".
 
@@ -245,6 +245,9 @@ Follow-ups and wakes are written on the global lane, outside the owner's steps. 
 writes one names its owner (`delegation/desk-refresh.ts`); the commit reads the owner's follow-up Desk
 state first and then runs a step on the owner that publishes the difference, so the `desk` topic's
 deltas match its snapshot.
+
+The Inbox lists only what needs the user, finished or works (product.md §2.8), so it leaves waiting follow-ups
+out.
 
 ## 8. Not yet built
 

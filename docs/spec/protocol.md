@@ -479,6 +479,7 @@ interface Commands {
                           result: { turnId: TurnId | null } };
   "thread.archive":     { args: { threadId: ThreadId; archived: boolean; stopChildren?: boolean }; result: {} }; // thread req send; INVALID_STATE while descendants are active unless stopChildren
   "thread.releaseHold": { args: { threadId: ThreadId }; result: {} };                                 // thread  req  send
+  "thread.seen":        { args: { threadId: ThreadId }; result: {} };                                 // thread  req  send; the user looked at it: its `finished` entry leaves the Desk, its others are `seen`. No expectedRev
   "task.update":        { args: { taskId: TaskId; title?: string }; result: {} };                     // task    opt  send
   "task.archive":       { args: { taskId: TaskId; archived: boolean }; result: {} };                  // task    req  send
   "draft.set":          { args: { threadId: ThreadId; text: string; attachments: BlobRef[]; feedback?: FeedbackPassage[] }; result: { draftRev: number } }; // — — send (last writer wins)
@@ -1980,19 +1981,23 @@ interface DeskEntry {
   id: string; hostId: HostId; bucket: 1 | 2 | 3 | 4;       // needsYou, failedChecks, readyToReview, running
   kind: "question" | "approval" | "childLaunch" | "runControl" | "deliveryUnknown" | "queueHeld" | "checkoutQuarantined"
       | "spendingLimit" | "providerSignedOut" | "childResultsHeld" | "checksFailed" | "readyToReview" | "running"
-      | "followUpWaiting";                                  // bucket 4: an otherwise idle thread's waiting follow-ups
+      | "followUpWaiting"                                   // bucket 4: an otherwise idle thread's waiting follow-ups
+      | "finished";                                         // work that ended and nobody has seen since: bucket 2 if it went wrong, else 3
   projectId: ProjectId; taskId?: TaskId; threadId?: ThreadId; parentThreadId?: ThreadId;
   title: string; detail: string; since: Iso;               // ordering: bucket, then since ascending. Title: "Fix the upload test · B" for an attempt after A
   refs: { requestId?: RequestId; receiptId?: ReceiptId; turnId?: TurnId; queueEntryId?: QueueEntryId; checkoutId?: CheckoutId; budgetId?: string };
   waitingOn?: { followUpId: FollowUpId; threadId: ThreadId; title: string; when: FollowUp["when"]; dueAt?: Iso }[];
                                                            // the thread's waiting follow-ups, on its first entry (followups.md §7)
+  seen?: boolean;                                          // bucket 1: the user has looked at the thread since it came
+  outcome?: FinishedWork["outcome"];                       // `finished` only
 }
 // A request with `routedTo` (a sub-agent's, answered by its parent agent) never makes a Desk entry, so it
 // never reaches the shell's tray count or notifications either (decisions/0006).
 
 // What just ended, for notifications (product.md §2.8). A run's end comes in several steps (its turn, its
 // Receipt, each check), and its Desk entries come and go with them, so only the engine knows the last one.
-// It's announced, never stored. The engine may send the same id again: whoever tells it, tells an id once.
+// The announcement isn't stored; the thread keeps its last end until it's seen, for its `finished` entry
+// (lifecycle.md §11). The engine may send the same id again: whoever tells it, tells an id once.
 interface FinishedWork {
   id: string;                                              // the run's turn id; for checks started by hand, the id of the last run that ended
   projectId: ProjectId; threadId: ThreadId; title: string; at: Iso;

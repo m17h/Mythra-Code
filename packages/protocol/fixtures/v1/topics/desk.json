@@ -13,12 +13,27 @@
         "taskId": "tsk_01JFX0TASK00000000000000A1",
         "threadId": "thr_01JFX0THREAD0000000000001",
         "title": "Run pnpm install",
-        "detail": "Fix the login redirect · A",
+        "detail": "Fix the login redirect \u00b7 A",
         "since": "2026-12-19T10:02:00.000Z",
         "refs": {
           "requestId": "req_01JFX0REQVEST00000000001",
           "turnId": "trn_01JFX0TVRN00000000000001"
-        }
+        },
+        "seen": true
+      },
+      {
+        "id": "finished:trn_01JFX0TVRN00000000000003",
+        "hostId": "hst_01JFX0H0ST000000000000000A",
+        "bucket": 2,
+        "kind": "finished",
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "taskId": "tsk_01JFX0TASK00000000000000A3",
+        "threadId": "thr_01JFX0THREAD0000000000003",
+        "title": "Fix the flaky upload test",
+        "detail": "The engine stopped while it worked.",
+        "since": "2026-12-19T09:58:00.000Z",
+        "refs": {},
+        "outcome": "interrupted"
       },
       {
         "id": "followUps:thr_01JFX0THREAD0000000000002",

@@ -23,6 +23,9 @@ struct DeskEntry {
     thread_id: Option<String>,
     title: String,
     detail: String,
+    /// The user has had it in front of them (bucket 1).
+    #[serde(default)]
+    seen: bool,
     #[serde(default)]
     refs: Refs,
 }
@@ -134,9 +137,10 @@ pub struct Desk {
 }
 
 impl Desk {
-    /// Approvals and questions, failed checks and finished-unreviewed work (buckets 1–3).
+    /// What the Inbox counts: what needs the user and what finished, until they've seen it.
     pub fn count(&self) -> usize {
-        self.entries.values().filter(|e| e.bucket <= 3).count()
+        let unseen = |e: &&DeskEntry| (e.bucket == 1 && !e.seen) || e.kind == "finished";
+        self.entries.values().filter(unseen).count()
     }
 
     /// The whole Desk and what ended lately. The first one is how things are at start-up, which is
@@ -210,6 +214,9 @@ impl Desk {
         if e.kind == "running" {
             // A queued message is news, and so is a finished thread that was woken. One that only
             // paused goes on with the same work: a sub-agent's result came back.
+            if e.detail == "waitingChildren" {
+                self.paused.insert(thread.clone());
+            }
             let goes_on = turn.is_some() && self.paused.remove(thread);
             return (began && !goes_on)
                 .then(|| toast(Reason::FollowUp, "Follow-up started", e, ""));

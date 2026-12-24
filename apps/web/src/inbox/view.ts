@@ -1,36 +1,34 @@
-// How the Inbox looks right now: which item is selected and which folded sections are open. It's
-// remembered across visits, so coming back from a Receipt you just kept lands on the item after it
-// (answering or acting advances), and the folds stay as you left them.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SectionKind } from "./order.ts";
-import { nextStop, PAGE_ROWS, type Stop, startAt } from "./stops.ts";
+// How the Inbox looks right now: which item is selected, and whether Working is unfolded. The selection
+// is remembered across visits, so coming back from a thread lands on the item after it; the fold
+// across restarts too.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { nextStop, type Stop, startAt } from "./model.ts";
 
-const memory = {
-  stops: [] as readonly Stop[],
-  selected: null as string | null,
-  open: new Set<SectionKind>() as ReadonlySet<SectionKind>,
-};
+const memory = { stops: [] as readonly Stop[], selected: null as string | null };
 
-export function useOpenFolds() {
-  const [open, setOpen] = useState(memory.open);
-  const [limit, setLimit] = useState<ReadonlyMap<SectionKind, number>>(new Map());
-  memory.open = open;
-  const set = useCallback(
-    (kind: SectionKind, on: boolean) =>
-      setOpen((was) => {
-        const next = new Set(was);
-        if (on) next.add(kind);
-        else next.delete(kind);
-        return next;
-      }),
-    [],
-  );
-  const more = useCallback(
-    (kind: SectionKind) =>
-      setLimit((m) => new Map(m).set(kind, (m.get(kind) ?? PAGE_ROWS) + PAGE_ROWS)),
-    [],
-  );
-  return useMemo(() => ({ open, limit, set, more }), [open, limit, set, more]);
+/** Kept in this webview's localStorage, like the frame's other furniture (frame/prefs.ts). */
+const OPEN_KEY = "mythra.inbox.working.v1";
+
+function readOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+
+/** Folded until the user opens it, then as they left it. */
+export function useWorkingOpen(): [open: boolean, set: (open: boolean) => void] {
+  const [open, setOpen] = useState(readOpen);
+  const set = useCallback((next: boolean) => {
+    setOpen(next);
+    try {
+      localStorage.setItem(OPEN_KEY, next ? "open" : "folded");
+    } catch {
+      // Storage blocked: it holds until the page closes.
+    }
+  }, []);
+  return [open, set];
 }
 
 /**
@@ -86,14 +84,11 @@ export function useSelection(stops: readonly Stop[], settled: boolean) {
     [set],
   );
 
-  // Keep the selection on screen as it moves, and as it goes along with its task to another section.
-  // Focus goes with it when a key moved it, and when focus was in the list or nowhere (the row that
+  // Keep the selection on screen as it moves. Focus goes with it when a key moved it, and when focus was in the list or nowhere (the row that
   // had it left): the selected row is the list's one Tab stop. It also comes along from the sidebar
   // row that opened the page.
   const id = current.id;
-  const section = stops.find((s) => s.id === id)?.section;
   const opening = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: in another section it's a new element
   useEffect(() => {
     const from = opening.current ? '[role="listbox"], nav' : '[role="listbox"]';
     opening.current = false;
@@ -105,6 +100,6 @@ export function useSelection(stops: readonly Stop[], settled: boolean) {
       row?.focus({ preventScroll: true });
     }
     byKey.current = false;
-  }, [id, section]);
+  }, [id]);
   return { id, set, move, seen };
 }

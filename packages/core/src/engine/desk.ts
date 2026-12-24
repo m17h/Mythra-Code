@@ -1,11 +1,14 @@
 // The Desk (protocol.md §5.10, lifecycle.md §11): derived from each thread's state, never stored.
 // The same function feeds the `desk` snapshot and the per-step deltas, so they can't disagree.
 // Bucket 1 needs you (requests, holds, held results), 2 failed checks, 3 ready to review, 4 running.
+// Work that ended unseen is an entry of its own (`finished`, attention.ts), which is what the Inbox lists;
+// `checksFailed` and `readyToReview` stay for as long as the attempt is unreviewed, for the sidebar's glyphs.
 // Waiting follow-ups ride on the thread's first entry (desk-follow-ups.ts).
 import {
   attemptTitle,
   type Checkout,
   type DeskEntry,
+  type FinishedWork,
   type HostId,
   type Project,
   type QueueEntry,
@@ -13,6 +16,7 @@ import {
   type Thread,
   type Turn,
 } from "@mythra/protocol";
+import { type Attention, finishedId, isSeen, NO_ATTENTION } from "./attention.ts";
 import { type FollowUpDesk, heldEntry, NO_FOLLOW_UPS, withWaiting } from "./desk-follow-ups.ts";
 import { EMPTY_REVIEW, failedChecks, isChecking, type ReviewView, reviewDetail } from "./review.ts";
 
@@ -26,6 +30,8 @@ export interface DeskInput {
   review?: ReviewView;
   /** Held wakes and waiting follow-ups this thread owns (absent: none). */
   followUps?: FollowUpDesk;
+  /** What ended unseen, and what the user has seen (absent: nothing). */
+  attention?: Attention;
 }
 
 const RUNNING = new Set(["queued", "starting", "running", "stopping"]);
@@ -44,7 +50,7 @@ function requestDetail(r: Request): string {
   if (p.kind === "approval") return p.title;
   if (p.kind === "question") return p.questions[0]?.text ?? "A question";
   if (p.kind === "childLaunch") return `Launch ${p.provider} · ${p.model}`;
-  return `Run ${p.action}`;
+  return p.action === "save" ? "Save commands for Run" : `Run ${p.action}`;
 }
 
 export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
@@ -124,6 +130,10 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
   const fu = v.followUps ?? NO_FOLLOW_UPS;
   const held = heldEntry(fu, t, base);
   if (held) out.push(held);
+  const attention = v.attention ?? NO_ATTENTION;
+  out.forEach((e, i) => {
+    if (isSeen(attention, e)) out[i] = { ...e, seen: true };
+  });
   // A sub-agent's work and result go to its parent agent, which reports back in the parent
   // thread: a sub-agent never shows on the Inbox as running or ready to review (feedback rule 17).
   // Ten agents would otherwise be ten rows of work the user never asked to review.
@@ -154,22 +164,49 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
       since: review.receipt?.createdAt ?? t.createdAt,
       refs: review.receipt ? { receiptId: review.receipt.id } : {},
     });
+  } else if (!needsYou && !turn && fu.agentsSince !== null) {
+    // Its run ended, but sub-agents work on for it, and their results wake it.
+    out.push({
+      ...base,
+      id: `running:${t.id}`,
+      bucket: 4,
+      kind: "running",
+      title: t.title,
+      detail: "waitingChildren",
+      since: fu.agentsSince,
+      refs: {},
+    });
+  } else if (!needsYou && !turn && attention.finished) {
+    out.push(finishedEntry(attention.finished, t.title, base));
   }
   out.push(...reviewEntries(t, turn, review, base));
   withWaiting(out, fu, t, base);
   return out;
 }
 
+type Base = Omit<DeskEntry, "id" | "bucket" | "kind" | "title" | "detail" | "since" | "refs">;
+
+/** Work that ended and that the user hasn't seen: bucket 2 when it went wrong, else 3. */
+function finishedEntry(work: FinishedWork, title: string, base: Base): DeskEntry {
+  const well = work.outcome === "completed" || work.outcome === "checksPassed";
+  return {
+    ...base,
+    id: finishedId(work),
+    bucket: well ? 3 : 2,
+    kind: "finished",
+    title,
+    detail: work.detail,
+    since: work.at,
+    refs: work.receiptId ? { receiptId: work.receiptId } : {},
+    outcome: work.outcome,
+  };
+}
+
 /**
  * Bucket 2 (the latest Receipt has a failed, errored or timed-out check) or else bucket 3 (it's
  * unreviewed and nothing runs any more): only while the attempt is unreviewed and idle.
  */
-function reviewEntries(
-  t: Thread,
-  turn: Turn | null,
-  review: ReviewView,
-  base: Omit<DeskEntry, "id" | "bucket" | "kind" | "title" | "detail" | "since" | "refs">,
-): DeskEntry[] {
+function reviewEntries(t: Thread, turn: Turn | null, review: ReviewView, base: Base): DeskEntry[] {
   const r = review.receipt;
   if (!r || r.id !== t.latestReceiptId || t.review !== "unreviewed" || turn) return [];
   const failed = failedChecks(review.checks) > 0;

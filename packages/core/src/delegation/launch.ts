@@ -26,6 +26,7 @@ import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { updateRows } from "../store/sql.ts";
 import { resolveChildAccess } from "./access.ts";
 import { type AgentCaller, commit, type DelegationCtx, requireRun, ToolError } from "./context.ts";
+import { touchDesk } from "./desk-refresh.ts";
 import { limitsFor } from "./profile.ts";
 import { briefOf, openLaunchRequest } from "./requests.ts";
 import { refuseOverBudget, refuseOverDiskBudget, resolveTarget } from "./targets.ts";
@@ -202,6 +203,7 @@ export async function delegate(
     ),
   );
   let task = insertTask(tx, record);
+  touchDesk(tx, record.parentThreadId);
   await commit(ctx, tx);
   if (awaiting) task = await openLaunchRequest(ctx, task, args.task);
   else startCheckout(ctx, task, child.checkout, parentCheckout);

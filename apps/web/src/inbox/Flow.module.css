@@ -1,5 +1,5 @@
-/* The Inbox's order and keyboard flow (M4.6; screens.md › Inbox): the head with its way back to
- * the default order, the folded sections, a row's ⋯ and the reasons it can't do something, and the shortcuts. */
+/* The Inbox around its rows (screens.md › Inbox): the head, the layer rows leave on, Working, a row's ⋯
+ * and the reasons it can't do something, and the shortcuts. */
 
 .head {
   display: flex;
@@ -13,28 +13,32 @@
   margin-right: calc(var(--sp-8) * -1);
 }
 
-.reset {
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-  border-radius: var(--r-xs);
-  color: var(--text-2);
-  text-decoration: underline;
-  text-decoration-color: var(--line-3);
-  text-underline-offset: 2px;
+/* ── What glides (glide.ts): the list is its rows' offset parent, under a layer for those leaving ── */
+
+.glide {
+  position: relative;
 }
 
-.reset:hover {
-  color: var(--text-1);
+.ghosts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
-/* ── Folded sections: a head to open, one under the other ── */
+/* ── Working: a head to open ── */
 
-.folds {
+.fold {
   margin-top: var(--sp-32);
 }
 
-.fold + .fold {
-  margin-top: var(--sp-4);
+.unfold {
+  animation: unfold var(--dur-3) linear both;
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+  }
 }
 
 .foldHead {
@@ -70,35 +74,6 @@
 
 .foldHead[aria-expanded="true"] > svg {
   transform: rotate(90deg);
-}
-
-.more {
-  margin: var(--sp-4) 0 0 calc(var(--glyph-col) + var(--sp-4));
-}
-
-.more[data-selected] {
-  background: var(--fill-selected);
-  color: var(--text-1);
-}
-
-/* ── A task with several attempts: its own row, then a line for each ── */
-
-.task {
-  display: grid;
-  gap: 2px;
-}
-
-.task:not(:last-child) {
-  margin-bottom: var(--sp-8);
-}
-
-/* The letter it goes by, then its provider, before the model's name. */
-.who {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  align-self: center;
-  gap: var(--sp-6);
 }
 
 /* ── A row's ⋯ and its reasons ── */

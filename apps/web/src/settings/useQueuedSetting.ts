@@ -1,4 +1,4 @@
-// One setting the user changes in quick moves (the Inbox's order, starred models, default effort). A move shows at
+// One setting the user changes in quick moves (starred models, default effort). A move shows at
 // once and is saved behind it: one `settings.update` at a time, and moves made meanwhile go out
 // together as the next one. A save the engine refuses is dropped and said, never sent again.
 import type { SettingsPatch } from "@mythra/protocol";

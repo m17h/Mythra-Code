@@ -1,24 +1,11 @@
 // @vitest-environment happy-dom
 // The Inbox hears its keys on the whole page, so the risk is taking one that isn't its own: a letter
 // typed in a field, a key meant for the dialog on top, an answer to a request from a field beside it,
-// from a key held down or from a second quick press (that one allowed a command nobody had read). And
-// the order is saved behind the user's moves: the last one wins, and a save the engine refuses is
-// said and never sent again.
-import { type MythraClient, selectSettings } from "@mythra/client";
-import {
-  connectToFake,
-  FakeEngine,
-  FakeRpcError,
-  makeSettings,
-  waitFor,
-} from "@mythra/client/test-support";
-import type { InboxSettings } from "@mythra/protocol";
+// from a key held down or from a second quick press (that one allowed a command nobody had read).
 import { act, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { EngineContext } from "../data/hooks.ts";
-import { useInboxPrefs } from "./prefs.ts";
-import type { Stop } from "./stops.ts";
+import type { Stop } from "./model.ts";
 import { useInboxKeys } from "./useInboxKeys.ts";
 import { useSelection } from "./view.ts";
 
@@ -38,8 +25,8 @@ afterEach(async () => {
 });
 
 const STOPS: Stop[] = [
-  { id: "a", type: "row", section: "needs" },
-  { id: "b", type: "row", section: "needs" },
+  { id: "a", section: "needs" },
+  { id: "b", section: "needs" },
 ];
 
 function Page({ did, dialog }: { did: (what: string) => void; dialog: boolean }) {
@@ -49,8 +36,7 @@ function Page({ did, dialog }: { did: (what: string) => void; dialog: boolean })
     selected: "a",
     move: (id) => did(`to ${id}`),
     fold: () => did("fold"),
-    isOpen: () => false,
-    more: () => did("more"),
+    open: false,
     act: (action) => did(action),
     card: () => ({
       ...{ id: "req_1", about: "" },
@@ -96,6 +82,7 @@ it.each<[string, string, KeyboardEventInit, string[]]>([
   ["the answer, held", "body", { ...ctrl("Enter"), repeat: true }, []],
   ["the answer from a field beside it", "#rename", ctrl("Enter"), []],
   ["deny while typing", "#field", ctrl("Backspace"), []],
+  ["seen from the page", "body", { key: "s", code: "KeyS" }, ["seen"]],
   ["archive, held", "body", { key: "e", repeat: true }, []],
 ])("%s", async (_, from, init, expected) => {
   const did: string[] = [];
@@ -119,7 +106,7 @@ it.each<[string, string, KeyboardEventInit, string[]]>([
   expect(did).toEqual([]);
 });
 
-const ASKS = ["a", "b", "c", "d"].map((id): Stop => ({ id, type: "row", section: "needs" }));
+const ASKS = ["a", "b", "c", "d"].map((id): Stop => ({ id, section: "needs" }));
 const nothing = () => {};
 
 /** Answering a request takes its row away, and the page selects the next. */
@@ -132,8 +119,8 @@ function Asks({ did }: { did: (what: string) => void }) {
     setStops((s) => s.filter((x) => x.id !== id));
   };
   useInboxKeys(page, {
-    ...{ stops, selected: id, move, seen, isOpen: () => false },
-    ...{ fold: nothing, more: nothing, act: nothing, help: nothing },
+    ...{ stops, selected: id, move, seen, open: false },
+    ...{ fold: nothing, act: nothing, help: nothing },
     card: () => ({ id: `req_${id}`, about: "", allow: { label: "Allow once", run: allow } }),
   });
   return <div ref={page} />;
@@ -158,52 +145,4 @@ it("a second quick press isn't for the request that took the answered one's plac
   await press(50, { key: "j" });
   await press(50, ctrl("Enter"));
   expect(did).toEqual(["allow a", "allow b", "allow d"]);
-});
-
-let inbox: ReturnType<typeof useInboxPrefs>;
-function Prefs() {
-  inbox = useInboxPrefs();
-  return inbox.error;
-}
-
-it("saves moves in turn, the last one wins, and never sends a refused one again", async () => {
-  const engine = new FakeEngine();
-  engine.put("settings", makeSettings());
-  let refuse = false;
-  engine.handle("settings.update", (args, ctx) => {
-    if (refuse) throw new FakeRpcError("INVALID_STATE", "The settings file is read-only.");
-    ctx.update("settings", "_", args.patch as Record<string, unknown>);
-    return {};
-  });
-  const client: MythraClient = connectToFake(engine).client;
-  await act(async () =>
-    root.render(
-      <EngineContext value={client}>
-        <Prefs />
-      </EngineContext>,
-    ),
-  );
-  await act(() => waitFor(client, (s) => s.topics.get("settings")?.phase === "live"));
-  const sent = () =>
-    engine.requests
-      .filter((r) => r.method === "settings.update")
-      .map((r) => (r.params.args as { patch: { inbox: unknown } }).patch.inbox);
-  const pins = (...pinned: string[]) => ({ pinned, order: [] }) as unknown as InboxSettings;
-
-  await act(async () => {
-    inbox.save(pins("thr_A"));
-    inbox.save(pins("thr_A", "thr_B"));
-    inbox.save(pins("thr_B"));
-  });
-  await act(() => waitFor(client, (s) => selectSettings(s)?.inbox?.pinned[0] === "thr_B"));
-  expect(sent()).toEqual([pins("thr_A"), pins("thr_B")]);
-  expect(inbox.prefs).toEqual(pins("thr_B"));
-
-  refuse = true;
-  await act(async () => inbox.save(pins()));
-  while (!inbox.error) await act(async () => {});
-  expect(inbox.error).toContain("read-only");
-  expect(inbox.prefs).toEqual(pins("thr_B"));
-  expect(sent()).toHaveLength(3);
-  client.close();
 });

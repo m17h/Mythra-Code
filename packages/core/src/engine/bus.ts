@@ -85,6 +85,7 @@ const WHILE_DRAINING: ReadonlySet<string> = new Set([
   "review.cancel",
   "terminal.close",
   "draft.set",
+  "thread.seen",
   "engine.drain",
 ]);
 

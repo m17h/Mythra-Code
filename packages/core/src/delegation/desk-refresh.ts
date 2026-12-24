@@ -1,4 +1,4 @@
-// Follow-ups and wakes are written on the global lane, outside any thread's step, but the Desk
+// Follow-ups, wakes and sub-agents' tasks are written on the global lane, outside any thread's step, but the Desk
 // derives the owning thread's entries from them in that thread's steps (engine/desk-follow-ups.ts).
 // So a lane transaction that writes them names the owner threads (`touchDesk`); `commit` reads
 // their follow-up Desk state before it commits and then runs a step on each owner that publishes
@@ -19,7 +19,7 @@ export interface DeskCore {
 
 const touched = new WeakMap<Tx, Set<string>>();
 
-/** This transaction changes a follow-up or a wake that `threadId` owns. */
+/** This transaction changes a follow-up or a wake that `threadId` owns, or ends a sub-agent of its. */
 export function touchDesk(tx: Tx, threadId: string): void {
   const set = touched.get(tx) ?? new Set<string>();
   set.add(threadId);

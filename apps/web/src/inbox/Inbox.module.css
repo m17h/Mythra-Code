@@ -58,7 +58,6 @@
 }
 
 .list {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
@@ -91,30 +90,6 @@
   margin-top: 2px;
 }
 
-/* An attempt under its task (InboxList.tsx › Task): one line, as in any list. */
-.attempt {
-  padding-block: calc((var(--row-h) - var(--lh-row)) / 2);
-}
-
-/* Room for most models' names, so where each attempt stands lines up. */
-.attempt b {
-  display: inline-block;
-  min-width: 72px;
-}
-
-/* The answered row slides 16 px left and fades; the rest close the gap after it (departing.ts). */
-.row[data-leaving] {
-  pointer-events: none;
-  animation: leave var(--dur-exit) var(--ease-in) forwards;
-}
-
-@keyframes leave {
-  to {
-    opacity: 0;
-    transform: translateX(calc(var(--sp-16) * -1));
-  }
-}
-
 .main {
   flex: 1;
   min-width: 0;
@@ -130,10 +105,6 @@
   color: var(--text-1);
 }
 
-.line b {
-  font-weight: var(--fw-semibold);
-}
-
 .ell {
   min-width: 0;
   overflow: hidden;
@@ -141,8 +112,19 @@
   white-space: nowrap;
 }
 
-.what {
-  color: var(--text-2);
+.row[data-unseen] .name {
+  font-weight: var(--fw-semibold);
+}
+
+.project {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
 }
 
 .age {
@@ -160,6 +142,10 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
   color: var(--text-3);
+}
+
+.reason {
+  color: var(--text-2);
 }
 
 /* Row actions float over the age on hover, so every age lines up on the right edge. Their backing
@@ -194,10 +180,6 @@
 }
 
 /* ── The selected request: the request card, as in a thread ── */
-
-.attempt.req {
-  margin-block: var(--sp-4);
-}
 
 .req,
 .req:hover,

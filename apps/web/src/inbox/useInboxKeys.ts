@@ -4,20 +4,17 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { matches, typingTarget } from "../ui/keys.ts";
 import { ROW_KEYS, type RowAction } from "./keys.ts";
-import { step } from "./model.ts";
-import { FOLDED, type SectionKind } from "./order.ts";
+import { FOLD, type Stop, step } from "./model.ts";
 import type { CardKeys } from "./RequestCard.tsx";
-import { foldId, type Stop } from "./stops.ts";
 
 export interface InboxKeyTarget {
   stops: readonly Stop[];
   selected: string | null;
   /** Moves the selection, and focus with it. */
   move: (id: string | null) => void;
-  /** Opens or closes a folded section. */
-  fold: (kind: SectionKind, open: boolean) => void;
-  isOpen: (kind: SectionKind) => boolean;
-  more: (kind: SectionKind) => void;
+  /** Whether Working is unfolded, and the way to change that. */
+  open: boolean;
+  fold: (open: boolean) => void;
   /** On the selected row. */
   act: (action: RowAction) => void;
   card: () => CardKeys | null;
@@ -30,10 +27,7 @@ const OVER = '[role="dialog"], [role="menu"], [role="alertdialog"]';
 /** A dialog that is open, not one still playing its exit. */
 const DIALOG = '[data-state="open"] > [aria-modal="true"]';
 const LETTERS = new Map<string, RowAction>(
-  (["thread", "receipt", "land", "archive", "pin"] as const).map((a) => [
-    ROW_KEYS[a].toLowerCase(),
-    a,
-  ]),
+  (["receipt", "seen", "archive"] as const).map((a) => [ROW_KEYS[a].toLowerCase(), a]),
 );
 
 export function useInboxKeys(page: RefObject<HTMLElement | null>, target: InboxKeyTarget) {
@@ -62,8 +56,6 @@ export function useInboxKeys(page: RefObject<HTMLElement | null>, target: InboxK
       if (typingTarget(on)) return;
       if (matches(e, "Ctrl+Backspace")) return answer("deny");
       const here = on === document.body || root.contains(on);
-      if (matches(e, ROW_KEYS.up)) return here ? run(() => t.act("up")) : undefined;
-      if (matches(e, ROW_KEYS.down)) return here ? run(() => t.act("down")) : undefined;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "?") return e.repeat ? undefined : run(t.help);
       if (e.shiftKey) return;
@@ -77,27 +69,20 @@ export function useInboxKeys(page: RefObject<HTMLElement | null>, target: InboxK
       if (key === "End") return run(() => t.move(ids.at(-1) ?? null));
       const stop = t.stops.find((s) => s.id === t.selected);
       if (!stop) return;
-      if (key === "ArrowRight" && stop.type === "fold") {
-        return run(() =>
-          t.isOpen(stop.section) ? t.move(step(ids, stop.id, 1)) : t.fold(stop.section, true),
-        );
+      const head = stop.id === FOLD;
+      if (key === "ArrowRight" && head) {
+        return run(() => (t.open ? t.move(step(ids, FOLD, 1)) : t.fold(true)));
       }
       // Back out as in a tree: from a row to its section's head, and from there it folds.
-      if (key === "ArrowLeft" && FOLDED.has(stop.section)) {
-        return run(() =>
-          stop.type === "fold" ? t.fold(stop.section, false) : t.move(foldId(stop.section)),
-        );
+      if (key === "ArrowLeft" && stop.section === "working") {
+        return run(() => (head ? t.fold(false) : t.move(FOLD)));
       }
       if (e.repeat) return;
       // A focused button or link takes its own Enter.
       if (key === "Enter" && !on?.closest("button, a, input, textarea, select")) {
-        return run(() => {
-          if (stop.type === "row") t.act("open");
-          else if (stop.type === "more") t.more(stop.section);
-          else t.fold(stop.section, !t.isOpen(stop.section));
-        });
+        return run(() => (head ? t.fold(!t.open) : t.act("open")));
       }
-      const action = stop.type === "row" ? LETTERS.get(key) : undefined;
+      const action = head ? undefined : LETTERS.get(key);
       if (action) run(() => t.act(action));
     };
     document.addEventListener("keydown", onKey);

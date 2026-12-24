@@ -35,7 +35,7 @@ fn finished(turn: &str, thread: &str, outcome: &str) -> Value {
     })
 }
 fn up(value: Value) -> Value {
-    let kind = if value["outcome"].is_null() {
+    let kind = if value["bucket"].is_u64() {
         "deskEntry"
     } else {
         "finishedWork"
@@ -132,6 +132,19 @@ fn what_was_there_at_start_up_is_never_told() {
     assert_eq!(labels(desk.snapshot(&after, &away())), ["Interrupted"]);
 }
 
+/// The tray says what the Inbox in the sidebar does.
+#[test]
+fn the_count_is_what_the_user_has_not_seen() {
+    let mut desk = started();
+    let mut seen = approval("r1", "t1");
+    seen["seen"] = true.into();
+    let review = entry("review:t2", "t2", 3, "readyToReview", "u2");
+    let done = entry("finished:u3", "t3", 3, "finished", "u3");
+    let ops = json!([up(seen), up(approval("r2", "t4")), up(review), up(done)]);
+    desk.delta(&ops, &away());
+    assert_eq!(desk.count(), 2);
+}
+
 #[test]
 fn nothing_is_told_about_what_the_user_is_looking_at() {
     let news = json!([
@@ -180,6 +193,13 @@ fn a_follow_up_is_a_run_after_finished_work_not_one_a_sub_agent_woke() {
         tell(json!([up(finished("u3", "t1", "completed"))])),
         ["Finished"]
     );
+    // The same while the Inbox lists it as working, which changes the entry in place.
+    tell(json!([up(running("t2", "u1"))]));
+    let mut waits = running("t2", "u1");
+    waits["detail"] = "waitingChildren".into();
+    waits["refs"] = json!({});
+    assert!(tell(json!([up(waits)])).is_empty());
+    assert!(tell(json!([up(running("t2", "u2"))])).is_empty());
     // Something it was waiting for woke it.
     assert_eq!(
         tell(json!([up(running("t1", "u4"))])),

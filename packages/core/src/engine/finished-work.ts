@@ -1,7 +1,8 @@
 // What just ended on a thread, for notifications (protocol.md §5.10). A run ends in several steps: its
 // turn, its Receipt, then each of its checks. Only the engine knows which of them is the last, so it
-// says so once instead of letting clients guess it from Desk entries that come and go. Nothing here
-// is stored: the ids are the run's own, so whoever shows one can tell it has shown it before.
+// says so once instead of letting clients guess it from Desk entries that come and go. The ids are the
+// run's own, so whoever shows one can tell it has shown it before. The thread keeps the last one until
+// the user has seen it (attention.ts), for the Inbox.
 import { attemptTitle, type CheckRun, type FinishedWork, type Turn } from "@mythra/protocol";
 import { TERMINAL_SQL } from "../delegation/tasks.ts";
 import type { Store } from "../store/store.ts";
@@ -111,6 +112,7 @@ export async function announceFinished(
   const subAgents = await subAgentsAtWork(store, s.thread.id);
   const work = finishedWork(s.view, ended, { subAgents, at: s.at });
   if (!work) return;
+  s.finished(work);
   s.tx.change({ op: "upsert", ref: { type: "finishedWork", id: work.id }, value: work }, ["desk"]);
 }
 

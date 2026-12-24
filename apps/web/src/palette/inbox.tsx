@@ -3,18 +3,15 @@
 import { useRef } from "react";
 import { type CurrentInbox, currentInbox } from "../inbox/current.ts";
 import { HELP_KEY, ROW_KEYS, type RowAction } from "../inbox/keys.ts";
-import { ACTION_ICON, actionLabel } from "../inbox/RowMenu.tsx";
+import { ACTIONS } from "../inbox/RowMenu.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import type { PaletteItem } from "./types.ts";
 
 /** In the order they're offered: what the footer says Enter does, and other words that find it. */
 const OFFERED: readonly [action: RowAction, verb: string, ...words: string[]][] = [
+  ["open", "open", "inbox"],
   ["receipt", "open", "review", "inbox"],
-  ["thread", "open", "inbox"],
-  ["land", "choose how", "merge", "pull request", "inbox"],
-  ["pin", "pin", "keep on top", "inbox"],
-  ["up", "move", "reorder", "order", "inbox"],
-  ["down", "move", "reorder", "order", "inbox"],
+  ["seen", "mark", "read", "done", "inbox"],
   ["archive", "archive", "put away", "inbox"],
 ];
 
@@ -49,21 +46,21 @@ export function useInboxItems(): PaletteItem[] {
   const inbox = currentInbox();
   const answers = useAnswers(inbox);
   if (!inbox) return [];
-  const { row, pinned } = inbox;
+  const { row } = inbox;
   const items = row
     ? OFFERED.map(([id, verb, ...keywords]): PaletteItem => {
         const off = inbox.off(row, id);
         return {
           id: `action:inbox-${id}`,
           group: "Actions",
-          label: actionLabel(row, id, pinned),
+          label: ACTIONS[id].label,
           sub: row.title,
-          icon: <Icon name={ACTION_ICON[id]} size={16} />,
+          icon: <Icon name={ACTIONS[id].icon} size={16} />,
           keys: ROW_KEYS[id],
           keywords,
           suggested: off === null,
           primary: {
-            label: id === "pin" && pinned ? "unpin" : verb,
+            label: verb,
             run: () => inbox.act(row, id),
             disabled: off ?? undefined,
           },

@@ -1,17 +1,14 @@
 // What the Inbox reads besides the Desk: the threads of entries that need you (for the request
-// itself, the agent's name and the revision held results are delivered at), kept open only while
+// itself and the revision held results are delivered at), kept open only while
 // those entries are on screen.
 import type { EntityOf } from "@mythra/client";
-import { attemptTitle, type ProviderId, type ThreadId } from "@mythra/protocol";
-import { useEffect, useMemo, useRef } from "react";
-import { agentName } from "../composer/binding.ts";
-import { useModels } from "../composer/useModels.ts";
+import { attemptTitle, type ThreadId } from "@mythra/protocol";
+import { useEffect, useRef } from "react";
 import { useCanCall, useCommand } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
 import { bumpThreads } from "../frame/clock.ts";
 import { callFailure } from "../settings/data.ts";
 import { useToast } from "../ui/Toast.tsx";
-import type { InboxRow } from "./order.ts";
 import type { CardKeys } from "./RequestCard.tsx";
 
 /** Opens the thread topic of each id (shared with any other view that has it open). */
@@ -25,29 +22,6 @@ export function useThreadTopics(threadIds: readonly string[]) {
       for (const s of subs) s.unsubscribe();
     };
   }, [client, key]);
-}
-
-/** "Opus 5.5" for each row's model, by thread id; absent until the engine says. */
-export function useAgentNames(rows: readonly InboxRow[]): ReadonlyMap<string, string> {
-  const threads = useSelector((s) => s.entities.thread);
-  const bound = useMemo(
-    () =>
-      rows.flatMap((r) => {
-        const thread = threads.get(r.threadId ?? "") ?? r.thread;
-        return thread ? [thread] : [];
-      }),
-    [threads, rows],
-  );
-  const providers = useMemo(
-    () => [...new Set(bound.map((t) => t.binding.provider))].sort() as ProviderId[],
-    [bound],
-  );
-  const models = useModels(providers);
-  return useMemo(
-    () =>
-      new Map(bound.map((t) => [t.id, agentName(models.get(t.binding.provider), t.binding.model)])),
-    [bound, models],
-  );
 }
 
 export interface HeldActions {

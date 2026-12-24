@@ -1,25 +1,30 @@
 import { type EntityOf, selectDesk } from "@mythra/client";
 import { useMemo } from "react";
+import { inboxSections, isUnseen } from "../inbox/model.ts";
 import { useDesk, useSelector } from "./hooks.ts";
+import { seeing } from "./seeing.ts";
+import { useValue } from "./value.ts";
 
-/** The frame's live facts: the Inbox count, agents at work, usage today. */
+/** The frame's live facts: the Inbox, its count, agents at work, usage today. */
 
 type DeskEntry = EntityOf<"deskEntry">;
 
-/**
- * What waits on you: the Desk's "needs you" bucket. Only a thread's own agent can be here; a
- * sub-agent's requests go to its parent agent (decisions/0006), so entries carrying a parent are
- * left out even if an engine sent one.
- */
-function needsYou(entries: readonly DeskEntry[]): DeskEntry[] {
-  return entries.filter((e) => e.bucket === 1 && !e.parentThreadId);
-}
-
+/** What the Inbox holds (inbox/model.ts), and how much of it the user hasn't seen: its count. */
 export function useInbox() {
   const { entries, status } = useDesk();
-  const needs = useMemo(() => needsYou(entries), [entries]);
-  return { entries, needs, status };
+  const inFront = useValue(seeing);
+  const sections = useMemo(() => inboxSections(entries), [entries]);
+  const unseen = useMemo(
+    () =>
+      [...sections.needs, ...sections.finished].filter((e) => isUnseen(e) && e.threadId !== inFront)
+        .length,
+    [sections, inFront],
+  );
+  return { ...sections, unseen, status };
 }
+
+/** The count in words, for the sidebar, the toolbar and Ctrl+K. */
+export const unseenWords = (n: number) => `${n} ${n === 1 ? "waits" : "wait"} for you`;
 
 /** Desk entries by thread, for the sidebar's glyphs. */
 export function useDeskByThread(): ReadonlyMap<string, DeskEntry[]> {

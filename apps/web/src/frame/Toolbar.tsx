@@ -5,7 +5,7 @@ import { goBack } from "../agents/back.ts";
 import { useAgentsAtWork } from "../agents/data.ts";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { userProjects } from "../data/chats.ts";
-import { useDeskByThread, useInbox } from "../data/frame.ts";
+import { unseenWords, useDeskByThread, useInbox } from "../data/frame.ts";
 import { useProjects, useSelector, useThreadUnavailable } from "../data/hooks.ts";
 import { TitleButton } from "../thread-about/TitleButton.tsx";
 import { CountPill } from "../ui/Badge.tsx";
@@ -25,7 +25,7 @@ import { threadGlyph } from "./threads.ts";
 export function Toolbar() {
   const frame = useFrame();
   const navigate = useNavigate();
-  const { needs } = useInbox();
+  const { unseen } = useInbox();
   const params = useParams({ strict: false }) as {
     projectId?: string;
     threadId?: string;
@@ -61,14 +61,14 @@ export function Toolbar() {
             <IconButton
               className={styles.arrive}
               icon="inbox"
-              label={needs.length ? `Inbox, ${needs.length} need you` : "Inbox"}
+              label={unseen ? `Inbox, ${unseenWords(unseen)}` : "Inbox"}
               tip="Inbox"
               kbd="Ctrl+1"
               onClick={() => void navigate({ to: "/inbox" })}
             >
-              {needs.length > 0 && (
-                <span key={needs.length} className={styles.badge}>
-                  {needs.length}
+              {unseen > 0 && (
+                <span key={unseen} className={styles.badge}>
+                  {unseen}
                 </span>
               )}
             </IconButton>

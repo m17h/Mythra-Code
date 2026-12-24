@@ -91,7 +91,7 @@ under **Who pays**. If it costs extra, or may use up your plan, Mythra
 ## Keep it, then land it
 
 1. **Keep A** saves the work as a commit on the attempt's own branch. Nothing is merged or sent anywhere.
-2. **Land** puts it where you want it. You can also do this from **Ready to land** in your Inbox.
+2. **Land** puts it where you want it.
    - **Merge into my branch** puts it on the branch the thread started from, on this computer.
      Nothing is pushed. If the branch is on GitHub too, **Push to GitHub** appears afterwards, for when you want it there.
    - **Push and open a pull request** sends it to GitHub for review. You need to be signed in to GitHub; if you
@@ -119,4 +119,4 @@ removed and what was kept.
 ## Not using it?
 
 - **Discard A** records that you won't keep it. Nothing is deleted.
-- **Mark reviewed** only says that you've looked. It takes the work off **Ready to review** in your Inbox.
+- **Mark reviewed** only says that you've looked. The thread no longer shows as ready to review.

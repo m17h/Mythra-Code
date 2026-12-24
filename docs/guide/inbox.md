@@ -1,26 +1,24 @@
 # Inbox
 
-Every task from every project in one list, with what's waiting for you on top. The number beside **Inbox** in
-the sidebar is how many things need you.
+The threads that want something from you, from all your projects. A thread shows up when it has a question, needs
+your approval or has finished, and it goes away once you've dealt with it. The number beside **Inbox** in the
+sidebar is how many are waiting that you haven't seen yet.
 
-![The Inbox: a pinned task, then what needs you, with a task's two attempts and a command to allow](images/inbox.png)
+![The Inbox: a question, more threads with a question or an approval, then finished work](images/inbox.png)
 
 ## What's in it
 
-| Section | What's there | What to do |
+| Section | What's there | When it leaves |
 | --- | --- | --- |
-| **Needs you** | An agent asks permission or has a question, or a message is on hold. | Answer right there, or open the thread to see more first. |
-| **Failed checks** | Work that finished, but a check failed. | Press **Open Receipt** to see what failed. |
-| **Ready to review** | Work that finished and is ready for you to look at. | Press **Open Receipt**. |
-| **Ready to land** | Work you kept that isn't in your project yet. | Press **Land…** and choose how. |
-| **Running** | Agents at work right now. | Nothing. Open it if you're curious. |
-| **Follow-ups waiting** | Threads where an agent is waiting to look at something again later. | Nothing. |
-| **Idle** | The rest of your projects' threads, the latest first. | Nothing. |
+| **Needs you** | An agent asks permission or has a question, or a message is on hold. Answer right there, or open the thread to see more first. | When you've answered. |
+| **Finished** | Work that's done, or that failed. | When you've seen the thread. |
+| **Working** | Every thread that's working now, also one that waits for its helper agents. | When it stops working. |
 
-The last three are folded, because nothing in them waits for you. Press one to open it.
+**Working** is folded, because nothing in it waits for you. Press it to open it. Mythra remembers whether you left it
+open.
 
-If you tried more than one approach, the attempts (A, B and so on) stand together under their task. Press
-**Open Receipt** on the task to see them side by side.
+You don't have to open finished work from here. Look at the thread in the sidebar, or open its Receipt, and it leaves
+the Inbox too. If you don't need to look, point at it and press ✓ (**Mark as seen**).
 
 Did something finish, fail or stop to ask you while Mythra was closed? Then it opens on the Inbox, and not where
 you left off.
@@ -31,38 +29,25 @@ After a restart or a crash, two things can be held for you:
   [What the choices mean](threads.md#if-mythra-or-your-computer-stopped).
 - **Results** from helper agents. **Deliver** passes them to the agent. **Dismiss** lets them go.
 
-## Change the order
-
-In the sections that wait for you, what has waited longest comes first. To change that, point at a task and
-press ⋯:
-
-- **Pin on top** keeps it above everything else until you **Unpin** it.
-- **Move up** and **Move down** change its place in its section. **Back to the default order**, at the top of the
-  page, takes your moves back.
-
 ## Use it without the mouse
 
 | Keys | What they do |
 | --- | --- |
 | `Ctrl+1` | Open the Inbox |
 | `J` and `K`, or the arrow keys | Move down and up |
-| `Enter` | Open its Receipt, or else its thread |
+| `Enter` | Open its thread |
+| `R` | Open its Receipt |
 | `Ctrl+Enter` | Allow once, or send what's held |
 | `Ctrl+Backspace` | Deny, or drop what's held |
-| `L` | Land work you kept. It asks how first |
+| `S` | Mark finished work as seen |
 | `E` | Archive the thread |
-| `P` | Pin on top, or unpin |
 | `?` | Show all the keys, like the **Shortcuts** button |
 
 After you answer, the next one is selected. A second quick press does nothing, so you don't allow that one by
 accident.
 
-## When you've dealt with something
-
-It moves down the list by itself. Work you **Keep** goes to **Ready to land**. Work you land, **Discard** or
-**Mark reviewed** goes to **Idle**. To take a thread off the list, archive it.
-
-Opening something never accepts it.
+Seeing finished work never accepts it. It stays ready to review in the sidebar until you **Keep** or **Discard**
+it on its [Receipt](receipts.md).
 
 ## Free up disk space
 

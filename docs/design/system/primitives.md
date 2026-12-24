@@ -150,8 +150,7 @@ and tabular.
 | Sidebar in edit mode (M3.30) | checkbox · glyph (or a project's tile) · title · age; the whole row is the checkbox (`role="checkbox"`, `aria-checked` true, false or mixed), Space or Enter toggles; no hover actions; a picked row reads in `--text-1` with no fill, so it never passes for the current page |
 | Agents panel | two lines: glyph · name (`--text-1`) · coarse age ("3m"); then provider logo · model · what it's doing now (`--text-3`, one line, cut with tooltip) |
 | Agents record | 30 px: glyph · name · model · time or state · › |
-| Inbox | `--list-pad-y`, glyph · "**who** what" · where · age; its likely action and ⋯ float over the age on hover and on the selected row |
-| Attempt in the Inbox | `--row-h`, under its task's row: glyph · letter tile · provider logo · **model** · state in words · age |
+| Inbox | two lines: glyph · **title** (semibold until seen) · project · age; then why it's here · detail (`--text-3`, one line). Open Receipt, Mark as seen and ⋯ float over the age on hover and on the selected row |
 
 States: default · hover (`--fill-hover`) · current or selected (`--fill-selected`, `--text-1`,
 `aria-current` or `aria-selected`) · focus · needs you (the accent dot in the glyph column, the only
@@ -201,7 +200,8 @@ record, the panel, the palette and About this thread. A changed glyph pops in (`
 
 - **Count pill** (Agents button): `--badge-h` 18, `--r-full`, `--fill-quiet`, `--fs-meta` semibold,
   `--text-2`, tabular. Neutral: agents never need you. No pill at zero.
-- **Inbox count**: bare text, `--fs-meta` semibold, `--accent-text`. The only accent in the sidebar.
+- **Inbox count**: what waits and hasn't been seen, as bare text, `--fs-meta` semibold, `--accent-text`. The
+  only accent in the sidebar. Nothing at zero.
 - **Tag** ("API key", "own worktree"): `--fs-meta`, `--text-3`, `--fill-quiet`, `--r-xs`, 2 × 6 px.
   Never a decorative status pill (rule 1).
 - A count change pops (`--spring-pop`).
