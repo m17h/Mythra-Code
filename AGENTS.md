@@ -102,6 +102,22 @@ These rules apply to every agent and every session, whatever the provider. `CLAU
   `latest.json` endpoint, and NSIS in `currentUser` mode. A continuity test checks them byte for
   byte. Dev builds and betas use their own identities (betas: `com.mythra.code.beta`).
 
+## Mythra Work's About page
+
+- **The "About Mythra Code" page in Mythra Work isn't in this repo.** It's `mythra-code/` (an
+  `about.json` and WebP screenshots) in the public repo
+  [`m17h/Mythra-About`](https://github.com/m17h/Mythra-About), locally
+  `C:\Users\puzzl\.t3\projects\mythra-about`, where every app's page lives because some app repos are
+  private. Format and limits: its README.
+- **Check it** after a release that adds, removes or renames features, or changes platforms,
+  requirements or UI the screenshots show. [Releasing](docs/operations/releasing.md) step 1 has the reminder.
+- **Update it:** edit the folder, run `npm run about -- check C:\Users\puzzl\.t3\projects\mythra-about`
+  from Mythra Work's repo (`C:\Users\puzzl\.t3\projects\mythra-work`), commit, and push Mythra-About's
+  `main`. That push publishes it; do it when Morgan asked for the change. Work shows it after its next
+  update check (GitHub can take about five minutes). It never needs a release of Work or of Mythra Code.
+- **A page for a version that isn't out yet** sets `appliesFrom` to that version; Work keeps the old
+  page until it's out. Screenshots are real UI with demo data only, never real names, paths or keys.
+
 ## Build hygiene
 
 This PC must not slowly fill up with build output.
