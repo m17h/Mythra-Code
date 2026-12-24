@@ -68,6 +68,9 @@ function picture(name) {
 /** The app window's own picture. */
 export const capture = (name, step) => windows("capture", step, picture(name));
 
+/** What the app window shows now (drawn.mjs), and its picture. `null` without a window. */
+export const look = (step, shot) => windows("look", step, picture(shot));
+
 /** Presses `button` if a message box with it is open now. Returns what the box said. */
 export async function press(button, step, shot) {
   const box = await windows("dialog", step, { Button: button, ...picture(shot) });
@@ -169,13 +172,24 @@ export async function uninstallWithData(step, shots) {
   return { box, question: question.texts.join("\n") };
 }
 
+/** Whether `path` could be deleted. The web view closes after the app, and writes until it has. */
+function removed(path, step) {
+  try {
+    rmSync(path, { recursive: true, force: true });
+    return true;
+  } catch (e) {
+    if (!["ENOTEMPTY", "EBUSY", "EPERM"].includes(e.code)) throw e;
+    step.log.write(`not yet: ${e.message}\n`);
+  }
+}
+
 /** Uninstalls the app and deletes its data: nothing of it is left on this PC. */
 export async function removeEverything(step) {
   await uninstall(step);
   for (const path of [installDir, ...leftovers()]) {
     if (!existsSync(path)) continue;
     step.log.write(`removing ${path}\n`);
-    rmSync(path, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+    await until(() => removed(path, step), step);
   }
   for (const key of KEYS) await reg(["delete", key, "/f"], step);
   await removeKeys();

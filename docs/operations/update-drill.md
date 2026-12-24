@@ -34,10 +34,28 @@ and an API key. Its window's files aren't stand-ins: 1.37.3 makes them itself, i
 "Works" means each time: Windows lists the new version, the window is open, the engine answers `/health`
 as that version, and both the window and the tray are connected to it.
 
+After each step that opens the app, a step of its own checks that **the window shows its screen**, since a
+connected window can still be blank (PLATFORM-048):
+
+- **What it should show:** the welcome, playing, where 2.0 has no data yet (after 1.37.3 and after the fresh
+  install). Otherwise the main window, with the drill's project in the sidebar. The drill ends the first-run setup
+  itself once it has made its thread.
+- **How it looks:** it takes two pictures of the window's own pixels, 0.7 seconds apart, and leaves out the edges,
+  where the window's buttons are. Something other than the background has to be drawn, and in the welcome something
+  has to move. The screen's parts have to be there too, by the names a screen reader gets. The build is a normal
+  one, with no debugging port.
+- **In front:** if another program is in front, the drill opens the app a second time, which brings its window
+  forward as it does for a user. It never clicks or types in the page, because a click hid the bug this looks for.
+- **Which way it opened:** the line under the step says whether it opened behind another window. Only then does it
+  prove PLATFORM-048, so keep another program in front (the terminal is enough).
+- **If it fails:** the step stops after a minute. Its log ends with what was missing at each look, and the picture in
+  `shots` is the last look.
+
 - **It takes** about 10 minutes, nearly all of it building. The first run also builds 1.37.3, which takes
   about 20 more; that installer is kept. `--reuse` skips the 2.0 builds and drills the last run's.
-- **It uses the screen** for about two minutes: the app opens, updates and closes by itself, and its
-  messages are answered for you. Pictures go to `%LOCALAPPDATA%\mythra-dev\staging\shots\`.
+- **It uses the screen** for about two minutes: the app opens, comes to the front, updates and closes by
+  itself, and its messages are answered for you. If you go to another window during a check, it comes forward
+  again. Pictures go to `%LOCALAPPDATA%\mythra-dev\staging\shots\`.
 - **Close the real app and the beta first.** Whatever they write meanwhile counts as changed in the last
   step.
 - **If a step fails**, it prints its name and log and leaves everything as it was at that moment.

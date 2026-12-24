@@ -37,6 +37,7 @@ public static class Screen {
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
   [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
 
   public static List<Window> Of(HashSet<uint> pids) {
     var found = new List<Window>();
@@ -71,18 +72,59 @@ public static class Screen {
   }
 
   // The window's own pixels, wherever it is: nothing else on the screen is in the picture.
-  public static void Capture(long handle, string file) {
+  static Bitmap Picture(long handle) {
     SetThreadDpiAwarenessContext((IntPtr)(-4));
     Rect r;
     GetWindowRect((IntPtr)handle, out r);
-    using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top))
+    var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top);
     using (var graphics = Graphics.FromImage(bitmap)) {
       var dc = graphics.GetHdc();
       PrintWindow((IntPtr)handle, dc, 2);
       graphics.ReleaseHdc(dc);
-      bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+    }
+    return bitmap;
+  }
+
+  public static void Capture(long handle, string file) {
+    using (var bitmap = Picture(handle)) bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+  }
+
+  static bool Differ(Color a, Color b) {
+    return Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 24;
+  }
+
+  // Two pictures, `wait` ms apart, of the middle of the window (the buttons in its corner are there
+  // even when the page is blank). In thousandths of it: what isn't the background, which is its most
+  // common colour, and what changed in between. Saves the second.
+  public static int[] Look(long handle, int wait, string file) {
+    using (var first = Picture(handle)) {
+      System.Threading.Thread.Sleep(wait);
+      using (var second = Picture(handle)) {
+        if (file != null) second.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        var colours = new Dictionary<int, int>();
+        var points = new List<Color[]>();
+        for (int y = second.Height / 8; y < second.Height * 7 / 8; y += 2)
+          for (int x = second.Width / 8; x < second.Width * 7 / 8; x += 2) {
+            if (x >= first.Width || y >= first.Height) continue;
+            var now = second.GetPixel(x, y);
+            points.Add(new[] { first.GetPixel(x, y), now });
+            int n;
+            colours.TryGetValue(now.ToArgb(), out n);
+            colours[now.ToArgb()] = n + 1;
+          }
+        int most = 0, ground = 0, drawn = 0, moved = 0;
+        foreach (var c in colours) if (c.Value > most) { most = c.Value; ground = c.Key; }
+        foreach (var p in points) {
+          if (Differ(p[1], Color.FromArgb(ground))) drawn++;
+          if (Differ(p[0], p[1])) moved++;
+        }
+        var all = Math.Max(1, points.Count);
+        return new[] { drawn * 1000 / all, moved * 1000 / all };
+      }
     }
   }
+
+  public static bool InFront(long handle) { return GetForegroundWindow() == (IntPtr)handle; }
 }
 '@
 
@@ -207,6 +249,18 @@ switch ($Action) {
     $main = [Screen]::Of($pids) | Where-Object { $_.Class -eq 'Tauri Window' } | Select-Object -First 1
     if (!$main) { throw 'the app has no window' }
     [Screen]::Capture($main.Handle, $File)
+  }
+  # What the app window shows: how much is drawn, how much of it moves, and the names of its parts.
+  'look' {
+    $main = [Screen]::Of($pids) | Where-Object { $_.Class -eq 'Tauri Window' } | Select-Object -First 1
+    if (!$main) { 'null'; return }
+    $drawn, $moved = [Screen]::Look($main.Handle, 700, $File)
+    ConvertTo-Json -Compress @{
+      inFront = [Screen]::InFront($main.Handle)
+      drawn = $drawn
+      moved = $moved
+      names = @(Read-Parts $main.Handle | Where-Object { $_.name } | ForEach-Object { $_.name } | Select-Object -Unique)
+    }
   }
   default { throw "unknown action $Action" }
 }
