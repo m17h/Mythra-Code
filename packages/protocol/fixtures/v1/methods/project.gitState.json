@@ -1,0 +1,14 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT0000000000001"
+  },
+  "result": {
+    "current": "feature/search",
+    "fallback": "main",
+    "branches": ["feature/search", "main"],
+    "uncommitted": {
+      "count": 2,
+      "files": ["src/app.ts", "notes.md"]
+    }
+  }
+}

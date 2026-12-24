@@ -24,6 +24,12 @@ export const Task = z.object({
   state: z.enum(["open", "kept", "abandoned", "archived"]),
   /** Null for non-Git projects. */
   baseSnapshotId: SnapshotId.nullable(),
+  /**
+   * The user's branch the task started from, fixed when it started: its work lands there, whatever is
+   * checked out by then. Absent for a task without a branch, or from before this
+   * was recorded: then it's the one checked out in the project folder.
+   */
+  baseBranch: z.string().optional(),
   /** The original first message. */
   request: z.object({ itemId: ItemId, text: z.string() }),
   /** Set when this task is a managed child. */

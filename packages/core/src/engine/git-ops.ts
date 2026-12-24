@@ -9,7 +9,7 @@ import { EngineError, invalidState } from "./errors.ts";
 import { applyLease, heldByOwnGroup, leaseState, leaseView, loadLeaseRow } from "./leases.ts";
 import type { ThreadStep } from "./view.ts";
 
-export type GitOp = "keep" | "remove" | "undo" | "land" | "tick";
+export type GitOp = "keep" | "remove" | "undo" | "land" | "tick" | "commit";
 
 /** L1/L6 for a Git op: taken now, or refused with who holds the checkout. */
 export async function acquireGitOp(

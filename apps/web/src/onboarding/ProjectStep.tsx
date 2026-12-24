@@ -4,6 +4,8 @@ import type { EntityOf } from "@mythra/client";
 import { useRef, useState } from "react";
 import { userProjects } from "../data/chats.ts";
 import { useProjects } from "../data/hooks.ts";
+import { GitSetupOutcome } from "../project/GitSetupOutcome.tsx";
+import type { GitAdded } from "../project/gitSetup.ts";
 import { ProjectTile } from "../project/LayerShell.tsx";
 import { FolderStep, type StepHandle } from "../project/SetupFolder.tsx";
 import { GitHubOutcome, type GitHubResult } from "../project/SetupGitHub.tsx";
@@ -13,7 +15,7 @@ import { useFlow } from "./flow.ts";
 import styles from "./Onboarding.module.css";
 import { Actions, Head } from "./parts.tsx";
 
-const kindOf = (p: EntityOf<"project">) => (p.kind === "git" ? "Git repository" : "Plain folder");
+const kindOf = (p: EntityOf<"project">) => (p.kind === "git" ? "Git repository" : "No Git yet");
 
 export function ProjectStep({ current }: { current: boolean }) {
   const { next, returning } = useFlow();
@@ -24,6 +26,7 @@ export function ProjectStep({ current }: { current: boolean }) {
   /** Added in this step. */
   const [added, setAdded] = useState(false);
   const [outcome, setOutcome] = useState<GitHubResult>();
+  const [git, setGit] = useState<GitAdded>();
   const handle = useRef<StepHandle | null>(null);
 
   const had = returning && !added;
@@ -45,6 +48,7 @@ export function ProjectStep({ current }: { current: boolean }) {
           }
         />
         {outcome?.problem && <GitHubOutcome outcome={outcome} />}
+        {git && <GitSetupOutcome added={git} />}
         <ul className={styles.projects}>
           {list.map((p) => (
             <li key={p.id}>
@@ -82,7 +86,7 @@ export function ProjectStep({ current }: { current: boolean }) {
         lead={
           returning && !more
             ? "Coming from 1.x? Your projects don't come along, but their folders haven't changed. Add one again here, or do it later."
-            : "A project is a folder you work in. In a Git repository each thread gets its own copy to work on. A plain folder works too."
+            : "A project is a folder you work in. Each thread gets its own copy of it, through Git. A folder without Git gets it set up."
         }
       />
       <FolderStep
@@ -91,8 +95,9 @@ export function ProjectStep({ current }: { current: boolean }) {
         github={undefined}
         handle={handle}
         setBusy={setBusy}
-        onAdded={(_id, github) => {
+        onAdded={(_id, github, forGit) => {
           setAdded(true);
+          setGit(forGit);
           setOutcome(github);
           setMore(false);
         }}

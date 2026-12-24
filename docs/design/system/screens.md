@@ -77,10 +77,21 @@ Centred in the main area, nothing else on screen:
 2. **"What should we build?"** in `--fs-display` semibold, `--font-display`, tight tracking.
 3. **The composer** (below) with an 88 px minimum field and the placeholder "Describe a task, or ask
    about the code".
-4. **The context row** under it: the project chip, the where-it-works chip ("New worktree from main"; "Project
+4. **The context row** under it: the project chip, where it works ("New worktree"; "Project
    folder" for a plain folder, and with "no commits yet" in `--text-3` for a repository without a commit),
+   for a worktree the **branch chip** (the branch icon and its name; its menu, headed "Start from", lists local branches,
+   the latest first, and says which one is checked out),
    and on the right, in `--text-3` `--fs-meta`, what the agent will read ("Reads AGENTS.md and 2 skills
    · Claude Max", tooltip "Instructions and skills this thread starts with").
+   Between the composer and that row go the notes, one quiet line each in `--text-3`, and none stops a send (H3):
+   - **Uncommitted changes**, when the chosen branch is the one checked out: "The agent won't see your 3
+     uncommitted changes. It starts from the last commit on main." (the files in a tooltip), with **Commit them first**
+     and **Start anyway** (ghost). Commit turns the line into one field, already filled in, with "Commit to main" and
+     Cancel; then the line says what was committed, and what wasn't. Start anyway sends what's typed, or, with
+     nothing typed, drops the line and focuses the box.
+   - **No Git yet**, for a project added before every project was a repository, or one without a commit: what Git
+     gives, with **Set up Git** (or **Make the first commit**) and **Not now**, which is for good. The project's
+     General settings keep the offer.
 5. **A chat** (M3.27) has no chip. The heading is "What should we talk about?", the placeholder "Ask a
    question, or think something through", and the row under the composer one calm line: the chat icon,
    "Its own private folder", and in `--text-3` "Run, checks and worktrees need a project".
@@ -122,8 +133,10 @@ Code", one sentence, **Add project** (key, lg), Clone a repository and **Start a
 
 [`?setup=new`; M3.16, decisions/0017]
 
-Two cards: **A folder you have** (added as it is; Mythra never runs `git init` in it) and **A new folder**
-(Create in, Folder name). A new folder is always a Git repository, with an empty first commit, so nothing asks about it. Under its name:
+Two cards: **A folder you have** (a folder without Git is made a repository with a first commit; the
+hint under the field says so) and **A new folder** (Create in, Folder name). When that left files out, didn't work, or
+the folder is inside a bigger repository, the next page is the Folder step, which says so at the top and names every file
+left out; otherwise a toast says it. A new folder is always a Git repository, with an empty first commit, so nothing asks about it. Under its name:
 
 - **Make a private repository on GitHub**, a switch, off by default. On, it shows **Repository name**, which
   follows the folder's name (spaces become `-`, accents come off, what GitHub refuses is dropped) until the

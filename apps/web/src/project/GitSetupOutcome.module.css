@@ -1,0 +1,38 @@
+.left {
+  display: grid;
+  gap: var(--sp-4);
+  max-height: 180px;
+  margin: var(--sp-8) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: var(--fs-ui);
+}
+
+.left li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  min-width: 0;
+}
+
+.left svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.why {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}

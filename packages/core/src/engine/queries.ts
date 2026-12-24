@@ -20,6 +20,7 @@ import { cleanupPreview } from "./cleanup/preview.ts";
 import type { EngineCore } from "./core.ts";
 import { type DiffScope, diffFile, diffSummary } from "./diffs.ts";
 import { unsupported } from "./errors.ts";
+import { projectGitState } from "./handlers/project-git.ts";
 import { firstPage, turnsWithin } from "./item-turns.ts";
 import { featureFor } from "./routes.ts";
 import { parseDocs } from "./rows.ts";
@@ -122,6 +123,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return readBoard(core, p);
     case "plan.tickPreview":
       return previewTick(core, p);
+    case "project.gitState":
+      return projectGitState(core, p);
     case "messages.search":
       return searchMessages(store, p);
     case "files.search":

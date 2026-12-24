@@ -41,12 +41,53 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
+/** The most left-out files a result names; it also says how many there were. */
+export const MAX_LEFT_OUT = 50;
+
+/** A file Mythra kept out of a commit it made (H3), and why. It stays in the folder as it is. */
+export const LeftOutFile = z.object({
+  /** Relative to the project, with `/`. */
+  path: z.string(),
+  /** `large`: over 50 MB. `repository`: a folder that's a Git repository of its own. */
+  reason: z.enum(["secret", "large", "repository"]),
+});
+export type LeftOutFile = z.infer<typeof LeftOutFile>;
+
+/** What Mythra did to make a folder a Git repository with a first commit (H3). */
+export const ProjectGitSetup = z.object({
+  /** It made the repository. False: there was one, without a commit; or see `problem`. */
+  initialized: z.boolean(),
+  committed: z.boolean(),
+  /** How many files the first commit has. */
+  files: Count,
+  /** There was no `.gitignore`, so it wrote one. */
+  wroteIgnore: z.boolean(),
+  leftOut: z.array(LeftOutFile).max(MAX_LEFT_OUT),
+  leftOutCount: Count,
+  /** Why there's no repository or no commit, as sentences to show. */
+  problem: z.string().nullable(),
+});
+export type ProjectGitSetup = z.infer<typeof ProjectGitSetup>;
+
+/** What the new-thread screen shows about a project's repository (`project.gitState`). */
+export const ProjectGitState = z.object({
+  /** The branch checked out in the project folder; null when it's on none, or not a repository. */
+  current: z.string().nullable(),
+  /** The repository's default branch, when it's here. */
+  fallback: z.string().nullable(),
+  /** Local branches a thread can start from, the latest commit first. Mythra's own aren't listed. */
+  branches: z.array(z.string()),
+  /** Changes in the folder that aren't committed; the first 20 by name. Null when they can't be read. */
+  uncommitted: z.object({ count: Count, files: z.array(z.string()) }).nullable(),
+});
+export type ProjectGitState = z.infer<typeof ProjectGitState>;
+
 export const LeaseWriter = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("turnGroup"), threadId: ThreadId }),
   z.object({ kind: z.literal("checkRun"), checkRunId: CheckRunId }),
   z.object({
     kind: z.literal("gitOp"),
-    op: z.enum(["keep", "handoff", "remove", "land", "undo", "tick"]),
+    op: z.enum(["keep", "handoff", "remove", "land", "undo", "tick", "commit"]),
   }),
 ]);
 export type LeaseWriter = z.infer<typeof LeaseWriter>;

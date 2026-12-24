@@ -177,7 +177,7 @@ function Body({ h, close }: { h: ReturnType<typeof useLand>; close: () => void }
               title="Merge into my branch"
               hint={
                 p.merge.available
-                  ? `Merges ${p.branch} into ${p.target} in your project folder. Nothing is pushed.`
+                  ? `Merges ${p.branch} into ${p.target}, on this computer. Nothing is pushed.`
                   : (p.merge.reason ?? "Not available now")
               }
               onPick={() => setChosen("merge")}

@@ -279,15 +279,19 @@ export function Notices({ children }: { children: ReactNode }) {
 export function Note({
   tone,
   children,
+  actions,
   dismiss,
 }: {
   tone?: "error" | undefined;
   children: ReactNode;
+  /** Buttons after the words. */
+  actions?: ReactNode;
   dismiss?: (() => void) | undefined;
 }) {
   return (
     <div className={styles.note} data-tone={tone} role={tone === "error" ? "alert" : "status"}>
       <span className={styles.noteText}>{children}</span>
+      {actions}
       {dismiss && (
         <button
           type="button"

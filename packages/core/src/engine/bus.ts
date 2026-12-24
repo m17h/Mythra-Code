@@ -34,6 +34,7 @@ import { checkoutHandlers } from "./handlers/checkouts.ts";
 import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts";
 import { landHandlers } from "./handlers/land.ts";
 import { planHandlers } from "./handlers/plans.ts";
+import { projectGitHandlers } from "./handlers/project-git.ts";
 import { projectHandlers } from "./handlers/projects.ts";
 import { threadHandlers } from "./handlers/threads.ts";
 import { turnHandlers } from "./handlers/turns.ts";
@@ -52,6 +53,7 @@ export type DispatchReply = { ok: true; result: unknown } | { ok: false; error: 
 
 const HANDLERS: HandlerTable = {
   ...projectHandlers,
+  ...projectGitHandlers,
   ...threadHandlers,
   ...chatHandlers,
   ...turnHandlers,

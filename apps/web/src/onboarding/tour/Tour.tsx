@@ -50,7 +50,7 @@ const STOPS: readonly [Stop, ...Stop[]] = [
   {
     id: "land",
     title: "Keep it, then land it",
-    text: "In a Git project each thread works on its own copy. Keep saves the work as a commit. Land runs your checks and puts it in your project.",
+    text: "Each thread works on its own copy of your project. Keep saves the work as a commit. Land runs your checks and puts it in your project.",
     Scene: Land,
   },
   {

@@ -10,6 +10,8 @@ import { useToast } from "../ui/Toast.tsx";
 import { PresetGroup, RolesGroup, useAgents } from "./Agents.tsx";
 import { ChecksGroup, RunGroup } from "./ChecksRun.tsx";
 import { useProjectTopic } from "./data.ts";
+import { needsReading } from "./GitSetupOutcome.tsx";
+import { type GitAdded, setupText } from "./gitSetup.ts";
 import styles from "./Layer.module.css";
 import { LayerShell } from "./LayerShell.tsx";
 import { projectLayerClosed, SETUP_STEPS, type SetupStep, useProjectNav } from "./nav.ts";
@@ -50,10 +52,17 @@ export function SetupLayer({
   const handle = useRef<StepHandle | null>(null);
   const [busy, setBusy] = useState(false);
   const [github, setGithub] = useState<{ id: string; outcome: GitHubResult }>();
+  const [git, setGit] = useState<{ id: string; added: GitAdded }>();
   const toast = useToast();
 
-  // A repository that didn't work out is said on the Folder step, before the others.
-  const added = (id: string, outcome?: GitHubResult) => {
+  // What the user should know about the repository is said on the Folder step, before the others.
+  const added = (id: string, outcome?: GitHubResult, forGit?: GitAdded) => {
+    if (forGit && needsReading(forGit)) {
+      setGit({ id, added: forGit });
+      nav.replace({ setup: id, step: "folder" });
+      return;
+    }
+    if (forGit?.setup) toast({ text: setupText(forGit.setup) });
     if (outcome?.problem) {
       setGithub({ id, outcome });
       nav.replace({ setup: id, step: "folder" });
@@ -68,6 +77,7 @@ export function SetupLayer({
       projectLayerClosed();
       setVisited(new Set());
       setGithub(undefined);
+      setGit(undefined);
     }
   }, [open]);
 
@@ -163,6 +173,7 @@ export function SetupLayer({
           projectId={projectId}
           handle={handle}
           github={github && github.id === projectId ? github.outcome : undefined}
+          git={git && git.id === projectId ? git.added : undefined}
           onAdded={added}
           setBusy={setBusy}
         />

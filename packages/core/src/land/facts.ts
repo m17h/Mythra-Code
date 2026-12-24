@@ -1,5 +1,5 @@
 // Land (decisions/0010, protocol.md §6 "Land"): which kept attempt can land, where ("my branch" is
-// the branch checked out in the project folder), and what Git and gh say about it right now. Reads
+// the one its task started from, whatever is checked out in the project folder by now), and what Git and gh say about it right now. Reads
 // only: nothing here writes a file, a ref or a row.
 import {
   betweenCommits,
@@ -14,6 +14,8 @@ import {
   readHead,
   readStatus,
   remoteUrl,
+  resolveCommit,
+  shortBranch,
   splitNul,
   upstreamOf,
 } from "@mythra/git";
@@ -28,6 +30,7 @@ import { approvedChecks } from "../evidence/checks.ts";
 import { tickFacts } from "../plans/tick-facts.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { BUSY_TEXT } from "../undo/plan.ts";
+import { folderOfBranch } from "./branch.ts";
 import { landWords } from "./words.ts";
 
 type DiffStats = LandPreview["patchStat"];
@@ -66,38 +69,49 @@ export interface LandFacts {
   head: string | null;
   /** Its uncommitted paths. */
   dirty: string[];
-  /** "My branch", or null when the project folder is detached. */
+  /** "My branch", or null when the task has none and the project folder is detached. */
   target: string | null;
+  /** Null when that branch is gone. */
   targetTip: string | null;
   /** Landing HEAD on the target, worked out in memory; null without both. */
   plan: LandPlan | null;
   stats: DiffStats;
-  /** The user's own uncommitted changes in the project folder; null when a merge wouldn't move it. */
+  /** The user's own uncommitted changes where the target is checked out; null when a merge moves no folder. */
   mine: OwnChanges | null;
 }
 
 const NO_STATS: DiffStats = { files: 0, insertions: 0, deletions: 0, binary: 0 };
 
-function shortBranch(ref: string | null): string | null {
-  return ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
-}
-
 export async function landFacts(core: EngineCore, x: Landable): Promise<LandFacts> {
   const git = core.ports.land.git;
-  const [head, status, mine] = await Promise.all([
+  const [task, head, status, mine] = await Promise.all([
+    loadTask(core.store, x.view.thread.taskId),
     readHead(git, x.checkout.path),
     readStatus(git, x.checkout.path),
     locateHead(git, x.repo),
   ]);
-  const target = shortBranch(mine.branch);
-  const targetTip = target ? mine.head : null;
+  const current = shortBranch(mine.branch);
+  const target = task?.baseBranch ?? current;
+  const targetTip =
+    target === null
+      ? null
+      : target === current
+        ? mine.head
+        : await resolveCommit(git, x.repo, `refs/heads/${target}`).catch(() => null);
   const plan =
     head && targetTip ? await planLand(git, x.repo, { target: targetTip, source: head }) : null;
   const moves =
     plan?.tree && plan.kind !== "upToDate" ? { head: plan.target, to: plan.tree } : null;
+  // Only the folder that has the target checked out moves with it.
+  const folder =
+    !moves || !target
+      ? null
+      : target === current
+        ? x.repo
+        : await folderOfBranch(git, x.repo, target);
   const [stats, own] = await Promise.all([
     plan ? patchStats(core, x.repo, plan) : NO_STATS,
-    moves ? ownChanges(git, x.repo, moves) : null,
+    moves && folder ? ownChanges(git, folder, moves) : null,
   ]);
   return { head, dirty: status.map((e) => e.path), target, targetTip, plan, stats, mine: own };
 }
@@ -107,13 +121,15 @@ export function mergeChoice(f: LandFacts): LandChoice {
   const stuck = f.mine?.stuck;
   const reason = !f.target
     ? landWords.detached
-    : f.plan?.kind === "upToDate"
-      ? landWords.upToDate(f.target)
-      : stuck
-        ? stuck.as === "merging"
-          ? landWords.mineMerging
-          : landWords.mineRepository(stuck.path)
-        : null;
+    : !f.targetTip
+      ? landWords.targetGone(f.target)
+      : f.plan?.kind === "upToDate"
+        ? landWords.upToDate(f.target)
+        : stuck
+          ? stuck.as === "merging"
+            ? landWords.mineMerging
+            : landWords.mineRepository(stuck.path)
+          : null;
   return { available: reason === null, reason };
 }
 

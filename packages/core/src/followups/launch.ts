@@ -20,7 +20,8 @@ import { resolveBinding } from "../engine/binding.ts";
 import { isChats } from "../engine/chats.ts";
 import { hasCommit, NO_COMMIT } from "../engine/first-commits.ts";
 import { briefTitle, newThreadStep, pendingWorktree } from "../engine/new-thread.ts";
-import { loadCheckout, loadProject, loadSettings, loadThread } from "../engine/rows.ts";
+import { loadCheckout, loadProject, loadSettings, loadTask, loadThread } from "../engine/rows.ts";
+import { currentBranch } from "../engine/start-point.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
 import { setupWorktree } from "../engine/worktree.ts";
 import { launchRefusal } from "../lifecycle/follow-up.ts";
@@ -183,8 +184,12 @@ export async function launchThread(
     target.effort ?? startingEffort(settings.defaultEffort ?? DEFAULT_EFFORT, target.efforts);
   const nowMs = core.ports.clock.now();
   const at = new Date(nowMs).toISOString();
+  const baseBranch =
+    (await loadTask(core.store, launcher.taskId))?.baseBranch ??
+    (project.kind === "git" ? await currentBranch(core.ports.git, project.path) : null);
   const built = buildThread(h, {
     project,
+    baseBranch,
     checkout: isolation === "worktree" ? null : launcherCheckout,
     title: args.title?.trim() || briefTitle(args.brief, "Launched thread"),
     brief: args.brief,
@@ -242,6 +247,8 @@ export async function launchThread(
 
 interface ThreadSpec {
   project: Project;
+  /** Its work lands where the launching thread's does. */
+  baseBranch: string | null;
   /** The launcher's checkout to share, or null for a new worktree. */
   checkout: Checkout | null;
   title: string;
@@ -266,6 +273,7 @@ function buildThread(h: FollowUpHost, o: ThreadSpec) {
     title: o.title,
     state: "open",
     baseSnapshotId: null,
+    ...(o.baseBranch ? { baseBranch: o.baseBranch } : {}),
     request: { itemId, text: o.brief },
     createdAt: o.at,
   };

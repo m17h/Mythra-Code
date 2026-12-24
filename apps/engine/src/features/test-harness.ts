@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engine } from "@mythra/core";
-import { DB_WORKER, newStore } from "@mythra/core/testing";
+import { DB_WORKER, leavesFolders, newStore } from "@mythra/core/testing";
 import { createNodeSpawner } from "@mythra/exec";
 import { initRepo } from "@mythra/git/testing";
 import { type CommandName, type Principal, type ProviderId, Scope } from "@mythra/protocol";
@@ -215,6 +215,7 @@ export class FeatureHarness {
       dataDir: this.dataDir,
       providers,
       exec: { isAlive: async () => false, killTree: async () => {} },
+      git: leavesFolders(),
       features: this.features,
       ...(this.#o.agentTools ? { agentTools: this.#o.agentTools } : {}),
       ...(this.#o.land ? { land: this.#o.land } : {}),

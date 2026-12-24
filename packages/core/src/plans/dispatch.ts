@@ -3,13 +3,13 @@
 // so a retry or a crash never starts some of them twice. An item is named by its key and by what it
 // said when the user picked it: if the plan says something else now, it isn't sent.
 
-import { resolveCommit } from "@mythra/git";
 import { anchorOf, criteriaOf, type Plan, type PlanItem } from "@mythra/plans";
 import type { BindingInput, PlanLink, PlanRefusal, Project, ProjectId } from "@mythra/protocol";
 import { invalidState } from "../engine/errors.ts";
 import { type Handled, type HandlerCtx, onGlobal } from "../engine/handlers/context.ts";
 import { pickCheckout, writeRootThread } from "../engine/handlers/threads.ts";
 import { loadProject } from "../engine/rows.ts";
+import { currentBranch, type StartPoint, startPoint } from "../engine/start-point.ts";
 import type { Tx } from "../engine/tx.ts";
 import { setupWorktree } from "../engine/worktree.ts";
 import { type PlanText, planFolder, readPlan } from "./files.ts";
@@ -35,8 +35,10 @@ interface DispatchArgs {
 interface Batch {
   project: Project;
   read: PlanText;
-  /** The commit every worktree starts from. */
-  base: string;
+  /** The commit every worktree starts from, and what to say about it. */
+  start: StartPoint;
+  /** The branch it's on, where the work lands. */
+  branch: string | null;
   binding: BindingInput;
   note: string | undefined;
 }
@@ -46,8 +48,12 @@ export async function dispatchPlan(ctx: HandlerCtx, a: DispatchArgs): Promise<Ha
   const { project, root } = await planFolder(core, a.projectId);
   if (project.kind !== "git") throw invalidState("notGit", planWords.notGit);
   const read = await readPlan(root, a.path);
-  const base = await resolveCommit(core.ports.land.git, project.path, "HEAD").catch(() => null);
-  if (!base) throw invalidState("unborn", planWords.noCommit);
+  const { git } = core.ports;
+  const head = await git.headCommit?.(project.path).catch(() => null);
+  if (!head) throw invalidState("unborn", planWords.noCommit);
+  const branch = await currentBranch(git, project.path);
+  // Asked for once: every item starts from the same commit.
+  const start = branch ? await startPoint(git, project.path, branch) : { commit: head, note: null };
   return onGlobal(ctx, async (tx, at) => {
     const now = await loadProject(core.store, project.id);
     if (now?.state !== "ready") throw invalidState(now?.state ?? "removed", planWords.noFolder);
@@ -57,7 +63,7 @@ export async function dispatchPlan(ctx: HandlerCtx, a: DispatchArgs): Promise<Ha
     if (picked.length === 0) {
       throw invalidState("refused", planWords.nothingSent(refused.map((r) => r.reason)));
     }
-    const batch: Batch = { project: now, read, base, binding: a.binding, note: a.note };
+    const batch: Batch = { project: now, read, start, branch, binding: a.binding, note: a.note };
     const started = [];
     for (const item of picked) started.push(await send(ctx, tx, at, batch, item));
     tx.result = { started, refused };
@@ -69,7 +75,7 @@ async function send(ctx: HandlerCtx, tx: Tx, at: string, b: Batch, item: PlanIte
   const { plan, path } = b.read;
   const picked = await pickCheckout(ctx, b.project, { kind: "newWorktree" }, at);
   // With its base from the start: made again after a crash, it still starts where the others did.
-  const checkout = { ...picked.checkout, baseCommit: b.base };
+  const checkout = { ...picked.checkout, baseCommit: b.start.commit };
   const made = writeRootThread(core, tx, at, {
     project: b.project,
     checkout,
@@ -78,8 +84,10 @@ async function send(ctx: HandlerCtx, tx: Tx, at: string, b: Batch, item: PlanIte
     title: itemTitle(item),
     message: { text: itemMessage(b.read, item, b.note) },
     planItem: { path, revision: plan.revision, item: anchorOf(plan, item) },
+    baseBranch: b.branch,
+    ...(b.start.note ? { note: b.start.note } : {}),
   });
-  tx.afterCommit(() => setupWorktree(core, made.threadId, checkout.id, b.base));
+  tx.afterCommit(() => setupWorktree(core, made.threadId, checkout.id, b.start.commit));
   tx.afterCommit(() =>
     core.ports.criteria?.seed({
       principal: ctx.cmd.principal,

@@ -206,7 +206,10 @@ export const LandPreview = z.object({
   branch: z.string(),
   /** The kept commit Land starts from. */
   source: GitOid,
-  /** "My branch": the branch checked out in the project folder; null when it's detached. */
+  /**
+   * The user's branch the task started from (`Task.baseBranch`), whatever is checked out now; for a task
+   * without one, the branch checked out in the project folder, or null when that's detached.
+   */
   target: z.string().nullable(),
   /** Commits on the target the attempt doesn't have, and the attempt's own. */
   behind: Count,

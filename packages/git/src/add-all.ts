@@ -57,15 +57,18 @@ const NO_COMMIT = /'(.*)' does not have a commit checked out/g;
  * Sets every tracked and non-ignored file as it is on disk in the index `env` names. `changed`:
  * whether that changed the index; `unborn`: repositories in there it left out. `sparse`: that index has the user's skip-worktree marks (`markSkipped`), so what
  * isn't in the checkout stays, and what was made outside its folders is taken along.
+ * With `paths`, exactly those files and no others (relative to `cwd`).
  * quirk: PLATFORM-060
  */
 export async function addAll(
   git: Git,
-  o: { cwd: string; env: Env; sparse: boolean },
+  o: { cwd: string; env: Env; sparse: boolean; paths?: readonly string[] },
 ): Promise<{ changed: boolean; unborn: string[] }> {
   const sparse = o.sparse ? ["--sparse"] : [];
   // `-v` names each entry it sets or removes.
-  const args = ["add", "-A", "-v", "--ignore-errors", ...sparse, "--", "."];
+  // On stdin, since a command line can't hold many paths.
+  const what = o.paths ? ["--pathspec-from-file=-", "--pathspec-file-nul"] : ["--", "."];
+  const args = ["add", "-A", "-v", "--ignore-errors", ...sparse, ...what];
   // The user's `core.safecrlf` warns about, or refuses, a file for a commit nobody is making here.
   const quiet = configEnv([
     ["core.safecrlf", "false"],
@@ -76,6 +79,7 @@ export async function addAll(
     env: { ...o.env, ...quiet },
     maxOutputBytes: Number.MAX_SAFE_INTEGER,
     okCodes: [0, 1],
+    ...(o.paths ? { input: `${o.paths.join("\0")}\0` } : {}),
   };
   return storing(async () => {
     const r = await git.run(args, run);
