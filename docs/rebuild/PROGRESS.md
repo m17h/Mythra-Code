@@ -4262,3 +4262,15 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     ignores case on macOS in `project-config` but not in `relay`. (5) Link detection is written twice (`client`,
     `exec`); sharing it means putting it in `protocol`. (6) Engine test helpers live in three places
     (`test-support.ts`, `testing/`, `features/test-harness.ts`). (7) `packages/*/scripts` aren't type-checked.
+
+- **Windows ready for 2.0.0 (2026-12-24, Opus 5.6 agent).** Nothing was pushed, uploaded or published.
+  - **Version:** 2.0.0 in `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`.
+  - **`pnpm release:build`:** 3.8 min, `MythraCode_2.0.0_x64-setup.exe`, 31.4 MiB, signed with the key installs trust.
+    The files inside were checked: 1.x's identity, the pinned Node 24.24.0, the engine with its native modules, the
+    welcome's music, PLATFORM-098's argument, and GitHub sign-in. `release:publish --dry-run` names only the Mac's half
+    and the unpushed commit. That build was deleted: both halves have to come from the commit M7.9 pushes.
+  - **`pnpm staging:drill`:** the drill now listens too: the welcome has to be heard (PLATFORM-098). The first run stopped
+    at its last look, because RivaTuner's overlay crashed WebView2 (PLATFORM-021, seen in the crash dump). 2.0 had brought
+    its window back, but the drill took a picture of the one that was closing. It looks again now. Two full runs
+    after that passed, on the same installers.
+  - **Left for the release:** mythra.work links to 1.37.3's release.

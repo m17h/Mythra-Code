@@ -130,11 +130,12 @@ public static class Screen {
     PostMessage((IntPtr)box, 0xF1, (IntPtr)1, IntPtr.Zero);
   }
 
-  // The window's own pixels, wherever it is: nothing else on the screen is in the picture.
+  // The window's own pixels, wherever it is: nothing else on the screen is in the picture. Null when it
+  // has just closed, as one whose web view crashed does before the app opens the next (PLATFORM-021).
   static Bitmap Picture(long handle) {
     SetThreadDpiAwarenessContext((IntPtr)(-4));
     Rect r;
-    GetWindowRect((IntPtr)handle, out r);
+    if (!GetWindowRect((IntPtr)handle, out r) || r.Right <= r.Left || r.Bottom <= r.Top) return null;
     var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top);
     using (var graphics = Graphics.FromImage(bitmap)) {
       var dc = graphics.GetHdc();
@@ -145,7 +146,7 @@ public static class Screen {
   }
 
   public static void Capture(long handle, string file) {
-    using (var bitmap = Picture(handle)) bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+    using (var bitmap = Picture(handle)) if (bitmap != null) bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
   }
 
   static bool Differ(Color a, Color b) {
@@ -155,10 +156,12 @@ public static class Screen {
   // Two pictures, `wait` ms apart, of the middle of the window (the buttons in its corner are there
   // even when the page is blank). In thousandths of it: what isn't the background, which is its most
   // common colour, and what changed in between. Last, how loud `players` got meanwhile. Saves the second.
+  // Null when the window closed.
   public static int[] Look(long handle, int wait, string file, HashSet<uint> players) {
     using (var first = Picture(handle)) {
       var sound = Sound.Loudest(players, wait);
       using (var second = Picture(handle)) {
+        if (first == null || second == null) return null;
         if (file != null) second.Save(file, System.Drawing.Imaging.ImageFormat.Png);
         var colours = new Dictionary<int, int>();
         var points = new List<Color[]>();
@@ -328,7 +331,9 @@ switch ($Action) {
     $all = Get-AllProcesses
     $players = [Collections.Generic.HashSet[uint32]]::new()
     $all.Values | Where-Object { Test-Ours $_ $all } | ForEach-Object { [void] $players.Add($_.ProcessId) }
-    $drawn, $moved, $sound = [Screen]::Look($main.Handle, 700, $File, $players)
+    $seen = [Screen]::Look($main.Handle, 700, $File, $players)
+    if (!$seen) { 'null'; return }
+    $drawn, $moved, $sound = $seen
     ConvertTo-Json -Compress @{
       inFront = [Screen]::InFront($main.Handle)
       drawn = $drawn
