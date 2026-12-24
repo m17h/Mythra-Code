@@ -22,12 +22,16 @@ export interface SnapRow {
   checkoutId: string;
   head: string;
   tree: string;
+  /** The merge under way then, "" for none; null when nobody looked. */
+  merging: string | null;
 }
 
 /** The files as they are now. */
 export interface Live {
   tree: string;
   head: string | null;
+  /** The commits a merge under way is merging in, or "". */
+  merging: string;
 }
 
 export interface UndoPlan {
@@ -38,6 +42,8 @@ export interface UndoPlan {
   /** Files changed since the turn started, but not by the thread's turns: left as they are. */
   kept: string[];
   laterTurns: number;
+  /** The merge to call off, which one of these turns began, or null (`mergeToCallOff`). */
+  merge: string | null;
 }
 
 /** Snapshot rows by id. */
@@ -48,8 +54,9 @@ export async function loadSnaps(core: EngineCore, ids: string[]): Promise<Map<st
     checkout_id: string;
     head: string;
     tree: string;
+    merging: string | null;
   }>(
-    "SELECT id, checkout_id, head, tree FROM snapshots WHERE id IN (SELECT value FROM json_each(?))",
+    "SELECT id, checkout_id, head, tree, merging FROM snapshots WHERE id IN (SELECT value FROM json_each(?))",
     [JSON.stringify(ids)],
   );
   return new Map(rows.map((r) => [r.id, { ...r, checkoutId: r.checkout_id }]));
@@ -119,7 +126,11 @@ export const BUSY_TEXT: Record<NonNullable<UndoPreview["blocked"]>, string> = {
  * What a preview was built from: the thread's latest turn, then the files (HEAD and the tree).
  * `turn.undo` compares the two halves to say which changed (STALE_SOURCE `ran` or `files`).
  */
-export function undoRevision(v: ThreadView, turnId: TurnId, live: Live): string {
+export function undoRevision(
+  v: ThreadView,
+  turnId: TurnId,
+  live: Pick<Live, "tree" | "head">,
+): string {
   const ran = canonicalJson({ v: 1, turn: turnId, latest: v.latestTurn });
   const files = canonicalJson({ v: 1, tree: live.tree, head: live.head });
   return `up1_${sha256Hex(ran).slice(0, 16)}${sha256Hex(files).slice(0, 16)}`;
@@ -151,18 +162,19 @@ export async function planUndo(
     const s = id ? snaps.get(id) : undefined;
     return s?.checkoutId === c.id ? s : undefined;
   };
-  const points: { tree: string; end: boolean }[] = [];
+  const points: Point[] = [];
   for (const t of turns) {
     const start = own(t.startSnapshotId);
     const end = own(t.endSnapshotId);
-    if (start) points.push({ tree: start.tree, end: false });
-    if (end) points.push({ tree: end.tree, end: true });
+    if (start) points.push({ ...start, end: false });
+    if (end) points.push({ ...end, end: true });
   }
-  points.push({ tree: live.tree, end: false });
+  points.push({ ...live, end: false });
+  const merge = mergeToCallOff(points);
   // A segment from a turn's end to the next start (or to now) is a gap; every other is a turn's.
   const segments = points.slice(1).map((b, i) => {
-    const a = points[i] as { tree: string; end: boolean };
-    return { from: a.tree, to: b.tree, gap: a.end && !b.end };
+    const a = points[i] as Point;
+    return { from: a.tree, to: b.tree, gap: isGap(a, b) };
   });
   const [diffs, now, staged] = await Promise.all([
     inPool(segments, 4, (x) => git.treeChanges(c.path, x.from, x.to)),
@@ -174,7 +186,8 @@ export async function planUndo(
   segments.forEach((x, i) => {
     for (const ch of diffs[i] ?? []) (x.gap ? outside : byTurns).add(ch.path);
   });
-  const stagedSet = new Set(staged);
+  // Calling a merge off unstages everything.
+  const stagedSet = new Set(merge ? [] : staged);
   const files: UndoFile[] = [];
   const kept: string[] = [];
   for (const ch of now) {
@@ -195,7 +208,32 @@ export async function planUndo(
     (a, b) => Number(b.edited) - Number(a.edited) || a.path.localeCompare(b.path, "en-US"),
   );
   const laterTurns = turns.slice(1).filter((t) => own(t.startSnapshotId)).length;
-  return { target, files, kept: kept.sort(), laterTurns };
+  return { target, files, kept: kept.sort(), laterTurns, merge };
+}
+
+/** A turn's start or end, or now. */
+export interface Point {
+  tree: string;
+  merging: string | null;
+  end: boolean;
+}
+
+const isGap = (a: Point, b: Point) => a.end && !b.end;
+
+/**
+ * The merge under way now, when one of the turns began it: the files go back to before it, so it's called
+ * off with them. Otherwise Git would go on merging into files that have none of it, and Keep would refuse
+ * for good. A merge from before the turns, or begun in a gap (by hand), is the user's and stays, and so
+ * does one nobody can say it of. `points` go from the start of the turn undone to now.
+ */
+// quirk: GIT-056
+export function mergeToCallOff(points: readonly Point[]): string | null {
+  const now = points.at(-1)?.merging;
+  if (!now || points[0]?.merging !== "") return null;
+  const before = points.findLastIndex((p) => p.merging !== now);
+  const a = points[before] as Point;
+  const b = points[before + 1] as Point;
+  return a.merging === null || isGap(a, b) ? null : now;
 }
 
 /** `undo.preview`: what `turn.undo` would do right now. A read: nothing is pinned or written. */
@@ -208,14 +246,15 @@ export async function previewUndo(
   const v = loaded.view;
   const { checkout: c, turn, target } = await undoableTurn(core, v, p.turnId);
   const git = core.ports.git;
-  const [tree, head] = await Promise.all([
+  const [tree, merging, head] = await Promise.all([
     git.liveTree(c.path),
+    git.merging(c.path),
     git.commitInfo(c.path, "HEAD").then(
       (h) => h.id,
       () => null,
     ),
   ]);
-  const live = { tree, head };
+  const live = { tree, head, merging };
   const plan = await planUndo(core, c, turn, target, live);
   const max = UNDO_LIMITS.previewFiles;
   return {
@@ -229,6 +268,7 @@ export async function previewUndo(
     kept: plan.kept.slice(0, max),
     totalKept: plan.kept.length,
     laterTurns: plan.laterTurns,
+    ...(plan.merge ? { callsOffMerge: true } : {}),
     headMoved: head !== target.head,
     blocked: await busyReason(core, v, c),
   };

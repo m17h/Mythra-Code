@@ -1032,3 +1032,22 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Windows 11 (10.0.26300)
 - Removal condition: Never.
 - Source: `packages/core/src/remotes/projects.ts`
+
+### PLATFORM-097 — WebView2 can't open a window while the last one's browser process still has the folder
+- Status: active
+- Seen in: Windows 11 (10.0.26300), WebView2 159.0.4402.78, Tauri 2.13.1, 2026-12-23 (`pnpm desktop:dev`, 4 s after a merge
+  made Tauri rebuild and restart the app)
+- Symptom: WebView2's browser process is one of its own. It holds `EBWebView\lockfile` in the window's folder and outlives
+  the app that started it, usually for less than 0.1 s, longer on a busy PC. An app that starts meanwhile gets `failed to
+  create webview … HRESULT(0x800700AA) "The requested resource is in use."` within 0.2 s. Tauri then panics in its setup,
+  so the app is gone; an installed build has no console to say why. Every build can meet this: the restart
+  after an update, quitting and opening again, and a crashed window coming back (PLATFORM-021).
+- Handling: `when_free` (held.rs) tries again on this error only, after 0.1 s and then up to 1 s apart, for at most 20 s.
+  shell.log says that the window waits and how long it did. Later tries stay hidden until one works, as each makes the
+  window around the web view first.
+- Proof: the test in held.rs. By hand, with the real shell in an identity of its own: another program holding `lockfile`
+  gave exactly this error and exit code 101 before the fix; with it, the window opened once the file was let go after 5 s.
+  Killing and restarting the shell 20 times in a row on a quiet PC didn't bring it on.
+- Last known versions: WebView2 159.0.4402.78, wry 0.58.2
+- Removal condition: wry or WebView2 waits for the folder itself.
+- Source: `apps/desktop/src-tauri/src/held.rs`, `apps/desktop/src-tauri/src/chrome.rs`

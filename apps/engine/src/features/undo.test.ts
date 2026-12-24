@@ -246,6 +246,52 @@ describe("undo this turn", () => {
     expect(tipOf(h.projectDir)).toBe(head);
   });
 
+  // quirk: GIT-056
+  it("calls off the merge an undone turn began, so what's left can be kept, and Redo brings it back", async () => {
+    const projectId = await start(2, { files: { "a.txt": "a\n", "b.txt": "b\n" } });
+    git(h.projectDir, "checkout", "-q", "-b", "side");
+    write({ "a.txt": "side\n", "b.txt": "side\n" });
+    git(h.projectDir, "commit", "-q", "-am", "side");
+    git(h.projectDir, "checkout", "-q", "main");
+    write({ "a.txt": "main\n" });
+    git(h.projectDir, "commit", "-q", "-am", "main");
+    const { threadId } = await h.thread(projectId, "claude", "Add one");
+    await agentTurn(threadId, { "1.txt": "one\n" });
+    await h.ok("turn.send", { threadId, input: { text: "Merge side" } });
+    await until(async () => (await snap(threadId)).requests.find((r) => r.state === "open"));
+    expect(() => git(h.projectDir, "merge", "side")).toThrow();
+    const turn = await agentTurn(threadId, {});
+    const now = () => ({
+      status: git(h.projectDir, "status", "--porcelain"),
+      merging: read(".git/MERGE_HEAD"),
+      message: read(".git/MERGE_MSG"),
+      conflict: read("a.txt"),
+    });
+    const merging = now();
+    expect(merging.status).toMatch(/^UU a\.txt\nM {2}b\.txt\n/);
+
+    const undo = async () => {
+      const p = await preview(threadId, turn.id);
+      expect(p).toMatchObject({ callsOffMerge: true, staged: 0, kept: [] });
+      const args = { threadId, turnId: turn.id, previewId: p.previewId };
+      expect(failure(await call("turn.undo", args))).toBe("ok");
+      expect(now()).toMatchObject({ status: "?? 1.txt", merging: null });
+      return (await undoNotices(threadId)).at(-1);
+    };
+    const notice = await undo();
+    expect(notice?.text).toContain("The merge it began was called off.");
+    const redo = { threadId, itemId: notice?.id as string };
+    expect(failure(await call("turn.redo", redo))).toBe("ok");
+    expect(now()).toEqual(merging);
+
+    await undo();
+    const { thread, latestReceipt } = await snap(threadId);
+    const keep = { threadId, receiptId: latestReceipt?.id, message: "One" };
+    const kept = await h.dispatch("attempt.keep", keep, { expectRev: thread.rev });
+    expect(failure(kept)).toBe("ok");
+    expect(git(h.projectDir, "show", "--format=", "--name-only", "HEAD")).toBe("1.txt");
+  });
+
   it("changes nothing once the files moved on: a stale preview, or a redo over newer edits", async () => {
     const projectId = await start(1);
     const { threadId } = await h.thread(projectId, "claude", "Edit the notes");

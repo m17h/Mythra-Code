@@ -21,6 +21,8 @@ export const UndoRecord = z.object({
   backupSnapshotId: SnapshotId,
   /** Once `done`: the undone files as undo left them. Redo refuses once any of them changed. */
   afterTree: GitOid.optional(),
+  /** The merge undo called off, as a Git object: Redo puts it back. */
+  merge: GitOid.optional(),
   /** The thread's Receipt before the undo, when undo went back to an earlier one: Redo returns to it. */
   receiptBefore: z
     .object({ id: ReceiptId, review: z.enum(["unreviewed", "reviewed", "kept", "discarded"]) })
@@ -57,6 +59,8 @@ export const UndoPreview = z.object({
   totalKept: Count,
   /** The thread's later turns whose changes are undone too. */
   laterTurns: Count,
+  /** A merge that these turns began isn't finished: undo calls it off. */
+  callsOffMerge: z.boolean().optional(),
   /** HEAD moved since the turn started. Commits stay; undo changes files only. */
   headMoved: z.boolean(),
   /** Why `turn.undo` is refused right now, or null. */

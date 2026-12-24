@@ -1,4 +1,4 @@
-import { lazyRouteComponent, Outlet, useLocation, useSearch } from "@tanstack/react-router";
+import { Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, Suspense, useEffect } from "react";
 import { DiskHost } from "../disk/DiskDialog.tsx";
 import { OnboardingHost } from "../onboarding/OnboardingHost.tsx";
@@ -7,6 +7,7 @@ import { Palette } from "../palette/Palette.tsx";
 import { rememberLocation } from "../routes/last.ts";
 import { SettingsLayer } from "../routes/SettingsLayer.tsx";
 import type { SettingsSection } from "../routes/settings-sections.ts";
+import { later } from "../ui/later.ts";
 import { ToastProvider, ToastRegion } from "../ui/Toast.tsx";
 import { TooltipLayer } from "../ui/Tooltip.tsx";
 import { AgentsPanel } from "./AgentsPanel.tsx";
@@ -23,9 +24,8 @@ import { FrameProvider, useFrame } from "./state.tsx";
 import { Toolbar } from "./Toolbar.tsx";
 
 // Loaded once the app has opened, not to open it.
-const ProjectLayers = lazyRouteComponent(
-  () => import("../project/ProjectLayers.tsx"),
-  "ProjectLayers",
+const ProjectLayers = later(() =>
+  import("../project/ProjectLayers.tsx").then((m) => m.ProjectLayers),
 );
 
 /**

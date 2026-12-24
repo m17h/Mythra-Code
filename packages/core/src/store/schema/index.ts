@@ -21,6 +21,7 @@ import { V15_FINDINGS } from "./v15-findings.ts";
 import { V16_REVIEWS } from "./v16-reviews.ts";
 import { V17_PACKED_HISTORY } from "./v17-packed-history.ts";
 import { V18_MESSAGE_SEARCH } from "./v18-message-search.ts";
+import { V19_MERGES } from "./v19-merges.ts";
 
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "schema_v1", sql: V1_PROJECTS + V1_THREADS + V1_ENGINE },
@@ -41,4 +42,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 16, name: "reviews", sql: V16_REVIEWS },
   { version: 17, name: "packed_history", sql: V17_PACKED_HISTORY },
   { version: 18, name: "message_search", sql: V18_MESSAGE_SEARCH },
+  { version: 19, name: "merges", sql: V19_MERGES },
 ];

@@ -6,19 +6,21 @@
 // 2. A snapshot pins what the checkout holds now (the backup); the plan is made against it, and the
 //    preview must still describe it (else STALE_SOURCE).
 // 3. A step writes the backup's row and the undo notice (`running`): the intent, before any file.
-// 4. The planned paths are restored in place and verified (@mythra/git `restorePaths`).
+// 4. The planned paths are restored in place and verified (@mythra/git `restorePaths`). Then a merge that
+//    one of the undone turns began is called off (plan.ts `mergeToCallOff`); if Git refuses, the files go back.
 // 5. A step settles the notice and frees the lease, with the command's receipt.
 // A failure settles the notice as `failed` (nothing changed) or `partial`; recovery marks one left
-// `running` as `interrupted`. Redo (redo.ts) puts the backup back. HEAD, the branch and Git's index
-// are never touched. The thread's Receipt is then the one of the work that's left (standing.ts); check
+// `running` as `interrupted`. Redo (redo.ts) puts the backup back. HEAD and the branch are
+// never touched, and Git's index only to call off a merge. The thread's Receipt is then the one of the work that's left (standing.ts); check
 // results go stale by the usual freshness rules.
-import { isGitError } from "@mythra/git";
+import { GitError, isGitError } from "@mythra/git";
 import type { Checkout, Item, ThreadId, TurnId, UndoRecord } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
 import { checkRev, EngineError, invalidState } from "../engine/errors.ts";
 import { acquireGitOp, fromGitError, releaseGitOp } from "../engine/git-ops.ts";
 import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
 import { leaseState, leaseView, loadLeaseRow } from "../engine/leases.ts";
+import type { GitPort } from "../engine/ports/git.ts";
 import type { ThreadStep } from "../engine/view.ts";
 import { insertRow } from "../store/sql.ts";
 import {
@@ -56,10 +58,11 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
 
   let live: Live & { head: string };
   let plan: UndoPlan;
+  let merge: string | undefined;
   try {
     const snap = await core.ports.git.snapshot(c.path, "undo");
     if (!snap.head) throw invalidState("unborn", "Undo needs a commit on this branch.");
-    live = { tree: snap.tree, head: snap.head };
+    live = { tree: snap.tree, head: snap.head, merging: await core.ports.git.merging(c.path) };
     const stale = staleReason(a.previewId, undoRevision(x.view, x.turn.id, live));
     if (stale) {
       const what = stale === "ran" ? "The thread ran" : "The files changed";
@@ -68,9 +71,10 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
       });
     }
     plan = await planUndo(core, c, x.turn, x.target, live);
-    if (plan.files.length === 0) {
+    if (plan.files.length === 0 && !plan.merge) {
       throw invalidState("nothingToUndo", "The files are already as they were before this turn.");
     }
+    if (plan.merge) merge = await core.ports.git.saveMerge(c.path);
   } catch (err) {
     await actor.step((s) => release(core, s));
     throw fromGitError(err);
@@ -96,18 +100,19 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
         notice: "undo",
         text: undoWords.running(q),
         refs: [{ type: "turn", id: x.turn.id }],
-        undo: { turnId: x.turn.id, backupSnapshotId: id, state: "running" },
+        undo: {
+          turnId: x.turn.id,
+          backupSnapshotId: id,
+          ...(merge ? { merge } : {}),
+          state: "running",
+        },
       });
     })
   ).value;
 
   let restored: { tree: string; changed: number };
   try {
-    restored = await core.ports.git.restorePaths(c.path, {
-      from: live.tree,
-      to: x.target.tree,
-      paths: plan.files.map((f) => f.path),
-    });
+    restored = await restore(core, c.path, live.tree, x.target.tree, plan);
   } catch (err) {
     const partial = isGitError(err, "restore-partial");
     const e = undoError(err);
@@ -128,7 +133,12 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
   }
   const r = await actor.step(async (s) => {
     await release(core, s);
-    const done = { files: restored.changed, later: plan.laterTurns, kept: plan.kept.length };
+    const done = {
+      files: restored.changed,
+      later: plan.laterTurns,
+      kept: plan.kept.length,
+      merge: !!merge,
+    };
     const before = standing ? standOn(s, standing) : null;
     settle(s, intent, "done", undoWords.done(q, done), {
       afterTree: restored.tree,
@@ -137,6 +147,34 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
     s.tx.result = { itemId: intent.id, files: restored.changed };
   }, ctx.cmd);
   return { tx: r.tx, commit: r.commit };
+}
+
+/** Steps 4's two parts: both are done, or neither (else `restore-partial`). */
+async function restore(core: EngineCore, at: string, from: string, to: string, plan: UndoPlan) {
+  const git = core.ports.git;
+  const paths = plan.files.map((f) => f.path);
+  const restored = await git.restorePaths(at, { from, to, paths });
+  if (!plan.merge) return restored;
+  try {
+    await git.callOffMerge(at, plan.merge);
+  } catch (err) {
+    await putFilesBack(git, at, { from: restored.tree, to: from, paths }, err);
+    throw err;
+  }
+  return restored;
+}
+
+/** After the merge's part failed: undoes the files' part, or throws `restore-partial`. */
+export async function putFilesBack(
+  git: GitPort,
+  at: string,
+  o: { from: string; to: string; paths: readonly string[] },
+  cause: unknown,
+): Promise<void> {
+  await git.restorePaths(at, o).catch(() => {
+    const why = cause instanceof Error ? cause.message : String(cause);
+    throw new GitError("restore-partial", why, { cause });
+  });
 }
 
 /**

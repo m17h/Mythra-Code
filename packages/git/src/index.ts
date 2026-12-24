@@ -60,6 +60,7 @@ export {
 } from "./land.ts";
 export { type Latest, latestOf } from "./latest.ts";
 export type { LeftOut } from "./left-out.ts";
+export { callOffMerge, mergeUnderWay, returnMerge, saveMerge } from "./merge-state.ts";
 export { mergedInto } from "./merged.ts";
 export { changedNested, type NestedRepos, readNested } from "./nested.ts";
 export { runNetwork, withGitHub, withTrust } from "./network.ts";

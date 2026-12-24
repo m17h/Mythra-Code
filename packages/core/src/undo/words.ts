@@ -20,13 +20,13 @@ function count(n: number, one: string, many = `${one}s`): string {
 
 export const undoWords = {
   running: (q: string) => `Undoing ${q}…`,
-  done(q: string, o: { files: number; later: number; kept: number }): string {
+  done(q: string, o: { files: number; later: number; kept: number; merge: boolean }): string {
     const later = o.later > 0 ? ` and the ${count(o.later, "turn")} after it` : "";
     const kept =
       o.kept > 0
         ? ` ${count(o.kept, "other changed file")} stayed as ${o.kept === 1 ? "it was" : "they were"}.`
         : "";
-    return `Undid ${q}${later}: ${count(o.files, "file")} changed back.${kept}`;
+    return `Undid ${q}${later}: ${count(o.files, "file")} changed back.${o.merge ? " The merge it began was called off." : ""}${kept}`;
   },
   failed: (q: string, why: string) => `Undo of ${q} didn't change anything: ${why}`,
   partial: (q: string, why: string) =>

@@ -912,3 +912,23 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: `git update-index --refresh` compares the content when the size differs.
 - Source: `packages/git/src/restore-paths.ts`
+
+### GIT-056 — Putting a merge's files back doesn't end the merge, and `git merge --abort` touches more than those
+- Status: active
+- Seen in: 2.0 (a live test, 2026-12-23), Git 2.53.0.windows.1
+- Symptom: Undoing a turn that ran `git merge` put its files back, but `MERGE_HEAD` and the unmerged index entries stayed.
+  Git went on merging into files that had none of it, and Keep refused from then on (GIT-054). `git merge --abort` isn't the way: it
+  resets the files itself, so edits that undo leaves alone could go with it.
+- Handling: Each turn's snapshots note the commits being merged in (`snapshots.merging`). Undo calls a merge off only when one of the
+  turns it undoes began it. The user's own stays: one from before the turn, one begun outside the turns, and any that
+  nobody noted (snapshots from before this version). Calling off is `git reset --mixed` after the files are back: it
+  forgets the merge, sets the index to HEAD and touches no file. Git starts a merge only when nothing is staged, so nothing of the
+  user's is unstaged. If Git refuses (a lock), the files go back as they were. Edits that `merge.autoStash` set aside end up in the stash list.
+  Before that, the merge (`MERGE_HEAD`, `MERGE_MSG`, `MERGE_MODE` and the index entries that differ from HEAD) is saved as a Git
+  object named in the undo's record, and Redo puts it back with the files. It refuses, with nothing changed, when HEAD moved,
+  something else is under way, or Git no longer has the object. A rebase, cherry-pick or revert that a turn began isn't called off.
+- Proof: `apps/engine/src/features/undo.test.ts`, "calls off the merge an undone turn began, so what's left can be kept, and Redo
+  brings it back"; `packages/core/src/undo/plan.test.ts`.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/merge-state.ts`, `packages/core/src/undo/plan.ts`

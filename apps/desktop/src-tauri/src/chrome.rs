@@ -82,6 +82,37 @@ impl CaptionRect {
 pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // The thread a crashed page showed isn't on screen until the new one says so.
     app.state::<Watch>().shows(None, false);
+    #[cfg(windows)]
+    let window = {
+        let home = app.state::<Engine>().home.clone();
+        let log = |what: &str| log_line(&home, &format!("window: {what}"));
+        // A try that fails has already made the window around the web view, so later ones stay hidden.
+        crate::held::when_free(
+            |again| {
+                let window = window_builder(app)?.visible(!again).build()?;
+                if again {
+                    window.show()?;
+                }
+                Ok::<_, tauri::Error>(window)
+            },
+            log,
+        )?
+    };
+    #[cfg(not(windows))]
+    let window = window_builder(app)?.build()?;
+    #[cfg(windows)]
+    {
+        crate::revive::watch(&window);
+        let home = app.state::<Engine>().home.clone();
+        crate::browser::tame(&window, move |what| log_line(&home, what));
+    }
+    start_emitter(app.clone());
+    Ok(window)
+}
+
+fn window_builder(
+    app: &AppHandle,
+) -> tauri::Result<WebviewWindowBuilder<'_, tauri::Wry, AppHandle>> {
     let config = app
         .config()
         .app
@@ -113,15 +144,7 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         Some(folder) => builder.data_directory(folder),
         None => builder,
     };
-    let window = builder.build()?;
-    #[cfg(windows)]
-    {
-        crate::revive::watch(&window);
-        let home = app.state::<Engine>().home.clone();
-        crate::browser::tame(&window, move |what| log_line(&home, what));
-    }
-    start_emitter(app.clone());
-    Ok(window)
+    Ok(builder)
 }
 
 fn start_emitter(app: AppHandle) {

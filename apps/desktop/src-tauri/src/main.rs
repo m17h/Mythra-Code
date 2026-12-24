@@ -14,6 +14,8 @@ mod engine_http;
 mod erase;
 mod frame_host;
 mod front;
+#[cfg(windows)]
+mod held;
 mod installer;
 mod mode;
 mod notify;
