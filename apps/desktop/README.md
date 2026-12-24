@@ -295,6 +295,8 @@ and no Updates group in Settings, and ask nobody.
     place.
   - After two crashes in two minutes it closes the window and asks. With "Not now", the app stays in the
     tray, and opening it from there or the Start menu makes a new window.
+- **Right after another run of the app** (`held.rs`, PLATFORM-097). WebView2 can still have the window's folder for a
+  moment. The window then waits for it, for up to 20 seconds, and `shell.log` says so.
 - **Engine bootstrap** (`apps/engine/src/bootstrap/`): the singleton lock, the state folder's DACL,
   `engine.json`, `/health`, tickets and shutdown. `createEngineHttpServer()` is the seam for the
   WebSocket server (M1.5): attach to `RunningEngine.http.server`, call `checkHostAndOrigin` on

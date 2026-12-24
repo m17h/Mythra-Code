@@ -2,7 +2,8 @@
 // undo pinned before touching anything. After a finished undo, the files it changed must still be
 // as it left them; otherwise Redo would overwrite edits made since, and it refuses. After an undo
 // that stopped partway or was cut short, every file it could have touched that differs from the
-// backup goes back. Same lease and refusals as undo; a turn that ran since the undo ends Redo.
+// backup goes back. A merge the undo called off comes back too, or nothing does: without it, the
+// files would hold its conflicts as if they were work. Same lease and refusals as undo; a turn that ran since the undo ends Redo.
 import { isGitError } from "@mythra/git";
 import type { Item, ItemId, ThreadId, UndoRecord } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
@@ -12,7 +13,7 @@ import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
 import { loadTurn, parseDoc, parseDocs } from "../engine/rows.ts";
 import { loadSnaps, type SnapRow, undoCheckout } from "./plan.ts";
 import { type Standing, standingOf, standOn } from "./standing.ts";
-import { refuseBusy, release } from "./undo.ts";
+import { putFilesBack, refuseBusy, release } from "./undo.ts";
 import { quoteOf, undoWords } from "./words.ts";
 
 type UndoItem = Extract<Item, { type: "notice" }> & { undo: UndoRecord };
@@ -70,6 +71,9 @@ export async function redoUndo(
         "Files the undo changed were edited since, and Redo would overwrite those edits.",
       );
     }
+    if (isGitError(err, "invalid")) {
+      throw invalidState("cantRedo", `${err.message}, so nothing changed.`);
+    }
     throw fromGitError(err);
   }
 
@@ -105,10 +109,26 @@ async function receiptBefore(core: EngineCore, x: Redo): Promise<Standing | null
 /** Restores the backup where the undo changed things (see the header). */
 async function putBack(core: EngineCore, x: Redo): Promise<{ changed: number }> {
   const git = core.ports.git;
+  const { merge } = x.item.undo;
+  const returnMerge = merge ? await git.returnMerge(x.path, merge) : null;
+  const o = await toRestore(core, x);
+  const restored = await git.restorePaths(x.path, o);
+  try {
+    await returnMerge?.();
+  } catch (err) {
+    await putFilesBack(git, x.path, { from: restored.tree, to: o.from, paths: o.paths }, err);
+    throw err;
+  }
+  return restored;
+}
+
+async function toRestore(core: EngineCore, x: Redo) {
+  const git = core.ports.git;
   const { afterTree, state, turnId } = x.item.undo;
+  const to = x.backup.tree;
   if (state === "done" && afterTree) {
-    const paths = (await git.treeChanges(x.path, afterTree, x.backup.tree)).map((c) => c.path);
-    return git.restorePaths(x.path, { from: afterTree, to: x.backup.tree, paths });
+    const paths = (await git.treeChanges(x.path, afterTree, to)).map((c) => c.path);
+    return { from: afterTree, to, paths };
   }
   const turn = await loadTurn(core.store, turnId);
   const start = turn?.startSnapshotId;
@@ -116,10 +136,9 @@ async function putBack(core: EngineCore, x: Redo): Promise<{ changed: number }> 
   if (!target) throw invalidState("noSnapshot", "The turn's snapshot isn't saved any more.");
   const [live, touched] = await Promise.all([
     git.liveTree(x.path),
-    git.treeChanges(x.path, x.backup.tree, target.tree),
+    git.treeChanges(x.path, to, target.tree),
   ]);
-  const paths = touched.map((c) => c.path);
-  return git.restorePaths(x.path, { from: live, to: x.backup.tree, paths });
+  return { from: live, to, paths: touched.map((c) => c.path) };
 }
 
 /** The thread's most recent undo notice. */

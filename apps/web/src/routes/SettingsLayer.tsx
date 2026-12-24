@@ -27,7 +27,7 @@ export function SettingsLayer({ section }: { section?: SettingsSection | undefin
   useRefreshLimits(open);
   const settled = useSettled();
   useEffect(() => {
-    if (settled) void SectionBody.preload?.();
+    if (settled) void SectionBody.preload();
   }, [settled]);
   // While it plays its exit, the layer keeps showing the section it closed on.
   const shown = useRef<SettingsSection>("general");

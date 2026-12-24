@@ -128,7 +128,8 @@ function UndoDialog({
     const r = await u.undo();
     if (!r) return;
     onClose();
-    toast({ text: `Undid ${count(r.files, "file")}. Redo is on its note in the thread.` });
+    const what = r.files > 0 ? `Undid ${count(r.files, "file")}` : "Called off the merge";
+    toast({ text: `${what}. Redo is on its note in the thread.` });
   };
   return (
     <Dialog
@@ -151,7 +152,7 @@ function UndoDialog({
           <Button
             variant="key"
             busy={u.undoing}
-            disabled={!p || p.blocked !== null || files === 0 || u.undoing}
+            disabled={!p || p.blocked !== null || (files === 0 && !p.callsOffMerge) || u.undoing}
             onClick={() => void go()}
           >
             {files > 0 ? `Undo ${count(files, "file")}` : "Undo"}
@@ -191,7 +192,8 @@ function Preview({ p }: { p: UndoPreview }) {
       )}
       {p.totalFiles === 0 ? (
         <p className={styles.quiet}>
-          The files are already as they were before it, so there's nothing to undo.
+          The files are already as they were before it
+          {p.callsOffMerge ? "." : ", so there's nothing to undo."}
         </p>
       ) : (
         <div className={styles.section}>
@@ -233,6 +235,14 @@ function Preview({ p }: { p: UndoPreview }) {
           <span>
             {p.staged === 1 ? "1 file has" : `${p.staged} files have`} changes staged in Git. Undo
             changes only the files, so Git still shows those as staged.
+          </span>
+        </p>
+      )}
+      {p.callsOffMerge && (
+        <p className={styles.note}>
+          <Icon name="info" className={styles.glyph} />
+          <span>
+            A merge that began here isn't finished. Undo calls it off in Git; Redo brings it back.
           </span>
         </p>
       )}
