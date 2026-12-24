@@ -2,29 +2,34 @@
 
 # Mythra Code
 
-A desktop app for getting work done with AI coding agents. You say what you want, and agents such as Claude
-Code and Codex do it, several at once if you like. Mythra checks the results itself and shows you which work
-is really finished.
+A desktop app for macOS and Windows for getting work done with AI coding agents. You say what you want, and
+agents such as Claude Code and Codex do it, several at once if you like. Mythra checks the results itself and
+shows you which work is really finished.
 
 It's for anyone who hands work to coding agents and keeps asking: which one needs me, is it really done, and
 can I trust it?
 
-**[Download for Windows](https://github.com/m17h/Mythra-Code/releases/latest)** ·
+**[Download for macOS or Windows](https://github.com/m17h/Mythra-Code/releases/latest)** ·
 [User guide](docs/guide/README.md) · [What's new in 2.0](docs/releases/2.0.0.md) ·
 [Report a problem](https://github.com/m17h/Mythra-Code/issues)
 
-![Three attempts at one task side by side: what passed, what failed and what looks risky](docs/guide/images/receipt.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/guide/images/receipt-dark.png">
+  <img src="docs/guide/images/receipt.png" alt="Three attempts at one task side by side: what passed, what failed and what looks risky">
+</picture>
 
 ## What it does for you
 
 - **Shows proof, not promises.** When an agent finishes, Mythra runs your project's checks and gives you a
   [Receipt](docs/guide/receipts.md): what passed, what changed, and what looks risky.
 - **Leaves your files alone until you're ready.** Each thread works in its own copy of your project. Press
-  **Land** when you're happy with the work.
+  **Land** when you're happy with the work, and **Undo this turn** when you're not.
 - **Tells you who needs you.** The [Inbox](docs/guide/inbox.md) gathers every question, failed check and
   finished piece of work from all your projects.
 - **Compares.** Let two models try the same task and see the results side by side, or ask another provider for
   a second opinion.
+- **Works with GitHub.** Sign in once in Mythra to clone, publish, push, and open and merge pull requests.
+  Nothing is pushed unless you press the button.
 - **Works through your plan.** Send items from a [checklist](docs/guide/plans.md) to agents, and tick them
   when the work has landed.
 - **Lets agents help each other.** Say "have Codex review this when you're done" and Claude arranges it.
@@ -35,7 +40,7 @@ can I trust it?
 
 ## What you need
 
-- **Windows**, 64-bit. We test on Windows 11. A Mac version is coming.
+- **A Mac with Apple silicon, or a PC with 64-bit Windows.** We test on Windows 11.
 - **At least one of these**, with your own account:
 
   | | Works with |
@@ -49,20 +54,26 @@ can I trust it?
 
 ## Install
 
-1. Download the file that ends in `setup.exe` from the
-   [latest release](https://github.com/m17h/Mythra-Code/releases/latest).
-2. Open it. Windows may warn you, because the installer isn't signed with a Windows certificate. Choose
-   **More info**, then **Run anyway**. Only do this with a file from that page.
-3. Follow [Getting started](docs/guide/getting-started.md).
+Open the [latest release](https://github.com/m17h/Mythra-Code/releases/latest) and download the file for your
+computer.
 
-**Coming from 1.x?** 2.0 installs itself like any other update, but you start fresh: your old threads, settings
-and keys don't come along. Read [Coming from 1.x](docs/guide/updates.md#coming-from-1x) first.
+- **Mac:** the file that ends in `.dmg`. Open it and drag Mythra Code into Applications.
+- **Windows:** the file that ends in `setup.exe`. Open it. Windows may show a blue box that says "Windows
+  protected your PC", because the installer isn't signed with a Windows certificate. That's expected: choose
+  **More info**, then **Run anyway**. Only do this with a file from that page.
+
+Then follow [Getting started](docs/guide/getting-started.md). The first time Mythra opens, a short setup
+takes you through the rest.
+
+**Coming from 1.x?** 2.0 installs itself like any other update, and welcomes you with the same setup. You start
+fresh: your old threads, settings and keys don't come along. Read
+[Coming from 1.x](docs/guide/updates.md#coming-from-1x) first.
 
 ## Your data
 
-Your threads and settings stay on your computer, in `C:\Users\<you>\.mythra\code`. API keys are kept in Windows
-Credential Manager. There's no Mythra account and no tracking. What you give an agent goes to the provider you
-chose. [Privacy and your data](docs/guide/privacy.md) has the details.
+Your threads and settings stay on your computer, in the `.mythra` folder in your home folder. API keys are kept
+in Windows Credential Manager or the macOS Keychain. There's no Mythra account and no tracking. What you give
+an agent goes to the provider you chose. [Privacy and your data](docs/guide/privacy.md) has the details.
 
 ## For developers
 

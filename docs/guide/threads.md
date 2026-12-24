@@ -97,7 +97,7 @@ to take it off.
 ## Open files and links
 
 - **Files**: when an agent names a file from the thread's folder, the name is a link. Press it to see the file in
-  File Explorer. The file itself doesn't open or run.
+  File Explorer, or in Finder on a Mac. The file itself doesn't open or run.
 - **Web links**, and addresses like `localhost:3000`, open in your browser. If a link's text names another site than
   the one it opens, Mythra asks first.
 
@@ -162,7 +162,7 @@ Mythra asks what you want:
 
 - **Leave them running**: only the window closes. You still
   [get told](inbox.md#get-told-when-something-needs-you) when one needs you or is done. To open the window again,
-  press Mythra's icon beside the Windows clock, or start Mythra as usual.
+  press Mythra's icon beside the clock on Windows, or in the menu bar on a Mac.
 - **Stop them and quit**: next time, their threads say **Interrupted**.
 - **Cancel**: nothing changes.
 
@@ -207,4 +207,5 @@ did, but it can miss one, and it doesn't check pictures. Read the page over befo
   changes nobody kept.
 - **Remove one project** from its ⋯ button, with **Remove from Mythra…**. Its threads go with it; your
   folder and its files stay on your computer. Stop anything still running in it first. You can add the
-  folder again at any time and start fresh. **Show in File Explorer**, in the same menu, opens the folder.
+  folder again at any time and start fresh. **Show in File Explorer** (**Show in Finder** on a Mac), in the
+  same menu, opens the folder.

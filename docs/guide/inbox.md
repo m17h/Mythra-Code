@@ -81,9 +81,10 @@ would go over it, and agents can't start helpers that need a new copy. It never 
 
 ## Get told when something needs you
 
-Windows shows a notification for questions, approvals, failed checks and finished work, not for every message.
-They come while Mythra's window is closed too, as long as you left your agents running. The thread you're looking
-at doesn't send any.
+On Windows, Mythra shows a notification for questions, approvals, failed checks and finished work, not for every
+message. They come while Mythra's window is closed too, as long as you left your agents running. The thread
+you're looking at doesn't send any. On a Mac, Mythra doesn't show notifications yet: the number beside **Inbox**
+tells you when something waits.
 
 Click one to go straight to the question or the result. That works while it's on your screen. Later, open your
 Inbox: what needs you is there.

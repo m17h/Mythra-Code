@@ -34,14 +34,20 @@ Good to know:
 
 ## Where your data is
 
+Most of it is in the `.mythra` folder in your home folder: `C:\Users\<you>\.mythra` on Windows,
+`/Users/<you>/.mythra` on a Mac.
+
 | What | Where |
 | --- | --- |
-| Threads, settings and logs | `C:\Users\<you>\.mythra\code` |
-| The copies of your projects that threads work in | `C:\Users\<you>\.mythra\code-worktrees` |
+| Threads, settings and logs | `.mythra/code` |
+| The copies of your projects that threads work in | `.mythra/code-worktrees` |
 | Snapshots of your files, for Undo and the Receipt | In each project's own Git data, its `.git` folder |
-| Files from chats | `C:\Users\<you>\.mythra\code-chats` |
-| Accounts you added | `C:\Users\<you>\.mythra\code-accounts` |
-| The window's own files, such as your theme | `C:\Users\<you>\.mythra\code-window` |
+| Files from chats | `.mythra/code-chats` |
+| Accounts you added | `.mythra/code-accounts` |
+| The window's own files, such as your theme | `.mythra/code-window` on Windows. On a Mac, macOS keeps them in your Library folder. |
+
+Before an update changes how Mythra stores your threads, it saves a copy of them in `.mythra/code/backups`.
+Copies older than 30 days are deleted, but the newest one always stays.
 
 Settings you share with everyone on a project are in the project itself, in `.mythra\project.json`.
 That file can't give agents **Edit files** or **Full access** by itself: you choose that in Mythra, and your
@@ -49,12 +55,12 @@ choice stays on this computer.
 
 ## API keys
 
-Your keys are in Windows Credential Manager, the safe place Windows has for passwords. They're not in Mythra's
-files, and Mythra never shows a saved key again. To take one out, open its provider in
+Your keys are in your computer's own safe place for passwords: Windows Credential Manager, or the Keychain on a
+Mac. They're not in Mythra's files, and Mythra never shows a saved key again. To take one out, open its provider in
 **Settings › Providers** and press **Remove**.
 
-If you sign in to GitHub, that sign-in is in Windows Credential Manager too. To take it out, press **Sign out** in
-**Settings › GitHub**. Uninstalling with your keys deletes it as well. To see or end what you allowed on GitHub's
+If you sign in to GitHub, that sign-in is kept there too. To take it out, press **Sign out** in
+**Settings › GitHub**. On Windows, uninstalling with your keys deletes it as well. To see or end what you allowed on GitHub's
 side, look for **Mythra Code** under **Applications** in your GitHub settings.
 
 An agent with **Full access** can do anything your own account can, on your whole computer. Give it only to
@@ -65,8 +71,8 @@ work you trust.
 Removing a thread takes it out of Mythra and deletes its copy of your project. The text of the conversation
 stays in Mythra's own files until you delete those.
 
-To delete everything, [uninstall Mythra](updates.md#uninstall) and tick **Also delete my Mythra Code 2
-threads, settings and keys (1.x data is kept)**. That deletes:
+To delete everything on Windows, [uninstall Mythra](updates.md#uninstall) and tick **Also delete my Mythra
+Code 2 threads, settings and keys (1.x data is kept)**. That deletes:
 
 - your threads, settings and logs, and the files from chats;
 - Mythra's copies of your projects, with any changes in them that nobody kept;
@@ -75,6 +81,15 @@ threads, settings and keys (1.x data is kept)**. That deletes:
 - the window's own files, which hold how Mythra looks, what you had open last, and what was in your Inbox then.
 
 You can't undo it. If you want to go on with an empty Mythra, install it again.
+
+On a Mac, you delete it yourself:
+
+1. In Mythra, remove your keys in **Settings › Providers** (the dictation key too), and press **Sign out** in
+   **Settings › GitHub**.
+2. Quit Mythra, and drag it from Applications to the Trash.
+3. In Finder, open your home folder and press ⇧⌘. (Shift, Command and period) to see hidden folders.
+   Open `.mythra` and delete `code` and every folder whose name starts with `code-`. Leave `library` alone:
+   it belongs to Agent Relay.
 
 This stays:
 
