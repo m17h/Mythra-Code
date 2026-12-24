@@ -23,7 +23,7 @@ import { seedAgents } from "./seed-agents.ts";
 import { seedAttempts, seedPair } from "./seed-attempts.ts";
 import { seedCriteria } from "./seed-criteria.ts";
 import { ORBIT_FILES, seedGit } from "./seed-git.ts";
-import { addProject, askFirst, ok, type Slots } from "./seed-kit.ts";
+import { addProject, askFirst, lookAround, ok, type Slots } from "./seed-kit.ts";
 import { seedLand } from "./seed-land.ts";
 import { LONG_ASKS, LONG_BEFORE, LONG_NEXT } from "./seed-long.ts";
 import { writePictures } from "./seed-pictures.ts";
@@ -153,6 +153,7 @@ export class Seeder {
     await seedLand({ ...land, api: apiAt, github: this.#github }).catch((err: Error) =>
       this.#log(`seed: Land scenes skipped: ${err.message}`),
     );
+    await lookAround(this.#e);
   }
 
   /** `--long`: one long conversation whose next answers stream, and a short one to switch to. */

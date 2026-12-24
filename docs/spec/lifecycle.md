@@ -753,5 +753,14 @@ does one that first ran after the receipt);
 (`followUpWaiting`). Waiting follow-ups never add a bucket of their own to a thread that has an
 entry: they ride on its first entry as `waitingOn` (followups.md §7).
 
-A thread without an entry has nothing for the Desk to say. Clients list those from the open threads: kept and
-not landed ("Ready to land") and the rest ("Idle"), product.md §2.8. They never count as waiting on the user.
+**Finished and seen** (`core/src/engine/attention.ts`, table `thread_attention`, schema v21). When a thread's work
+is over (the end that `FinishedWork` announces, protocol.md §5.10), the step keeps it and the thread gets a `finished`
+entry: bucket 2 if it went wrong, else 3. It goes when the thread is seen (`thread.seen`), works again, is
+archived, or its review is settled (kept, discarded, marked reviewed). An end that was seen stays seen when
+the same one is announced again. `thread.seen` also marks the thread's bucket-1 entries as `seen`: they stay until
+answered, but no longer count as new. A request that comes later isn't seen.
+
+`waitingChildren` comes from the engine's own record of the thread's sub-agents: each launch and each end refreshes
+the owner's entries, so a thread whose turn ended stays `running` here until they're done, and only then finishes.
+
+A thread without an entry has nothing for the Desk to say, and clients don't list it there.

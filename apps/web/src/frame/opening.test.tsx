@@ -23,7 +23,8 @@ import { EngineContext } from "../data/hooks.ts";
 import { rememberLocation } from "../routes/last.ts";
 import { followWindow } from "./chrome.ts";
 import { followClicks, OnScreen } from "./notifications.ts";
-import { Opening, openingPlace, useStarting } from "./opening.ts";
+import { Opening, openingPlace } from "./opening.ts";
+import { useStarting } from "./settling.ts";
 
 type DeskEntry = EntityOf<"deskEntry">;
 
@@ -61,8 +62,9 @@ vi.mock("@tauri-apps/api/event", () => ({
 const THREAD = "/projects/prj_1/threads/thr_1";
 const finished = (n: number, at: string) =>
   makeDeskEntry({
-    id: `review:thr_${n}`,
-    kind: "readyToReview",
+    id: `finished:trn_${n}_${at}`,
+    kind: "finished",
+    outcome: "completed",
     bucket: 3,
     threadId: `thr_${n}` as DeskEntry["threadId"],
     since: `2026-12-22T${at}:00.000Z` as DeskEntry["since"],
@@ -247,6 +249,41 @@ it("opens a new window on what was clicked before there was one", async () => {
   const router = await open();
   expect(router.state.location.pathname).toBe("/projects/prj_1/threads/thr_2");
   expect(new Set(drawn)).toEqual(new Set(["thr_2"]));
+});
+
+// Morgan (I5): once the user saw a thread that finished, wherever, it leaves the Inbox. Not when the
+// window only had it on screen behind another one, or was on its way to the Inbox to show it.
+it("tells the engine a finished thread was seen once it's in front of the user", async () => {
+  engine.handle("thread.seen", ({ threadId }) => {
+    for (const e of engine.world.list("deskEntry")) {
+      if (e.threadId === threadId) engine.remove("deskEntry", String(e.id));
+    }
+    return {};
+  });
+  const seen = () =>
+    engine.requests
+      .filter((r) => r.method === "thread.seen")
+      .map((r) => (r.params as { args: { threadId: string } }).args.threadId);
+  await followWindow();
+  rememberLocation(THREAD);
+  const router = await open();
+  await act(() => waitFor(client, (s) => s.entities.deskEntry.size === 0));
+  expect(seen()).toEqual(["thr_1"]);
+
+  // In the tray, then back: the window goes to the Inbox, where it still is.
+  await show(false);
+  await act(async () => engine.put("deskEntry", finished(1, "09:00")));
+  await show(true);
+  expect(router.state.location.pathname).toBe("/inbox");
+  expect(seen()).toHaveLength(1);
+
+  // Behind another window, until that one goes away.
+  await act(async () => say("mythra:window", { ...WINDOW, inFront: false }));
+  await act(async () => router.history.push(THREAD));
+  expect(seen()).toHaveLength(1);
+  await act(async () => say("mythra:window", WINDOW));
+  await act(() => waitFor(client, (s) => s.entities.deskEntry.size === 0));
+  expect(seen()).toEqual(["thr_1", "thr_1"]);
 });
 
 it("tells the shell which thread is on screen", async () => {

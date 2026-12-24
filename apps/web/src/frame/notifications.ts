@@ -1,17 +1,25 @@
-// The page's part in notifications (product.md §2.8). The shell shows them, so they also come while the
+// The page's part in notifications and in what counts as seen (product.md §2.8). The shell shows them, so they also come while the
 // window is closed. The page tells it which thread is on screen, because that one needs none, and
-// goes to what a clicked one is about (opening.ts).
+// goes to what a clicked one is about (opening.ts). It tells the engine the same, which takes a thread
+// that finished off the Inbox once the user has it in front of them.
 import {
   SHELL_COMMANDS,
   SHELL_EVENTS,
   type ShellActiveThread,
   ShellNavigate,
+  type ThreadId,
 } from "@mythra/protocol";
 import { useLocation, useParams, useSearch } from "@tanstack/react-router";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useSyncExternalStore } from "react";
+import { useCanCall } from "../data/commands.ts";
+import { useClient, useDesk } from "../data/hooks.ts";
+import { seeing } from "../data/seeing.ts";
+import { isUnseen } from "../inbox/model.ts";
 import { useProjectLayerOpen } from "../project/nav.ts";
+import { useWindowActive, useWindowState } from "./chrome.ts";
+import { useSettled } from "./settling.ts";
 
 /** The notification clicked last, until the page is where it leads. */
 let clicked: ShellNavigate | null = null;
@@ -66,9 +74,42 @@ export function clickFollowed(target: ShellNavigate): void {
   changed();
 }
 
+/** The window is the one the user is in. The shell knows better than the page inside it. */
+function useInFront(): boolean {
+  const { shown, inFront } = useWindowState();
+  const active = useWindowActive();
+  return isTauri() ? shown && inFront : active;
+}
+
 /**
- * Tells the shell which thread is on screen: a sub-agent's while it lies over its parent's, and none
- * under Settings or a project's page. Draws nothing.
+ * Has the engine mark a thread as seen while the user has it in front of them: when they get there,
+ * and again whenever it asks something or ends its work under their eyes. Once per thing: one the
+ * engine didn't take stays in the Inbox, where it can be marked by hand.
+ */
+function useSeeing(threadId: string | null) {
+  const client = useClient();
+  const { entries } = useDesk();
+  const canSee = useCanCall("thread.seen");
+  const inFront = useInFront();
+  const settled = useSettled();
+  const looking = inFront && settled ? threadId : null;
+  const news = entries
+    .filter((e) => e.threadId === looking && isUnseen(e))
+    .map((e) => `${e.id} ${e.since}`)
+    .join();
+  useEffect(() => {
+    seeing.set(looking);
+    return () => seeing.set(null);
+  }, [looking]);
+  useEffect(() => {
+    if (!looking || !news || !canSee) return;
+    client.call("thread.seen", { threadId: looking as ThreadId }).catch(() => {});
+  }, [client, looking, news, canSee]);
+}
+
+/**
+ * Tells the shell and the engine which thread is on screen: a sub-agent's while it lies over its
+ * parent's, and none under Settings or a project's page. Draws nothing.
  */
 export function OnScreen() {
   const params = useParams({ strict: false }) as { threadId?: string; agentId?: string };
@@ -76,6 +117,7 @@ export function OnScreen() {
   const receipt = useLocation().pathname.endsWith("/receipt");
   const covered = useProjectLayerOpen() || settings !== undefined;
   const threadId = covered ? null : (params.agentId ?? params.threadId ?? null);
+  useSeeing(threadId);
   useEffect(() => {
     if (!isTauri()) return;
     const now = { threadId, receipt } as ShellActiveThread;

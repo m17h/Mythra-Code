@@ -36,6 +36,7 @@ import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
 import { ask } from "./ask.ts";
 import { closeRoute } from "./child-requests.ts";
 import { type AgentCaller, activeTurn, commit, requireRun, ToolError } from "./context.ts";
+import { touchDesk } from "./desk-refresh.ts";
 import { findThreads } from "./find.ts";
 import { delegate, taskIdFor } from "./launch.ts";
 import { limitsFor } from "./profile.ts";
@@ -335,6 +336,7 @@ async function send(
     wakePolicy: "always",
     wakeId: null,
   });
+  touchDesk(tx, c.threadId);
   await commit(d, tx);
   return { threadId: target.id, runId: turn.id, taskId: task.id, delivery: "started" };
 }

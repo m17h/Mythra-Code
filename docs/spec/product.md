@@ -353,22 +353,38 @@ within a second. History is kept. Reverting the tree to the exact checked hash m
 
 ### 2.8 Desk [A1 basic, M4 full]
 
-Home screen, called **Inbox** in the app: every task across projects (and hosts, M6) in one list, what needs
-the user first. A section shows only when it has something in it.
+Home screen, called **Inbox** in the app: the threads that want the user, from every project (and host, M6). A
+thread comes in when it needs an answer or has finished, and goes when it's dealt with, seen or working again
+[M7.8, I5]. A section shows only when it has something in it.
 
 | Section | Holds | Order |
 | --- | --- | --- |
 | Needs you (bucket 1) | `question`, `approval`, `childLaunch`, `runControl`, `deliveryUnknown`, `queueHeld`, `checkoutQuarantined`, `spendingLimit`, `providerSignedOut`, `childResultsHeld` | oldest first |
-| Failed checks (bucket 2) | Attempts whose current receipt has a failed/errored check. A check run again since counts by its newest result | oldest first |
-| Ready to review (bucket 3) | Attempts with an `unreviewed` receipt | oldest first |
-| Ready to land [M4] | Kept attempts in a worktree of their own that haven't landed and have no open pull request | oldest first |
-| Running (bucket 4) | Attempts with an active run | oldest first |
-| Follow-ups waiting (bucket 4) | Threads with nothing else here that a follow-up will wake | oldest first |
-| Idle [M4] | Every other open thread. Chats are left out | latest first |
+| Finished | `finished`: threads whose work ended and that nobody has looked at since | newest first |
+| Working (bucket 4) | `running`: every thread at work, also one that's queued, runs its checks or waits for its sub-agents | oldest first |
 
-The last three are folded until opened, because nothing in them waits on the user.
+Working is folded until opened, because nothing in it waits on the user. The client remembers whether it's open.
 
-**The app opens here when there's news** [M4.9]: something in the first three sections that wasn't there while its
+**When a thread is in it:**
+
+- **Needs you** holds a request until it's answered or withdrawn. Looking at the thread doesn't answer it, so it
+  stays, but it no longer counts as new.
+- **Finished** means a run is over with its checks, failed, broke off, or failed a check, or checks started by hand
+  ended. Not what the user stopped, not a sub-agent's end (its parent agent's news), and not while its own
+  sub-agents work: until they're done the thread is working.
+- **A finished thread leaves** once it's been seen, wherever that was: its conversation or its Receipt on screen, from
+  the sidebar, a notification or the Inbox. **Mark as seen** does the same without opening it. It also leaves when
+  it works again, when the user keeps, discards or marks its work reviewed, and when it's archived.
+- **Seen** is kept by the engine (`thread.seen`, protocol.md), so it survives a restart and every window agrees. The
+  thread has to be on screen with the window in front and nothing over it. Opening the Inbox sees nothing.
+- Work that ended before the app kept this isn't brought up.
+- What's reviewed but not landed, ready to review and seen, or has nothing going on isn't listed here. The sidebar
+  shows those with their glyphs, and the Receipt has Keep and Land.
+
+**The number beside Inbox** counts what waits and hasn't been seen: requests, and finished threads. The thread in front
+of the user doesn't count. It follows the engine live, there's none at zero, and the tray says the same.
+
+**The app opens here when there's news** [M4.9]: something in the first two sections that wasn't there while its
 window was last open, so a thread finished, failed its checks or began to wait on the user. Otherwise it opens
 where it was, a thread or the Inbox.
 
@@ -377,7 +393,7 @@ where it was, a thread or the Inbox.
   from somewhere else meanwhile isn't news. The client keeps that list, as it keeps where it was.
 - Nobody is taken from what they were writing: a page with text that only it has stays, for example a message on
   New thread. Back goes to where the app was.
-- Chats and projects without Git have no Receipt, so they never have an entry that says "finished".
+- Chats and projects without Git have no Receipt. Their finished entry opens the conversation.
 
 **Notifications** [A1, M2.12] come from the desktop app itself, so also while its window is closed (§2.20). A
 setting turns them off.
@@ -394,36 +410,11 @@ setting turns them off.
 - **A click opens the window on what it's about:** the Receipt of work that has one, else the thread. That comes
   before the Inbox's news.
 
-**Order [M4.6].** The page says how it's ordered, in one sentence under its title. The user can change it:
-
-- **Pin** puts a thread in a section of its own on top, in the order pinned (up to 50). A pinned row keeps its
-  glyph and words, so it still says what it needs.
-- **Move up or down** changes a thread's place in its section. Moved threads come first there; everything the
-  user didn't move keeps the default order. "Back to the default order" takes every move back and keeps the pins.
-- Pins and moves are kept by thread in the settings (`settings.inbox`), so they last and every window agrees.
-- **Nothing jumps while the user looks.** As long as the page is open, a row keeps its place in its section, and a
-  new one goes in where the order says. Opening the page again follows the order again.
-- What a row is goes by its newest results. Whether those are stale (M4.2) doesn't move it: the engine knows
-  that only for threads somebody has open.
-
-**A task's attempts stand together [M4.9].** When several of a task's attempts are in the list, they're one block:
-the task's own row, and under it each attempt with its letter (A, B, …), its agent and where it stands. The task's
-row opens the Receipt with the attempts side by side. An attempt's row does what any row does.
-
-- The block stands in the section of its most urgent attempt, and goes by when that one came there. So an attempt
-  that's ready to review can stand under Needs you, beside the one that asks. Its row always says what it is.
-- Pins and moves are the task's: they take all its attempts along, also one that's started later.
-- A second attempt doesn't make anything jump: the block takes the place the first one's row had.
-- Opening the thread, landing and archiving are for one attempt, so on the task's row they ask to choose one.
-- The number beside a section counts what its title says. Two attempts that both ask are two, as in the sidebar.
-- A sub-agent on hold isn't an attempt, and stays a row of its own.
-
-**Does:** everything from the keyboard, without a mouse (docs/design/system/keyboard.md › Inbox): move, open,
-answer a request in place, send or drop a message a restart held back, deliver or dismiss held results, open the
-Receipt or the thread, land a kept attempt, archive with Undo, pin, move. The same actions are on the row and its
-⋯ menu, and in Ctrl+K. What can't be done says why on the row. Answering or acting advances to the next entry,
-which takes no answer for half a second: a second quick press isn't for it. Opening never accepts anything, and
-landing always asks how first.
+**Does:** everything from the keyboard, without a mouse (docs/design/system/keyboard.md › Inbox): move, open the
+thread or its Receipt, answer a request in place, send or drop a message a restart held back, deliver or dismiss
+held results, mark as seen, archive with Undo. The same actions are on the row and its ⋯ menu, and in Ctrl+K.
+Answering or acting advances to the next entry that waits, which takes no answer for half a second: a second quick
+press isn't for it. Opening never accepts anything.
 
 **Disk space [M4.6].** Worktrees Mythra made, the snapshots it keeps in each project's Git data and the
 throwaway copies that reproduction checks and second opinions work in take disk space. One line on the Inbox

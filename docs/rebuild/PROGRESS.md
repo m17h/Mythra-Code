@@ -1318,7 +1318,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - The fake provider joins consecutive text steps without a space ("…run it.Understood…").
     - `engine/view.ts` passes `activeChildren: false` to `deriveActivity`, so a parent whose turn
       ended never reads `waitingChildren`. The panel's "finished" rule checks for active tasks
-      itself.
+      itself. (Fixed in I5: it comes from the engine's record of the sub-agents.)
 - **In-flight duplicate commands join the first attempt (branch
   `t3/join-inflight-duplicate-command-ids`, no plan box; closes M3.10 UI open item 2):**
   - **Audit:** every command goes through `dispatch` in `core/src/engine/bus.ts`. The receipt was

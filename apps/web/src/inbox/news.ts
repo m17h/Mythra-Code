@@ -4,15 +4,18 @@
 import { type DeskEntry, inboxSections } from "./model.ts";
 
 /** What waited while the window was last open. */
-const KEY = "mythra.inbox.seen.v1";
+const KEY = "mythra.inbox.seen.v2";
 
 /**
- * Everything that waits on the user, a line each. An attempt keeps its entry from run to run, so its
- * line also says which Receipt it's about and whether its checks failed.
+ * Everything that waits on the user, a line each. A run's work can end twice (another of its checks
+ * failed), which is one piece of news, so its line has no time.
  */
 export function waiting(entries: readonly DeskEntry[]): string[] {
-  const { needs, failed, review } = inboxSections(entries);
-  return [...needs, ...failed, ...review].map((e) => `${e.id} ${e.kind} ${e.since}`);
+  const { needs, finished } = inboxSections(entries);
+  return [
+    ...needs.map((e) => `${e.id} ${e.since}`),
+    ...finished.map((e) => `${e.id} ${e.outcome}`),
+  ];
 }
 
 /** Without a record of what waited before, nothing counts as new. */

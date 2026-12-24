@@ -18,6 +18,7 @@ import { accessRank } from "./access.ts";
 import { taskState } from "./blocked.ts";
 import { taskRequests } from "./child-requests.ts";
 import { activeTurn, commit, type DelegationCtx, ToolError } from "./context.ts";
+import { touchDesk } from "./desk-refresh.ts";
 import { startApprovedChild } from "./launch.ts";
 import { expireLaunchRequest } from "./requests.ts";
 import { computeResult } from "./results.ts";
@@ -79,6 +80,7 @@ export async function applyTaskEvents(
   if (JSON.stringify(next) === JSON.stringify(task)) return task;
   const tx = new Tx();
   const written = updateTask(tx, task, next);
+  if (isChildTerminal(next.status)) touchDesk(tx, task.parentThreadId);
   await commit(ctx, tx);
   await runEffects(ctx, fx, written, effects);
   if (isChildTerminal(written.status) && !isChildTerminal(task.status)) {

@@ -67,18 +67,15 @@ Ctrl+K, each with its key.
 
 | Keys | Does |
 | --- | --- |
-| J / K, ↓ / ↑ | next or previous item, the heads of folded sections too (the selected request opens in place) |
+| J / K, ↓ / ↑ | next or previous item, Working's head too (the selected request opens in place) |
 | Home / End | first or last item |
-| → / ← | on a folded section's head: unfold it, then go into it / fold it. ← on a row in it goes back to its head |
-| Enter | open its Receipt when that's what waits, or else its thread. On a task with several attempts: all of them side by side. On a head: unfold or fold it |
-| T | open its thread |
+| → / ← | on Working's head: unfold it, then go into it / fold it. ← on a row in it goes back to its head |
+| Enter | open its thread. On Working's head: unfold or fold it |
 | R | open its Receipt |
 | Ctrl+Enter | allow once. On held results: deliver them. On a message a restart held back: send it |
 | Ctrl+Backspace | deny. On held results: dismiss them. On a message a restart held back: don't send it |
-| L | land a kept attempt (it asks how first) |
+| S | mark a finished thread as seen, so it leaves |
 | E | archive the thread, with Undo |
-| P | pin on top, or unpin. An attempt takes its whole task along, and so does moving it |
-| Alt+↑ / Alt+↓ | move up or down in its section |
 | ? | show these shortcuts |
 
 When a request is answered, the next one opens in its place. An item the page selected by itself takes no answer

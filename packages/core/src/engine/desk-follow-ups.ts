@@ -2,6 +2,8 @@
 // (child results or fired follow-ups held for Morgan, after a restart or a hold) is a bucket-1
 // `childResultsHeld` entry; follow-ups still waiting ride on the thread's first entry as
 // `waitingOn`, or, when the thread has none, on a bucket-4 `followUpWaiting` entry of their own.
+// Sub-agents still at work whose results will wake the thread are read here too: its own run is over,
+// but its work isn't.
 // Read with each thread step's view and with the Desk snapshot, so both derive the same entries.
 import type {
   DeskEntry,
@@ -23,9 +25,11 @@ interface HeldWakes {
 export interface FollowUpDesk {
   held: HeldWakes | null;
   waiting: (DeskWaitingFollowUp & { createdAt: string })[];
+  /** Since when a sub-agent works whose result comes back here; null when none does. */
+  agentsSince: string | null;
 }
 
-export const NO_FOLLOW_UPS: FollowUpDesk = { held: null, waiting: [] };
+export const NO_FOLLOW_UPS: FollowUpDesk = { held: null, waiting: [], agentsSince: null };
 
 const WHEN: Record<string, DeskWaitingFollowUp["when"]> = {
   finished: "finished",
@@ -33,7 +37,7 @@ const WHEN: Record<string, DeskWaitingFollowUp["when"]> = {
   checks_passed: "checksPassed",
 };
 
-/** The two reads, for the threads `where` picks (`= ?` with one id, or `IN (<subquery>)`). */
+/** The three reads, for the threads `where` picks (`= ?` with one id, or `IN (<subquery>)`). */
 function reads(where: string) {
   return [
     {
@@ -50,6 +54,12 @@ function reads(where: string) {
             WHERE f.status = 'waiting' AND f.owner_thread_id ${where}
             ORDER BY f.created_at, f.id`,
     },
+    {
+      sql: `SELECT parent_thread_id AS thread_id, min(created_at) AS since FROM delegated_tasks
+            WHERE delivery != 'disposed' AND parent_thread_id ${where} AND status NOT IN
+              ('completed', 'failed', 'cancelled', 'interrupted', 'launch_denied')
+            GROUP BY parent_thread_id`,
+    },
   ];
 }
 
@@ -61,7 +71,10 @@ export const followUpDeskReads = (threadId: string) =>
 export const followUpDeskReadsFor = (threadIdsSql: string) => reads(`IN (${threadIdsSql})`);
 
 /** One thread's follow-up Desk state from the rows the reads returned. */
-export function parseFollowUpDesk(threadId: string, held: Row[], waiting: Row[]): FollowUpDesk {
+export function parseFollowUpDesk(
+  threadId: string,
+  [held = [], waiting = [], agents = []]: readonly Row[][],
+): FollowUpDesk {
   const h = held.find((r) => r.thread_id === threadId);
   return {
     held: h
@@ -81,13 +94,14 @@ export function parseFollowUpDesk(threadId: string, held: Row[], waiting: Row[])
         ...(r.due_at ? { dueAt: String(r.due_at) } : {}),
         createdAt: String(r.created_at),
       })),
+    agentsSince: (agents.find((r) => r.thread_id === threadId)?.since as string) ?? null,
   };
 }
 
 /** Reads one thread's state on its own, before a lane commit changes it (desk-refresh.ts). */
 export async function readFollowUpDesk(store: Store, threadId: string): Promise<FollowUpDesk> {
   const { results } = await store.read(followUpDeskReads(threadId));
-  return parseFollowUpDesk(threadId, results[0] ?? [], results[1] ?? []);
+  return parseFollowUpDesk(threadId, results);
 }
 
 type Base = Omit<DeskEntry, "id" | "bucket" | "kind" | "title" | "detail" | "since" | "refs">;
@@ -123,17 +137,18 @@ const WHEN_TEXT: Record<DeskWaitingFollowUp["when"], string> = {
 
 /**
  * The waiting follow-ups go on the thread's first entry (lowest bucket), so a thread stays in one
- * place on the Desk; a thread with no entry gets a bucket-4 `followUpWaiting` one.
+ * place on the Desk; a thread with no entry gets a bucket-4 `followUpWaiting` one. Work that ended
+ * unseen doesn't count: that entry goes as soon as the user looks.
  */
 export function withWaiting(out: DeskEntry[], fu: FollowUpDesk, t: Thread, base: Base): void {
   if (fu.waiting.length === 0) return;
   const waitingOn = fu.waiting.map(({ createdAt: _c, ...w }) => w);
-  if (out.length > 0) {
-    let i = 0;
-    out.forEach((e, j) => {
-      if (e.bucket < (out[i]?.bucket ?? 5)) i = j;
-    });
-    out[i] = { ...(out[i] as DeskEntry), waitingOn };
+  let first: DeskEntry | undefined;
+  for (const e of out) {
+    if (e.kind !== "finished" && e.bucket < (first?.bucket ?? 5)) first = e;
+  }
+  if (first) {
+    out[out.indexOf(first)] = { ...first, waitingOn };
     return;
   }
   const [one] = fu.waiting;

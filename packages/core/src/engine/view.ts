@@ -4,6 +4,7 @@
 import type {
   Checkout,
   CheckRun,
+  FinishedWork,
   HostId,
   IdKind,
   IdOf,
@@ -21,6 +22,16 @@ import type {
 import { deriveActivity } from "../lifecycle/activity.ts";
 import { indexText } from "../search/index-text.ts";
 import type { Store } from "../store/store.ts";
+import {
+  type Attention,
+  attentionRead,
+  attentionWrite,
+  NO_ATTENTION,
+  parseAttention,
+  threadSeen,
+  workBegan,
+  workEnded,
+} from "./attention.ts";
 import { deskEntriesFor } from "./desk.ts";
 import { type FollowUpDesk, followUpDeskReads, parseFollowUpDesk } from "./desk-follow-ups.ts";
 import {
@@ -60,6 +71,8 @@ export interface ThreadView {
   review?: ReviewView;
   /** Held wakes and waiting follow-ups the thread owns, for its Desk entries. */
   followUps?: FollowUpDesk;
+  /** What ended unseen, and what the user has seen of the thread's Desk entries (absent: nothing). */
+  attention?: Attention;
 }
 
 /**
@@ -109,9 +122,10 @@ export async function loadView(store: Store, threadId: string): Promise<LoadedVi
     },
     { sql: "SELECT coalesce(max(seq), 0) AS n FROM items WHERE thread_id = ?", params: t },
     ...reviewReads(threadId),
+    attentionRead(threadId),
     ...followUpDeskReads(threadId),
   ]);
-  const [th, pr, co, turns, reqs, queue, latest, items, receipts, runs, held, waiting] = results;
+  const [th, pr, co, turns, reqs, queue, latest, items, receipts, runs, seen, ...owned] = results;
   const thread = parseDoc<Thread>(th?.[0]);
   const project = parseDoc<Project>(pr?.[0]);
   if (!thread || !project) return null;
@@ -132,7 +146,8 @@ export async function loadView(store: Store, threadId: string): Promise<LoadedVi
           }
         : null,
       review: parseReview(threadId, receipts ?? [], runs ?? []),
-      followUps: parseFollowUpDesk(threadId, held ?? [], waiting ?? []),
+      followUps: parseFollowUpDesk(threadId, owned),
+      attention: parseAttention(threadId, seen ?? []),
     },
     maxItemSeq: Number(items?.[0]?.n ?? 0),
     maxTurnSeq: Number(last?.seq ?? 0),
@@ -255,8 +270,10 @@ export class ThreadStep {
   setTurn(turn: Turn): void {
     this.put("turn", turn);
     const live = ["queued", "starting", "running", "stopping", "unresolved"].includes(turn.status);
-    if (live) this.view.activeTurn = turn;
-    else if (this.view.activeTurn?.id === turn.id) this.view.activeTurn = null;
+    if (live) {
+      this.view.activeTurn = turn;
+      this.view.attention = workBegan(this.view.attention ?? NO_ATTENTION);
+    } else if (this.view.activeTurn?.id === turn.id) this.view.activeTurn = null;
     if (!this.view.latestTurn || this.view.latestTurn.seq <= turn.seq) {
       this.view.latestTurn = { id: turn.id, status: turn.status, seq: turn.seq };
     }
@@ -294,6 +311,17 @@ export class ThreadStep {
     ]);
     this.view.thread = { ...this.view.thread, latestReceiptId: r.id, review };
     this.view.review = view;
+  }
+
+  /** The thread's work ended, and that's news: it waits on the Desk until the user has seen it. */
+  finished(work: FinishedWork): void {
+    this.view.attention = workEnded(this.view.attention ?? NO_ATTENTION, work);
+  }
+
+  /** The user has the thread in front of them. */
+  seen(): void {
+    const entries = deskEntriesFor(this.view, this.env.hostId);
+    this.view.attention = threadSeen(this.view.attention ?? NO_ATTENTION, entries);
   }
 
   /** A generated title replaces the first-message one (M3.22); the caller checked it may. */
@@ -335,7 +363,7 @@ export class ThreadStep {
       threadHold: v.thread.hold !== null,
       headQueueEntryHeld: v.queue[0]?.state === "held",
       liveCheckRun: isChecking(v.review),
-      activeChildren: false,
+      activeChildren: (v.followUps?.agentsSince ?? null) !== null,
     });
     v.thread = clean({ ...v.thread, activity, activeTurnId: v.activeTurn?.id ?? null });
     for (const [key, { kind, entity }] of this.#dirty) {
@@ -350,6 +378,14 @@ export class ThreadStep {
     for (const item of this.#written.values()) {
       const words = indexText(item);
       if (words) this.tx.write(words);
+    }
+    // Putting a thread away, or settling its review, says the user is done with what it finished.
+    const { state, review } = v.thread;
+    const settled = review !== "unreviewed" && review !== this.#before.thread.review;
+    if (state !== "open" || settled) v.attention = workBegan(v.attention ?? NO_ATTENTION);
+    const attention = v.attention ?? NO_ATTENTION;
+    if (!sameJson(this.#before.attention ?? NO_ATTENTION, attention)) {
+      this.tx.write(attentionWrite(v.thread.id, attention));
     }
     this.#deskDelta();
     return this.tx;

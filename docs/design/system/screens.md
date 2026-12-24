@@ -481,32 +481,26 @@ The evidence for a task's attempts, side by side, at `--receipt-max`:
 
 ## Inbox
 
-[`#/desk`; shot `j-desk-1280`. The order, the folded sections, the keys and the disk line are M4.6, designed
-from these rules]
+[`#/desk`. What's in it and when it leaves: [product.md §2.8](../../spec/product.md) (M7.8, I5). The shot
+`j-desk-1280` is from before that]
 
-Every task across projects, what waits on you first, at `--page-max`. **Only a thread's own agent can be here**:
-sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (rule 17). The one exception is a
-sub-agent on hold after a restart: its parent agent can't answer for its message, only you can. Its row opens it
-over its thread, with Back.
+The threads that want the user, at `--page-max`: those that wait for an answer, then those that finished and
+haven't been looked at. What works stays out of the way. **Only a thread's own agent can be here**: sub-agents never
+appear in the Inbox, its count, the sidebar dots or the tray (rule 17). The one exception is a sub-agent on hold
+after a restart: its parent agent can't answer for its message, only the user can. Its row opens it over its
+thread, with Back.
 
 - **Head:** one line, with no text under it (decisions/0019, G7): the title "Inbox" (`--fs-heading`), and on the
-  right **Shortcuts** (ghost, keyboard icon, `?`), which opens the dialog with every Inbox key. Once something was
-  moved, **Back to the default order** stands beside the title as a link (`--fs-ui`).
-- **Sections** appear only when they have something: **Pinned**, **Needs you**, **Failed checks**, **Ready to
-  review**, **Ready to land**, with heads in `--fs-ui` semibold and a `--text-3` count. Under them the three that
-  wait on nobody, folded behind a chevron: **Running**, **Follow-ups waiting**, **Idle**. An open one shows 50 rows,
-  then "Show more (12 left)".
-- **Rows:** glyph · "**Opus** wants to run a command", or the task and what became of it · where (project ›
-  thread, `--fs-meta` `--text-3`) · age. On hover and on the selected row its likely action floats over the age
-  (Open Receipt, Open thread, Land…, or Dismiss and Deliver for held results) with **⋯** beside it: all the row's
-  keys can do, each with its key. What can't be done now is off there with the reason on hover. Asked for by its
-  key, the reason stands on the row in place of the small line.
-- **A task with several attempts** (M4.9) is a block. Its own row has no glyph: the title, then "ledger · 3
-  attempts". Under it is one line of `--row-h` per attempt: glyph · letter tile · provider logo · **model** · where it
-  stands · age. That's always in words ("Ready to review · 2 files changed, +7 -3", "2 of 4 checks failed",
-  "Working"), because the block stands in the section of its most urgent attempt, whatever the others are. The
-  task's row has Open Receipt, which shows them side by side. When the block goes to another section it slides away
-  like an answered row; when only an attempt's state changes, its line stays and says the new one.
+  right **Shortcuts** (ghost, keyboard icon, `?`), which opens the dialog with every Inbox key.
+- **Sections:** **Needs you** (oldest first) and **Finished** (newest first) appear only when they have something,
+  with heads in `--fs-ui` semibold and a `--text-3` count. Under them **Working**, folded behind a chevron until the
+  user opens it. The app remembers that choice.
+- **Rows** have two lines: glyph · **title** · project · age, and under it why it's here: "Question · Which chart
+  library should the dashboard use?", "Approval · Run pnpm up --latest", "Finished · 3 files changed", "Checks failed ·
+  1 of 2 checks failed", "Its sub-agents are working". The title is semibold until the thread was seen. On hover and
+  on the selected row Open Receipt (when it has one), ✓ Mark as seen (a finished one) and **⋯** float over the age.
+  The ⋯ menu has everything the row's keys do, each with its key.
+- **A click** on a finished or working row opens its thread. A click on one that needs an answer selects it.
 - **The selected request opens in place** as the request card, so most requests are answered without leaving
   (Ctrl+Enter, Ctrl+Backspace). Its ⋯ is at the top right. A card that opened because the one before it was
   answered takes no answer for half a second, so a second quick press or click never allows what nobody has read.
@@ -515,18 +509,18 @@ over its thread, with Back.
 - **A held message opens in place too:** what it says (up to three lines), why it waits, and the held card's
   choices. Ctrl+Enter sends one that was never sent and Ctrl+Backspace drops it. One that may have arrived takes
   no key.
-- **The selection** starts on the first row that needs you, or else on the first one, and is where you left it
-  when you come back. J/K or ↓/↑ move it at once, through the folded heads too. A row that was answered, archived
-  or landed slides away, the rest close the gap, and the selection moves to the next one with focus. After an
-  answer to one of a task's attempts that's the next request, not the attempt beside it that moved along to another
-  section. A row you pin or move keeps both.
-- **Nothing jumps while you look:** a row keeps its place in its section while the page is open, and a new one
-  goes in where the order says.
+- **The selection** starts on the first row that needs the user, or else on the first finished one, and is where they
+  left it when they come back. J/K or ↓/↑ move it at once, through Working's head too. When a row leaves, the
+  selection goes to the next one that waits, with focus. It never goes from there to what works: once nothing
+  waits, nothing is selected.
+- **Items glide in and out** ([motion.md](motion.md)). A thread that was opened from here leaves when the user is
+  back on the page, so they see it go.
 - **At the end:** the [disk line](#disk-space), and nothing under it. The page lists no keys: they're under
   **Shortcuts** (decisions/0017, 12).
-- **Calm:** with nothing waiting, "Nothing is waiting on you", how many threads are working, and New thread,
-  centred. Pinned and the folded sections stay around it.
-- The sidebar row is **Inbox** with its count in `--accent-text`, the only accent in the sidebar.
+- **Calm:** with nothing waiting, "Nothing is waiting for you", how many threads are working, and New thread,
+  centred. Working stays under it.
+- The sidebar row is **Inbox** with the count of what waits and hasn't been seen, in `--accent-text`, the only
+  accent in the sidebar. At zero there's no number.
 - All its keys: [keyboard.md › Inbox](keyboard.md#inbox).
 
 ## Search (Ctrl+K)

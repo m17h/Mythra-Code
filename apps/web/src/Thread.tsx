@@ -5,7 +5,7 @@ import { type From, noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
 import { dropGlide, landGlide } from "./frame/glide.ts";
-import { useStarting } from "./frame/opening.ts";
+import { useStarting } from "./frame/settling.ts";
 import { HeldCard } from "./held/HeldCard.tsx";
 import { Requests } from "./Requests.tsx";
 import { useLandLook } from "./receipt/useLand.ts";

@@ -4,13 +4,9 @@
 /** What can be done with the selected row, each with its key. */
 export const ROW_KEYS = {
   open: "Enter",
-  thread: "T",
   receipt: "R",
-  land: "L",
+  seen: "S",
   archive: "E",
-  pin: "P",
-  up: "Alt+↑",
-  down: "Alt+↓",
 } as const;
 
 export type RowAction = keyof typeof ROW_KEYS;
@@ -25,31 +21,23 @@ export const INBOX_KEYS: readonly { title: string; keys: readonly Entry[] }[] = 
     keys: [
       ["Next or previous item", "J", "K", "↓", "↑"],
       ["First or last item", "Home", "End"],
-      ["Unfold or fold a section", "→", "←"],
+      ["Unfold or fold Working", "→", "←"],
     ],
   },
   {
     title: "Open and answer",
     keys: [
-      ["Open its Receipt, or else its thread", ROW_KEYS.open],
-      ["Open its thread", ROW_KEYS.thread],
+      ["Open its thread", ROW_KEYS.open],
       ["Open its Receipt", ROW_KEYS.receipt],
       ["Allow once, or send what's held", "Ctrl+Enter"],
       ["Deny, or drop what's held", "Ctrl+Backspace"],
     ],
   },
   {
-    title: "Finish",
+    title: "Put away",
     keys: [
-      ["Land a kept attempt (it asks how first)", ROW_KEYS.land],
+      ["Mark as seen", ROW_KEYS.seen],
       ["Archive the thread, with Undo", ROW_KEYS.archive],
-    ],
-  },
-  {
-    title: "Order",
-    keys: [
-      ["Pin on top, or unpin", ROW_KEYS.pin],
-      ["Move up or down in its section", ROW_KEYS.up, ROW_KEYS.down],
       ["Show these shortcuts", HELP_KEY],
     ],
   },

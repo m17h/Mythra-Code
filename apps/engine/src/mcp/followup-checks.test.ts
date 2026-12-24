@@ -183,7 +183,7 @@ describe("checks-passed follow-ups and the Desk", () => {
     );
     expect(entry).toMatchObject({ bucket: 4, detail: "Waiting on 2 follow-ups" });
     expect(entry.waitingOn?.map((w) => w.when)).toEqual(["finished", "finished"]);
-    await until(() => liveOf(live, parent.threadId)[0]?.kind === "followUpWaiting");
+    await until(() => liveOf(live, parent.threadId).some((e) => e.kind === "followUpWaiting"));
 
     // The launched thread finishes: both fire in one wake, and the entry goes.
     const running = await until(async () =>

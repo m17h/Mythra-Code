@@ -14,6 +14,17 @@ import {
 } from "../ids.ts";
 import { Count, Iso, ProviderId, Sha256Hex } from "../primitives.ts";
 
+/** How work ended. The first three are a run's; its checks passing is `completed`. */
+export const FinishedOutcome = z.enum([
+  "completed",
+  "failed",
+  "interrupted",
+  "checksFailed",
+  /** Checks started by hand. */
+  "checksPassed",
+]);
+export type FinishedOutcome = z.infer<typeof FinishedOutcome>;
+
 /** A follow-up the entry's thread owns that hasn't fired yet (followups.md §7). */
 export const DeskWaitingFollowUp = z.object({
   followUpId: FollowUpId,
@@ -29,7 +40,10 @@ export type DeskWaitingFollowUp = z.infer<typeof DeskWaitingFollowUp>;
 export const DeskEntry = z.object({
   id: z.string(),
   hostId: HostId,
-  /** 1 needsYou, 2 failedChecks, 3 readyToReview, 4 running. */
+  /**
+   * 1 needsYou, 2 failedChecks, 3 readyToReview, 4 running. A `finished` entry is 2 when it went
+   * wrong, else 3.
+   */
   bucket: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   kind: z.enum([
     "question",
@@ -46,6 +60,7 @@ export const DeskEntry = z.object({
     "readyToReview",
     "running",
     "followUpWaiting",
+    "finished",
   ]),
   projectId: ProjectId,
   taskId: TaskId.optional(),
@@ -68,12 +83,19 @@ export const DeskEntry = z.object({
    * else on the Desk gets a bucket-4 `followUpWaiting` entry that carries them.
    */
   waitingOn: z.array(DeskWaitingFollowUp).optional(),
+  /**
+   * On what needs the user (bucket 1): the thread was open in front of them since it came up
+   * (`thread.seen`). It still waits, but isn't counted as new.
+   */
+  seen: z.boolean().optional(),
+  /** On a `finished` entry: how. */
+  outcome: FinishedOutcome.optional(),
 });
 export type DeskEntry = z.infer<typeof DeskEntry>;
 
 /**
  * A thread's work that just ended: an agent's run with its checks, or checks started by hand. It's
- * what a notification says, so it's announced and never stored. One `id` is one event: the engine may
+ * what a notification says. The thread's `finished` Desk entry lasts until it's seen. One `id` is one event: the engine may
  * send it again (another check of the same run failed, a client reconnected), and a client that shows
  * it claims the id first.
  */
@@ -84,8 +106,7 @@ export const FinishedWork = z.object({
   threadId: ThreadId,
   /** As on the thread's Desk entries. */
   title: z.string(),
-  /** The first three are the run's; its checks passing is `completed`. `checksPassed`: by hand. */
-  outcome: z.enum(["completed", "failed", "interrupted", "checksFailed", "checksPassed"]),
+  outcome: FinishedOutcome,
   /** What changed, how the checks went, or what went wrong; empty when there's nothing to add. */
   detail: z.string(),
   /** The Receipt that shows it. Absent: the conversation does. */

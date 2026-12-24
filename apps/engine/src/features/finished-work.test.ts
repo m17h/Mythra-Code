@@ -37,7 +37,11 @@ async function deskBatches(): Promise<Op[][]> {
 }
 
 const ended = (batches: Op[][]) =>
-  batches.flat().flatMap((o) => (o.op === "upsert" && "outcome" in o.value ? [o.value] : []));
+  batches
+    .flat()
+    .flatMap((o) =>
+      o.op === "upsert" && o.ref.type === "finishedWork" ? [o.value as FinishedWork] : [],
+    );
 
 /** What a batch does, without ids and times. */
 const shape = (ops: Op[]) =>

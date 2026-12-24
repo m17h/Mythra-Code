@@ -1,5 +1,5 @@
 // Thread commands: create (shared project folder, existing checkout or managed worktree), update,
-// archive, release a hold, and drafts.
+// archive, seen, release a hold, and drafts.
 import type {
   BindingInput,
   Checkout,
@@ -321,6 +321,9 @@ export const threadHandlers: HandlerTable = {
       s.view.thread = { ...s.thread, state: "open" };
       dispatchQueue(s, actor);
     }),
+
+  /** Says nothing about the thread itself, so its revision and place in lists stay. */
+  "thread.seen": (ctx, a: { threadId: string }) => onThread(ctx, a.threadId, (s) => s.seen()),
 
   "thread.releaseHold": (ctx, a: { threadId: string }) =>
     onThread(ctx, a.threadId, (s, actor) => {

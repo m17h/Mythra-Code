@@ -15,6 +15,7 @@ export type Token =
   | "drawer-min"
   | "conv-min"
   | "layer-min"
+  | "dur-3"
   | "dur-4"
   | "dur-5"
   | "dur-exit"
@@ -23,6 +24,7 @@ export type Token =
   | "tip-delay"
   | "tip-warm"
   | "ease-glide"
+  | "ease-in"
   | "ease-out"
   | "ease-in-out"
   | "spring-snap";

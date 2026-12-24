@@ -44,7 +44,7 @@ struct TrayState {
 pub fn install(app: &AppHandle, update: Option<MenuItem<Wry>>) -> tauri::Result<()> {
     let name = app.package_info().name.clone();
     let show = MenuItem::with_id(app, "show", format!("Open {name}"), true, None::<&str>)?;
-    let count = MenuItem::with_id(app, "count", "Nothing needs you", true, None::<&str>)?;
+    let count = MenuItem::with_id(app, "count", "Nothing waits for you", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show, &count, &separator];
@@ -131,9 +131,9 @@ pub fn set_count(app: &AppHandle, n: usize) {
         return;
     }
     let text = match n {
-        0 => "Nothing needs you".to_string(),
-        1 => "1 thing needs you".to_string(),
-        n => format!("{n} things need you"),
+        0 => "Nothing waits for you".to_string(),
+        1 => "1 thing waits for you".to_string(),
+        n => format!("{n} things wait for you"),
     };
     let _ = state.count.set_text(&text);
     let dotted = state

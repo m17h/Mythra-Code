@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import type { engine } from "@mythra/core";
 import {
   type Criterion,
+  type DeskEntry,
   type Principal,
   Scope,
   type SnapshotOf,
@@ -213,4 +214,19 @@ export async function ok<T = unknown>(
 ): Promise<T> {
   const cmd = { id: randomUUID(), ...(expectRev === undefined ? {} : { expectRev }) };
   return (await ask<{ result: T }>(e, method, { cmd, args })).result;
+}
+
+/** Finished work the user hasn't got to yet. */
+const UNSEEN = new Set([
+  "Add a dark mode toggle",
+  "How should we name feature flags?",
+  "Rate limit the public API",
+]);
+
+/** The user has been through what finished, but for a few: an Inbox as it is on a working day. */
+export async function lookAround(e: engine.Engine): Promise<void> {
+  const { entries } = (await e.snapshot("desk")).snapshot as { entries: DeskEntry[] };
+  for (const { kind, title, threadId } of entries) {
+    if (kind === "finished" && !UNSEEN.has(title)) await ok(e, "thread.seen", { threadId });
+  }
 }
