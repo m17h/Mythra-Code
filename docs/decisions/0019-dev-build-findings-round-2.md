@@ -257,6 +257,10 @@ recorded under each.
       (99.6% of the mark, the rest slivers), then looser ones on top and a few over the edge in uneven groups. The
       daisies of the `>` lie on them. The grass grows underneath, held down; from 7.1 s a gust crosses from left to
       right, each leaf tumbles off the right of the screen, and the grass springs up where it lay. Nothing fades.
+    - Morgan chose **Paper Waltz** on 2026-12-24 after watching three scored versions of the scene. The
+      bundled audio is the stereo mix from that preview, including the pencil, leaves, circuits and compass.
+      The piano, bass, brushes and effects were generated with Sound. Only the welcome scene plays it.
+      The last note rings under the words. The controls still appear at 21.4 s.
 15. **G15 · More for agents' pages.** Added by Morgan later on 2026-12-22, from G3's list: interactive charts
     inside pages, links that open in the browser after a prompt, a picture of its own page for the agent,
     updating a page in place, and images from the project inside pages. Not built: buttons on a page that send a

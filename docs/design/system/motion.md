@@ -180,6 +180,9 @@ and dances before 0, and the bunch it becomes part of plays from there. The came
   in three steps; still over 55 ms for five such windows in a row (over 6 s), it goes to the settled frame. Settled, it draws about 30 frames a second.
 - **It stops** while the window isn't in front of the user (behind another program, minimized, in the tray) or it's off
   screen, and carries on from the same moment. A window that opens behind another plays it when the user gets there.
+- **Paper Waltz** starts on the blank sheet. The music and effects follow the scene clock, including pauses.
+  The final note dies away under the welcome text. The idle mark, a return to the settled scene and the
+  fallback mark are silent. If audio can't play, the picture and controls keep their usual timing.
 - **Without WebGL2 on a real graphics card,** or if the card is lost, the animated mark stands in its place.
 - It isn't bound by rule 1 (`transform` and `opacity`): it's one canvas, and nothing in the page moves.
 

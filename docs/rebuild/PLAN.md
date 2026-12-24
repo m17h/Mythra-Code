@@ -698,6 +698,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] G12 A welcoming first-run flow: connect a provider, optionally GitHub, a first project, and a short tour of how to work in Mythra; everyone sees it once on first opening the new version (upgraders get "Welcome to the new Mythra Code"); skippable, resumable, rerunnable.
   - [x] G13 The animated logo's `>` blinks in light mode too, and every so often the logo's pieces drift apart and back together, as on the original website; hover stays as it is.
   - [x] G14 An animated welcome scene opens onboarding: flowers seen from above form the Mythra logo, which turns to leaves, grass, circuits and drafting tools, then settles.
+    - [x] Play Paper Waltz and its sound effects in sync with the scene (Morgan, 2026-12-24, [0019](../decisions/0019-dev-build-findings-round-2.md)).
   - [x] G15 Agents' pages get interactive charts, links that open in the browser after a prompt, a picture of themselves for the agent, updates in place, and project images.
   - [x] G16 Web and localhost links in the chat open in the browser, and agents on every provider can ask the user questions.
   - Asked for by Morgan, 2026-12-23 ([0021](../decisions/0021-threads-run-and-first-frames.md)):

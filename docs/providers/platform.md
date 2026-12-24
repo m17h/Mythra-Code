@@ -1051,3 +1051,20 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: WebView2 159.0.4402.78, wry 0.58.2
 - Removal condition: wry or WebView2 waits for the folder itself.
 - Source: `apps/desktop/src-tauri/src/held.rs`, `apps/desktop/src-tauri/src/chrome.rs`
+
+### PLATFORM-098 — WebView2 suspends Web Audio on first launch
+- Status: active
+- Seen in: Windows 11, WebView2 159.0.4402.78, 2026-12-24
+- Symptom: On a fresh profile the welcome plays before any user gesture. A new AudioContext stays
+  suspended at zero and an audio element's play() rejects with NotAllowedError.
+- Handling: Set `--autoplay-policy=user-gesture-required` in the Windows shell. This lets the top-level
+  page use Web Audio. Media elements and sandboxed frames still need a gesture. The more permissive
+  `no-user-gesture-required` also starts audio in the sandbox.
+- Proof: In a fresh WebView2 profile, before any input, decode the welcome mix and start a buffer
+  source. Check that currentTime advances in the main page and stays zero in a sandboxed
+  allow-scripts iframe. Both stayed at zero with the old arguments. With the new arguments the main
+  context ran and the iframe stayed suspended even after resume(). See also `watched.test.tsx` for
+  the separate check that playback waits until the user sees the window.
+- Last known versions: WebView2 159.0.4402.78
+- Removal condition: The default settings let the welcome play on first launch without enabling audio in frames.
+- Source: `apps/desktop/src-tauri/src/mode.rs`, `apps/web/src/brand/welcome-scene/soundtrack.ts`

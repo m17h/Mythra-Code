@@ -1,4 +1,5 @@
 import { buildScene, type Look, type Scene } from "./scene.ts";
+import { Soundtrack } from "./soundtrack.ts";
 import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
 
 /** Plays the scene on a canvas: its clock, its sharpness, and what it does when it can't keep up. */
@@ -56,6 +57,7 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
   });
   if (!gl) return null;
 
+  const music = new Soundtrack();
   let scene: Scene;
   let t = STARTS_AT;
   let held: number | null = null;
@@ -90,6 +92,7 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
   };
   const finish = () => {
     if (settled) return;
+    music.dispose();
     t = Math.max(t, SETTLED_AT);
     settle();
     if (!frame) draw(t);
@@ -121,6 +124,8 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
       t += Math.min(elapsed, 50) / 1000;
       if (!settled && elapsed > 0 && elapsed < 1000) watch(elapsed);
       if (t >= SETTLED_AT) settle();
+      // The last piano note rings out under the words after the picture settles.
+      music.follow(t - STARTS_AT);
     }
     if (!settled || held !== null || now - drawn >= IDLE_GAP_MS) {
       drawn = now;
@@ -132,6 +137,7 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     const wanted = !ended && onScreen && watched();
     if (wanted && !frame) frame = requestAnimationFrame(tick);
     if (wanted) return;
+    music.pause();
     cancelAnimationFrame(frame);
     // What was slow before the user left says nothing about when they're back.
     frame = last = sum = count = hopeless = 0;
@@ -149,6 +155,7 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
   const dispose = () => {
     if (ended) return;
     ended = true;
+    music.dispose();
     run();
     resized.disconnect();
     seen.disconnect();
@@ -186,6 +193,7 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     dispose,
     hold(at) {
       held = at;
+      if (at !== null) music.pause();
       if (!frame) draw(at ?? t);
     },
     measure(at) {
