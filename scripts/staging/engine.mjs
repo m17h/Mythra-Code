@@ -49,6 +49,12 @@ export const addThread = (folder, step) =>
     return { projectId, threadId: result.threadId };
   });
 
+/** Ends the first-run setup, as its last button does: from here on the app opens on its main window. */
+export const finishSetup = (step) =>
+  withClient("settings", {}, step, (client) =>
+    client.call("settings.update", { patch: { onboarding: { state: "finished", step: "tour" } } }),
+  );
+
 /** Starts the project's Run command: work that goes on until it's stopped. */
 export const startRun = ({ projectId, threadId }, step) =>
   withClient("project", { projectId }, step, async (client) => {

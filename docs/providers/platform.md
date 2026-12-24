@@ -872,7 +872,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   `followFront` (`apps/web/src/frame/front.ts`) for what should wait until it's seen, and
   takes a press or a key in the page as proof that the user is there. A browser gets both right.
 - Proof: `apps/web/src/brand/welcome-scene/watched.test.tsx` and the test in `front.rs`. By hand in a debug shell with its own identity: opened
-  behind another program, minimized, restored, beside another window, and brought back with a real click.
+  behind another program, minimized, restored, beside another window, and brought back with a real click. The
+  update drill checks an installed app that opened behind another program (`scripts/staging/drawn.mjs`).
 - Last known versions: WebView2 159.0.4402.72, wry 0.58.2, Tauri 2.13.1, Windows 11 (10.0.26300)
 - Removal condition: The page's own visibility and focus are right in all of these cases.
 - Source: wry src/webview2/mod.rs (`MoveFocus` when the web view is made; minimizing leaves `IsVisible` alone)

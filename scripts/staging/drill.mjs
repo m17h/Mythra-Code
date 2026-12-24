@@ -14,6 +14,7 @@ import { isMain } from "../lib/proc.mjs";
 import { createSteps, runMain } from "../lib/steps.mjs";
 import * as app from "./app.mjs";
 import * as data from "./data.mjs";
+import { mainWindow, showsScreen, WELCOME } from "./drawn.mjs";
 import * as engine from "./engine.mjs";
 import { startFeed } from "./feed.mjs";
 import { ensureBuild, ensureLegacy, IDENTITY, manifestFor, removeBuilds, workDir } from "./kit.mjs";
@@ -22,6 +23,8 @@ import { changedOthers, others } from "./others.mjs";
 
 const MIN = 60_000;
 const [FIRST, SECOND, THIRD] = ["2.0.0", "2.0.1", "2.0.2"];
+/** The name of the project's folder, and so the project's own. */
+const PROJECT = "drill-project";
 const shortcut = join(
   data.roaming,
   "Microsoft",
@@ -64,6 +67,16 @@ async function drill({ steps, feed, legacy, fresh }) {
     if (!ok) throw new Error(why);
   };
 
+  /** After every step that opens the app: its window shows what it should, and isn't blank. */
+  const drawn = async (version, screen, shot) => {
+    const name = `${version} shows ${screen.name}`;
+    const seen = await steps.task(name, MIN, (step) => showsScreen(screen, step, shot));
+    const opened = seen.openedBehind
+      ? "opened behind another window, then came forward"
+      : "in front";
+    note(`${opened}; ${seen.drawn / 10}% of it drawn, ${seen.moved / 10}% moving`);
+  };
+
   await steps.task("remove what an earlier drill left", 3 * MIN, app.removeEverything);
   const before = await steps.task("note the real app and the beta", MIN, others);
   await steps.task("put data where a real 1.x has it", MIN, data.addLegacyData);
@@ -86,15 +99,16 @@ async function drill({ steps, feed, legacy, fresh }) {
     return running(FIRST, step);
   });
   note(`shell ${first.shell.pid}, engine ${first.engine.pid}, window and tray connected`);
+  await drawn(FIRST, WELCOME, "2-updated-from-1x");
   const apart = "2.0's window has files of its own, not 1.x's";
   await steps.task(apart, MIN, (step) => app.until(data.windowsApart, step));
   note(data.ownWindow);
   const thread = await steps.task("make a thread to keep", MIN, async (step) => {
-    const folder = join(workDir, "project");
+    const folder = join(workDir, PROJECT);
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "README.md"), "The update drill's project.\n");
     const made = await engine.addThread(folder, step);
-    await app.capture("2-updated-from-1x", step);
+    await engine.finishSetup(step);
     return made;
   });
 
@@ -102,7 +116,7 @@ async function drill({ steps, feed, legacy, fresh }) {
   const updating = `${FIRST} updates itself to ${SECOND} while its files are scanned`;
   const second = await steps.task(updating, 4 * MIN, async (step) => {
     const now = await app.whileScanned(step, async () => {
-      await acceptUpdate(step, "3-offer");
+      await acceptUpdate(step, "2-offer");
       return running(SECOND, step);
     });
     check(now.engine.pid !== first.engine.pid, "the old engine is still running");
@@ -110,6 +124,7 @@ async function drill({ steps, feed, legacy, fresh }) {
     return now;
   });
   note(`shell ${second.shell.pid}, engine ${second.engine.pid}, the thread is still there`);
+  await drawn(SECOND, mainWindow(PROJECT), "3-second-version");
 
   const [platform] = Object.keys(manifestFor(THIRD).platforms);
   const swapped = manifestFor(THIRD);
@@ -146,10 +161,10 @@ async function drill({ steps, feed, legacy, fresh }) {
     const now = await running(THIRD, step);
     check((await engine.activeWork()) === 0, "the work is still running");
     check((await engine.threadTitle(thread, step)) === "Update drill", "the thread is gone");
-    await app.capture("7-third-version", step);
     return now;
   });
   note(`shell ${third.shell.pid}, engine ${third.engine.pid}, the thread is still there`);
+  await drawn(THIRD, mainWindow(PROJECT), "7-third-version");
   const updated = installedFiles();
 
   const open = async (step) => {
@@ -168,9 +183,10 @@ async function drill({ steps, feed, legacy, fresh }) {
     await open(step);
     check((await engine.threadTitle(thread, step)) === "Update drill", "the thread is gone");
   });
+  await drawn(`${THIRD}, installed again,`, mainWindow(PROJECT), "8-installed-again");
   const deleting = "uninstall and delete 2.0's data, which keeps 1.x's";
   const asked = await steps.task(deleting, 4 * MIN, async (step) => {
-    const shots = { page: "8-uninstall", question: "9-delete-the-data", done: "10-uninstalled" };
+    const shots = { page: "9-uninstall", question: "10-delete-the-data", done: "11-uninstalled" };
     const said = await app.uninstallWithData(step, shots);
     const left = await data.ownData();
     check(left.length === 0, `2.0 still has ${left.join(", ")}`);
@@ -183,10 +199,10 @@ async function drill({ steps, feed, legacy, fresh }) {
     const now = await open(step);
     check((await engine.projectCount(step)) === 0, "it isn't empty");
     await nothingLost();
-    await app.capture("11-fresh-install", step);
     return now;
   });
   note(`shell ${clean.shell.pid}, engine ${clean.engine.pid}, no projects`);
+  await drawn(`${THIRD}, installed fresh,`, WELCOME, "12-fresh-install");
   const extra = updated.filter((file) => !installedFiles().includes(file));
   note(
     extra.length
