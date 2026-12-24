@@ -1,10 +1,23 @@
 // The last step of a pull request Land, once its branch is pushed: open the pull request, or find the one
 // that's open already and bring its words up to date.
 import { GhError, type GitHubRepo, type PullRequest, type PullRequests } from "@mythra/git";
+import type { LandRecord } from "@mythra/protocol";
+import type { EngineCore } from "../engine/core.ts";
 import { sha256Hex } from "../store/hash.ts";
-import { landNeedsSignIn, whyStopped } from "./record.ts";
-import type { LandJob } from "./run.ts";
+import type { Landable } from "./facts.ts";
+import { type LandPatch, landNeedsSignIn, whyStopped } from "./record.ts";
 import { landWords } from "./words.ts";
+
+/** What this step needs of the running Land (`LandJob`). */
+interface Job {
+  readonly core: EngineCore;
+  readonly x: Landable;
+  readonly land: LandRecord;
+  ready(): void;
+  message(): Promise<Words>;
+  update(patch: LandPatch): Promise<void>;
+  stop(patch: LandPatch, notice: string): Promise<void>;
+}
 
 interface Words {
   title: string;
@@ -16,7 +29,7 @@ const digest = (w: Words) =>
   sha256Hex(`${w.title.trim()}\n${w.body.replaceAll("\r\n", "\n").trim()}`).slice(0, 32);
 
 export async function openPullRequest(
-  job: LandJob,
+  job: Job,
   o: { pulls: PullRequests; repo: GitHubRepo; base: string; name: string },
 ): Promise<void> {
   const { pulls, repo, base } = o;
@@ -52,7 +65,7 @@ export async function openPullRequest(
  * Mythra gave it. Its commits are there by now, so nothing here fails the Land.
  */
 async function refreshWords(
-  job: LandJob,
+  job: Job,
   o: { pulls: PullRequests; repo: GitHubRepo },
   number: number,
   words: Words,

@@ -10,7 +10,8 @@ import { errorWord, type Grant } from "./tokens.ts";
 // quirk: GIT-040
 /**
  * Private repositories, pushes and pull requests take `repo`; GitHub has nothing smaller for an OAuth
- * App. Without `workflow` it refuses every push that changes a file in `.github/workflows`. The account's id, login and name are public, so the identity for commits needs no scope.
+ * App. Without `workflow` it refuses every push that changes a file in `.github/workflows`. The
+ * account's id, login and name are public, so the identity for commits needs no scope.
  */
 const SCOPE = "repo workflow";
 

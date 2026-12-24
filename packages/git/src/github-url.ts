@@ -34,3 +34,13 @@ export function siteUrl(url: string, site: string): string | null {
   const repo = parseGitHubUrl(url, site);
   return repo?.host === new URL(site).host ? `${site}/${repo.owner}/${repo.name}.git` : null;
 }
+
+/** Mythra's sign-in to GitHub, as Git commands use it. Neither method throws. */
+export interface GitHubAccess {
+  /** `https://github.com`: the token is only ever offered there. */
+  site: string;
+  /** A token that works for a while yet; null when Mythra isn't signed in. */
+  token(): Promise<string | null>;
+  /** GitHub refused `token`: a new one, or null when the sign-in has ended. */
+  renew(token: string): Promise<string | null>;
+}

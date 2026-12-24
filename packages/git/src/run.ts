@@ -2,8 +2,8 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { GitError } from "./errors.ts";
+import type { GitHubAccess } from "./github-url.ts";
 import { indexLocked, lockIn } from "./index-lock.ts";
-import type { GitHubAccess } from "./network.ts";
 import { toChildPath } from "./paths.ts";
 
 export type Env = Record<string, string | undefined>;

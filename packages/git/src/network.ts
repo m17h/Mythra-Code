@@ -3,21 +3,11 @@
 // signed in to; when there's none, or GitHub doesn't let that one in, with Git's own credentials.
 import { GitError } from "./errors.ts";
 import { configEnv } from "./git-config-env.ts";
-import { GITHUB_SITE, parseGitHubUrl, siteUrl } from "./github-url.ts";
+import { GITHUB_SITE, type GitHubAccess, parseGitHubUrl, siteUrl } from "./github-url.ts";
 import { splitNul } from "./parse.ts";
 import { type Env, failed, type Git, type RunOptions, type RunResult } from "./run.ts";
 
 export const NETWORK_TIMEOUT_MS = 120_000;
-
-/** Mythra's sign-in to GitHub, as Git commands use it. Neither method throws. */
-export interface GitHubAccess {
-  /** `https://github.com`: the token is only ever offered there. */
-  site: string;
-  /** A token that works for a while yet; null when Mythra isn't signed in. */
-  token(): Promise<string | null>;
-  /** GitHub refused `token`: a new one, or null when the sign-in has ended. */
-  renew(token: string): Promise<string | null>;
-}
 
 /** `git`, whose network commands are signed in to GitHub through `access`. */
 export function withGitHub(git: Git, access: GitHubAccess): Git {

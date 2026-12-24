@@ -3,7 +3,8 @@
 // which address the sign-in's config gives a remote. The real thing over HTTP, hooks and Git LFS included,
 // is in apps/engine/src/github/network.test.ts.
 import { afterEach, expect, it } from "vitest";
-import { type GitHubAccess, runNetwork, withGitHub } from "./network.ts";
+import type { GitHubAccess } from "./github-url.ts";
+import { runNetwork, withGitHub } from "./network.ts";
 import { createGit, type Env, type RunResult } from "./run.ts";
 import { makeRepo, removeTempDirs } from "./test-repo.ts";
 
