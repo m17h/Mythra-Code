@@ -58,14 +58,15 @@ export class Receipts {
     });
     const defs = await this.#defs.forTask(thread.projectId, thread.taskId);
     const checkoutPath = await this.#checkoutPath(thread);
+    const [from, to] = [diff.from.tree, diff.to.tree];
     const risks = await riskFlags({
       files: diff.files,
       stats: diff.stats,
       defs,
-      patch: (file, context) =>
-        checkoutPath
-          ? git.filePatch(checkoutPath, diff.from.tree, diff.to.tree, file, context)
-          : Promise.resolve({ patch: "", truncated: false }),
+      wholePatch: async (file) =>
+        checkoutPath ? (await git.filePatch(checkoutPath, from, to, file, 100_000)).patch : "",
+      patches: async (files) =>
+        checkoutPath ? git.filePatches(checkoutPath, from, to, files) : new Map(),
     });
     const report = await this.#report(turn);
     const lastMessage = report ? null : await this.#lastMessage(turn);

@@ -27,6 +27,7 @@ import {
   type Native,
   nativeState,
   type ThreadAgents,
+  waitsForSlot,
 } from "./model.ts";
 
 type Provider = Pick<EntityOf<"provider">, "id">;
@@ -198,8 +199,12 @@ function AgentRow({
       </span>
       <span className={styles.l2}>
         <ProviderLogo provider={{ id: child.provider } as Provider} size={12} />
-        <span className={styles.model}>{model}</span>
-        <span className={styles.dot} aria-hidden="true" />
+        {!waitsForSlot(child) && (
+          <>
+            <span className={styles.model}>{model}</span>
+            <span className={styles.dot} aria-hidden="true" />
+          </>
+        )}
         <span className={styles.ell} data-tip-overflow="">
           <span data-truncate="">{doing}</span>
         </span>

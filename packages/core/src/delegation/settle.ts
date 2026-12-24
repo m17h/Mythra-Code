@@ -1,7 +1,7 @@
 // A task's life after launch (lifecycle.md C2–C9): the child's turn drives it, a cancel or Stop
 // latches and cascades, and a settled task records its result and plans a wake. Every function
 // here runs on the engine's global lane; provider I/O only happens in hooks after commit.
-import type { Turn, TurnStatus } from "@mythra/protocol";
+import type { SlotLimit, Turn, TurnStatus } from "@mythra/protocol";
 import type { TurnChangedEvent } from "../engine/ports.ts";
 import { loadThread } from "../engine/rows.ts";
 import { turnEvent } from "../engine/turns.ts";
@@ -68,6 +68,7 @@ export async function applyTaskEvents(
     delivery: state.delivery,
     launchApproval: state.launchApproval,
   };
+  if (next.status !== "queued") delete next.waitsForSlot;
   const cause = state.stopCause ?? state.stopPending;
   if (cause) next.stopCause = cause;
   if (next.status !== "queued" && next.status !== "awaitingLaunchApproval" && !next.startedAt) {
@@ -87,6 +88,20 @@ export async function applyTaskEvents(
     await settleAncestor(ctx, fx, written.parentThreadId);
   }
   return written;
+}
+
+/** What holds the thread's queued run back changed (slots.ts). */
+export async function setSlotWait(
+  ctx: DelegationCtx,
+  childThreadId: string,
+  limit: SlotLimit | null,
+): Promise<void> {
+  const task = await latestTaskOf(ctx.core.store, childThreadId);
+  if (task?.status !== "queued" || (task.waitsForSlot ?? null) === limit) return;
+  const { waitsForSlot: _, ...rest } = task;
+  const tx = new Tx();
+  updateTask(tx, task, limit ? { ...rest, waitsForSlot: limit } : rest);
+  await commit(ctx, tx);
 }
 
 async function runEffects(

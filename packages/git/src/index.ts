@@ -24,6 +24,7 @@ export {
   type DiffSummary,
   diffTrees,
   filePatch,
+  filePatches,
 } from "./diffs.ts";
 export {
   type FolderBytes,

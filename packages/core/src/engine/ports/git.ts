@@ -165,6 +165,13 @@ export interface GitPort {
     contextLines: number,
     oldFile?: string,
   ): Promise<{ patch: string; truncated: boolean; binary: boolean }>;
+  /** Patches without context lines, by path, of files that differ between two trees. */
+  filePatches(
+    path: string,
+    fromTree: string,
+    toTree: string,
+    files: readonly string[],
+  ): Promise<ReadonlyMap<string, string>>;
   /** A commit's id, tree and parents (`rev` may be `HEAD`). */
   commitInfo(path: string, rev: string): Promise<{ id: string; tree: string; parents: string[] }>;
   /** Every path that differs between two trees; a rename is a deletion plus an addition. */

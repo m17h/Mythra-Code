@@ -1772,6 +1772,7 @@ interface ChildTask {                                      // = one delegated_ta
   launchApproval: "notRequired" | "pending" | "approved" | "denied"; launchRequestId?: RequestId;
   status: "awaitingLaunchApproval" | "queued" | "starting" | "running" | "waitingChildren" | "blocked"
         | "completed" | "failed" | "cancelled" | "interrupted" | "launchDenied";
+  waitsForSlot?: "thread" | "machine";                     // only while queued: the limit on sub-agents at work that holds it back
   stopCause?: "toolCancel" | "userStop" | "cascade" | "parentGone" | "engineRestart" | "launchFailed";
   result?: { summary: string; source: "report" | "lastMessage" | "failure"; report?: AgentReport; receiptId?: ReceiptId; truncated: boolean };
   delivery: "none" | "pending" | "claimed" | "delivered" | "acknowledged" | "disposed";

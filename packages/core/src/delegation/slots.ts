@@ -9,6 +9,7 @@
 // runs starting together.
 import {
   DEFAULT_SUBAGENTS_AT_ONCE,
+  type SlotLimit,
   type SubagentsAtOnce,
   type ThreadId,
   type TurnId,
@@ -21,7 +22,7 @@ import { limitsFor } from "./profile.ts";
 
 /** The limit a queued sub-agent waits for, and what it is. */
 export interface SlotWait {
-  limit: "thread" | "machine";
+  limit: SlotLimit;
   most: number;
 }
 
@@ -45,8 +46,12 @@ export class AgentSlots {
   #waiting: Waiting[] = [];
   #passes: Promise<void> = Promise.resolve();
 
-  constructor(core: EngineCore) {
+  /** Told which limit holds a thread's queued run back, whenever that changes; null: none does. */
+  readonly #tell: (threadId: ThreadId, limit: SlotLimit | null) => void;
+
+  constructor(core: EngineCore, tell: (threadId: ThreadId, limit: SlotLimit | null) => void) {
     this.#core = core;
+    this.#tell = tell;
     core.committed.add(this.#heard);
   }
 
@@ -66,9 +71,12 @@ export class AgentSlots {
 
   /** The run ended, or can't start yet for another reason: its slot, or its place, is free. */
   free(turnId: TurnId): void {
-    const queued = this.#waiting.length;
-    this.#waiting = this.#waiting.filter((w) => w.turnId !== turnId);
-    if (this.#working.delete(turnId) || this.#waiting.length < queued) this.#look();
+    const queued = this.#waiting.find((w) => w.turnId === turnId);
+    if (queued) {
+      this.#waiting = this.#waiting.filter((w) => w !== queued);
+      this.#held(queued, null);
+    }
+    if (this.#working.delete(turnId) || queued) this.#look();
   }
 
   /** At work now, for one thread or in all. */
@@ -115,12 +123,18 @@ export class AgentSlots {
         limits.set(w.projectId, l);
       }
       if (!this.#waiting.includes(w)) continue; // it was stopped meanwhile
-      w.wait = this.#full(w.parentThreadId, l);
+      this.#held(w, this.#full(w.parentThreadId, l));
       if (w.wait) continue;
       this.#waiting = this.#waiting.filter((x) => x !== w);
       this.#working.set(w.turnId, w.parentThreadId);
       this.#core.actor(w.threadId).kick();
     }
+  }
+
+  #held(w: Waiting, wait: SlotWait | null): void {
+    const changed = w.wait?.limit !== wait?.limit;
+    w.wait = wait;
+    if (changed) this.#tell(w.threadId, wait?.limit ?? null);
   }
 
   #full(parentThreadId: string, l: SubagentsAtOnce): SlotWait | null {

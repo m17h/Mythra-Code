@@ -21,6 +21,7 @@ import {
   type Listed,
   moreLabel,
   type Native,
+  waitsForSlot,
 } from "./model.ts";
 import { useTilesGlide } from "./tilesGlide.ts";
 
@@ -215,8 +216,12 @@ function Tile({
       </span>
       <span className={styles.facts}>
         <ProviderLogo provider={{ id: child.provider } as Provider} size={12} />
-        <span className={styles.model}>{model}</span>
-        <span className={styles.dot} aria-hidden="true" />
+        {!waitsForSlot(child) && (
+          <>
+            <span className={styles.model}>{model}</span>
+            <span className={styles.dot} aria-hidden="true" />
+          </>
+        )}
         <span className={styles.cut} data-tip-overflow="">
           <span data-truncate="">{doing}</span>
         </span>

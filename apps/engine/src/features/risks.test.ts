@@ -36,7 +36,8 @@ describe("risk flags", () => {
           files: [file("package.json", "modified")],
           stats,
           defs: [],
-          patch: async () => ({ patch: fullPatch(base, after), truncated: false }),
+          wholePatch: async () => fullPatch(base, after),
+          patches: async () => new Map(),
         })
       ).map((r) => r.kind);
 
@@ -49,7 +50,8 @@ describe("risk flags", () => {
       files: [file("src/a.test.ts", "deleted", 0), file(".env.example", "modified")],
       stats,
       defs: [],
-      patch: async () => ({ patch: "+API_URL=http://localhost\n", truncated: false }),
+      wholePatch: async () => "",
+      patches: async () => new Map([[".env.example", "+API_URL=http://localhost\n"]]),
     });
 
     expect(flags.map((r) => r.kind)).toEqual(["testsDeleted"]);

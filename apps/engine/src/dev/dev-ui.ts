@@ -32,8 +32,8 @@ if (process.argv.includes("--no-agents")) process.env.MYTHRA_DEV_NO_AGENTS = "1"
 if (process.argv.includes("--old-claude")) process.env.MYTHRA_DEV_OLD_CLAUDE = "1";
 // `--long`: only a long conversation, whose next answers stream (seed-long.ts), and a short one.
 if (process.argv.includes("--long")) process.env.MYTHRA_DEV_LONG = "1";
-// `--agents`: only threads whose agents have sub-agents at work: 2, 5 and 12 of them, and one that starts
-// and finishes some when you send it a message (seed-agents.ts).
+// `--agents`: only threads whose agents have sub-agents at work: 2, 5 and 12 of them, 3 with
+// 3 more waiting for a slot, and one that starts and finishes some when you send it a message (seed-agents.ts).
 if (process.argv.includes("--agents")) process.env.MYTHRA_DEV_AGENTS = "1";
 // `--slow-agents`: Claude Code and Codex take 3 s to start, as the real ones can, and each start is printed.
 if (process.argv.includes("--slow-agents")) process.env.MYTHRA_DEV_SLOW_AGENTS = "1";

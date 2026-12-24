@@ -99,3 +99,34 @@ export async function resolveRealPath(input: string): Promise<string> {
   // Every link on the way is checked; the native call now fixes the on-disk case and 8.3 names.
   return normalizePath(await realpathNative(current));
 }
+
+/**
+ * Whether neither this folder nor any above it has something Git could take for a repository: a `.git`,
+ * or the `HEAD` of a bare one. False whenever it can't tell, so Git is asked.
+ */
+export async function outsideRepo(p: string): Promise<boolean> {
+  if (isNetworkPath(p)) return false;
+  try {
+    // Git looks up from where the folder really is.
+    let dir = await realpathNative(p);
+    if (isNetworkPath(dir) || !(await lstat(dir)).isDirectory()) return false;
+    for (;;) {
+      const names = [path.join(dir, ".git"), path.join(dir, "HEAD")];
+      if ((await Promise.all(names.map(isMissing))).includes(false)) return false;
+      const up = path.dirname(dir);
+      if (up === dir) return true;
+      dir = up;
+    }
+  } catch {
+    return false;
+  }
+}
+
+async function isMissing(p: string): Promise<boolean> {
+  try {
+    await lstat(p);
+    return false;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOENT";
+  }
+}

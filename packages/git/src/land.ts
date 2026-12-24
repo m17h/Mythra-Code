@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { betweenCommits } from "./between-commits.ts";
 import { GitError } from "./errors.ts";
-import { lockIn, onceIndexIsFree } from "./index-lock.ts";
+import { lockDeadline, lockIn, onceIndexIsFree } from "./index-lock.ts";
 import { identityEnv } from "./keep.ts";
 import { knownLocation, knownTree, rememberTree } from "./known-repo.ts";
 import { splitNul } from "./parse.ts";
@@ -233,7 +233,7 @@ export async function waitForIndex(
   busyMs = GIT_BUSY_MS,
 ): Promise<string | null> {
   const lock = `${(await locateRepo(git, cwd)).indexFile}.lock`;
-  for (const until = Date.now() + busyMs; existsSync(lock); await sleep(50)) {
+  for (const until = lockDeadline(lock, busyMs); existsSync(lock); await sleep(50)) {
     if (Date.now() >= until) return lock;
   }
   return null;

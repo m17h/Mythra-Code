@@ -64,6 +64,7 @@ export function fromRow(r: Row): TaskRecord {
     launchApproval: camel(s("launch_approval")) as ChildTask["launchApproval"],
     launchRequestId: opt<RequestId>(r.launch_request_id),
     status: camel(s("status")) as ChildTask["status"],
+    waitsForSlot: opt<ChildTask["waitsForSlot"]>(r.waits_for_slot),
     stopCause: r.stop_cause ? (camel(s("stop_cause")) as ChildTask["stopCause"]) : undefined,
     result:
       summary !== undefined && source
@@ -98,6 +99,7 @@ export function toChildTask(t: TaskRecord): ChildTask {
 function columns(t: TaskRecord) {
   return {
     status: snake(t.status),
+    waits_for_slot: t.waitsForSlot ?? null,
     launch_approval: snake(t.launchApproval),
     launch_request_id: t.launchRequestId ?? null,
     stop_cause: t.stopCause ? snake(t.stopCause) : null,

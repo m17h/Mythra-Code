@@ -947,7 +947,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Symptom: Editors run Git in the project folder all the time, and one that writes the index has `index.lock` meanwhile.
   Land then failed, and told the user that uncommitted changes of theirs were in the way (`…/index.lock`).
 - Handling: A command that writes the index is run again for up to 3 s when Git refused because of that file, since
-  it did nothing then (`onceIndexIsFree`). After that the error is `index-locked`, and names the file.
+  it did nothing then (`onceIndexIsFree`). The time counts from when the file was made, so one a dead Git left long
+  ago isn't waited for. After that the error is `index-locked`, and names the file.
   Mythra deletes the lock only when the user asks it to (PLATFORM-063).
 - Proof: `packages/git/src/land.test.ts`, "another Git command that has the index is waited for, and never reported as
   the user's changes".

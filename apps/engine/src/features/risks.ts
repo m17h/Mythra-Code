@@ -17,8 +17,10 @@ export interface RiskInput {
   files: readonly DiffFile[];
   stats: { files: number; insertions: number; deletions: number; binary: number };
   defs: readonly CheckDefinition[];
-  /** The file's patch between the receipt's two trees, with `context` lines around changes. */
-  patch(path: string, context: number): Promise<{ patch: string; truncated: boolean }>;
+  /** The file's patch between the receipt's two trees, with the whole file around the changes. */
+  wholePatch(path: string): Promise<string>;
+  /** The patches of these files, by path, with nothing around the changes. */
+  patches(paths: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }
 
 /** Added lines are read from at most this many files. */
@@ -221,14 +223,15 @@ export async function riskFlags(i: RiskInput): Promise<RiskFlag[]> {
     const text = !f.binary && f.status !== "deleted" && f.insertions > 0;
     if (text && !LOCKFILES.has(base(f.path)) && scan.length < SCAN_FILES) scan.push(f);
   }
-  for (const f of scan) {
-    if (base(f.path) === "package.json") {
-      const full = await i.patch(f.path, 100_000);
-      if (packageDepsChanged(full.patch)) flag("dependencyChanged", f.path);
-      continue; // a manifest holds no tests, and its secrets would sit in .npmrc
-    }
-    const { patch } = await i.patch(f.path, 0);
-    const lines = addedLines(patch);
+  // A manifest holds no tests, and its secrets would sit in .npmrc.
+  const manifests = scan.filter((f) => base(f.path) === "package.json");
+  for (const f of manifests) {
+    if (packageDepsChanged(await i.wholePatch(f.path))) flag("dependencyChanged", f.path);
+  }
+  const rest = scan.filter((f) => !manifests.includes(f));
+  const patches = rest.length > 0 ? await i.patches(rest.map((f) => f.path)) : new Map();
+  for (const f of rest) {
+    const lines = addedLines(patches.get(f.path) ?? "");
     if (isTestPath(f.path) && lines.some((l) => SKIPS.test(l))) flag("testsSkipped", f.path);
     for (const l of lines) {
       const what = secretIn(l);

@@ -4313,3 +4313,16 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     GPT-6 Luna, in a third thread, found and read the answer.
   - **Not covered:** sub-agents a provider starts by itself aren't counted (CLAUDE-082, CURSOR-025), and Cursor and
     OpenRouter weren't run live.
+- **Queued agents, their demo, and the suite's time (2026-12-24, Opus 5.6 agent; follow-ups to I2–I6).**
+  - **Why an agent waits:** `ChildTask.waitsForSlot` (`thread` or `machine`) is set by the engine's queue while a
+    sub-agent is held, and stored (schema v22). The card and the Agents panel say "Waits for a slot in this thread" or
+    "Waits for a slot on this computer".
+  - **Demo:** `pnpm dev:ui --agents` raises the limits so all twelve agents work, and has a thread in a second project
+    with a limit of three: six started, three queued.
+  - **Suite:** the full suite starts about 4,970 processes instead of 5,500. What it no longer asks Git: whether
+    a folder with no `.git` anywhere above is a repository (twice a turn in such a project), the tree of a commit just
+    made, the same tree comparison twice, and a risk file's patch one at a time. An index lock that's already old
+    isn't waited for. Three runs each in turn with `main`, on a PC in use: 62.7 s against 68.3 s.
+  - **45 s isn't reached.** Nearly all of the time is starting Git: about 23 ms each alone, over twice that with twelve
+    workers, while files and SQLite cost next to nothing. It would take some 1,400 processes less, and the tests that
+    start the most (undo, own changes, Land) each guard something of their own.
