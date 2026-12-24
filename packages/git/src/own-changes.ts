@@ -7,13 +7,8 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { storing } from "./add-all.ts";
 import { configEnv } from "./git-config-env.ts";
-import {
-  type ChangedPath,
-  changedPaths,
-  indexEntry,
-  stagedChanges,
-  treeWithEntries,
-} from "./keep.ts";
+import { type ChangedPath, changedPaths, indexEntry, treeWithEntries } from "./keep.ts";
+import { treeOf } from "./land.ts";
 import { type StatusEntry, splitNul } from "./parse.ts";
 import { toGitEnvPath } from "./paths.ts";
 import { locateRepo, readStatus } from "./repo.ts";
@@ -165,15 +160,15 @@ export function diskTree(
   });
 }
 
-/** HEAD's tree with `paths` as the user's index has them. */
+/** HEAD's tree with `paths` as the user's index has them; `staged`: that index's changes (`stagedChanges`). */
 export async function stagedTree(
   git: Git,
   root: string,
-  head: string,
-  paths: ReadonlySet<string>,
+  o: { head: string; staged: readonly ChangedPath[]; paths: ReadonlySet<string> },
 ): Promise<string> {
-  const staged = (await stagedChanges(git, root)).filter((c) => paths.has(c.file));
-  return treeWithEntries(git, root, head, entriesOf(staged));
+  const staged = o.staged.filter((c) => o.paths.has(c.file));
+  if (staged.length === 0) return treeOf(git, root, o.head);
+  return treeWithEntries(git, root, o.head, entriesOf(staged));
 }
 
 /** Index entries for these changes, removals first: a file can take the place of a folder. */

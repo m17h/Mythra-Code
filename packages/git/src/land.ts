@@ -6,13 +6,13 @@ import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { betweenCommits } from "./between-commits.ts";
 import { GitError } from "./errors.ts";
-import { onceIndexIsFree } from "./index-lock.ts";
+import { lockIn, onceIndexIsFree } from "./index-lock.ts";
 import { identityEnv } from "./keep.ts";
-import { knownLocation, knownTree } from "./known-repo.ts";
+import { knownLocation, knownTree, rememberTree } from "./known-repo.ts";
 import { splitNul } from "./parse.ts";
 import { normalizePath } from "./paths.ts";
 import { locateHead, locateRepo, readHead, resolveCommit } from "./repo.ts";
-import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
+import { CHECKOUT_TIMEOUT_MS, type Env, type Git } from "./run.ts";
 
 /** `upToDate`: the target has it all; `fastForward`: only the source moved; `merge`: both did. */
 type LandKind = "upToDate" | "fastForward" | "merge";
@@ -41,6 +41,9 @@ export async function isAncestor(git: Git, cwd: string, a: string, b: string): P
 }
 
 export async function treeOf(git: Git, cwd: string, commit: string): Promise<string> {
+  const loc = await knownLocation(normalizePath(cwd));
+  const known = loc && knownTree(loc, commit);
+  if (known) return known;
   return git.text(["rev-parse", "--verify", `${commit}^{tree}`], { cwd });
 }
 
@@ -108,18 +111,22 @@ export async function planLand(
   return { ...plan, kind: "merge", tree: m.tree };
 }
 
-/** A commit of exactly `tree` on `parents`. No hook runs; the identity is the user's (GIT-018). */
+/**
+ * A commit of exactly `tree` on `parents`. No hook runs; the identity is the user's (GIT-018), or
+ * `identity` when the caller has asked for it already (`identityEnv`).
+ */
 export async function commitTree(
   git: Git,
   cwd: string,
-  o: { tree: string; parents: readonly string[]; message: string },
+  o: { tree: string; parents: readonly string[]; message: string; identity?: Env },
 ): Promise<string> {
-  const message = o.message.endsWith("\n") ? o.message : `${o.message}\n`;
-  return git.text(["commit-tree", o.tree, ...o.parents.flatMap((p) => ["-p", p]), "-F", "-"], {
-    cwd,
-    input: message,
-    env: await identityEnv(git, cwd),
-  });
+  const input = o.message.endsWith("\n") ? o.message : `${o.message}\n`;
+  const args = ["commit-tree", o.tree, ...o.parents.flatMap((p) => ["-p", p]), "-F", "-"];
+  const env = o.identity ?? (await identityEnv(git, cwd));
+  const commit = await git.text(args, { cwd, input, env });
+  const loc = await knownLocation(normalizePath(cwd));
+  if (loc) rememberTree(loc, commit, o.tree);
+  return commit;
 }
 
 /**
@@ -241,14 +248,20 @@ export async function moveFiles(
   busyMs?: number,
 ): Promise<void> {
   const okCodes = [0, 1, 128];
+  // quirk: GIT-017
+  // Two-tree `read-tree -m -u` refuses to overwrite untracked and ignored files, unlike `ort`.
+  // Paths that are already as `to` has them stay, so moving back a move that never began is a no-op.
+  const args = ["read-tree", "-m", "-u", from, to];
   const move = await onceIndexIsFree(async () => {
-    // Fresh stat data, so files only touched (not changed) don't count as local changes.
-    await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes });
-    // quirk: GIT-017
-    // Two-tree `read-tree -m -u` refuses to overwrite untracked and ignored files, unlike `ort`.
-    // Paths that are already as `to` has them stay, so moving back a move that never began is a no-op.
-    const args = ["read-tree", "-m", "-u", from, to];
-    return git.run(args, { cwd, okCodes, timeoutMs: CHECKOUT_TIMEOUT_MS });
+    for (let tries = 1; ; tries++) {
+      // Fresh stat data, so files only touched (not changed) don't count as local changes.
+      const fresh = await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes });
+      const moved = await git.run(args, { cwd, okCodes, timeoutMs: CHECKOUT_TIMEOUT_MS });
+      // Another command had the index for the refresh and was done before the move: a touched file is
+      // then no reason to refuse.
+      const stale = moved.code !== 0 && fresh.code === 128 && lockIn(moved.stderr) === null;
+      if (!stale || tries === 3) return moved;
+    }
   }, busyMs);
   if (move.code === 0) return;
   const why = move.stderr.split(/\r?\n/).find((l) => l.trim() !== "") ?? "local changes";
