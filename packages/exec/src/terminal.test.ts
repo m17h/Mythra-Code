@@ -1,7 +1,7 @@
 import type { EventEmitter } from "node:events";
 import os from "node:os";
 import { describe, expect, it, vi } from "vitest";
-import { loadNodePty, type PtyProcess } from "./node-pty.ts";
+import { loadNodePty, type PtyModule, type PtyProcess } from "./node-pty.ts";
 import { type TerminalEvent, TerminalManager, TerminalUnavailableError } from "./terminal.ts";
 import { until } from "./testing/until.ts";
 
@@ -61,6 +61,18 @@ describe("TerminalManager", () => {
     );
     expect(attempts).toBe(2);
     expect(terms.list()).toEqual([]);
+  });
+
+  // quirk: PLATFORM-020
+  it("starts no shell once shutdown began, also when node-pty was still loading", async () => {
+    let loaded = (_: PtyModule) => {};
+    const spawn = vi.fn();
+    const terms = new TerminalManager({ loadPty: () => new Promise((r) => (loaded = r)) });
+    const opening = terms.open({ cwd: os.tmpdir(), cols: 80, rows: 24 });
+    terms.dispose();
+    loaded({ spawn });
+    await expect(opening).rejects.toThrow(/shutting down/);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   // The real native module, as it will be packaged: prebuilds load, the shell runs, links are found,

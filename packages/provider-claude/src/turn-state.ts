@@ -20,6 +20,8 @@ export interface TurnState {
   agents: Set<string>;
   /** The result was held for agents: the parent resumes by itself, so wait for its next result. */
   awaitingWake: boolean;
+  /** Claude is at a request to its model, at the tools that asked for, or at compacting. */
+  working: boolean | "compacting";
   items: ItemMapper;
   failure: FailureContext;
 }
@@ -34,6 +36,7 @@ export const newTurn = (prompt: string): TurnState => ({
   usage: null,
   agents: new Set(),
   awaitingWake: false,
+  working: false,
   items: new ItemMapper(),
   failure: { assistantError: null, rejected: false, rejectedResetsAt: null },
 });
@@ -48,6 +51,27 @@ export const allDone = (t: TurnState): boolean =>
  */
 export const missingResult = (t: TurnState): boolean =>
   !t.result && !t.stop && t.started && allDone(t);
+
+/**
+ * Whether Claude is still at work after this frame. A command can run for minutes without a word, so
+ * silence says nothing until the model has finished its answer. A sub-agent's frames aren't the parent's.
+ * quirk: CLAUDE-010
+ */
+export function stillWorking(t: TurnState, f: Rec): TurnState["working"] {
+  if (f.type === "result") return false;
+  if (f.type === "system" && f.subtype === "status") {
+    if (f.status === "requesting") return true;
+    if (f.status === "compacting") return t.working || "compacting";
+    return t.working === true;
+  }
+  if (f.parent_tool_use_id) return t.working;
+  if (f.type === "assistant") return true;
+  if (f.type !== "stream_event") return t.working;
+  const event = f.event as { type?: unknown; delta?: { stop_reason?: unknown } } | undefined;
+  if (event?.type === "message_start") return true;
+  const stop = event?.type === "message_delta" ? event.delta?.stop_reason : undefined;
+  return typeof stop === "string" ? stop === "tool_use" : t.working;
+}
 
 /** Whether a frame that comes between runs is work Claude started. quirk: CLAUDE-019 */
 export function isWork(f: Rec): boolean {

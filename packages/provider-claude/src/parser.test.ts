@@ -11,7 +11,7 @@ import {
   turnStreamProblems,
 } from "@mythra/provider-kit";
 import { describe, expect, it } from "vitest";
-import { lifecycle, result, say, user } from "./fake/frames.ts";
+import { lifecycle, result, say, toolResult, toolUse, user } from "./fake/frames.ts";
 import { FIXTURE_DIR } from "./fake/harness.ts";
 import { ClaudeParser } from "./parser.ts";
 
@@ -78,6 +78,71 @@ describe("turn boundaries", () => {
     expect(
       ended([...say("msg_wake", "All done."), result([])].flatMap((f) => p.push(f)))?.status,
     ).toBe("completed");
+  });
+
+  // A command that runs without a word for longer than the quiet spell ended the run under itself.
+  it("isn't quiet while Claude works on after a held result (CLAUDE-010)", () => {
+    const status = (s: string | null) => out({ type: "system", subtype: "status", status: s });
+    const agents = (tasks: unknown[]) =>
+      out({ type: "system", subtype: "background_tasks_changed", tasks });
+    const held = {
+      agent: [
+        agents([{ task_id: "a1", task_type: "local_agent" }]),
+        result([P]),
+        lifecycle(P, "completed"),
+        agents([]),
+      ],
+      steer: [
+        user(S),
+        lifecycle(S, "queued"),
+        result([P]),
+        lifecycle(P, "completed"),
+        lifecycle(S, "started"),
+      ],
+    };
+    for (const [why, frames] of Object.entries(held)) {
+      const p = new ClaudeParser();
+      const push = (list: RawFrame[]) => list.flatMap((f) => p.push(f));
+      expect(ended(push([...begin, ...frames])), why).toBeUndefined();
+      expect(p.holdingResult, why).toBe(true);
+      push([status("requesting")]);
+      expect(p.holdingResult, why).toBe(false);
+      push([toolUse("toolu_slow", "Bash", { command: "pnpm test" })]);
+      // Another status doesn't end the command.
+      push([status(null)]);
+      expect(p.holdingResult, why).toBe(false);
+      expect(p.settle(), why).toEqual([]);
+      push([toolResult("toolu_slow", "ok"), ...say("msg_after", "Done.")]);
+      const end = push([result(why === "steer" ? [S] : []), lifecycle(S, "completed")]);
+      expect(ended(end), why).toEqual({ type: "turn.ended", status: "completed" });
+    }
+  });
+
+  it("lets a Stop during that work end as interrupted, at Claude's own result (CLAUDE-014)", () => {
+    const p = new ClaudeParser();
+    const push = (list: RawFrame[]) => list.flatMap((f) => p.push(f));
+    const agents = (tasks: unknown[]) =>
+      out({ type: "system", subtype: "background_tasks_changed", tasks });
+    push([...begin, agents([{ task_id: "a1", task_type: "local_agent" }]), result([P])]);
+    push([lifecycle(P, "completed"), agents([]), toolUse("toolu_slow", "Bash", { command: "x" })]);
+    const interrupt = { type: "control_request", request: { subtype: "interrupt" } };
+    expect(push([{ t: 0, dir: "in", data: interrupt }])).toEqual([]);
+    const aborted = { subtype: "error_during_execution", is_error: true };
+    expect(ended(push([result([], aborted)]))?.status).toBe("interrupted");
+  });
+
+  it("still settles when the work after a held result ends without one (CLAUDE-017)", () => {
+    const p = new ClaudeParser();
+    const agents = (tasks: unknown[]) =>
+      out({ type: "system", subtype: "background_tasks_changed", tasks });
+    const event = { type: "message_delta", delta: { stop_reason: "end_turn" } };
+    for (const f of [
+      ...[...begin, agents([{ task_id: "a1", task_type: "local_agent" }]), result([P])],
+      ...[lifecycle(P, "completed"), agents([]), ...say("msg_wake", "All done.")],
+      out({ type: "stream_event", event, parent_tool_use_id: null }),
+    ])
+      p.push(f);
+    expect(ended(p.settle())).toEqual({ type: "turn.ended", status: "completed" });
   });
 
   it("ignores a result that names no command of ours (CLAUDE-018, CLAUDE-020)", () => {
