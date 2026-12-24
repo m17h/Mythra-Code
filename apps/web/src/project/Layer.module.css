@@ -43,6 +43,16 @@
   }
 }
 
+.dialogForm {
+  margin-top: var(--sp-16);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+}
+
 .head {
   display: flex;
   flex: none;

@@ -3,6 +3,7 @@ import { useCommand } from "../data/commands.ts";
 import { Button } from "../ui/Button.tsx";
 import { EditableCommand } from "./Commands.tsx";
 import { useAgentConfig, useProjectTopic } from "./data.ts";
+import { GitHubGroup } from "./GitHubGroup.tsx";
 import { useProjectNav } from "./nav.ts";
 import { accessTitle } from "./Policies.tsx";
 import { Group, Problem, parts, Row, Rows, SectionHead } from "./parts.tsx";
@@ -42,6 +43,7 @@ export function GeneralSection({ projectId }: { projectId: ProjectId }) {
         </Rows>
         {update.error && <Problem text={update.error} />}
       </Group>
+      {project && <GitHubGroup project={project} />}
       <Group title="Agents">
         <Rows>
           <Row

@@ -1,4 +1,4 @@
-// Settings › GitHub (decisions/0017, 7): the account Mythra makes new projects' repositories on. The
+// Settings › GitHub (decisions/0017, 7): the account Mythra uses for everything on GitHub. The
 // engine keeps the sign-in in the OS keychain and says only who it is.
 import { useState } from "react";
 import { SignInButtons, signInNote, useGitHub } from "../github/GitHubSignIn.tsx";
@@ -19,7 +19,7 @@ export function GitHub() {
     <>
       <SectionHead
         title="GitHub"
-        sub="Sign in, and Mythra can make a private repository for a new project and push to it."
+        sub="Sign in once, and Mythra can clone, push, publish projects, and open and merge pull requests for you."
       />
       <Group title="Account">
         {!github.served ? (
@@ -56,7 +56,7 @@ export function GitHub() {
         <Group title="What it's for">
           <Row
             title="Repositories"
-            desc="GitHub has no smaller permission for making a private repository, so it asks you for access to all of yours. Mythra only makes the ones you ask for, and pushes a new project's first commit."
+            desc="GitHub has no smaller permission for private repositories, so it asks you for access to all of yours, and to their workflow files. Mythra makes, clones and pushes to only the ones you ask for, when you ask."
           />
           <Row
             title="Name and email for commits"
@@ -64,7 +64,7 @@ export function GitHub() {
           />
           <Row
             title="Pull requests"
-            desc="Landing a thread as a pull request still uses the GitHub CLI and its own sign-in."
+            desc="Landing a thread as a pull request opens it as you, and Merge pull request merges it. You don't need the GitHub CLI."
           />
         </Group>
       )}

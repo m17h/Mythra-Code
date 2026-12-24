@@ -11,8 +11,10 @@ import { useEngineQuery } from "./data.ts";
 import layer from "./Layer.module.css";
 import { Group, Problem, Row, Rows } from "./parts.tsx";
 
-/** What became of the repository, as the engine said. */
-export type GitHubResult = NonNullable<CallResult<"project.create">["result"]["github"]>;
+/** What became of the repository made for a new project, or what's missing in one just cloned. */
+export type GitHubResult =
+  | NonNullable<CallResult<"project.create">["result"]["github"]>
+  | { state: "cloned"; problem: string };
 
 const LABEL = "Make a private repository on GitHub";
 
@@ -95,11 +97,13 @@ function CommitName({ signedIn, canSignIn }: { signedIn: boolean; canSignIn: boo
 export function GitHubOutcome({ outcome }: { outcome: GitHubResult }) {
   if (!outcome.problem) return null;
   const title =
-    outcome.state === "created"
-      ? "Your project is ready, but its GitHub repository isn't set up yet"
-      : outcome.state === "notCreated"
-        ? "Your project is ready, but the GitHub repository wasn't made"
-        : "Your project is ready, but its GitHub repository may be missing";
+    outcome.state === "cloned"
+      ? "Your project is ready, but its large files are missing"
+      : outcome.state === "created"
+        ? "Your project is ready, but its GitHub repository isn't set up yet"
+        : outcome.state === "notCreated"
+          ? "Your project is ready, but the GitHub repository wasn't made"
+          : "Your project is ready, but its GitHub repository may be missing";
   return (
     <Group title={title}>
       <Problem text={outcome.problem} />

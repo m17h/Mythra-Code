@@ -1,4 +1,6 @@
-// One radio choice in Land's dialog: what it does under its title, or why it can't run.
+// The parts Land's dialogs share: one radio choice, with what it does under its title or why it can't
+// run, and a notice.
+import type { ReactNode } from "react";
 import styles from "./Land.module.css";
 
 export function Choice({
@@ -34,5 +36,25 @@ export function Choice({
         </span>
       </span>
     </label>
+  );
+}
+
+export function Notice({
+  title,
+  body,
+  children,
+}: {
+  title: string;
+  body: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={styles.notice} role="status">
+      <div className={styles.noticeText}>
+        <strong>{title}</strong>
+        <span>{body}</span>
+      </div>
+      {children}
+    </div>
   );
 }
