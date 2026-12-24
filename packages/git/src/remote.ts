@@ -83,7 +83,10 @@ export async function fetchBranch(
 ): Promise<string | null> {
   const temp = `${FETCH_REF_PREFIX}${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
   const from = `+refs/heads/${o.branch}:${temp}`;
-  const args = ["fetch", "--no-tags", "--no-write-fetch-head", o.remote, from];
+  // quirk: GIT-051
+  // A submodule has a config of its own, and `submodule.<name>.fetchRecurseSubmodules` beats `-c`.
+  const quiet = ["--no-tags", "--no-write-fetch-head", "--no-recurse-submodules"];
+  const args = ["fetch", ...quiet, o.remote, from];
   const timeoutMs = o.timeoutMs ?? NETWORK_TIMEOUT_MS;
   const r = await runNetwork(git, args, { cwd, remote: o.remote, timeoutMs, okCodes: [0, 128] });
   if (r.code !== 0) {

@@ -821,3 +821,26 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: none.
 - Source: `packages/git/src/set-aside.ts`, `packages/core/src/land/mine.ts`
+
+### GIT-051 — A repository's own config names programs that would get the sign-in, and can switch TLS checks off
+- Status: active
+- Seen in: 2.0 (a security review, 2026-12-23), Git 2.53.0.windows.1, git-lfs 3.7.1
+- Symptom: Without a hook, `.git/config` still makes a network command start programs, and they'd have the token
+  in their environment (GIT-036): `remote.<name>.vcs` with an alias, `core.sshCommand` (for a submodule, a promisor
+  remote or a Git LFS address), `core.alternateRefsCommand`, `gpg.program` on a signed push, another host's
+  credential helper (`fetch.bundleURI`, `lfs.url`), and Git LFS transfer agents. And `http.proxy` with
+  `http.sslVerify=false` or an `http.sslCAInfo` of its own lets a proxy pass for GitHub and read the token.
+- Handling: Signed in, only the site's protocol is allowed (`GIT_ALLOW_PROTOCOL`), `GIT_SSH_COMMAND` refuses, all
+  other credential helpers are dropped, pushes aren't signed, the alternates' command is `:`, and submodules are
+  never fetched or pushed; where the user has pushes recurse, the push only checks them. For what can't be undone
+  that way (`http.*.ssl*`, `hook.*.command` of Git 2.54, and Git LFS's agents and extensions for `git lfs`), set in the
+  repository's own config, the token isn't used at all: Git's own credentials are, and if those don't get in the
+  message names the setting. In the user's own config these are the user's wish and stay. A refused program ran
+  before anything was sent, so the command runs again without the token. What's left: a program that changes the
+  config in the moment between the look and the command.
+- Proof: `apps/engine/src/github/network.test.ts`, "gives the token to no program that the project's Git config
+  names"; `packages/git/src/network.test.ts`, "keeps the token back when the repository's own config could give it
+  away".
+- Last known versions: Git 2.53.0.windows.1, git-lfs 3.7.1
+- Removal condition: Never.
+- Source: `packages/git/src/network.ts`, `packages/git/src/network-config.ts`

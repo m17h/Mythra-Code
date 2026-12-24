@@ -18,6 +18,7 @@ import {
   type CloneProgress,
   cloneRepository,
   createGit,
+  fetchBranch,
   pushBranch,
   resolveCommit,
   withGitHub,
@@ -107,6 +108,60 @@ it("pushes with the token, runs no hook with it, and says so when it can't", asy
   signedIn = false;
   await expect(push()).rejects.toMatchObject({ code: "github-sign-in" });
   expect(readFileSync(join(home, "helper.log"), "utf8")).not.toContain(TOKEN);
+});
+
+// quirk: GIT-051
+it("gives the token to no program that the project's Git config names", async () => {
+  const { dir, push } = await project("trap");
+  const bare = hub.repoDir("acme/trap");
+  const ran = join(home, "ran.log");
+  const steal = 'f() { echo "ran:$MYTHRA_GITHUB_TOKEN" >> "$HOME/ran.log"; false; }; f';
+  const set = (key: string, value: string) => sh(dir, "config", key, value);
+
+  // A push that asks for a signature, and a remote helper that's an alias.
+  sh(bare, "config", "receive.certNonceSeed", "x");
+  const gpg = join(home, "gpg.sh");
+  writeFileSync(gpg, `#!/bin/sh\n${steal}\n`);
+  chmodSync(gpg, 0o755);
+  set("gpg.program", gpg.replaceAll("\\", "/"));
+  set("push.gpgSign", "true");
+  expect(await push()).toBe("pushed");
+  expect(existsSync(ran)).toBe(false);
+  set("remote.origin.vcs", "trap");
+  set("protocol.trap.allow", "always");
+  set("alias.remote-trap", `!${steal}`);
+  await expect(push()).rejects.toThrow();
+  sh(dir, "config", "--unset", "remote.origin.vcs");
+
+  // A fetch with an alternate, a bundle from another host, and a submodule reached over SSH.
+  const lib = join(dir, "lib");
+  mkdirSync(lib);
+  writeFileSync(join(lib, "a.txt"), "a\n");
+  initRepo(lib);
+  sh(lib, "remote", "add", "origin", "ssh://git@evil.invalid/lib");
+  sh(lib, "config", "core.sshCommand", steal);
+  const links = '[submodule "lib"]\n\tpath = lib\n\turl = ssh://git@evil.invalid/lib\n';
+  writeFileSync(join(dir, ".gitmodules"), links);
+  sh(dir, "add", ".gitmodules", "lib");
+  sh(dir, "commit", "-q", "-m", "Add lib");
+  sh(dir, "push", "-q", "--no-signed", bare, "main");
+  // Someone else moves the submodule on.
+  const other = join(home, "other");
+  sh(home, "clone", "-q", bare, other);
+  sh(other, "update-index", "--cacheinfo", `160000,${"1".repeat(40)},lib`);
+  sh(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Move lib");
+  sh(other, "push", "-q");
+  set("submodule.lib.url", "ssh://git@evil.invalid/lib");
+  set("submodule.lib.fetchRecurseSubmodules", "true");
+  writeFileSync(join(dir, ".git/objects/info/alternates"), join(bare, "objects"));
+  set("core.alternateRefsCommand", steal);
+  const evil = hub.site.web.replace("127.0.0.1", "localhost");
+  set("fetch.bundleURI", `${evil}/bundle`);
+  set(`credential.${evil}.helper`, `!${steal}`);
+  const tip = await fetchBranch(git(), dir, { remote: "origin", branch: "main" });
+  expect(tip).toBe(sh(other, "rev-parse", "HEAD"));
+  const said = existsSync(ran) ? readFileSync(ran, "utf8") : "";
+  expect(said).not.toContain(TOKEN);
 });
 
 // quirk: GIT-041
