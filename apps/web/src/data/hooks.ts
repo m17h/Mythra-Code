@@ -12,7 +12,7 @@ import {
   topicKey,
 } from "@mythra/client";
 import type { ProjectId, ThreadId } from "@mythra/protocol";
-import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 export const EngineContext = createContext<MythraClient | null>(null);
 
@@ -112,17 +112,20 @@ export function usePendingRequests(threadId: ThreadId) {
   return { status, requests };
 }
 
-// threads.list is a cursor query, not a topic. Overlay only a newer live revision.
+// threads.list is a cursor query, not a topic. Overlay only a newer live revision. It's kept once the
+// thread is closed and the store lets go of it: the list may not have been read since, and an older
+// revision shows an old title and has the engine refuse what's asked of the row.
 export function useLiveThreads(projectId: ProjectId, listed: readonly EntityOf<"thread">[]) {
   const live = useSelector((s) => s.entities.thread);
-  return useMemo(
-    () =>
-      listed
-        .map((thread) => {
-          const row = live.get(thread.id);
-          return row && row.rev >= thread.rev ? row : thread;
-        })
-        .filter((t) => t.projectId === projectId && t.state !== "archived"),
-    [listed, live, projectId],
-  );
+  const newest = useRef<ReadonlyMap<string, EntityOf<"thread">>>(new Map());
+  return useMemo(() => {
+    const rows = listed.map((thread) => {
+      const known = newest.current.get(thread.id);
+      const last = known && known.rev > thread.rev ? known : thread;
+      const row = live.get(thread.id);
+      return row && row.rev >= last.rev ? row : last;
+    });
+    newest.current = new Map(rows.map((t) => [t.id, t]));
+    return rows.filter((t) => t.projectId === projectId && t.state !== "archived");
+  }, [listed, live, projectId]);
 }

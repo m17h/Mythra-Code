@@ -133,7 +133,9 @@ function Row({ row, ctx }: { row: DeskEntry; ctx: RowContext }) {
       data-unseen={isUnseen(row) || undefined}
       data-glide-row={row.id}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
+        // Its ⋯ menu lies elsewhere on the page, but a click between its items is heard here too.
+        const at = e.target as HTMLElement;
+        if (!e.currentTarget.contains(at) || at.closest("button")) return;
         ctx.select(row.id);
         if (!needs) ctx.act(row, "open");
       }}

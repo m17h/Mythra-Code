@@ -4,7 +4,9 @@
 import type { EntityOf, MythraClient } from "@mythra/client";
 import {
   connectToFake,
+  FAKE_CAPABILITIES,
   FakeEngine,
+  FakeRpcError,
   makeDeskEntry,
   makeThread,
   waitFor,
@@ -17,10 +19,11 @@ import {
 } from "@tanstack/react-router";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
+import { ToastProvider, ToastRegion } from "../ui/Toast.tsx";
 import { Sidebar } from "./Sidebar.tsx";
-import { FrameProvider, useSidebarPref } from "./state.tsx";
+import { FrameProvider, useFrame, useSidebarPref } from "./state.tsx";
 
 const NAMES = ["Asks", "Broke", "Works", "Quiet"];
 const entry = (name: string, o: object) =>
@@ -35,12 +38,23 @@ let root: Root;
 let host: HTMLDivElement;
 let set: (on: boolean) => void;
 
+function Window() {
+  return (
+    <div ref={useFrame().root}>
+      <Sidebar />
+      <ToastRegion />
+    </div>
+  );
+}
+
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  // Wide enough for the sidebar to be open, and so to take the focus.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1366);
   // happy-dom has no animations; what glides isn't what's tested.
   Element.prototype.animate ??= () => ({ cancel() {} }) as Animation;
   Element.prototype.getAnimations ??= () => [];
-  engine = new FakeEngine();
+  engine = new FakeEngine({ capabilities: [...FAKE_CAPABILITIES, "cleanup"] });
   const threads = NAMES.map((title) => makeThread({ id: `thr_${title}`, title }));
   engine.handle("threads.list", () => ({ threads }));
   engine.put("project", {
@@ -54,9 +68,11 @@ beforeEach(async () => {
     component: () => {
       set = useSidebarPref("sidebarInbox")[1];
       return (
-        <FrameProvider>
-          <Sidebar />
-        </FrameProvider>
+        <ToastProvider>
+          <FrameProvider>
+            <Window />
+          </FrameProvider>
+        </ToastProvider>
       );
     },
   });
@@ -77,11 +93,14 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // Kept for the window's life, so also by the next test.
+  await act(async () => set(false));
   await act(async () => root.unmount());
   client.close();
   host.remove();
   localStorage.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** The threads (and Working) with a row in one of the sidebar's lists. */
@@ -97,6 +116,60 @@ async function until(inbox: string[], projects: string[]) {
   const wanted = JSON.stringify([inbox, projects.sort()]);
   while (now() !== wanted) await act(() => new Promise((r) => setTimeout(r, 5)));
 }
+
+function button(name: string): HTMLElement {
+  const all = [...document.querySelectorAll<HTMLElement>("button")];
+  const found = all.find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
+  if (!found) throw new Error(`No button "${name}"`);
+  return found;
+}
+const press = (name: string) => act(async () => button(name).click());
+
+it("keeps a project folded, and gives the focus back, after Edit", async () => {
+  await act(async () => set(true));
+  await until(["Asks", "Broke", "Working"], ["Quiet"]);
+  const project = () =>
+    [...host.querySelectorAll<HTMLElement>("[data-row][aria-expanded]")].find((r) =>
+      r.textContent?.includes("acme"),
+    );
+  await act(async () => project()?.click());
+  await until(["Asks", "Broke", "Working"], []);
+
+  await act(async () => button("Edit").focus());
+  await press("Edit");
+  expect(document.activeElement?.textContent).toBe("Select all");
+  expect(rows("Your inbox")).toEqual([]);
+  await act(async () => {
+    const at = document.activeElement;
+    at?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  await until(["Asks", "Broke", "Working"], []);
+  expect(project()?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(button("Edit"));
+});
+
+it("archives a thread at the last revision this window saw of it, and says when it can't", async () => {
+  engine.handle("thread.archive", () => {
+    throw new FakeRpcError("INVALID_STATE", "stop the running turn first");
+  });
+  // Open for a while, where it changed; the list still has it as it was.
+  const quiet = makeThread({ id: "thr_Quiet", title: "Quiet", rev: 1 });
+  engine.put("thread", quiet);
+  const open = client.subscribe("thread", { threadId: quiet.id });
+  await act(() => waitFor(client, (s) => s.entities.thread.has(quiet.id)));
+  await act(async () => engine.put("thread", { ...quiet, rev: 5 }));
+  await act(() => waitFor(client, (s) => s.entities.thread.get(quiet.id)?.rev === 5));
+  await act(async () => open.unsubscribe());
+  await act(() => waitFor(client, (s) => !s.entities.thread.has(quiet.id)));
+
+  await press("More for Quiet");
+  await press("Archive");
+  const said = () => host.querySelector('[role="status"]')?.textContent ?? "";
+  while (!said()) await act(() => new Promise((r) => setTimeout(r, 5)));
+  expect(said()).toContain("Not archived. Stop its agent first.");
+  const sent = engine.requests.filter((r) => r.method === "thread.archive");
+  expect(sent.map((r) => (r.params as { cmd: { expectRev?: number } }).cmd.expectRev)).toEqual([5]);
+});
 
 it("gives each thread one row: what waits on top, what works folded, the rest in its project", async () => {
   await act(async () => set(true));

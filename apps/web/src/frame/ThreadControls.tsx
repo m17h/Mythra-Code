@@ -1,6 +1,5 @@
 import { selectThread } from "@mythra/client";
-import { attemptTitle, type ThreadId } from "@mythra/protocol";
-import { useNavigate } from "@tanstack/react-router";
+import type { ThreadId } from "@mythra/protocol";
 import { type FormEvent, useEffect, useState } from "react";
 import { AgentMenu } from "../agents/AgentMenu.tsx";
 import { useCanTryAnother } from "../attempts/data.ts";
@@ -13,6 +12,7 @@ import { DoneWhenHost } from "../done-when/DoneWhenHost.tsx";
 import { RunControl } from "../drawer/RunControl.tsx";
 import { HandoffHost, handoffBlocked } from "../handoff/HandoffHost.tsx";
 import { openHandoff } from "../handoff/open.ts";
+import { useArchive } from "../inbox/data.ts";
 import { SeesButton } from "../sees/SeesButton.tsx";
 import { openShare } from "../share/open.ts";
 import { ShareHost } from "../share/ShareDialog.tsx";
@@ -113,9 +113,8 @@ function ChatNote() {
 
 function ThreadMenu({ threadId }: { threadId: ThreadId }) {
   const thread = useSelector((s) => selectThread(s, threadId));
-  const archive = useCommand("thread.archive");
+  const archive = useArchive();
   const rename = useCommand("thread.update");
-  const navigate = useNavigate();
   const toast = useToast();
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
@@ -124,16 +123,9 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
   const handoffWhy = thread ? handoffBlocked(thread) : "Loading the thread";
   const another = useCanTryAnother(thread);
 
-  const setArchived = async (archived: boolean) => {
-    const done = await archive.run({ threadId, archived });
-    if (!done) return;
-    bumpThreads();
-    if (!archived || !thread) return;
-    toast({
-      text: `Archived “${attemptTitle(thread)}”`,
-      action: { label: "Undo", run: () => void setArchived(false) },
-    });
-    void navigate({ to: "/new" });
+  const putAway = async () => {
+    const failed = thread && (await archive.run(thread));
+    if (failed) toast({ text: failed });
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -187,8 +179,8 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
         <MenuSeparator />
         <MenuItem
           icon="archive"
-          disabled={archive.disabled}
-          onSelect={() => void setArchived(true)}
+          disabled={!thread || !archive.allowed}
+          onSelect={() => void putAway()}
         >
           Archive
         </MenuItem>

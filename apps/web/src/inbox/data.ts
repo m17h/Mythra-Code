@@ -1,8 +1,9 @@
 // What the Inbox reads besides the Desk: the threads of entries that need you (for the request
 // itself and the revision held results are delivered at), kept open only while
 // those entries are on screen.
-import type { EntityOf } from "@mythra/client";
+import { CallError, type EntityOf } from "@mythra/client";
 import { attemptTitle, type ThreadId } from "@mythra/protocol";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useCanCall, useCommand } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
@@ -67,13 +68,15 @@ export function useHeldActions(): HeldActions {
 }
 
 /**
- * Archives a thread at the revision on screen, with Undo. Resolves to why it wasn't, or nothing. One
- * press, one command: a second one while it's on its way does nothing.
+ * Archives a thread at the revision on screen, with Undo, and leaves it for New thread if it's the one
+ * on screen. Resolves to why it wasn't, or nothing. One press, one command: a second one while it's on
+ * its way does nothing.
  */
 export function useArchive() {
   const client = useClient();
   const allowed = useCanCall("thread.archive");
   const toast = useToast();
+  const router = useRouter();
   const busy = useRef(false);
   const run = async (thread: EntityOf<"thread">): Promise<string | undefined> => {
     if (busy.current) return;
@@ -94,8 +97,14 @@ export function useArchive() {
             ),
         },
       });
+      const { pathname } = router.state.location;
+      if (pathname.split("/").includes(threadId)) void router.navigate({ to: "/new" });
       return;
     } catch (err) {
+      // The engine archives nothing while a turn runs.
+      if (err instanceof CallError && err.code === "INVALID_STATE") {
+        return "Not archived. Stop its agent first.";
+      }
       return `Not archived. ${callFailure(err)}`;
     } finally {
       busy.current = false;

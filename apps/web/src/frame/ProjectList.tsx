@@ -1,5 +1,5 @@
 import { type EntityOf, selectDesk, selectThread } from "@mythra/client";
-import { attemptTitle, type ProjectId, type ThreadId } from "@mythra/protocol";
+import { attemptTitle, type ProjectId } from "@mythra/protocol";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
@@ -14,10 +14,10 @@ import {
 import { useAgentGlyph } from "../agents/data.ts";
 import { Letter } from "../attempts/Letter.tsx";
 import { chatsProject, userProjects } from "../data/chats.ts";
-import { useCommand } from "../data/commands.ts";
 import { useDeskByThread } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { useThreads } from "../data/threads.ts";
+import { useArchive } from "../inbox/data.ts";
 import { planPath } from "../plan/nav.ts";
 import { ProjectMenu } from "../project/ProjectMenu.tsx";
 import { threadPath } from "../routes/nav.ts";
@@ -355,20 +355,11 @@ export const ThreadRow = memo(function ThreadRow({
 }) {
   const navigate = useNavigate();
   const name = attemptTitle(thread);
-  const archive = useCommand("thread.archive");
+  const archive = useArchive();
   const toast = useToast();
-  const setArchived = async (archived: boolean) => {
-    // The list's revision: only a thread that's open has one in the client.
-    const at = archived ? { expectRev: thread.rev } : {};
-    const done = await archive.run({ threadId: thread.id as ThreadId, archived }, at);
-    if (!done) return;
-    bumpThreads();
-    if (!archived) return;
-    if (current || agentId) void navigate({ to: "/new" });
-    toast({
-      text: `Archived “${name}”`,
-      action: { label: "Undo", run: () => void setArchived(false) },
-    });
+  const putAway = async () => {
+    const failed = await archive.run(thread);
+    if (failed) toast({ text: failed });
   };
   return (
     <>
@@ -397,11 +388,7 @@ export const ThreadRow = memo(function ThreadRow({
               />
             )}
           >
-            <MenuItem
-              icon="archive"
-              disabled={archive.disabled}
-              onSelect={() => void setArchived(true)}
-            >
+            <MenuItem icon="archive" disabled={!archive.allowed} onSelect={() => void putAway()}>
               Archive
             </MenuItem>
           </Menu>
