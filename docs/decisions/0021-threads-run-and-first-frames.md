@@ -109,3 +109,7 @@
     Keep refuses while a merge is unfinished (GIT-054); undone files no longer show as changed because of Windows
     line endings (GIT-055); after an undo the remaining work can still be kept and landed, because the thread goes
     back to the Receipt of the last turn still standing; and Land works in an untrusted project that has no checks.
+    Follow-ups from the same run: the window waits (up to 20 s) while WebView2 still holds its data folder after
+    a quick restart or update instead of closing (PLATFORM-097); the lazily loaded pages no longer log a React
+    error at startup; and undoing the turns that began a merge also calls that merge off, while Redo brings it
+    back (GIT-056, schema v19).
