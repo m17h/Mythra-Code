@@ -55,13 +55,13 @@ if (args[1] === "view") {
 process.exit(2);
 `;
 
-/** Writes the fake into `dir` (created) for the GitHub repository `repo` ("owner/name"). */
-export function fakeGh(dir: string, repo = "acme/web"): FakeGh {
+/** Writes the fake into `dir` (created) for the GitHub repository `repo` ("owner/name"). `signedOut`: from the start. */
+export function fakeGh(dir: string, repo = "acme/web", signedOut = false): FakeGh {
   mkdirSync(dir, { recursive: true });
   const state = join(dir, "state.json");
   const log = join(dir, "calls.log");
   const script = join(dir, "gh.mjs");
-  writeFileSync(state, JSON.stringify({ signedOut: false, prs: [] }));
+  writeFileSync(state, JSON.stringify({ signedOut, prs: [] }));
   writeFileSync(log, "");
   writeFileSync(script, SCRIPT(state, log, repo));
   return {

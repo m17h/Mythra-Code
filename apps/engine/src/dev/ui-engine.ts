@@ -257,9 +257,12 @@ const programs = {
   }),
 };
 
-// Signing in to GitHub and a new project's repository go to a stand-in on this computer. No browser
-// opens: the user approves by themselves after 2 seconds, or never with MYTHRA_DEV_GITHUB=wait.
-// MYTHRA_DEV_GITHUB=off is a build without Mythra's OAuth App.
+// Everything on GitHub goes to a stand-in on this computer. The sample data comes with a sign-in;
+// MYTHRA_DEV_GITHUB=out signs out again after it's made. No browser opens to sign in: the user approves by
+// themselves after 2 seconds, or never with MYTHRA_DEV_GITHUB=wait (signed out too). With =off it's a
+// build without Mythra's OAuth App.
+const githubAs = process.env.MYTHRA_DEV_GITHUB;
+let seeding = true;
 const github = await fakeGitHub(join(run, "github"));
 shutdown.onShutdown(() => github.close());
 
@@ -280,8 +283,8 @@ const result = await startComposedEngine({
     claude: { ...adapters.claude, updates: programs.claude },
     codex: { ...adapters.codex, updates: programs.codex },
   },
-  // Land's pull requests go to a fake gh, never the real GitHub (seed-land.ts).
-  land: { gh: fakeGh(join(run, "gh")).gh },
+  // Never the real gh: a fake one that's signed out, so pull requests need Mythra's own sign-in.
+  land: { gh: fakeGh(join(run, "gh"), "acme/web", true).gh },
   detectWaitMs: 5_000,
   // Nobody may be connected for a while; the harness decides when the engine stops.
   timings: { idleMs: 7 * 24 * 60 * 60_000 },
@@ -296,11 +299,12 @@ const result = await startComposedEngine({
       accounts: { changed: ctx.accountChanged },
       github: {
         backend: memoryBackend(),
-        app: process.env.MYTHRA_DEV_GITHUB === "off" ? null : github.app,
+        app: githubAs === "off" ? null : github.app,
         site: github.site,
         open: async (url) => {
-          if (process.env.MYTHRA_DEV_GITHUB === "wait") return;
-          setTimeout(() => void github.browse(url).catch(() => {}), 2_000);
+          const approve = () => void github.browse(url).catch(() => {});
+          if (seeding) approve();
+          else if (githubAs !== "wait") setTimeout(approve, 2_000);
         },
       },
       programUpdates: { changed: ctx.programChanged },
@@ -321,12 +325,17 @@ const result = await startComposedEngine({
 });
 if (result.kind === "locked") process.exit(EXIT_LOCKED);
 
-const seeder = new Seeder(result.composed.engine, slots, say);
+const seeder = new Seeder(result.composed.engine, slots, github, say);
 shutdown.onShutdown(() => seeder.close());
 try {
   // `--first-run`: nothing is seeded, so the app opens on its first-run setup.
   if (process.env.MYTHRA_DEV_LONG === "1") await seeder.runLong(join(run, "projects"));
-  else if (process.env.MYTHRA_DEV_FIRST_RUN !== "1") await seeder.run(join(run, "projects"));
+  else if (process.env.MYTHRA_DEV_FIRST_RUN !== "1") {
+    if (githubAs !== "off") await seeder.signIn();
+    await seeder.run(join(run, "projects"));
+    if (githubAs === "out" || githubAs === "wait") await seeder.signOut();
+  }
+  seeding = false;
   say(`MYTHRA_DEV_UI_READY ${result.composed.running.info.port}`);
 } catch (err) {
   say(`MYTHRA_DEV_UI_FAILED ${(err as Error).stack ?? err}`);

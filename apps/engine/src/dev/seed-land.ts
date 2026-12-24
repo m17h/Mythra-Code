@@ -1,28 +1,29 @@
-// The UI dev harness's Land scenes (M4.8). acme-web gets a GitHub URL that Git rewrites to a local
-// bare repository in the run folder, so pushes never leave this PC, and gh is the fake in
-// fake-gh.ts. Kept attempts: one landed (worktree and branch cleaned up), one stopped on a
-// conflict with main, one with its pull request open, and one ready to land; and one in
-// billing-api, which has no remote, ready to merge only, while the user has changes of their own there: one in
-// the file it changes too, one elsewhere.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+// The UI dev harness's Land scenes (M4.8). acme-web is acme/web on the stand-in GitHub (fake-github.ts),
+// so nothing ever leaves this PC, and Mythra is signed in to it. Kept attempts: one landed (worktree and
+// branch cleaned up), one stopped on a conflict with main, one with its pull request open, ready to be
+// merged, and one ready to land, after which main can be pushed; and one in billing-api, which has no
+// remote: it can be merged only, until the project is published.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { FakeGitHub } from "./fake-github.ts";
 import { askFirst, editTurn, finish, land, ok, run, type Scene, type Slots } from "./seed-kit.ts";
-
-const GITHUB = "https://github.com/acme/web.git";
 
 interface LandScene extends Scene {
   /** billing-api: no remote, so its pull request choice is unavailable, with the reason. */
   api: { projectId: string; dir: string };
+  github: FakeGitHub;
 }
 
 export async function seedLand(s: LandScene): Promise<void> {
   const git = (...args: string[]) => run(s.dir, args);
-  const bare = join(dirname(dirname(s.dir)), "remotes", "acme-web.git");
-  mkdirSync(dirname(bare), { recursive: true });
-  run(dirname(bare), ["init", "-q", "--bare", "-b", "main", bare]);
-  git("remote", "add", "origin", GITHUB);
-  git("config", `url.${bare.replaceAll("\\", "/")}.insteadOf`, GITHUB);
-  git("push", "-q", "-u", "origin", "main");
+  const bare = await s.github.addRepo("acme/web", { description: "The website" });
+  // The seeder has no sign-in of its own, so it pushes to the folder behind the address.
+  const push = () => git("push", "-q", bare, "main");
+  push();
+  git("remote", "add", "origin", `${s.github.site.web}/acme/web.git`);
+  git("config", "branch.main.remote", "origin");
+  git("config", "branch.main.merge", "refs/heads/main");
+  await others(s);
 
   const landed = await kept(s, "claude", "Tighten the header spacing", {
     "src/components/Header.tsx":
@@ -39,14 +40,15 @@ export async function seedLand(s: LandScene): Promise<void> {
     'export type Mode = "light" | "dark" | "system" | "contrast";\n\nexport let mode: Mode = "system";\n',
   );
   git("commit", "-q", "-am", "Add a high-contrast mode");
-  git("push", "-q", "origin", "main");
+  push();
   await land(s, conflict, "merge");
 
+  const signedIn = s.github.tokens.length > 0;
   const pr = await kept(s, "claude", "Show the build number in the footer", {
     "src/components/Footer.tsx":
       "export function Footer({ build }: { build: string }) {\n  return <footer>Build {build}</footer>;\n}\n",
   });
-  await land(s, pr, "pr");
+  if (signedIn) await land(s, pr, "pr");
 
   await kept({ ...s, ...s.api }, "claude", "Validate invoice quantities", {
     "src/invoice.ts":
@@ -68,6 +70,20 @@ export async function seedLand(s: LandScene): Promise<void> {
     "src/components/Header.tsx":
       'import { SignOut } from "./SignOut";\n\nexport function Header() {\n  return (\n    <header className="header header--compact">\n      Acme <SignOut />\n    </header>\n  );\n}\n',
   });
+}
+
+/** Repositories of the account's that aren't projects here, to clone. */
+async function others(s: LandScene): Promise<void> {
+  const list = [
+    ["acme/design-tokens", "Colours, type and spacing for every Acme app", false],
+    ["acme/mobile", "The iOS and Android app", true],
+    ["sam-rivera/dotfiles", "Shell, editor and Git settings", false],
+    ["sam-rivera/field-notes", "Notes from the field, as Markdown", true],
+  ] as const;
+  for (const [name, description, isPrivate] of list) {
+    const bare = await s.github.addRepo(name, { description, private: isPrivate });
+    run(s.dir, ["push", "-q", bare, "main"]);
+  }
 }
 
 /** A worktree attempt whose agent edits `files`, kept. */
