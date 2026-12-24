@@ -28,7 +28,13 @@ version of this checkout.
 1. **Version and notes.** Set `version` in `apps/desktop/src-tauri/tauri.conf.json` (the one that
    counts) and in `src-tauri/Cargo.toml` to match, and run any cargo command so `Cargo.lock` follows.
    Write the notes in `docs/releases/<version>.md`; they show on GitHub and in 1.x's update notice.
-   If the app's About page in Mythra Work should change too, edit `mythra-code/` in [m17h/Mythra-About](https://github.com/m17h/Mythra-About), with `appliesFrom` set to the version.
+   Then check the app's About page in Mythra Work: compare `mythra-code/about.json` in
+   `C:\Users\puzzl\.t3\projects\mythra-about` ([m17h/Mythra-About](https://github.com/m17h/Mythra-About))
+   with what this release changes: features, platforms, requirements, and UI the screenshots show. If
+   it needs changes, update it as [the agent rules](../../AGENTS.md#mythra-works-about-page) describe,
+   with `"appliesFrom": "<version>"`; run `npm run about -- check C:\Users\puzzl\.t3\projects\mythra-about`
+   from `C:\Users\puzzl\.t3\projects\mythra-work`, then commit and push Mythra-About's `main`. If
+   nothing needs to change, say so in the release report.
    A version with a suffix, such as `2.0.0-rc.1`, can be published but never promoted.
 2. **Commit and push.** Both halves must come from the same commit, and it must be on GitHub for the
    tag to point at. Pushing stays disabled until Morgan says so (M7.9).
