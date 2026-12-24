@@ -146,7 +146,8 @@ Just ask, in your own words:
 - "Have Codex review this when you're done."
 - "Start three threads, one for each of these bugs."
 
-Helpers an agent starts are listed under **Agents**, at the top right. You see the ones of the thread you're in.
+While helpers work, the conversation shows them just above the message box, with what each is doing. All of them are
+listed under **Agents**, at the top right. You see the ones of the thread you're in.
 Press one to follow its work. They ask the agent
 that started them for permission, never you, and never get more access than it has. In
 **Settings › Sub-agents** you can say how and when to use other models.

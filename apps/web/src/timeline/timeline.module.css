@@ -135,7 +135,8 @@
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: var(--sp-12);
+  /* Above the agents at work, when they're there (agents/AgentsAtWork.tsx) */
+  bottom: calc(var(--sp-12) + var(--agents-room, 0px));
   display: inline-flex;
   align-items: center;
   gap: var(--sp-6);

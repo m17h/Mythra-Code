@@ -4,6 +4,8 @@
 // position, and older pages load as the top nears. The scrolling is useTranscriptScroll.ts's.
 import type { TextLink, ThreadId } from "@mythra/protocol";
 import { useMemo, useRef, useState } from "react";
+import { AgentsAtWork } from "../agents/AgentsAtWork.tsx";
+import type { From } from "../agents/back.ts";
 import { useCommand } from "../data/commands.ts";
 import { useScrollToShown } from "../done-when/reveal.ts";
 import { FeedbackButton } from "../feedback/FeedbackButton.tsx";
@@ -23,16 +25,20 @@ import { Viewer } from "./visuals/Viewer.tsx";
 export function Timeline({
   threadId,
   openThread,
+  showAgents,
 }: {
   threadId: ThreadId;
   /** Opens another thread (a sub-agent's) in the main window. */
-  openThread?: (threadId: string) => void;
+  openThread?: (threadId: string, from?: From) => void;
+  /** Opens the list of all the thread's agents. */
+  showAgents?: (() => void) | undefined;
 }) {
   const data = useTimeline(threadId);
   const { rows, keyAt, hasMore, loadingOlder, status, loadOlder, thread, activeTurn } = data;
   const live = thread ? liveLine(thread, data.childCount) : null;
   const view = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const jumpButton = useRef<HTMLButtonElement>(null);
   const [olderError, setOlderError] = useState<string>();
 
   // Commands change identity every render; rows read them through a ref so the context stays put.
@@ -174,7 +180,15 @@ export function Timeline({
             </p>
           )}
         </div>
+        <AgentsAtWork
+          threadId={threadId}
+          jump={jumpButton}
+          onRoom={scroll.takeRoom}
+          onOpen={(id) => openThread?.(id, "work")}
+          onMore={showAgents}
+        />
         <button
+          ref={jumpButton}
           type="button"
           className={styles.jump}
           data-shown={!atEnd || undefined}

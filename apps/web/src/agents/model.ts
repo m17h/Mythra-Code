@@ -136,6 +136,38 @@ export function threadAgents(
   return { active, finished };
 }
 
+export interface AtWork {
+  /** In the order they started, so what's on screen keeps its place. */
+  shown: Listed[];
+  /** At work without a place. */
+  hidden: Listed[];
+}
+
+/**
+ * The agents the conversation shows in `cols` × `rows` places (AgentsAtWork.tsx). When not all of those
+ * at work fit, the last place is the count of the rest. Finished ones stay where they are while there's a
+ * place to spare, the latest to finish first; they never take one from an agent at work, or add a row.
+ */
+export function atWork({ active, finished }: ThreadAgents, cols: number, rows: number): AtWork {
+  const oldest = [...active].reverse();
+  const places = cols * rows;
+  if (oldest.length > places)
+    return { shown: oldest.slice(0, places - 1), hidden: oldest.slice(places - 1) };
+  const spare = cols * Math.max(1, Math.ceil(oldest.length / cols)) - oldest.length;
+  const ended = (a: Listed) => a.child?.endedAt ?? a.at;
+  const kept = [...finished].sort((a, b) => (ended(a) > ended(b) ? -1 : 1)).slice(0, spare);
+  return { shown: [...oldest, ...kept].sort((a, b) => newestFirst(b, a)), hidden: [] };
+}
+
+/** "+7 more running", or what they are when some only wait: "+7 more", "4 working · 3 queued". */
+export function moreLabel(hidden: readonly Listed[]): { more: string; what: string } {
+  const running = hidden.every((a) => a.state === "working");
+  return {
+    more: `+${hidden.length} more${running ? " running" : ""}`,
+    what: running ? "Show all" : totals(hidden),
+  };
+}
+
 function toolNow(item: Extract<Item, { type: "tool" | "unknown" }>): string {
   const path = "paths" in item ? item.paths?.[0] : undefined;
   switch (item.tool) {

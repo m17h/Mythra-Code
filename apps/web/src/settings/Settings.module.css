@@ -1,5 +1,8 @@
 /* Settings sections (round 3.2: pages.css .srow, base.css .switch .select, visuals.css .choice) */
 .setTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
   margin: 0;
   font-size: var(--fs-heading);
   line-height: var(--lh-heading);

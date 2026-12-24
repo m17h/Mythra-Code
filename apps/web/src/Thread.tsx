@@ -1,7 +1,7 @@
 import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { noteOpened } from "./agents/back.ts";
+import { type From, noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
 import { dropGlide, landGlide } from "./frame/glide.ts";
@@ -19,8 +19,8 @@ import { Button } from "./ui/Button.tsx";
 // returns focus to the record row it was opened from (agents/back.ts).
 function useOpenAgent(projectId: ProjectId, threadId: ThreadId) {
   const navigate = useNavigate();
-  return (agentId: string) => {
-    noteOpened(agentId, "record");
+  return (agentId: string, from: From = "record") => {
+    noteOpened(agentId, from);
     void navigate({
       to: "/projects/$projectId/threads/$threadId/agents/$agentId",
       params: { projectId, threadId, agentId },
@@ -34,7 +34,16 @@ function useOpenAgent(projectId: ProjectId, threadId: ThreadId) {
  * the engine can't show it. A stale snapshot needs no line of its own: the engine banner says the
  * engine is away, and the last known state stays readable.
  */
-export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
+export function Thread({
+  projectId,
+  threadId,
+  showAgents,
+}: {
+  projectId: ProjectId;
+  threadId: ThreadId;
+  /** Opens the Agents panel. */
+  showAgents?: (() => void) | undefined;
+}) {
   const { thread, status } = useThread(threadId);
   const starting = useStarting();
   // Returning to a thread whose pull request is open looks at it again (Land), never on a timer.
@@ -96,7 +105,7 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
       data-composer-room=""
       data-composer-settled={status?.phase === "live" ? "" : undefined}
     >
-      <Timeline threadId={threadId} openThread={openAgent} />
+      <Timeline threadId={threadId} openThread={openAgent} showAgents={showAgents} />
       <HeldCard threadId={threadId} />
       <Requests threadId={threadId} />
       <Composer threadId={threadId} />
