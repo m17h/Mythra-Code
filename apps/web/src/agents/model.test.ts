@@ -62,6 +62,29 @@ it("keeps the line of a turn's agents where the first was started", () => {
   expect(kinds([child("A", 2)], items.slice(0, 1))).toEqual(["itm_BEFORE", "agents:trn_1"]);
 });
 
+// Seven agents that finished one by one left seven identical lines under the one that counts them.
+it("keeps one line per turn for what the agents sent back, with how often", () => {
+  const user = (id: string, turnId: string, origin: string) =>
+    makeItem({
+      ...{ id, threadId: HERE, turnId, seq: 1, type: "user" },
+      ...{ text: id, attachments: [], origin },
+    });
+  const says = (id: string) =>
+    makeItem({ id, threadId: HERE, turnId: "trn_1", seq: 1, type: "assistant", text: id });
+  const items = [
+    ...[user("itm_ME", "trn_1", "user"), user("itm_1", "trn_1", "childWake")],
+    ...[user("itm_2", "trn_1", "childWake"), says("itm_SAYS"), user("itm_3", "trn_1", "childWake")],
+    user("itm_NEXT", "trn_2", "childWake"), // starts a turn of its own: why the agent goes on
+  ];
+  const rows = buildRows({ items, turns: new Map(), children: [] });
+  expect(rows.map((r) => [r.key, r.kind === "updates" ? r.items.length : r.kind])).toEqual([
+    ["itm_ME", "user"],
+    ["itm_1", 3],
+    ["itm_SAYS", "text"],
+    ["itm_NEXT", 1],
+  ]);
+});
+
 it("moves the rows below a new one from where they are on screen, and no others", () => {
   const at = (rows: Record<string, number>) =>
     new Map(Object.entries(rows).map(([key, top]) => [key, { top }]));

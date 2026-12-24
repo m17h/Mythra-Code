@@ -4330,3 +4330,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   "3 agents working · 1 waiting", that stays where the first agent was started and opens the Agents panel on them, also on
   ones finished in an earlier turn. A paid launch's billing moved from the record's rows to the panel's.
   `pnpm dev:ui --agents` no longer fails when a seeded turn ends before the seeder looks.
+- **Agent updates fold into one line (2026-12-24, Opus 5.6 agent; follow-up to I7).** Agents that finished one by one
+  each left an "Agent updates went to Opus 5.6" line. A turn now keeps one, where the first came, with how often and the
+  time of the latest ("· 7 times"). It counts the times and not the agents, because one update can bring several results,
+  a request or a follow-up, and the item doesn't say which. "Waiting on 6 agents" isn't repeated under it either.

@@ -1,10 +1,11 @@
 // The timeline's rows, built from the thread's items, turns and child tasks. Each row is one
 // virtualized element. An agent turn condenses its work (tool calls, reasoning) into one run row
-// above its reply; a sub-agent launch becomes one line for the turn's agents instead of a work-log line.
+// above its reply; a sub-agent launch becomes one line for the turn's agents instead of a work-log line,
+// and what those agents send back is one line too, however often something comes.
 // How a turn ended comes from the engine's Turn, never from a timer.
 import { isNative } from "../agents/model.ts";
 import { clock } from "../locale.ts";
-import type { Child, Item, Launch, Row, Turn, WorkItem } from "./rowTypes.ts";
+import type { Child, Item, ItemOf, Launch, Row, Turn, WorkItem } from "./rowTypes.ts";
 import { joinVersions, versionsInTurn, visualRow } from "./versionRows.ts";
 
 export type * from "./rowTypes.ts";
@@ -20,6 +21,9 @@ function endedWithNote(turn: Turn): boolean {
 
 const isWork = (i: Item): i is WorkItem =>
   (i.type === "tool" && !i.childTaskId && i.tool !== "subagent") || i.type === "reasoning";
+
+/** Mythra passing on what sub-agents sent, not something the user said. */
+const isUpdate = (i: Item): i is ItemOf<"user"> => i.type === "user" && i.origin === "childWake";
 
 export interface RowInput {
   items: readonly Item[];
@@ -39,10 +43,16 @@ export const buildRows = (input: RowInput): readonly Row[] => joinVersions(turnR
 export function turnRows(input: RowInput, previous?: ReadonlyMap<string, Row>): Row[] {
   const { items, turns } = input;
   const work = new Map<string, WorkItem[]>();
+  const updates = new Map<string, ItemOf<"user">[]>();
   const lastIndex = new Map<string, number>();
   items.forEach((item, i) => {
     if (!item.turnId) return;
     lastIndex.set(item.turnId, i);
+    if (isUpdate(item)) {
+      const list = updates.get(item.turnId);
+      if (list) list.push(item);
+      else updates.set(item.turnId, [item]);
+    }
     if (!isWork(item)) return;
     const list = work.get(item.turnId);
     if (list) list.push(item);
@@ -85,7 +95,11 @@ export function turnRows(input: RowInput, previous?: ReadonlyMap<string, Row>): 
       }
     }
     if (turnId && childrenOf.get(turnId)?.some((c) => c.createdAt < item.at)) pushAgents(turnId);
-    const row = item.type === "visual" ? visualRow(item, versions) : itemRow(item);
+    const row = isUpdate(item)
+      ? updatesRow(item, updates.get(turnId ?? ""))
+      : item.type === "visual"
+        ? visualRow(item, versions)
+        : itemRow(item);
     if (row) push(row);
     if (turnId && lastIndex.get(turnId) === i) {
       if (item.type === "user" && turn && ACTIVE.has(turn.status) && !runShown.has(turnId)) {
@@ -100,6 +114,11 @@ export function turnRows(input: RowInput, previous?: ReadonlyMap<string, Row>): 
     }
   });
   return rows;
+}
+
+/** One line per turn, where the first came: they arrive one by one as the agents finish. */
+function updatesRow(item: ItemOf<"user">, inTurn: readonly ItemOf<"user">[] = [item]): Row | null {
+  return inTurn[0] === item ? { kind: "updates", key: item.id, items: inTurn } : null;
 }
 
 function itemRow(item: Item): Row | null {
