@@ -53,9 +53,7 @@ export default defineConfig({
           // run after the others, and only compute, so a worker for every other core does finish sooner.
           name: "web",
           include: ["apps/web/src/**/*.test.tsx"],
-          sequence: { groupOrder: 1 },
           pool: "vmThreads",
-          maxWorkers: 16,
         },
       },
     ],
