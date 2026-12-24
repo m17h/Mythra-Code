@@ -262,7 +262,9 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
   Closing at the first result loses their output and the resumed answer.
 - Handling: Hold a root `result` (show it as intermediate) while any steer is unanswered or any
   background **local agent** is running. Release it when the parent starts another query (a root
-  assistant, `command_lifecycle: started`, or `system/status` `requesting`/`compacting`); end the turn
+  assistant or `message_start`, or `system/status` `requesting`/`compacting`), until that query's own
+  result or an answer that asks for no tool: a command it runs can be silent for minutes, which isn't
+  quiet, and a Stop then waits for the interrupted query's result. Otherwise end the turn
   after a quiet spell with no background agents (5 s if all steers answered, 20 s if one is still
   unanswered, in case the CLI never reports it). Stop always ends at the next result. A held result is
   only used as the outcome if the process then exits cleanly; T3 also settles on a held result if Claude
@@ -270,6 +272,8 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
   the same rule decides when a Mythra run is terminal.
 - Proof: replay fixtures: (a) steer written just before `result`, lifecycle `started` arrives after it;
   (b) `background_tasks_changed` with one `local_agent`, parent `result`, then a resumed parent answer.
+  "isn't quiet while Claude works on after a held result" in `packages/provider-claude/src/parser.test.ts`
+  runs a silent command after each, with hand-written frames in the order of `subagents-on.jsonl`.
 - Last known versions: CLI 2.1.331.
 - Removal condition: if the SDK exposes an explicit "session idle" signal that covers both cases.
 - Source: 1x `src-tauri/src/lib.rs:1701-1708`, `lib.rs:1743-1874`, `lib.rs:8855-8889`, `lib.rs:9100-9116`;

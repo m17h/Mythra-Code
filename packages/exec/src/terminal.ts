@@ -131,9 +131,10 @@ export class TerminalManager {
   }
 
   async open(o: OpenTerminalOptions): Promise<TerminalState> {
-    // quirk: PLATFORM-020
-    if (this.#disposed) throw new Error("Terminals are shutting down; nothing new opens");
+    this.#refuseAfterDispose();
     const pty = await this.#module();
+    // Shutdown can begin while the module loads: its list of terminals wouldn't have this one.
+    this.#refuseAfterDispose();
     const shell = o.shell ?? this.#shell;
     const cols = clampSize(o.cols, 1000);
     const rows = clampSize(o.rows, 500);
@@ -222,6 +223,11 @@ export class TerminalManager {
         // Already gone.
       }
     }
+  }
+
+  // quirk: PLATFORM-020
+  #refuseAfterDispose(): void {
+    if (this.#disposed) throw new Error("Terminals are shutting down; nothing new opens");
   }
 
   dispose(): void {

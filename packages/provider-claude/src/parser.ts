@@ -19,6 +19,7 @@ import {
   isWork,
   missingResult,
   newTurn,
+  stillWorking,
   type TurnState,
 } from "./turn-state.ts";
 import { addUsage, resultUsage } from "./usage.ts";
@@ -57,7 +58,7 @@ export class ClaudeParser implements FrameParser {
   /** Whether the turn holds a result and waits only on lifecycle bookkeeping. */
   get holdingResult(): boolean {
     const t = this.#turn;
-    return !!t && t.agents.size === 0 && (!!t.result || missingResult(t));
+    return !!t && !t.working && t.agents.size === 0 && (!!t.result || missingResult(t));
   }
 
   parse(frame: RawFrame): Parsed {
@@ -150,6 +151,7 @@ export class ClaudeParser implements FrameParser {
     this.background.see(f);
     const t = this.#turn;
     if (!t) return this.#idleActivity(f);
+    t.working = stillWorking(t, f);
     switch (f.type) {
       case "control_request":
         return this.#request(f);
@@ -230,6 +232,7 @@ export class ClaudeParser implements FrameParser {
       }
     } else if (TERMINAL_LIFECYCLE.has(state)) {
       t.commands.set(uuid, "done");
+      if (allDone(t)) t.working = false;
       if (state !== "completed" && t.steers.has(uuid)) {
         out.push({
           type: "diagnostic",
@@ -332,12 +335,12 @@ export class ClaudeParser implements FrameParser {
   /**
    * A `result` is not the end of the turn while a steer is unanswered or a background agent runs:
    * the CLI reads steers between steps and resumes the parent when its agents report back. Stop
-   * always ends at the next result.
+   * always ends at the next result, which is still to come while Claude works on after a held one.
    * quirk: CLAUDE-010
    */
   #maybeEnd(): NormalizedEvent[] {
     const t = this.#turn;
-    if (!t) return [];
+    if (!t || t.working) return [];
     const done = allDone(t);
     // Stopped before Claude started the prompt: the command is cancelled and no result comes.
     if (!t.result) return t.stop && done ? this.#finish(t) : [];

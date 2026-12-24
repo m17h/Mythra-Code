@@ -1230,3 +1230,17 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: macOS 27.0.1, Tauri 2.13.1
 - Removal condition: Tauri's restart opens the app in front.
 - Source: tauri src/process.rs, `restart_macos_app`
+
+### PLATFORM-110 — A window that was hidden comes back without the dot on its taskbar button
+- Status: active
+- Seen in: Windows 11 (10.0.26300), 2026-12-24
+- Symptom: Windows makes a new taskbar button each time a hidden window is shown (`TaskbarButtonCreated`), and an overlay
+  icon belongs to the button. After the app came back from the tray, the dot for what waits for the user was gone, or had
+  never been there if the count changed meanwhile: `SetOverlayIcon` on a hidden window answers S_OK and does nothing.
+- Handling: `show_main` in `apps/desktop/src-tauri/src/tray.rs` sets the dot again right after showing the window. An
+  Explorer that restarts makes new buttons too; the dot then comes back with the next change or when the window is shown.
+- Proof: by hand, with a small window of its own and pictures of its button: marked, the dot is there; hidden and shown, it's
+  gone; marked while hidden and then shown, it isn't there; marked right after showing, it is.
+- Last known versions: Windows 11 (10.0.26300), tao 0.38.0
+- Removal condition: tao or Tauri sets the overlay again on `TaskbarButtonCreated`.
+- Source: tao src/platform_impl/windows/window.rs, `set_overlay_icon`

@@ -210,6 +210,9 @@ pub fn show_main(app: &AppHandle) {
     };
     let _ = w.unminimize();
     let _ = w.show();
+    // Windows made a new taskbar button for it, without the dot.
+    // quirk: PLATFORM-110
+    mark_window(app);
     let _ = w.set_focus();
 }
 
