@@ -16,9 +16,12 @@
 //!
 //! 64 is wrong usage.
 //!
+//! Mythra Work runs the first two on a Mac as well, before it updates or removes the app.
+//!
 //! Nothing is ever killed here (I-E6): the shell is asked to quit through a named event it
-//! listens on, and the engine through `/admin/drain`. The updater stops the engine the same way
-//! before it hands over to setup (`updater.rs`).
+//! listens on (a distributed notification on a Mac, `mac/setup.rs`), and the engine through
+//! `/admin/drain`. The updater stops the engine the same way before it hands over to setup
+//! (`updater.rs`).
 
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
@@ -118,9 +121,10 @@ fn answers(info: &engine_http::EngineJson) -> bool {
 fn drain(identifier: &str, home: &Path, mode: &str, limit: Duration, shell: &Path) -> i32 {
     // The shell goes first: it holds its own exe, and it would start a new engine as soon as this
     // one exits.
-    signal_shell_quit(identifier);
+    let asked = signal_shell_quit(identifier);
     let deadline = Instant::now() + SHELL_WAIT;
-    while in_use(shell) {
+    // On a Mac a running program can be replaced, so its file says nothing.
+    while (cfg!(windows) && in_use(shell)) || asked.iter().any(|p| p.exit_code().is_none()) {
         if Instant::now() >= deadline {
             say(home, "the app is still open");
             return SHELL_OPEN;
@@ -254,9 +258,9 @@ fn event_name(identifier: &str) -> Vec<u16> {
         .collect()
 }
 
-/// Signals the running shell's quit event, if a shell is running.
+/// Signals the running shell's quit event, if a shell is running. Its file says when it has gone.
 #[cfg(windows)]
-fn signal_shell_quit(identifier: &str) {
+fn signal_shell_quit(identifier: &str) -> [process::Owned; 0] {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent};
     let name = event_name(identifier);
@@ -268,10 +272,11 @@ fn signal_shell_quit(identifier: &str) {
             CloseHandle(h);
         }
     }
+    []
 }
 
-#[cfg(not(windows))]
-fn signal_shell_quit(_identifier: &str) {}
+#[cfg(target_os = "macos")]
+use crate::mac::setup::{listen_for_setup as listen, signal_shell_quit};
 
 /// The shell's side: quit when setup signals the event. Closing the window only hides it, so
 /// without this setup could only ask the user to quit from the tray.
@@ -294,8 +299,11 @@ pub fn listen_for_setup(app: tauri::AppHandle) {
     });
 }
 
-#[cfg(not(windows))]
-pub fn listen_for_setup(_app: tauri::AppHandle) {}
+/// On the main thread.
+#[cfg(target_os = "macos")]
+pub fn listen_for_setup(app: tauri::AppHandle) {
+    listen(app);
+}
 
 #[cfg(all(test, windows))]
 mod tests {

@@ -4,11 +4,19 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { buildInstaller, warnWithoutGitHub } from "../../apps/desktop/scripts/desktop.mjs";
+import {
+  checkNotary,
+  developerId,
+  makeDmg,
+  notarizeApp,
+  packApp,
+  signAndNotarizeDmg,
+} from "../../apps/desktop/scripts/macos-sign.mjs";
 import { isMain, repoRoot } from "../lib/proc.mjs";
 import { createSteps, runMain } from "../lib/steps.mjs";
 import { assetName, releaseApp, releaseRoot, writeHalf } from "./half.mjs";
 import { verifyFile } from "./minisign.mjs";
-import { signFile, windowsUpdaterKey } from "./sign.mjs";
+import { macUpdaterKey, signFile, windowsUpdaterKey } from "./sign.mjs";
 
 const MIN = 60_000;
 
@@ -29,12 +37,34 @@ const HALVES = {
   },
 
   /**
-   * M7.4 goes here. It returns `{ updater, files }` like Windows does, with
-   * `MythraCode_<version>_aarch64.app.tar.gz` as `updater`, and that, its `.sig` and
-   * `MythraCode_<version>_aarch64.dmg` as `files`. Everything after it is shared.
+   * The disk image people download, and the archive the updater does: the same signed, notarized and
+   * stapled app in both. Over SSH the login keychain has to be unlocked first, in the same session.
    */
-  async macos() {
-    throw new Error("the Mac half isn't built yet: signing, notarizing and the DMG are M7.4");
+  async macos({ steps, app, dir }) {
+    // What would fail at the end of a long build fails at its start.
+    const identity = await steps.task("find what signs it", 3 * MIN, async () => {
+      await checkNotary();
+      return developerId();
+    });
+    process.env.APPLE_SIGNING_IDENTITY = identity;
+    const built = await buildInstaller(steps, { flavor: "release" });
+    const dmg = assetName(app, "aarch64.dmg");
+    const updater = assetName(app, "aarch64.app.tar.gz");
+    await steps.task("notarize the app", 60 * MIN, () => notarizeApp(built));
+    await steps.task("make the disk image", 25 * MIN, () =>
+      makeDmg(built, join(dir, dmg), app.productName),
+    );
+    await steps.task("notarize the disk image", 60 * MIN, () =>
+      signAndNotarizeDmg(join(dir, dmg), identity),
+    );
+    // Last, because the archive has to hold the stapled app.
+    await steps.task("pack the app for the updater", 15 * MIN, () =>
+      packApp(built, join(dir, updater)),
+    );
+    // macOS would list it as another copy of the installed app.
+    rmSync(built, { recursive: true });
+    await signFile(steps, join(dir, updater), app.version, macUpdaterKey());
+    return { updater, files: [updater, `${updater}.sig`, dmg] };
   },
 };
 

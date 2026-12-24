@@ -1,8 +1,9 @@
 // `pnpm perf`: measures the real desktop window with eight threads streaming and a 10,000-message
-// thread open (PLAN M7.6). Opt-in, never part of `pnpm check`; Windows only, because it drives
-// WebView2 over its debugging port. It builds the perf shell (apps/desktop/scripts/desktop.mjs), seeds
-// a throwaway run folder through its own engine with the fake providers, then for each run starts a
-// fresh engine and window, measures, and closes both. It prints each metric's median and range.
+// thread open (PLAN M7.6). Opt-in, never part of `pnpm check`. It drives WebView2 over its debugging
+// port, and WebKit through the shell's test driver, on a Mac where someone is logged in. It builds
+// the perf shell (apps/desktop/scripts/desktop.mjs), seeds a throwaway run folder through its own engine
+// with the fake providers, then for each run starts a fresh engine and window, measures, and closes both.
+// It prints each metric's median and range.
 // One run before them isn't counted: it fills the profile's caches, as a first day's use would (the
 // first time ever something is drawn, WebView2 compiles its shaders for up to 100 ms).
 //
@@ -12,13 +13,22 @@
 // is a stress test); the table says how many times slower the page then ran. `--shell` measures a
 // shell built before instead of building one, to compare two.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { cpus, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EngineProcess } from "./child.ts";
-import { crashesIn } from "./crash.ts";
 import { BUDGETS, percentile, Run, type Values } from "./scenarios.ts";
+import type { View } from "./view.ts";
+import { WebKit } from "./webkit.ts";
 import { Webview } from "./webview.ts";
 
 const flag = (name: string) => process.argv.includes(name);
@@ -33,8 +43,12 @@ const LIMIT_MS = 3 * 60_000 + (RUNS + 1) * 5 * 60_000;
 const CLOSE_MS = 20_000;
 /** Runs that may end early and start again before the harness gives up. */
 const LOST_RUNS = 3;
-/** The page's clock ticks in tenths, so a frame at exactly 60 fps can read 16.8 ms. */
-const CLOCK_MS = 0.5;
+/**
+ * How far a time may be over its budget by the clock alone. WebView2's ticks in tenths of a ms, so a frame at
+ * exactly 60 fps can read 16.8. WebKit's ticks in whole ms and its frames come early and late: 95% of an idle
+ * page's read 19 or less.
+ */
+const CLOCK_MS = process.platform === "darwin" ? 2.5 : 0.5;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktop = join(here, "..", "..", "..", "..", "desktop");
@@ -42,8 +56,15 @@ const conf = JSON.parse(readFileSync(join(desktop, "src-tauri", "tauri.conf.json
   version: string;
 };
 
-if (process.platform !== "win32") {
-  console.error("pnpm perf measures WebView2, so it runs on Windows only (PLAN M7.6).");
+const MAC = process.platform === "darwin";
+if (!MAC && process.platform !== "win32") {
+  console.error(
+    "pnpm perf measures WebView2 and WebKit, so it runs on Windows and macOS (PLAN M7.6).",
+  );
+  process.exit(64);
+}
+if (MAC && SLOW !== 1) {
+  console.error("WebKit can't slow a page down, so there's no --slow on a Mac.");
   process.exit(64);
 }
 
@@ -56,11 +77,19 @@ function buildShell(to: string): string {
   });
   const line = r.stdout.split(/\r?\n/).findLast((l) => l.startsWith("perf shell: "));
   if (r.status !== 0 || !line) throw new Error(`the perf shell didn't build\n${r.stdout}`);
-  copyFileSync(line.slice("perf shell: ".length).trim(), to);
-  return to;
+  const built = line.slice("perf shell: ".length).trim();
+  if (!MAC) {
+    copyFileSync(built, to);
+    return to;
+  }
+  cpSync(built, to, { recursive: true, verbatimSymlinks: true });
+  // macOS would list it as an app of the user's.
+  rmSync(built, { recursive: true });
+  return join(to, "Contents", "MacOS", "mythra-code-perf");
 }
 
 function devRoot(): string {
+  if (MAC) return join(homedir(), "Library", "Caches", "mythra-dev", "perf");
   const local = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
   return join(local, "mythra-dev", "perf");
 }
@@ -72,7 +101,7 @@ const profile = join(folder, "webview");
 mkdirSync(join(folder, "user-home"), { recursive: true });
 
 let engine: EngineProcess | null = null;
-let view: Webview | null = null;
+let view: View | null = null;
 let stopping = false;
 
 async function closeBoth(): Promise<void> {
@@ -88,6 +117,13 @@ async function cleanUp(): Promise<void> {
   await closeBoth();
   if (flag("--keep")) console.log(`perf: kept ${folder}`);
   else rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  // Where the page's files are isn't the app's to say on a Mac.
+  for (const place of MAC ? ["WebKit", "Caches", "HTTPStorages"] : []) {
+    for (const name of ["mythra-code-perf", "com.mythra.code.perf"]) {
+      const kept = join(homedir(), "Library", place, name);
+      if (existsSync(kept)) rmSync(kept, { recursive: true, force: true, maxRetries: 5 });
+    }
+  }
 }
 
 for (const sig of ["SIGINT", "SIGTERM", "SIGBREAK"] as const) {
@@ -116,7 +152,8 @@ function table(runs: readonly Values[]): string {
 }
 
 try {
-  const exe = option("--shell") ?? buildShell(join(folder, "mythra-code-perf.exe"));
+  const exe =
+    option("--shell") ?? buildShell(join(folder, `mythra-code-perf${MAC ? ".app" : ".exe"}`));
   // Temp files go with the run: playwright-core leaves a folder for each try before the window is up.
   const temp = join(folder, "temp");
   mkdirSync(temp);
@@ -140,7 +177,7 @@ try {
     copyFileSync(seeded, db);
     engine = new EngineProcess(home, folder, conf.version);
     await engine.ready;
-    view = await Webview.open(exe, home, profile);
+    view = await (MAC ? WebKit.open(exe, home, profile) : Webview.open(exe, home, profile));
     const run = new Run(view, engine.ask, threads, SLOW);
     await run.all();
     return run;
@@ -164,10 +201,11 @@ try {
       failed = err as Error;
       warm = false;
     }
+    const lostView = view as View | null;
     await closeBoth();
     if (failed) {
       const why = failed.message.split("\n")[0];
-      console.log(`perf: lost a run: ${why} (${crashesIn(profile, started)})`);
+      console.log(`perf: lost a run: ${why} (${lostView?.crash(started) ?? "no window"})`);
     }
   }
   const runs = done.map((r) => r.values);
@@ -175,7 +213,7 @@ try {
   console.log(`\n${table(runs)}\n`);
   const slowed = SLOW > 1 ? `, the page's main thread throttled at DevTools rate ${SLOW}` : "";
   console.log(
-    `WebView2 in the Tauri shell, ${cpus()[0]?.model.trim()}, Node ${process.version}${slowed}.`,
+    `${MAC ? "WebKit" : "WebView2"} in the Tauri shell, ${cpus()[0]?.model.trim()}, Node ${process.version}${slowed}.`,
   );
   const out = option("--json");
   if (out) writeFileSync(out, `${JSON.stringify({ runs, long }, null, 1)}\n`);

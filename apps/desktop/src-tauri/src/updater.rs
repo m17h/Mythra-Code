@@ -17,9 +17,7 @@ use tauri::async_runtime::block_on;
 use tauri::menu::MenuItem;
 use tauri::window::{ProgressBarState, ProgressBarStatus};
 use tauri::{AppHandle, Manager, Wry};
-use tauri_plugin_dialog::{
-    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
-};
+use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind, MessageDialogResult};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 use crate::engine::Engine;
@@ -166,19 +164,20 @@ fn offer(app: &AppHandle) -> Result<(), String> {
     let version = &update.version;
     // Escape and the close button pick the last label, so it must be the harmless one.
     // quirk: PLATFORM-022
-    let choice = app
-        .dialog()
-        .message(format!(
+    let choice = tray::message(
+        app,
+        format!(
             "{name} {version} is available. You have {current}.\n\nMythra downloads the update, \
              closes, and opens again. It asks first if agents are working."
-        ))
-        .title(format!("Update {name}"))
-        .kind(MessageDialogKind::Info)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            UPDATE.into(),
-            LATER.into(),
-        ))
-        .blocking_show_with_result();
+        ),
+    )
+    .title(format!("Update {name}"))
+    .kind(MessageDialogKind::Info)
+    .buttons(MessageDialogButtons::OkCancelCustom(
+        UPDATE.into(),
+        LATER.into(),
+    ))
+    .blocking_show_with_result();
     log(app, &format!("offered {version}: {choice:?}"));
     if !picked(&choice, UPDATE) {
         return Ok(());
@@ -206,6 +205,14 @@ fn offer(app: &AppHandle) -> Result<(), String> {
     update
         .install(package)
         .map_err(|e| format!("The update couldn't be installed: {e}"))?;
+    #[cfg(target_os = "macos")]
+    match crate::mac::reopen::after_exit() {
+        Ok(()) => {
+            app.exit(0);
+            return Ok(());
+        }
+        Err(e) => log(app, &format!("reopening in the background: {e}")),
+    }
     app.restart()
 }
 
@@ -281,21 +288,22 @@ fn how_to_stop(app: &AppHandle, engine: &Engine) -> Option<(&'static str, Durati
         format!("{active} agents or commands are")
     };
     // quirk: PLATFORM-022
-    let choice = app
-        .dialog()
-        .message(format!(
+    let choice = tray::message(
+        app,
+        format!(
             "The update is ready, and {working} still working.\n\nWait: no new work starts, and \
              the update installs when they finish (up to 10 minutes).\nStop: they stop now, and \
              show as interrupted when Mythra opens again."
-        ))
-        .title(format!("Update {}", app.package_info().name))
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::YesNoCancelCustom(
-            WAIT.into(),
-            STOP.into(),
-            CANCEL.into(),
-        ))
-        .blocking_show_with_result();
+        ),
+    )
+    .title(format!("Update {}", app.package_info().name))
+    .kind(MessageDialogKind::Warning)
+    .buttons(MessageDialogButtons::YesNoCancelCustom(
+        WAIT.into(),
+        STOP.into(),
+        CANCEL.into(),
+    ))
+    .blocking_show_with_result();
     log(app, &format!("ready with {active} active: {choice:?}"));
     if picked(&choice, WAIT) {
         Some(("wait", WAIT_LIMIT))
@@ -346,8 +354,7 @@ fn progress(app: &AppHandle, status: ProgressBarStatus, percent: Option<u64>) {
 }
 
 fn tell(app: &AppHandle, text: &str, kind: MessageDialogKind) {
-    app.dialog()
-        .message(text)
+    tray::message(app, text)
         .title(format!("Update {}", app.package_info().name))
         .kind(kind)
         .blocking_show();

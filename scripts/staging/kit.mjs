@@ -13,11 +13,13 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { buildInstaller, readConf, tauriBin } from "../../apps/desktop/scripts/desktop.mjs";
+import { developerId, makeDmg, packApp } from "../../apps/desktop/scripts/macos-sign.mjs";
 import { devDir } from "../cargo-env.mjs";
 import { signFile } from "../release/sign.mjs";
 import { buildLegacy, LEGACY } from "./legacy.mjs";
 
 const MIN = 60_000;
+const MAC = process.platform === "darwin";
 
 /** Fixed, because it's compiled into the staging builds. Loopback only. */
 export const FEED_PORT = 47_370;
@@ -46,24 +48,49 @@ export async function ensureKey(steps) {
   await steps.run("make the throwaway key", process.execPath, args, { limitMs: MIN });
 }
 
-const artifact = (version) => join(artifactsDir, `MythraCodeStaging_${version}_x64-setup.exe`);
+/** What the updater downloads: the installer, or on a Mac the packed app. */
+const artifact = (version) =>
+  join(
+    artifactsDir,
+    `MythraCodeStaging_${version}_${MAC ? "aarch64.app.tar.gz" : "x64-setup.exe"}`,
+  );
 
-/** Puts a finished installer in the feed's folder, signed with the throwaway key. */
-async function addArtifact(steps, installer, version) {
+/** The disk image a new user would download, made with the app of the version. Only on a Mac. */
+export const diskImage = (version) =>
+  join(artifactsDir, `MythraCodeStaging_${version}_aarch64.dmg`);
+
+/** Signed with Apple's certificate, as a release is, or the update wouldn't be tried as it will happen. */
+async function findIdentity(steps) {
+  if (!MAC || process.env.APPLE_SIGNING_IDENTITY) return;
+  process.env.APPLE_SIGNING_IDENTITY = await steps.task("find what signs it", MIN, developerId);
+}
+
+/** Puts what was built in `artifacts`. A built app goes: macOS would list it as one more copy. */
+async function keep(steps, built, version, dmg = false) {
   mkdirSync(artifactsDir, { recursive: true });
-  copyFileSync(installer, artifact(version));
+  if (!MAC) return copyFileSync(built, artifact(version));
+  await steps.task(`pack ${version}`, 15 * MIN, async () => {
+    if (dmg) await makeDmg(built, diskImage(version), productName);
+    await packApp(built, artifact(version));
+    rmSync(built, { recursive: true });
+  });
+}
+
+/** Puts a finished build in the feed's folder, signed with the throwaway key. */
+async function addArtifact(steps, built, version) {
+  await keep(steps, built, version, true);
   await signFile(steps, artifact(version), version, { path: keyPath, password: "" });
   return artifact(version);
 }
 
-/** The staging 1.37.3 installer. The drill installs it by hand; the feed never offers it. */
+/** The staging 1.37.3. The drill installs it by hand; the feed never offers it. */
 export async function ensureLegacy(steps) {
   const file = artifact(LEGACY.version);
   if (existsSync(file)) return file;
   await ensureKey(steps);
+  await findIdentity(steps);
   const built = await buildLegacy({ steps, workDir, identity: IDENTITY, updater: updater() });
-  mkdirSync(artifactsDir, { recursive: true });
-  copyFileSync(built, file);
+  await keep(steps, built, LEGACY.version);
   // Several GB, and never needed again.
   rmSync(join(workDir, "legacy"), { recursive: true, force: true, maxRetries: 3 });
   rmSync(join(workDir, "legacy-target"), { recursive: true, force: true, maxRetries: 3 });
@@ -83,6 +110,7 @@ export async function ensureBuild(steps, version) {
   const file = artifact(version);
   if (existsSync(`${file}.sig`)) return file;
   await ensureKey(steps);
+  await findIdentity(steps);
   const overlay = join(workDir, `staging-${version}.conf.json`);
   const conf = {
     version,
@@ -95,8 +123,9 @@ export async function ensureBuild(steps, version) {
     },
   };
   writeFileSync(overlay, `${JSON.stringify(conf, null, 2)}\n`);
-  const installer = await buildInstaller(steps, { flavor: "staging", configs: [overlay] });
-  return addArtifact(steps, installer, version);
+  // Nothing else can look into its window or answer its questions on a Mac (mac/driver.mjs).
+  const built = await buildInstaller(steps, { flavor: "staging", configs: [overlay], qa: MAC });
+  return addArtifact(steps, built, version);
 }
 
 /** What the feed answers for `version`: the shape `release:publish` writes, for this platform only. */
@@ -107,7 +136,7 @@ export function manifestFor(version) {
     notes: `Staging ${version}`,
     pub_date: new Date().toISOString(),
     platforms: {
-      "windows-x86_64": {
+      [MAC ? "darwin-aarch64" : "windows-x86_64"]: {
         signature: readFileSync(`${file}.sig`, "utf8").trim(),
         url: `${FEED_URL}/${basename(file)}`,
       },

@@ -52,12 +52,12 @@ libc = { workspace = true }
 # none on desktop) and the web view's right-click menu.
 block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSBitmapImageRep", "NSGraphics", "objc2-core-graphics", "NSEvent", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSGraphics", "objc2-core-foundation", "objc2-core-graphics", "NSEvent", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSScreen", "NSTextField", "NSView", "NSWindow"] }
 objc2-core-foundation = { version = "0.3", optional = true }
 objc2-core-graphics = { version = "0.3", optional = true }
 objc2-foundation = "0.3"
 objc2-user-notifications = "0.3"
-objc2-web-kit = { version = "0.3", features = ["WKSnapshotConfiguration", "WKWebView", "block2", "objc2-app-kit"] }
+objc2-web-kit = { version = "0.3", features = ["WKSnapshotConfiguration", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWebView", "block2", "objc2-app-kit"] }
 
 [features]
 # Lets a test drive the page and take its picture on a Mac (src/mac/driver.rs). Never in a release.

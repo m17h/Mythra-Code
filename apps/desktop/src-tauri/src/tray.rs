@@ -9,7 +9,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 
 use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 use tauri_plugin_dialog::{
-    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+    DialogExt, MessageDialogBuilder, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
 
 use crate::chrome;
@@ -84,6 +84,18 @@ pub fn install(app: &AppHandle, update: Option<MenuItem<Wry>>) -> tauri::Result<
         shown: AtomicUsize::new(0),
     });
     Ok(())
+}
+
+/// A question or a word to the user. On a Mac it's a sheet on the window: without one, macOS has another
+/// process show it, with no icon and not in front of the app it's about.
+// quirk: PLATFORM-108
+pub fn message(app: &AppHandle, text: impl Into<String>) -> MessageDialogBuilder<Wry> {
+    let message = app.dialog().message(text);
+    #[cfg(target_os = "macos")]
+    if let Some(window) = app.get_webview_window("main") {
+        return message.parent(&window);
+    }
+    message
 }
 
 /// Whether the user is looking at the window. Asked of the OS each time: Tauri's `Focused`
@@ -272,20 +284,22 @@ fn ask_about_agents(app: &AppHandle, active: u32) -> MessageDialogResult {
     };
     // Enter picks the first label, Escape and the close button the last: both must be harmless.
     // quirk: PLATFORM-022
-    app.dialog()
-        .message(format!(
+    message(
+        app,
+        format!(
             "{working} still working.\n\n{LEAVE_THEM}: only the window closes. Open it again from \
              the {TRAY} icon, or by starting {name} again.\n\n{STOP_AND_QUIT}: they show as \
              interrupted the next time you open {name}."
-        ))
-        .title(format!("Close {name}"))
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::YesNoCancelCustom(
-            LEAVE_THEM.into(),
-            STOP_AND_QUIT.into(),
-            CANCEL.into(),
-        ))
-        .blocking_show_with_result()
+        ),
+    )
+    .title(format!("Close {name}"))
+    .kind(MessageDialogKind::Warning)
+    .buttons(MessageDialogButtons::YesNoCancelCustom(
+        LEAVE_THEM.into(),
+        STOP_AND_QUIT.into(),
+        CANCEL.into(),
+    ))
+    .blocking_show_with_result()
 }
 
 /// What closing the window does to the agents at work.
@@ -328,9 +342,7 @@ fn quit_app(app: &AppHandle) {
             };
             // Escape and the close button pick the last label, so it must be the harmless one.
             // quirk: PLATFORM-022
-            let choice = app
-                .dialog()
-                .message(format!(
+            let choice = message(&app, format!(
                     "{runs} still working.\n\nWait: no new work starts, the engine finishes what's \
                      running and then exits.\nStop: running work is stopped now.\nLeave it running: \
                      only this window closes."

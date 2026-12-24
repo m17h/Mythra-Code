@@ -117,6 +117,25 @@ needed only if step 2, 4 or 6 fails in a way 2.0's own installer can't fix.
 
 ## On the Mac
 
-Still to do after the green light (M7.4, M7.5): the same drill with a staging `.app`, where the updater
-replaces the bundle in place instead of starting an installer. `kit.mjs`, `feed.mjs` and `engine.mjs` can
-be shared; `app.mjs` and `windows.ps1` are Windows only.
+The same command, `pnpm staging:drill`, with the same builds, feed and checks. It needs the certificate of
+[a release](releasing.md#the-macs-half) and someone logged in at the Mac, but no notarizing. Building takes about 4
+minutes, and 6 more the first time for 1.37.3; the drill itself takes less than one. What's different
+([`scripts/staging/mac/`](../../scripts/staging/mac/)):
+
+- **There's no installer.** The updater replaces the app in Applications, and the new version opens. After each update
+  the drill also has `codesign` check the whole app. It's removed by its bundle, and a fresh install comes from a disk image.
+- **The staging builds have the test driver** (`--qa`), which releases never have. Nothing else can look into the
+  app's window or answer its questions without a permission someone has to give at the Mac.
+- **1.37.3 presses "Restart to update" by itself**, three seconds after it's there, for the same reason.
+- **Mythra Work's part is in it:** the app is closed with `--installer-drain`, and `--installer-status` has to count
+  the running work before and nothing after.
+- **Whether it came back in front** is in the line under each step. After 1.x's own update it doesn't, which can't be
+  changed anymore; after 2.0's it does (PLATFORM-109).
+- **If the app never starts** (its process is there, uses no CPU, and wrote no log), macOS may still be waiting for an
+  answer about an earlier copy in the same place. That happened after a copy was ended while macOS asked whether to
+  open it, and the same build started at once from another folder. It isn't about the update.
+- **The real app may stay open.** Then only its program is compared at the end, not its data.
+
+What it can't cover is the same as on the PC. At release time, in a second account on the Mac: install 1.37.3, drag the
+prerelease's app from its disk image into Applications over it, and open it. Right after promoting, let a 1.37.3
+find the update by itself.

@@ -4274,3 +4274,29 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     its window back, but the drill took a picture of the one that was closing. It looks again now. Two full runs
     after that passed, on the same installers.
   - **Left for the release:** mythra.work links to 1.37.3's release.
+
+- **The Mac's release tooling and checks (2026-12-24, Opus 5.6 agent; M7.2, M7.4, M7.5, M7.6 on the Mac).** Nothing was
+  pushed, uploaded or published.
+  - **`pnpm release:build` on the Mac:** 3.1 min. The app and the disk image are signed, notarized and stapled, and the
+    updater's archive is signed with the key installs trust: a file signed with it on the Mac verifies with the public
+    key 1.37.3 has. The final build has to come from the commit M7.9 pushes.
+  - **`pnpm staging:drill`** passes: 1.37.3 updates itself to 2.0.0, 2.0 twice more, two false signatures are refused, and
+    a fresh install from a disk image works.
+  - **The PC again**, as shared code changed: `pnpm staging:drill` and `pnpm perf` still pass on Windows.
+  - **Found on the way and fixed:** Mythra Work couldn't close the app for good, because the shell started a new engine
+    (PLATFORM-107); questions came from another process (PLATFORM-108); after an update the app came back behind the
+    other windows (PLATFORM-109); in full screen the header kept the gap for the window's buttons.
+  - **The oldest macOS is 14.5 now**, not 13.5: the UI's colours need Safari 17.5's WebKit.
+  - **`pnpm perf` on WebKit** (MacBook, Apple M4, macOS 27.0.1, 3 runs, medians, 8 threads streaming):
+
+    | | At the last page | After all 10,000 messages |
+    | --- | --- | --- |
+    | keypress to paint, p95 | 24 ms | 24 ms |
+    | keypress to paint, longest | 32 ms | 32 ms |
+    | scroll frame, p95 | 19 ms | 19 ms |
+    | scroll, longest frame | 47 ms | 41 ms |
+    | memory, shell and web view | 488 MB | 583 MB |
+
+    An idle WebKit page's frames read 19 ms at p95 too: its clock ticks in whole ms. First paint 128 ms, the last thread
+    178 ms after the start; the long thread opens in 44 ms, and in 48 with 8 streaming; the engine uses 24% of a core and
+    the page 14%. WebKit gives no heap, no long frames and no throttling, so those rows are Windows only.

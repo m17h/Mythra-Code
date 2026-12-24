@@ -7,9 +7,11 @@
 // updater, and nothing else.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { cargoEnv } from "../cargo-env.mjs";
 import { repoRoot } from "../lib/proc.mjs";
 
 const MIN = 60_000;
+const MAC = process.platform === "darwin";
 
 /** "Release 1.37.3 (#381)", the last 1.x release. In this repo's history since the 2.0 rewrite. */
 export const LEGACY = { version: "1.37.3", commit: "a50aedc40803ff1844a5aeb89c53b5b2721218df" };
@@ -34,6 +36,10 @@ const patches = (identifier) => [
         "plugin:resources|close",
         "plugin:event|listen",`,
   },
+  ...(MAC ? macPatches : windowsPatches),
+];
+
+const windowsPatches = [
   {
     file: "src-tauri/src/release_qa.rs",
     why: "keep the window's files where a real 1.x has them, because 2.0 must leave those alone",
@@ -42,8 +48,38 @@ const patches = (identifier) => [
   },
 ];
 
+const macPatches = [
+  {
+    file: "src-tauri/src/release_qa.rs",
+    why: "QA mode blocks the restart too, which 1.x does itself after an update on a Mac",
+    from: '        "plugin:app|version",',
+    to: '        "plugin:app|version",\n        "plugin:process|restart",',
+  },
+  {
+    file: "src-tauri/src/lib.rs",
+    why: "keep the window's files where a real 1.x has them, because 2.0 must leave those alone",
+    from: `                        release_qa::webview_store_identifier()
+                            .or(window_config.data_store_identifier),`,
+    to: `                        release_qa::webview_store_identifier()
+                            .and(window_config.data_store_identifier),`,
+  },
+  {
+    file: "src/main.tsx",
+    why: "press the update's own button, which nothing outside a Mac's web view can reach",
+    from: "void start();",
+    to: `void start();
+const waiting = setInterval(() => {
+  const button = [...document.querySelectorAll("button")]
+    .find((b) => b.textContent?.trim() === "Restart to update");
+  if (!button) return;
+  clearInterval(waiting);
+  setTimeout(() => button.click(), 3000);
+}, 500);`,
+  },
+];
+
 /**
- * Builds the staging 1.37.3 installer and returns its path.
+ * Builds the staging 1.37.3 and returns the path of its installer, or of the app on a Mac.
  * @param {{ steps: ReturnType<typeof import("../lib/steps.mjs").createSteps>, workDir: string,
  *           identity: { productName: string, mainBinaryName: string, identifier: string },
  *           updater: { pubkey: string, endpoints: string[] } }} options
@@ -103,22 +139,25 @@ export async function buildLegacy({ steps, workDir, identity, updater }) {
     },
   );
   const cli = join(src, "node_modules", "@tauri-apps", "cli", "tauri.js");
-  const args = [cli, "build", "--config", overlay, "--bundles", "nsis"];
+  const args = [cli, "build", "--config", overlay, "--bundles", MAC ? "app" : "nsis"];
   await steps.run("tauri build (1.37.3)", process.execPath, args, {
     cwd: src,
     // Its own target: 1.x's crate has the same name as ours, and this folder goes after the drill.
-    env: { ...process.env, CARGO_TARGET_DIR: target },
+    env: { ...cargoEnv(), CARGO_TARGET_DIR: target },
     limitMs: 40 * MIN,
   });
-  const name = `${identity.productName}_${LEGACY.version}_x64-setup.exe`;
-  const installer = join(target, "release", "bundle", "nsis", name);
-  if (!existsSync(installer)) throw new Error(`no installer at ${installer}`);
-  return installer;
+  const name = MAC
+    ? join("macos", `${identity.productName}.app`)
+    : join("nsis", `${identity.productName}_${LEGACY.version}_x64-setup.exe`);
+  const built = join(target, "release", "bundle", name);
+  if (!existsSync(built)) throw new Error(`nothing was built at ${built}`);
+  return built;
 }
 
 /** npm's own entry point, so no `.cmd` shim is needed. */
 function npmCli() {
-  const cli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+  const dir = MAC ? join("..", "lib") : ".";
+  const cli = join(dirname(process.execPath), dir, "node_modules", "npm", "bin", "npm-cli.js");
   if (!existsSync(cli)) throw new Error(`npm not found next to Node (${cli})`);
   return cli;
 }

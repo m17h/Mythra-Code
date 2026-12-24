@@ -2,7 +2,7 @@
 // section 4) into this project's dev folder:
 //
 //   release/<version>/windows/   half.json, the NSIS installer and its .sig
-//   release/<version>/macos/     half.json, the .app.tar.gz and its .sig, and the DMG (M7.4)
+//   release/<version>/macos/     half.json, the .app.tar.gz and its .sig, and the DMG
 //
 // To publish, copy the other machine's folder next to this one's.
 import { createHash } from "node:crypto";

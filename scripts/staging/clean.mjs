@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isMain } from "../lib/proc.mjs";
 import { createSteps, runMain } from "../lib/steps.mjs";
-import { removeEverything } from "./app.mjs";
 import { workDir } from "./kit.mjs";
-import { closeLegacy } from "./legacy-app.mjs";
 
 const MIN = 60_000;
+
+const MAC = process.platform === "darwin";
+const { removeEverything } = await import(MAC ? "./mac/app.mjs" : "./app.mjs");
+const { closeLegacy } = await import(MAC ? "./mac/legacy.mjs" : "./legacy-app.mjs");
 
 async function main() {
   // Not in the kit's folder, which goes too.

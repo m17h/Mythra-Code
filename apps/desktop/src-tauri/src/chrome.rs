@@ -161,8 +161,8 @@ fn window_builder(
             .traffic_light_position(tauri::LogicalPosition::new(15.0, 24.0))
             .initialization_script(APP_CHROME);
         #[cfg(feature = "qa-driver")]
-        let builder = builder.initialization_script(crate::mac::driver::init_script());
-        // By name rather than by folder, and only since macOS 14; before that it shares 1.x's.
+        let builder = builder.initialization_script(crate::mac::driver::init_script(app));
+        // By name rather than by folder. macOS has these since 14, the oldest the app runs on is 14.5.
         match window_files(&app.config().identifier, &app.state::<Engine>().home) {
             Some(_) => builder.profile_identifier(*b"mythra-code-2.0w"),
             None => builder,
