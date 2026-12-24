@@ -130,7 +130,9 @@ export class Subscriptions {
       for (const sub of this.byKey.values()) {
         sub.subId = null;
         sub.openToken++;
-        if (!sub.engineClosed) tx.setTopic(sub.key, { ref: sub.ref, phase: "stale" });
+        if (sub.engineClosed) continue;
+        // Without a snapshot there's no last known state to show: it's still opening.
+        tx.setTopic(sub.key, { ref: sub.ref, phase: sub.watermark ? "stale" : "opening" });
       }
     });
   }

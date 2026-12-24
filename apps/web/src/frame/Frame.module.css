@@ -21,6 +21,20 @@
   left: 0;
 }
 
+/* Where the engine banner sits: over the main area and its layers, under the dialogs */
+.away {
+  position: absolute;
+  z-index: calc(var(--z-layer) + 1);
+  top: 0;
+  right: 0;
+  left: var(--sidebar-w);
+}
+
+.app:not([data-sidebar="open"]) .away,
+.away[data-whole] {
+  left: 0;
+}
+
 /* Holds what the Settings layer covers, only to make it inert; it adds no box */
 .under {
   display: contents;

@@ -1,7 +1,6 @@
-/* Engine away: a quiet strip under the toolbar, above the view */
+/* Engine away: a quiet strip under the toolbar, above the view and any layer over it (Frame) */
 .banner {
   position: absolute;
-  z-index: var(--z-sticky);
   top: var(--toolbar-h);
   left: 50%;
   display: flex;
