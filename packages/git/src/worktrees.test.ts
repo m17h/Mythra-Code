@@ -16,6 +16,7 @@ import { isGitError } from "./errors.ts";
 import { hiddenWork } from "./hidden-work.ts";
 import { createGit, type Git } from "./run.ts";
 import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
+import { tipOf } from "./testing/repo-template.ts";
 import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.ts";
 
 const git = createGit();
@@ -46,7 +47,7 @@ describe("managed worktrees", () => {
     expect(wt.branch).toBe("refs/heads/mythra/first");
     expect(wt.base).toBe(base);
     expect(path.basename(wt.path)).toMatch(/^[a-z0-9]{6}$/);
-    expect(repo.git(["rev-parse", "HEAD"], wt.path)).toBe(base);
+    expect(tipOf(wt.path)).toBe(base);
     // quirk: GIT-010
     expect(path.join(wt.path, DEEP).length).toBeGreaterThan(260);
     expect(readFileSync(path.join(wt.path, DEEP), "utf8")).toBe("deep\n");

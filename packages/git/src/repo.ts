@@ -4,6 +4,7 @@ import {
   knownBranchTip,
   knownHead,
   knownLocation,
+  knownTree,
   type ObjectFormat,
   type RepoLocation,
   rememberLocation,
@@ -151,6 +152,8 @@ export async function resolveCommit(git: Git, cwd: string, rev: string): Promise
     return head;
   }
   const loc = await knownLocation(normalizePath(cwd));
+  // The commit itself, seen before; or a branch that's at one.
+  if (loc && knownTree(loc, rev) !== null) return rev;
   const tip = loc && (await knownBranchTip(loc, rev));
   if (tip) return tip;
   const r = await git.run(["rev-parse", "-q", "--verify", `${rev}^{commit}`], {

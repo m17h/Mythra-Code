@@ -19,11 +19,12 @@ export default defineConfig({
     // machine is busy.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    // The engine, core, Git and exec tests drive real Git repositories, worktrees and processes.
-    // Windows starts only so many processes a second however many cores there are, so past about ten
-    // at a time each one just takes longer (with a worker per core, single tests took 30 s on a quiet
-    // PC). Not every test is starting one all the time, so twelve workers keep that many going; 14 made
-    // the run 3 s shorter than 10 did but every test a fifth slower, and other agents' checks need room.
+    // The engine, core, Git and exec tests drive real Git repositories, worktrees and processes, and
+    // starting those is what a run's time goes on. Windows starts only so many a second however many
+    // cores there are (its virus scanner looks at each one, on four or five of them), so past about ten
+    // at a time each just takes longer. Not every test is starting one all the time, so twelve workers
+    // keep that many going: 15 are no faster, 18 double the time of every test, and 9 are slower. What
+    // makes the run faster is starting fewer processes.
     // Vitest starts the slowest files first, so the heavy files lead and the cheap ones fill in
     // (`SlowFirst` does so in a new checkout too).
     maxWorkers: Number(process.env.MYTHRA_TEST_WORKERS ?? 12),
@@ -50,12 +51,10 @@ export default defineConfig({
         test: {
           // The tests that need a page are the `.test.tsx` files of apps/web. Each gets a page
           // and modules of its own (a VM context), because listeners and React outlive a file. They
-          // run after the others, and only compute, so a worker for every other core does finish sooner.
+          // share the workers with the others, and being short they fill the end of the run.
           name: "web",
           include: ["apps/web/src/**/*.test.tsx"],
-          sequence: { groupOrder: 1 },
           pool: "vmThreads",
-          maxWorkers: 16,
         },
       },
     ],

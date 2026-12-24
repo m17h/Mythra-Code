@@ -4,6 +4,7 @@ import path from "node:path";
 import { addAll, storing } from "./add-all.ts";
 import { indexDigest, knownClean, knownSeed, rememberClean, rememberSeed } from "./clean-index.ts";
 import { GitError, isGitError } from "./errors.ts";
+import { notedTree } from "./index-tree.ts";
 import { knownPin, rememberPin } from "./known-pin.ts";
 import { gitlinks } from "./nested.ts";
 import { toGitEnvPath } from "./paths.ts";
@@ -133,11 +134,16 @@ export function captureTrees(
       throw e;
     });
     const digest = content && indexDigest(content);
-    const clean = digest !== null && knownClean(loc.indexFile, digest, loc.headTree);
+    const seen = digest !== null && knownClean(loc.indexFile, digest, loc.headTree);
+    const clean =
+      seen ||
+      (content !== null &&
+        loc.headTree !== null &&
+        notedTree(content, loc.objectFormat) === loc.headTree);
     const indexTree = clean
       ? loc.headTree
       : await stagedTree(git, cwd, path.join(tmp, "staged.index"), content, objects);
-    if (!clean && digest !== null && indexTree !== null && indexTree === loc.headTree) {
+    if (!seen && digest !== null && indexTree !== null && indexTree === loc.headTree) {
       rememberClean(loc.indexFile, digest, indexTree);
     }
     const seedTree = indexTree ?? loc.headTree;

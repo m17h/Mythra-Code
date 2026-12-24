@@ -1,7 +1,8 @@
 // The part of the stand-in GitHub (fake-github.ts) that knows repositories and pull requests: the REST
 // calls Mythra makes about them, on the same bare repositories Git pushes to, merges included. And Git
 // LFS's own API, which keeps the files in memory.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createGit, type Git, isGitError } from "@mythra/git";
 
 export interface FakePull {
@@ -40,6 +41,8 @@ export class FakeRepositories {
   readonly #web: string;
   readonly #dir: (repo: string) => string;
   readonly #git: Git = createGit();
+  /** What merging two commits gives, which never changes: every look at a pull request asks. */
+  readonly #merged = new Map<string, Promise<string | null>>();
 
   constructor(web: string, dir: (repo: string) => string) {
     this.#web = web;
@@ -177,13 +180,22 @@ export class FakeRepositories {
   async #tip(repo: string, branch: string): Promise<string | null> {
     const cwd = this.#dir(repo);
     if (!existsSync(cwd)) return null;
+    // Pushes write a file per branch; only a packed one needs Git to find it.
+    const file = join(cwd, "refs", "heads", branch);
+    if (existsSync(file)) return readFileSync(file, "utf8").trim();
     const args = ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`];
     const r = await this.#git.run(args, { cwd, okCodes: [0, 1] });
     return r.code === 0 ? r.stdout.toString("utf8").trim() : null;
   }
 
-  async #mergedTree(repo: string, base: string, head: string): Promise<string | null> {
-    const cwd = this.#dir(repo);
+  #mergedTree(repo: string, base: string, head: string): Promise<string | null> {
+    const key = `${repo} ${base} ${head}`;
+    const tree = this.#merged.get(key) ?? this.#mergeTree(this.#dir(repo), base, head);
+    this.#merged.set(key, tree);
+    return tree;
+  }
+
+  async #mergeTree(cwd: string, base: string, head: string): Promise<string | null> {
     return this.#git
       .text(["merge-tree", "--write-tree", base, head], { cwd })
       .then((out) => out.split("\n")[0] ?? null)

@@ -5,7 +5,7 @@
 import { GitError } from "./errors.ts";
 import { finishKeep, type UnfinishedKeep } from "./finish-keep.ts";
 import { INDEX_BUSY_MS, indexLocked } from "./index-lock.ts";
-import { changedPaths, stagedMark } from "./keep.ts";
+import { changedPaths, stagedChanges, stagedMark } from "./keep.ts";
 import { commitTree, waitForIndex } from "./land.ts";
 import { diskTree, stagedTree } from "./own-changes.ts";
 import { locateRepo, readHead } from "./repo.ts";
@@ -27,7 +27,8 @@ export async function makeOwnCommit(
   const files = (await changedPaths(git, root, o.head, tree)).map((c) => c.file);
   if (files.length === 0) return null;
   const only = new Set(files);
-  const index = await stagedTree(git, root, o.head, only);
+  const all = await stagedChanges(git, root);
+  const index = await stagedTree(git, root, { head: o.head, staged: all, paths: only });
   // What the index will look like next to the commit, until it's updated (`finishKeep`).
   const staged = stagedMark(await changedPaths(git, root, tree, index), only);
   const commit = await commitTree(git, root, { tree, parents: [o.head], message: o.message });

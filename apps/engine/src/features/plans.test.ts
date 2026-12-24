@@ -5,7 +5,7 @@
 // folder, nothing is written.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { git } from "@mythra/git/testing";
+import { git, tipOf } from "@mythra/git/testing";
 import type {
   CommandName,
   LandPreview,
@@ -43,7 +43,7 @@ function commitPlan(text: string, message: string): string {
   writeFileSync(planFile(), text);
   git(h.projectDir, "add", "PLAN.md");
   git(h.projectDir, "commit", "-q", "-m", message);
-  return git(h.projectDir, "rev-parse", "main");
+  return tipOf(h.projectDir, "main");
 }
 
 /** A project with a plan, and agents whose one turn waits for an approval while the test works. */
@@ -140,7 +140,7 @@ async function landed(projectId: string) {
 
 /** Nothing was written: main is where the test left it, with the box open. */
 function unticked(main: string) {
-  expect(git(h.projectDir, "rev-parse", "main")).toBe(main);
+  expect(tipOf(h.projectDir, "main")).toBe(main);
   expect(git(h.projectDir, "show", "main:PLAN.md")).not.toContain("- [x] M1.1");
 }
 
@@ -163,7 +163,7 @@ describe("Plans", () => {
       seeded.set(o.taskId, [...o.statements]);
     };
     const projectId = await start({ criteria: { seed } });
-    const base = git(h.projectDir, "rev-parse", "main");
+    const base = tipOf(h.projectDir, "main");
     const board = await readBoard(projectId);
     const part = board.items.find((i) => i.parent !== null)?.key ?? "";
     const all = board.items.map((i) => i.key);
@@ -188,7 +188,7 @@ describe("Plans", () => {
     expect(h.opened.map((o) => o.options.cwd).sort()).toEqual(work.map((w) => w.dir).sort());
     for (const w of work) writeFileSync(join(w.dir, "out.txt"), w.key);
     for (const w of work) {
-      expect(git(w.dir, "rev-parse", "HEAD")).toBe(base);
+      expect(tipOf(w.dir)).toBe(base);
       expect(readFileSync(join(w.dir, "out.txt"), "utf8")).toBe(w.key);
       const said = (await snap(w.threadId)).items.flatMap((i) =>
         i.type === "user" ? [i.text] : [],
@@ -254,7 +254,7 @@ describe("Plans", () => {
     ]);
     // The folder followed, with the user's own edit still in it.
     expect(git(h.projectDir, "status", "--porcelain")).toBe("M notes.txt");
-    const tick = git(h.projectDir, "rev-parse", "main");
+    const tick = tipOf(h.projectDir, "main");
     const { planItem } = (await taskOf(item.taskId)).task;
     expect(planItem?.settled).toMatchObject({ as: "ticked", commit: tick });
     const [link] = (await readBoard(projectId)).links;
@@ -282,7 +282,7 @@ describe("an item that landed without its tick", () => {
     const { taskId } = item;
     const ready = await tickPreview(taskId);
     expect(ready.state).toBe("ready");
-    const main = git(h.projectDir, "rev-parse", "main");
+    const main = tipOf(h.projectDir, "main");
 
     // The user is editing the plan in the project folder.
     const editing = `${PLAN}- [ ] not committed\n`;

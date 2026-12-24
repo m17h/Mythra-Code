@@ -5,6 +5,7 @@ import { DisposableTrees, type PinnedTree } from "./disposable.ts";
 import { createGit } from "./run.ts";
 import { captureSnapshot } from "./snapshots.ts";
 import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
+import { tipOf } from "./testing/repo-template.ts";
 
 const git = createGit();
 afterAll(removeTempDirs);
@@ -34,7 +35,7 @@ describe("disposable trees", () => {
       symlinkSync(path.join(repo.dir, "node_modules"), path.join(dir, "node_modules"), "junction");
       writeFileSync(path.join(dir, "built.txt"), "x");
       const read = (rel: string) => readFileSync(path.join(dir, rel), "utf8");
-      return [read("app.js"), read("tests/app.test.js"), repo.git(["rev-parse", "HEAD"], dir)];
+      return [read("app.js"), read("tests/app.test.js"), tipOf(dir)];
     });
     expect(seen).toEqual(["new\n", "check\n", at.head]);
     const boom = trees.use(at, async () => Promise.reject(new Error("the check broke")));

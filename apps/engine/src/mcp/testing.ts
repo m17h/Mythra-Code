@@ -165,13 +165,14 @@ export class McpFixture {
     const providers = core.createAdapterProviderPort({
       adapters: {
         codex: recording(
-          createFakeAdapter({ script: o.parent, closeGraceMs: 300 }),
+          createFakeAdapter({ script: o.parent, closeGraceMs: 300, local: true }),
           this.parentServers,
           this.parentInstructions,
         ),
         claude: recording(
           createFakeAdapter({
             script: o.child,
+            local: true,
             closeGraceMs: 300,
             ...(o.childModels ? { models: o.childModels } : {}),
           }),

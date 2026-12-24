@@ -31,6 +31,7 @@ export async function dropStash(git: Git, cwd: string, stash: string): Promise<v
     if (!at) return;
     const r = await git.run(["stash", "drop", at], { cwd, okCodes: [0, 1] });
     const dropped = /\(([0-9a-f]{40,64})\)\s*$/.exec(r.stdout.toString("utf8"))?.[1];
-    if (dropped && dropped !== stash) await storeStash(git, cwd, dropped);
+    if (dropped === stash) return;
+    if (dropped) await storeStash(git, cwd, dropped);
   }
 }

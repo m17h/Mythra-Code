@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EntityOf } from "@mythra/client";
-import { git } from "@mythra/git/testing";
+import { git, tipOf } from "@mythra/git/testing";
 import type { LandMine } from "@mythra/protocol";
 import type { FakeScript, FakeTurn } from "@mythra/provider-kit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -94,7 +94,7 @@ let makingRepo: string;
 let makingBase: string;
 
 const status = (dir: string) => git(dir, "status", "--porcelain", "--untracked-files=all");
-const head = (dir: string) => git(dir, "rev-parse", "HEAD");
+const head = (dir: string) => tipOf(dir);
 const landOf = (a: Attempt) => f.threadRow(a.threadId)?.land as Land;
 const leaseOf = (a: Attempt) => f.checkoutOf(a.threadId)?.lease.state;
 const gate = (a: Attempt) => join(f.root, `${a.name}.gate`);

@@ -18,7 +18,7 @@ import { createGit, type Git } from "./run.ts";
 import { pruneSnapshotRefs } from "./snapshot-gc.ts";
 import { captureSnapshot, hashTree } from "./snapshots.ts";
 import { makeRepo, removeTempDirs, tempDir } from "./test-repo.ts";
-import { initRepo } from "./testing/repo-template.ts";
+import { initRepo, tipOf } from "./testing/repo-template.ts";
 
 const git = createGit();
 afterAll(removeTempDirs);
@@ -41,7 +41,7 @@ describe("snapshots", () => {
 
     expect(readFileSync(indexFile).equals(indexBytes)).toBe(true);
     expect(repo.git(["diff", "--cached", "--name-status"])).toBe(staged);
-    expect(repo.git(["rev-parse", "HEAD"])).toBe(head);
+    expect(tipOf(repo.dir)).toBe(head);
     expect(repo.git(["show", `${snap.indexTree}:a.txt`])).toBe("one staged");
     expect(repo.git(["show", `${snap.tree}:a.txt`])).toBe("one staged, then edited");
     expect(snap.head).toBe(head);

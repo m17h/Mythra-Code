@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { git } from "@mythra/git/testing";
+import { git, tipOf } from "@mythra/git/testing";
 import type { Checkout, DeskEntry, Item, SnapshotOf, ThreadSnapshot } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { FeatureHarness, type HarnessOptions, until } from "./test-harness.ts";
@@ -73,13 +73,15 @@ describe("Keep and the Desk", () => {
   };
 
   it("moves needs-you to ready, flags risks, then commits exactly the Receipt's tree, unpushed", async () => {
-    const projectId = await start({ claude: approval });
+    const projectId = await start({
+      claude: approval,
+      files: { "app.test.js": "test('a', () => {});\n", "pnpm-lock.yaml": "v: 9\n" },
+    });
     const dir = h.projectDir;
-    commitAll(dir, { "app.test.js": "test('a', () => {});\n", "pnpm-lock.yaml": "v: 9\n" });
     const remote = join(h.root, "remote.git");
     execFileSync("git", ["init", "-q", "--bare", remote]);
     git(dir, "remote", "add", "origin", remote);
-    const before = git(dir, "rev-parse", "HEAD");
+    const before = tipOf(dir);
     const { threadId } = await h.thread(projectId, "claude", "Tidy the notes");
 
     const req = await until(async () =>
@@ -115,14 +117,14 @@ describe("Keep and the Desk", () => {
     const rev = (await snap(threadId)).thread.rev;
     const keep = { threadId, receiptId: receipt.id, message: "Tidy the notes\n\nBy the agent." };
     expect(code(await h.dispatch("attempt.keep", keep, { expectRev: rev }))).toBe("STALE_EVIDENCE");
-    expect(git(dir, "rev-parse", "HEAD")).toBe(before);
+    expect(tipOf(dir)).toBe(before);
 
     writeFileSync(join(dir, "notes.txt"), "tidied\n");
     const kept = await h.ok<{ commit: string; branch: string }>("attempt.keep", keep, {
       expectRev: rev,
     });
     expect(kept.branch).toBe("main");
-    expect(git(dir, "rev-parse", "HEAD")).toBe(kept.commit);
+    expect(tipOf(dir)).toBe(kept.commit);
     expect(git(dir, "rev-parse", "HEAD^{tree}")).toBe(receipt.tree);
     expect(git(dir, "rev-parse", "HEAD~1")).toBe(before);
     expect(git(dir, "log", "-1", "--format=%B")).toBe("Tidy the notes\n\nBy the agent.");
@@ -133,9 +135,8 @@ describe("Keep and the Desk", () => {
   });
 
   it("keeps only the task's changes, leaving the user's uncommitted and staged work as it was", async () => {
-    const projectId = await start({ claude: approval });
+    const projectId = await start({ claude: approval, files: { "edited.txt": "v1\n" } });
     const dir = h.projectDir;
-    commitAll(dir, { "edited.txt": "v1\n" });
     writeFileSync(join(dir, "mine.txt"), "the user's own work, not committed\n");
     // Staged by the user before the task: a new file and an edit. Keep must not unstage them.
     writeFileSync(join(dir, "staged.txt"), "staged, not committed\n");
@@ -178,7 +179,7 @@ describe("Keep and the Desk", () => {
     const { threadId } = await h.thread(projectId, "codex", "hello");
     const receipt = await until(async () => (await snap(threadId)).latestReceipt);
     commitAll(h.projectDir, { "other.txt": "someone else's commit\n" });
-    const head = git(h.projectDir, "rev-parse", "HEAD");
+    const head = tipOf(h.projectDir);
 
     const r = await h.dispatch(
       "attempt.keep",
@@ -188,7 +189,7 @@ describe("Keep and the Desk", () => {
 
     expect(code(r)).toBe("INVALID_STATE");
     expect(r.ok ? null : r.error.data).toMatchObject({ details: { state: "headMoved" } });
-    expect(git(h.projectDir, "rev-parse", "HEAD")).toBe(head);
+    expect(tipOf(h.projectDir)).toBe(head);
   });
 
   it("never makes an empty commit: no files changed is nothing to keep", async () => {
@@ -196,7 +197,7 @@ describe("Keep and the Desk", () => {
     const { threadId } = await h.thread(projectId, "codex", "hello");
     const receipt = await until(async () => (await snap(threadId)).latestReceipt);
     expect(receipt.files).toEqual([]);
-    const head = git(h.projectDir, "rev-parse", "HEAD");
+    const head = tipOf(h.projectDir);
 
     const r = await h.dispatch(
       "attempt.keep",
@@ -205,7 +206,7 @@ describe("Keep and the Desk", () => {
     );
 
     expect(r.ok ? null : r.error.data).toMatchObject({ details: { state: "nothingToKeep" } });
-    expect(git(h.projectDir, "rev-parse", "HEAD")).toBe(head);
+    expect(tipOf(h.projectDir)).toBe(head);
     expect((await snap(threadId)).thread.review).toBe("unreviewed");
   });
 
@@ -216,7 +217,7 @@ describe("Keep and the Desk", () => {
       (await snap(threadId)).requests.find((r) => r.state === "open"),
     );
     commitAll(h.projectDir, { "notes.txt": "committed by the agent\n" });
-    const head = git(h.projectDir, "rev-parse", "HEAD");
+    const head = tipOf(h.projectDir);
     await h.ok(
       "request.answer",
       { requestId: req.id, answer: { kind: "approval", optionId: "allow" } },
@@ -232,7 +233,7 @@ describe("Keep and the Desk", () => {
     );
 
     expect(kept.commit).toBe(head);
-    expect(git(h.projectDir, "rev-parse", "HEAD")).toBe(head);
+    expect(tipOf(h.projectDir)).toBe(head);
     expect((await snap(threadId)).thread).toMatchObject({ review: "kept", keptCommit: head });
   });
 
@@ -259,8 +260,9 @@ describe("Keep and the Desk", () => {
 
 describe("worktrees", () => {
   it("are never removed with uncommitted work or a live Run, and keep a branch with kept work", async () => {
-    const projectId = await start();
-    commitAll(h.projectDir, { "serve.js": "setInterval(() => {}, 1000);\n" });
+    const projectId = await start({
+      files: { "serve.js": "setInterval(() => {}, 1000);\n" },
+    });
     await h.ok("runConfig.edit", {
       projectId,
       save: [{ name: "App", run: "node serve.js", beforeEachRun: null }],
@@ -303,9 +305,10 @@ describe("worktrees", () => {
   });
 
   it("run the project's setup command before the first turn, only when trusted", async () => {
-    const projectId = await start();
-    commitAll(h.projectDir, {
-      "setup.js": "require('fs').writeFileSync('setup-ran.txt', 'yes'); console.log('set up');\n",
+    const projectId = await start({
+      files: {
+        "setup.js": "require('fs').writeFileSync('setup-ran.txt', 'yes'); console.log('set up');\n",
+      },
     });
     const patch = { worktreeSetupCommand: "node setup.js" };
     await h.ok(

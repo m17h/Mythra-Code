@@ -9,9 +9,9 @@ import path from "node:path";
 import { GitError, isGitError } from "./errors.ts";
 import { type GitIdentity, identityVars } from "./identity.ts";
 import { onceIndexIsFree } from "./index-lock.ts";
-import { rememberTree } from "./known-repo.ts";
-import { toGitEnvPath } from "./paths.ts";
-import { locateHead, resolveCommit } from "./repo.ts";
+import { knownLocation, rememberTree } from "./known-repo.ts";
+import { normalizePath, toGitEnvPath } from "./paths.ts";
+import { locateHead } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
 
@@ -23,8 +23,14 @@ export interface CommitInfo {
 
 /** A commit's id, tree and parents, from the object itself (plumbing: runs no repository program). */
 export async function readCommit(git: Git, cwd: string, rev: string): Promise<CommitInfo> {
-  const id = await resolveCommit(git, cwd, rev);
-  const body = await git.text(["cat-file", "commit", id], { cwd });
+  if (rev === "" || rev.startsWith("-") || /[\r\n]/.test(rev)) {
+    throw new GitError("invalid", `Not a revision: ${rev}`);
+  }
+  const out = await git.text(["cat-file", "--batch"], { cwd, input: `${rev}^{commit}\n` });
+  // `<id> commit <size>`, then the commit; or that it's missing.
+  const id = /^([0-9a-f]{40}|[0-9a-f]{64}) commit \d+\n/.exec(out)?.[1];
+  if (!id) throw new GitError("not-found", `No such commit: ${rev}`);
+  const body = out.slice(out.indexOf("\n") + 1);
   const head = body.slice(0, body.indexOf("\n\n") === -1 ? body.length : body.indexOf("\n\n"));
   let tree = "";
   const parents: string[] = [];
@@ -33,6 +39,8 @@ export async function readCommit(git: Git, cwd: string, rev: string): Promise<Co
     else if (line.startsWith("parent ")) parents.push(line.slice(7).trim());
   }
   if (!tree) throw new GitError("invalid", `Not a commit: ${rev}`);
+  const loc = await knownLocation(normalizePath(cwd));
+  if (loc) rememberTree(loc, id, tree);
   return { id, tree, parents };
 }
 
@@ -88,6 +96,7 @@ export async function changedPaths(
   from: string,
   to: string,
 ): Promise<ChangedPath[]> {
+  if (from === to) return [];
   return parseRaw((await git.run(["diff-tree", "-r", ...RAW, from, to], { cwd })).stdout);
 }
 
@@ -131,12 +140,14 @@ export function stagedMark(staged: readonly ChangedPath[], paths: ReadonlySet<st
 
 /**
  * Sets these entries in the checkout's own index, and nothing else in it. A refresh then restores
- * stat data, so `git status` needn't re-hash the files. False when Git refused; throws `index-locked`.
+ * stat data, so `git status` needn't re-hash the files; `refresh: false` when `moveFiles` comes next,
+ * which does that first. False when Git refused; throws `index-locked`.
  */
 export async function setIndexEntries(
   git: Git,
   cwd: string,
   entries: readonly string[],
+  o: { refresh?: boolean } = {},
 ): Promise<boolean> {
   if (entries.length > 0) {
     const input = `${entries.join("\0")}\0`;
@@ -145,6 +156,7 @@ export async function setIndexEntries(
     );
     if (set.code !== 0) return false;
   }
+  if (o.refresh === false) return true;
   // Exit 1 means some files differ from the index (later edits), 128 that another Git command has it now.
   // The entries are right either way, and `git status` refreshes by itself.
   await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes: [0, 1, 128] });

@@ -954,7 +954,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   5 s old, and only when no Git command may hold it (PLATFORM-064). It looks at the file again right before it deletes
   it, and never ends a process. Git's file watcher (`fsmonitor--daemon`) doesn't count: it runs all the time and
   never writes the index.
-- Proof: `packages/git/src/stale-lock.test.ts`; `apps/engine/src/features/land.test.ts`, "stops on a lock a dead Git
+- Proof: `packages/git/src/stale-lock.test.ts`; `apps/engine/src/features/land-locks.test.ts`, "stops on a lock a dead Git
   left, which goes when asked, but never while a Git runs there; then it lands".
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
@@ -1001,7 +1001,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Handling: Keep's notice carries `unfinishedKeep`, and once the lock is gone the UI offers Finish Keep there and on
   the Receipt (`attempt.finishKeep`). `finishKeep` refuses when HEAD no longer has the commit. It sets a file's entry only when
   HEAD has that file as kept and the index has it as it was when Keep was blocked; it says how many it left.
-- Proof: `packages/git/src/finish-keep.test.ts`; `apps/engine/src/features/land.test.ts`, "finishes a Keep whose index a
+- Proof: `packages/git/src/finish-keep.test.ts`; `apps/engine/src/features/land-locks.test.ts`, "finishes a Keep whose index a
   lock blocked, once asked, so a commit no longer undoes the kept work".
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.

@@ -7,6 +7,7 @@
 import {
   type ChangedPath,
   changedPaths,
+  identityEnv,
   readCommit,
   setIndexEntries,
   stagedChanges,
@@ -39,15 +40,19 @@ export async function makeStash(
 ): Promise<MadeStash | null> {
   const { root } = await locateRepo(git, cwd);
   const all = await diskTree(git, root, o.head, o.paths);
-  const index = await stagedTree(git, root, o.head, new Set(o.paths));
+  const paths = new Set(o.paths);
+  const inIndex = await stagedChanges(git, root);
+  const index = await stagedTree(git, root, { head: o.head, staged: inIndex, paths });
+  const headTree = await treeOf(git, root, o.head);
   const [disk, staged] = await Promise.all([
-    changedPaths(git, root, o.head, all),
-    changedPaths(git, root, o.head, index),
+    changedPaths(git, root, headTree, all),
+    changedPaths(git, root, headTree, index),
   ]);
   const files = [...new Set([...namesOf(disk), ...namesOf(staged)])].sort();
   if (files.length === 0) return null;
+  const identity = await identityEnv(git, root);
   const commit = (tree: string, parents: string[], message: string) =>
-    commitTree(git, root, { tree, parents, message });
+    commitTree(git, root, { tree, parents, message, identity });
   const parents = [o.head, await commit(index, [o.head], `index on ${o.name}`)];
   // As Git does, files it doesn't have go in a commit of their own.
   const known = new Set(namesOf(staged));
@@ -91,7 +96,7 @@ export async function setAside(git: Git, cwd: string, stash: string): Promise<vo
   await storeStash(git, root, stash);
   const toDisk = await changedPaths(git, root, s.index, s.all);
   // `read-tree` compares the files with the index, so the index has to say what the stash has.
-  await setIndexEntries(git, root, entriesOf(toDisk));
+  await setIndexEntries(git, root, entriesOf(toDisk), { refresh: false });
   try {
     await moveFiles(git, root, s.all, s.head);
   } catch (err) {
@@ -139,17 +144,17 @@ export async function putBack(
     return { as: "conflict", files: goal.conflicts };
   }
 
-  const [took, writes, staging, staged] = await Promise.all([
+  const { headTree, writes } = goal;
+  const [took, staging, staged] = await Promise.all([
     changedPaths(git, root, saved.head, saved.all),
-    changedPaths(git, root, head, goal.tree),
-    changedPaths(git, root, head, goal.index),
+    changedPaths(git, root, headTree, goal.index),
     stagedChanges(git, root),
   ]);
   const paths = new Set(namesOf([...took, ...writes, ...staging]));
   const now = await diskTree(git, root, head, [...paths]);
   // Each file is as HEAD has it, or back already. Anything else is an edit made since.
   const left = new Set(namesOf(await changedPaths(git, root, goal.tree, now)));
-  const edited = namesOf(await changedPaths(git, root, head, now)).filter((p) => left.has(p));
+  const edited = namesOf(await changedPaths(git, root, headTree, now)).filter((p) => left.has(p));
   const fine = new Set([...writes, ...staging].map((c) => `${c.to}\t${c.file}`));
   const restaged = staged
     .filter((c) => paths.has(c.file) && !fine.has(`${c.to}\t${c.file}`))
@@ -157,16 +162,19 @@ export async function putBack(
   const changed = [...new Set([...edited, ...restaged])].sort();
   if (changed.length > 0) return { as: "changed", files: changed };
 
-  const index = await stagedTree(git, root, head, paths);
-  await setIndexEntries(git, root, entriesOf(await changedPaths(git, root, index, now)));
+  const index = await stagedTree(git, root, { head, staged, paths });
+  const moves = now !== goal.tree;
+  const toNow = entriesOf(await changedPaths(git, root, index, now));
+  await setIndexEntries(git, root, toNow, { refresh: !moves });
   try {
-    if (now !== goal.tree) await moveFiles(git, root, now, goal.tree);
+    if (moves) await moveFiles(git, root, now, goal.tree);
   } catch (err) {
     const undo = await changedPaths(git, root, now, index);
     await setIndexEntries(git, root, entriesOf(undo)).catch(() => false);
     throw err;
   }
-  await setIndexEntries(git, root, entriesOf(await changedPaths(git, root, goal.tree, goal.index)));
+  const toStaged = entriesOf(await changedPaths(git, root, goal.tree, goal.index));
+  if (toStaged.length > 0) await setIndexEntries(git, root, toStaged);
   if (goal.conflicts.length > 0) return { as: "marked", files: goal.conflicts };
   // Looked at again rather than trusted: after this the folder has the only copy.
   const after = await diskTree(git, root, head, [...paths]);
@@ -191,7 +199,8 @@ async function merged(git: Git, root: string, head: string, s: Saved) {
     if (conflicts.size === 0) index = i.tree;
   }
   // Two names that are one file on this disk: writing the second would overwrite the first.
-  const news = (await changedPaths(git, root, head, m.tree)).filter(isNew);
+  const writes = await changedPaths(git, root, headTree, m.tree);
+  const news = writes.filter(isNew);
   let writable = true;
   if (news.length > 0) {
     const r = await git.run(["ls-tree", "-r", "-z", "--name-only", m.tree], { cwd: root });
@@ -206,7 +215,7 @@ async function merged(git: Git, root: string, head: string, s: Saved) {
       writable = false;
     }
   }
-  return { tree: m.tree, index, conflicts: [...conflicts].sort(), writable };
+  return { headTree, tree: m.tree, writes, index, conflicts: [...conflicts].sort(), writable };
 }
 
 function steadyCommit(git: Git, root: string, tree: string, parent: string): Promise<string> {

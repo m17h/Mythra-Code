@@ -1,5 +1,5 @@
 // The scripted fake provider (M1.6): a full ProviderAdapter whose "provider" is a Node child
-// process playing a FakeScript over real stdio. The engine's kill-and-reopen tests (M1.9) and the
+// process playing a FakeScript over real stdio, or with `local` the same player without one. The engine's kill-and-reopen tests (M1.9) and the
 // adapter contract suite run against it.
 import type { AuthSource } from "@mythra/protocol";
 import {
@@ -10,7 +10,9 @@ import {
   type ProviderSession,
 } from "../adapter.ts";
 import type { AdapterCapabilities } from "../capabilities.ts";
+import type { ProcessSpec } from "../process/spawn.ts";
 import { builtScript } from "./built.ts";
+import { needsProcess, startLocal } from "./local.ts";
 import { type ControlFrame, FakeParser } from "./parser.ts";
 import type { FakeScript } from "./script.ts";
 import { FakeSession } from "./session.ts";
@@ -26,6 +28,8 @@ export interface FakeAdapterOptions {
   openTimeoutMs?: number;
   /** How long stdout may stay open after exit (PLATFORM-001 bound). Default 2 s. */
   drainMs?: number;
+  /** Plays the script beside the test, without a process, unless the script needs one. */
+  local?: boolean;
 }
 
 function fakeCapabilities(script: FakeScript): AdapterCapabilities {
@@ -64,14 +68,15 @@ export function createFakeAdapter(options: FakeAdapterOptions): ProviderAdapter 
   const start = async (resume: string | null, o: OpenOptions): Promise<ProviderSession> => {
     const parser = new FakeParser();
     let session: FakeSession | null = null;
-    const proc = o.launcher.spawn({
+    const spec: ProcessSpec = {
       command: process.execPath,
       args: ["--disable-warning=ExperimentalWarning", FAKE_CHILD_PATH],
       cwd: o.cwd,
       env: o.env,
       onStderr: (text) => session?.onStderr(text),
       ...(options.drainMs === undefined ? {} : { drainMs: options.drainMs }),
-    });
+    };
+    const proc = options.local && !needsProcess(script) ? startLocal(spec) : o.launcher.spawn(spec);
     session = new FakeSession({
       proc,
       parser,

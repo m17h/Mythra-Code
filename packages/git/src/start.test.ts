@@ -10,7 +10,7 @@ import { latestOf } from "./latest.ts";
 import { looksSecret } from "./left-out.ts";
 import { createGit } from "./run.ts";
 import { makeRepo, removeTempDirs, tempDir } from "./test-repo.ts";
-import { initRepo } from "./testing/repo-template.ts";
+import { initRepo, tipOf } from "./testing/repo-template.ts";
 
 const git = createGit();
 const who = { name: "Someone", email: "someone@example.invalid" };
@@ -111,7 +111,7 @@ describe("what a commit nobody reviewed leaves out", () => {
     const mergeHead = path.join(repo.dir, ".git", "MERGE_HEAD");
     writeFileSync(mergeHead, `${head}\n`);
     await expect(commitChanges(git, repo.dir, { ...o, branch: "main" })).rejects.toThrow("a merge");
-    expect(repo.git(["rev-parse", "HEAD"])).toBe(head);
+    expect(tipOf(repo.dir)).toBe(head);
     rmSync(mergeHead);
 
     const done = await commitChanges(git, repo.dir, { ...o, branch: "main" });

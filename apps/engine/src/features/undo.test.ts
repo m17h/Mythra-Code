@@ -6,7 +6,7 @@
 // still at work in the shared checkout: `mcp/lease-group.test.ts` (M3.31).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { git, initRepo } from "@mythra/git/testing";
+import { git, initRepo, tipOf } from "@mythra/git/testing";
 import type { Item, ThreadSnapshot, Turn, UndoPreview } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { FeatureHarness, type HarnessOptions, until } from "./test-harness.ts";
@@ -135,7 +135,7 @@ describe("what undo can't restore", () => {
 describe("undo this turn", () => {
   it("undoes a turn and every later one, keeps hand edits, warns about one it replaces, and redoes", async () => {
     const projectId = await start(2);
-    const head = git(h.projectDir, "rev-parse", "HEAD");
+    const head = tipOf(h.projectDir);
     const { threadId } = await h.thread(projectId, "claude", "Write the plan");
     const first = await agentTurn(threadId, { "notes.txt": "turn one\n", "plan.md": "plan v1\n" });
     // By hand between the turns: a new file of the user's own, and an edit to the agent's plan.
@@ -160,7 +160,7 @@ describe("undo this turn", () => {
       null,
     ]);
     expect(read("mine.txt")).toBe("by hand\n");
-    expect(git(h.projectDir, "rev-parse", "HEAD")).toBe(head);
+    expect(tipOf(h.projectDir)).toBe(head);
     expect(git(h.projectDir, "status", "--porcelain")).toBe("?? mine.txt");
     const [notice] = await undoNotices(threadId);
     expect(notice?.undo).toMatchObject({ turnId: first.id, state: "done" });
@@ -209,16 +209,14 @@ describe("undo this turn", () => {
   });
 
   it("is refused while checks, a Run session or a turn run in the checkout", async () => {
-    const projectId = await start(2);
-    write({ "serve.js": "setInterval(() => {}, 1000);\n" });
-    // The check runs until the test lets it finish.
-    write({
+    const files = {
+      "serve.js": "setInterval(() => {}, 1000);\n",
+      // The check runs until the test lets it finish.
       "slow-check.js":
         "const fs = require('fs');\n" +
         "const t = setInterval(() => { if (fs.existsSync('done.flag')) { clearInterval(t); } }, 20);\n",
-    });
-    git(h.projectDir, "add", ".");
-    git(h.projectDir, "commit", "-q", "-m", "fixtures");
+    };
+    const projectId = await start(2, { files });
     await h.ok("checks.save", {
       projectId,
       draft: { name: "slow", command: "node slow-check.js", kind: "candidate" },
