@@ -1189,3 +1189,42 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: macOS 27.0.1
 - Removal condition: Never.
 - Source: packages/git/src/{finder-files,run}.ts
+
+### PLATFORM-107 — Nothing on a Mac asks a running app to quit without asking its user
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: `--installer-drain` asks the shell to quit through a named Windows event. On a Mac that did nothing: the shell
+  stayed and started a new engine as soon as the drained one exited. AppKit's `terminate` would ask the user about agents
+  the caller has already asked about.
+- Handling: a distributed notification, `<identifier>.quit-for-setup` (`apps/desktop/src-tauri/src/mac/setup.rs`), delivered at once,
+  also to an app in the background. The drain waits for the shells' processes to end, because a running program's file
+  can be replaced on a Mac and so says nothing.
+- Proof: by hand: `--installer-drain <identifier> wait 30 <any path>` on an open app exits 0, with shell and engine gone.
+  `pnpm staging:drill` on a Mac does it before every removal.
+- Last known versions: macOS 27.0.1
+- Removal condition: Never.
+- Source: Mythra Work 0.3.0, which runs both `--installer-` flags before it updates or removes the app
+
+### PLATFORM-108 — A message box without a window isn't the app's own on a Mac
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: tauri-plugin-dialog gives a message without a parent to `CFUserNotification`: another process shows it, without the
+  app's icon, and it can end up behind the app it's about.
+- Handling: `message` in `apps/desktop/src-tauri/src/tray.rs` makes the app's window the parent on a Mac, so the question is a
+  sheet on it. The one message without a window (`revive.rs`) stays as it is.
+- Proof: `pnpm staging:drill` on a Mac answers the update's and the running work's questions on that sheet.
+- Last known versions: macOS 27.0.1, tauri-plugin-dialog 2, rfd 0.16
+- Removal condition: the dialog without a parent is an alert of the app's own.
+- Source: rfd src/backend/macos/message_dialog.rs
+
+### PLATFORM-109 — After an update, a Mac app comes back behind the other windows
+- Status: active
+- Seen in: macOS 27.0.1 (Apple silicon), 2026-12-24
+- Symptom: Tauri's `restart` opens the new version with `open -g`, in the background. After "Update and restart" the window
+  was gone, and the new one lay behind whatever else was open. 1.x's own update to 2.0 does this too, and can't be changed.
+- Handling: `apps/desktop/src-tauri/src/mac/reopen.rs` leaves a small shell command behind that waits for the app's process to
+  end and then opens the app in front. If it can't be started, Tauri's restart is used.
+- Proof: `pnpm staging:drill` on a Mac says for each update whether the window opened in front.
+- Last known versions: macOS 27.0.1, Tauri 2.13.1
+- Removal condition: Tauri's restart opens the app in front.
+- Source: tauri src/process.rs, `restart_macos_app`

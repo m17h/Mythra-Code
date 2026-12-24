@@ -1,7 +1,7 @@
-// `pnpm staging:drill`: the update drill (PLAN.md section 4) on this PC, with the staging kit. A real
+// `pnpm staging:drill`: the update drill (PLAN.md section 4) on this machine, with the staging kit. A real
 // 1.37.3 updates itself to 2.0, that 2.0 updates itself twice more, once with work running, and the
 // last version is uninstalled, without its data and with it, and installed fresh. The app opens on
-// screen by itself for about two minutes.
+// screen by itself for about two minutes. On a Mac, mac/drill.mjs does the same with what's Mac's own.
 //
 //   --reuse   use the 2.0 installers of the last run instead of building this checkout's
 //
@@ -222,7 +222,6 @@ async function drill({ steps, feed, legacy, fresh }) {
 }
 
 async function main() {
-  if (process.platform !== "win32") throw new Error("the Mac's drill comes with M7.4 and M7.5");
   const { values } = parseArgs({ options: { reuse: { type: "boolean", default: false } } });
   const steps = createSteps({ logDir: join(workDir, "logs", "drill") });
   if (!values.reuse) removeBuilds();
@@ -230,13 +229,17 @@ async function main() {
   await ensureBuild(steps, FIRST);
   await ensureBuild(steps, SECOND);
   const fresh = await ensureBuild(steps, THIRD);
+  const mac = process.platform === "darwin" && (await import("./mac/drill.mjs"));
   const feed = await startFeed();
   try {
-    await drill({ steps, feed, legacy, fresh });
+    if (mac) await mac.drill({ steps, feed, legacy, versions: [FIRST, SECOND, THIRD] });
+    else await drill({ steps, feed, legacy, fresh });
   } finally {
     await feed.close();
   }
-  console.log(`\nThe drill passed. Pictures: ${app.shotsDir}\nRemove the kit: pnpm staging:clean`);
+  console.log(
+    `\nThe drill passed. Pictures: ${(mac || app).shotsDir}\nRemove the kit: pnpm staging:clean`,
+  );
 }
 
 if (isMain(import.meta.url)) await runMain(main);

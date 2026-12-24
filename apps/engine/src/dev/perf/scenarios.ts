@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { cpus } from "node:os";
 import type { EngineOp, EngineStats } from "./messages.ts";
 import { BIG_TITLE, SMALL_TITLE } from "./seed.ts";
-import type { Webview } from "./webview.ts";
+import type { View } from "./view.ts";
 
 export type Ask = <T = unknown>(op: EngineOp) => Promise<T>;
 /**
@@ -27,7 +27,6 @@ const TEXT = "please check the numbers on the second page and tell me what chang
 const KEYS = 160;
 const KEY_GAP_MS = 60;
 const SCROLL_MS = 5_000;
-const WHEEL_EVERY_MS = 16;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -69,12 +68,12 @@ export class Run {
   readonly values: Values = {};
   /** Long animation frames per step, worst first: where to look when a number is bad. */
   readonly long: Record<string, unknown[]> = {};
-  readonly #view: Webview;
+  readonly #view: View;
   readonly #ask: Ask;
   readonly #threads: string[];
   readonly #slow: number;
 
-  constructor(view: Webview, ask: Ask, threads: string[], slow: number) {
+  constructor(view: View, ask: Ask, threads: string[], slow: number) {
     this.#view = view;
     this.#ask = ask;
     this.#threads = threads;
@@ -91,7 +90,7 @@ export class Run {
       this.values["start the app: the last thread shows (ms)"] = start.largest;
     }
     const normal = await v.run<number>("__perf.work()");
-    await v.send("Emulation.setCPUThrottlingRate", { rate: this.#slow });
+    await v.slow(this.#slow);
     if (this.#slow > 1) {
       this.values["the page runs slower (times)"] = (await v.run<number>("__perf.work()")) / normal;
     }
@@ -146,15 +145,14 @@ export class Run {
   async #steady(): Promise<void> {
     const v = this.#view;
     const before = await this.#ask<EngineStats>({ op: "stats" });
-    const page = await v.metrics();
+    const page = await v.busy();
     await sleep(10_000);
     const after = await this.#ask<EngineStats>({ op: "stats" });
-    const now = await v.metrics();
+    const now = await v.busy();
     const wall = after.at - before.at;
     this.values["engine CPU, 8 streaming (% of a core)"] =
       (100 * (after.cpuMs - before.cpuMs)) / wall;
-    this.values["page main thread busy, 8 streaming (%)"] =
-      (100 * (now.TaskDuration - page.TaskDuration)) / (now.Timestamp - page.Timestamp);
+    this.values[v.busyName] = (100 * (now.work - page.work)) / (now.at - page.at);
     const flushes = after.flushes - before.flushes;
     if (flushes === 0) throw new Error("no text streamed: this would time an idle app");
     this.values["text flushes per second (load check)"] = flushes / seconds(wall);
@@ -165,16 +163,19 @@ export class Run {
     const v = this.#view;
     await v.run("__perf.startKeys()");
     await v.run("__perf.long()");
-    for (let i = 0; i < KEYS; i++) {
-      await v.key(TEXT[i % TEXT.length] as string);
-      await sleep(KEY_GAP_MS);
-    }
-    const r = await v.run<{ main: number[]; slow: number[]; text: number }>("__perf.stopKeys()");
+    const text = TEXT.repeat(Math.ceil(KEYS / TEXT.length)).slice(0, KEYS);
+    await v.type(text, KEY_GAP_MS);
+    const r = await v.run<{ main: number[]; slow: number[] | null; text: number }>(
+      "__perf.stopKeys()",
+    );
     if (r.main.length !== KEYS || r.text < KEYS) {
       throw new Error(`typed ${KEYS} keys, timed ${r.main.length}, the field holds ${r.text}`);
     }
-    // Event Timing reports only events of 16 ms or more, in steps of 8; the rest count as 16.
-    const events = [...r.slow, ...Array(Math.max(0, KEYS - r.slow.length)).fill(16)];
+    // Event Timing reports only events of 16 ms or more, in steps of 8; the rest count as 16. A web
+    // view without it has only what the page itself saw.
+    const events = r.slow
+      ? [...r.slow, ...Array(Math.max(0, KEYS - r.slow.length)).fill(16)]
+      : r.main;
     this.values[`keypress to paint p95, ${where} (ms)`] = percentile(events, 95);
     this.values[`keypress to paint max, ${where} (ms)`] = Math.max(...events);
     this.values[`keypress on the main thread p95, ${where} (ms)`] = percentile(r.main, 95);
@@ -188,17 +189,11 @@ export class Run {
     const at = await v.run<{ x: number; y: number }>("__perf.center()");
     await v.run("__perf.long()");
     await v.run("__perf.startFrames()");
-    const sent: Promise<void>[] = [];
     const clocks: Promise<number | null>[] = [];
     for (const deltaY of [-150, 150]) {
       clocks.push(gpuClock());
-      const end = performance.now() + SCROLL_MS / 2;
-      while (performance.now() < end) {
-        sent.push(v.wheel(at, deltaY));
-        await sleep(WHEEL_EVERY_MS);
-      }
+      await v.scroll(at, [deltaY], SCROLL_MS / 2);
     }
-    await Promise.all(sent);
     const { gaps, blank } = await v.run<{ gaps: number[]; blank: number }>("__perf.stopFrames()");
     const total = gaps.reduce((a, b) => a + b, 0);
     const late = gaps.filter((g) => g > 1000 / 60 + 1).reduce((a, b) => a + b, 0);
@@ -215,16 +210,18 @@ export class Run {
 
   async #unstick(): Promise<void> {
     const at = await this.#view.run<{ x: number; y: number }>("__perf.center()");
-    await this.#view.wheel(at, -600);
+    await this.#view.scroll(at, [-600], 1);
     await sleep(300);
   }
 
   async #memory(where: string): Promise<void> {
-    const { heap, nodes } = await this.#view.heap();
-    const process = await this.#view.processMemory();
-    this.values[`page JS heap, ${where} (MB)`] = heap / MB;
-    this.values[`page DOM nodes, ${where}`] = nodes;
-    this.values[`window memory, all processes, ${where} (MB)`] = process.total / MB;
+    const page = await this.#view.heap();
+    if (page) {
+      this.values[`page JS heap, ${where} (MB)`] = page.heap / MB;
+      this.values[`page DOM nodes, ${where}`] = page.nodes;
+    }
+    this.values[`window memory, all processes, ${where} (MB)`] =
+      (await this.#view.processMemory()) / MB;
   }
 
   /** The Usage page over 244,000 requests, and what its queries make everything else wait. */

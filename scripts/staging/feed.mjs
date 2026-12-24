@@ -17,7 +17,8 @@ export async function startFeed() {
       return res.end(JSON.stringify(manifest));
     }
     const file = join(artifactsDir, basename(path));
-    if (!/^\/[\w.-]+\.exe$/.test(path) || !existsSync(file)) return res.writeHead(404).end();
+    if (!/^\/[\w.-]+\.(exe|tar\.gz)$/.test(path) || !existsSync(file))
+      return res.writeHead(404).end();
     res.writeHead(200, { "content-length": statSync(file).size });
     createReadStream(file).pipe(res);
   });

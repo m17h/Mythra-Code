@@ -6,8 +6,7 @@ build, sign, upload and publish, and run no tests: run `pnpm check` and the
 [update drill](update-drill.md) before you start. Every step has a hard time limit, and one that hits
 it stops and prints its name and its log.
 
-**The Windows half works today. The Mac half (M7.4) doesn't exist yet**, so a release can't be
-published yet, only dry-run.
+Both halves work. Nothing has been published with them yet, only dry-run.
 
 ## Commands
 
@@ -38,7 +37,7 @@ version of this checkout.
    A version with a suffix, such as `2.0.0-rc.1`, can be published but never promoted.
 2. **Commit and push.** Both halves must come from the same commit, and it must be on GitHub for the
    tag to point at. Pushing stays disabled until Morgan says so (M7.9).
-3. **Build** on each machine: `pnpm release:build`.
+3. **Build** on each machine: `pnpm release:build`. The Mac needs [a little more](#the-macs-half).
 4. **Bring the halves together.** Copy the other machine's folder next to this one's (below).
 5. **Publish:** `pnpm release:publish --dry-run`, then with `--confirm`.
 6. **Drill the published files** ([update drill](update-drill.md#at-release-time)), and wait for
@@ -126,9 +125,26 @@ and the app installed and ran.
 - **A promoted version that breaks installs:** make the one before it the latest again with
   `gh release edit v<version> --latest`. It stops the offer; installs that have updated stay on theirs.
 
-## The Mac's half (M7.4)
+## The Mac's half
 
-`HALVES.macos` in [`build.mjs`](../../scripts/release/build.mjs) is the one place to fill in: build, sign,
-notarize and staple the app, make the DMG, sign the `.app.tar.gz` with the Mac's updater key, and return
-the file names. The rest (`half.json`, the checks, `latest.json`, publish, promote, status) already
-handles both platforms. `tauri.release.macos.conf.json` has the Mac's public key.
+`pnpm release:build` on the Mac builds the app, signs everything in it, has Apple notarize it and staples the answer
+to it. Then it makes the disk image, which is signed, notarized and stapled too, packs the same app for the updater,
+and signs that archive with the updater's key. It takes about 4 minutes when Apple is quick (it has up to 45 for each
+of the two). The scripts are in [`macos-sign.mjs`](../../apps/desktop/scripts/macos-sign.mjs).
+
+It takes everything from the Mac's login keychain, and prints none of it:
+
+| What | Where |
+| --- | --- |
+| Apple's certificate | "Developer ID Application: …", found by itself |
+| Who asks Apple to notarize | the profile `mythra-notary`, made once with `xcrun notarytool store-credentials mythra-notary` |
+| The updater's key | `~/.tauri/openkiwi-updater.key`, with its password in the item `com.openkiwi.updater-signing` |
+
+The first step fails within a minute if the certificate or the profile isn't there. **Over SSH the login keychain is
+locked**: run `security unlock-keychain ~/Library/Keychains/login.keychain-db` first, in the same session.
+
+To check a finished half: `spctl -a -t open --context context:primary-signature -vv <dmg>` and, on the app in it,
+`spctl -a -t exec -vv <app>` both say `source=Notarized Developer ID`; `syspolicy_check distribution <app>` says it's ready.
+
+Copy the folder `~/Library/Caches/mythra-dev/release/<version>/macos` to the PC's
+`%LOCALAPPDATA%\mythra-dev\release\<version>\`, for example with `scp -r`.

@@ -406,16 +406,26 @@ in System Settings; `--lang` does nothing there.
 and pnpm, not Xcode. Node's program is downloaded and checked as on Windows (`scripts/node-runtime.mjs`).
 
 - **What only the Mac has** is in `src-tauri/src/mac/`: the menu bar and Quit (PLATFORM-101), notifications, the
-  right-click menu. `tauri.macos.conf.json` has the bundle's settings; the oldest macOS is 13.5, but only 27 was tried.
+  right-click menu, quitting for Mythra Work (PLATFORM-107), opening again after an update (PLATFORM-109).
+  `tauri.macos.conf.json` has the bundle's settings.
+- **The oldest macOS is 14.5**, because every colour in the UI is a `light-dark()`, which WebKit has since Safari 17.5.
+  Node 24 itself needs 13.5. macOS refuses to open the app below that. Only macOS 27 was tried.
 - **Signing** (`scripts/macos-sign.mjs`, PLATFORM-103). With `APPLE_SIGNING_IDENTITY` ("Developer ID Application: …")
   the build signs everything with the hardened runtime. Without it, the app is signed for this Mac only.
   `signApp(app)` and `notarizeApp(app)` can be imported, or run by hand:
-  `node scripts/macos-sign.mjs notarize <app>` with `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_PASSWORD`.
+  `node scripts/macos-sign.mjs notarize <app>` with `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_PASSWORD`, or with what
+  `xcrun notarytool store-credentials mythra-notary` once put in the login keychain.
+- **The disk image** (`makeDmg`) has the app and a link to Applications. How its window looks is in
+  `src-tauri/dmg/layout.DS_Store`: 560 × 360, icons of 112, the app at (150, 160) and Applications at (410, 160). It was
+  written with Python's `ds_store` package, not by Finder, and has a place for "Mythra Code.app" and "Mythra Code
+  Staging.app". Another name needs another entry (`Iloc`).
 - **Over SSH** the login keychain is locked, and `codesign` fails with `errSecInternalComponent`. Run
   `security unlock-keychain` in the same SSH session as the build. A second session needs its own.
 - **`--qa`** adds the `qa-driver` feature (`src/mac/driver.rs`), because WKWebView has no debugging port. With
   `MYTHRA_QA_DIR` set, the app takes scripts for its page from that folder, and gives answers and pictures of the
-  page and the window, so it can be checked while someone else uses the Mac's screen.
+  page and the window, so it can be checked while someone else uses the Mac's screen. It also presses the buttons of the
+  app's own questions, and sends its window keys, ⌘ keys and wheel turns. `pnpm perf` and `pnpm staging:drill` use it. An
+  app without `MYTHRA_QA_DIR` takes `<data root>-qa` if that folder is there, so it's found again after an update.
 
 ## Verified on the PC (2026-12-19, Windows 11 Home 10.0.26300, installed NSIS build)
 
@@ -587,6 +597,12 @@ The signed beta with a data root of its own, driven with `--qa`; real turns with
 | Search, scroll, terminal | ✔ ⌘K finds words in conversations; scrolling up keeps its place; zsh opens in the thread's folder. |
 | The app killed with SIGKILL | ✔ The engine lives on; the next start attaches in about 1 ms, on the same thread. |
 | Close, Dock Quit | ✔ Both leave nothing running. With "keep running", the app stays in the menu bar and `open` brings it back. |
-| GitHub sign-in | Opens the browser and takes only the right answer back; Cancel works. Not finished with a real account. |
+| GitHub sign-in | ✔ Opens the browser and takes only the right answer back; Cancel works. With a real account: signed in, only the scopes `repo` and `workflow`, private repositories listed, and Sign out removes the keychain entry. |
 
-Not tried: macOS before 27, an Intel Mac (not built), full screen, a notification on the screen, the microphone.
+| Full screen, ⌘W, ⌘Q | ✔ ⌃⌘F there and back, and the header closes the gap for the three buttons, which macOS hides. ⌘W and ⌘Q, sent as key events, leave nothing running. |
+| `--installer-status`, `--installer-drain` | ✔ The number of running agents; then the app and its engine gone, with exit code 0 (PLATFORM-107). |
+| Microphone | ✔ macOS asks, with our text. Not answered: only someone at the Mac can. |
+| Notification | ✔ macOS shows its question whether the app may send any. The notification after it wasn't seen, for the same reason. |
+| Opening a downloaded copy | ✔ A notarized staging build with a download's quarantine mark: Gatekeeper accepts the disk image and the app, and shows its usual "downloaded from the Internet" question. |
+
+Not tried: macOS before 27, an Intel Mac (not built), a click on the menu bar icon, how the disk image's window looks.

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { flavorConf, readConf } from "../apps/desktop/scripts/desktop.mjs";
 import { repoRoot } from "./lib/proc.mjs";
 import { readSignature } from "./release/minisign.mjs";
-import { windowsUpdaterKey } from "./release/sign.mjs";
+import { macUpdaterKey, windowsUpdaterKey } from "./release/sign.mjs";
 
 const IDENTIFIER = "com.kiwi.harness";
 const FEED = "https://github.com/m17h/Mythra-Code/releases/latest/download/latest.json";
@@ -56,6 +56,13 @@ describe("the release build", () => {
     expect(windowsUpdaterKey()).toEqual({
       path: join(homedir(), ".tauri", "openkiwi-windows-updater.key"),
       passwordFile: join(homedir(), ".tauri", "openkiwi-windows-updater-password.xml"),
+    });
+  });
+
+  it("is signed on the Mac with the key 1.x was signed with", () => {
+    expect(macUpdaterKey()).toEqual({
+      path: join(homedir(), ".tauri", "openkiwi-updater.key"),
+      keychainItem: "com.openkiwi.updater-signing",
     });
   });
 });

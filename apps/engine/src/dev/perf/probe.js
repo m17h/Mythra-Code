@@ -39,15 +39,20 @@
   let frames = null;
   let keys = null;
   let largest = 0;
-  new PerformanceObserver((list) => {
+  /** WebKit has only some of these. */
+  const knows = (type) => PerformanceObserver.supportedEntryTypes.includes(type);
+  const observe = (type, options, seen) => {
+    if (knows(type)) new PerformanceObserver(seen).observe({ type, ...options });
+  };
+  observe("largest-contentful-paint", { buffered: true }, (list) => {
     largest = list.getEntries().at(-1).startTime;
-  }).observe({ type: "largest-contentful-paint", buffered: true });
+  });
   const events = [];
   const long = [];
-  new PerformanceObserver((list) => {
+  observe("event", { durationThreshold: 16 }, (list) => {
     for (const e of list.getEntries()) if (e.interactionId) events.push(e);
-  }).observe({ type: "event", durationThreshold: 16 });
-  new PerformanceObserver((list) => {
+  });
+  observe("long-animation-frame", {}, (list) => {
     for (const e of list.getEntries())
       long.push({
         ms: e.duration,
@@ -60,7 +65,7 @@
           fn: `${s.sourceFunctionName}@${s.sourceURL.split("/").pop()}:${s.sourceCharPosition}`,
         })),
       });
-  }).observe({ type: "long-animation-frame" });
+  });
 
   addEventListener(
     "keydown",
@@ -116,7 +121,7 @@
       events.length = 0;
       keys = [];
     },
-    /** Per key: until the main thread painted it, and Event Timing's own keypress-to-frame. */
+    /** Per key: until the main thread painted it, and Event Timing's own keypress-to-frame, if it has one. */
     async stopKeys() {
       await new Promise((r) => setTimeout(r, 250));
       const main = keys;
@@ -124,7 +129,8 @@
       const byKey = new Map();
       for (const e of events)
         byKey.set(e.interactionId, Math.max(byKey.get(e.interactionId) ?? 0, e.duration));
-      return { main, slow: [...byKey.values()], text: field().value.length };
+      const slow = knows("event") ? [...byKey.values()] : null;
+      return { main, slow, text: field().value.length };
     },
     startFrames() {
       const mine = { times: [], blank: 0 };

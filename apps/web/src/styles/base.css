@@ -64,10 +64,6 @@
     cursor: default;
     user-select: none;
   }
-  /* macOS hides the window's buttons in full screen */
-  [data-fullscreen] {
-    --lights-zone: var(--sp-16);
-  }
   /* Still: for screenshots and tests. Every transition and loop rests at its end state. */
   [data-still] *,
   [data-still] *::before,
@@ -77,4 +73,10 @@
     /* biome-ignore lint/complexity/noImportantStyles: still mode must beat every component's motion */
     animation: none !important;
   }
+}
+
+/* macOS hides the window's buttons in full screen. Outside the layer, like tokens.css, or the token's own
+ * value would win. */
+:root[data-fullscreen] {
+  --lights-zone: var(--sp-16);
 }

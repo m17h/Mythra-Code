@@ -299,24 +299,28 @@ async function buildPerfShell() {
   // drops its debug assertions: that makes it a window program with no console, like the release.
   const windowed = "profile.dev.package.mythra-code.debug-assertions=false";
   const config = join(tauriDir, "tauri.perf.conf.json");
-  const args = [tauriBin(), "build", "--debug", "--no-bundle", "--config", config];
+  // A program alone finds none of its resources on a Mac, and `pnpm perf` has no other way into its
+  // window there than the driver.
+  const how = MAC ? ["--bundles", "app", "--features", "qa-driver"] : ["--no-bundle"];
+  const args = [tauriBin(), "build", "--debug", ...how, "--config", config];
   await takePackagingLock();
   await run("tauri build (perf)", process.execPath, [...args, "--", "--config", windowed], {
     env: cargoEnv(),
     timeoutMs: 20 * MIN,
   });
-  const exe = process.platform === "win32" ? ".exe" : "";
-  console.log(`perf shell: ${join(cargoTargetDir(), "debug", `mythra-code-perf${exe}`)}`);
+  const built = MAC ? join("bundle", "macos", "Mythra Code Perf.app") : "mythra-code-perf.exe";
+  console.log(`perf shell: ${join(cargoTargetDir(), "debug", built)}`);
 }
 
 /**
  * For other scripts: `build` as one named step with its output in the step's log. Returns the
- * path of the installer, or of the signed app on a Mac.
+ * path of the installer, or of the signed app on a Mac. `qa` adds the Mac's test driver.
  */
-export async function buildInstaller(steps, { flavor, configs = [] }) {
+export async function buildInstaller(steps, { flavor, configs = [], qa = false }) {
   const conf = flavorConf(flavor, configs);
   const script = fileURLToPath(import.meta.url);
   const args = [script, "build", "--flavor", flavor, ...configs.flatMap((c) => ["--config", c])];
+  if (qa) args.push("--qa");
   await steps.run(`build ${conf.productName} ${conf.version}`, process.execPath, args, {
     cwd: desktopDir,
     limitMs: 75 * MIN,

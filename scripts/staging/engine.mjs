@@ -58,7 +58,7 @@ export const finishSetup = (step) =>
 /** Starts the project's Run command: work that goes on until it's stopped. */
 export const startRun = ({ projectId, threadId }, step) =>
   withClient("project", { projectId }, step, async (client) => {
-    const run = "ping -n 3600 127.0.0.1";
+    const run = process.platform === "win32" ? "ping -n 3600 127.0.0.1" : "sleep 3600";
     await client.call("runConfig.edit", {
       projectId,
       save: [{ name: "App", run, beforeEachRun: null }],
