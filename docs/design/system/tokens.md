@@ -66,7 +66,7 @@ Translucent tokens are shown flattened on `--bg-content`.
 - **The accent means "needs you"** and nothing else on a working screen: the needs-you dot (sidebar,
   Inbox, the back button when its thread needs you), the Inbox count, the request card's tint and border,
   the one ring when a request arrives, and the usage meter near a limit. The Agents panel, its count and
-  the agents record never use it: a sub-agent never needs you.
+  the agents' line never use it: a sub-agent never needs you.
 - **Primary buttons are ink** (`--key`), never the accent.
 - **Status is green and red only.** Stale evidence is ghosted (`--ghost`, 45%), never yellow. Running is
   a grey spinner.

@@ -1,6 +1,6 @@
 // The timeline's rows, built from the thread's items, turns and child tasks. Each row is one
 // virtualized element. An agent turn condenses its work (tool calls, reasoning) into one run row
-// above its reply; a sub-agent launch becomes the turn's agents record instead of a work-log line.
+// above its reply; a sub-agent launch becomes one line for the turn's agents instead of a work-log line.
 // How a turn ended comes from the engine's Turn, never from a timer.
 import { isNative } from "../agents/model.ts";
 import { clock } from "../locale.ts";
@@ -66,6 +66,12 @@ export function turnRows(input: RowInput, previous?: ReadonlyMap<string, Row>): 
   const rows: Row[] = [];
   const runShown = new Set<string>();
   const push = (row: Row) => rows.push(reuse(row, previous));
+  /** The turn's agents, once: where it started the first, whatever comes after. */
+  const pushAgents = (turnId: string) => {
+    const kids = childrenOf.get(turnId);
+    if (kids) push({ kind: "agents", key: `agents:${turnId}`, children: kids });
+    childrenOf.delete(turnId);
+  };
 
   items.forEach((item, i) => {
     const turnId = item.turnId;
@@ -78,6 +84,7 @@ export function turnRows(input: RowInput, previous?: ReadonlyMap<string, Row>): 
         push({ kind: "run", key: `run:${turnId}`, turn, work: done ?? [] });
       }
     }
+    if (turnId && childrenOf.get(turnId)?.some((c) => c.createdAt < item.at)) pushAgents(turnId);
     const row = item.type === "visual" ? visualRow(item, versions) : itemRow(item);
     if (row) push(row);
     if (turnId && lastIndex.get(turnId) === i) {
@@ -85,8 +92,7 @@ export function turnRows(input: RowInput, previous?: ReadonlyMap<string, Row>): 
         runShown.add(turnId);
         push({ kind: "run", key: `run:${turnId}`, turn, work: [] });
       }
-      const kids = childrenOf.get(turnId);
-      if (kids?.length) push({ kind: "agents", key: `agents:${turnId}`, children: kids });
+      pushAgents(turnId);
       const launched = launchesOf.get(turnId);
       if (launched?.length)
         push({ kind: "launched", key: `launched:${turnId}`, launches: launched });

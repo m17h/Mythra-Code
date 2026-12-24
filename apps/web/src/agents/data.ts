@@ -55,8 +55,11 @@ function useNatives(threadId: string | undefined): readonly Native[] {
   });
 }
 
-/** A thread's own sub-agents, for the panel, its count and the palette. */
-export function useThreadAgents(threadId: string | undefined): ThreadAgents {
+/**
+ * A thread's own sub-agents, for the panel, its count and the palette. `asked`: a turn whose finished
+ * ones to list too, however long ago.
+ */
+export function useThreadAgents(threadId: string | undefined, asked?: string): ThreadAgents {
   const table = useSelector(children);
   const natives = useNatives(threadId);
   const busy = useSelector((s) => {
@@ -64,18 +67,8 @@ export function useThreadAgents(threadId: string | undefined): ThreadAgents {
     return thread !== undefined && thread.activity !== "idle";
   });
   return useMemo(
-    () => threadAgents(threadId, table.values(), natives, busy),
-    [table, natives, busy, threadId],
-  );
-}
-
-/** The same with the last ones to finish, also once the thread is done with them. */
-export function useLatestAgents(threadId: string): ThreadAgents {
-  const table = useSelector(children);
-  const natives = useNatives(threadId);
-  return useMemo(
-    () => threadAgents(threadId, table.values(), natives, true),
-    [table, natives, threadId],
+    () => threadAgents(threadId, table.values(), natives, busy, asked),
+    [table, natives, busy, threadId, asked],
   );
 }
 

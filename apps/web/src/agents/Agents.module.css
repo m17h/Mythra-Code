@@ -91,6 +91,10 @@
   color: var(--text-2);
 }
 
+.paid {
+  flex: none;
+}
+
 .dot {
   flex: none;
   width: 2px;

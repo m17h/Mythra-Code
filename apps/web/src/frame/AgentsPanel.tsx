@@ -1,8 +1,11 @@
 import { useParams } from "@tanstack/react-router";
+import { useEffect } from "react";
 import listStyles from "../agents/Agents.module.css";
 import { AgentsList } from "../agents/AgentsList.tsx";
 import { useAgentsTopic, useThreadAgents } from "../agents/data.ts";
+import { agentsAsk } from "../agents/focus.ts";
 import { totals } from "../agents/model.ts";
+import { useValue } from "../data/value.ts";
 import styles from "./AgentsPanel.module.css";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { useFrame } from "./state.tsx";
@@ -21,7 +24,15 @@ export function AgentsPanel() {
   const state = frame.layout.agents;
   const { threadId } = useParams({ strict: false }) as { threadId?: string };
   useAgentsTopic();
-  const agents = useThreadAgents(threadId);
+  const asked = useValue(agentsAsk);
+  const ask = asked && asked.threadId === threadId ? asked : null;
+  const agents = useThreadAgents(threadId, ask?.turnId);
+  const hidden = state === "hidden";
+  // An ask ends as the panel is hidden, or you leave its thread.
+  const over = hidden || !ask;
+  useEffect(() => {
+    if (over) agentsAsk.set(null);
+  }, [over]);
   const sum = totals(agents.active);
   return (
     <aside
@@ -30,7 +41,7 @@ export function AgentsPanel() {
       data-state={state}
       data-agents-panel=""
       aria-labelledby="agents-title"
-      inert={state === "hidden"}
+      inert={hidden}
     >
       <div className={styles.head}>
         <h2 id="agents-title" className={styles.title}>
@@ -44,7 +55,8 @@ export function AgentsPanel() {
           key={threadId ?? ""}
           threadId={threadId}
           agents={agents}
-          shown={state !== "hidden"}
+          ask={ask}
+          shown={!hidden}
           // Lying over the conversation, it would cover the thread just opened (layout.md).
           onOpen={() => state === "over" && frame.toggleAgents()}
         />

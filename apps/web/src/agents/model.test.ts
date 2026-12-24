@@ -4,11 +4,11 @@ import { changes } from "../frame/agentsGlide.ts";
 import { buildRows } from "../timeline/rows.ts";
 import {
   agentNow,
-  atWork,
   type Child,
   isNative,
   type Listed,
-  moreLabel,
+  lineLabel,
+  lineState,
   threadAgents,
 } from "./model.ts";
 
@@ -44,6 +44,24 @@ it("shows a sub-agent the provider ran itself in the conversation (CLAUDE-082, C
   expect(rows.map((r) => r.kind)).toEqual(["native"]);
 });
 
+// It went to the end of the turn, away from where they were started and under what came back from them.
+it("keeps the line of a turn's agents where the first was started", () => {
+  const says = (id: string, minute: number) =>
+    makeItem({
+      ...{ id, threadId: HERE, turnId: "trn_1", seq: minute, type: "assistant", text: id },
+      at: `2026-12-22T10:0${minute}:00.000Z`,
+    });
+  const items = [says("itm_BEFORE", 1), says("itm_AFTER", 4)];
+  const kinds = (children: Child[], shown = items) =>
+    buildRows({ items: shown, turns: new Map(), children }).map((r) => r.key);
+  expect(kinds([child("A", 2), child("B", 5)])).toEqual([
+    "itm_BEFORE",
+    "agents:trn_1",
+    "itm_AFTER",
+  ]);
+  expect(kinds([child("A", 2)], items.slice(0, 1))).toEqual(["itm_BEFORE", "agents:trn_1"]);
+});
+
 it("moves the rows below a new one from where they are on screen, and no others", () => {
   const at = (rows: Record<string, number>) =>
     new Map(Object.entries(rows).map(([key, top]) => [key, { top }]));
@@ -71,27 +89,33 @@ it("moves the rows below a new one from where they are on screen, and no others"
   expect(gone).toEqual({ arrived: [], left: ["b"], moved: new Map([["a", 45]]) });
 });
 
-// The conversation's card: a wrong count, or a finished agent in the place of one at work, misleads.
-it("shows the agents at work that fit, and counts the rest for what they are", () => {
-  const show = (all: Child[], cols: number, rows: number) => {
-    const { shown, hidden } = atWork(threadAgents(HERE, all, [], true), cols, rows);
-    return [ids(shown).join(" "), ids(hidden).join(" "), moreLabel(hidden)] as const;
+// The line in the conversation: a tick, or no word of those waiting, while some still have to run misleads.
+it("counts a turn's agents for what they are, and is finished only when all are", () => {
+  const line = (...statuses: string[]) => {
+    const all = statuses.map((s, i) =>
+      s === "slot"
+        ? { ...child(`${i}`, i, "queued"), waitsForSlot: "thread" as const }
+        : child(`${i}`, i, s),
+    );
+    return [lineLabel(all), lineState(all)];
   };
-  const four = [child("A", 1), child("B", 2), child("C", 3), child("D", 4)];
-  expect(show(four, 2, 2)[0]).toBe("dlg_A dlg_B dlg_C dlg_D");
-  const five = [...four, child("E", 5)];
-  expect(show(five, 2, 2)).toEqual([
-    "dlg_A dlg_B dlg_C",
-    "dlg_D dlg_E",
-    { more: "+2 more running", what: "Show all" },
+  expect(line("running", "starting", "running", "slot")).toEqual([
+    "3 agents working · 1 waiting",
+    "working",
   ]);
-  const waiting = [...four, child("E", 5, "queued")];
-  expect(show(waiting, 2, 2)[2]).toEqual({ more: "+2 more", what: "1 working · 1 queued" });
-  // One that finished keeps its place while nobody at work needs it, and adds no row of its own.
-  const done = [child("X", 0, "completed"), ...four.slice(0, 3)];
-  expect(show(done, 2, 2)[0]).toBe("dlg_X dlg_A dlg_B dlg_C");
-  expect(show([...done, child("D", 4)], 2, 2)[0]).toBe("dlg_A dlg_B dlg_C dlg_D");
-  expect(show(done.slice(0, 3), 2, 2)[0]).toBe("dlg_A dlg_B");
+  expect(line("slot", "blocked", "completed")).toEqual([
+    "2 agents waiting · 1 finished",
+    "waiting",
+  ]);
+  expect(line("queued")).toEqual(["1 agent queued", "queued"]);
+  expect(line("completed", "completed", "completed", "completed")).toEqual([
+    "4 agents finished",
+    "done",
+  ]);
+  expect(line("completed", "failed", "cancelled")).toEqual([
+    "1 agent finished · 1 failed · 1 stopped",
+    "failed",
+  ]);
 });
 
 it("says which limit a queued agent waits on, and nothing of it once it works", () => {
