@@ -7,9 +7,10 @@ import { locateHead } from "./repo.ts";
 import type { Git } from "./run.ts";
 
 const MARKS: readonly (readonly [string, string])[] = [
-  ["MERGE_HEAD", "a merge"],
+  // First: a rebase can stop at a merge or a pick of its own.
   ["rebase-merge", "a rebase"],
   ["rebase-apply", "a rebase"],
+  ["MERGE_HEAD", "a merge"],
   ["CHERRY_PICK_HEAD", "a cherry-pick"],
   ["REVERT_HEAD", "a revert"],
 ];

@@ -6,6 +6,7 @@
 // gaps (end → next start, and the last end → now). A path any turn changed goes back; one that also
 // changed in a gap is `edited`, since undo replaces that edit too (the backup keeps it for Redo).
 // A turn missing a snapshot merges into the turn around it, so its files go back as well.
+import { headOnceCalledOff, operationKind } from "@mythra/git";
 import type { Checkout, ThreadId, Turn, TurnId, UndoFile, UndoPreview } from "@mythra/protocol";
 import { UNDO_LIMITS } from "@mythra/protocol";
 import { isResolved } from "../engine/binding.ts";
@@ -22,16 +23,16 @@ export interface SnapRow {
   checkoutId: string;
   head: string;
   tree: string;
-  /** The merge under way then, "" for none; null when nobody looked. */
-  merging: string | null;
+  /** The merge, rebase, cherry-pick or revert under way then, "" for none; null when nobody looked. */
+  operation: string | null;
 }
 
 /** The files as they are now. */
 export interface Live {
   tree: string;
   head: string | null;
-  /** The commits a merge under way is merging in, or "". */
-  merging: string;
+  /** What's under way in Git (`GitPort.operation`), or "". */
+  operation: string;
 }
 
 export interface UndoPlan {
@@ -42,8 +43,8 @@ export interface UndoPlan {
   /** Files changed since the turn started, but not by the thread's turns: left as they are. */
   kept: string[];
   laterTurns: number;
-  /** The merge to call off, which one of these turns began, or null (`mergeToCallOff`). */
-  merge: string | null;
+  /** What to call off in Git, which one of these turns began, or null (`operationToCallOff`). */
+  callOff: string | null;
 }
 
 /** Snapshot rows by id. */
@@ -54,9 +55,9 @@ export async function loadSnaps(core: EngineCore, ids: string[]): Promise<Map<st
     checkout_id: string;
     head: string;
     tree: string;
-    merging: string | null;
+    operation: string | null;
   }>(
-    "SELECT id, checkout_id, head, tree, merging FROM snapshots WHERE id IN (SELECT value FROM json_each(?))",
+    "SELECT id, checkout_id, head, tree, merging AS operation FROM snapshots WHERE id IN (SELECT value FROM json_each(?))",
     [JSON.stringify(ids)],
   );
   return new Map(rows.map((r) => [r.id, { ...r, checkoutId: r.checkout_id }]));
@@ -170,7 +171,7 @@ export async function planUndo(
     if (end) points.push({ ...end, end: true });
   }
   points.push({ ...live, end: false });
-  const merge = mergeToCallOff(points);
+  const callOff = operationToCallOff(points);
   // A segment from a turn's end to the next start (or to now) is a gap; every other is a turn's.
   const segments = points.slice(1).map((b, i) => {
     const a = points[i] as Point;
@@ -186,8 +187,8 @@ export async function planUndo(
   segments.forEach((x, i) => {
     for (const ch of diffs[i] ?? []) (x.gap ? outside : byTurns).add(ch.path);
   });
-  // Calling a merge off unstages everything.
-  const stagedSet = new Set(merge ? [] : staged);
+  // Calling it off unstages everything.
+  const stagedSet = new Set(callOff ? [] : staged);
   const files: UndoFile[] = [];
   const kept: string[] = [];
   for (const ch of now) {
@@ -208,32 +209,32 @@ export async function planUndo(
     (a, b) => Number(b.edited) - Number(a.edited) || a.path.localeCompare(b.path, "en-US"),
   );
   const laterTurns = turns.slice(1).filter((t) => own(t.startSnapshotId)).length;
-  return { target, files, kept: kept.sort(), laterTurns, merge };
+  return { target, files, kept: kept.sort(), laterTurns, callOff };
 }
 
 /** A turn's start or end, or now. */
 export interface Point {
   tree: string;
-  merging: string | null;
+  operation: string | null;
   end: boolean;
 }
 
 const isGap = (a: Point, b: Point) => a.end && !b.end;
 
 /**
- * The merge under way now, when one of the turns began it: the files go back to before it, so it's called
- * off with them. Otherwise Git would go on merging into files that have none of it, and Keep would refuse
- * for good. A merge from before the turns, or begun in a gap (by hand), is the user's and stays, and so
- * does one nobody can say it of. `points` go from the start of the turn undone to now.
+ * The merge, rebase, cherry-pick or revert under way now, when one of the turns began it: the files go back
+ * to before it, so it's called off with them. Otherwise Git would go on with it in files that have none of
+ * it, and Keep would refuse for good. One from before the turns, or begun in a gap (by hand), is the user's
+ * and stays, and so does one nobody can say it of. `points` go from the start of the turn undone to now.
  */
 // quirk: GIT-056
-export function mergeToCallOff(points: readonly Point[]): string | null {
-  const now = points.at(-1)?.merging;
-  if (!now || points[0]?.merging !== "") return null;
-  const before = points.findLastIndex((p) => p.merging !== now);
+export function operationToCallOff(points: readonly Point[]): string | null {
+  const now = points.at(-1)?.operation;
+  if (!now || points[0]?.operation !== "") return null;
+  const before = points.findLastIndex((p) => p.operation !== now);
   const a = points[before] as Point;
   const b = points[before + 1] as Point;
-  return a.merging === null || isGap(a, b) ? null : now;
+  return a.operation === null || isGap(a, b) ? null : now;
 }
 
 /** `undo.preview`: what `turn.undo` would do right now. A read: nothing is pinned or written. */
@@ -246,15 +247,15 @@ export async function previewUndo(
   const v = loaded.view;
   const { checkout: c, turn, target } = await undoableTurn(core, v, p.turnId);
   const git = core.ports.git;
-  const [tree, merging, head] = await Promise.all([
+  const [tree, operation, head] = await Promise.all([
     git.liveTree(c.path),
-    git.merging(c.path),
+    git.operation(c.path),
     git.commitInfo(c.path, "HEAD").then(
       (h) => h.id,
       () => null,
     ),
   ]);
-  const live = { tree, head, merging };
+  const live = { tree, head, operation };
   const plan = await planUndo(core, c, turn, target, live);
   const max = UNDO_LIMITS.previewFiles;
   return {
@@ -268,8 +269,8 @@ export async function previewUndo(
     kept: plan.kept.slice(0, max),
     totalKept: plan.kept.length,
     laterTurns: plan.laterTurns,
-    ...(plan.merge ? { callsOffMerge: true } : {}),
-    headMoved: head !== target.head,
+    ...(plan.callOff ? { callsOff: operationKind(plan.callOff) } : {}),
+    headMoved: headOnceCalledOff(plan.callOff ?? "", head) !== target.head,
     blocked: await busyReason(core, v, c),
   };
 }

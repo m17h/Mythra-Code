@@ -1730,14 +1730,14 @@ interface UndoPreview {                                    // a pure read: pins 
   totalFiles: number; edited: number; staged: number;      // of totalFiles: also changed outside the turns / staged
   kept: string[]; totalKept: number;                       // changed since the turn started, not by this thread's turns: left alone
   laterTurns: number;                                      // the thread's later turns whose changes are undone too
-  callsOffMerge?: boolean;                                 // a merge that these turns began isn't finished: undo calls it off (GIT-056)
-  headMoved: boolean;                                      // commits made since stay; undo changes files only
+  callsOff?: "merge" | "rebase" | "cherry-pick" | "revert"; // what these turns began in Git and didn't finish: undo calls it off (GIT-056)
+  headMoved: boolean;                                      // commits made since stay (an unfinished rebase aside); undo changes files only
   blocked: "turn" | "checks" | "run" | "subagent" | "busy" | null;  // why turn.undo is refused right now
 }
 interface UndoFile { path: string; change: "restore" | "remove" | "revert"; edited: boolean; staged: boolean }
 interface UndoRecord {                                     // on the undo notice, for Redo
   turnId: TurnId; backupSnapshotId: SnapshotId;            // the turn undone to; the tree just before the undo
-  merge?: string;                                          // the merge undo called off, a Git object, for Redo
+  merge?: string;                                          // the merge, rebase... undo called off, a Git object, for Redo
   afterTree?: string;                                      // once done: the undone paths as undo left them
   receiptBefore?: { id: ReceiptId; review: Thread["review"] };  // the thread's Receipt before, when undo went back to an earlier one
   state: "running" | "done" | "failed" /* nothing changed */ | "partial" | "interrupted" | "redone";
@@ -2297,9 +2297,10 @@ interface PlanTickPreview {                                // a pure read: pins 
     `needsReview` is absent, whether or not it has `replacedScripts`. A base run is never a verdict on an attempt:
     it isn't counted in Desk entries, in a hand-off's briefing or in "checks passed".
 - **Undo this turn** (`turn.undo`, decisions/0010) puts the thread's checkout files back as they were when a
-  finished turn started, using the engine's own snapshots: it never resets, commits or moves HEAD or the
-  branch, and leaves Git's index as it is, unless an unfinished merge that one of the undone turns began is there:
-  that is called off, and Redo brings it back (GIT-056; a merge begun before or outside the turns stays). Undoing an earlier turn undoes every later turn's changes too.
+  finished turn started, using the engine's own snapshots: it never commits or moves HEAD or the
+  branch, and leaves Git's index as it is, unless a merge, rebase, cherry-pick or revert that one of the undone turns
+  began is unfinished: that is called off (after a rebase HEAD is its branch again), and Redo brings it back (GIT-056;
+  one begun before or outside the turns stays). Undoing an earlier turn undoes every later turn's changes too.
   Only paths the thread's own turns changed (start → end snapshot) go back; anything else that changed since
   (`kept`: a hand edit, another task's output) stays. A path that a turn changed and that was also changed
   outside the turns is undone too, and the preview marks it `edited`. Before touching a file it pins an
@@ -2319,7 +2320,7 @@ interface PlanTickPreview {                                // a pure read: pins 
   stale under the usual freshness rules. The agent isn't told; the conversation stays as it is. **`turn.redo`** takes the thread's last undo (`notLatest` otherwise) back to
   its backup while no turn has run since (`laterTurn`), refusing like `turn.undo` when busy and with
   `filesChanged` once a file undo changed was edited since, so Redo never overwrites newer edits, and with
-  `cantRedo` when the merge the undo called off can't come back (HEAD moved, say). The undo
+  `cantRedo` when the merge (or rebase, cherry-pick, revert) the undo called off can't come back (HEAD moved, say). The undo
   notice becomes `redone`, a `redo` notice follows, and the thread returns to the Receipt from before the undo
   (`receiptBefore`) unless HEAD moved since.
 - **Land** (`land.*`, capability `land`, decisions/0010, M4.8) takes a kept attempt in its own worktree to

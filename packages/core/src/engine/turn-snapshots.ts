@@ -68,9 +68,9 @@ async function pin(
   const c = step.view.checkout;
   if (!isGitCheckout(step.view) || !c || !isResolved(c)) return { id: null, nested: NONE };
   try {
-    const [snap, merging] = await Promise.all([
+    const [snap, operation] = await Promise.all([
       io.ports.git.snapshot(c.path, kind, { nested: at !== null }),
-      at && io.ports.git.merging(c.path),
+      at && io.ports.git.operation(c.path),
     ]);
     if (!snap.head) return { id: null, nested: NONE };
     const id = step.env.next("SnapshotId");
@@ -81,7 +81,7 @@ async function pin(
         kind,
         head: snap.head,
         tree: snap.tree,
-        merging,
+        merging: operation,
         captured_at: step.at,
       }),
     );

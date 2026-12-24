@@ -128,7 +128,8 @@ function UndoDialog({
     const r = await u.undo();
     if (!r) return;
     onClose();
-    const what = r.files > 0 ? `Undid ${count(r.files, "file")}` : "Called off the merge";
+    const what =
+      r.files > 0 ? `Undid ${count(r.files, "file")}` : `Canceled the ${p?.callsOff ?? "merge"}`;
     toast({ text: `${what}. Redo is on its note in the thread.` });
   };
   return (
@@ -152,7 +153,7 @@ function UndoDialog({
           <Button
             variant="key"
             busy={u.undoing}
-            disabled={!p || p.blocked !== null || (files === 0 && !p.callsOffMerge) || u.undoing}
+            disabled={!p || p.blocked !== null || (files === 0 && !p.callsOff) || u.undoing}
             onClick={() => void go()}
           >
             {files > 0 ? `Undo ${count(files, "file")}` : "Undo"}
@@ -193,7 +194,7 @@ function Preview({ p }: { p: UndoPreview }) {
       {p.totalFiles === 0 ? (
         <p className={styles.quiet}>
           The files are already as they were before it
-          {p.callsOffMerge ? "." : ", so there's nothing to undo."}
+          {p.callsOff ? "." : ", so there's nothing to undo."}
         </p>
       ) : (
         <div className={styles.section}>
@@ -238,18 +239,21 @@ function Preview({ p }: { p: UndoPreview }) {
           </span>
         </p>
       )}
-      {p.callsOffMerge && (
+      {p.callsOff && (
         <p className={styles.note}>
           <Icon name="info" className={styles.glyph} />
           <span>
-            A merge that began here isn't finished. Undo calls it off in Git; Redo brings it back.
+            {p.laterTurns > 0 ? "These turns" : "This turn"} started a Git {p.callsOff} and didn't
+            finish it. Undo cancels the {p.callsOff} too; Redo brings it back.
           </span>
         </p>
       )}
       {p.headMoved && (
         <p className={styles.note}>
           <Icon name="info" className={styles.glyph} />
-          <span>Commits made since then stay. Undo changes only the files.</span>
+          <span>
+            Commits made since then stay.{p.callsOff ? "" : " Undo changes only the files."}
+          </span>
         </p>
       )}
     </>

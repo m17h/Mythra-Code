@@ -184,17 +184,17 @@ export interface GitPort {
   ): Promise<{ tree: string; changed: number }>;
   /** A merge (or a rebase, cherry-pick, revert) begun there and not finished, or conflicts left; else null. */
   unfinished?(path: string): Promise<{ what: string | null; conflicts: string[] } | null>;
-  /** The commits a merge under way there is merging in, or "". */
-  merging(path: string): Promise<string>;
-  /** Undo of a turn that began a merge: writes it down for `returnMerge`, and gives the id. */
-  saveMerge(path: string): Promise<string>;
-  /** Git forgets the merge of `merging`, and its index is HEAD's again. Touches no file. */
-  callOffMerge(path: string, merging: string): Promise<void>;
+  /** The merge, rebase, cherry-pick or revert under way there, as text that's the same until it ends, or "". */
+  operation(path: string): Promise<string>;
+  /** Undo of a turn that began one: writes it down for `returnOperation`, and gives the Git object. */
+  saveOperation(path: string): Promise<string>;
+  /** Git forgets `operation`, and its index is HEAD's again (a rebase's: its branch's). Touches no file. */
+  callOff(path: string, operation: string): Promise<void>;
   /**
-   * Redo: what puts a saved merge back, to call once the files are. Null when it's still under way. A
+   * Redo: what puts a saved one back, to call once the files are. Null when it's still under way. A
    * GitError `invalid` means it can't be, and nothing changed.
    */
-  returnMerge(path: string, id: string): Promise<(() => Promise<void>) | null>;
+  returnOperation(path: string, object: string): Promise<(() => Promise<void>) | null>;
   /** `onto` with the paths that differ between `from` and `to` set as `to` has them. */
   applyChanges(path: string, o: { onto: string; from: string; to: string }): Promise<string>;
   /**

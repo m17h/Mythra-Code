@@ -2,8 +2,9 @@
 // undo pinned before touching anything. After a finished undo, the files it changed must still be
 // as it left them; otherwise Redo would overwrite edits made since, and it refuses. After an undo
 // that stopped partway or was cut short, every file it could have touched that differs from the
-// backup goes back. A merge the undo called off comes back too, or nothing does: without it, the
-// files would hold its conflicts as if they were work. Same lease and refusals as undo; a turn that ran since the undo ends Redo.
+// backup goes back. A merge or rebase (and so on) the undo called off comes back too, or nothing
+// does: without it, the files would hold its conflicts as if they were work. Same lease and refusals as
+// undo; a turn that ran since the undo ends Redo.
 import { isGitError } from "@mythra/git";
 import type { Item, ItemId, ThreadId, UndoRecord } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
@@ -109,12 +110,12 @@ async function receiptBefore(core: EngineCore, x: Redo): Promise<Standing | null
 /** Restores the backup where the undo changed things (see the header). */
 async function putBack(core: EngineCore, x: Redo): Promise<{ changed: number }> {
   const git = core.ports.git;
-  const { merge } = x.item.undo;
-  const returnMerge = merge ? await git.returnMerge(x.path, merge) : null;
+  const { merge: saved } = x.item.undo;
+  const putOperationBack = saved ? await git.returnOperation(x.path, saved) : null;
   const o = await toRestore(core, x);
   const restored = await git.restorePaths(x.path, o);
   try {
-    await returnMerge?.();
+    await putOperationBack?.();
   } catch (err) {
     await putFilesBack(git, x.path, { from: restored.tree, to: o.from, paths: o.paths }, err);
     throw err;
