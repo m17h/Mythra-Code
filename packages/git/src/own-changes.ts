@@ -2,7 +2,6 @@
 // them are in the way, found before anything runs, and the trees that hold exactly those files, as
 // they are on disk and as they are staged. Detection only reads. The trees are objects, made through an
 // index of Mythra's own, so neither the files nor the user's index change here.
-import { existsSync } from "node:fs";
 import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { storing } from "./add-all.ts";
@@ -14,6 +13,7 @@ import { toGitEnvPath } from "./paths.ts";
 import { locateRepo, readStatus } from "./repo.ts";
 import type { Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
+import { underWay } from "./under-way.ts";
 
 /** `untracked`: Git doesn't have it yet. `ignored`: it's told not to, and shows it nowhere. */
 export type OwnChangeKind = "edited" | "deleted" | "untracked" | "ignored";
@@ -98,8 +98,7 @@ export async function ownChanges(
   for (const p of await ignoredInTheWay(git, root, moves, at)) {
     if (!inTheWay.has(p) && !others.has(p)) inTheWay.set(p, { path: p, kind: "ignored" });
   }
-  const half = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
-  if (half.some((name) => existsSync(path.join(gitDir, name)))) stuck = { as: "merging" };
+  if (underWay(gitDir)) stuck = { as: "merging" };
   return {
     inTheWay: [...inTheWay.values()].sort((a, b) => (a.path < b.path ? -1 : 1)),
     others: [...others].filter((p) => !inTheWay.has(p)).sort(),

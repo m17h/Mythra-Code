@@ -177,6 +177,75 @@ describe("undo this turn", () => {
     expect((await undoNotices(threadId))[0]?.undo?.state).toBe("redone");
   });
 
+  it("leaves what's left to keep and land: the Receipt from before the undone turn, and its commit", async () => {
+    const projectId = await start(3);
+    const { threadId } = await h.thread(projectId, "claude", "Add one");
+    const keep = async (receiptId: string) => {
+      const args = { threadId, receiptId, message: "Keep" };
+      return h.dispatch("attempt.keep", args, { expectRev: (await snap(threadId)).thread.rev });
+    };
+    const undo = async (turnId: string) => {
+      const { previewId } = await preview(threadId, turnId);
+      expect(failure(await call("turn.undo", { threadId, turnId, previewId }))).toBe("ok");
+    };
+    /** The file each turn's Receipt adds, for the thread's latest, and where its review stands. */
+    const stands = async () => {
+      const { thread, latestReceipt } = await snap(threadId);
+      expect(latestReceipt?.id).toBe(thread.latestReceiptId);
+      return `${latestReceipt?.files.at(-1)?.path} ${thread.review}`;
+    };
+    await agentTurn(threadId, { "1.txt": "one\n" });
+    await h.ok("turn.send", { threadId, input: { text: "Add two" } });
+    const second = await agentTurn(threadId, { "2.txt": "two\n" });
+    await undo(second.id);
+    expect(await stands()).toBe("1.txt unreviewed");
+    const notice = (await undoNotices(threadId)).at(-1);
+    expect(failure(await call("turn.redo", { threadId, itemId: notice?.id as string }))).toBe("ok");
+    expect(await stands()).toBe("2.txt unreviewed");
+
+    await undo(second.id);
+    const { latestReceipt } = await snap(threadId);
+    expect(failure(await keep(latestReceipt?.id as string))).toBe("ok");
+    expect(git(h.projectDir, "show", "--format=", "--name-only", "HEAD")).toBe("1.txt");
+
+    // Undone back to the kept commit, it's kept still.
+    await h.ok("turn.send", { threadId, input: { text: "Add three" } });
+    const third = await agentTurn(threadId, { "3.txt": "three\n" });
+    expect(await stands()).toBe("3.txt unreviewed");
+    await undo(third.id);
+    expect((await snap(threadId)).thread.review).toBe("kept");
+    expect(git(h.projectDir, "status", "--porcelain")).toBe("");
+  });
+
+  // quirk: GIT-054
+  it("Keep refuses while the agent's merge has conflicts, or is resolved and not committed", async () => {
+    const projectId = await start(2, { files: { "a.txt": "a\n" } });
+    git(h.projectDir, "checkout", "-q", "-b", "side");
+    write({ "a.txt": "side\n" });
+    git(h.projectDir, "commit", "-q", "-am", "side");
+    git(h.projectDir, "checkout", "-q", "main");
+    write({ "a.txt": "main\n" });
+    git(h.projectDir, "commit", "-q", "-am", "main");
+    const head = tipOf(h.projectDir);
+    const { threadId } = await h.thread(projectId, "claude", "Merge side");
+    const kept = async () => {
+      const { thread, latestReceipt } = await snap(threadId);
+      const args = { threadId, receiptId: latestReceipt?.id, message: "Merge" };
+      return h.dispatch("attempt.keep", args, { expectRev: thread.rev });
+    };
+    await until(async () => (await snap(threadId)).requests.find((r) => r.state === "open"));
+    expect(() => git(h.projectDir, "merge", "side")).toThrow();
+    await agentTurn(threadId, {});
+    expect(await kept()).toMatchObject({ error: { message: expect.stringMatching(/a\.txt/) } });
+    await h.ok("turn.send", { threadId, input: { text: "Resolve it" } });
+    await until(async () => (await snap(threadId)).requests.find((r) => r.state === "open"));
+    write({ "a.txt": "both\n" });
+    git(h.projectDir, "add", "a.txt");
+    await agentTurn(threadId, {});
+    expect(failure(await kept())).toMatchObject({ details: { state: "unfinished" } });
+    expect(tipOf(h.projectDir)).toBe(head);
+  });
+
   it("changes nothing once the files moved on: a stale preview, or a redo over newer edits", async () => {
     const projectId = await start(1);
     const { threadId } = await h.thread(projectId, "claude", "Edit the notes");

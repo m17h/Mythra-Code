@@ -1,6 +1,6 @@
 // Undo this turn (decisions/0010, protocol.md §6 "Undo this turn").
 import { z } from "zod";
-import { SnapshotId, ThreadId, TurnId } from "../ids.ts";
+import { ReceiptId, SnapshotId, ThreadId, TurnId } from "../ids.ts";
 import { Count, GitOid } from "../primitives.ts";
 
 export const UNDO_LIMITS = {
@@ -21,6 +21,10 @@ export const UndoRecord = z.object({
   backupSnapshotId: SnapshotId,
   /** Once `done`: the undone files as undo left them. Redo refuses once any of them changed. */
   afterTree: GitOid.optional(),
+  /** The thread's Receipt before the undo, when undo went back to an earlier one: Redo returns to it. */
+  receiptBefore: z
+    .object({ id: ReceiptId, review: z.enum(["unreviewed", "reviewed", "kept", "discarded"]) })
+    .optional(),
   state: z.enum(["running", "done", "failed", "partial", "interrupted", "redone"]),
 });
 export type UndoRecord = z.infer<typeof UndoRecord>;

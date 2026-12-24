@@ -47,15 +47,14 @@ export const threadsNamed = (ids: readonly string[]): Threads => ({
 const filesSql = (t: Threads) => `
   SELECT t.id AS thread_id, t.checkout_id, c.path, json_extract(c.doc, '$.removedAt') AS removed_at,
     CASE WHEN json_extract(c.doc, '$.removedAt') IS NOT NULL THEN
-      (SELECT json_extract(doc, '$.tree') FROM receipts WHERE thread_id = t.id
-        ORDER BY created_at DESC, id DESC LIMIT 1) END AS last_tree
+      (SELECT json_extract(doc, '$.tree') FROM receipts
+        WHERE id = json_extract(t.doc, '$.latestReceiptId')) END AS last_tree
   FROM threads t LEFT JOIN checkouts c ON c.id = t.checkout_id AND c.kind != 'conversationOnly'
   WHERE t.id IN (${t.ids})`;
 
-const latestReceipts = (t: Threads) => `
-  SELECT id FROM (SELECT id, row_number() OVER
-      (PARTITION BY thread_id ORDER BY created_at DESC, id DESC) AS n
-    FROM receipts WHERE thread_id IN (${t.ids})) WHERE n = 1`;
+/** The thread's own word for it: an undo goes back to an earlier one. */
+const latestReceipts = (t: Threads) =>
+  `SELECT json_extract(doc, '$.latestReceiptId') FROM threads WHERE id IN (${t.ids})`;
 
 /** Check runs with what their check is now. */
 const RUNS = `SELECT r.doc, d.version AS check_version, d.state AS check_state

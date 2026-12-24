@@ -7,6 +7,7 @@ import { lstat, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { FileStatus } from "./diffs.ts";
 import { GitError } from "./errors.ts";
+import { setIndexEntries } from "./keep.ts";
 import { splitNul } from "./parse.ts";
 import { toGitEnvPath } from "./paths.ts";
 import { locateRepo, readHead } from "./repo.ts";
@@ -125,8 +126,36 @@ export async function restorePaths(
       await putBack(git, cwd, tmp, o.from, changes, err);
       throw err;
     }
+    await freshStats(git, cwd, changes);
     return { tree: target, changes, skipped };
   });
+}
+
+/**
+ * quirk: GIT-055
+ * Where Git writes other line endings than the file had, its size is no longer the one in the index, and
+ * Git then calls it modified without reading it, whatever `--refresh` says. So the entries that are
+ * exactly what was restored are set again, as they are, which makes Git look. What's staged stays
+ * staged. A failure only leaves such a file listed as modified.
+ */
+async function freshStats(git: Git, cwd: string, changes: TreeChange[]): Promise<void> {
+  const restored = new Map(changes.filter((c) => !absentOn(c, "new")).map((c) => [c.path, c]));
+  if (restored.size === 0) return;
+  try {
+    const off = await git.run(["diff-files", "-z", "--name-only"], { cwd });
+    const listed = new Set(splitNul(off.stdout).map((b) => b.toString("utf8")));
+    if (![...restored.keys()].some((p) => listed.has(p))) return;
+    const staged = splitNul((await git.run(["ls-files", "-s", "-z"], { cwd })).stdout);
+    const same = staged.flatMap((b) => {
+      const [, mode, oid, stage, file = ""] =
+        /^(\d+) (\w+) (\d)\t(.*)$/s.exec(b.toString("utf8")) ?? [];
+      const c = listed.has(file) && stage === "0" ? restored.get(file) : undefined;
+      return c && c.newMode === mode && c.newOid === oid ? [`${mode} ${oid}\t${file}`] : [];
+    });
+    if (same.length > 0) await setIndexEntries(git, cwd, same);
+  } catch {
+    // The files are right either way.
+  }
 }
 
 /** After a failed write: the paths go back as `from` had them, or `restore-partial` is thrown. */
