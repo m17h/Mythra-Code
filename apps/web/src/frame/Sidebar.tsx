@@ -22,7 +22,8 @@ import { ProjectList } from "./ProjectList.tsx";
 import { ProjectsGlide } from "./projectsGlide.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import styles from "./Sidebar.module.css";
-import { useFrame } from "./state.tsx";
+import { SidebarInbox } from "./SidebarInbox.tsx";
+import { useFrame, useSidebarPref } from "./state.tsx";
 
 /**
  * The sidebar (layout.md, rule 13: Astra's order): brand · New thread, Inbox, Add project ·
@@ -45,7 +46,8 @@ function SidebarBody() {
   const { pathname } = useLocation();
   const { chat } = useSearch({ strict: false }) as { chat?: boolean };
   const cover = useCover();
-  const { unseen } = useInbox();
+  const { unseen, rows, status: desk } = useInbox();
+  const [asInbox] = useSidebarPref("sidebarInbox");
   const { projects, status } = useProjects();
   const addProject = useAddProject();
   const settingsNav = useSettingsNav();
@@ -111,8 +113,18 @@ function SidebarBody() {
         </nav>
       )}
       <ProjectsGlide className={styles.list} ids={live ? own : null}>
-        <ProjectList />
-        <ChatList />
+        {/* Edit picks from the whole list, so there every thread is in its place. */}
+        {asInbox && !cleanup.editing ? (
+          <SidebarInbox rows={rows} ready={desk?.phase === "live"}>
+            <ProjectList elsewhere={rows.threads} />
+            <ChatList elsewhere={rows.threads} />
+          </SidebarInbox>
+        ) : (
+          <>
+            <ProjectList />
+            <ChatList />
+          </>
+        )}
       </ProjectsGlide>
       {cleanup.editing ? (
         <RemoveBar />

@@ -29,6 +29,17 @@ After a restart or a crash, two things can be held for you:
   [What the choices mean](threads.md#if-mythra-or-your-computer-stopped).
 - **Results** from helper agents. **Deliver** passes them to the agent. **Dismiss** lets them go.
 
+## Use the sidebar as your inbox
+
+Want to see what waits for you without opening the Inbox? Turn on **Use the sidebar as your inbox** in
+**Settings › General**. It's off until you do.
+
+- **Waiting for you** is then at the top of the sidebar: threads that need you, and finished ones you haven't seen.
+- **Working** is under it, folded. Press it to see the threads that work.
+- Every other thread stays under its project, or under **Chats**. A thread goes back there once you've dealt with it.
+
+The Inbox works the same either way.
+
 ## Use it without the mouse
 
 | Keys | What they do |

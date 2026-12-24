@@ -1,7 +1,8 @@
 /**
  * What the frame remembers across threads and restarts (layout.md › Resizing): the sidebar and the
- * Agents panel open or hidden (Agents starts hidden on first run), the three resizable sizes
- * (globally), and each thread's drawer, open or not and on which tab.
+ * Agents panel open or hidden (Agents starts hidden on first run), whether the sidebar is the inbox
+ * (Settings › General), the three resizable sizes (globally), and each thread's drawer, open or not
+ * and on which tab.
  *
  * Kept in this webview's localStorage: it's this window's furniture, not engine state. Anything
  * unreadable falls back to the defaults, so a bad value can never break the frame.
@@ -14,6 +15,10 @@ export interface DrawerPref {
 export interface FramePrefs {
   sidebarOpen: boolean;
   agentsOpen: boolean;
+  /** The sidebar works as the inbox (sidebarInbox.ts). */
+  sidebarInbox: boolean;
+  /** Its Working group is unfolded. */
+  sidebarWorking: boolean;
   /** null: the token's default (`--sidebar-w`, `--agents-w`, `--drawer-h`). */
   sidebarW: number | null;
   agentsW: number | null;
@@ -25,6 +30,8 @@ export interface FramePrefs {
 const DEFAULT_PREFS: FramePrefs = {
   sidebarOpen: true,
   agentsOpen: false,
+  sidebarInbox: false,
+  sidebarWorking: false,
   sidebarW: null,
   agentsW: null,
   drawerH: null,
@@ -59,6 +66,8 @@ export function parsePrefs(raw: string | null): FramePrefs {
   return {
     sidebarOpen: bool(d.sidebarOpen, DEFAULT_PREFS.sidebarOpen),
     agentsOpen: bool(d.agentsOpen, DEFAULT_PREFS.agentsOpen),
+    sidebarInbox: bool(d.sidebarInbox, DEFAULT_PREFS.sidebarInbox),
+    sidebarWorking: bool(d.sidebarWorking, DEFAULT_PREFS.sidebarWorking),
     sidebarW: size(d.sidebarW),
     agentsW: size(d.agentsW),
     drawerH: size(d.drawerH),

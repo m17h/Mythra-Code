@@ -43,6 +43,12 @@ export function sidebarThreads(threads: readonly Thread[]): Thread[] {
     .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
 }
 
+export const NOWHERE: ReadonlySet<string> = new Set();
+
+/** A list's rows without the threads that are up in the sidebar's inbox meanwhile. */
+export const inPlace = (rows: Thread[], elsewhere: ReadonlySet<string>): Thread[] =>
+  elsewhere.size === 0 ? rows : rows.filter((t) => !elsewhere.has(t.id));
+
 /** Two letters for a project's tile: "mythra-code" → "mc", "agent relay" → "ar", "web" → "we". */
 export function initials(name: string): string {
   const words = name.split(/[\s\-_.]+/).filter(Boolean);

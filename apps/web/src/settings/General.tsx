@@ -13,6 +13,7 @@ import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { useProviders } from "../data/hooks.ts";
 import { errorText } from "../drawer/data.ts";
 import { openGuide } from "../frame/guide.ts";
+import { useSidebarPref } from "../frame/state.tsx";
 import { ModelPopover } from "../model-picker/ModelPopover.tsx";
 import { openSetupAgain, openTour } from "../onboarding/progress.ts";
 import { Button } from "../ui/Button.tsx";
@@ -274,6 +275,21 @@ function NotificationsGroup({ settings }: { settings: Settings | null }) {
   );
 }
 
+/** Kept with the sidebar's width and what's open, on this computer (frame/prefs.ts). */
+function SidebarGroup() {
+  const [on, set] = useSidebarPref("sidebarInbox");
+  return (
+    <Group title="Sidebar">
+      <Row
+        title="Use the sidebar as your inbox"
+        desc="Threads that need you, or finished and you haven't looked yet, move to the top. Working ones fold away. The rest stay under their projects, and the Inbox page stays as it is."
+      >
+        <Switch checked={on} label="Use the sidebar as your inbox" onChange={set} />
+      </Row>
+    </Group>
+  );
+}
+
 const SHOW_OPTIONS = [
   { value: "remaining", label: "Remaining" },
   { value: "used", label: "Used" },
@@ -344,11 +360,12 @@ export function General() {
     <>
       <SectionHead
         title="General"
-        sub="What closing the window does, how new threads get their names, what Mythra tells you, and how limits read."
+        sub="What closing the window does, how new threads get their names, what Mythra tells you, how the sidebar works, and how limits read."
       />
       <WindowGroup settings={settings} />
       <TitlesGroup settings={settings} />
       <NotificationsGroup settings={settings} />
+      <SidebarGroup />
       <UsageGroup />
       <HelpGroup />
     </>

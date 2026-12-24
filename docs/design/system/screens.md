@@ -521,6 +521,23 @@ thread, with Back.
   accent in the sidebar. At zero there's no number.
 - All its keys: [keyboard.md › Inbox](keyboard.md#inbox).
 
+### The sidebar as your inbox
+
+Settings › General › **Use the sidebar as your inbox**, off by default (decisions/0022, 10). Off, the sidebar is
+as layout.md has it. On, its list starts with the Inbox's threads, by the Inbox's own rules. The Inbox page, its row
+and its count stay as they are.
+
+- **Waiting for you:** what needs the user (oldest first), then what finished unseen (newest first). Rows have two
+  lines: glyph · title · age, and under it why it's here and its project ("Approval · acme-web"). The title is
+  `--text-1` and medium until the thread was seen. The tooltip has the whole title and the question or command.
+  A click opens the thread. **⋯** has Open Receipt, Mark as seen and Archive.
+- **Working**, folded behind a chevron, with its count. The app remembers when the user opens it. Folded, its head is
+  the current row while the thread on screen is inside it.
+- **A thread has one row.** While it's up here it's away from its project (or Chats); seen or answered, it goes back
+  there. Threads with nothing going on never move. With nothing waiting or working, only the projects are there.
+- **Edit** shows every thread in its project, so all of them can be picked.
+- Rows glide in and out like the Inbox's, and the projects make room.
+
 ## Search (Ctrl+K)
 
 The palette, also behind the sidebar's search button. With nothing typed: recent threads, the usual actions,
@@ -793,7 +810,8 @@ its settings has a "System" choice (decisions/0017).
 New in 2.0: "When I close the window" (Quit, the default, or Keep running in the tray), generated
 titles and their model ("Automatic · GPT-6 Luna" with that provider's logo until the user picks one;
 "Automatic · Off", with the reason in the hint, when nothing can write them), and the sub-agent guidance
-text box. General has **Help** near its end:
+text box. General has **Sidebar** after Notifications, one switch: [Use the sidebar as your
+inbox](#the-sidebar-as-your-inbox). It's kept on this computer, like the sidebar's width. General has **Help** near its end:
 "User guide", **Open user guide**; "Tour", **Take the tour**; "First-time setup", **Open setup** ([First run](#first-run)). The guide opens in the browser, also while the engine is away, and "User
 guide" is in Ctrl+K too (typing "help" finds it). General ends with **Updates** (decision 0015): the
 version, "Check for updates", and "Update to 2.0.1…" as the row's key button once there is one.

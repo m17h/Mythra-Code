@@ -30,6 +30,36 @@ export function inboxSections(entries: readonly DeskEntry[]): Sections {
   };
 }
 
+/** The Inbox as the sidebar's list shows it (Settings › General): a row per thread. */
+export interface ThreadRows {
+  /** What needs the user, then what finished unseen. */
+  waiting: DeskEntry[];
+  working: DeskEntry[];
+  /** Every thread in either, which has no second row in its project meanwhile. */
+  threads: ReadonlySet<string>;
+}
+
+/**
+ * The same sections in the same order, a thread at its first place only, however many entries it has.
+ * An entry without a thread has no row to be. `inFront` is the thread the user is looking at: work that
+ * ends there is seen, so it never blinks up here while the engine hears of it.
+ */
+export function threadRows(sections: Sections, inFront: string | null): ThreadRows {
+  const threads = new Set<string>();
+  const first = (entries: readonly DeskEntry[]) =>
+    entries.filter(({ threadId }) => {
+      if (!threadId || threads.has(threadId)) return false;
+      threads.add(threadId);
+      return true;
+    });
+  const finished = sections.finished.filter((e) => e.threadId !== inFront);
+  return {
+    waiting: first([...sections.needs, ...finished]),
+    working: first(sections.working),
+    threads,
+  };
+}
+
 /** What the sidebar counts. Finished work that was seen has no entry any more. */
 export const isUnseen = (e: DeskEntry): boolean =>
   e.kind === "finished" || (e.bucket === 1 && !e.seen);
