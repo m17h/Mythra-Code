@@ -2310,7 +2310,7 @@ interface PlanTickPreview {                                // a pure read: pins 
   (`child`: undo from the parent's thread), a turn without a start snapshot (`noSnapshot`), an unborn branch (`unborn`), nothing to change
   (`nothingToUndo`), a file changing mid-way (`filesChanged`) or a folder, link or ignored file in the way
   of a path (`inTheWay`); all of those change nothing. The thread then goes back to the Receipt of
-  the last turn before the undone ones (`latestReceiptId`, unreviewed), so what's left can be kept; when the files
+  the last turn that isn't undone (`latestReceiptId`, unreviewed), so what's left can be kept; when the files
   are exactly the kept commit, its review is `kept` again and it can land. It stays on the latest Receipt after its
   first turn is undone, and when a commit since the earlier Receipt means that one couldn't be kept. Check results read as
   stale under the usual freshness rules. The agent isn't told; the conversation stays as it is. **`turn.redo`** takes the thread's last undo (`notLatest` otherwise) back to

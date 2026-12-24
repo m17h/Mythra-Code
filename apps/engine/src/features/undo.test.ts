@@ -208,12 +208,12 @@ describe("undo this turn", () => {
     expect(failure(await keep(latestReceipt?.id as string))).toBe("ok");
     expect(git(h.projectDir, "show", "--format=", "--name-only", "HEAD")).toBe("1.txt");
 
-    // Undone back to the kept commit, it's kept still.
+    // Undone back to the kept commit, it's kept still, and not on the Receipt of the turn undone before.
     await h.ok("turn.send", { threadId, input: { text: "Add three" } });
     const third = await agentTurn(threadId, { "3.txt": "three\n" });
     expect(await stands()).toBe("3.txt unreviewed");
     await undo(third.id);
-    expect((await snap(threadId)).thread.review).toBe("kept");
+    expect(await stands()).toBe("1.txt kept");
     expect(git(h.projectDir, "status", "--porcelain")).toBe("");
   });
 

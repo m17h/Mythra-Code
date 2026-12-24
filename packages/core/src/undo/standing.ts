@@ -1,6 +1,6 @@
 // The Receipt a thread stands on after an undo. The latest one describes work that's gone from the files:
 // keeping it would commit what was just undone, and there would be no way to keep or land what's left.
-// So the thread goes back to the Receipt of the last turn before the undone ones, and it's kept again when
+// So the thread goes back to the Receipt of the last turn that isn't undone, and it's kept again when
 // the files are exactly the commit it was kept as. Redo returns to the Receipt from before.
 import type { Receipt, ReceiptId, Thread, ThreadId, Turn, UndoRecord } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
@@ -13,6 +13,11 @@ export interface Standing {
   review: Thread["review"];
   view: ReviewView;
 }
+
+/** Turn `t` was undone, by itself or with an earlier one, and that wasn't redone. */
+const UNDONE = `EXISTS (SELECT 1 FROM items i JOIN turns u ON u.id = json_extract(i.doc, '$.undo.turnId')
+  WHERE i.thread_id = t.thread_id AND i.type = 'notice' AND json_extract(i.doc, '$.undo.state') = 'done'
+    AND u.seq <= t.seq AND t.created_at < i.at)`;
 
 /**
  * Null: the thread stays on its latest Receipt. That's so for its first turn, and when a commit since
@@ -28,7 +33,8 @@ export async function receiptAfterUndo(
   const row = await core.store.get<{ id: string; head: string }>(
     `SELECT r.id, s.head FROM receipts r JOIN turns t ON t.id = r.turn_id
        JOIN snapshots s ON s.id = json_extract(r.doc, '$.snapshotId')
-     WHERE r.thread_id = ? AND t.seq < ? AND s.checkout_id = ? ORDER BY t.seq DESC LIMIT 1`,
+     WHERE r.thread_id = ? AND t.seq < ? AND s.checkout_id = ? AND NOT ${UNDONE}
+     ORDER BY t.seq DESC LIMIT 1`,
     [thread.id, turn.seq, thread.checkoutId],
   );
   if (!row) return null;
