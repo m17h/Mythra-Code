@@ -913,22 +913,31 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Removal condition: `git update-index --refresh` compares the content when the size differs.
 - Source: `packages/git/src/restore-paths.ts`
 
-### GIT-056 — Putting a merge's files back doesn't end the merge, and `git merge --abort` touches more than those
+### GIT-056 — Putting back the files of a merge, rebase, cherry-pick or revert doesn't end it, and `--abort` touches more than those
 - Status: active
 - Seen in: 2.0 (a live test, 2026-12-23), Git 2.53.0.windows.1
 - Symptom: Undoing a turn that ran `git merge` put its files back, but `MERGE_HEAD` and the unmerged index entries stayed.
-  Git went on merging into files that had none of it, and Keep refused from then on (GIT-054). `git merge --abort` isn't the way: it
-  resets the files itself, so edits that undo leaves alone could go with it.
-- Handling: Each turn's snapshots note the commits being merged in (`snapshots.merging`). Undo calls a merge off only when one of the
-  turns it undoes began it. The user's own stays: one from before the turn, one begun outside the turns, and any that
-  nobody noted (snapshots from before this version). Calling off is `git reset --mixed` after the files are back: it
-  forgets the merge, sets the index to HEAD and touches no file. Git starts a merge only when nothing is staged, so nothing of the
-  user's is unstaged. If Git refuses (a lock), the files go back as they were. Edits that `merge.autoStash` set aside end up in the stash list.
-  Before that, the merge (`MERGE_HEAD`, `MERGE_MSG`, `MERGE_MODE` and the index entries that differ from HEAD) is saved as a Git
-  object named in the undo's record, and Redo puts it back with the files. It refuses, with nothing changed, when HEAD moved,
-  something else is under way, or Git no longer has the object. A rebase, cherry-pick or revert that a turn began isn't called off.
+  Git went on merging into files that had none of it, and Keep refused from then on (GIT-054). The same goes for a rebase, a
+  cherry-pick and a revert. `--abort` isn't the way: it resets the files itself, so edits that undo leaves alone could go with it.
+- Handling: Each turn's snapshots note what's under way (`snapshots.merging`), as text that stays the same until it ends: the
+  commits merged in; for a rebase, the branch, where it was and what it goes onto; for several picks, where they began and the last one.
+  Undo calls it off only when one of the turns it undoes began it. The user's own stays: one from before the turn, one begun
+  outside the turns, and any that nobody noted (snapshots from before schema 20, which could miss a rebase, cherry-pick or revert).
+  - Calling off is `git reset --mixed` after the files are back: it forgets a merge or a single pick, sets the index to HEAD and touches
+    no file. The picks still to come go with `git cherry-pick --quit`; those already committed stay, as every commit does.
+  - A rebase works on a detached HEAD and moves its branch only at the end. So the index goes to where the branch is, HEAD to the
+    branch, and `git rebase --quit` ends it. The copies it made are left behind, as with `--abort`. If the branch moved, undo refuses.
+  - Git starts these only when nothing is staged, so nothing of the user's is unstaged. `git revert -n` is the exception: what was
+    staged before it is unstaged too, and Redo stages it again. If Git refuses (a lock), the files go back as they were. Edits that
+    `autoStash` set aside end up in the stash list.
+  - Before that, Git's notes (`MERGE_HEAD`, `sequencer`, `rebase-merge` and so on, and `refs/rewritten/`) and the index entries that
+    differ from where HEAD goes are saved as a Git object named in the undo's record, and Redo puts them back with the files. It
+    refuses, with nothing changed, when HEAD moved, something else is under way, or Git no longer has the object or the commits.
+  - `git am` isn't called off: Git keeps nothing that tells one from the next.
 - Proof: `apps/engine/src/features/undo.test.ts`, "calls off the merge an undone turn began, so what's left can be kept, and Redo
-  brings it back"; `packages/core/src/undo/plan.test.ts`.
+  brings it back" and "calls off the rebase an undone turn began, back on its branch, and after Redo it can be finished";
+  `packages/core/src/undo/plan.test.ts`. Tried by hand (2026-12-23): one pick and several, reverts, `--apply`, `--rebase-merges`,
+  `--autostash`, a linked worktree, a detached HEAD, and a calling off that was cut short.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
-- Source: `packages/git/src/merge-state.ts`, `packages/core/src/undo/plan.ts`
+- Source: `packages/git/src/call-off.ts`, `packages/core/src/undo/plan.ts`

@@ -272,14 +272,14 @@ describe("undo this turn", () => {
 
     const undo = async () => {
       const p = await preview(threadId, turn.id);
-      expect(p).toMatchObject({ callsOffMerge: true, staged: 0, kept: [] });
+      expect(p).toMatchObject({ callsOff: "merge", staged: 0, kept: [] });
       const args = { threadId, turnId: turn.id, previewId: p.previewId };
       expect(failure(await call("turn.undo", args))).toBe("ok");
       expect(now()).toMatchObject({ status: "?? 1.txt", merging: null });
       return (await undoNotices(threadId)).at(-1);
     };
     const notice = await undo();
-    expect(notice?.text).toContain("The merge it began was called off.");
+    expect(notice?.text).toContain("The unfinished merge was canceled too.");
     const redo = { threadId, itemId: notice?.id as string };
     expect(failure(await call("turn.redo", redo))).toBe("ok");
     expect(now()).toEqual(merging);
@@ -290,6 +290,49 @@ describe("undo this turn", () => {
     const kept = await h.dispatch("attempt.keep", keep, { expectRev: thread.rev });
     expect(failure(kept)).toBe("ok");
     expect(git(h.projectDir, "show", "--format=", "--name-only", "HEAD")).toBe("1.txt");
+  });
+
+  // quirk: GIT-056
+  it("calls off the rebase an undone turn began, back on its branch, and after Redo it can be finished", async () => {
+    const projectId = await start(1, { files: { "a.txt": "a\n" } });
+    git(h.projectDir, "checkout", "-q", "-b", "side");
+    write({ "a.txt": "side\n" });
+    git(h.projectDir, "commit", "-q", "-am", "side");
+    git(h.projectDir, "checkout", "-q", "main");
+    write({ "a.txt": "main\n" });
+    git(h.projectDir, "commit", "-q", "-am", "main");
+    git(h.projectDir, "checkout", "-q", "side");
+    const { threadId } = await h.thread(projectId, "claude", "Rebase on main");
+    await until(async () => (await snap(threadId)).requests.find((r) => r.state === "open"));
+    expect(() => git(h.projectDir, "rebase", "main")).toThrow();
+    const turn = await agentTurn(threadId, {});
+    const now = () => ({
+      status: git(h.projectDir, "status", "--porcelain", "--branch"),
+      todo: read(".git/rebase-merge/done"),
+      conflict: read("a.txt"),
+    });
+    const rebasing = now();
+    expect(rebasing.status).toBe("## HEAD (no branch)\nUU a.txt");
+
+    const p = await preview(threadId, turn.id);
+    expect(p).toMatchObject({ callsOff: "rebase", headMoved: false });
+    const args = { threadId, turnId: turn.id, previewId: p.previewId };
+    expect(failure(await call("turn.undo", args))).toBe("ok");
+    expect(now()).toEqual({ status: "## side", todo: null, conflict: "side\n" });
+
+    const redo = { threadId, itemId: (await undoNotices(threadId)).at(-1)?.id as string };
+    git(h.projectDir, "checkout", "-q", "--detach");
+    expect(failure(await call("turn.redo", redo))).toMatchObject({
+      details: { state: "cantRedo" },
+    });
+    expect(now()).toMatchObject({ todo: null, conflict: "side\n" });
+    git(h.projectDir, "checkout", "-q", "side");
+    expect(failure(await call("turn.redo", redo))).toBe("ok");
+    expect(now()).toEqual(rebasing);
+    write({ "a.txt": "both\n" });
+    git(h.projectDir, "add", "a.txt");
+    git(h.projectDir, "-c", "core.editor=true", "rebase", "--continue");
+    expect(git(h.projectDir, "log", "--format=%s", "side")).toMatch(/^side\nmain\n/);
   });
 
   it("changes nothing once the files moved on: a stale preview, or a redo over newer edits", async () => {

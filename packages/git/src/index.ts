@@ -3,6 +3,15 @@
 
 export { betweenCommits } from "./between-commits.ts";
 export { type Branches, branchTip, readBranches, shortBranch } from "./branches.ts";
+export {
+  callOffOperation,
+  headOnceCalledOff,
+  type OperationKind,
+  operationKind,
+  operationUnderWay,
+  returnOperation,
+  saveOperation,
+} from "./call-off.ts";
 export { type CloneProgress, cloneRepository } from "./clone.ts";
 export { type CommittedChanges, commitChanges } from "./commit-changes.ts";
 export {
@@ -60,7 +69,6 @@ export {
 } from "./land.ts";
 export { type Latest, latestOf } from "./latest.ts";
 export type { LeftOut } from "./left-out.ts";
-export { callOffMerge, mergeUnderWay, returnMerge, saveMerge } from "./merge-state.ts";
 export { mergedInto } from "./merged.ts";
 export { changedNested, type NestedRepos, readNested } from "./nested.ts";
 export { runNetwork, withGitHub, withTrust } from "./network.ts";
