@@ -640,7 +640,7 @@ Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents
 - [x] M5.4 Tick after landing, on the base branch, revalidating the item first. Show the patch and require a decision if anything is ambiguous.
 
 ### M7 · Release 2.0
-Order (decisions/0014): every PC item and M4, M5 first; then Morgan's test (M7.8); then the Mac items (M0.9, M1.9 on the Mac, M3.8, M7.4); then M7.9 and M7.10 on Morgan's word. 2.0 is published for macOS and Windows at the same time (Morgan, 2026-12-23): the Mac items must leave the Mac build running as well as the PC's before M7.10.
+Order (decisions/0014): every PC item and M4, M5 first; then Morgan's test (M7.8); then the Mac items (M0.9, M1.9 on the Mac, M3.8, M7.4); then M7.9 and M7.10 on Morgan's word. 2.0 is published for macOS and Windows at the same time (Morgan, 2026-12-23): the Mac items must leave the Mac build running as well as the PC's before M7.10. The oldest macOS is 14.5 (Morgan, 2026-12-24, [0022](../decisions/0022-agents-across-threads-and-the-inbox.md)).
 Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told to reinstall.
 
 - ~~M7.1 Import 1.x automatically on first run~~ Dropped by decisions/0011; M3.33 removes the importer.
@@ -705,6 +705,13 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] H2 Signing in to GitHub in Mythra is enough for everything: push, pull requests and merging them, publishing an existing project, and cloning a repository as a new project; LFS files upload when Land pushes.
   - [x] H3 Every project is a Git repository, set up by Mythra when needed; a new thread starts from the latest code on GitHub, warns about uncommitted changes, and can start from a chosen branch.
   - [x] H4 Land notices the user's own uncommitted edits before running checks and offers to commit them or set them aside.
+  - Asked for by Morgan, 2026-12-24 ([0022](../decisions/0022-agents-across-threads-and-the-inbox.md)); tested on Windows, the Mac checked once at release:
+  - [ ] I1 Agent Relay's logo next to its name in Settings › Agent Relay.
+  - [ ] I2 When the user asks, an agent can start agents in other threads, which can have sub-agents of their own.
+  - [ ] I3 When the user asks about another thread, an agent can find and read it.
+  - [ ] I4 The transcript shows the agents working for the thread, as many as fit, with a count of the rest.
+  - [ ] I5 The Inbox lists threads that need the user (questions, approvals) or finished unseen, drops them once seen anywhere or working again, has a closed-by-default Working section with every working thread, and the sidebar's Inbox shows the unseen count.
+  - [ ] I6 Settings limit sub-agents working at once per thread and on the whole machine, to any number or none.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
   - At release, refresh the README, release notes and user guide, Mythra Work's info tab about Mythra Code, and the mythra.work website (Morgan, 2026-12-23).

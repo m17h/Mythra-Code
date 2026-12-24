@@ -1,0 +1,29 @@
+# 0022 · Agents across threads, the Inbox, and the macOS floor
+
+- **Status:** accepted
+- **Date:** 2026-12-24
+- **Decided by:** Morgan, 2026-12-24. The details are the coordinator's and the agents', and Morgan may overrule
+  any of them.
+- **Changes:** screens.md (the transcript, the Inbox, Settings › Agents and Settings › Agent Relay); the engine's
+  tools for agents; the release order in PLAN.md M7
+
+## Decisions
+
+1. **macOS 14.5 or later.** 2.0 needs Safari 17.5's WebKit for its colours. Morgan accepts that a 1.x user on an
+   older macOS who updates gets a 2.0 that won't open until they update macOS; the release notes say so. No
+   bridge release.
+2. **More before release.** Morgan will add or adjust a few more things first. Visual checks and testing happen
+   on Windows, as before; the Mac is checked again once, when the release is ready.
+3. **I1 · Agent Relay's logo** next to its name in Settings › Agent Relay.
+4. **I2 · Agents start threads.** When the user asks, an agent in a thread can start agents in other threads,
+   and those can have sub-agents of their own.
+5. **I3 · Agents read other threads.** When the user asks about another thread, an agent can find and read it.
+6. **I4 · Agents at work in the chat.** The transcript shows the agents working for the thread. Past a certain
+   number it shows as many as fit and says how many more are running.
+7. **I5 · The Inbox lists what needs the user.** In the spirit of an inbox-style sidebar: a thread shows up when
+   it needs the user (a question, an approval) or has finished and the user hasn't seen it, and goes away while
+   it's working. Opening a finished thread anywhere, the sidebar included, takes it out. A "Working" section,
+   closed by default, lists every working thread. The Inbox entry in the sidebar shows how many items need the
+   user and haven't been seen.
+8. **I6 · Limits on sub-agents.** Settings set the most sub-agents working at once in one thread and on the whole
+   machine; any number, or no limit.
