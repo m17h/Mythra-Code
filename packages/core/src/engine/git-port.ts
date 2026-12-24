@@ -44,6 +44,7 @@ import {
   stagedPaths,
   syncIndexToKept,
   treeChanges,
+  unfinishedWork,
 } from "@mythra/git";
 import type { GitPort } from "./ports.ts";
 
@@ -151,6 +152,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
     async pruneSnapshots(repo, o) {
       return { deleted: (await pruneSnapshotRefs(git, repo, o)).deleted.length };
     },
+    unfinished: (p) => unfinishedWork(git, p),
     applyChanges: (p, o) => applyTreeChanges(git, p, o),
     treeChanges: (p, from, to) => treeChanges(git, p, from, to),
     stagedPaths: (p) => stagedPaths(git, p),

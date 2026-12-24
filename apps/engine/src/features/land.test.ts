@@ -33,6 +33,9 @@ it("lands on the branch the task started from, whatever is checked out by then",
   const p = await preview(a.threadId);
   expect(p).toMatchObject({ target: "main", merge: { available: true } });
   expect(p.mine).toBeUndefined();
+  // Not trusted, as a fresh clone: no check runs, which mustn't stop it.
+  const expectRev = await h.rev("projects", projectId);
+  await h.ok("project.trust", { projectId, trusted: false }, { expectRev });
   await land(a.threadId, "merge");
   await settled(a.threadId, "landed");
   expect(git(h.projectDir, "show", "main:new.txt")).toBe("from the attempt");

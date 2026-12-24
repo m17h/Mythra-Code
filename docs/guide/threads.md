@@ -119,7 +119,7 @@ A turn is one message from you, and everything the agent did with it. Point at y
 **Undo this turn**. Mythra lists the files that go back to how they were before that message. Later turns are
 undone too. Changed your mind? Press **Redo**.
 
-Only files go back. The conversation stays, and the agent isn't told, so mention it in your next message.
+What's left can be kept and landed as usual. Only files go back. The conversation stays, and the agent isn't told, so mention it in your next message.
 
 ## Continue with another provider
 

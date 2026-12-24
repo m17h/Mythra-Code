@@ -286,6 +286,16 @@ export class ThreadStep {
     this.view.review = withReceipt(r, runs, this.view.review ?? EMPTY_REVIEW);
   }
 
+  /** An undo or a redo went back to another Receipt of the thread: it's the latest now. */
+  receiptIs(r: Receipt, review: Thread["review"], view: ReviewView): void {
+    this.tx.change({ op: "upsert", ref: { type: "receipt", id: r.id }, value: r }, [
+      `thread:${r.threadId}`,
+      `task:${r.taskId}`,
+    ]);
+    this.view.thread = { ...this.view.thread, latestReceiptId: r.id, review };
+    this.view.review = view;
+  }
+
   /** A generated title replaces the first-message one (M3.22); the caller checked it may. */
   setGeneratedTitle(title: string): void {
     this.view.thread = { ...this.view.thread, title, titleSource: "generated" };

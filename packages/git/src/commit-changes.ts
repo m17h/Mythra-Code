@@ -2,8 +2,6 @@
 // commit on the branch that's checked out. New files are looked at as in a first commit (left-out.ts):
 // what looks like a secret, is very large or is a repository of its own stays uncommitted, and is reported.
 // Runs no hook and pushes nothing.
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { shortBranch } from "./branches.ts";
 import { GitError } from "./errors.ts";
 import type { GitIdentity } from "./identity.ts";
@@ -12,6 +10,7 @@ import { type LeftOut, sortFiles, withoutSecretText } from "./left-out.ts";
 import { locateHead, readStatus } from "./repo.ts";
 import type { Git } from "./run.ts";
 import { captureTrees } from "./snapshots.ts";
+import { underWay } from "./under-way.ts";
 
 export interface CommittedChanges {
   commit: string;
@@ -22,15 +21,6 @@ export interface CommittedChanges {
   /** False when the commit is made but Git's index couldn't be set to it (GIT-023). */
   indexReset: boolean;
 }
-
-/** What Git leaves in its folder while the user is in the middle of something. */
-const UNDER_WAY: readonly (readonly [string, string])[] = [
-  ["MERGE_HEAD", "a merge"],
-  ["rebase-merge", "a rebase"],
-  ["rebase-apply", "a rebase"],
-  ["CHERRY_PICK_HEAD", "a cherry-pick"],
-  ["REVERT_HEAD", "a revert"],
-];
 
 /** The untracked files a commit nobody reviewed shouldn't take. */
 async function heldBack(git: Git, cwd: string): Promise<LeftOut[]> {
@@ -52,9 +42,9 @@ export async function commitChanges(
     throw new GitError("head-moved", `The folder isn't on ${o.branch} any more.`);
   }
   if (!head) throw new GitError("invalid", "This repository has no commits yet.");
-  const busy = UNDER_WAY.find(([file]) => existsSync(path.join(loc.gitDir, file)));
+  const busy = underWay(loc.gitDir);
   if (busy) {
-    throw new GitError("invalid", `Git is in the middle of ${busy[1]} here. Finish that first.`);
+    throw new GitError("invalid", `Git is in the middle of ${busy} here. Finish that first.`);
   }
   const leftOut = await heldBack(git, cwd);
   const live = (await captureTrees(git, loc)).tree;

@@ -29,7 +29,7 @@ import { acquireGitOp } from "../engine/git-ops.ts";
 import { tickAfterLand } from "../plans/tick.ts";
 import { advanceBranch, checkoutAt, folderOfBranch } from "./branch.ts";
 import { type Cleanup, type CleanupTarget, cleanUp } from "./cleanup.ts";
-import { ACTIVE_LAND, type Landable, landable, prFacts } from "./facts.ts";
+import { ACTIVE_LAND, type Landable, landable, landCheckNames, prFacts } from "./facts.ts";
 import { commitMine, withMineAside } from "./mine.ts";
 import { openPullRequest } from "./open-pr.ts";
 import {
@@ -265,7 +265,9 @@ export class LandJob {
   /** The project's approved checks on exactly what lands; false once a failure stopped Land. */
   async checks(commit: string, merged: string | null): Promise<boolean> {
     await this.update({ state: "checking", step: "checks", commit });
-    const run = this.core.ports.features.checks.landChecks;
+    // The ones the preview named: none in a project that isn't trusted.
+    const named = await landCheckNames(this.core, this.x.view);
+    const run = named.length > 0 ? this.core.ports.features.checks.landChecks : undefined;
     const tree = await treeOf(this.git, this.x.repo, commit);
     const results = run ? await run({ threadId: this.x.view.thread.id, tree }) : [];
     const failed = results.filter((r) => r.status !== "passed").map((r) => r.name);

@@ -881,3 +881,34 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1, git-lfs 3.7.1
 - Removal condition: Git can run a command without a repository's own config.
 - Source: `packages/git/src/private-repo.ts`, `packages/git/src/network-config.ts`, `packages/git/src/network.ts`
+
+### GIT-054 — A merge begun and not finished leaves a tree that looks like work to commit
+- Status: active
+- Seen in: 2.0 (a live test against GitHub, 2026-12-23), Git 2.53.0.windows.1
+- Symptom: An agent ran `git merge main`, met a conflict and stopped there. The files then hold `<<<<<<<` marks and the
+  checkout has `MERGE_HEAD` and unmerged index entries, but a commit made from a tree (`commit-tree`) knows of none of it:
+  Keep committed the marks as if they were the work, with one parent, so the merge was lost as well. Setting the index to
+  that commit cleared the conflicts, and Git said "All conflicts fixed but you are still merging".
+- Handling: Keep first looks for what Git leaves while something is under way (`MERGE_HEAD`, `rebase-merge`, `rebase-apply`,
+  `CHERRY_PICK_HEAD`, `REVERT_HEAD` in the checkout's own Git folder) and for unmerged paths, and refuses (`unfinished`),
+  naming the files. A merge that's resolved but not committed is refused too: its commit needs both parents.
+- Proof: `apps/engine/src/features/undo.test.ts`, "Keep refuses while the agent's merge has conflicts, or is resolved and not
+  committed".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/under-way.ts`, `packages/core/src/engine/keep.ts`
+
+### GIT-055 — A file written back with other line endings stays "modified", and `--refresh` doesn't help
+- Status: active
+- Seen in: 2.0 (a live test, 2026-12-23), Git 2.53.0.windows.1 with its default `core.autocrlf=true`
+- Symptom: The agent writes `\n`, and Keep records that size in the index. Undo has Git write the file (GIT-013), which gives
+  it `\r\n`. The size in the index is now another one, and Git takes that alone for a change: `git status` lists the file as
+  modified with an empty diff, also after `update-index --refresh`. Land then said the attempt has uncommitted changes.
+- Handling: After a restore, the restored files that Git lists as changed and whose index entry is exactly what was restored
+  get that same entry again. That drops the recorded size, so Git reads the file. Entries that differ (what's staged) aren't
+  touched, and a failure is ignored: the files are right either way.
+- Proof: `packages/git/src/restore-paths.test.ts`, "leaves no file listed as modified because its line endings came back as Git
+  writes them".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: `git update-index --refresh` compares the content when the size differs.
+- Source: `packages/git/src/restore-paths.ts`

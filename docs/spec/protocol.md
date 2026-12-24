@@ -1737,6 +1737,7 @@ interface UndoFile { path: string; change: "restore" | "remove" | "revert"; edit
 interface UndoRecord {                                     // on the undo notice, for Redo
   turnId: TurnId; backupSnapshotId: SnapshotId;            // the turn undone to; the tree just before the undo
   afterTree?: string;                                      // once done: the undone paths as undo left them
+  receiptBefore?: { id: ReceiptId; review: Thread["review"] };  // the thread's Receipt before, when undo went back to an earlier one
   state: "running" | "done" | "failed" /* nothing changed */ | "partial" | "interrupted" | "redone";
 }
 type ReviewRef = { kind: "finding"; findingId: FindingId } /* [M4.5] */ | { kind: "diffLine"; path: string; line: number; side: "old" | "new"; comment: string }
@@ -2232,7 +2233,8 @@ interface PlanTickPreview {                                // a pure read: pins 
   turn, no running check and the checkout lease free (`THREAD_BUSY` / `LEASE_BUSY` otherwise; a `shared`
   sub-agent still at work keeps the thread's own group holding it, `THREAD_BUSY`, lifecycle.md I-L6), the
   receipt to be the thread's latest (`INVALID_STATE notLatest`) and `HEAD == receipt snapshot head` in every
-  checkout (`INVALID_STATE headMoved`). It refuses when the live tree differs from the receipt's (`STALE_EVIDENCE`
+  checkout (`INVALID_STATE headMoved`). It refuses while a merge, rebase, cherry-pick or revert there isn't finished, or
+  conflicts are left (`INVALID_STATE unfinished`, GIT-054). It refuses when the live tree differs from the receipt's (`STALE_EVIDENCE`
   unless `acceptStale`). The commit runs no hooks, moves the branch by compare-and-set and is never pushed; a
   retry after a crash that finds the commit already made records it without committing again. It never
   makes an empty commit: a receipt with no changed files is refused (`INVALID_STATE nothingToKeep`), and
@@ -2307,12 +2309,15 @@ interface PlanTickPreview {                                // a pure read: pins 
   carry no `startSnapshotId`), and `INVALID_STATE` for a thread that isn't open, a sub-agent's thread
   (`child`: undo from the parent's thread), a turn without a start snapshot (`noSnapshot`), an unborn branch (`unborn`), nothing to change
   (`nothingToUndo`), a file changing mid-way (`filesChanged`) or a folder, link or ignored file in the way
-  of a path (`inTheWay`); all of those change nothing. Receipts and check results then read as stale
-  under the usual freshness rules (their tree no longer matches the live one). The agent isn't told; the
-  conversation stays as it is. **`turn.redo`** takes the thread's last undo (`notLatest` otherwise) back to
+  of a path (`inTheWay`); all of those change nothing. The thread then goes back to the Receipt of
+  the last turn that isn't undone (`latestReceiptId`, unreviewed), so what's left can be kept; when the files
+  are exactly the kept commit, its review is `kept` again and it can land. It stays on the latest Receipt after its
+  first turn is undone, and when a commit since the earlier Receipt means that one couldn't be kept. Check results read as
+  stale under the usual freshness rules. The agent isn't told; the conversation stays as it is. **`turn.redo`** takes the thread's last undo (`notLatest` otherwise) back to
   its backup while no turn has run since (`laterTurn`), refusing like `turn.undo` when busy and with
   `filesChanged` once a file undo changed was edited since, so Redo never overwrites newer edits. The undo
-  notice becomes `redone` and a `redo` notice follows.
+  notice becomes `redone`, a `redo` notice follows, and the thread returns to the Receipt from before the undo
+  (`receiptBefore`) unless HEAD moved since.
 - **Land** (`land.*`, capability `land`, decisions/0010, M4.8) takes a kept attempt in its own worktree to
   "my branch", the one its task started from (`LandPreview.target`): `merge` ("Merge into
   my branch") or `pr` ("Push and open a pull request", whose base is that branch's upstream on its GitHub

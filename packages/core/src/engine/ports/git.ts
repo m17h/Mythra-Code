@@ -182,6 +182,8 @@ export interface GitPort {
     path: string,
     o: { from: string; to: string; paths: readonly string[] },
   ): Promise<{ tree: string; changed: number }>;
+  /** A merge (or a rebase, cherry-pick, revert) begun there and not finished, or conflicts left; else null. */
+  unfinished?(path: string): Promise<{ what: string | null; conflicts: string[] } | null>;
   /** `onto` with the paths that differ between `from` and `to` set as `to` has them. */
   applyChanges(path: string, o: { onto: string; from: string; to: string }): Promise<string>;
   /**

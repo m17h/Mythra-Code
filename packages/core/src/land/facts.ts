@@ -253,7 +253,7 @@ export function attemptOf(v: ThreadView, branch: string): Landable | null {
 }
 
 /** The approved checks Land runs first (none in an untrusted project), by name. */
-async function landCheckNames(core: EngineCore, v: ThreadView): Promise<string[]> {
+export async function landCheckNames(core: EngineCore, v: ThreadView): Promise<string[]> {
   if (!v.project.trusted) return [];
   const checks = await approvedChecks(core.store, v.project.id, v.thread.taskId);
   return checks.map((d) => d.name);

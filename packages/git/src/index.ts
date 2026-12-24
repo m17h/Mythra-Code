@@ -116,6 +116,7 @@ export {
 } from "./snapshots.ts";
 export { type LockOptions, type LockRemoval, removeStaleLock } from "./stale-lock.ts";
 export { readTreeFiles } from "./tree-files.ts";
+export { type UnfinishedWork, unfinishedWork } from "./under-way.ts";
 export {
   createWorktree,
   listWorktrees,

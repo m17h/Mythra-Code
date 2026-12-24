@@ -78,9 +78,11 @@ export const reviewReads = (threadId: string) =>
   reviewReadsFor(":thread").map((read) => ({ ...read, params: { thread: threadId } }));
 
 /** Reads for every thread a subquery names (the Desk snapshot). */
-export function reviewReadsFor(threadIdsSql: string): { sql: string }[] {
-  const latest = `SELECT r.* FROM threads t JOIN receipts r
-      ON r.id = json_extract(t.doc, '$.latestReceiptId') WHERE t.id IN (${threadIdsSql})`;
+export function reviewReadsFor(
+  threadIdsSql: string,
+  latest = `SELECT r.* FROM threads t JOIN receipts r
+      ON r.id = json_extract(t.doc, '$.latestReceiptId') WHERE t.id IN (${threadIdsSql})`,
+): { sql: string }[] {
   return [
     { sql: `SELECT ${RECEIPT_COLUMNS} FROM (${latest})` },
     {

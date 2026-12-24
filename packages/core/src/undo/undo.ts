@@ -10,7 +10,8 @@
 // 5. A step settles the notice and frees the lease, with the command's receipt.
 // A failure settles the notice as `failed` (nothing changed) or `partial`; recovery marks one left
 // `running` as `interrupted`. Redo (redo.ts) puts the backup back. HEAD, the branch and Git's index
-// are never touched, and receipts and check results go stale by the usual freshness rules.
+// are never touched. The thread's Receipt is then the one of the work that's left (standing.ts); check
+// results go stale by the usual freshness rules.
 import { isGitError } from "@mythra/git";
 import type { Checkout, Item, ThreadId, TurnId, UndoRecord } from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
@@ -30,6 +31,7 @@ import {
   undoableTurn,
   undoRevision,
 } from "./plan.ts";
+import { receiptAfterUndo, type Standing, standOn } from "./standing.ts";
 import { quoteOf, undoWords } from "./words.ts";
 
 interface UndoArgs {
@@ -117,10 +119,21 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
     throw e.error;
   }
 
+  let standing: Standing | null = null;
+  try {
+    const at = { path: c.path, head: live.head, tree: restored.tree };
+    standing = await receiptAfterUndo(core, x.view.thread, x.turn, at);
+  } catch (err) {
+    core.log(`finding the Receipt after undoing ${x.turn.id} failed`, err);
+  }
   const r = await actor.step(async (s) => {
     await release(core, s);
     const done = { files: restored.changed, later: plan.laterTurns, kept: plan.kept.length };
-    settle(s, intent, "done", undoWords.done(q, done), restored.tree);
+    const before = standing ? standOn(s, standing) : null;
+    settle(s, intent, "done", undoWords.done(q, done), {
+      afterTree: restored.tree,
+      ...(before ? { receiptBefore: before } : {}),
+    });
     s.tx.result = { itemId: intent.id, files: restored.changed };
   }, ctx.cmd);
   return { tx: r.tx, commit: r.commit };
@@ -151,10 +164,10 @@ function settle(
   item: Item,
   state: UndoRecord["state"],
   text: string,
-  afterTree?: string,
+  done: Pick<UndoRecord, "afterTree" | "receiptBefore"> = {},
 ): void {
   if (item.type !== "notice" || !item.undo) return;
-  const undo = { ...item.undo, state, ...(afterTree ? { afterTree } : {}) };
+  const undo = { ...item.undo, state, ...done };
   s.updateItem({ ...item, text, undo });
 }
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { locateHead } from "./repo.ts";
@@ -32,7 +32,7 @@ describe("restorePaths", () => {
     repo.write("keep.txt", "k manual\n");
     repo.write("build.log", "ignored\n");
     repo.git(["add", "a.txt"]);
-    const index = readFileSync(path.join(repo.dir, ".git", "index"));
+    const staged = repo.git(["ls-files", "-s"]);
     const safety = await treeOf(repo.dir);
 
     const r = await restorePaths(git, repo.dir, {
@@ -46,7 +46,7 @@ describe("restorePaths", () => {
     expect(existsSync(path.join(repo.dir, "new"))).toBe(false);
     expect(repo.read("keep.txt")).toBe("k manual\n");
     expect(repo.read("build.log")).toBe("ignored\n");
-    expect(readFileSync(path.join(repo.dir, ".git", "index")).equals(index)).toBe(true);
+    expect(repo.git(["ls-files", "-s"])).toBe(staged);
     expect(tipOf(repo.dir)).toBe(head);
     expect(r.tree).toBe(await treeOf(repo.dir));
     expect(r.changes.map((c) => `${c.status} ${c.path}`).sort()).toEqual([
@@ -54,6 +54,24 @@ describe("restorePaths", () => {
       "deleted new/added.txt",
       "modified a.txt",
     ]);
+  });
+
+  // quirk: GIT-055
+  it("leaves no file listed as modified because its line endings came back as Git writes them", async () => {
+    const repo = makeRepo();
+    repo.git(["config", "core.autocrlf", "true"]);
+    repo.write("a.txt", "a\n");
+    repo.write("b.txt", "b\n");
+    repo.commitAll("init");
+    const before = await treeOf(repo.dir);
+    repo.write("a.txt", "the turn's\n");
+    repo.write("b.txt", "the turn's\n");
+    repo.git(["add", "b.txt"]);
+    const paths = ["a.txt", "b.txt"];
+    await restorePaths(git, repo.dir, { from: await treeOf(repo.dir), to: before, paths });
+    expect(repo.read("a.txt")).toBe("a\r\n");
+    // What was staged stays staged.
+    expect(repo.git(["status", "--porcelain"])).toBe("MM b.txt");
   });
 
   // quirk: GIT-011

@@ -11,6 +11,7 @@ import { acquireGitOp, fromGitError } from "../engine/git-ops.ts";
 import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
 import { loadTurn, parseDoc, parseDocs } from "../engine/rows.ts";
 import { loadSnaps, type SnapRow, undoCheckout } from "./plan.ts";
+import { type Standing, standingOf, standOn } from "./standing.ts";
 import { refuseBusy, release } from "./undo.ts";
 import { quoteOf, undoWords } from "./words.ts";
 
@@ -72,11 +73,13 @@ export async function redoUndo(
     throw fromGitError(err);
   }
 
+  const before = await receiptBefore(core, x);
   const turn = await loadTurn(core.store, x.item.undo.turnId);
   const q = turn ? quoteOf(turn) : "this turn";
   const r = await actor.step(async (s) => {
     await release(core, s);
     s.updateItem({ ...x.item, undo: { ...x.item.undo, state: "redone" } });
+    if (before) standOn(s, before);
     const item = s.addItem({
       type: "notice",
       turnId: null,
@@ -87,6 +90,16 @@ export async function redoUndo(
     s.tx.result = { itemId: item.id, files: changed };
   }, ctx.cmd);
   return { tx: r.tx, commit: r.commit };
+}
+
+/** The Receipt the undo went back from, unless something was committed since. */
+async function receiptBefore(core: EngineCore, x: Redo): Promise<Standing | null> {
+  const before = x.item.undo.receiptBefore;
+  if (!before) return null;
+  const head = await core.ports.git.commitInfo(x.path, "HEAD").catch(() => null);
+  return head?.id === x.backup.head
+    ? standingOf(core, x.item.threadId, before.id, before.review)
+    : null;
 }
 
 /** Restores the backup where the undo changed things (see the header). */

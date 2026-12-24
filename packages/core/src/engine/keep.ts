@@ -96,6 +96,14 @@ async function check(ctx: HandlerCtx, s: ThreadStep, a: KeepArgs): Promise<Targe
   return { path: c.path, receipt, head, base };
 }
 
+function unfinishedText(o: { what: string | null; conflicts: string[] }): string {
+  const { conflicts: c } = o;
+  const names = c.slice(0, 3).join(", ") + (c.length > 3 ? ` and ${c.length - 3} more` : "");
+  const what = o.what ? `${o.what} isn't finished here` : "a merge left conflicts here";
+  const where = c.length > 0 ? ` (conflicts in ${names})` : "";
+  return `${what}${where}. Ask the agent to finish it, or to call it off, then keep.`;
+}
+
 /** The tree Keep commits on `onto`: the Receipt's changes from the task's base. */
 function keptTree(core: EngineCore, x: Target, onto: string): Promise<string> {
   return core.ports.git.applyChanges(x.path, { onto, from: x.base.tree, to: x.receipt.tree });
@@ -113,6 +121,9 @@ type GitState =
 async function gitChecks(core: EngineCore, x: Target, acceptStale: boolean): Promise<GitState> {
   const git = core.ports.git;
   if (!x.head.head) throw invalidState("unborn", "Keep needs a first commit on this branch");
+  // quirk: GIT-054
+  const half = await git.unfinished?.(x.path);
+  if (half) throw invalidState("unfinished", unfinishedText(half));
   const head = await git.commitInfo(x.path, "HEAD");
   if (head.id !== x.head.head) {
     // HEAD is this Keep's commit on the Receipt's HEAD: it was kept, then the engine stopped before
