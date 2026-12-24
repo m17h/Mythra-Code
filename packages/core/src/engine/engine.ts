@@ -1,7 +1,7 @@
 // createEngine: opens the store, recovers from the last run (§10.4), then opens the dispatch gate.
 // The WebSocket server (M1.5) sits on top of `dispatch`, `subscribe` and `snapshot`.
 import { join, resolve } from "node:path";
-import { createGh, createGit, withGitHub } from "@mythra/git";
+import { createGh, createGit, withGitHub, withTrust } from "@mythra/git";
 import type { HostId, Principal, TopicName, TopicRef } from "@mythra/protocol";
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
@@ -24,6 +24,7 @@ import { applyBillingChoices, publishProviders } from "./billing-choice.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
 import { EngineCore, type EngineState } from "./core.ts";
 import { FirstCommits } from "./first-commits.ts";
+import { privateGitDir, trustsFolder } from "./folder-trust.ts";
 import { createGitPort } from "./git-port.ts";
 import { scheduleLogGc } from "./log-gc.ts";
 import { scheduleHistoryPacking } from "./pack-history.ts";
@@ -162,7 +163,11 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   // Every Git command that talks to GitHub is signed in as the user is in Mythra.
   const plain = o.land?.git ?? createGit();
   const access = o.features?.github?.access;
-  const git = access ? withGitHub(plain, access) : plain;
+  // And only a trusted project's own Git settings and hooks come along.
+  const git = withTrust(access ? withGitHub(plain, access) : plain, {
+    trusts: (cwd) => trustsFolder(store, cwd),
+    dir: privateGitDir(o.dataDir),
+  });
   const ports: EnginePorts = {
     providers: o.providers,
     exec: o.exec,

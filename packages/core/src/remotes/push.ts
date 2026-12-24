@@ -18,6 +18,7 @@ interface Pushed {
   state: "pushed" | "rejected" | "unknown" | "failed";
   problem: string | null;
   signIn: boolean;
+  trust?: true;
 }
 
 export async function pushBranchNow(ctx: HandlerCtx, a: PushArgs): Promise<Handled> {
@@ -48,7 +49,9 @@ export async function pushBranchNow(ctx: HandlerCtx, a: PushArgs): Promise<Handl
     })
     .catch((err: unknown): Pushed => {
       const problem = remoteProblem(err, up.remote);
-      return { state: "failed", problem, signIn: isGitError(err, "github-sign-in") };
+      const signIn = isGitError(err, "github-sign-in");
+      const trust = isGitError(err, "untrusted") ? { trust: true as const } : {};
+      return { state: "failed", problem, signIn, ...trust };
     });
   return onGlobal(ctx, (tx) => {
     tx.result = result;

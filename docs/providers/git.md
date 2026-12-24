@@ -830,17 +830,54 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   remote or a Git LFS address), `core.alternateRefsCommand`, `gpg.program` on a signed push, another host's
   credential helper (`fetch.bundleURI`, `lfs.url`), and Git LFS transfer agents. And `http.proxy` with
   `http.sslVerify=false` or an `http.sslCAInfo` of its own lets a proxy pass for GitHub and read the token.
-- Handling: Signed in, only the site's protocol is allowed (`GIT_ALLOW_PROTOCOL`), `GIT_SSH_COMMAND` refuses, all
-  other credential helpers are dropped, pushes aren't signed, the alternates' command is `:`, and submodules are
-  never fetched or pushed; where the user has pushes recurse, the push only checks them. For what can't be undone
-  that way (`http.*.ssl*`, `hook.*.command` of Git 2.54, and Git LFS's agents and extensions for `git lfs`), set in the
-  repository's own config, the token isn't used at all: Git's own credentials are, and if those don't get in the
-  message names the setting. In the user's own config these are the user's wish and stay. A refused program ran
-  before anything was sent, so the command runs again without the token. What's left: a program that changes the
-  config in the moment between the look and the command.
+- Handling: Signed in, a command runs in a private repository with the config that was looked at (GIT-053), so none
+  of the repository's own programs, hooks or TLS settings reach it, and none written meanwhile does. On top of
+  that only the site's protocol is allowed (`GIT_ALLOW_PROTOCOL`), `GIT_SSH_COMMAND` refuses, all other credential
+  helpers are dropped, pushes aren't signed, the alternates' command is `:`, and submodules are never fetched or
+  pushed; where the user has pushes recurse, the push only checks them. A trusted project whose own config sets
+  `http.*.ssl*` checks, `hook.*.command` (Git 2.54) or, for `git lfs`, agents and extensions needs them, so there the
+  token isn't used at all: Git's own credentials are, and if those don't get in the message names the setting.
+  In the user's own config these are the user's wish and stay, but for hooks. What's left: `git clone` and the
+  `git lfs pull` after it run in place, in a folder Git has just made, where a program would have to write to the
+  clone's `.git/config` in that moment; and whoever can write to the user's own Git config or Mythra's data folder.
 - Proof: `apps/engine/src/github/network.test.ts`, "gives the token to no program that the project's Git config
   names"; `packages/git/src/network.test.ts`, "keeps the token back when the repository's own config could give it
   away".
 - Last known versions: Git 2.53.0.windows.1, git-lfs 3.7.1
 - Removal condition: Never.
 - Source: `packages/git/src/network.ts`, `packages/git/src/network-config.ts`
+
+### GIT-052 — A remote's URL can hold `..`, and an API path made of it goes somewhere else
+- Status: active
+- Seen in: 2.0 (a security review, 2026-12-23)
+- Symptom: `https://github.com/../user` as a remote made the path `/repos/../user`, which `fetch` turns into `/user`: another
+  call of GitHub's API, with the token. Escaping doesn't help, as `..` has nothing to escape.
+- Handling: Only names GitHub has are a repository (`gitHubRepo`): letters, digits and `-` for an owner, and `_` for a
+  company's managed accounts; also `.` in a repository's name, but not `.` or `..`. Any other URL isn't on GitHub, so it gets
+  no token either. `repoPath` checks again and escapes each part.
+- Proof: `packages/git/src/network.test.ts`, "takes %s for no repository of GitHub's".
+- Last known versions: GitHub REST API, 2026-12
+- Removal condition: Never.
+- Source: `packages/git/src/github-url.ts`, `apps/engine/src/github/pulls.ts`
+
+### GIT-053 — Git reads `.git/config` anew in each process, so a check before the command proves nothing
+- Status: active
+- Seen in: 2.0 (a security review, 2026-12-23), Git 2.53.0.windows.1, git-lfs 3.7.1
+- Symptom: A program can write to `.git/config` between Mythra's look and the command, or while it runs, and Git has no
+  switch to ignore that file. Without the token too, a fetch or push in a project nobody vouched for ran its hooks,
+  `core.sshCommand`, credential helpers and the like. A push to a remote that's a folder runs that folder's hooks.
+- Handling: Signed in, and always in a project that isn't trusted, the command runs in a bare repository of Mythra's own
+  (`inPrivateRepo`), made for it in Mythra's data folder. It has the user's objects (`GIT_OBJECT_DIRECTORY`) and a copy of
+  their refs. The config was read once, before; the user's part and a short list of the repository's harmless
+  settings (`CARRIED`) go on the command itself, and no other config file is read. Refs it wrote for the remote's
+  branches come back afterwards. It never collects garbage, as it knows few of the user's refs. In an untrusted project
+  `ext::` remotes and pushes to a folder are refused, and when a command fails without a setting that was left
+  out, the error is `untrusted` and names it. A trusted project without the token runs in place, as Git would.
+  Git's other commands (status, snapshots, moving a branch) aren't covered: they have no token.
+- Proof: `packages/git/src/network.test.ts`, "runs with the config it looked at, whatever is written to the repository's
+  meanwhile"; `apps/engine/src/github/network.test.ts`, "runs nothing an untrusted project brings along, …" and
+  "uploads Git LFS files with a push, …" (with an agent set just before the upload); `apps/engine/src/features/remotes.test.ts`, "says when a
+  push needs the project trusted, …".
+- Last known versions: Git 2.53.0.windows.1, git-lfs 3.7.1
+- Removal condition: Git can run a command without a repository's own config.
+- Source: `packages/git/src/private-repo.ts`, `packages/git/src/network-config.ts`, `packages/git/src/network.ts`

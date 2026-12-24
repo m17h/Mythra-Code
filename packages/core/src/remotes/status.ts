@@ -90,6 +90,7 @@ export async function remoteStatus(
       ...known,
       problem: remoteProblem(err, up.remote),
       signIn: isGitError(err, "github-sign-in"),
+      ...(isGitError(err, "untrusted") ? { trust: true } : {}),
     };
   }
 }

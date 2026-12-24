@@ -3,6 +3,7 @@
 import {
   GhError,
   type GitHubRepo,
+  gitHubRepo,
   mergeRules,
   type PullRequest,
   type PullRequests,
@@ -46,8 +47,17 @@ function pullFrom(v: unknown): PullRequest | null {
   return { number: p.number, url: p.html_url, state };
 }
 
+// quirk: GIT-052
+/** The API's path for `r`. Escaping leaves `..` as it is, so the names are looked at too. */
+export function repoPath(r: GitHubRepo, more = ""): string {
+  if (!gitHubRepo(r.host, r.owner, r.name)) {
+    throw new GhError("failed", "The remote's address isn't one of a repository on GitHub.");
+  }
+  return `/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.name)}${more}`;
+}
+
 export function restPullRequests(api: Api): PullRequests {
-  const at = (r: GitHubRepo, more = "") => `/repos/${r.owner}/${r.name}${more}`;
+  const at = repoPath;
   const get = async (path: string) => {
     const r = answered(await api({ path }));
     if (r.status !== 200) throw refused(r);

@@ -6,7 +6,7 @@ import { type GitIdentity, identityVars } from "./identity.ts";
 import { pushLfs } from "./lfs.ts";
 import { runNetwork } from "./network.ts";
 import { readBranch, resolveCommit } from "./repo.ts";
-import type { Env, Git } from "./run.ts";
+import type { Git } from "./run.ts";
 
 // quirk: GIT-019
 /**
@@ -56,9 +56,18 @@ export async function pushHead(
     const { remote } = o;
     const commit = await resolveCommit(git, cwd, `refs/heads/${branch}`);
     await pushLfs(git, cwd, { remote, branch, commit, expected: null });
-    const args = ["push", "--porcelain", "--no-verify", "-u", remote, `${branch}:${branch}`];
+    const args = ["push", "--porcelain", "--no-verify", remote, `${commit}:refs/heads/${branch}`];
     const timeoutMs = o.timeoutMs ?? PUSH_TIMEOUT_MS;
     await runNetwork(git, args, { cwd, remote, push: true, timeoutMs });
+    // What `-u` does; the push may have run in a private repository, whose config is gone by now. It's
+    // pushed either way, so a failure here isn't one of the push.
+    const upstream = [
+      ["remote", remote],
+      ["merge", `refs/heads/${branch}`],
+    ];
+    for (const [key, value = ""] of upstream) {
+      await git.run(["config", `branch.${branch}.${key}`, value], { cwd }).catch(() => {});
+    }
     return { state: "pushed" };
   } catch (err) {
     if (!isGitError(err)) throw err;

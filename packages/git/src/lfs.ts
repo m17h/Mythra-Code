@@ -44,8 +44,9 @@ export async function pushLfs(
     const run = { cwd, remote: o.remote, push: true, input, timeoutMs: LFS_TIMEOUT_MS };
     await runNetwork(git, args, run);
   } catch (err) {
-    if (!isGitError(err) || err.code === "github-sign-in" || err.code === "github-denied")
+    if (!isGitError(err) || ["github-sign-in", "github-denied", "untrusted"].includes(err.code)) {
       throw err;
+    }
     if (noLfs(err.stderr)) {
       if (uses === "maybe") return;
       const message = `This project keeps files in Git LFS, which isn't installed on this computer, ${nothing}`;

@@ -191,6 +191,27 @@ it("publishes a project once, private, and pushes only what the user saw", async
   expect(there()).toBe(theirs);
 });
 
+// quirk: GIT-053
+it("says when a push needs the project trusted, and pushes once it is", async () => {
+  const projectId = await h.project();
+  const trust = async (trusted: boolean) =>
+    h.ok(
+      "project.trust",
+      { projectId, trusted },
+      { expectRev: await h.rev("projects", projectId) },
+    );
+  await trust(false);
+  const bare = join(home, "folder.git");
+  sh(home, "init", "-q", "--bare", bare);
+  sh(h.projectDir, "remote", "add", "origin", bare);
+  const s = await remote(projectId);
+  expect(s).toMatchObject({ tip: null, problem: null });
+  const args = { projectId, branch: s.branch, commit: s.commit, tip: s.tip };
+  expect(await h.ok("git.push", args)).toMatchObject({ state: "failed", trust: true });
+  await trust(true);
+  expect(await h.ok("git.push", args)).toEqual({ state: "pushed", problem: null, signIn: false });
+});
+
 async function keptAttempt(projectId: string) {
   const { threadId } = await h.ok<{ threadId: string }>("thread.create", {
     projectId,

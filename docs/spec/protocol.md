@@ -423,7 +423,7 @@ interface Commands {
   "project.publish":    { args: { projectId: ProjectId; name: string; private: boolean };              // —      —    host
                           result: { github: ProjectGitHub } };                                        // §6 "Remotes"
   "git.push":           { args: { projectId: ProjectId; branch: string; commit: string; tip: string | null }; // — —  host
-                          result: { state: "pushed" | "rejected" | "unknown" | "failed"; problem: string | null; signIn: boolean } };
+                          result: { state: "pushed" | "rejected" | "unknown" | "failed"; problem: string | null; signIn: boolean; trust?: true } };
   "project.update":     { args: { projectId: ProjectId; patch: Partial<Pick<Project,
                             "name" | "worktreeSetupCommand" | "defaultProvider" | "defaultModel">> };   // project opt  host
                           result: {} };
@@ -1715,6 +1715,7 @@ interface LandRecord {                                     // Thread.land
   setAside?: LandSetAside[];                               // still set aside, by this Land or an earlier one of the attempt
   error?: string;                                          // why it stopped, shown as is
   signIn?: true;                                           // on "failed": signing in to GitHub in Mythra is what's missing
+  trust?: true;                                            // on "failed": trusting the project is what's missing (GIT-053)
   lock?: string;                                           // on "failed": the Git lock file in the way, until git.removeLock takes it away
   startedAt: Iso; updatedAt: Iso;
 }
@@ -2406,6 +2407,7 @@ interface PlanTickPreview {                                // a pure read: pins 
       tip: string | null;                                    // the remote branch's; null when it isn't there yet
       ahead: number; behind: number;
       problem: string | null; signIn: boolean;               // why it couldn't be asked, and that signing in is what's missing
+      trust?: true;                                          // trusting the project is what's missing (GIT-053)
     }
     interface PullRequestInfo {                              // land.pullRequest
       state: "open" | "merged" | "closed"; number: number; title: string; repo: string; base: string; head: string;

@@ -3,6 +3,7 @@
 import type { ProjectId } from "@mythra/protocol";
 import { canPush, placeOf, remoteWords, useProjectRemote } from "../github/remote.ts";
 import { SignInHere } from "../github/SignInHere.tsx";
+import { TrustHere } from "../project/TrustHere.tsx";
 import { Button } from "../ui/Button.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { useToast } from "../ui/Toast.tsx";
@@ -20,7 +21,9 @@ export function PushLanded({ projectId, target }: { projectId: string; target: s
   };
   const quiet = data.problem === null && data.behind === 0 && !canPush(data);
   return (
-    <div className={r.problem || r.signIn ? `${styles.line} ${styles.tall}` : styles.line}>
+    <div
+      className={r.problem || r.signIn || r.trust ? `${styles.line} ${styles.tall}` : styles.line}
+    >
       <StateGlyph
         kind={quiet ? "passed" : data.problem || r.problem ? "failed" : "queued"}
         label={quiet ? "Pushed" : "Not pushed"}
@@ -31,6 +34,11 @@ export function PushLanded({ projectId, target }: { projectId: string; target: s
         {r.signIn && (
           <span className={styles.lineAction}>
             <SignInHere onSignedIn={r.refresh} />
+          </span>
+        )}
+        {r.trust && (
+          <span className={styles.lineAction}>
+            <TrustHere projectId={projectId as ProjectId} onTrusted={r.trusted} />
           </span>
         )}
       </span>

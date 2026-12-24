@@ -46,6 +46,15 @@ export interface Git {
   text(args: readonly string[], options: RunOptions): Promise<string>;
   /** Mythra's sign-in to GitHub, which `runNetwork` uses. */
   readonly github?: GitHubAccess;
+  /** Whose folders may bring settings and hooks along, for `runNetwork`; without it, all. */
+  readonly trust?: Trust;
+}
+
+export interface Trust {
+  /** Whether the user trusts the project whose folder `cwd` is. */
+  trusts(cwd: string): Promise<boolean>;
+  /** Mythra's own folder for private repositories (`inPrivateRepo`): not one that an agent can write to. */
+  dir?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;

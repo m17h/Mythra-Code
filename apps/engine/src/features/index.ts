@@ -83,7 +83,9 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       usage.keyChanged();
     },
   });
-  const github = deps.github ? new GitHubFeature(a, git, deps.github) : null;
+  const github = deps.github
+    ? new GitHubFeature(a, git, engine.privateGitDir(deps.dataDir), deps.github)
+    : null;
   const updates = deps.programUpdates
     ? new ProgramUpdatesFeature(a, deps.spawner, deps.programUpdates)
     : null;

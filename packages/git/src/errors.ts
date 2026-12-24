@@ -18,6 +18,7 @@ export type GitErrorCode =
   | "restore-mismatch" // a restored tree doesn't match its snapshot by content
   | "github-sign-in" // no credentials for GitHub: signing in to it in Mythra is the way on
   | "github-denied" // GitHub doesn't let the signed-in account do it; the message says so
+  | "untrusted" // it needs hooks or settings of a project the user hasn't trusted; the message says which
   | "lfs-failed" // Git LFS couldn't upload the files, so nothing was pushed
   | "restore-partial"; // an in-place restore stopped partway and couldn't put the files back
 

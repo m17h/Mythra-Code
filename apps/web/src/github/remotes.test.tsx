@@ -3,7 +3,7 @@
 // push goes out only for a press, once for a double one, with exactly the commit the words were about;
 // it isn't offered when the remote has commits the branch doesn't; and a pull request is merged only once
 // its dialog is confirmed, at the commit shown, GitHub's own way of merging first.
-import type { MythraClient } from "@mythra/client";
+import type { EntityOf, MythraClient } from "@mythra/client";
 import {
   connectToFake,
   FAKE_CAPABILITIES,
@@ -93,6 +93,30 @@ it("pushes what's on screen, once, and only when asked", async () => {
   expect(sent("git.push")[0]?.params).toMatchObject({
     args: { projectId: "prj_1", branch: "main", commit: COMMIT, tip: TIP },
   });
+});
+
+it("offers to trust the project where a push was refused over that", async () => {
+  engine.handle("git.remote", () => ahead);
+  const why = "This project isn't trusted.";
+  engine.handle("git.push", () => ({ state: "failed", problem: why, signIn: false, trust: true }));
+  engine.handle("project.trust", () => ({}));
+  engine.put("project", {
+    ...{ id: "prj_1", rev: 1, name: "acme", path: "C:/acme", hostId: engine.world.hostId },
+    ...{ kind: "git", state: "ready", trusted: false, worktreeSetupCommand: null },
+    createdAt: "2026-12-22T08:00:00.000Z",
+  } as EntityOf<"project">);
+  await show(<PushLanded projectId="prj_1" target="main" />);
+  await until(() => button("Push to GitHub"));
+  expect(button("Trust this project")).toBeUndefined();
+  await act(async () => button("Push to GitHub")?.click());
+  await until(() => button("Trust this project"));
+  expect(document.body.textContent).toContain(why);
+  await act(async () => button("Trust this project")?.click());
+  await until(() => !document.body.textContent?.includes(why));
+  expect(sent("project.trust")[0]?.params).toMatchObject({
+    args: { projectId: "prj_1", trusted: true },
+  });
+  expect(sent("git.push")).toHaveLength(1);
 });
 
 it("offers no push over someone else's commits, or when the remote couldn't be asked", () => {

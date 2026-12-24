@@ -1,4 +1,4 @@
-import { FETCH_REF_PREFIX, staleFetchRef } from "./remote.ts";
+import { FETCH_REF_PREFIX, staleFetchRef } from "./fetch-refs.ts";
 import { locateRepo } from "./repo.ts";
 import type { Git } from "./run.ts";
 import { SNAPSHOT_REF_PREFIX, snapshotRef } from "./snapshots.ts";

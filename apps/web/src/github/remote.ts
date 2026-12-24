@@ -3,6 +3,7 @@
 // push, never on a timer; nothing is pushed unless the user presses the button.
 import type { CallResult } from "@mythra/client";
 import type { ProjectId } from "@mythra/protocol";
+import { useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { useOnce } from "../data/once.ts";
@@ -46,6 +47,10 @@ export interface ProjectRemote extends Query<Remote> {
   problem: string | null;
   /** Whether signing in to GitHub in Mythra is what's missing. */
   signIn: boolean;
+  /** Whether trusting the project is. */
+  trust: boolean;
+  /** The project was just trusted: look again. */
+  trusted: () => void;
   push: () => Promise<boolean>;
 }
 
@@ -56,7 +61,14 @@ export function useProjectRemote(projectId: ProjectId | null): ProjectRemote {
   const allowed = useCanCall("git.push");
   const query = useEngineQuery("git.remote", served && projectId ? { projectId } : null);
   const { run, busy, error, setError } = useOnce();
-  const { data, refresh } = query;
+  const [untrusted, setUntrusted] = useState(false);
+  const { data } = query;
+  const { refresh } = query;
+  const trusted = () => {
+    setUntrusted(false);
+    setError(null);
+    refresh();
+  };
   const push = async () => {
     if (!projectId || !data?.branch || !data.commit || !allowed) return false;
     const { branch, commit, tip } = data;
@@ -64,14 +76,17 @@ export function useProjectRemote(projectId: ProjectId | null): ProjectRemote {
     // Whatever it said, the words on screen are from before.
     refresh();
     if (r?.result.problem) setError(r.result.problem);
+    setUntrusted(r?.result.trust === true);
     return r?.result.state === "pushed";
   };
   return {
     ...query,
+    trusted,
     pushing: busy,
     allowed,
     problem: error,
     signIn: data?.signIn === true,
+    trust: untrusted || data?.trust === true,
     push,
   };
 }

@@ -1,11 +1,23 @@
 // Every Git command that talks to a remote runs through here: fetch, push, clone, ls-remote, and Git
 // LFS. None prompts, and each has a deadline. To GitHub they're signed in as the account Mythra is
-// signed in to; when there's none, or GitHub doesn't let that one in, with Git's own credentials.
+// signed in to; when there's none, or GitHub doesn't let that one in, with Git's own credentials. With the
+// sign-in, and in a project that isn't trusted, they run in a private repository (private-repo.ts).
 import { GitError } from "./errors.ts";
 import { configEnv } from "./git-config-env.ts";
 import { GITHUB_SITE, type GitHubAccess, parseGitHubUrl, siteUrl } from "./github-url.ts";
-import { networkConfig } from "./network-config.ts";
-import { type Env, failed, type Git, type RunOptions, type RunResult } from "./run.ts";
+import {
+  carriedConfig,
+  type Entry,
+  type NetworkConfig,
+  networkConfig,
+  recursesOnPush,
+  setting,
+  unsafeSetting,
+} from "./network-config.ts";
+import { needsTrust, notLetIn, type Refusal, refusal, remoteSaid } from "./network-refusal.ts";
+import { type SignIn, signedIn } from "./network-sign-in.ts";
+import { inPrivateRepo } from "./private-repo.ts";
+import { type Env, failed, type Git, type RunOptions, type RunResult, type Trust } from "./run.ts";
 
 export const NETWORK_TIMEOUT_MS = 120_000;
 
@@ -14,106 +26,28 @@ export function withGitHub(git: Git, access: GitHubAccess): Git {
   return { ...git, github: access };
 }
 
+/** `git`, whose network commands bring a folder's own settings and hooks along only as `trust` says. */
+export function withTrust(git: Git, trust: Trust): Git {
+  return { ...git, trust };
+}
+
 // quirk: GIT-004
 /** Nobody would see a prompt; an empty GIT_ASKPASS also keeps `core.askPass` and SSH_ASKPASS out. */
 const NO_PROMPT: Env = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "Never", GIT_ASKPASS: "" };
-
-const TOKEN = "MYTHRA_GITHUB_TOKEN";
-
-// quirk: GIT-036
-/**
- * The environment that signs one command in. The credential helper's text only names the variable the
- * token is in, so the token is on no command line and in no file. It answers `get`, and ignores `store`
- * and `erase`. The remote's configured URLs all become `to`, its address over https.
- */
-function signedIn(site: string, token: string, o: Destination, to: string): Env {
-  const helper = `credential.${site}.helper`;
-  const answer = `printf 'username=x-access-token\\npassword=%s\\n' "$${TOKEN}"`;
-  return {
-    [TOKEN]: token,
-    // Git's own traces hide what's in the Authorization header, unless this says otherwise.
-    GIT_TRACE_REDACT: "1",
-    // quirk: GIT-051
-    // Only the site's own protocol: no SSH, remote helper or local path that the project's config names.
-    GIT_ALLOW_PROTOCOL: new URL(site).protocol.slice(0, -1),
-    // Git LFS doesn't look at that one. This says no in words that `refusal` knows.
-    GIT_SSH_COMMAND: "f() { echo 'Authentication required' >&2; false; }; f",
-    ...configEnv([
-      // The empty one first drops all other helpers, for any host, so none is asked and none keeps the
-      // token. A command that needs one for another host runs again without the token.
-      ["credential.helper", ""],
-      [helper, `!f() { if test "$1" = get; then ${answer}; fi; }; f`],
-      // quirk: GIT-039
-      // A hook is the project's own code, and it would have the token in its environment. So would the
-      // maintenance a fetch leaves running.
-      ["core.hooksPath", "/dev/null"],
-      ["maintenance.auto", "false"],
-      ["gc.auto", "0"],
-      // More programs that a project's config can name (GIT-051).
-      ["core.alternateRefsCommand", ":"],
-      ["push.gpgSign", "false"],
-      ["push.recurseSubmodules", o.checkSubmodules ? "check" : "no"],
-      // The longest `insteadOf` wins, so the whole URL beats the user's own rules (to SSH, say).
-      ...o.urls.flatMap((url) => [
-        [`url.${to}.insteadOf`, url] as const,
-        [`url.${to}.pushInsteadOf`, url] as const,
-      ]),
-      // Git LFS would find this out by itself, and write it to the repository's config.
-      [`lfs.${to}/info/lfs.access`, "basic"],
-    ]),
-  };
-}
-
-type Refusal = "noCredential" | "denied" | "workflow";
-
-/** Whether the server turned the command away over who's asking, so that nothing happened there. */
-function refusal(r: RunResult): Refusal | null {
-  if (r.code === 0) return null;
-  const text = `${r.stderr}\n${r.stdout.subarray(0, 64 * 1024).toString("utf8")}`;
-  // quirk: GIT-040
-  if (/without `?workflows?`? (scope|permission)/i.test(text)) return "workflow";
-  if (
-    /could not read (Username|Password)|transport '[^']*' not allowed|terminal prompts disabled|Authentication failed|Invalid username or (password|token)|Bad credentials|error: 401|Cannot prompt because|Authentication required|Permission denied \(publickey|Host key verification failed/i.test(
-      text,
-    )
-  ) {
-    return "noCredential";
-  }
-  if (
-    /error: 40[34]\b|Permission to \S+ denied|repository not granted|Repository not found|repository '[^']*' not found|Authorization error/i.test(
-      text,
-    )
-  ) {
-    return "denied";
-  }
-  return null;
-}
 
 /** Where a command goes: the URLs it's configured with, and the one address of them all on `site`. */
 interface Destination {
   urls: string[];
   /** Null when any of them is somewhere else, or the user's own config sends it elsewhere. */
   address: string | null;
-  /** The setting of the repository itself that could give the token away, so it isn't used. */
-  unsafe: string | null;
-  /** Whether a push must first look that the submodules' commits are on their remotes. */
-  checkSubmodules: boolean;
 }
 
-async function destination(
-  git: Git,
-  site: string,
-  o: NetworkOptions & { lfs: boolean },
-): Promise<Destination> {
-  if (o.url !== undefined) {
-    const address = siteUrl(o.url, site);
-    return { urls: [o.url], address, unsafe: null, checkSubmodules: false };
-  }
-  const { entries, unsafe, checkSubmodules } = await networkConfig(git, o.cwd, o.lfs === true);
+function destination(site: string, o: NetworkOptions, config: NetworkConfig | null): Destination {
+  if (o.url !== undefined) return { urls: [o.url], address: siteUrl(o.url, site) };
   const fetches: string[] = [];
   const pushes: string[] = [];
   const rewritten = new Set<string>();
-  for (const [key, value] of entries) {
+  for (const { key, value } of config?.entries ?? []) {
     if (key === `remote.${o.remote}.url`) fetches.push(value);
     else if (key === `remote.${o.remote}.pushurl`) pushes.push(value);
     else if (/^url\..*\.(push)?insteadof$/s.test(key)) rewritten.add(value);
@@ -123,7 +57,7 @@ async function destination(
   const own = urls.some((url) => rewritten.has(url));
   const all = new Set(urls.map((url) => siteUrl(url, site)));
   const [only = null] = all;
-  return { urls, address: own || all.size !== 1 ? null : only, unsafe, checkSubmodules };
+  return { urls, address: own || all.size !== 1 ? null : only };
 }
 
 export interface NetworkOptions extends Omit<RunOptions, "okCodes"> {
@@ -131,6 +65,8 @@ export interface NetworkOptions extends Omit<RunOptions, "okCodes"> {
   remote?: string;
   url?: string;
   push?: boolean;
+  /** The folder is a clone that Git just made for Mythra: its config is Git's, and it needs its files. */
+  inPlace?: boolean;
   /** Exit codes that aren't failures, once it's clear that GitHub let the command in. */
   okCodes?: readonly number[];
 }
@@ -139,14 +75,15 @@ export interface NetworkOptions extends Omit<RunOptions, "okCodes"> {
 /**
  * Runs a network command. Only one that GitHub turned away before anything happened runs again: with a
  * renewed token, and then with Git's own credentials, each once. When none of them gets in, the error
- * is `github-sign-in` or `github-denied`, in words for the user. `timeoutMs` is for all of it together.
+ * is `github-sign-in`, `github-denied` or `untrusted`, in words for the user. `timeoutMs` is for all of it
+ * together.
  */
 export async function runNetwork(
   git: Git,
   args: readonly string[],
   o: NetworkOptions,
 ): Promise<RunResult> {
-  const { remote: _r, url: _u, push: _p, okCodes = [0], env, ...rest } = o;
+  const { remote: _r, url: _u, push: _p, inPlace: _i, okCodes = [0], env, ...rest } = o;
   const timeoutMs = o.timeoutMs ?? NETWORK_TIMEOUT_MS;
   const ends = Date.now() + timeoutMs;
   const late = () =>
@@ -157,54 +94,96 @@ export async function runNetwork(
     throw late();
   };
   const site = git.github?.site ?? GITHUB_SITE;
-  const to = await destination(git, site, { ...o, lfs: args[0] === "lfs" });
-  const attempt = (signIn: Env = {}) =>
+  const lfs = args[0] === "lfs";
+  const config = o.url === undefined ? await networkConfig(git, o.cwd) : null;
+  const { urls, address } = destination(site, o, config);
+  /** What a private repository needs to know; null for a command that always runs in place. */
+  const apart = config && !o.inPlace ? config : null;
+  const trusted = !apart || !git.trust || (await git.trust.trusts(o.cwd));
+  const recurse: Entry = [
+    "push.recurseSubmodules",
+    config && recursesOnPush(config) ? "check" : "no",
+  ];
+  const run = (cwd: string, more: Env, entries: readonly Entry[]) =>
     git.run(args, {
       ...rest,
+      cwd,
       timeoutMs: left(),
-      env: { ...NO_PROMPT, ...env, ...signIn },
+      env: { ...NO_PROMPT, ...env, ...more, ...(entries.length > 0 ? configEnv(entries) : {}) },
       okCodes: [0, 1, 2, 128, ...okCodes],
     });
+  let ignored: string[] = [];
+  const attempt = async (signIn: SignIn | null): Promise<RunResult> => {
+    const last = signIn ? [...signIn.entries, recurse] : [];
+    if (!apart || (trusted && !signIn)) return run(o.cwd, signIn?.env ?? {}, last);
+    // quirk: GIT-053
+    const rewrites = apart.entries.some((e) => e.own && /^url\./.test(e.key));
+    const https = signIn !== null || (!rewrites && urls.every((url) => url.startsWith("https://")));
+    const carried = carriedConfig(apart, { https });
+    ignored = carried.ignored;
+    const needs = {
+      cwd: o.cwd,
+      timeoutMs: left(),
+      refs: args[0] !== "ls-remote",
+      partialClone: setting(apart, "extensions.partialclone"),
+      lfsStorage: setting(apart, "lfs.storage"),
+    };
+    return inPrivateRepo(git, needs, (repo) => {
+      // Only with the project's files does Git find its submodules, to look at what they pushed.
+      const files = o.push && recurse[1] === "check" ? { GIT_WORK_TREE: repo.cwd } : {};
+      const fixed: Entry[] = [["core.alternateRefsCommand", ":"], recurse];
+      if (!trusted) {
+        fixed.push(["protocol.ext.allow", "never"]);
+        // A push to a folder runs the hooks of the repository there, which may be the project's too.
+        if (o.push) fixed.push(["protocol.file.allow", "never"]);
+      }
+      const entries = [...carried.entries, ...repo.entries, ...fixed, ...last];
+      return run(repo.cwd, { ...repo.env, ...files, ...signIn?.env }, entries);
+    });
+  };
   const done = (r: RunResult) => {
     if (okCodes.includes(r.code)) return r;
     throw failed(args, r.code, r.stderr);
   };
+  const lastTry = async () => {
+    const r = await attempt(null);
+    const why = trusted ? null : needsTrust(r, ignored);
+    if (why === null) return r;
+    throw new GitError("untrusted", why, { args, exitCode: r.code, stderr: r.stderr });
+  };
 
-  const { address, unsafe } = to;
-  if (!address) return done(await attempt());
+  if (!address) return done(await lastTry());
   // A sign-in that has to be renewed first asks GitHub too, so it only gets the time there is.
   const soon = async (asked: Promise<string | null> | undefined) =>
     asked ? within(asked, left(), late) : null;
   let token = await soon(git.github?.token());
-  const withheld = token !== null && unsafe !== null;
-  if (withheld) token = null;
+  // A trusted project's setting is one it needs, so it's used, and then with Git's own credentials.
+  const unsafe = token !== null && trusted && config ? unsafeSetting(config, lfs) : null;
+  if (unsafe) token = null;
   let why: Refusal | null = null;
   let said = "";
   if (token) {
-    let r = await attempt(signedIn(site, token, to, address));
+    let r = await attempt(signedIn(site, token, urls, address));
     why = refusal(r);
     if (why === "noCredential") {
       token = await soon(git.github?.renew(token));
       if (token) {
-        r = await attempt(signedIn(site, token, to, address));
+        r = await attempt(signedIn(site, token, urls, address));
         why = refusal(r);
       }
     }
     if (!why) return done(r);
     said = remoteSaid(r.stderr, token);
   }
-  const r = await attempt();
+  const r = await lastTry();
   const own = refusal(r);
   if (!own) return done(r);
-  if (withheld) {
+  const details = { args, exitCode: r.code, stderr: r.stderr };
+  if (unsafe) {
     const message = `Mythra didn't use your GitHub sign-in here, because this repository's own Git config sets ${unsafe}, which could give the sign-in away. Remove that setting and try again.`;
-    throw new GitError("github-denied", message, { args, exitCode: r.code, stderr: r.stderr });
+    throw new GitError("github-denied", message, details);
   }
-  throw notLetIn(token ? why : null, parseGitHubUrl(address, site), said, {
-    args,
-    exitCode: r.code,
-    stderr: r.stderr,
-  });
+  throw notLetIn(token ? why : null, parseGitHubUrl(address, site), said, details);
 }
 
 async function within<T>(asked: Promise<T>, ms: number, late: () => Error): Promise<T> {
@@ -213,29 +192,4 @@ async function within<T>(asked: Promise<T>, ms: number, late: () => Error): Prom
     timer = setTimeout(() => reject(late()), ms);
   });
   return Promise.race([asked, limit]).finally(() => clearTimeout(timer));
-}
-
-/** GitHub's own sentence, when it gave one (`remote: Write access to repository not granted.`). */
-function remoteSaid(stderr: string, token: string | null): string {
-  const line = /^(?:remote|ERROR): *(\S.*)$/m.exec(stderr)?.[1]?.trim() ?? "";
-  return (token ? line.split(token).join("…") : line).slice(0, 200);
-}
-
-function notLetIn(
-  why: Refusal | null,
-  repo: { owner: string; name: string } | null,
-  said: string,
-  details: { args: readonly string[]; exitCode: number; stderr: string },
-): GitError {
-  const name = repo ? `${repo.owner}/${repo.name}` : "this repository";
-  if (why === "workflow") {
-    const message =
-      "This push changes GitHub Actions workflows, which your sign-in doesn't cover. Sign out under Settings › GitHub and sign in to GitHub again.";
-    return new GitError("github-denied", message, details);
-  }
-  if (why === "denied") {
-    const message = `GitHub doesn't let the account Mythra is signed in to do this in ${name}.${said ? ` GitHub said: ${said}` : ""}`;
-    return new GitError("github-denied", message, details);
-  }
-  return new GitError("github-sign-in", `Sign in to GitHub in Mythra to use ${name}.`, details);
 }
