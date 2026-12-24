@@ -11,7 +11,7 @@ import {
   rememberTree,
 } from "./known-repo.ts";
 import { parseStatusZ, type StatusEntry } from "./parse.ts";
-import { normalizePath } from "./paths.ts";
+import { normalizePath, outsideRepo } from "./paths.ts";
 import { failed, type Git } from "./run.ts";
 
 export type { ObjectFormat, RepoLocation };
@@ -72,6 +72,8 @@ async function askWhere(
   at: string,
 ): Promise<{ loc: RepoLocation; head: KnownHead | null }> {
   const cwd = normalizePath(at);
+  // A project needs no Git, and each of its turns looks twice: that's no reason to start a process.
+  if (await outsideRepo(cwd)) throw notARepo(at);
   const args = [...LOCATE, "HEAD^{commit}", "HEAD^{tree}", "--symbolic-full-name", "HEAD"];
   const r = await git.run(args, { cwd, okCodes: [0, 128] });
   const out = r.stdout.toString("utf8").trim().split("\n");
@@ -85,10 +87,12 @@ async function askWhere(
   return { loc, head: { head, headTree, branch: ref === "HEAD" ? null : ref } };
 }
 
+const notARepo = (at: string) => new GitError("not-a-repo", `Not inside a Git work tree: ${at}`);
+
 function toLocation(out: readonly string[], at: string): RepoLocation {
   const [root, gitDir, commonDir, indexFile, format] = out;
   if (!root || !gitDir || !commonDir || !indexFile || !format) {
-    throw new GitError("not-a-repo", `Not inside a Git work tree: ${at}`);
+    throw notARepo(at);
   }
   return {
     root: normalizePath(root),

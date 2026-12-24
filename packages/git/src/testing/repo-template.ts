@@ -9,10 +9,13 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { rememberLocation } from "../known-repo.ts";
+import { normalizePath } from "../paths.ts";
 
 /** Files by path; null is a folder, which Git may need even when it's empty. */
 type Folder = Map<string, Buffer | null>;
@@ -67,12 +70,27 @@ export const LFS_FILTER =
   '[filter "lfs"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n\tprocess = git-lfs filter-process\n\trequired = true\n';
 
 export interface InitOptions {
+  /**
+   * False: the engine has to ask Git where this repository is, as it does once for every folder. It's a
+   * process per test otherwise, for what this file knows; `known-repo.test.ts` has the asking.
+   */
+  known?: boolean;
   /** Whether `main` holds one commit of the files already there (the default), or none yet. */
   commit?: boolean;
   /** Whether its config says who commits, the default. */
   identity?: boolean;
   /** Appended to the repository's config: each `git config` would be one more process to start. */
   config?: string;
+}
+
+function remember(dir: string): void {
+  const root = normalizePath(dir);
+  // Git gives the long, real spelling.
+  if (realpathSync.native(root) !== root) return;
+  const gitDir = join(root, ".git");
+  const own = { root, gitDir, commonDir: gitDir, indexFile: join(gitDir, "index") };
+  // Its config may still change: then this is forgotten, as in the app.
+  void rememberLocation(root, { ...own, objectFormat: "sha1" });
 }
 
 /** Makes `dir` a repository on `main`. */
@@ -95,6 +113,7 @@ export function initRepo(dir: string, o: InitOptions = {}): void {
     git("add", ".");
     git("commit", "-q", "-m", "init");
   });
+  if (o.known !== false) remember(dir);
 }
 
 /** Runs Git in `cwd` as the test's own user, never with the PC's settings; its output, trimmed. */

@@ -1,5 +1,6 @@
 // `pnpm dev:ui --agents`: threads whose agents have sub-agents at work, for looking at how the
-// conversation shows them (decisions/0022, I4): two, five and twelve, and "Get the site ready for launch",
+// conversation shows them (decisions/0022, I4): two, five and twelve, "Bring the billing API up to date", whose
+// project lets three work at once, so three more wait for a slot (I6), and "Get the site ready for launch",
 // where the first message sent from the window starts seven that come in and finish one after another.
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,10 +11,19 @@ type Server = McpServerConfig | null;
 type Job = readonly [provider: keyof Slots, title: string, doing: string];
 
 export interface AgentsScene extends Scene {
-  thread(title: string, turns: FakeTurn[]): Promise<{ threadId: string; server: Server }>;
+  /** A second project, for the thread whose agents wait. */
+  limitedId: string;
+  /** In acme-web, or in the project given. */
+  thread(
+    title: string,
+    turns: FakeTurn[],
+    projectId?: string,
+  ): Promise<{ threadId: string; server: Server }>;
   delegate(server: Server, args: object): Promise<string>;
 }
 
+/** The most the second project lets one thread have at work. */
+const AT_ONCE = 3;
 const HOUR = 3_600_000;
 
 const JOBS: readonly Job[] = [
@@ -50,18 +60,20 @@ const finishing = (cmd: string, ms: number): FakeTurn => ({
 });
 
 export async function seedAgents(s: AgentsScene): Promise<void> {
-  // Twelve at once is more than a project starts with.
-  const layer = { subagents: { maxActiveChildren: 16, maxLaunchesPerRun: 50 } };
-  await ok(s.e, "projectConfig.setPersonal", { projectId: s.projectId, layer, expectedRev: 0 });
+  // Settings › Sub-agents: enough for all of these at once, which is more than it starts with.
+  const row = await s.e.store.get<{ rev: number }>("SELECT rev FROM settings WHERE id = 1");
+  const patch = { subagentsAtOnce: { perThread: 12, machine: 40 } };
+  await ok(s.e, "settings.update", { patch }, row?.rev ?? 0);
 
-  const start = async (server: Server, [provider, title, cmd]: Job, turn: FakeTurn) => {
-    const { slot, model } = s.slots[provider];
-    const opened = slot.next({ turns: [turn] });
-    await s.delegate(server, {
+  const delegate = (server: Server, [provider, title, cmd]: Job) =>
+    s.delegate(server, {
       ...{ task: `${title}. Report what you find.`, title, role: "general" },
-      target: { providerId: provider, model },
+      target: { providerId: provider, model: s.slots[provider].model },
       clientRequestId: `dev-ui-${cmd}`,
     });
+  const start = async (server: Server, job: Job, turn: FakeTurn) => {
+    const opened = s.slots[job[0]].slot.next({ turns: [turn] });
+    await delegate(server, job);
     await opened;
   };
   /** Holds its turn open until the agents it starts are there. */
@@ -71,15 +83,25 @@ export async function seedAgents(s: AgentsScene): Promise<void> {
     return { step: { op: "hold", file } as FakeStep, open: () => rmSync(file, { force: true }) };
   };
 
-  for (const [count, title] of [
-    [2, "Fix what blocks 2.1"],
-    [5, "Plan the 2.1 release"],
-    [12, "Sweep the codebase before 2.1"],
+  const layer = { subagents: { maxActiveChildren: AT_ONCE } };
+  const limited = { projectId: s.limitedId, layer, expectedRev: 0 };
+  await ok(s.e, "projectConfig.setPersonal", limited);
+
+  for (const [count, title, projectId] of [
+    [2, "Fix what blocks 2.1", s.projectId],
+    [5, "Plan the 2.1 release", s.projectId],
+    [12, "Sweep the codebase before 2.1", s.projectId],
+    [2 * AT_ONCE, "Bring the billing API up to date", s.limitedId],
   ] as const) {
     const held = gate(`agents-${count}`);
     const split = say(`I'll split this across ${count} agents and put the results together.`);
-    const { threadId, server } = await s.thread(title, [{ steps: [split, held.step, end] }]);
-    for (const job of JOBS.slice(0, count)) await start(server, job, working(job[2]));
+    const turns = [{ steps: [split, held.step, end] }];
+    const { threadId, server } = await s.thread(title, turns, projectId);
+    const most = projectId === s.limitedId ? AT_ONCE : count;
+    for (const [n, job] of JOBS.slice(0, count).entries()) {
+      if (n < most) await start(server, job, working(job[2]));
+      else await delegate(server, job); // it waits, so no session opens
+    }
     held.open();
     await poll(s.e, threadId, (t) => t.turns[0]?.status === "completed");
   }

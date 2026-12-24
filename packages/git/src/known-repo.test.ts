@@ -39,12 +39,17 @@ it("sees every move of HEAD and a repository put in another's place, and starts 
   repo.write("a.txt", "one\n");
   repo.commitAll("one");
   const one = at("HEAD");
-  expect(await look()).toEqual({ ...one, branch: main, runs: 1 });
+  expect(await look()).toEqual({ ...one, branch: main, runs: 0 });
   repo.write("a.txt", "two\n");
   repo.commitAll("two");
   const two = at("HEAD");
-  expect(await look()).toEqual({ ...two, branch: main, runs: 1 });
   expect(await look()).toEqual({ ...two, branch: main, runs: 0 });
+  // A commit without a file of its own is one only Git can read, once.
+  repo.git(["commit", "-q", "--allow-empty", "-m", "three"]);
+  repo.git(["repack", "-adq"]);
+  const three = at("HEAD");
+  expect(await look()).toEqual({ ...three, branch: main, runs: 1 });
+  expect(await look()).toEqual({ ...three, branch: main, runs: 0 });
 
   // Back to a commit it knows, detached, and on a branch that is only in `packed-refs`.
   repo.git(["checkout", "-q", "--detach", one.head]);
@@ -66,8 +71,17 @@ it("sees every move of HEAD and a repository put in another's place, and starts 
   expect((await locateRepo(git, dir)).commonDir).toBe(path.join(other.dir, ".git"));
 
   // And then no repository at all.
+  runs = 0;
   rmSync(dir, { recursive: true });
   mkdirSync(dir);
   await expect(locateHead(git, dir)).rejects.toMatchObject({ code: "not-a-repo" });
   await expect(locateRepo(git, tempDir())).rejects.toMatchObject({ code: "not-a-repo" });
+  // Nothing there or above could be one: no process says so. A broken `.git` is for Git to judge.
+  expect(runs).toBe(0);
+  mkdirSync(path.join(dir, ".git", "sub"), { recursive: true });
+  mkdirSync(path.join(dir, "inside"));
+  await expect(locateRepo(git, path.join(dir, "inside"))).rejects.toMatchObject({
+    code: "not-a-repo",
+  });
+  expect(runs).toBe(1);
 });

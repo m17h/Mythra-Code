@@ -61,6 +61,7 @@ export interface FilePatch {
 
 // Diffs never run a repository's diff driver or textconv program (GIT-002).
 const SAFE_DIFF = ["--no-ext-diff", "--no-textconv"];
+const MAX_PATCH = 1024 * 1024;
 const STATUS: Record<string, FileStatus> = {
   A: "added",
   M: "modified",
@@ -148,10 +149,41 @@ export async function filePatch(
       "--",
       ...paths,
     ],
-    { cwd, maxOutputBytes: o.maxBytes ?? 1024 * 1024, truncateOutput: true },
+    { cwd, maxOutputBytes: o.maxBytes ?? MAX_PATCH, truncateOutput: true },
   );
   const patch = r.stdout.toString("utf8");
   return { patch, truncated: r.truncated, binary: /^Binary files .* differ$/m.test(patch) };
+}
+
+/**
+ * The patches of several files between two trees, without context lines, in one command. `paths` are files
+ * that differ between them; one over 1 MiB is cut there, as `filePatch` does.
+ */
+export async function filePatches(
+  git: Git,
+  at: string,
+  from: string,
+  to: string,
+  paths: readonly string[],
+): Promise<Map<string, string>> {
+  const { root: cwd } = await locateRepo(git, at);
+  if (paths.length > 1) {
+    const args = ["diff-tree", "-p", "-r", "-M", ...SAFE_DIFF, "-U0", from, to, "--", ...paths];
+    const max = { maxOutputBytes: MAX_PATCH * paths.length, truncateOutput: true };
+    const r = await git.run(args, { cwd, ...max });
+    // Every line of a file starts with a sign, so only a header starts like this.
+    const each = r.stdout.toString("utf8").split(/(?<=\n)(?=diff --git )/);
+    // They come in the order of the paths' bytes. One that changed its type has two, so they're asked for alone.
+    if (!r.truncated && each.length === paths.length) {
+      const sorted = [...paths].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+      return new Map(sorted.map((p, i) => [p, each[i] as string]));
+    }
+  }
+  const out = new Map<string, string>();
+  for (const p of paths) {
+    out.set(p, (await filePatch(git, cwd, from, to, p, { contextLines: 0 })).patch);
+  }
+  return out;
 }
 
 /** The files of the `--raw` records, and what follows those. */

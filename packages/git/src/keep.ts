@@ -14,6 +14,7 @@ import { normalizePath, toGitEnvPath } from "./paths.ts";
 import { locateHead } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
+import { rawTreeDiff } from "./tree-diff.ts";
 
 export interface CommitInfo {
   id: string;
@@ -97,7 +98,7 @@ export async function changedPaths(
   to: string,
 ): Promise<ChangedPath[]> {
   if (from === to) return [];
-  return parseRaw((await git.run(["diff-tree", "-r", ...RAW, from, to], { cwd })).stdout);
+  return parseRaw(await rawTreeDiff(git, cwd, from, to));
 }
 
 /** Every path the checkout's index has another way than HEAD: `from` is HEAD's side. Takes no lock. */

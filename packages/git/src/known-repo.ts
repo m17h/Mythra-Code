@@ -3,8 +3,11 @@
 // answer is the same for as long as the checkout exists. Git answers once; from then on a look at
 // the few files that could change the answer is enough. Whatever isn't plain in them is left to Git:
 // these functions return null, and the caller asks it.
+import { createHash } from "node:crypto";
 import { lstat, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
+import { inflate } from "node:zlib";
 import { normalizePath, samePath } from "./paths.ts";
 
 export type ObjectFormat = "sha1" | "sha256";
@@ -32,6 +35,8 @@ interface Known {
 
 const MAX_CHECKOUTS = 256;
 const MAX_COMMITS = 4096;
+const MAX_COMMIT_BYTES = 1024 * 1024;
+const inflated = promisify(inflate);
 
 /** By the checkout's top folder. */
 const checkouts = new Map<string, Known>();
@@ -132,6 +137,23 @@ async function branchCommit(loc: RepoLocation, ref: string): Promise<string | nu
   }
 }
 
+/**
+ * The tree of a commit nobody asked about before, read from its own file: one just made (the agent's, or
+ * the user's) is always in one. Null when it's packed, or isn't what its name says.
+ */
+async function newCommitTree(loc: RepoLocation, commit: string): Promise<string | null> {
+  try {
+    const file = path.join(loc.commonDir, "objects", commit.slice(0, 2), commit.slice(2));
+    const object = await inflated(await readFile(file), { maxOutputLength: MAX_COMMIT_BYTES });
+    if (createHash(loc.objectFormat).update(object).digest("hex") !== commit) return null;
+    const tree = /^commit \d+\0tree ([0-9a-f]+)\n/.exec(object.toString("latin1", 0, 128))?.[1];
+    if (tree) rememberTree(loc, commit, tree);
+    return tree ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export interface KnownHead {
   /** HEAD's commit and that commit's tree; both null on an unborn branch. */
   head: string | null;
@@ -140,7 +162,7 @@ export interface KnownHead {
   branch: string | null;
 }
 
-/** HEAD as it is now, when it's at a commit seen before (or at none yet). */
+/** HEAD as it is now, when it's at a commit seen before or just made (or at none yet). */
 export async function knownHead(loc: RepoLocation): Promise<KnownHead | null> {
   const text = await readFile(path.join(loc.gitDir, "HEAD"), "utf8").catch(() => "");
   // A repository that keeps its refs in tables (`reftable`) has `refs/heads/.invalid` here.
@@ -148,8 +170,8 @@ export async function knownHead(loc: RepoLocation): Promise<KnownHead | null> {
   const head = branch ? await branchCommit(loc, branch) : (OBJECT_ID.exec(text)?.[1] ?? null);
   if (head === null) return null;
   if (head === "none") return { head: null, headTree: null, branch };
-  const headTree = trees.get(commitKey(loc, head));
-  return headTree === undefined ? null : { head, headTree, branch };
+  const headTree = trees.get(commitKey(loc, head)) ?? (await newCommitTree(loc, head));
+  return headTree === null ? null : { head, headTree, branch };
 }
 
 /** The commit `ref` (`refs/heads/...`) is at, when that's one seen before. */

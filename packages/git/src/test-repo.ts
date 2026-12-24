@@ -39,7 +39,7 @@ export function removeTempDirs(): void {
 export function makeRepo(): TestRepo {
   const dir = path.join(tempDir(), "repo");
   mkdirSync(dir);
-  initRepo(dir, { commit: false, identity: false });
+  initRepo(dir, { commit: false, identity: false, known: false });
   return repoAt(dir);
 }
 

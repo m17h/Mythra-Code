@@ -8,8 +8,8 @@ import { recoverRoutes } from "./child-requests.ts";
 import type { DelegationCtx } from "./context.ts";
 import { startApprovedChild } from "./launch.ts";
 import { briefOf, openLaunchRequest } from "./requests.ts";
-import { applyTaskEvents, type FollowUps, lastTurnOf, onChildTurn } from "./settle.ts";
-import { loadTasks, type TaskRecord } from "./tasks.ts";
+import { applyTaskEvents, type FollowUps, lastTurnOf, onChildTurn, setSlotWait } from "./settle.ts";
+import { loadTask, loadTasks, type TaskRecord } from "./tasks.ts";
 import { holdWakes } from "./wakes.ts";
 
 export async function recoverTasks(ctx: DelegationCtx, fx: FollowUps): Promise<void> {
@@ -43,7 +43,9 @@ async function followTurn(ctx: DelegationCtx, fx: FollowUps, t: TaskRecord): Pro
   if (!turn) return;
   if (turn.status === "queued") {
     await holdRun(ctx, t);
-    await applyTaskEvents(ctx, fx, t, [{ type: "engineRecovered", turnEnded: false }]);
+    await setSlotWait(ctx, t.childThreadId, null); // it waits for the user now
+    const now = (await loadTask(ctx.core.store, t.id)) ?? t;
+    await applyTaskEvents(ctx, fx, now, [{ type: "engineRecovered", turnEnded: false }]);
   } else if (turn.status === "unresolved" || turn.endReason === "engineLost") {
     await applyTaskEvents(ctx, fx, t, [{ type: "engineRecovered", turnEnded: true }]);
   } else {

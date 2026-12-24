@@ -13,6 +13,7 @@ import { toGitEnvPath } from "./paths.ts";
 import { locateRepo, readHead } from "./repo.ts";
 import { CHECKOUT_TIMEOUT_MS, type Git } from "./run.ts";
 import { withScratch } from "./scratch.ts";
+import { rawTreeDiff } from "./tree-diff.ts";
 
 /** One path that differs between two trees. A rename is a deletion plus an addition. */
 export interface TreeChange {
@@ -61,11 +62,7 @@ export async function treeChanges(
   to: string,
 ): Promise<TreeChange[]> {
   if (from === to) return [];
-  const r = await git.run(
-    ["diff-tree", "-r", "-z", "--no-renames", "--no-ext-diff", "--raw", from, to],
-    { cwd },
-  );
-  const parts = splitNul(r.stdout);
+  const parts = splitNul(await rawTreeDiff(git, cwd, from, to));
   const changes: TreeChange[] = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const header = (parts[i] as Buffer).toString("utf8").slice(1);

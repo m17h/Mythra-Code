@@ -65,6 +65,11 @@ it("queues sub-agents past the limits, in a thread and on the computer, and star
     status: "queued",
     waitingFor: "agentSlot",
   });
+  // The window hears which limit it is, and only while it holds.
+  const heldBy = async (t: TaskView) =>
+    (await fx.thread(parent.threadId)).children.find((k) => k.id === t.taskId)?.waitsForSlot;
+  await fx.engine.settle();
+  expect([await heldBy(a), await heldBy(b)]).toEqual([undefined, "thread"]);
   const { limits } = (await call<DelegateTargets>(agent, "mythra_delegate_targets")).body;
   expect(limits).toMatchObject({ activeChildren: 1, queuedChildren: 1, activeOnMachine: 1 });
 
@@ -85,6 +90,7 @@ it("queues sub-agents past the limits, in a thread and on the computer, and star
   await running(fx, b.childThreadId);
   await f.engine.settle();
   expect(await statusOf(fx, d.childThreadId)).toBe("queued");
+  expect(await heldBy(b)).toBeUndefined();
   await limitTo(f, { machine: null });
   await running(fx, d.childThreadId);
   expect(await statusOf(fx, c.childThreadId)).toBe("running");

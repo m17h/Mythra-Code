@@ -2,7 +2,15 @@ import { makeChildTask, makeItem } from "@mythra/client/test-support";
 import { expect, it } from "vitest";
 import { changes } from "../frame/agentsGlide.ts";
 import { buildRows } from "../timeline/rows.ts";
-import { atWork, type Child, isNative, type Listed, moreLabel, threadAgents } from "./model.ts";
+import {
+  agentNow,
+  atWork,
+  type Child,
+  isNative,
+  type Listed,
+  moreLabel,
+  threadAgents,
+} from "./model.ts";
 
 const HERE = "thr_HERE";
 const child = (id: string, minute: number, status = "running", parentThreadId = HERE) =>
@@ -84,4 +92,12 @@ it("shows the agents at work that fit, and counts the rest for what they are", (
   expect(show(done, 2, 2)[0]).toBe("dlg_X dlg_A dlg_B dlg_C");
   expect(show([...done, child("D", 4)], 2, 2)[0]).toBe("dlg_A dlg_B dlg_C dlg_D");
   expect(show(done.slice(0, 3), 2, 2)[0]).toBe("dlg_A dlg_B");
+});
+
+it("says which limit a queued agent waits on, and nothing of it once it works", () => {
+  const says = (more: object) => agentNow({ ...child("Q", 1, "queued"), ...more }, "Opus 5.5");
+  expect(says({ waitsForSlot: "thread" })).toBe("Waits for a slot in this thread");
+  expect(says({ waitsForSlot: "machine" })).toBe("Waits for a slot on this computer");
+  expect(says({})).toBe("Queued"); // for its checkout, say, or after a restart
+  expect(says({ waitsForSlot: "thread", status: "starting" })).toBe("Starting");
 });

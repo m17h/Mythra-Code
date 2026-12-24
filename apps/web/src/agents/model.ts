@@ -38,6 +38,10 @@ export const agentState = (c: Pick<Child, "status">): AgentState => STATE[c.stat
 
 export const isActive = (s: AgentState) => s === "working" || s === "waiting" || s === "queued";
 
+/** Queued by a limit on sub-agents at work. Its row says which one, in place of the model. */
+export const waitsForSlot = (c: Pick<Child, "status" | "waitsForSlot">): boolean =>
+  c.status === "queued" && c.waitsForSlot !== undefined;
+
 /** One glyph per state, from the shared set (primitives.md › State glyphs); never the accent. */
 export const AGENT_GLYPH: Record<AgentState, GlyphKind> = {
   working: "working",
@@ -186,11 +190,12 @@ function toolNow(item: Extract<Item, { type: "tool" | "unknown" }>): string {
 
 /**
  * What an agent is doing now, in a few words: a short state word that always fits ("Queued",
+ * "Waits for a slot in this thread",
  * "Waiting for Opus 5.5"), or, while it works, its current step from its own thread's latest items
  * when this window holds them ("Running pnpm vitest run", "Writing a reply").
  */
 export function agentNow(
-  child: Pick<Child, "status" | "result">,
+  child: Pick<Child, "status" | "waitsForSlot">,
   parentAgent: string,
   items: readonly Item[] = [],
 ): string {
@@ -198,7 +203,8 @@ export function agentNow(
     case "awaitingLaunchApproval":
       return "Waiting to launch";
     case "queued":
-      return "Queued";
+      if (!child.waitsForSlot) return "Queued";
+      return `Waits for a slot ${child.waitsForSlot === "thread" ? "in this thread" : "on this computer"}`;
     case "starting":
       return "Starting";
     case "blocked":

@@ -1,7 +1,7 @@
 import { renameSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { diffTrees, filePatch } from "./diffs.ts";
+import { diffTrees, filePatch, filePatches } from "./diffs.ts";
 import { createGit } from "./run.ts";
 import { captureSnapshot, type Snapshot } from "./snapshots.ts";
 import { makeRepo, removeTempDirs, type TestRepo } from "./test-repo.ts";
@@ -84,5 +84,15 @@ describe("diffs", () => {
     expect(cut.patch.length).toBeLessThanOrEqual(300);
     const bin = await filePatch(git, repo.dir, s1.tree, s2.tree, "img.bin");
     expect(bin.binary).toBe(true);
+  });
+
+  it("gives each file its own patch when several are asked for at once", async () => {
+    const paths = ["u.txt", "large.txt", "a.txt"];
+    const all = await filePatches(git, repo.dir, base, s2.tree, paths);
+    expect([...all.keys()].sort()).toEqual([...paths].sort());
+    for (const p of paths) {
+      const { patch } = await filePatch(git, repo.dir, base, s2.tree, p, { contextLines: 0 });
+      expect(all.get(p), p).toBe(patch);
+    }
   });
 });

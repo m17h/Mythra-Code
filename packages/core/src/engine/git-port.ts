@@ -13,6 +13,7 @@ import {
   createWorktree,
   diffTrees,
   filePatch,
+  filePatches,
   fillIdentity,
   finishKeep,
   folderBytes,
@@ -152,6 +153,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
     diff: (p, from, to) => diffTrees(git, p, from, to, { untrackedIn: null }),
     filePatch: (p, from, to, file, contextLines, oldFile) =>
       filePatch(git, p, from, to, file, { contextLines, oldPath: oldFile ?? null }),
+    filePatches: (p, from, to, files) => filePatches(git, p, from, to, files),
     commitInfo: (p, commit) => readCommit(git, p, commit),
     async pruneSnapshots(repo, o) {
       return { deleted: (await pruneSnapshotRefs(git, repo, o)).deleted.length };

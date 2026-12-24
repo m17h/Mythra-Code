@@ -25,6 +25,10 @@ export const ChildTaskStatus = z.enum([
 ]);
 export type ChildTaskStatus = z.infer<typeof ChildTaskStatus>;
 
+/** The most sub-agents at work at once: for one thread, or on the whole computer. */
+export const SlotLimit = z.enum(["thread", "machine"]);
+export type SlotLimit = z.infer<typeof SlotLimit>;
+
 export const ChildStopCause = z.enum([
   "toolCancel",
   "userStop",
@@ -73,6 +77,8 @@ export const ChildTask = z.object({
   launchApproval: ChildLaunchApproval,
   launchRequestId: RequestId.optional(),
   status: ChildTaskStatus,
+  /** Only while queued: the limit on sub-agents at work that holds it back (subagents.md §6). */
+  waitsForSlot: SlotLimit.optional(),
   stopCause: ChildStopCause.optional(),
   result: z
     .object({

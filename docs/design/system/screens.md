@@ -348,6 +348,8 @@ as its history.
   what you're reading keeps its place.
 - **The rest** are counted in the last place: "+7 more running" over "Show all"; if some only wait, "+7 more" over
   "4 working · 3 queued". It opens the Agents panel, with focus on its first row.
+- **One that waits for a slot** (decisions/0022, I6) says so in place of its model, so it fits: "Waits for a slot in
+  this thread" or "Waits for a slot on this computer", for the limit in Settings › Sub-agents that holds it back.
 - **A finished one** stays in its place, greyed, with its tick and "Finished", "Stopped" or "Failed", until an
   agent at work needs the place or the row is no longer needed. When all have finished, the card stays 1.2 s and fades.
 - Every state is the engine's. [Motion](motion.md#moments-inside-a-thread).
@@ -365,7 +367,7 @@ sidebar, and Ctrl+K finds them by name.
   `--text-3` ("7 working · 1 waiting · 2 queued").
 - **Agent rows** (two lines, see [primitives.md › List rows](primitives.md#list-rows-row-arow)). Coarse
   ages ("3m") so ten rows don't tick every second. Short state words that always fit ("Waiting for
-  Opus", "Queued"); only an activity is cut, and its tooltip shows it all. The newest is on top: it comes in
+  Opus", "Queued"; "Waits for a slot in this thread", in place of the model); only an activity is cut, and its tooltip shows it all. The newest is on top: it comes in
   from above and pushes the others down one place ([motion.md](motion.md#moments-inside-a-thread)).
 - **One the provider ran itself** (Mythra turns these off, but a few can't be) has a row too, "Run by Claude
   Code itself" in place of the model. It has no thread, so it isn't a button. In the conversation it's one

@@ -178,10 +178,11 @@ export class Seeder {
     await this.#codexOnKey();
     const dir = join(projectsDir, "acme-web");
     const projectId = await addProject(this.#e, dir, WEB_FILES);
+    const limitedId = await addProject(this.#e, join(projectsDir, "billing-api"), API_FILES);
     await seedAgents({
-      ...{ ...this.#scene(), projectId, dir },
-      thread: (title, turns) =>
-        this.#thread(projectId, "claude", title, turns, { worktree: true, wait: "running" }),
+      ...{ ...this.#scene(), projectId, limitedId, dir },
+      thread: (title, turns, into = projectId) =>
+        this.#thread(into, "claude", title, turns, { worktree: true, wait: "running" }),
       delegate: (server, args) => this.#tool(server, "mythra_delegate", args),
     });
   }

@@ -44,6 +44,7 @@ import {
   type FollowUps,
   onChildTurn,
   onStop,
+  setSlotWait,
 } from "./settle.ts";
 import { AgentSlots } from "./slots.ts";
 import { loadTask, loadTasks, type TaskRecord, updateTask } from "./tasks.ts";
@@ -81,7 +82,9 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
   constructor(core: EngineCore) {
     this.core = core;
     this.followUps = new FollowUpService(this);
-    this.slots = new AgentSlots(core);
+    this.slots = new AgentSlots(core, (threadId, limit) =>
+      this.post("slot wait", () => setSlotWait(this, threadId, limit)),
+    );
   }
 
   // ── lane ────────────────────────────────────────────────────────────────────────────────────

@@ -784,6 +784,8 @@ it: the first run, a follow-up task, a queued message.
   cancel take a run out of the queue.
 - The parent is told: the TaskView has `waitsFor: { limit: "thread" | "machine", most }`, and `next` says it starts
   by itself and not to start it again. A `mode: "wait"` call times out as for any task that isn't done.
+- The user sees it too: the `ChildTask` has `waitsForSlot`, the limit that holds it back (schema v22). It's gone once
+  the run has a slot, is stopped, or waits for something else, a restart included.
 - A run waiting for something else (the checkout, a provider) keeps no slot. A message the user sends in a
   sub-agent's thread starts at once, and counts.
 - A thread an agent launched (followups.md) is no sub-agent; its own sub-agents count on the computer.
