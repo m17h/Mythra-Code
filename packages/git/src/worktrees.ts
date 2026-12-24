@@ -364,7 +364,8 @@ async function readMarkerFromCommonDir(
   for (const name of await readdir(admin).catch(() => [] as string[])) {
     const dir = path.join(admin, name);
     const gitdir = await readFile(path.join(dir, "gitdir"), "utf8").catch(() => "");
-    if (gitdir && samePath(path.dirname(gitdir.replace(/\r?\n$/, "")), entry.path)) {
+    // quirk: GIT-059
+    if (gitdir && samePath(path.dirname(path.resolve(dir, gitdir.trimEnd())), entry.path)) {
       return loadMarker(dir, entry.path);
     }
   }

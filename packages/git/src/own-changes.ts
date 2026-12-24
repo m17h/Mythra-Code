@@ -4,15 +4,11 @@
 // index of Mythra's own, so neither the files nor the user's index change here.
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { storing } from "./add-all.ts";
-import { configEnv } from "./git-config-env.ts";
 import { type ChangedPath, changedPaths, indexEntry, treeWithEntries } from "./keep.ts";
 import { treeOf } from "./land.ts";
 import { type StatusEntry, splitNul } from "./parse.ts";
-import { toGitEnvPath } from "./paths.ts";
 import { locateRepo, readStatus } from "./repo.ts";
 import type { Git } from "./run.ts";
-import { withScratch } from "./scratch.ts";
 import { underWay } from "./under-way.ts";
 
 /** `untracked`: Git doesn't have it yet. `ignored`: it's told not to, and shows it nowhere. */
@@ -134,29 +130,6 @@ async function ignoredInTheWay(
     found.push(...splitNul(r.stdout).map((b) => b.toString("utf8")));
   }
   return found;
-}
-
-/** `onto`'s tree with `paths` as they are on disk in `root` (gone when they aren't there). */
-export function diskTree(
-  git: Git,
-  root: string,
-  onto: string,
-  paths: readonly string[],
-): Promise<string> {
-  return withScratch(async (tmp) => {
-    // The user's `core.safecrlf` may refuse a file for a commit; here it would only stop the copy.
-    const env = {
-      ...configEnv([["core.safecrlf", "false"]]),
-      GIT_INDEX_FILE: toGitEnvPath(path.join(tmp, "own.index")),
-    };
-    await git.run(["read-tree", onto], { cwd: root, env });
-    if (paths.length > 0) {
-      const input = `${[...paths].sort().join("\0")}\0`;
-      const args = ["update-index", "--add", "--remove", "--replace", "-z", "--stdin"];
-      await storing(() => git.run(args, { cwd: root, env, input }));
-    }
-    return git.text(["write-tree"], { cwd: root, env });
-  });
 }
 
 /** HEAD's tree with `paths` as the user's index has them; `staged`: that index's changes (`stagedChanges`). */

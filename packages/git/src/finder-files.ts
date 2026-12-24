@@ -61,7 +61,9 @@ export class FinderFiles {
     const known = this.#sources.get(cwd);
     if (known !== undefined) return known;
     const config = this.#env.XDG_CONFIG_HOME || path.join(this.#env.HOME ?? homedir(), ".config");
-    const source = (await this.#configured(cwd)) || path.join(config, "git", "ignore");
+    // Git reads a relative one from the checkout, not from where the engine runs.
+    const own = await this.#configured(cwd);
+    const source = own ? path.resolve(cwd, own) : path.join(config, "git", "ignore");
     this.#sources.set(cwd, source);
     return source;
   }

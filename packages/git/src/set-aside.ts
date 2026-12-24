@@ -4,6 +4,7 @@
 // each step in between the changes are in the stash, in the folder, or in both. Coming back is a merge
 // worked out in memory; the files are then written by the same `read-tree` moves Land uses, which refuse as
 // a whole over an edit made since. Every step can be done again after a crash.
+import { diskTree } from "./disk-tree.ts";
 import {
   type ChangedPath,
   changedPaths,
@@ -14,7 +15,7 @@ import {
   treeWithEntries,
 } from "./keep.ts";
 import { commitTree, mergeTrees, moveFiles, treeOf, waitForIndex } from "./land.ts";
-import { diskTree, entriesOf, fold, stagedTree } from "./own-changes.ts";
+import { entriesOf, fold, stagedTree } from "./own-changes.ts";
 import { splitNul } from "./parse.ts";
 import { locateRepo, readHead } from "./repo.ts";
 import type { Git } from "./run.ts";

@@ -218,6 +218,9 @@ describe("managed worktrees", () => {
   // quirk: GIT-009
   it("removes a worktree whose folder was deleted by hand, then re-creates its branch", async () => {
     const wt = await createWorktree(git, { repo: repo.dir, root, slug: "gone", base: "main" });
+    // quirk: GIT-059
+    const link = path.relative(wt.adminDir, path.join(wt.path, ".git")).replaceAll("\\", "/");
+    writeFileSync(path.join(wt.adminDir, "gitdir"), `${link}\n`);
     rmSync(wt.path, { recursive: true, force: true });
     const r = await removeWorktree(git, { repo: repo.dir, path: wt.path, deleteBranch: true });
     expect(r.branchDeleted).toBe(true);

@@ -948,7 +948,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   Land then failed, and told the user that uncommitted changes of theirs were in the way (`…/index.lock`).
 - Handling: A command that writes the index is run again for up to 3 s when Git refused because of that file, since
   it did nothing then (`onceIndexIsFree`). The time counts from when the file was made, so one a dead Git left long
-  ago isn't waited for. After that the error is `index-locked`, and names the file.
+  ago isn't waited for. Where a checkout that outlived the engine may have it (PLATFORM-038), the wait is up to 10 s
+  whatever its age, unless it's older than any checkout may take. After that the error is `index-locked`, and names the file.
   Mythra deletes the lock only when the user asks it to (PLATFORM-063).
 - Proof: `packages/git/src/land.test.ts`, "another Git command that has the index is waited for, and never reported as
   the user's changes".
@@ -1184,7 +1185,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Symptom: Show in Finder puts a `.DS_Store` in the project. In a repository that doesn't ignore it, that's a changed file:
   the Receipt went stale at once, and Keep would have committed it.
 - Handling: On a Mac the Git commands that look for untracked files (add, check-ignore, grep, ls-files, status) read a copy of
-  the user's own ignore file with `.DS_Store` before it (`packages/git/src/finder-files.ts`). The user's settings
+  the user's own ignore file with `.DS_Store` before it (`packages/git/src/finder-files.ts`). A relative `core.excludesFile` is read from the checkout, as Git does. The user's settings
   aren't changed, a rule of theirs or the project's can still take it back in, and a tracked one stays tracked.
 - Proof: `packages/git/src/run.test.ts`; by hand: Show in Finder, then the Receipt and Keep.
 - Last known versions: macOS 27.0.1

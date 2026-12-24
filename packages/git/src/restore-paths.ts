@@ -7,6 +7,7 @@ import { lstat, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { FileStatus } from "./diffs.ts";
 import { GitError } from "./errors.ts";
+import { configEnv } from "./git-config-env.ts";
 import { setIndexEntries } from "./keep.ts";
 import { splitNul } from "./parse.ts";
 import { toGitEnvPath } from "./paths.ts";
@@ -296,7 +297,10 @@ async function differsOnDisk(
   if (present.length === 0) return off;
   const index = path.join(tmp, "check.index");
   await rm(index, { force: true });
-  const env = { GIT_INDEX_FILE: toGitEnvPath(index) };
+  // quirk: GIT-024
+  // The user's `core.safecrlf` may refuse a file for a commit; here it would only stop the look.
+  const quiet = configEnv([["core.safecrlf", "false"]]);
+  const env = { ...quiet, GIT_INDEX_FILE: toGitEnvPath(index) };
   // quirk: GIT-001
   // Seeded from a tree object, so no stat data: `add` hashes each listed path from disk.
   await git.run(["read-tree", seed], { cwd, env });
