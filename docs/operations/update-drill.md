@@ -44,6 +44,9 @@ connected window can still be blank (PLATFORM-048):
   where the window's buttons are. Something other than the background has to be drawn, and in the welcome something
   has to move. The screen's parts have to be there too, by the names a screen reader gets. The build is a normal
   one, with no debugging port.
+- **What it plays:** in the welcome, Windows' volume mixer has to show sound from the app's own processes, before
+  any click or key (PLATFORM-098). That's the installed build with its real browser arguments. On a PC without a
+  sound output the drill says so and goes on.
 - **In front:** if another program is in front, the drill opens the app a second time, which brings its window
   forward as it does for a user. It never clicks or types in the page, because a click hid the bug this looks for.
 - **Which way it opened:** the line under the step says whether it opened behind another window. Only then does it
@@ -53,7 +56,7 @@ connected window can still be blank (PLATFORM-048):
 
 - **It takes** about 10 minutes, nearly all of it building. The first run also builds 1.37.3, which takes
   about 20 more; that installer is kept. `--reuse` skips the 2.0 builds and drills the last run's.
-- **It uses the screen** for about two minutes: the app opens, comes to the front, updates and closes by
+- **It uses the screen** and the speakers for about two minutes: the app opens, comes to the front, updates and closes by
   itself, and its messages are answered for you. If you go to another window during a check, it comes forward
   again. Pictures go to `%LOCALAPPDATA%\mythra-dev\staging\shots\`.
 - **Close the real app and the beta first.** Whatever they write meanwhile counts as changed in the last

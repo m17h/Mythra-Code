@@ -21,8 +21,6 @@ update window doesn't show it.) So:
 
 A few lines depend on things that aren't settled yet:
 
-- **The version.** It's `2.0.0-alpha.1` today, so the tool looks for `2.0.0-alpha.1.md`. It finds
-  `2.0.0.md` once the version is raised to `2.0.0`.
 - **The Mac.** The notes, the [README](../../README.md) and the [guide](../guide/README.md) were
   written on 2026-12-24 for a release on macOS and Windows at once, while the Mac pass (M3.8, M7.4) was
   still under way. Check these against the Mac build before publishing:

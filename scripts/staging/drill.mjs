@@ -74,7 +74,8 @@ async function drill({ steps, feed, legacy, fresh }) {
     const opened = seen.openedBehind
       ? "opened behind another window, then came forward"
       : "in front";
-    note(`${opened}; ${seen.drawn / 10}% of it drawn, ${seen.moved / 10}% moving`);
+    const sound = seen.sound < 0 ? "no sound output on this PC" : `sound at ${seen.sound / 10}%`;
+    note(`${opened}; ${seen.drawn / 10}% of it drawn, ${seen.moved / 10}% moving; ${sound}`);
   };
 
   await steps.task("remove what an earlier drill left", 3 * MIN, app.removeEverything);

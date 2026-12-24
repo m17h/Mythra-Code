@@ -338,7 +338,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 ### PLATFORM-021 — WebView2 can't reload after its browser process exits
 - Status: active (shell)
 - Seen in: 1.x; 2.0 in the M7.5 drill, 2026-12-21, where RivaTuner's overlay (`RTSSHooks64.dll`, part of
-  MSI Afterburner) crashed WebView2 2.5 s after the app opened, in about 1 start in 25
+  MSI Afterburner) crashed WebView2 2.5 s after the app opened, in about 1 start in 25. Again in the drill
+  for 2.0.0, 2026-12-24 (WebView2 159.0.4402.78): its dump has the access violation inside that DLL.
 - Symptom: When the whole WebView2 browser process exits, `reload` on the control does nothing; the window
   is dead. In 2.0 it's a white window without buttons, because the web view draws those too. WKWebView's
   default handler reloads on every termination, which loops on a broken document.
@@ -1064,7 +1065,8 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   source. Check that currentTime advances in the main page and stays zero in a sandboxed
   allow-scripts iframe. Both stayed at zero with the old arguments. With the new arguments the main
   context ran and the iframe stayed suspended even after resume(). See also `watched.test.tsx` for
-  the separate check that playback waits until the user sees the window.
+  the separate check that playback waits until the user sees the window. `pnpm staging:drill` checks the
+  installed build: Windows' volume mixer shows sound from the app's processes, with no input to the page.
 - Last known versions: WebView2 159.0.4402.78
 - Removal condition: The default settings let the welcome play on first launch without enabling audio in frames.
 - Source: `apps/desktop/src-tauri/src/mode.rs`, `apps/web/src/brand/welcome-scene/soundtrack.ts`
