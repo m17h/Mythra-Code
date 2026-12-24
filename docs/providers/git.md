@@ -425,7 +425,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   click. "Already exists" returns the named pull request instead of failing. After a timeout, look it
   up (`gh pr list --head --base`) when the user asks; never create again blindly.
 - Proof: `packages/git/src/land.test.ts` ("reuses a pull request gh says already exists", against a
-  fake `gh`); `apps/engine/src/features/land.test.ts` (a double click opens one pull request).
+  fake `gh`); `apps/engine/src/features/land-pr.test.ts` (a double click opens one pull request).
 - Last known versions: gh 2.97.0
 - Removal condition: gh makes `pr create` idempotent for an existing head and base.
 
@@ -786,7 +786,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Handling: Land's preview compares the paths the merge changes (`diff-tree`) with `git status`, and looks on disk
   for ignored files where it adds one. A file where a folder goes, and the other way round, counts. Names that differ
   only in case are one file on Windows and macOS. `read-tree` stays the last guard.
-- Proof: `packages/git/src/own-changes.test.ts`, "finds what the move would touch, …"; `apps/engine/src/features/land.test.ts`,
+- Proof: `packages/git/src/own-changes.test.ts`, "finds what the move would touch, …"; `apps/engine/src/features/land-mine.test.ts`,
   "asks before any check runs what to do with your changes in the way, …".
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Git can list every path a move would refuse over without moving anything.
