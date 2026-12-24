@@ -28,9 +28,17 @@ export function touchDesk(tx: Tx, threadId: string): void {
 
 /** Commits `tx`; then each owner it touched republishes its Desk entries if they changed. */
 export async function commitWithDesk(core: DeskCore, tx: Tx): Promise<void> {
-  const owners = [...(touched.get(tx) ?? [])];
+  await refreshingDesk(core, [...(touched.get(tx) ?? [])], () => core.commit(tx));
+}
+
+/** The same around a write that isn't a lane transaction of its own (another thread's step). */
+export async function refreshingDesk<T>(
+  core: DeskCore,
+  owners: readonly string[],
+  write: () => Promise<T>,
+): Promise<T> {
   const before = await Promise.all(owners.map((id) => readFollowUpDesk(core.store, id)));
-  await core.commit(tx);
+  const written = await write();
   owners.forEach((id, i) => {
     const prev = before[i];
     if (!prev) return;
@@ -41,4 +49,5 @@ export async function commitWithDesk(core: DeskCore, tx: Tx): Promise<void> {
         if ((err as Error)?.name !== "Halted") core.log("follow-up Desk refresh failed", err);
       });
   });
+  return written;
 }

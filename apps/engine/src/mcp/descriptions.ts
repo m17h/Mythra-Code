@@ -24,7 +24,8 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Stop a delegated task and its descendants. The child keeps its thread and checkout.",
   mythra_thread_send:
     "Send a message to one of your children (or their descendants) or a thread you launched. " +
-    "auto: start a run if it's idle, steer if it's running and steerable, otherwise queue.",
+    "auto: start a run if it's idle, steer if it's running and steerable, otherwise queue. " +
+    "Set clientRequestId and reuse it to retry the same call; without it, two calls send two messages.",
   mythra_request_answer:
     "Answer your sub-agent's approval or question; the user is never asked. Approvals: decision " +
     "allow, allow_for_task (same kind of action for the rest of its session) or deny. Questions: " +

@@ -4334,3 +4334,11 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   each left an "Agent updates went to Opus 5.6" line. A turn now keeps one, where the first came, with how often and the
   time of the latest ("· 7 times"). It counts the times and not the agents, because one update can bring several results,
   a request or a follow-up, and the item doesn't say which. "Waiting on 6 agents" isn't repeated under it either.
+- **A retried `mythra_thread_send` delivers once (2026-12-24, Opus 5.6 agent; follow-up to I2/I3).** Only a send that
+  started a sub-agent's next run remembered its `clientRequestId`, so a retry after a steer, a queue or a start in a
+  launched thread sent the message again, and the one that was remembered gave back the caller's run. Every send now
+  writes what it did to `agent_sends` (schema v23), in the transaction that does it, and a retry returns that.
+  - **The other write tools:** `mythra_delegate`, `mythra_thread_launch` and `mythra_followup_create` already claim
+    theirs with the row they make. `mythra_task_cancel` and `mythra_followup_cancel` do nothing the second time.
+  - **The Git LFS push test** (`github/network.test.ts`) commits the pointer itself instead of through Git LFS, which
+    started some 20 Gits: about 4.2 s instead of 5.1 to 6.1 on its own. The rest is the push and the clone it guards.

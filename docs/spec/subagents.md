@@ -238,6 +238,11 @@ Result:
 - A send to a **finished** child starts a new run under a **new task**, and its `taskId` is returned. Its
   result is delivered like any other task's.
 - A send to a running child is part of that child's current task and creates no new task.
+- `runId` is the target's run: the one started or steered, or the queue entry's ID while the message is queued.
+- **A retry with the same `clientRequestId` sends nothing.** It returns the first call's `runId`, `taskId`, `delivery`
+  and `steerRead`, whatever the first call did and however the thread has moved on since (§3.6). A retry while the
+  steer is under way waits for its answer. `steerRead: false` means the provider refused it or didn't confirm it;
+  sending it again takes a new `clientRequestId`. Only a wait for a slot (`next`) is told as it is now.
 - The send is refused with `outside_ceiling` if the target's mode is now above the caller's ceiling. That
   happens when Morgan raised it.
 
@@ -467,6 +472,22 @@ awaiting_launch_approval ──approve──▶ queued ──▶ starting ──
 
 There's an index on `(parent_thread_id, state)` and one on `(child_thread_id, state)`. Like the wakes, it's
 written only on the global lane. Each request is delivered to the parent at most once.
+
+### 3.6 `agent_sends` (what each `mythra_thread_send` did, migration v23)
+
+| column | type | notes |
+| --- | --- | --- |
+| `command_id` | TEXT PK | `sha256("send\0" + callerThreadId + "\0" + (clientRequestId ?? callId))` |
+| `digest` | TEXT | of the thread and the message; another one is `idempotency_conflict` |
+| `caller_thread_id`, `thread_id` | TEXT FK | |
+| `delivery` | TEXT | `started`, `queued` or `steered` |
+| `run_id` | TEXT | the turn, or the queue entry |
+| `task_id` | TEXT NULL FK delegated_tasks | the follow-up task on a finished child |
+| `steer_read` | INTEGER NULL | null until the provider's answer is known; read as "not confirmed" after a crash |
+| `created_at` | TEXT | |
+
+The row is written in the transaction that starts the run (with its task), queues the message, or records the steer
+before it goes out, so there's never a send without its claim.
 
 ---
 
@@ -853,7 +874,7 @@ it: the first run, a follow-up task, a queued message.
 | F4 | Depth or run-launch limit | `depth_limit` or `run_launch_limit`, with current counts. Too many at once is no error: they wait (§6). |
 | F5 | Called with no active run owned by this session (a stale session, or after the turn ended) | `parent_not_active`. |
 | F6 | Token unknown, revoked or expired | HTTP 401. The provider shows a tool error, and nothing changes. |
-| F7 | Same `clientRequestId` retried | Returns the same TaskView. The deterministic `command_id` hits the command receipt. |
+| F7 | Same `clientRequestId` retried | Returns the same task, launch, follow-up or send, found by its deterministic `command_id`. Nothing is done again. |
 | F8 | Same `clientRequestId` with a different payload | `idempotency_conflict`, following PLAN's protocol rule. |
 | F9 | Worktree creation fails (path too long, setup command fails) | The task becomes `failed` with `stop_cause = launch_failed`, and the wake delivers the error. The worktree is cleaned up if nothing was written. |
 | F10 | Non-Git project with `worktree` | `isolation_unavailable`. |
@@ -913,7 +934,8 @@ which fits PLAN's 90 s budget.
 11. `mythra_task_status` reads the result before the wake dispatches: the wake is superseded, and no
     duplicate appears.
 12. Idempotency: the same `clientRequestId` gives the same task; a different payload gives
-    `idempotency_conflict`.
+    `idempotency_conflict`. A retried send that steered, queued or started a run delivers once and returns the same
+    result (`apps/engine/src/mcp/send-retry.test.ts`).
 13. Cascading Stop across three levels:
     - every descendant is interrupted, and their queues are held;
     - nothing wakes the stopped parent;

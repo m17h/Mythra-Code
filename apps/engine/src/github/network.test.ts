@@ -2,6 +2,7 @@
 // server that only take the token): a push uploads the Git LFS files, a clone gets them, no hook runs with
 // the token, and it's in no file, argument or error afterwards.
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
@@ -87,13 +88,13 @@ afterEach(async () => {
 
 async function project(
   name: string,
-  o: { files?: Record<string, string>; config?: string } = {},
+  o: { files?: Record<string, string> } = {},
 ): Promise<{ dir: string; push(expected?: string | null, trust?: boolean): Promise<string> }> {
   const dir = join(home, name);
   mkdirSync(dir);
   writeFileSync(join(dir, "notes.txt"), "hello\n");
   for (const [file, text] of Object.entries(o.files ?? {})) writeFileSync(join(dir, file), text);
-  initRepo(dir, o.config ? { config: o.config } : {});
+  initRepo(dir);
   await hub.addRepo(`acme/${name}`);
   sh(dir, "remote", "add", "origin", `${hub.site.web}/acme/${name}.git`);
   const push = async (expected: string | null = null, trust = true) =>
@@ -240,10 +241,20 @@ it("runs nothing an untrusted project brings along, and says when it needs trust
 // quirk: GIT-053
 it.skipIf(!hasLfs)("uploads Git LFS files with a push, and a clone has them", async () => {
   const big = "a large file\n".repeat(1000);
+  // As Git LFS leaves it after a commit: the pointer in Git, the file in its own store. Committing it
+  // through Git LFS instead starts some 20 Gits, and nothing of Mythra's.
+  const oid = createHash("sha256").update(big).digest("hex");
+  const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${big.length}\n`;
   const { dir, push } = await project("art", {
-    files: { ".gitattributes": "*.bin filter=lfs diff=lfs merge=lfs -text\n", "picture.bin": big },
-    config: LFS_FILTER,
+    files: {
+      ".gitattributes": "*.bin filter=lfs diff=lfs merge=lfs -text\n",
+      "picture.bin": pointer,
+    },
   });
+  const stored = join(dir, ".git", "lfs", "objects", oid.slice(0, 2), oid.slice(2, 4));
+  mkdirSync(stored, { recursive: true });
+  writeFileSync(join(stored, oid), big);
+  appendFileSync(join(dir, ".git", "config"), LFS_FILTER);
   // An agent of the project's own, set between Mythra's look at the config and the upload.
   const agent = join(home, "agent.sh");
   writeFileSync(agent, `#!/bin/sh\nenv >> "$HOME/ran.log"\n`);

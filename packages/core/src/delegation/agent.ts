@@ -26,17 +26,15 @@ import {
 } from "@mythra/protocol/mcp";
 import { freshBinding } from "../engine/binding.ts";
 import { loadProject, loadThread } from "../engine/rows.ts";
-import { Tx } from "../engine/tx.ts";
 import { createFollowUpApi, type FollowUpApi, sendToLaunched } from "../followups/agent.ts";
 import { launchedBy } from "../followups/records.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
-import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { type Shown, show } from "../visuals/show.ts";
 import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
 import { ask } from "./ask.ts";
 import { closeRoute } from "./child-requests.ts";
-import { type AgentCaller, activeTurn, commit, requireRun, ToolError } from "./context.ts";
-import { touchDesk } from "./desk-refresh.ts";
+import { type AgentCaller, activeTurn, requireRun, ToolError } from "./context.ts";
+import { refreshingDesk } from "./desk-refresh.ts";
 import { findThreads } from "./find.ts";
 import { delegate, taskIdFor } from "./launch.ts";
 import { limitsFor } from "./profile.ts";
@@ -44,6 +42,7 @@ import { inSubtree, readThread, showsFinalMessage, threadIdIn } from "./read.ts"
 import { queuedText, taskView } from "./results.ts";
 import { createRunGate, type RunGate, type RunGateAsk } from "./run-gate.ts";
 import { checkCeiling, type SendStep, sendToRunning, startIfIdle } from "./send.ts";
+import { createSteers, priorSend, type SendClaim, sendClaim } from "./sends.ts";
 import type { Delegation } from "./service.ts";
 import { cancelByAgent, viewFacts } from "./settle.ts";
 import { atOnceIn } from "./slots.ts";
@@ -83,6 +82,8 @@ export interface AgentApi extends FollowUpApi {
 }
 
 export function createAgentApi(d: Delegation): AgentApi {
+  const steers = createSteers(d);
+
   /** The task as its parent sees it; open requests shown to the parent count as delivered. */
   const view = async (t: TaskRecord, waitTimedOut = false) => {
     const facts = await viewFacts(d, t);
@@ -172,15 +173,16 @@ export function createAgentApi(d: Delegation): AgentApi {
     },
 
     async threadSend(c, a, o) {
-      const r = await d.lane(() => send(d, c, a, o.callId));
-      if (!("steer" in r)) {
-        const wait = r.taskId ? await d.slots.waitOf(r.threadId as ThreadId) : null;
-        return wait ? { ...r, delivery: "queued", next: queuedText(wait) } : r;
-      }
-      // Provider I/O, off the lane: one bounded write RPC, sent once and never retried.
-      const outcome = await d.core.actor(r.steer.threadId).runner.steerOutcome({ text: a.message });
-      const steerRead = outcome === "accepted";
-      return { threadId: r.steer.threadId, runId: r.steer.turnId, delivery: "steered", steerRead };
+      const claim = sendClaim(c, a, o.callId);
+      const out = await d.lane(async () => {
+        const r = await send(d, c, a, claim);
+        // Begun on the lane, so a retry (which comes after it there) finds it; waited for off it.
+        if (r.steer) steers.begin(claim, r.out, a.message);
+        return r.out;
+      });
+      if (out.delivery === "steered") return { ...out, steerRead: await steers.read(claim) };
+      const wait = out.taskId ? await d.slots.waitOf(out.threadId as ThreadId) : null;
+      return wait ? { ...out, delivery: "queued", next: queuedText(wait) } : out;
     },
 
     threadFind(c, a) {
@@ -252,14 +254,17 @@ async function send(
   d: Delegation,
   c: AgentCaller,
   a: ThreadSendArgs,
-  callId: string,
+  claim: SendClaim,
 ): Promise<SendStep> {
   const run = await requireRun(d, c);
+  // Before anything else is looked at: a retry finds the thread as the first call left it.
+  const prior = await priorSend(d.core.store, claim);
+  if (prior) return { out: prior };
   if (!(await inSubtree(d, c.threadId, a.threadId))) {
     // A thread this one launched (followups.md §2.4) isn't a child: a plain message, no task.
     const launched = await launchedBy(d.core.store, c.threadId, a.threadId);
     const t = launched ? await loadThread(d.core.store, a.threadId) : null;
-    if (t) return sendToLaunched(d, c, t, a);
+    if (t) return sendToLaunched(d, c, t, a, claim);
     throw new ToolError(
       "outside_subtree",
       "You can message only your own children, their descendants and threads you launched.",
@@ -268,22 +273,8 @@ async function send(
   const target = await loadThread(d.core.store, a.threadId);
   if (!target) throw new ToolError("not_found", `No thread ${a.threadId}.`);
   checkCeiling(target, c);
-  // Before anything is sent: a retry finds the run it started busy, and would steer it.
-  const commandId = sha256Hex(`send\0${c.threadId}\0${a.clientRequestId ?? callId}`);
-  const digest = sha256Hex(canonicalJson({ threadId: a.threadId, message: a.message }));
-  const [prior] = await loadTasks(d.core.store, "command_id = ?", [commandId]);
-  if (prior) {
-    if (prior.digest !== digest)
-      throw new ToolError("idempotency_conflict", "clientRequestId reused.");
-    return {
-      threadId: target.id,
-      runId: prior.parentTurnId,
-      taskId: prior.id,
-      delivery: "started",
-    };
-  }
   const live = await activeTurn(d, target.id);
-  if (live) return sendToRunning(d, target, live, a);
+  if (live) return sendToRunning(d, target, live, a, claim);
   if (a.mode === "steer") throw new ToolError("invalid_state", "That thread isn't running.");
   const prev = await latestTaskOf(d.core.store, target.id);
   if (!prev || !isChildTerminal(prev.status)) {
@@ -302,9 +293,6 @@ async function send(
   ) {
     throw new ToolError("run_launch_limit", "This run already launched the most children allowed.");
   }
-  const turn = await startIfIdle(d, target.id, a.message);
-  if (!turn) throw new ToolError("invalid_state", "That child just got busy; try again.");
-  const at = new Date(d.core.ports.clock.now()).toISOString();
   const {
     result: _r,
     stopCause: _s,
@@ -313,25 +301,28 @@ async function send(
     launchRequestId: _l,
     ...base
   } = prev;
-  const tx = new Tx();
-  const task = insertTask(tx, {
-    ...base,
-    id: taskIdFor(commandId),
-    rev: 0,
-    parentThreadId: c.threadId,
-    parentTurnId: run.id,
-    followUpOf: prev.id,
-    ceilingAtLaunch: c.ceiling,
-    launchApproval: "notRequired",
-    status: "queued",
-    delivery: "none",
-    createdAt: at,
-    commandId,
-    digest,
-    wakePolicy: "always",
-    wakeId: null,
-  });
-  touchDesk(tx, c.threadId);
-  await commit(d, tx);
-  return { threadId: target.id, runId: turn.id, taskId: task.id, delivery: "started" };
+  const started = await refreshingDesk(d.core, [c.threadId], () =>
+    startIfIdle(d, target.id, a.message, claim, (s) => {
+      const task = insertTask(s.tx, {
+        ...base,
+        id: taskIdFor(claim.commandId),
+        rev: 0,
+        parentThreadId: c.threadId,
+        parentTurnId: run.id,
+        followUpOf: prev.id,
+        ceilingAtLaunch: c.ceiling,
+        launchApproval: "notRequired",
+        status: "queued",
+        delivery: "none",
+        createdAt: s.at,
+        commandId: claim.commandId,
+        digest: claim.digest,
+        wakePolicy: "always",
+        wakeId: null,
+      });
+      return task.id;
+    }),
+  );
+  if (!started) throw new ToolError("invalid_state", "That child just got busy; try again.");
+  return started;
 }
