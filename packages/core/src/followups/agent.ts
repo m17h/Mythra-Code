@@ -29,6 +29,7 @@ import {
   sendToRunning,
   startIfIdle,
 } from "../delegation/send.ts";
+import type { SendClaim } from "../delegation/sends.ts";
 import { refuseOverBudget } from "../delegation/targets.ts";
 import { freshBinding } from "../engine/binding.ts";
 import { isChats } from "../engine/chats.ts";
@@ -264,15 +265,15 @@ export async function sendToLaunched(
   c: AgentCaller,
   target: Thread,
   a: ThreadSendArgs,
+  claim: SendClaim,
 ): Promise<SendStep> {
   checkCeiling(target, c);
   const live = await activeTurn(h, target.id);
-  if (live) return sendToRunning(h, target, live, a);
+  if (live) return sendToRunning(h, target, live, a, claim);
   if (a.mode === "steer") throw new ToolError("invalid_state", "That thread isn't running.");
   if (target.state !== "open")
     throw new ToolError("invalid_state", `That thread is ${target.state}.`);
   refuseOverBudget(h.core, freshBinding(h.core.ports.providers, target, null), target.id);
-  const turn = await startIfIdle(h, target.id, a.message);
-  if (turn) return { threadId: target.id, runId: turn.id, delivery: "started" };
-  return queueMessage(h, target.id, a.message);
+  const started = await startIfIdle(h, target.id, a.message, claim);
+  return started ?? queueMessage(h, target.id, a.message, claim);
 }

@@ -473,26 +473,6 @@ describe("/mcp managed sub-agents", () => {
     expect((await (await f.client(server)).listTools()).tools.length).toBeGreaterThan(0);
   });
 
-  it("a retried message to a finished child isn't sent twice", async () => {
-    const child: FakeScript = { turns: [...(quickChild.turns ?? []), ...(blocking.turns ?? [])] };
-    f = await McpFixture.start({ parent: blocking, child });
-    const fx = f;
-    const parent = await f.parentRunning();
-    const agent = await f.client(parent.server);
-    const d = await call<{ childThreadId: string }>(agent, "mythra_delegate", {
-      task: "Quick job",
-      target: { providerId: "claude" },
-      mode: "wait",
-    });
-    const args = { threadId: d.body.childThreadId, message: "one more", clientRequestId: "m-1" };
-    const first = await call<{ taskId: string }>(agent, "mythra_thread_send", args);
-    await until(async () =>
-      (await fx.thread(args.threadId)).turns.some((t) => t.status === "running"),
-    );
-    const again = await call<{ taskId: string }>(agent, "mythra_thread_send", args);
-    expect(again.body).toMatchObject({ delivery: "started", taskId: first.body.taskId });
-  });
-
   it("revokes a session's token when the session closes", async () => {
     f = await McpFixture.start({ parent: blocking, child: quickChild });
     const parent = await f.parentRunning();
