@@ -213,3 +213,22 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The user's own changed files: the path, and what kind of change it is. */
+.own {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.own code {
+  margin-right: var(--sp-6);
+  font: var(--fs-code) / var(--lh-code) var(--font-mono);
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}

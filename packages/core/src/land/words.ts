@@ -33,6 +33,9 @@ export const landWords = {
     `A turn is running in your project folder, so ${target} wasn't changed. Land again when it ends.`,
   targetDirty: (target: string, why: string) =>
     `Your uncommitted changes in the project folder touch files this would update, so ${target} wasn't changed (${why}). Commit or stash them, then Land again.`,
+  /** Where the user can choose: a merge. */
+  targetDirtyNow: (target: string, why: string) =>
+    `You changed files in the project folder that this would update, so ${target} wasn't changed (${why}). Land again to commit your changes or set them aside.`,
   targetMoved: (target: string) =>
     `${target} moved while Land was running, so it wasn't changed. Land again to include the new commits.`,
   pushRejected: (remote: string, branch: string) =>
@@ -42,9 +45,39 @@ export const landWords = {
   prUnknown:
     "gh didn't say whether it opened the pull request. Check again before opening another.",
 
+  // The user's own uncommitted changes in the project folder.
+  mineInTheWay: (paths: readonly string[]) =>
+    `You have uncommitted changes in files this would update (${list(paths)}). Choose whether to commit them or set them aside.`,
+  mineMerging:
+    "Your project folder is in the middle of a merge, cherry-pick or revert. Finish or cancel it first.",
+  mineRepository: (path: string) =>
+    `${path} in your project folder is a Git repository of its own, where this would add files. Move it first.`,
+  mineIgnored: (paths: readonly string[]) =>
+    `Git is told to ignore ${list(paths)}, so Mythra won't commit ${paths.length === 1 ? "it" : "them"}.`,
+  stashName: (branch: string, landId: string) =>
+    `Mythra: your changes, set aside to land ${branch} (${landId.slice(-8)})`,
+  mineCommitted: (target: string, commit: string, paths: readonly string[]) =>
+    `Committed your changes to ${list(paths)} on ${target} as ${short(commit)}.`,
+  mineBack: (paths: readonly string[]) => `Your changes to ${list(paths)} are back.`,
+  mineClash: (paths: readonly string[]) =>
+    `What's in the project now changes the same lines in ${list(paths)}.`,
+  mineChanged: (paths: readonly string[]) =>
+    paths.length === 0
+      ? "The files couldn't be written."
+      : `${list(paths)} changed since. Commit or undo that first.`,
+  mineStuck: (why: string) => `They couldn't be put back: ${why}`,
+  mineCut: "The engine stopped before they could be put back.",
+  mineKept: (paths: readonly string[], name: string) =>
+    `Your changes to ${list(paths)} aren't back yet. They're safe in the Git stash "${name}": choose Put them back on the Receipt.`,
+  mineMarked: (paths: readonly string[], name: string) =>
+    `Your changes are back. ${list(paths)} ${paths.length === 1 ? "has" : "have"} both versions, marked with <<<<<<< and >>>>>>>: keep what you want and delete the marks. The Git stash "${name}" still has yours as ${paths.length === 1 ? "it was" : "they were"}.`,
+  mineGone:
+    "Those changes aren't in Git's stash any more, so there was nothing to put back. They were put back or removed outside Mythra.",
+  mineNothing: "There's nothing set aside to put back.",
+
   // Timeline notices.
-  conflict: (target: string, paths: readonly string[]) =>
-    `Land stopped: ${target} and this attempt change the same lines in ${paths.length === 1 ? "1 file" : `${paths.length} files`} (${list(paths)}). Nothing was changed.`,
+  conflict: (target: string, paths: readonly string[], committed = false) =>
+    `Land stopped: ${target} and this attempt change the same lines in ${paths.length === 1 ? "1 file" : `${paths.length} files`} (${list(paths)}). ${committed ? "Your commit stays, and nothing was merged." : "Nothing was changed."}`,
   checksFailed: (failed: readonly string[], merged: string | null) =>
     `Land stopped: ${failed.length === 1 ? "a check" : `${failed.length} checks`} didn't pass (${list(failed)}). Nothing landed.${merged ? ` The attempt now includes ${merged}'s latest commits, merged so the checks ran on what would land.` : ""}`,
   landed: (target: string, commit: string, cleaned: boolean) =>

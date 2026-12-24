@@ -7,12 +7,20 @@
 // command's receipt. The same cmd.id never runs twice (its receipt, or the in-flight join), and a
 // different one finds the Land running and the lease held. The preview must still describe the
 // attempt and the target (else STALE_SOURCE).
-import type { LandMode, ThreadId } from "@mythra/protocol";
+import type { LandMine, LandMode, ThreadId } from "@mythra/protocol";
 import { checkRev, EngineError, invalidState, notFound } from "../engine/errors.ts";
 import { acquireGitOp } from "../engine/git-ops.ts";
 import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
 import { loadView } from "../engine/view.ts";
-import { landable, landBlocked, landFacts, landRevision, prFacts } from "./facts.ts";
+import {
+  commitChoice,
+  landable,
+  landBlocked,
+  landFacts,
+  landRevision,
+  mergeChoice,
+  prFacts,
+} from "./facts.ts";
 import { launchLand } from "./run.ts";
 import { landWords } from "./words.ts";
 
@@ -22,6 +30,7 @@ interface StartArgs {
   target: string;
   previewId: string;
   tickPlan?: boolean;
+  mine?: LandMine;
 }
 
 export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled> {
@@ -43,6 +52,20 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
   if (a.mode === "merge" && facts.plan?.kind === "upToDate") {
     throw invalidState("upToDate", landWords.upToDate(a.target));
   }
+  // The user's own changes in the way are asked about before anything runs, never after the checks.
+  const own = a.mode === "merge" ? facts.mine : null;
+  const inTheWay = own?.inTheWay.map((c) => c.path) ?? [];
+  if (own && a.mode === "merge") {
+    const merge = mergeChoice(facts);
+    if (merge.reason) throw invalidState("mergeUnavailable", merge.reason);
+    if (inTheWay.length > 0 && !a.mine) {
+      throw invalidState("changesInTheWay", landWords.mineInTheWay(inTheWay));
+    }
+    const commit = commitChoice(own);
+    if (a.mine?.as === "commit" && commit.reason) {
+      throw invalidState("commitUnavailable", commit.reason);
+    }
+  }
   if (a.mode === "pr") {
     const pr = await prFacts(core, x.repo, facts.target);
     if (!pr.available) throw invalidState("prUnavailable", pr.reason ?? landWords.noRemote);
@@ -63,6 +86,8 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
         : invalidState("notLandable", blocked.text);
     }
     await acquireGitOp(s, core.store, y.checkout, "land", landId);
+    // What an earlier Land couldn't put back stays on the record, so it's still offered.
+    const setAside = open?.setAside ?? [];
     s.view.thread = {
       ...s.thread,
       land: {
@@ -73,6 +98,8 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
         step: null,
         source: facts.head as string,
         ...(a.mode === "merge" && a.tickPlan ? { tickPlan: true as const } : {}),
+        ...(a.mine && inTheWay.length > 0 ? { mine: a.mine } : {}),
+        ...(setAside.length > 0 ? { setAside } : {}),
         startedAt: s.at,
         updatedAt: s.at,
       },

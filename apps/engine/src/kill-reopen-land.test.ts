@@ -1,5 +1,5 @@
 // M1.9 (PC): the engine killed in the middle of Keep, Land, a plan item's tick, a check and a second
-// opinion, and while it makes a new thread's worktree. One real engine process works on twelve threads,
+// opinion, and while it makes a new thread's worktree. One real engine process works on fourteen threads,
 // each in its own repository, and is stopped at a different step in each (testing/holds.ts); then it is
 // killed, once, and a new engine starts on the same home. Each test looks at one thread afterwards, all
 // of them side by side: the UI shows what Git says, no folder is left half moved, the lease is free,
@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import type { EntityOf } from "@mythra/client";
 import { git } from "@mythra/git/testing";
+import type { LandMine } from "@mythra/protocol";
 import type { FakeScript, FakeTurn } from "@mythra/provider-kit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type FakeGh, fakeGh } from "./dev/fake-gh.ts";
@@ -81,6 +82,8 @@ let check: Attempt;
 let landCheck: Attempt;
 let tick: Attempt;
 let reviewed: Attempt;
+let aside: Attempt;
+let committed: Attempt;
 let keeping: Promise<void>;
 /** The tick's commit. */
 let ticking: Promise<string>;
@@ -171,11 +174,17 @@ async function keepIt(a: Attempt): Promise<void> {
 }
 
 /** `tickPlan`: tick the plan's item with it. */
-async function startLand(a: Attempt, mode: "merge" | "pr", tickPlan = false): Promise<void> {
+async function startLand(
+  a: Attempt,
+  mode: "merge" | "pr",
+  tickPlan = false,
+  mine?: LandMine,
+): Promise<void> {
   const p = await f.client.call("land.preview", { threadId: a.threadId });
   expect(p.blocked).toBeNull();
   const args = { threadId: a.threadId, mode, target: "main", previewId: p.previewId, tickPlan };
-  await f.client.call("land.start", args);
+  const own = mine ? { mine } : {};
+  await f.client.call("land.start", { ...args, ...own });
 }
 
 /** The user presses Land, or Land again; the record it ends with. */
@@ -247,20 +256,35 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a check 
     gh = fakeGh(join(f.root, "gh"));
     f.env.MYTHRA_FAKE_GH = gh.script;
     await f.start(SCRIPTS);
-    [keep, attempt, folder, landed, cleanup, push, pr, check, landCheck, tick, reviewed] =
-      await Promise.all([
-        edited("keep"),
-        edited("attempt"),
-        edited("folder"),
-        edited("landed", { plan: true }),
-        edited("cleanup"),
-        edited("push", { remote: true }),
-        edited("pr", { remote: true }),
-        edited("check"),
-        edited("land-check"),
-        edited("tick", { plan: true }),
-        edited("reviewed"),
-      ]);
+    [
+      keep,
+      attempt,
+      folder,
+      landed,
+      cleanup,
+      push,
+      pr,
+      check,
+      landCheck,
+      tick,
+      reviewed,
+      aside,
+      committed,
+    ] = await Promise.all([
+      edited("keep"),
+      edited("attempt"),
+      edited("folder"),
+      edited("landed", { plan: true }),
+      edited("cleanup"),
+      edited("push", { remote: true }),
+      edited("pr", { remote: true }),
+      edited("check"),
+      edited("land-check"),
+      edited("tick", { plan: true }),
+      edited("reviewed"),
+      edited("aside"),
+      edited("committed"),
+    ]);
     // Main moves on, so this attempt's Land has to merge it into the attempt first.
     writeFileSync(join(attempt.repo, "main.txt"), "main moved on\n");
     git(attempt.repo, "add", "main.txt");
@@ -272,7 +296,19 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a check 
     // The branch has Keep's commit; nothing else knows.
     hold(keep, "git update-ref -m mythra: keep", keep.dir);
     keeping = keepIt(keep);
-    const others = [attempt, folder, landed, cleanup, push, pr, check, landCheck, tick];
+    const others = [
+      attempt,
+      folder,
+      landed,
+      cleanup,
+      push,
+      pr,
+      check,
+      landCheck,
+      tick,
+      aside,
+      committed,
+    ];
     await Promise.all(others.map(keepIt));
     // The files have moved in the attempt's folder, and its branch hasn't.
     hold(attempt, "git read-tree -m -u", attempt.dir);
@@ -284,10 +320,17 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a check 
     hold(cleanup, "git worktree remove", cleanup.repo);
     hold(push, "git push", push.repo);
     hold(pr, "gh pr create", pr.repo);
+    // The user's own changes are in the stash and gone from the folder; main hasn't moved.
+    for (const a of [aside, committed]) writeFileSync(join(a.repo, "notes.txt"), "mine\n");
+    hold(aside, "git read-tree -m -u", aside.repo);
+    // Main has the commit of the user's changes; the index doesn't.
+    hold(committed, "git update-ref -m commit:", committed.repo);
     await Promise.all([gateCheck(check), gateCheck(landCheck)]);
     await Promise.all([
       ...[attempt, folder, cleanup, landCheck].map((a) => startLand(a, "merge")),
       startLand(landed, "merge", true),
+      startLand(aside, "merge", false, { as: "setAside" }),
+      startLand(committed, "merge", false, { as: "commit", message: "Mine" }),
       ...[push, pr].map((a) => startLand(a, "pr")),
       // This one lands now; its item is ticked next.
       land(tick, "merge"),
@@ -305,7 +348,7 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a check 
     makingBase = head(makingRepo);
     await f.until("every attempt to be at its step", () => {
       const running = [folder, check, landCheck].every((a) => existsSync(`${gate(a)}.running`));
-      return heldAt(f.home).length === 8 && running && sends("codex").length === 1;
+      return heldAt(f.home).length === 10 && running && sends("codex").length === 1;
     });
     expect(copies()).not.toEqual([]);
 
@@ -359,6 +402,27 @@ describe.skipIf("skip" in helper)("the engine killed during Keep, Land, a check 
     expect(await land(folder, "merge")).toMatchObject({ state: "landed" });
     expect(head(folder.repo)).toBe(folder.kept);
     expect(status(folder.repo)).toBe("");
+  });
+
+  it.concurrent("Land, with the user's changes set aside: puts them back as they were, and nothing is left in the stash", () => {
+    expect(landOf(aside)).toMatchObject({ state: "interrupted", step: null });
+    expect(landOf(aside)).not.toHaveProperty("setAside");
+    expect(head(aside.repo)).toBe(aside.main);
+    expect(readFileSync(join(aside.repo, "notes.txt"), "utf8")).toBe("mine\n");
+    expect(status(aside.repo)).toBe("M notes.txt");
+    expect(git(aside.repo, "stash", "list")).toBe("");
+    expect(f.notices(aside.threadId, "land").at(-1)).toMatch(
+      /Your changes to notes\.txt are back\.$/,
+    );
+  });
+
+  it.concurrent("Land, with the user's changes just committed: finishes that commit, never a second one", () => {
+    expect(landOf(committed)).toMatchObject({
+      state: "interrupted",
+      mineCommit: { state: "done", commit: head(committed.repo), parent: committed.main },
+    });
+    expect(readFileSync(join(committed.repo, "notes.txt"), "utf8")).toBe("mine\n");
+    expect(status(committed.repo)).toBe("");
   });
 
   it.concurrent("Land, with main moved: says it landed, and leaves the worktree and the plan's tick to the user", async () => {

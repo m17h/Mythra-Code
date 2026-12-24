@@ -276,7 +276,8 @@ Holders:
 - **`land`** (protocol.md §6 "Land") holds the attempt's checkout from `land.start` to its end, and
   also the checkout of the folder where the target branch is checked out while it moves that branch
   (refused while a turn or another writer works there: nothing moves). Land's own checks run inside
-  its hold. Its cleanup removes the worktree only while it holds the lease, so no turn, sub-agent or
+  its hold. It holds the folder's checkout too while it commits the user's own changes there, and from
+  setting them aside until they're back; `land.putBack` takes it as `land`. Its cleanup removes the worktree only while it holds the lease, so no turn, sub-agent or
   check can start there meanwhile, and never while a Run session or terminal is open in it.
 - **`tick`** (protocol.md §6 "Plans") holds the checkout of the folder the branch is checked out in
   while a plan item's tick is committed there. Land's own tick runs inside Land's hold.
@@ -698,7 +699,7 @@ Details: [apps/desktop/README.md](../../apps/desktop/README.md#updates-m75).
 | Child request route (`child_requests`) not closed | — | `closed`, outcome `expired` ("the engine restarted"), before any wake is planned or held: its request expired with the child's session (row above), so it's never re-delivered (I-R6) |
 | Lease `held` | writer not alive | `free`, with its stored members: the rows above end their turns |
 | Undo notice `running` (protocol.md §6 "Undo this turn") | — | `interrupted`: some files may have gone back; Redo puts them back from its backup snapshot |
-| `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | A folder whose files had moved and its branch not yet is put back first (GIT-032). A merge whose target has the commit did land → `landed`, its cleanup not done and the inventory saying so, and a notice when the plan item it was to tick isn't ticked. Any other → `interrupted`; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Its leases are freed with the others |
+| `Thread.land` `checking`/`landing` (protocol.md §6 "Land") | — | A folder whose files had moved and its branch not yet is put back first (GIT-032). A merge whose target has the commit did land → `landed`, its cleanup not done and the inventory saying so, and a notice when the plan item it was to tick isn't ticked. Then the user's own changes: a commit of them that the branch has gets its index update, and what was set aside goes back, or stays in the stash as `kept` (GIT-050). Any other → `interrupted`; a push or pull request still at `intent` → `unknown`, looked up only by `land.refresh`, never redone. Its leases are freed with the others |
 | A plan item's tick (`plan.tick`, protocol.md §6 "Plans") | — | The same: a plan's folder that had moved and its branch not yet is put back (GIT-032), and the item can be ticked again |
 | Snapshot ref without a row | — | garbage-collected once it's an hour old: only this engine's own, which name it, a check's included. The snapshots of threads the user removed go the same way, also when their project was removed. A check's from before those named an engine: once it's a day old, whichever engine made it |
 | Temporary index (a snapshot's, Keep's, Undo's) | — | its folder in the temp folder goes once it's a day old, with the next engine's first one |

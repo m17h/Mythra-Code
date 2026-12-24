@@ -60,6 +60,7 @@ const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "review.start",
   "land.start",
   "land.refresh",
+  "land.putBack",
   "git.removeLock",
   "plan.dispatch",
 ]);

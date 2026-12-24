@@ -2,7 +2,8 @@
 // bare repository in the run folder, so pushes never leave this PC, and gh is the fake in
 // fake-gh.ts. Kept attempts: one landed (worktree and branch cleaned up), one stopped on a
 // conflict with main, one with its pull request open, and one ready to land; and one in
-// billing-api, which has no remote, ready to merge only.
+// billing-api, which has no remote, ready to merge only, while the user has changes of their own there: one in
+// the file it changes too, one elsewhere.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { askFirst, editTurn, finish, land, ok, run, type Scene, type Slots } from "./seed-kit.ts";
@@ -51,6 +52,15 @@ export async function seedLand(s: LandScene): Promise<void> {
     "src/invoice.ts":
       "export interface Invoice {\n  id: string;\n  lines: { unitPrice: number; quantity: number }[];\n}\n\nexport const validQuantity = (q: number) => Number.isInteger(q) && q > 0;\n",
   });
+
+  writeFileSync(
+    join(s.api.dir, "src/invoice.ts"),
+    "export interface Invoice {\n  id: string;\n  currency: string;\n  lines: { unitPrice: number; quantity: number }[];\n}\n",
+  );
+  writeFileSync(
+    join(s.api.dir, "README.md"),
+    "# billing-api\n\nInvoices, payments, refunds and customers.\n",
+  );
 
   await kept(s, "codex", "Add a sign-out button", {
     "src/components/SignOut.tsx":

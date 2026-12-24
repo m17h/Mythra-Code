@@ -12,7 +12,7 @@ import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "@mythra/git/testing";
-import type { Item, LandPreview, LandRecord, ThreadSnapshot } from "@mythra/protocol";
+import type { Item, LandMine, LandPreview, LandRecord, ThreadSnapshot } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeGh } from "../dev/fake-gh.ts";
 import { FeatureHarness, type HarnessOptions, principal, until } from "./test-harness.ts";
@@ -81,9 +81,9 @@ async function keptAttempt(
 
 const preview = (threadId: string) => h.query<LandPreview>("land.preview", { threadId });
 
-async function land(threadId: string, mode: "merge" | "pr") {
+async function land(threadId: string, mode: "merge" | "pr", mine?: LandMine) {
   const p = await preview(threadId);
-  const args = { threadId, mode, target: p.target, previewId: p.previewId };
+  const args = { threadId, mode, target: p.target, previewId: p.previewId, mine };
   return h.ok<{ landId: string }>("land.start", args, {
     expectRev: (await snap(threadId)).thread.rev,
   });
@@ -169,14 +169,17 @@ describe("Land", () => {
     const a = await keptAttempt(projectId, { "new.txt": "from the attempt\n" });
     git(h.projectDir, "checkout", "-q", "-b", "elsewhere");
     const here = git(h.projectDir, "rev-parse", "HEAD");
-    expect((await preview(a.threadId)).target).toBe("main");
+    // In the way only if this folder were on main: not a thing to ask about.
+    writeFileSync(join(h.projectDir, "new.txt"), "the user's own\n");
+    const p = await preview(a.threadId);
+    expect(p).toMatchObject({ target: "main", merge: { available: true } });
+    expect(p.mine).toBeUndefined();
     await land(a.threadId, "merge");
     await settled(a.threadId, "landed");
     expect(git(h.projectDir, "show", "main:new.txt")).toBe("from the attempt");
     // The folder the user is in, and its branch, didn't move.
     expect(git(h.projectDir, "rev-parse", "elsewhere")).toBe(here);
-    expect(git(h.projectDir, "status", "--porcelain")).toBe("");
-    expect(existsSync(join(h.projectDir, "new.txt"))).toBe(false);
+    expect(readFileSync(join(h.projectDir, "new.txt"), "utf8")).toBe("the user's own\n");
   });
 
   it("stops on a conflict before anything changes: both branches and both folders stay as they were", async () => {
@@ -235,6 +238,95 @@ describe("Land", () => {
     expect((await snap(a.threadId)).checkout?.removedAt).toBeTruthy();
     expect(landed.inventory?.removed.map((e) => e.kind)).toEqual(["worktree", "branch"]);
     expect(landed.inventory?.kept.map((e) => e.kind)).toContain("transcript");
+  });
+
+  it("asks before any check runs what to do with your changes in the way; set aside, they come back, landed or not", async () => {
+    const lines = (at: number, text: string) =>
+      `${["1", "2", "3", "4", "5", "6", "7"].with(at, text).join("\n")}\n`;
+    const projectId = await start({ files: { "list.txt": lines(0, "1"), "other.txt": "other\n" } });
+    const a = await keptAttempt(projectId, { "list.txt": lines(0, "agent") });
+    const { hold } = await gateCheck(projectId);
+    const file = join(h.projectDir, "list.txt");
+    writeFileSync(file, lines(6, "me"));
+    writeFileSync(join(h.projectDir, "other.txt"), "mine\n");
+    const status = () => git(h.projectDir, "status", "--porcelain");
+    const before = status();
+
+    expect((await preview(a.threadId)).mine).toEqual({
+      files: [{ path: "list.txt", kind: "edited" }],
+      commit: { available: true, reason: null },
+      others: { count: 1, paths: ["other.txt"] },
+    });
+    await expect(land(a.threadId, "merge")).rejects.toThrow(/list\.txt/);
+    expect((await snap(a.threadId)).thread.land).toBeUndefined();
+
+    // Main moves while the checks run, so it doesn't land: nothing of the user's is any different.
+    writeFileSync(hold, "");
+    await land(a.threadId, "merge", { as: "setAside" });
+    await until(async () => (await h.engine.activity()).runningChecks > 0);
+    expect(readFileSync(file, "utf8")).toBe(lines(6, "me"));
+    git(h.projectDir, "commit", "-q", "--allow-empty", "-m", "something else");
+    rmSync(hold);
+    expect((await settled(a.threadId, "failed", "landed")).state).toBe("failed");
+    expect(readFileSync(file, "utf8")).toBe(lines(6, "me"));
+    expect(status()).toBe(before);
+
+    await land(a.threadId, "merge", { as: "setAside" });
+    const landed = await settled(a.threadId, "failed", "landed");
+    expect(landed.state).toBe("landed");
+    expect(landed.setAside).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toBe(lines(6, "me").replace("1", "agent"));
+    expect(status()).toBe(before);
+    expect(git(h.projectDir, "stash", "list")).toBe("");
+    expect((await landNotices(a.threadId)).at(-1)).toMatch(/Your changes to list\.txt are back\.$/);
+  });
+
+  it("commits your changes in the way, and only those, then lands on top of them", async () => {
+    const projectId = await start({ files: { "a.txt": "a\n", "b.txt": "b\n" } });
+    const a = await keptAttempt(projectId, { "a.txt": "agent\n", "new.txt": "same\n" });
+    writeFileSync(join(h.projectDir, "new.txt"), "same\n");
+    writeFileSync(join(h.projectDir, "b.txt"), "mine\n");
+    expect((await preview(a.threadId)).mine?.files).toEqual([
+      { path: "new.txt", kind: "untracked" },
+    ]);
+    await land(a.threadId, "merge", { as: "commit", message: "My new file" });
+    const landed = await settled(a.threadId, "failed", "conflict", "landed");
+    expect(landed).toMatchObject({
+      state: "landed",
+      mineCommit: { state: "done", files: ["new.txt"] },
+    });
+    const mine = landed.mineCommit?.commit ?? "";
+    expect(git(h.projectDir, "show", "--format=%s", "--name-only", mine)).toBe(
+      "My new file\n\nnew.txt",
+    );
+    expect(git(h.projectDir, "log", "--format=%H", "main").split("\n")).toContain(mine);
+    expect(git(h.projectDir, "status", "--porcelain")).toBe("M b.txt");
+  });
+
+  it("keeps your file in the stash when it no longer fits, and puts it back with both versions when asked", async () => {
+    const projectId = await start();
+    const { threadId } = await keptAttempt(projectId, { "new.txt": "from the attempt\n" });
+    const file = join(h.projectDir, "new.txt");
+    writeFileSync(file, "mine\n");
+    await land(threadId, "merge", { as: "setAside" });
+    const landed = await settled(threadId, "failed", "landed");
+    const [kept] = landed.setAside ?? [];
+    expect(landed.state).toBe("landed");
+    expect(kept).toMatchObject({ files: ["new.txt"], state: "kept" });
+    expect(readFileSync(file, "utf8")).toBe("from the attempt\n");
+    const stash = kept?.stash ?? "";
+    expect(git(h.projectDir, "show", `${stash}^3:new.txt`)).toBe("mine");
+    expect(git(h.projectDir, "stash", "list", "--format=%H %gs")).toBe(`${stash} ${kept?.name}`);
+
+    writeFileSync(file, "newer\n");
+    const again = () => h.dispatch("land.putBack", { threadId, stash });
+    expect(await again()).toMatchObject({ ok: false, error: { data: { code: "INVALID_STATE" } } });
+    expect(readFileSync(file, "utf8")).toBe("newer\n");
+    git(h.projectDir, "checkout", "--", "new.txt");
+    expect(await again()).toMatchObject({ ok: true });
+    expect(readFileSync(file, "utf8")).toMatch(/from the attempt\n=+\nmine\n/);
+    expect((await snap(threadId)).thread.land?.setAside).toMatchObject([{ state: "marked" }]);
+    expect(git(h.projectDir, "stash", "list", "--format=%H")).toBe(stash);
   });
 
   it("stops on a lock a dead Git left, which goes when asked, but never while a Git runs there; then it lands", async () => {

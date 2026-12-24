@@ -8,7 +8,13 @@ import type { ThreadId } from "@mythra/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
-import { conflictBrief, type LandMode, type LandPreview, needsLook } from "./land.ts";
+import {
+  conflictBrief,
+  type LandMine,
+  type LandMode,
+  type LandPreview,
+  needsLook,
+} from "./land.ts";
 
 type Thread = EntityOf<"thread">;
 type Busy = "start" | "refresh" | "hand";
@@ -62,10 +68,10 @@ export function useLand(thread: Thread) {
   }
 
   /**
-   * One `land.start` for this preview, ticking its plan item too when the user left that on. True
-   * once the engine claimed it.
+   * One `land.start` for this preview, ticking its plan item too when the user left that on, with what they
+   * chose for their own changes in the way. True once the engine claimed it.
    */
-  const start = (mode: LandMode, tickPlan: boolean) => {
+  const start = (mode: LandMode, tickPlan: boolean, mine?: LandMine) => {
     const p = preview;
     if (!p?.target || !canStart) return Promise.resolve(false);
     const args = {
@@ -74,6 +80,7 @@ export function useLand(thread: Thread) {
       target: p.target,
       previewId: p.previewId,
       ...(tickPlan ? { tickPlan: true as const } : {}),
+      ...(mine ? { mine } : {}),
     };
     return once("start", () => client.call("land.start", args, { expectRev: thread.rev }));
   };

@@ -35,17 +35,33 @@ export async function checkoutAt(store: Store, identity: string): Promise<Checko
   );
 }
 
-/** Fast-forwards `branch` from `from` to `to`. `folder` is `folderOfBranch`'s answer. */
+/** Runs `job` while no branch of this repository moves. */
+export async function whileStill<T>(git: Git, repo: string, job: () => Promise<T>): Promise<T> {
+  // quirk: GIT-008
+  const { commonDir } = await locateRepo(git, repo);
+  return moves.lane(commonDir).run(job);
+}
+
+/**
+ * Fast-forwards `branch` from `from` to `to`. `folder` is `folderOfBranch`'s answer. `around` runs the
+ * move itself, and what has to happen right before and after it.
+ */
 export async function advanceBranch(
   git: Git,
   repo: string,
-  o: { branch: string; folder: string | null; from: string; to: string; message: string },
+  o: {
+    branch: string;
+    folder: string | null;
+    from: string;
+    to: string;
+    message: string;
+    around?: (move: () => Promise<void>) => Promise<void>;
+  },
 ): Promise<void> {
   const { folder, from, to, message } = o;
-  // quirk: GIT-008
-  const { commonDir } = await locateRepo(git, repo);
-  await moves.lane(commonDir).run(async () => {
-    if (folder) await fastForwardCheckout(git, { cwd: folder, from, to, message });
-    else await moveRef(git, repo, { ref: `refs/heads/${o.branch}`, from, to, message });
-  });
+  const move = () =>
+    folder
+      ? fastForwardCheckout(git, { cwd: folder, from, to, message })
+      : moveRef(git, repo, { ref: `refs/heads/${o.branch}`, from, to, message });
+  await whileStill(git, repo, () => (o.around ? o.around(move) : move()));
 }

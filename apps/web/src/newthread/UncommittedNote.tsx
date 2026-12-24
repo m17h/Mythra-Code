@@ -61,6 +61,7 @@ export function UncommittedNote({
           // biome-ignore lint/a11y/noAutofocus: it opens from the button just pressed
           autoFocus
           className={styles.input}
+          spellCheck
           aria-label="Commit message"
           value={text}
           onFocus={(e) => e.target.select()}

@@ -99,6 +99,16 @@ under **Who pays**. If it costs extra, or may use up your plan, Mythra
 
 ![The Land window, with its two ways to land](images/land.png)
 
+**Changed the same files yourself?** Land tells you before anything runs, and you choose:
+
+- **Set them aside, then put them back** moves your changes out of the way for a moment while your branch
+  updates, and puts them back.
+- **Commit my changes** saves them as a commit on your branch first. You can edit the message.
+
+Your changes in other files stay as they are. If yours no longer fit after the merge, they aren't lost: the
+Receipt says where they are and has a **Put them back** button. Where both of you changed the same lines, the
+file then shows both versions, marked, so you can pick.
+
 Your checks run first, on exactly what would land. If a check fails, or your branch changed the same lines,
 nothing lands. **Hand to the agent** asks the agent to sort out a conflict.
 
