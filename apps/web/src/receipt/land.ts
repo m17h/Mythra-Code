@@ -40,6 +40,8 @@ export function landButton(o: {
   const l = t.land;
   const same = l !== undefined && (l.source === t.keptCommit || l.commit === t.keptCommit);
   if (same && (l.state === "landed" || l.state === "prOpen")) return { phase: "hidden" };
+  // Merged on GitHub already: what's left is to finish it here (Look again), never to land it twice.
+  if (same && mergedUnfinished(l)) return { phase: "hidden" };
   if (o.starting || landRunning(l)) return { phase: "running" };
   if (t.state !== "open") return { phase: "blocked", reason: "This attempt isn't open" };
   if (t.activeTurnId) return { phase: "blocked", reason: "The agent is working in this attempt" };
@@ -47,10 +49,17 @@ export function landButton(o: {
   return { phase: "available" };
 }
 
-/** Whether looking again can tell more: an open pull request, or a push or one Mythra couldn't confirm. */
+/** GitHub merged the pull request, but updating the branch here or the cleanup stopped. */
+const mergedUnfinished = (l: Land): boolean =>
+  l.pr?.state === "merged" && l.state !== "landed" && !landRunning(l);
+
+/**
+ * Whether looking again can do more: an open pull request, a merged one that wasn't finished here,
+ * or a push or pull request Mythra couldn't confirm.
+ */
 export function needsLook(land: Land | undefined): boolean {
   if (!land || landRunning(land)) return false;
-  if (land.state === "prOpen") return true;
+  if (land.state === "prOpen" || mergedUnfinished(land)) return true;
   const push = land.push?.state;
   const pr = land.pr?.state;
   return push === "unknown" || push === "intent" || pr === "intent" || pr === "unknown";
@@ -155,6 +164,14 @@ function stepWords(l: Land): string {
 /** One line for the Receipt: a glyph, its spoken word, and what happened in plain words. */
 export function landLine(l: Land): { glyph: GlyphKind; word: string; text: string } {
   const pr = l.pr?.number ? `Pull request #${l.pr.number}` : "The pull request";
+  if (mergedUnfinished(l)) {
+    const why = (l.error ?? "the engine stopped").replace(/\.$/, "");
+    return {
+      glyph: "stopped",
+      word: "Not finished",
+      text: `${pr} was merged on GitHub, but finishing here stopped: ${why}. Look again to update ${l.target} and clean up.`,
+    };
+  }
   switch (l.state) {
     case "checking":
       return {

@@ -12,6 +12,8 @@ export interface Target {
   model: string;
   effort: string | null;
   permissionMode: string;
+  /** Absent: the provider's default account. */
+  account?: BindingInput["account"];
 }
 
 /** The provider to suggest: another ready one first, else the source's own. */
@@ -45,5 +47,6 @@ export function bindingOf(t: Target): BindingInput {
     model: t.model,
     effort: t.effort,
     permissionMode: t.permissionMode,
+    ...(t.account ? { account: t.account } : {}),
   };
 }

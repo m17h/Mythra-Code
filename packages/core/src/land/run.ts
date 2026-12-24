@@ -259,6 +259,10 @@ export class LandJob {
       to: commit,
       message: "mythra: land",
     });
+    // The attempt is kept as this commit now, whatever becomes of this Land's record.
+    await this.core.actor(this.x.view.thread.id).step((s) => {
+      s.view.thread = { ...s.thread, keptCommit: commit };
+    });
     return commit;
   }
 

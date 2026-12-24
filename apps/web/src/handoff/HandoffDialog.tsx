@@ -3,7 +3,7 @@
 // briefing Mythra wrote from its records, and continue. A stale source is refused with its reason,
 // and nothing goes out until Morgan rebuilds the briefing and chooses again.
 import type { EntityOf } from "@mythra/client";
-import type { BindingInput, ThreadId } from "@mythra/protocol";
+import { type BindingInput, MAIN_ACCOUNT, type ThreadId } from "@mythra/protocol";
 import { useId, useState } from "react";
 import { agentName } from "../composer/binding.ts";
 import { AccessPicker, ModelPicker } from "../composer/pickers.tsx";
@@ -55,7 +55,10 @@ function Body({
   onStarted: (threadId: string) => void;
 }) {
   const { providers, models, provider, target, change } = useTarget(thread, first);
-  const h = useHandoff(thread.id as ThreadId, target);
+  // On the same provider it stays on the thread's account: accounts never switch by themselves.
+  const own = target?.provider === thread.binding.provider;
+  const account = own ? (thread.binding.account ?? MAIN_ACCOUNT) : undefined;
+  const h = useHandoff(thread.id as ThreadId, target && { ...target, account });
   const [checkout, setCheckout] = useState<"same" | "newWorktree" | null>(null);
   const briefingId = useId();
 

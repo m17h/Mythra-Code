@@ -123,14 +123,20 @@ it("sends one land.start for a double click, at the preview and revision on scre
   });
 });
 
-it("shows a refusal as the engine's reason and sends nothing more on its own", async () => {
+it("says why it was refused, looks again, and sends nothing more on its own", async () => {
   engine.handle("land.start", () => {
     throw new FakeRpcError("STALE_SOURCE", "main moved since this preview. Look again.");
   });
   await showLoaded();
   await act(async () => button("Merge into main")?.click());
-  await until(() => document.body.textContent?.includes("main moved since this preview") ?? false);
-  expect(engine.requests.filter((r) => r.method === "land.start")).toHaveLength(1);
+  const starts = () => engine.requests.filter((r) => r.method === "land.start");
+  await until(() => document.body.textContent?.includes("changed since this was shown") ?? false);
+  // It looked again, so the next press is on what's there now, not on the preview already refused.
+  await until(() => previews === 2 && button("Merge into main")?.disabled === false);
+  expect(starts()).toHaveLength(1);
+  await act(async () => button("Merge into main")?.click());
+  await until(() => starts().length === 2);
+  expect(starts()[1]?.params).toMatchObject({ args: { previewId: "lp2" } });
 });
 
 it("asks what to do with your own changes in the way, and sends the commit message you wrote", async () => {

@@ -144,3 +144,34 @@ it("refuses a stale source with its reason and sends nothing more", async () => 
   expect(button("Continue on gpt-6.3")?.disabled).toBe(false);
   expect(engine.requests.filter((r) => r.method === "handoff.start")).toHaveLength(1);
 });
+
+it("stays on the thread's account on the same provider, and takes none along to another", async () => {
+  const thread = { ...source, binding: { ...source.binding, account: "work" as never } };
+  client.subscribe("providers");
+  await act(() => waitFor(client, (s) => s.entities.provider.size === 2));
+  const sent = () =>
+    engine.requests
+      .filter((r) => r.method === "handoff.preview")
+      .map((r) => (r.params as { target: { provider: string; account?: string } }).target);
+  for (const provider of [source.binding.provider, "codex"]) {
+    await act(async () => {
+      root.render(
+        <EngineContext value={client}>
+          <HandoffDialog
+            key={provider}
+            thread={thread}
+            first={{ provider: provider as never }}
+            open
+            onClose={() => {}}
+            onStarted={() => {}}
+          />
+        </EngineContext>,
+      );
+    });
+    await until(() => sent().some((t) => t.provider === provider));
+  }
+  expect(sent().map((t) => [t.provider, t.account])).toEqual([
+    ["claude", "work"],
+    ["codex", undefined],
+  ]);
+});
