@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { engine as core } from "@mythra/core";
-import { DB_WORKER, newStore, until } from "@mythra/core/testing";
+import { DB_WORKER, leavesFolders, newStore, until } from "@mythra/core/testing";
 import { createNodeSpawner } from "@mythra/exec";
 import { initRepo } from "@mythra/git/testing";
 import {
@@ -192,6 +192,7 @@ export class McpFixture {
         dataDir,
         providers,
         exec: { isAlive: async () => false, killTree: async () => {} },
+        git: leavesFolders(),
         agentTools: this.endpoint.agentTools,
         agentConfig: { subagents: async () => limits, followUps: async () => this.followUpPolicy },
         ...(o.clock ? { clock: o.clock } : {}),

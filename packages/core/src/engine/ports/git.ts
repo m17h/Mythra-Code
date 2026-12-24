@@ -1,11 +1,15 @@
 // Git, behind a port: worktrees, snapshots, diffs, Keep and undo; and Land's runners.
 import type {
+  Branches,
+  CommittedChanges,
+  FirstFiles,
   FolderBytes,
   Gh,
   Git,
   DiffSummary as GitDiffSummary,
   GitIdentity,
   KeepFinish,
+  Latest,
   LockRemoval,
   NestedRepos,
   TreeChange,
@@ -22,7 +26,7 @@ export interface LandTools {
 /** A name and email to commit with. */
 export type { GitIdentity };
 
-interface RepoProbe {
+export interface RepoProbe {
   kind: "git" | "folder";
   /** The work tree's top for a repository, else the folder itself (real path). */
   root: string;
@@ -32,13 +36,13 @@ export interface GitPort {
   /** The physical path, junctions and symlinks resolved: the checkout lease identity. */
   realPath(path: string): Promise<string>;
   probe(path: string): Promise<RepoProbe>;
-  /** `git init` in an existing empty folder (`project.create`). */
+  /** `git init` in a folder that's in no repository, on `main`. Without it, folders stay as they are. */
   init?(path: string): Promise<void>;
   /** Whether the user has a name and email to commit with, wherever Git keeps them. */
-  hasIdentity?(): Promise<boolean>;
+  hasIdentity?(path?: string): Promise<boolean>;
   /**
    * Writes what's missing of the user's name and email to this repository's own config, and nowhere
-   * else. Only for a repository Mythra just made (`project.create`).
+   * else. Only for a repository Mythra just made.
    */
   fillIdentity?(path: string, who: GitIdentity): Promise<void>;
   /**
@@ -46,6 +50,26 @@ export interface GitPort {
    * there is none (`project.create`).
    */
   firstCommit?(path: string, message: string): Promise<void>;
+  /**
+   * The folder's own files as the first commit of its repository, without likely secrets, very large
+   * files and repositories inside. `who` commits when Git finds no identity.
+   */
+  firstFiles?(path: string, o: { message: string; who: GitIdentity | null }): Promise<FirstFiles>;
+  /** The local branches, the one checked out, and the repository's default. */
+  branches?(path: string): Promise<Branches>;
+  /** The branch that's checked out, or null when HEAD is on none. */
+  currentBranch?(path: string): Promise<string | null>;
+  /** A local branch's commit, or null when there's none of that name. */
+  branchTip?(path: string, branch: string): Promise<string | null>;
+  /** The commit new work on a branch starts from, after asking its remote for at most `timeoutMs`. */
+  latest?(path: string, branch: string, o: { timeoutMs: number }): Promise<Latest>;
+  /** Commits everything uncommitted on the branch that's checked out, which has to be `branch`. */
+  commitChanges?(
+    path: string,
+    o: { branch: string; message: string; who: GitIdentity | null },
+  ): Promise<CommittedChanges>;
+  /** The paths with uncommitted changes, untracked ones included. */
+  changedFiles?(path: string): Promise<string[]>;
   /** HEAD's commit, or null while its branch has none (a worktree can't start there). */
   headCommit?(path: string): Promise<string | null>;
   /** The Git folder a repository's worktrees share, where its branches are kept. */

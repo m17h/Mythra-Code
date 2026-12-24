@@ -175,7 +175,7 @@ export class LandJob {
     const target = this.land.target;
     if (this.land.mine?.as === "commit") await commitMine(this, this.land.mine.message);
     const tip = await resolveCommit(this.git, repo, `refs/heads/${target}`).catch(() => null);
-    if (!tip) throw new LandStop(`Your branch ${target} is gone.`);
+    if (!tip) throw new LandStop(landWords.targetGone(target));
     const plan = await planLand(this.git, repo, { target: tip, source: this.land.source });
     if (plan.conflicts.length > 0) {
       const conflicts = plan.conflicts;

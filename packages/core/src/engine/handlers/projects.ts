@@ -7,6 +7,7 @@ import {
   DEFAULT_USAGE_SHOW,
   DEFAULT_WINDOW_CLOSE,
   type Project,
+  type ProjectGitSetup,
   type ProjectId,
   repoNameProblem,
   type Settings,
@@ -19,9 +20,11 @@ import { upsertRow } from "../../store/sql.ts";
 import { applyBillingChoices, billingChoices } from "../billing-choice.ts";
 import { insideChats } from "../chats.ts";
 import { checkRev, EngineError, invalidState, notFound, unsupported } from "../errors.ts";
-import { hasCommit } from "../first-commits.ts";
+import { differs, hasCommit } from "../first-commits.ts";
+import type { RepoProbe } from "../ports.ts";
+import { openFolder, setUpGit } from "../project-git.ts";
 import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
-import { patch } from "../support.ts";
+import { Lanes, patch } from "../support.ts";
 import { putAggregate, putSettings, type Tx } from "../tx.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal } from "./context.ts";
 import { createProjectFolder } from "./project-folder.ts";
@@ -95,6 +98,34 @@ function refuseChatsFolder(ctx: HandlerCtx, path: string): void {
   }
 }
 
+const liveAt = async (ctx: HandlerCtx, root: string) =>
+  parseDoc<Project>(
+    await ctx.core.store.get("SELECT doc FROM projects WHERE path = ? AND state != 'removed'", [
+      root,
+    ]),
+  );
+
+/** One folder is set up at a time: two clicks don't run `git init` over each other. */
+const settingUp = new WeakMap<object, Lanes>();
+function setUpLane(ctx: HandlerCtx, root: string) {
+  const lanes = settingUp.get(ctx.core) ?? new Lanes();
+  settingUp.set(ctx.core, lanes);
+  return lanes.lane(root);
+}
+
+/**
+ * A folder in no repository becomes one before it's added (H3). One that's a project already isn't:
+ * the user added it when Mythra left folders as they were, so there Mythra asks (`project.setUpGit`).
+ */
+async function prepare(ctx: HandlerCtx, probe: RepoProbe): Promise<ProjectGitSetup | null> {
+  if (!ctx.core.ports.git.firstFiles || probe.kind === "git") return null;
+  return setUpLane(ctx, probe.root).run(async () => {
+    if (await liveAt(ctx, probe.root)) return null;
+    const now = await openFolder(ctx.core, probe.root);
+    return now.kind === "git" ? null : setUpGit(ctx.core, probe.root, "folder");
+  });
+}
+
 /** The live project at `path`'s root, or a new one written in `tx`. */
 async function adopt(
   ctx: HandlerCtx,
@@ -104,24 +135,17 @@ async function adopt(
   name: string | undefined,
 ): Promise<Project> {
   const { git, ids } = ctx.core.ports;
-  let probe: Awaited<ReturnType<typeof git.probe>>;
-  try {
-    probe = await git.probe(path);
-  } catch (err) {
-    throw new EngineError("INVALID_PARAMS", `can't open ${path} as a project folder`, {
-      cause: err,
-    });
-  }
+  const probe = await openFolder(ctx.core, path);
   refuseChatsFolder(ctx, probe.root);
-  const existing = parseDoc<Project>(
-    await ctx.core.store.get("SELECT doc FROM projects WHERE path = ? AND state != 'removed'", [
-      probe.root,
-    ]),
-  );
+  const existing = await liveAt(ctx, probe.root);
   const has = probe.kind === "git" ? await hasCommit(git, probe.root) : undefined;
   if (existing) {
-    if (has === undefined || has === existing.hasCommit) return existing;
-    return putAggregate(tx, "project", { ...existing, hasCommit: has }, existing.rev);
+    // Its folder may have become a repository since, or stopped being one.
+    const { hasCommit: had, ...rest } = existing;
+    const now = has ?? (probe.kind === "git" ? had : undefined);
+    const repo = { kind: probe.kind, ...(now === undefined ? {} : { hasCommit: now }) };
+    if (!differs(existing, repo)) return existing;
+    return putAggregate(tx, "project", { ...rest, ...repo }, existing.rev);
   }
   const p: Project = {
     id: ids.next("ProjectId"),
@@ -141,10 +165,20 @@ async function adopt(
 }
 
 export const projectHandlers: HandlerTable = {
-  "project.add": (ctx, a: { path: string; name?: string }) =>
-    onGlobal(ctx, async (tx, at) => {
-      tx.result = { projectId: (await adopt(ctx, tx, at, a.path, a.name)).id };
-    }),
+  "project.add": async (ctx, a: { path: string; name?: string }) => {
+    const { core } = ctx;
+    const probe = await openFolder(core, a.path);
+    refuseChatsFolder(ctx, probe.root);
+    const setup = await prepare(ctx, probe);
+    const whole = (await core.ports.git.realPath(a.path)) !== probe.root;
+    return onGlobal(ctx, async (tx, at) => {
+      tx.result = {
+        projectId: (await adopt(ctx, tx, at, probe.root, a.name)).id,
+        ...(setup ? { setup } : {}),
+        ...(whole ? { wholeRepository: probe.root } : {}),
+      };
+    });
+  },
 
   /**
    * M3.16: a new folder and repository with a first commit, then adopted like `project.add`. A GitHub repository that

@@ -31,7 +31,10 @@ const TurnOrQueued = z.union([
 ]);
 
 export const ThreadCheckoutChoice = z.discriminatedUnion("kind", [
-  /** `baseRef` default: the current branch HEAD. */
+  /**
+   * `baseRef`: a local branch, which then starts from the newest commit it has here or on its remote
+   * and is where the work lands (`Task.baseBranch`), or a commit. Default: the current branch.
+   */
   z.object({ kind: z.literal("newWorktree"), baseRef: z.string().optional() }),
   z.object({ kind: z.literal("projectFolder") }),
   z.object({ kind: z.literal("existing"), checkoutId: CheckoutId }),

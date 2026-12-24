@@ -2,23 +2,30 @@
 // (decisions/0017). `git init` makes no commit, and a worktree needs one to start from.
 import { GitError, isGitError } from "./errors.ts";
 import { configEnv } from "./git-config-env.ts";
+import { type GitIdentity, identityVars } from "./identity.ts";
 import { pushLfs } from "./lfs.ts";
 import { runNetwork } from "./network.ts";
 import { readBranch, resolveCommit } from "./repo.ts";
-import type { Git } from "./run.ts";
+import type { Env, Git } from "./run.ts";
 
 // quirk: GIT-019
 /**
- * Commits an empty tree as the first commit of a repository that has none, with the identity Git
- * finds: it refuses when no name and email are set (it mustn't guess them from the computer's name),
- * and nothing is made up here. Plumbing, so no hook runs. Never moves a branch that has a commit.
+ * Commits `tree` (an empty one by default) as the first commit of a repository that has none, with
+ * the identity Git finds, or `who` for this one commit: it refuses when no name and email are set (it
+ * mustn't guess them from the computer's name), and nothing is made up here. Plumbing, so no hook
+ * runs. Never moves a branch that has a commit.
  */
-export async function makeFirstCommit(git: Git, cwd: string, message: string): Promise<string> {
-  const tree = await git.text(["mktree"], { cwd, input: "" });
+export async function makeFirstCommit(
+  git: Git,
+  cwd: string,
+  message: string,
+  o: { tree?: string; who?: GitIdentity | null } = {},
+): Promise<string> {
+  const tree = o.tree ?? (await git.text(["mktree"], { cwd, input: "" }));
   const commit = await git.text(["commit-tree", tree, "-F", "-"], {
     cwd,
     input: `${message}\n`,
-    env: configEnv([["user.useConfigOnly", "true"]]),
+    env: { ...configEnv([["user.useConfigOnly", "true"]]), ...identityVars(o.who ?? null) },
   });
   // The empty old value means HEAD's branch mustn't exist yet.
   await git.run(["update-ref", "-m", "commit (initial): mythra", "HEAD", commit, ""], { cwd });

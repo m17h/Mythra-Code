@@ -4,6 +4,18 @@ A thread is one conversation with an agent, about one piece of work.
 
 ![A thread: your request with its Done when list, the agent's reply, and the message box below](images/thread.png)
 
+## Where a thread starts
+
+A new thread gets its own copy of your project, from one of your Git branches. The New thread screen shows
+which one, next to the project's name. Press it to pick another. The work also lands on that branch, even if
+you switch branches in the meantime.
+
+- **The newest version.** If the branch is also on GitHub and has newer commits there, the thread starts from
+  those. Your own folder isn't changed. If Mythra can't reach GitHub within a few seconds, or both sides have
+  commits the other doesn't, the thread starts from the version on your computer and says so.
+- **Changes you haven't committed** aren't in the copy. Mythra tells you before you send. **Commit them first**
+  saves them as a commit, so the agent has them. **Start anyway** goes on without them.
+
 ## Choose the model and what the agent may do
 
 The buttons under the message box set the model, how hard it thinks (**Effort**), and what the agent may

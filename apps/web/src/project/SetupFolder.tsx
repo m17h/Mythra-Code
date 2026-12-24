@@ -1,6 +1,7 @@
-// The first step of Add project: a folder that exists (a repository or a plain folder), adopted with
-// `project.add`, a new empty one made with `project.create`: always a Git repository, and a private
-// one on GitHub if asked (SetupGitHub.tsx), or a repository to clone (SetupClone.tsx). The desktop app adds "Browse…"; the engine says
+// The first step of Add project: a folder that exists, adopted with `project.add` (which makes a plain
+// folder a Git repository); a new empty one made with `project.create`: always a Git repository, and a
+// private one on GitHub if asked (SetupGitHub.tsx); or a repository to clone (SetupClone.tsx). The desktop
+// app adds "Browse…"; the engine says
 // what's wrong with a path. For a project that exists already, what the engine found in it.
 import type { ProjectId } from "@mythra/protocol";
 import { type FormEvent, type RefObject, useEffect, useId, useState } from "react";
@@ -12,6 +13,8 @@ import { TextField } from "../ui/Field.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { EditableCommand } from "./Commands.tsx";
 import { useEngineQuery, useInstructions, useProjectTopic, useSkills } from "./data.ts";
+import { GitSetupOutcome } from "./GitSetupOutcome.tsx";
+import type { GitAdded } from "./gitSetup.ts";
 import styles from "./Layer.module.css";
 import { Cards, Group, Problem, Rows, SectionHead } from "./parts.tsx";
 import { canPickFolder, pickFolder } from "./pickFolder.ts";
@@ -31,6 +34,7 @@ export interface StepHandle {
 export function FolderStep({
   projectId,
   github,
+  git,
   handle,
   onAdded,
   setBusy,
@@ -39,8 +43,10 @@ export function FolderStep({
   projectId: ProjectId | undefined;
   /** What became of the GitHub repository, for a project just made with one. */
   github: GitHubResult | undefined;
+  /** What Mythra did about the folder's Git, for a project just added. */
+  git?: GitAdded | undefined;
   handle: RefObject<StepHandle | null>;
-  onAdded: (id: string, github?: GitHubResult) => void;
+  onAdded: (id: string, github?: GitHubResult, git?: GitAdded) => void;
   setBusy: (busy: boolean) => void;
   /** Without its heading, for a screen that has its own (the first-run setup). */
   bare?: boolean;
@@ -49,7 +55,7 @@ export function FolderStep({
     handle.current = null;
   }, [handle]);
   return projectId ? (
-    <Found projectId={projectId} github={github} />
+    <Found projectId={projectId} github={github} git={git} />
   ) : (
     <NewFolder onAdded={onAdded} setBusy={setBusy} bare={bare} />
   );
@@ -61,7 +67,7 @@ const MODES: readonly CardOption<Mode>[] = [
   {
     value: "existing",
     title: "A folder you have",
-    desc: "A repository or any folder that exists.",
+    desc: "Mythra sets up Git in it if it has none.",
   },
   {
     value: "create",
@@ -81,7 +87,7 @@ function NewFolder({
   setBusy,
   bare,
 }: {
-  onAdded: (id: string, github?: GitHubResult) => void;
+  onAdded: (id: string, github?: GitHubResult, git?: GitAdded) => void;
   setBusy: (busy: boolean) => void;
   bare: boolean | undefined;
 }) {
@@ -111,7 +117,7 @@ function NewFolder({
     if (mode === "existing") {
       const done = await add.run({ path: folder, ...(newName ? { name: newName } : {}) });
       setBusy(false);
-      if (done) onAdded(String(done.result.projectId));
+      if (done) onAdded(String(done.result.projectId), undefined, done.result);
       return;
     }
     const github = repo.on ? { github: { name: repo.name } } : {};
@@ -124,7 +130,7 @@ function NewFolder({
       {!bare && (
         <SectionHead
           title="Folder"
-          sub="A folder you work in. A Git repository gives each thread its own worktree; a plain folder works too. Mythra looks at it and fills in what it can."
+          sub="A folder you work in. Each thread gets its own copy of it, through Git. Mythra looks at the folder and fills in what it can."
         />
       )}
       <form id="setup-folder" className={`${styles.fields} ${styles.form}`} onSubmit={submit}>
@@ -141,7 +147,7 @@ function NewFolder({
               value={path}
               onChange={setPath}
               error={add.error}
-              hint="The full path to a folder that exists."
+              hint="The full path. Without Git, Mythra makes a repository there and commits your files, but no secrets or very large files."
               pickTitle="Choose the project folder"
             />
             <TextField
@@ -257,7 +263,15 @@ function FolderField({
   );
 }
 
-function Found({ projectId, github }: { projectId: ProjectId; github: GitHubResult | undefined }) {
+function Found({
+  projectId,
+  github,
+  git,
+}: {
+  projectId: ProjectId;
+  github: GitHubResult | undefined;
+  git: GitAdded | undefined;
+}) {
   const { project, runConfig } = useProjectTopic(projectId);
   const overview = useInstructions(projectId);
   const suggest = useEngineQuery("checks.suggest", { projectId });
@@ -268,7 +282,7 @@ function Found({ projectId, github }: { projectId: ProjectId; github: GitHubResu
   const checks = suggest.data?.suggestions.length ?? 0;
   const first = runConfig?.commands[0];
   const facts: [boolean, string][] = [
-    [project?.kind === "git", project?.kind === "git" ? "A Git repository" : "A plain folder"],
+    [project?.kind === "git", project?.kind === "git" ? "A Git repository" : "No Git here yet"],
     [has("AGENTS.md"), has("AGENTS.md") ? "AGENTS.md" : "No AGENTS.md yet"],
     [has("CLAUDE.md"), has("CLAUDE.md") ? "CLAUDE.md" : "No CLAUDE.md yet"],
     [Boolean(first), first ? `Run: ${first.run}` : "No Run command yet"],
@@ -285,6 +299,7 @@ function Found({ projectId, github }: { projectId: ProjectId; github: GitHubResu
     <>
       <SectionHead title="Folder" sub="Mythra looked at the folder and filled in what it could." />
       {github && <GitHubOutcome outcome={github} />}
+      {git && <GitSetupOutcome added={git} />}
       <Group>
         <Rows>
           <EditableCommand

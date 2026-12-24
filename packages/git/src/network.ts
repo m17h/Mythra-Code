@@ -133,7 +133,7 @@ export interface NetworkOptions extends Omit<RunOptions, "okCodes"> {
 /**
  * Runs a network command. Only one that GitHub turned away before anything happened runs again: with a
  * renewed token, and then with Git's own credentials, each once. When none of them gets in, the error
- * is `github-sign-in` or `github-denied`, in words for the user.
+ * is `github-sign-in` or `github-denied`, in words for the user. `timeoutMs` is for all of it together.
  */
 export async function runNetwork(
   git: Git,
@@ -141,12 +141,21 @@ export async function runNetwork(
   o: NetworkOptions,
 ): Promise<RunResult> {
   const { remote: _r, url: _u, push: _p, okCodes = [0], env, ...rest } = o;
+  const timeoutMs = o.timeoutMs ?? NETWORK_TIMEOUT_MS;
+  const ends = Date.now() + timeoutMs;
+  const late = () =>
+    new GitError("timeout", `git ${args[0]} timed out after ${timeoutMs} ms`, { args });
+  const left = () => {
+    const ms = ends - Date.now();
+    if (ms > 0) return ms;
+    throw late();
+  };
   const site = git.github?.site ?? GITHUB_SITE;
   const to = await destination(git, site, o);
   const attempt = (signIn: Env = {}) =>
     git.run(args, {
-      timeoutMs: NETWORK_TIMEOUT_MS,
       ...rest,
+      timeoutMs: left(),
       env: { ...NO_PROMPT, ...env, ...signIn },
       okCodes: [0, 1, 2, 128, ...okCodes],
     });
@@ -157,14 +166,17 @@ export async function runNetwork(
 
   const { address, urls } = to;
   if (!address) return done(await attempt());
-  let token = (await git.github?.token()) ?? null;
+  // A sign-in that has to be renewed first asks GitHub too, so it only gets the time there is.
+  const soon = async (asked: Promise<string | null> | undefined) =>
+    asked ? within(asked, left(), late) : null;
+  let token = await soon(git.github?.token());
   let why: Refusal | null = null;
   let said = "";
   if (token) {
     let r = await attempt(signedIn(site, token, urls, address));
     why = refusal(r);
     if (why === "noCredential") {
-      token = (await git.github?.renew(token)) ?? null;
+      token = await soon(git.github?.renew(token));
       if (token) {
         r = await attempt(signedIn(site, token, urls, address));
         why = refusal(r);
@@ -181,6 +193,14 @@ export async function runNetwork(
     exitCode: r.code,
     stderr: r.stderr,
   });
+}
+
+async function within<T>(asked: Promise<T>, ms: number, late: () => Error): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(late()), ms);
+  });
+  return Promise.race([asked, limit]).finally(() => clearTimeout(timer));
 }
 
 /** GitHub's own sentence, when it gave one (`remote: Write access to repository not granted.`). */

@@ -1,0 +1,30 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7001-8a5b-3c9d2e1f0a4b"
+    },
+    "args": {
+      "projectId": "prj_01JFX0PR0JECT0000000000001"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7001-8a5b-3c9d2e1f0a4b",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:07:00.000Z",
+    "watermark": "inst-7f3a.1042",
+    "revs": {
+      "project:prj_01JFX0PR0JECT0000000000001": 1
+    },
+    "result": {
+      "setup": {
+        "initialized": true,
+        "committed": false,
+        "files": 0,
+        "wroteIgnore": true,
+        "leftOut": [],
+        "leftOutCount": 0,
+        "problem": "There's no first commit yet, because Git doesn't know who you are."
+      }
+    }
+  }
+}

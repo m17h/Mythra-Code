@@ -290,7 +290,8 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   The one exception is a repository Mythra just made for a new project: when Git finds no identity (`git var`
   with `user.useConfigOnly`) and Mythra is signed in to GitHub, what's missing goes into that repository's own
   config, the account's name (else its login) and `<id>+<login>@users.noreply.github.com`. Never the global
-  config, never a folder the user added.
+  config, never a repository that was there before: there the account's identity is passed for the one commit
+  the user asks for.
 - Proof: Git safety test with `HOME` pointed at an empty folder; `apps/engine/src/features/github.test.ts`,
   "gives a project it makes the account's identity, and touches no other config".
 - Last known versions: Git 2.4x
@@ -304,11 +305,12 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   "repaired" into a nested repo; another process can init the same folder concurrently. `git init` makes no
   commit, so a worktree can't start there ("No such commit: HEAD"), and neither can one in any repository
   whose branch has no commit yet.
-- Handling: Init only on request, with `--template=` (empty). A new project then gets an empty first commit as
+- Handling: Init only for a folder in no repository, when the user adds it or asks (GIT-044), with `--template=` (empty) and on `main`. A
+  folder with a `.git` Git can't read is left alone, and the project stays a plain folder. A new, empty project gets an empty first commit as
   the user, or with the GitHub account's identity when Git has none (GIT-018) (`mktree`, `commit-tree`, `update-ref`: no hook runs), with `user.useConfigOnly` so Git doesn't guess
   an identity; without one there's no commit and the project is still made. `Project.hasCommit` says whether
   HEAD has a commit: while it doesn't, the engine watches the Git folder and reads HEAD again when a branch
-  moves, and it's also read when the engine starts, the folder is added and a thread starts. Without a commit, a
+  moves, and it's also read when the engine starts, the folder is added and a thread starts. A plain folder is watched for a `.git` the same way. Without a commit, a
   new thread works in the project folder (a notice says so if it asked for a worktree), and so does a thread an
   agent launches, in its launcher's folder, unless it asked for a worktree. What needs a copy is refused before
   anything is made: an agent's own request for a worktree, a hand-off to one, plan items, and another attempt
@@ -642,6 +644,55 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: GitHub, 2026-12
 - Removal condition: none.
 - Source: `apps/engine/src/github/tokens.ts`, `apps/engine/src/features/github.ts`
+
+### GIT-044 — A first commit of a folder nobody reviewed can take secrets and huge files
+- Status: active
+- Seen in: 2.0 (H3, 2026-12-23)
+- Symptom: Mythra makes a repository of a plain folder and commits what's there. `git add -A` would take `.env`
+  files, private keys, videos and `node_modules`, and take a repository inside as a link that no clone can follow.
+  Once pushed, a secret is out, and GitHub refuses a push with a file over 100 MB.
+- Handling: A `.gitignore` is written only when there's none. Left out: names that hold secrets (`.env*`, keys,
+  credentials, `.ssh/` and the like; example files are fine), files whose text has a private key or a token in a
+  form its issuer documents, files over 50 MB, and repositories inside. Each is reported, and goes into the
+  repository's own `info/exclude`, which is never shared, so no later commit takes it by accident. The index
+  is filled from nothing, so something staged earlier can't bring one back. Over 50,000 files or 1 GiB nothing
+  is committed at all. No file of the user's is moved, changed or deleted.
+- Proof: `packages/git/src/start.test.ts`, "keeps secrets, large files and repositories out of the first commit, and
+  says which" and "leaves the user's .gitignore as it is, and commits nothing when there's far too much".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: none.
+- Source: `packages/git/src/first-files.ts`, `packages/git/src/left-out.ts`
+
+### GIT-045 — A local branch can be behind its remote, and asking the remote can hang
+- Status: active
+- Seen in: 2.0 (H3, 2026-12-23)
+- Symptom: A thread that starts from the local branch works on old code when somebody pushed since. `git pull` would
+  move the user's branch and files. A fetch can wait for a sign-in nobody sees, or for a network that isn't there.
+- Handling: One `fetchBranch` (a private ref, no prompt) with a deadline of a few seconds, before the worktree is
+  made. When the remote's branch only has more commits, the worktree starts from its commit. When both have commits
+  of their own, or the remote can't be asked, it starts from the local branch and the thread says so in one line.
+  The user's branch, index and files never move. Never retried.
+- Proof: `packages/git/src/start.test.ts`, "is the remote's when that's ahead, and the local one when they diverged or
+  it can't be asked"; `packages/core/src/engine/project-git.test.ts`.
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: none.
+- Source: `packages/git/src/latest.ts`
+
+### GIT-046 — Committing for the user in their own folder
+- Status: active
+- Seen in: 2.0 (H3, 2026-12-23)
+- Symptom: "Commit them first" commits in the folder the user works in. Another branch may be checked out since they
+  looked, a merge or rebase may be half done (a commit would end it wrongly), and an untracked file may be a
+  secret.
+- Handling: The branch the user saw is sent along and has to be the one checked out. Refused in the middle of a
+  merge, rebase, cherry-pick or revert. Everything uncommitted goes into one commit, built like a Keep, except new
+  files that GIT-044 would leave out: they stay where they are and are reported. No hook runs and nothing is
+  pushed. It holds the folder's Git lease, so nothing works there meanwhile.
+- Proof: `packages/git/src/start.test.ts`, "'Commit them first' takes every change but a new secret, on the branch the
+  user saw".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: none.
+- Source: `packages/git/src/commit-changes.ts`
 
 ### GIT-048 — Git finds the user's changes in the way only when it moves the files, and names just the first
 - Status: active

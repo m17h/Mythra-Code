@@ -38,8 +38,13 @@ function scripted(url: string, answers: string[], access: Partial<GitHubAccess> 
     },
     { site: "https://github.com", token: async () => TOKEN, renew: async () => null, ...access },
   );
-  const push = () =>
-    runNetwork(git, ["push", "origin", "main"], { cwd: repo.dir, remote: "origin", push: true });
+  const push = (o: { timeoutMs?: number } = {}) =>
+    runNetwork(git, ["push", "origin", "main"], {
+      cwd: repo.dir,
+      remote: "origin",
+      push: true,
+      ...o,
+    });
   const signedIn = () => calls.map((c) => c.env.MYTHRA_GITHUB_TOKEN ?? null);
   return { repo, real, calls, push, signedIn };
 }
@@ -119,4 +124,10 @@ it("never repeats a push that failed over anything but who's asking", async () =
   const t = scripted("https://github.com/acme/web.git", [cut]);
   await expect(t.push()).rejects.toMatchObject({ code: "git-failed" });
   expect(t.calls).toHaveLength(1);
+});
+
+it("counts a sign-in that hangs against the command's own limit", async () => {
+  const t = scripted("https://github.com/acme/web.git", [], { token: () => new Promise(() => {}) });
+  await expect(t.push({ timeoutMs: 200 })).rejects.toMatchObject({ code: "timeout" });
+  expect(t.calls).toEqual([]);
 });

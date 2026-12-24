@@ -32,6 +32,7 @@ import { createEngine, type Engine } from "../engine.ts";
 import type { ClockPort } from "../ports.ts";
 import { type AdapterProviderPort, createAdapterProviderPort } from "../providers.ts";
 import { FAKE_HOME_ENV, withAccounts } from "./fake-accounts.ts";
+import { leavesFolders } from "./leaves-folders.ts";
 
 export { until } from "./until.ts";
 
@@ -161,6 +162,7 @@ export class Harness {
   /** The GitHub CLI; without one, every call fails (never the real `gh`). */
   readonly #gh: Gh;
   readonly #clock: ClockPort | undefined;
+  #setsUpGit: boolean;
   #gate: Promise<void> = Promise.resolve();
 
   private constructor(
@@ -172,8 +174,10 @@ export class Harness {
       accounts?: boolean | FakeScript | undefined;
       gh?: Gh | undefined;
       clock?: ClockPort | undefined;
+      setsUpGit?: boolean | undefined;
     },
   ) {
+    this.#setsUpGit = o.setsUpGit ?? false;
     this.#clock = o.clock;
     this.#script = script;
     this.#extra = typeof o.accounts === "object" ? o.accounts : undefined;
@@ -198,6 +202,8 @@ export class Harness {
       accounts?: boolean | FakeScript;
       gh?: Gh;
       clock?: ClockPort;
+      /** Makes added folders repositories, as Mythra does. Off, a test's plain folder stays one. */
+      setsUpGit?: boolean;
     } = {},
   ): Promise<Harness> {
     const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o);
@@ -209,7 +215,9 @@ export class Harness {
     return h;
   }
 
-  async boot(): Promise<void> {
+  /** `setsUpGit`: from now on, as in `start`. */
+  async boot(o: { setsUpGit?: boolean } = {}): Promise<void> {
+    this.#setsUpGit = o.setsUpGit ?? this.#setsUpGit;
     const signIn = createFakeAdapter({ script: this.#script, closeGraceMs: 300 });
     const choice = this.#apiKey
       ? billingChoice(signIn, createFakeAdapter({ script: this.#apiKey, closeGraceMs: 300 }))
@@ -236,6 +244,7 @@ export class Harness {
       dataDir: this.dataDir,
       providers,
       land: { gh: this.#gh },
+      ...(this.#setsUpGit ? {} : { git: leavesFolders() }),
       ...(this.#clock ? { clock: this.#clock } : {}),
       exec: { isAlive: async () => false, killTree: async () => {} },
       storeWorkerUrl: DB_WORKER,

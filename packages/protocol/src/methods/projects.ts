@@ -2,8 +2,11 @@
 import { z } from "zod";
 import {
   CheckDraft,
+  LeftOutFile,
+  MAX_LEFT_OUT,
   MAX_RUN_COMMANDS,
   Project,
+  ProjectGitSetup,
   RunCommandDraft,
   RunConfig,
 } from "../entities/index.ts";
@@ -34,11 +37,51 @@ export const ProjectGitHub = z.object({
 export type ProjectGitHub = z.infer<typeof ProjectGitHub>;
 
 export const projectCommands = {
+  /**
+   * Adopts a folder. In a repository the project is the whole repository, even for a folder inside it
+   * (`wholeRepository` then has its top). A folder in none becomes one, with a first commit of its files,
+   * and `setup` says how that went. A project that's already here isn't changed that way.
+   */
   "project.add": command(
     "host",
     none,
     z.object({ path: z.string().min(1), name: z.string().optional() }),
+    z.object({
+      projectId: ProjectId,
+      setup: ProjectGitSetup.optional(),
+      wholeRepository: z.string().optional(),
+    }),
+  ),
+  /**
+   * Makes a project's plain folder a repository with a first commit, as `project.add` does, or makes the
+   * first commit in one that has none. Refused while anything works in the folder. No `setup`: there was
+   * nothing to do.
+   */
+  "project.setUpGit": command(
+    "host",
+    none,
     z.object({ projectId: ProjectId }),
+    z.object({ setup: ProjectGitSetup.optional() }),
+  ),
+  /**
+   * Commits everything uncommitted in the project folder on the branch checked out there, which has to
+   * be `branch`. New files that look like secrets, are very large or are repositories stay uncommitted.
+   * Pushes nothing. Refused while anything works in the folder.
+   */
+  "project.commitChanges": command(
+    "host",
+    none,
+    z.object({
+      projectId: ProjectId,
+      branch: z.string().min(1),
+      message: z.string().trim().min(1).max(10_000),
+    }),
+    z.object({
+      commit: z.string(),
+      files: Count,
+      leftOut: z.array(LeftOutFile).max(MAX_LEFT_OUT),
+      leftOutCount: Count,
+    }),
   ),
   /**
    * Creates the empty folder `name` in `parent` (absolute, existing), runs `git init` in it, makes

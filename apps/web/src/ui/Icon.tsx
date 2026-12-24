@@ -91,6 +91,13 @@ const ICONS = {
   "arrow-right": [{ d: "M3 8h10M8.75 3.75 13 8l-4.25 4.25" }],
   "arrow-up": [{ d: "M8 13V3M3.75 7.25 8 3l4.25 4.25" }],
   "arrow-down": [{ d: "M8 3v10M3.75 8.75 8 13l4.25-4.25" }],
+  /** A Git branch: a line, and one that leaves it. */
+  branch: [
+    { c: [4.5, 3.75, 1.75] },
+    { c: [4.5, 12.25, 1.75] },
+    { c: [11.5, 5.25, 1.75] },
+    { d: "M4.5 5.5v5M11.5 7c0 2.25-1.5 2.75-3.5 3-1.6.2-2.6.5-3.1 1" },
+  ],
   /** Land: down onto your branch. */
   land: [{ d: "M8 2.5v7.25M4.75 6.75 8 10l3.25-3.25M3 13.25h10" }],
   /** Disk space: a drive with its light. */

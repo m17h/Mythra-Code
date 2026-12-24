@@ -92,7 +92,8 @@ under **Who pays**. If it costs extra, or may use up your plan, Mythra
 
 1. **Keep A** saves the work as a commit on the attempt's own branch. Nothing is merged or sent anywhere.
 2. **Land** puts it where you want it. You can also do this from **Ready to land** in your Inbox.
-   - **Merge into my branch** puts it into your project folder. Nothing is pushed.
+   - **Merge into my branch** puts it on the branch the thread started from, on this computer.
+     Nothing is pushed.
    - **Push and open a pull request** sends it to GitHub for review. It needs
      [GitHub's command-line tool](https://cli.github.com), signed in.
 

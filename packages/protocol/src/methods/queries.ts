@@ -25,6 +25,7 @@ import {
   MESSAGE_SEARCH_LIMITS,
   MessageSearchResult,
   ModelInfo,
+  ProjectGitState,
   PullRequestInfo,
   Receipt,
   RemoteStatus,
@@ -213,6 +214,8 @@ export const queries = {
    * thread works in, or what a new thread of the project starts with (in Git, its tracked files).
    * Git's ignore rules apply, and never a file whose real path is outside the folder.
    */
+  /** The project's branches, and what's uncommitted in its folder. Every list is empty for a plain folder. */
+  "project.gitState": query(z.object({ projectId: ProjectId }), ProjectGitState),
   "files.search": query(
     z.union([
       z.object({ threadId: ThreadId, ...fileQuery }),

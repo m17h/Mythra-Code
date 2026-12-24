@@ -1,13 +1,34 @@
+import type { EntityOf } from "@mythra/client";
 import type { ProjectId } from "@mythra/protocol";
 import { useCommand } from "../data/commands.ts";
+import { plain } from "../newthread/plain.ts";
 import { Button } from "../ui/Button.tsx";
 import { EditableCommand } from "./Commands.tsx";
 import { useAgentConfig, useProjectTopic } from "./data.ts";
 import { GitHubGroup } from "./GitHubGroup.tsx";
+import { SET_UP_GIT, setupText, useSetUpGit } from "./gitSetup.ts";
 import { useProjectNav } from "./nav.ts";
 import { accessTitle } from "./Policies.tsx";
 import { Group, Problem, parts, Row, Rows, SectionHead } from "./parts.tsx";
 import { TrustRow } from "./Trust.tsx";
+
+/** The new-thread screen's offer (newthread/SetUpGitNote.tsx), for later. */
+function SetUpGitRow({ project }: { project: EntityOf<"project"> }) {
+  const setUp = useSetUpGit(project.id);
+  const unborn = project.kind === "git" && project.hasCommit === false;
+  const { outcome } = setUp;
+  if (outcome && !outcome.problem) return <Row title="Git" desc={setupText(outcome)} />;
+  if (project.state !== "ready" || (project.kind !== "folder" && !unborn)) return null;
+  const words = SET_UP_GIT[unborn ? "unborn" : "folder"];
+  const problem = outcome?.problem ?? (setUp.error && plain(setUp.error));
+  return (
+    <Row title="Git" desc={problem ? <Problem text={problem} /> : words.why}>
+      <Button size="sm" busy={setUp.pending} onClick={() => void setUp.run()}>
+        {words.action}
+      </Button>
+    </Row>
+  );
+}
 
 export function GeneralSection({ projectId }: { projectId: ProjectId }) {
   const { project } = useProjectTopic(projectId);
@@ -30,9 +51,10 @@ export function GeneralSection({ projectId }: { projectId: ProjectId }) {
           />
           <Row title="Folder" desc={<span className={parts.mono}>{project?.path ?? "…"}</span>}>
             <span className={parts.tag}>
-              {project?.kind === "git" ? "Git repository" : "Folder"}
+              {project?.kind === "git" ? "Git repository" : "No Git"}
             </span>
           </Row>
+          {project && <SetUpGitRow project={project} />}
           <TrustRow projectId={projectId} />
           {project?.state === "missing" && (
             <Row
@@ -43,7 +65,7 @@ export function GeneralSection({ projectId }: { projectId: ProjectId }) {
         </Rows>
         {update.error && <Problem text={update.error} />}
       </Group>
-      {project && <GitHubGroup project={project} />}
+      {project && <GitHubGroup key={String(project.hasCommit)} project={project} />}
       <Group title="Agents">
         <Rows>
           <Row

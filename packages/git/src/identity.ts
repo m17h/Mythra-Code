@@ -4,11 +4,22 @@ import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import { configEnv } from "./git-config-env.ts";
-import type { Git } from "./run.ts";
+import type { Env, Git } from "./run.ts";
 
 export interface GitIdentity {
   name: string;
   email: string;
+}
+
+/** Makes one command's commit `who`'s; nothing for null, so Git finds the user's own. */
+export function identityVars(who: GitIdentity | null): Env {
+  if (!who) return {};
+  return {
+    GIT_AUTHOR_NAME: who.name,
+    GIT_AUTHOR_EMAIL: who.email,
+    GIT_COMMITTER_NAME: who.name,
+    GIT_COMMITTER_EMAIL: who.email,
+  };
 }
 
 // quirk: GIT-018

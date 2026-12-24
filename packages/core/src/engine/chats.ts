@@ -40,6 +40,8 @@ const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "project.remove",
   "project.restore",
   "project.relink",
+  "project.setUpGit",
+  "project.commitChanges",
   "runConfig.edit",
   "runConfig.find",
   "runSession.start",
