@@ -60,7 +60,7 @@ export function GitHub() {
           />
           <Row
             title="Name and email for commits"
-            desc="If Git has none on this computer, projects Mythra makes use your GitHub name and GitHub's no-reply address, in that project only. Folders you add are never changed."
+            desc="If Git has none on this computer, projects Mythra makes use your GitHub name and GitHub's no-reply address, in that project only. Repositories you already have are never changed."
           />
           <Row
             title="Pull requests"
