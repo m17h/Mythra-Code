@@ -23,10 +23,21 @@ A few lines depend on things that aren't settled yet:
 
 - **The version.** It's `2.0.0-alpha.1` today, so the tool looks for `2.0.0-alpha.1.md`. It finds
   `2.0.0.md` once the version is raised to `2.0.0`.
-- **"Windows only for now."** The tool publishes the Windows and Mac builds together, so this is wrong
-  once the Mac build is in the release. The same goes for the [README](../../README.md) and
-  [Getting started](../guide/getting-started.md).
-- **"It isn't signed with a Windows certificate."** Wrong if Morgan decides to buy signing (D6 in the
-  [plan](../rebuild/PLAN.md#9-decisions-for-morgan)). Getting started says it too.
+- **The Mac.** The notes, the [README](../../README.md) and the [guide](../guide/README.md) were
+  written on 2026-12-24 for a release on macOS and Windows at once, while the Mac pass (M3.8, M7.4) was
+  still under way. Check these against the Mac build before publishing:
+  - It's signed and notarized, so it opens from the DMG without a warning. The README and Getting
+    started say so.
+  - Notifications: "for Windows only for now" in Known limits, and in the [Inbox](../guide/inbox.md)
+    page. `notify.rs` had no Mac version then.
+  - The tray icon is in the menu bar, and opens the window again ([threads](../guide/threads.md),
+    [updates](../guide/updates.md)).
+  - The microphone asks for permission ([voice](../guide/voice.md)). Ctrl+Space becomes ⌘Space,
+    which macOS keeps for Spotlight, so the voice page tells Mac users to use the microphone button.
+  - Uninstalling by dragging the app to the Trash, and the folders [Delete your data](../guide/privacy.md#delete-your-data)
+    names.
+- **"It isn't signed with a Windows certificate."** Morgan put Windows signing off (D6 in the
+  [plan](../rebuild/PLAN.md#9-decisions-for-morgan)), so 2.0 ships unsigned. Wrong if that changes.
+  Getting started and the README say it too.
 - **"OpenRouter and Cursor have had less testing."** Neither had been tried with a real account when this
   was written.

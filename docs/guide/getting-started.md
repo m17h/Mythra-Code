@@ -4,25 +4,39 @@ Install Mythra Code, connect an agent, and get your first piece of work done.
 
 ## What you need
 
-- **A PC with 64-bit Windows.** We test on Windows 11. A Mac version is coming.
+- **A Mac with Apple silicon, or a PC with 64-bit Windows.** We test on Windows 11.
 - **A coding agent.** Claude Code or Codex, with a subscription or an API key.
 - **[Git](https://git-scm.com/downloads).** It keeps track of changes to files. Mythra uses it to give each
   thread its own copy of your project, and to show you exactly what changed. You don't have to know Git, but it
-  has to be installed.
+  has to be installed. On a Mac, open Terminal and type `git --version`: if Git is missing, your Mac offers
+  to install it.
 
 ## 1. Install the app
 
-1. Open the [latest release](https://github.com/m17h/Mythra-Code/releases/latest) and download the file
-   that ends in `setup.exe`.
-2. Open it. Windows may stop you with a blue warning, because the installer isn't signed with a Windows
-   certificate. Choose **More info**, then **Run anyway**. Only do this with a file from the page above.
+Open the [latest release](https://github.com/m17h/Mythra-Code/releases/latest) and download the file for your
+computer.
+
+**On a Mac:**
+
+1. Download the file that ends in `.dmg`, and open it.
+2. Drag **Mythra Code** into **Applications**.
+3. Open it from Applications, or with Spotlight.
+
+**On Windows:**
+
+1. Download the file that ends in `setup.exe`. If your browser asks whether to keep it, choose **Keep**.
+2. Open it. Windows may stop you with a blue box, "Windows protected your PC", because the installer isn't
+   signed with a Windows certificate. That's expected. Choose **More info**, then **Run anyway**. Only do this
+   with a file from the page above.
 3. Follow the steps. It installs just for you, so you don't need an administrator password.
 
 Using 1.x already? Read [Coming from 1.x](updates.md#coming-from-1x) first.
 
 ### The first time you open it
 
-Mythra Code 2 takes you through a short setup, whether you're new or used 1.x before.
+Mythra Code 2 takes you through a short setup, whether you're new or used 1.x before. It opens with a short
+animated scene, with music, that plays to the end (about 20 seconds). Then press **Get started**. If you used
+Mythra before, it says "Welcome to the new Mythra Code", and steps you've already done show a tick.
 
 ![The setup, on its Agents step: Claude Code and Codex are ready](images/setup.png)
 
@@ -46,8 +60,8 @@ Mythra uses the agents on your computer, with the sign-in they already have. You
 | Claude Code | A Claude subscription or an Anthropic API key | [Install it](https://code.claude.com/docs/en/setup), then run `claude auth login` |
 | Codex | A ChatGPT plan or an OpenAI API key | [Install it](https://developers.openai.com/codex/cli), then run `codex login` |
 
-To run a command, press the Windows key, type `powershell` and press Enter. Then type the command and press
-Enter again.
+To run a command on Windows, press the Windows key, type `powershell` and press Enter. On a Mac, open
+**Terminal**: press ⌘Space, type `terminal` and press Return. Then type the command and press Enter again.
 
 When you're signed in, press **Settings** at the bottom of Mythra's sidebar, choose **Providers** and press
 **Check all**. It should say **Ready**.
@@ -147,4 +161,5 @@ private folder of its own.
 | `Shift+Enter` | New line |
 | `Ctrl+.` | Stop the agent |
 
-The rest are in **Settings › Keyboard**. This guide opens from the app: press `Ctrl+K` and type `help`.
+On a Mac, press ⌘ where this guide says Ctrl, and ⌥ (Option) where it says Alt. The rest are in
+**Settings › Keyboard**. This guide opens from the app: press `Ctrl+K` and type `help`.

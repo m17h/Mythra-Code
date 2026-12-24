@@ -17,7 +17,8 @@ key, it replaces an OpenAI one.
 ## Talk
 
 - Press the microphone in the message box, speak, and press it again. Or hold it while you talk.
-- Or hold `Ctrl+Space` while you talk.
+- Or hold `Ctrl+Space` while you talk. This is for Windows: on a Mac, ⌘Space opens Spotlight, so use the
+  microphone.
 - Press `Esc` to cancel.
 
 Your words appear in the message box. Read them, change what you like, and send. Nothing is sent to an agent
@@ -27,7 +28,8 @@ You can talk for up to five minutes at a time.
 
 ## If it doesn't work
 
-- **"Mythra can't use the microphone."** Allow it in **Windows Settings › Privacy & security › Microphone**.
+- **"Mythra can't use the microphone."** Allow it in **Windows Settings › Privacy & security › Microphone**,
+  or on a Mac in **System Settings › Privacy & Security › Microphone**.
 - **"No microphone found."** Connect one and try again.
 
 ## Where your voice goes
