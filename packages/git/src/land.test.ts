@@ -1,5 +1,5 @@
 // Git safety tests for Land (M4.8) on temporary repositories and a local bare remote.
-import { rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
@@ -9,7 +9,7 @@ import { mergedInto } from "./merged.ts";
 import { fetchBranch, pushBranch, remoteBranchTip } from "./remote.ts";
 import { createGit, type Git } from "./run.ts";
 import { pruneSnapshotRefs } from "./snapshot-gc.ts";
-import { removeTempDirs, repoLike, type TestRepo, tempDir } from "./test-repo.ts";
+import { makeRepo, removeTempDirs, repoLike, type TestRepo, tempDir } from "./test-repo.ts";
 import { tipOf } from "./testing/repo-template.ts";
 import { createWorktree, removeWorktree } from "./worktrees.ts";
 
@@ -66,6 +66,25 @@ describe("land", () => {
     expect(state(repo)).toEqual(before);
   });
 
+  // quirk: GIT-057
+  it("a conflict over where a folder went stops it too, though no file has one", async () => {
+    const repo = makeRepo();
+    const [a, b] = ["a\n1\n2\n3\n4\n", "b\n5\n6\n7\n8\n"];
+    repo.write("z/a", a);
+    repo.write("z/b", b);
+    repo.commitAll("base");
+    repo.git(["branch", "feat"]);
+    repo.write("z/c", "new\n");
+    repo.commitAll("one more in the folder");
+    repo.git(["checkout", "-q", "feat"]);
+    rmSync(path.join(repo.dir, "z"), { recursive: true });
+    repo.write("x/a", a);
+    repo.write("y/b", b);
+    repo.commitAll("the folder split in two");
+    const plan = await planLand(git, repo.dir, { target: "main", source: "feat" });
+    expect(plan).toMatchObject({ kind: "merge", tree: null, conflicts: ["z"] });
+  });
+
   it("a clean merge is a commit of the merged tree on both tips", async () => {
     const { repo, feat } = forked(onlyFeat);
     repo.write("h.txt", "main only\n");
@@ -102,6 +121,21 @@ describe("land", () => {
     expect(repo.git(["status", "--porcelain"])).toBe("?? notes.txt");
   });
 
+  // quirk: GIT-058
+  it("a move Git stops in the middle of leaves every file as it was, and isn't called the user's changes", async () => {
+    const { repo, feat } = forked(onlyFeat);
+    repo.write("notes.txt", "the user's\n");
+    const before = state(repo);
+    // `f.txt` is written, then `g.txt` can't be: Git LFS without the file does the same.
+    repo.write(".git/info/attributes", "g.txt filter=broken\n");
+    const config = path.join(repo.dir, ".git", "config");
+    appendFileSync(config, '[filter "broken"]\n\tsmudge = false\n\trequired = true\n');
+    const from = tipOf(repo.dir, "main");
+    const move = fastForwardCheckout(git, { cwd: repo.dir, from, to: feat, message: "land" });
+    expect(await rejection(move)).toMatchObject({ code: "git-failed" });
+    expect(state(repo)).toEqual(before);
+  });
+
   // quirk: GIT-032
   it("a move cut short is undone once, after the Git still at it, and never over later edits", async () => {
     const { repo, feat } = forked(onlyFeat);
@@ -120,7 +154,10 @@ describe("land", () => {
     expect(repo.read("f.txt")).toBe("a\nfrom feat\nc\n");
 
     // quirk: PLATFORM-038
+    // It's the age of the checkout, which can take longer than the wait.
     const lock = repo.write(".git/index.lock", "");
+    const since = new Date(Date.now() - 60_000);
+    utimesSync(lock, since, since);
     setTimeout(() => rmSync(lock), 100);
     expect(await undoCutMove(git, repo.dir)).toBe(true);
     expect(state(repo)).toEqual(before);

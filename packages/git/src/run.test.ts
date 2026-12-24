@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
@@ -77,6 +77,12 @@ describe("git runner", () => {
     // Changed while the engine runs.
     writeFileSync(own, "*.tmp\n*.log\n!.DS_Store\n");
     expect(await seen()).toEqual([".DS_Store", "c.txt", "src/.DS_Store"]);
+    // One named from the project's own folder.
+    repo.write(".git/own-ignore", "c.txt\n*.tmp\n");
+    const config = path.join(repo.dir, ".git", "config");
+    appendFileSync(config, "[core]\n\texcludesFile = .git/own-ignore\n");
+    const anew = await readStatus(createGit({ platform: "darwin" }), repo.dir);
+    expect(anew.map((e) => e.path)).toEqual(["b.log"]);
   });
 
   // quirk: PLATFORM-006

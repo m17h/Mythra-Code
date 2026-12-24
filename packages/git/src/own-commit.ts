@@ -2,12 +2,13 @@
 // commit on the branch they're on. Made as an object first, so the caller can write down what it's about
 // to do; then the branch moves to it by compare-and-set. No file changes, no hook runs, and whatever else
 // is staged stays staged.
+import { diskTree } from "./disk-tree.ts";
 import { GitError } from "./errors.ts";
 import { finishKeep, type UnfinishedKeep } from "./finish-keep.ts";
 import { INDEX_BUSY_MS, indexLocked } from "./index-lock.ts";
 import { changedPaths, stagedChanges, stagedMark } from "./keep.ts";
 import { commitTree, waitForIndex } from "./land.ts";
-import { diskTree, stagedTree } from "./own-changes.ts";
+import { stagedTree } from "./own-changes.ts";
 import { locateRepo, readHead } from "./repo.ts";
 import type { Git } from "./run.ts";
 

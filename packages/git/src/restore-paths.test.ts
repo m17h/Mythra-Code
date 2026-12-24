@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { locateHead } from "./repo.ts";
@@ -68,6 +68,9 @@ describe("restorePaths", () => {
     repo.write("b.txt", "the turn's\n");
     repo.git(["add", "b.txt"]);
     const paths = ["a.txt", "b.txt"];
+    // quirk: GIT-024
+    // Git then refuses to add a file whose line endings it would change.
+    appendFileSync(path.join(repo.dir, ".git", "config"), "[core]\n\tsafecrlf = true\n");
     await restorePaths(git, repo.dir, { from: await treeOf(repo.dir), to: before, paths });
     expect(repo.read("a.txt")).toBe("a\r\n");
     // What was staged stays staged.

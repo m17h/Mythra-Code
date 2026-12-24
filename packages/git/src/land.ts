@@ -6,7 +6,8 @@ import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { betweenCommits } from "./between-commits.ts";
 import { GitError } from "./errors.ts";
-import { lockDeadline, lockIn, onceIndexIsFree } from "./index-lock.ts";
+import { putHalfMovedBack, refusedToMove } from "./half-moved.ts";
+import { lockDeadline, onceIndexIsFree } from "./index-lock.ts";
 import { identityEnv } from "./keep.ts";
 import { knownLocation, knownTree, rememberTree } from "./known-repo.ts";
 import { splitNul } from "./parse.ts";
@@ -58,12 +59,33 @@ export async function mergeTrees(
   source: string,
 ): Promise<{ tree: string; conflicts: string[] }> {
   const r = await git.run(
-    ["merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", target, source],
+    ["merge-tree", "--write-tree", "--name-only", "-z", "--messages", target, source],
     { cwd, okCodes: [0, 1] },
   );
-  const [tree, ...paths] = splitNul(r.stdout).map((b) => b.toString("utf8"));
+  const [tree, ...rest] = splitNul(r.stdout).map((b) => b.toString("utf8"));
   if (!tree) throw new GitError("git-failed", "git merge-tree printed no tree");
-  return { tree, conflicts: r.code === 0 ? [] : [...new Set(paths.filter((p) => p !== ""))] };
+  if (r.code === 0) return { tree, conflicts: [] };
+  // The files with conflicts, an empty field, then the messages.
+  const end = rest.indexOf("");
+  const files = end < 0 ? rest : rest.slice(0, end);
+  // quirk: GIT-057
+  const conflicts = files.length > 0 || end < 0 ? files : conflictingFolders(rest.slice(end + 1));
+  if (conflicts.length === 0) {
+    throw new GitError("git-failed", "git merge-tree found a conflict and didn't say where");
+  }
+  return { tree, conflicts: [...new Set(conflicts)] };
+}
+
+/** The paths of `merge-tree -z`'s conflict messages, each `<how many paths>`, those, a type and a text. */
+function conflictingFolders(fields: readonly string[]): string[] {
+  const found: string[] = [];
+  for (let at = 0; at < fields.length; ) {
+    const type = at + 1 + Number(fields[at]);
+    if (!(type < fields.length)) break;
+    if (fields[type]?.startsWith("CONFLICT")) found.push(...fields.slice(at + 1, type));
+    at = type + 2;
+  }
+  return found;
 }
 
 /** Both sides' commits, each with its tree. */
@@ -233,13 +255,19 @@ export async function waitForIndex(
   busyMs = GIT_BUSY_MS,
 ): Promise<string | null> {
   const lock = `${(await locateRepo(git, cwd)).indexFile}.lock`;
-  for (const until = lockDeadline(lock, busyMs); existsSync(lock); await sleep(50)) {
+  // A checkout holds it from start to end, so a lock older than `busyMs` can still be in use; one older
+  // than any checkout of ours isn't.
+  const until = Math.min(Date.now() + busyMs, lockDeadline(lock, CHECKOUT_TIMEOUT_MS));
+  for (; existsSync(lock); await sleep(50)) {
     if (Date.now() >= until) return lock;
   }
   return null;
 }
 
-/** The index and the files go from commit `from` to `to`, or nothing changes (`dirty`, `index-locked`). */
+/**
+ * The index and the files go from commit `from` to `to`, or nothing changes: `dirty`, `index-locked`, or
+ * `git-failed` when Git couldn't write a file. `restore-partial`: what it had written didn't go back.
+ */
 export async function moveFiles(
   git: Git,
   cwd: string,
@@ -252,20 +280,34 @@ export async function moveFiles(
   // Two-tree `read-tree -m -u` refuses to overwrite untracked and ignored files, unlike `ort`.
   // Paths that are already as `to` has them stay, so moving back a move that never began is a no-op.
   const args = ["read-tree", "-m", "-u", from, to];
+  let since = 0;
   const move = await onceIndexIsFree(async () => {
     for (let tries = 1; ; tries++) {
       // Fresh stat data, so files only touched (not changed) don't count as local changes.
       const fresh = await git.run(["update-index", "-q", "--refresh"], { cwd, okCodes });
+      since = Date.now();
       const moved = await git.run(args, { cwd, okCodes, timeoutMs: CHECKOUT_TIMEOUT_MS });
       // Another command had the index for the refresh and was done before the move: a touched file is
       // then no reason to refuse.
-      const stale = moved.code !== 0 && fresh.code === 128 && lockIn(moved.stderr) === null;
+      const stale = moved.code !== 0 && fresh.code === 128 && refusedToMove(moved.stderr);
       if (!stale || tries === 3) return moved;
     }
   }, busyMs);
   if (move.code === 0) return;
   const why = move.stderr.split(/\r?\n/).find((l) => l.trim() !== "") ?? "local changes";
-  throw new GitError("dirty", `Local changes are in the way: ${why}`, { stderr: move.stderr });
+  if (refusedToMove(move.stderr)) {
+    throw new GitError("dirty", `Local changes are in the way: ${why}`, { stderr: move.stderr });
+  }
+  const said = `Git couldn't update the files (${why})`;
+  try {
+    await putHalfMovedBack(git, cwd, { from, to, since });
+  } catch (cause) {
+    throw new GitError("restore-partial", `${said}, and some didn't go back to how they were`, {
+      stderr: move.stderr,
+      cause,
+    });
+  }
+  throw new GitError("git-failed", `${said}. They are as they were`, { stderr: move.stderr });
 }
 
 async function forgetMove(git: Git, cwd: string): Promise<void> {

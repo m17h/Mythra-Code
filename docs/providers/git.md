@@ -385,6 +385,8 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   file that was left out for deleted. So a snapshot first marks what the user's index has marked, then uses
   `--sparse`; a restore resets the index with `read-tree --reset`, which keeps the marks, and writes the new files
   from outside by name (`packages/git/src/sparse.ts`).
+  `core.safecrlf` is the exception: `true` makes `git add` refuse a file whose line endings Git would change, which
+  is right for a commit but would stop a snapshot or an undo, so there it's off for that one command.
 - Proof: Git safety test on Windows with `core.autocrlf=true` and a CRLF file: snapshot, no edit, snapshot
   again → identical trees, and no spurious diff. "keeps what a sparse checkout leaves out, takes along what's new
   outside it, and restores both" in `packages/git/src/snapshots.test.ts`.
@@ -941,3 +943,44 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Last known versions: Git 2.53.0.windows.1
 - Removal condition: Never.
 - Source: `packages/git/src/call-off.ts`, `packages/core/src/undo/plan.ts`
+
+### GIT-057 — A merge can conflict without any file having a conflict
+- Status: active
+- Seen in: 2.0 (a review, 2026-12-24), Git 2.53.0.windows.1
+- Symptom: One branch splits a folder in two, the other adds a file to it. `git merge` stops ("directory rename split"), and
+  `merge-tree` exits 1, but its list of files with conflicts is empty. Land read the empty list as a clean merge and
+  landed what Git would have stopped at, with the new file in the old folder.
+- Handling: The exit code says whether there's a conflict, as Git's manual asks. When no file is listed, the paths come from
+  the conflict messages (the folder's); without those either, it's an error.
+- Proof: `packages/git/src/land.test.ts`, "a conflict over where a folder went stops it too, though no file has one".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/land.ts` (`mergeTrees`)
+
+### GIT-058 — `read-tree -u` can stop halfway, with some files moved
+- Status: active
+- Seen in: 2.0 (a review, 2026-12-24), Git 2.53.0.windows.1
+- Symptom: Git checks every file before it writes the first, so local changes stop a move with nothing changed. But a smudge
+  filter that fails (Git LFS without the file) or a file it can't write stops it later: what was written stays, and the
+  index still has the old commit. Land said that local changes were in the way, and left files changed that the user never
+  touched, which then were in the way of every later Land.
+- Handling: When Git's message isn't one of its refusals, the files that are as the move writes them (and were written since it
+  began), or gone, go back with `restorePaths`, and the error is `git-failed`. It's `restore-partial` when that fails too.
+  Not covered: a move ended at its time limit, or with the PC (GIT-032).
+- Proof: `packages/git/src/land.test.ts`, "a move Git stops in the middle of leaves every file as it was, and isn't called the
+  user's changes".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/half-moved.ts`, `packages/git/src/land.ts` (`moveFiles`)
+
+### GIT-059 — A worktree's paths can be relative
+- Status: active
+- Seen in: 2.0 (a review, 2026-12-24), Git 2.53.0.windows.1
+- Symptom: With the user's `worktree.useRelativePaths` (Git 2.48), `.git/worktrees/<id>/gitdir` is relative to its own folder.
+  Mythra read it from the engine's, so it didn't know its own worktree once the folder was gone: it couldn't be removed
+  ("Mythra didn't create this worktree"), and its branch couldn't be used again.
+- Handling: Both links, that one and the worktree's `.git` file, are resolved from the folder they're in.
+- Proof: `packages/git/src/worktrees.test.ts`, "removes a worktree whose folder was deleted by hand, then re-creates its branch".
+- Last known versions: Git 2.53.0.windows.1
+- Removal condition: Never.
+- Source: `packages/git/src/worktrees.ts`
