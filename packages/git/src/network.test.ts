@@ -109,6 +109,25 @@ it("tries a renewed token once, then Git's own credentials once, and says what t
   expect(theirs.signedIn()).toEqual([TOKEN, null]);
 });
 
+// quirk: GIT-051
+it("keeps the token back when the repository's own config could give it away", async () => {
+  const url = "https://github.com/acme/web.git";
+  for (const key of ["http.sslVerify", `http.${url}.sslCAInfo`, "hook.x.command"]) {
+    const t = scripted(url, [REFUSED]);
+    t.repo.git(["config", key, "false"]);
+    await expect(t.push()).rejects.toMatchObject({
+      code: "github-denied",
+      message: expect.stringContaining("own Git config sets"),
+    });
+    expect(t.signedIn()).toEqual([null]);
+  }
+  // Git LFS starts this one, and Git itself doesn't.
+  const lfs = scripted(url, [OK]);
+  lfs.repo.git(["config", "lfs.standalonetransferagent", "x"]);
+  await lfs.push();
+  expect(lfs.signedIn()).toEqual([TOKEN]);
+});
+
 // quirk: GIT-040
 it("says how to get past a sign-in that doesn't cover workflows", async () => {
   const said =
