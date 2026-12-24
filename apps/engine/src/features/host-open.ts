@@ -97,6 +97,16 @@ const isFile = (p: string) =>
     () => false,
   );
 
+/** Where a Mac editor's own app keeps its command, which most people never put on PATH. */
+const IN_APP: Readonly<Record<string, string>> = {
+  code: "Visual Studio Code.app/Contents/Resources/app/bin/code",
+  cursor: "Cursor.app/Contents/Resources/app/bin/cursor",
+  windsurf: "Windsurf.app/Contents/Resources/app/bin/windsurf",
+  codium: "VSCodium.app/Contents/Resources/app/bin/codium",
+  zed: "Zed.app/Contents/MacOS/cli",
+  subl: "Sublime Text.app/Contents/SharedSupport/bin/subl",
+};
+
 /** A program on PATH (with .exe/.cmd/.bat on Windows), or an absolute path to one. */
 async function which(name: string, p: HostPlatform): Promise<string | null> {
   const lib = p.platform === "win32" ? path.win32 : path.posix;
@@ -109,6 +119,10 @@ async function which(name: string, p: HostPlatform): Promise<string | null> {
       const candidate = lib.join(dir, `${name}${ext}`);
       if (await isFile(candidate)) return candidate;
     }
+  }
+  const inApp = p.platform === "darwin" ? IN_APP[name] : undefined;
+  for (const root of ["/Applications", path.posix.join(p.env.HOME ?? "/", "Applications")]) {
+    if (inApp && (await isFile(path.posix.join(root, inApp)))) return path.posix.join(root, inApp);
   }
   return null;
 }
@@ -160,7 +174,7 @@ export async function editorLaunch(
 
 /** Files the OS would run rather than show; never handed to the default app. */
 const RUNS =
-  /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|scr|pif|cpl|lnk|url|reg|app|command|sh)$/i;
+  /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|scr|pif|cpl|lnk|url|reg|app|command|tool|sh|zsh|bash|terminal|workflow|action|scpt|scptd|applescript|webloc|inetloc|fileloc|pkg|mpkg|dmg|jar)$/i;
 
 /**
  * Explorer reads its own command line: it splits a bare path at a comma, and `/select,` must stand
@@ -189,5 +203,9 @@ export function revealLaunch(t: { path: string; dir: boolean }, p: HostPlatform)
 export function defaultLaunch(t: EditorTarget, p: HostPlatform): Launch | null {
   if (!t.dir && RUNS.test(t.path)) return null;
   if (p.platform === "win32") return explorer(t.path, p);
+  // `open` runs a program that has no extension in Terminal; `-t` shows it in the text editor.
+  if (p.platform === "darwin" && !t.dir && path.posix.extname(t.path) === "") {
+    return { file: "/usr/bin/open", args: ["-t", t.path] };
+  }
   return { file: p.platform === "darwin" ? "/usr/bin/open" : "xdg-open", args: [t.path] };
 }

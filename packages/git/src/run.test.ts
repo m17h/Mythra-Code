@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isGitError } from "./errors.ts";
@@ -29,6 +29,7 @@ describe("git runner", () => {
       "../fsmon.sh",
       `#!/bin/sh\necho ran > "${marker.replaceAll("\\", "/")}"\n`,
     );
+    chmodSync(hook, 0o755);
     repo.git(["config", "core.fsmonitor", hook.replaceAll("\\", "/")]);
     await readStatus(createGit(), repo.dir);
     expect(existsSync(marker)).toBe(false);
@@ -60,6 +61,22 @@ describe("git runner", () => {
     expect(program(other, launcher)).toBe("git");
     expect(program(real, launcher)).toBe("git");
     expect(gitProgram({ PATH: launcher }, "darwin")).toBe("git");
+  });
+
+  // quirk: PLATFORM-106
+  it("doesn't take what Finder leaves in a folder for a change, and keeps the user's own ignore file", async () => {
+    const repo = makeRepo();
+    const own = path.join(tempDir(), "own-ignore");
+    writeFileSync(own, "*.tmp\n");
+    repo.git(["config", "core.excludesFile", own.replaceAll("\\", "/")]);
+    for (const file of [".DS_Store", "src/.DS_Store", "a.tmp", "b.log", "c.txt"])
+      repo.write(file, "x");
+    const git = createGit({ platform: "darwin" });
+    const seen = async () => (await readStatus(git, repo.dir)).map((e) => e.path);
+    expect(await seen()).toEqual(["b.log", "c.txt"]);
+    // Changed while the engine runs.
+    writeFileSync(own, "*.tmp\n*.log\n!.DS_Store\n");
+    expect(await seen()).toEqual([".DS_Store", "c.txt", "src/.DS_Store"]);
   });
 
   // quirk: PLATFORM-006

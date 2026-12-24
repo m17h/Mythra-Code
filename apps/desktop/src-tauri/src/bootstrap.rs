@@ -204,6 +204,15 @@ fn spawn_and_wait(home: &Path, s: &Sidecars) -> Result<Option<EngineJson>, Strin
         match owned.as_ref().map(Owned::exit_code) {
             None => return Ok(None), // gone before we could open it: probe again
             Some(Some(EXIT_LOCKED)) => return Ok(None),
+            // macOS doesn't say how it ended. An engine that lost the race leaves another one running.
+            // quirk: PLATFORM-100
+            Some(Some(process::EXIT_UNKNOWN))
+                if read_engine_json(home).is_some_and(|i| {
+                    process::engine_alive(i.pid, &i.process_started_at, &i.exe_path)
+                }) =>
+            {
+                return Ok(None);
+            }
             Some(Some(code)) => {
                 let log = home.join("logs").join("engine.log");
                 return Err(format!(

@@ -1,6 +1,6 @@
 # Keyboard
 
-Every shortcut in the app. Ctrl on Windows is ⌘ on macOS, and Alt is ⌥. Settings › Keyboard lists the
+Every shortcut in the app. Ctrl on Windows is ⌘ on macOS, and Alt is ⌥, but for [a few](#on-a-mac). Settings › Keyboard lists the
 same table. Keycaps in tooltips and menus come from this table; nothing else invents a shortcut.
 
 ## Global
@@ -31,6 +31,20 @@ A held key never answers two requests: Ctrl+Enter and Ctrl+Backspace ignore key 
 request has to be read first. Nor do two quick presses: a request answers a key only after it has been
 in front for half a second, so the one that moves up when the first is answered waits, as in the Inbox.
 This holds for the thread's cards and for Ctrl+Enter in an empty composer.
+
+## On a Mac
+
+Where ⌘ or ⌥ would land on a key that belongs to macOS or to a text field, the Mac has another
+(`ON_MAC` in `apps/web/src/ui/keys.ts`):
+
+| Windows | Mac | Why |
+| --- | --- | --- |
+| F5, Shift+F5 | ⌘R, ⇧⌘R | on a laptop F5 is dictation |
+| Alt+←, Alt+→ | ⌘[, ⌘] | ⌥← moves the caret by a word |
+| Ctrl+` | ⌃` | ⌘` goes to the app's next window |
+| Ctrl+Space | ⌃Space | ⌘Space is Spotlight |
+
+The menu bar has ⌘Q, ⌘W, ⌘M, ⌘H and the editing keys, and none of this page's.
 
 ## Composer
 

@@ -17,6 +17,8 @@ mod front;
 #[cfg(windows)]
 mod held;
 mod installer;
+#[cfg(target_os = "macos")]
+mod mac;
 mod mode;
 mod notify;
 mod open;
@@ -41,7 +43,14 @@ fn main() {
     if let Some(code) = installer::from_args() {
         std::process::exit(code);
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(mac::menu::build)
+        .on_menu_event(mac::menu::chosen)
+        // The page's process ended; the window and the app are fine.
+        .on_web_content_process_terminate(|page| revive::crashed(page.app_handle(), false));
+    builder
         // First, so a second launch only focuses the running window. With `--update` it's the tray's
         // update entry from outside the app; the update drill uses that.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -112,6 +121,13 @@ fn main() {
             app.manage(Watch::new());
             chrome::create_main_window(&handle)?;
             front::follow(&handle);
+            #[cfg(target_os = "macos")]
+            {
+                notify::listen(&handle);
+                mac::quit::ask_first(&handle);
+            }
+            #[cfg(all(target_os = "macos", feature = "qa-driver"))]
+            mac::driver::start(handle.clone());
             tray::install(&handle, updater::install(&handle)?)?;
             installer::listen_for_setup(handle.clone());
             updater::start(handle.clone());
@@ -126,6 +142,11 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while starting the Mythra Code shell")
         .run(|_app, event| {
+            // A click on the Dock icon while no window is open.
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = event {
+                return tray::show_main(_app);
+            }
             // Without a code, the last window went away. Only a crashed one does that (revive.rs), and
             // the app goes on without it: the user quits it, from the window or the tray.
             if let RunEvent::ExitRequested {

@@ -51,7 +51,7 @@ struct Finished {
 }
 
 /// `ShellNavigate` in packages/protocol/src/shell.ts: what a clicked notification is about.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Navigate {
     pub project_id: String,
@@ -63,7 +63,7 @@ pub struct Navigate {
 }
 
 /// Ordered by priority: one toast per thread per batch, the most important one.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
 pub enum Reason {
     NeedsYou,

@@ -6,13 +6,15 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { request } from "node:http";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, type MythraClient } from "@mythra/client";
 import { builtScript } from "@mythra/provider-kit";
 
 export const MAIN = fileURLToPath(new URL("../main.ts", import.meta.url));
 export const FAKE_MAIN = builtScript(new URL("./fake-engine.ts", import.meta.url));
+const WINDOWS = process.platform === "win32";
+export const HELPER_NAME = WINDOWS ? "mythra-spawn.exe" : "mythra-spawn";
 const HELPER_SOURCE = fileURLToPath(new URL("../../../desktop/mythra-spawn/src", import.meta.url));
 
 export interface EngineInfo {
@@ -31,7 +33,7 @@ export interface EngineProcess {
     path: string,
     o?: { secret?: boolean; body?: unknown },
   ): Promise<{ status: number; body: unknown }>;
-  /** TerminateProcess on the engine PID we spawned: a crash, from the engine's point of view. */
+  /** SIGKILL (TerminateProcess) for the engine we spawned: a crash, from its point of view. */
   kill(): Promise<void>;
   /** `drain(stop)`, then the exit; kills our PID if it doesn't exit within `ms`. */
   stop(ms?: number): Promise<number | null | "killed">;
@@ -45,17 +47,13 @@ export interface EngineProcess {
  */
 export function findSpawnHelper(): { bin: string } | { skip: string } {
   if (process.env.MYTHRA_SPAWN) return { bin: process.env.MYTHRA_SPAWN };
-  if (process.platform !== "win32")
-    return { skip: "the kill tests run on Windows for now (M1.9 PC)" };
-  const target =
-    process.env.CARGO_TARGET_DIR ??
-    join(
-      process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
-      "mythra-dev",
-      "cargo-target",
-    );
+  // The same folder as scripts/cargo-env.mjs.
+  const caches = WINDOWS
+    ? (process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"))
+    : join(homedir(), "Library", "Caches");
+  const target = process.env.CARGO_TARGET_DIR ?? join(caches, "mythra-dev", "cargo-target");
   const built = ["release", "debug"]
-    .map((p) => join(target, p, "mythra-spawn.exe"))
+    .map((p) => join(target, p, HELPER_NAME))
     .filter((f) => existsSync(f))
     .map((f) => ({ f, mtime: statSync(f).mtimeMs }))
     .sort((a, b) => b.mtime - a.mtime)[0];
@@ -150,7 +148,7 @@ export async function startEngineProcess(o: {
       throw new Error(`engine ${pid} exited ${child.exitCode}${diagnosis(o.home, pid, stderr)}`);
     }
     if (Date.now() > end) {
-      child.kill();
+      child.kill("SIGKILL");
       throw new Error(`engine ${pid} not ready${diagnosis(o.home, pid, stderr)}`);
     }
     try {
@@ -166,7 +164,7 @@ export async function startEngineProcess(o: {
   }
   const i = info;
   const kill = async () => {
-    if (child.exitCode === null && child.signalCode === null) child.kill();
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     await exited;
   };
   return {
@@ -237,14 +235,38 @@ export interface ProcInfo {
   pid: number;
   ppid: number;
   name: string;
-  /** Creation time as a Windows FILETIME (UTC, 100 ns ticks), in decimal. */
+  /** Creation time in decimal: a Windows FILETIME (100 ns ticks), or milliseconds, whole seconds only. */
   created: string;
-  /** Empty when Windows won't say (a protected or already-exiting process). */
+  /** Empty when the system won't say (a protected or already-exiting process). */
   commandLine: string;
 }
 
-/** Every process on Windows, by PID, with its creation time and command line. */
+/** What `ps` says, for macOS: the start time is five words long, in the C locale. */
+function psTable(): Map<number, ProcInfo> {
+  const out = execFileSync("ps", ["-axww", "-o", "pid=,ppid=,lstart=,command="], {
+    encoding: "utf8",
+    env: { ...process.env, LC_ALL: "C" },
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const map = new Map<number, ProcInfo>();
+  for (const line of out.split("\n")) {
+    const m = /^\s*(\d+)\s+(\d+)\s+((?:\S+\s+){4}\d{4})\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const [, pid, ppid, started = "", commandLine = ""] = m;
+    map.set(Number(pid), {
+      pid: Number(pid),
+      ppid: Number(ppid),
+      name: basename(commandLine.split(" ")[0] ?? ""),
+      created: String(Date.parse(started)),
+      commandLine,
+    });
+  }
+  return map;
+}
+
+/** Every process, by PID, with its creation time and command line. */
 export function processTable(): Map<number, ProcInfo> {
+  if (!WINDOWS) return psTable();
   const out = execFileSync(
     "powershell.exe",
     [

@@ -8,7 +8,7 @@ import { SHELL_FRAME_ORIGIN_GLOBAL } from "@mythra/protocol";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { FRAME_SANDBOX, loadFrameFonts } from "../../visuals/index.ts";
+import { FRAME_SANDBOX, frameTokens, loadFrameFonts } from "../../visuals/index.ts";
 import { Disclosure, TimelineContext, type TimelineEnv, Viewer } from "../context.ts";
 import { rendererFrame } from "./mermaid.ts";
 import { VisualFrame } from "./VisualFrame.tsx";
@@ -103,4 +103,17 @@ it("builds the shared Mermaid renderer the same way, and refuses a library it ca
   expect(f.sandbox).toBe("allow-scripts");
   expect(f.doc).toMatch(CSP_FIRST);
   expect(() => rendererFrame("x</script><script>alert(1)", fonts)).toThrow();
+});
+
+// A built stylesheet has no light-dark() left, so a token read from the page is one mode's: a chart
+// drawn in dark stayed dark in light.
+it("gives a frame both modes' colours, whichever mode the app is in", () => {
+  const style = document.createElement("style");
+  style.textContent = `:root,[data-scope=light]{--bg-content:white;--r-md:8px}
+[data-mode=dark],[data-scope=dark]{--bg-content:black}`;
+  document.head.append(style);
+  document.documentElement.dataset.mode = "dark";
+  expect(frameTokens().split(";")).toEqual(["--bg-content:light-dark(white,black)", "--r-md:8px"]);
+  expect(document.querySelector("[data-scope]")).toBeNull();
+  style.remove();
 });

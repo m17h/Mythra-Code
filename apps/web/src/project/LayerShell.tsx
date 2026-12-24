@@ -79,7 +79,11 @@ export function LayerShell({
       inert={!open}
       onKeyDown={onKey}
     >
-      <header className={styles.head} data-window-drag>
+      <header
+        className={styles.head}
+        data-window-drag
+        data-sidebar-away={sidebar !== "open" || undefined}
+      >
         {sidebar !== "open" && (
           <IconButton
             icon="sidebar"

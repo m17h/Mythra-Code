@@ -1,8 +1,9 @@
 //! The main window's frame (layout.md › Platform). On Windows the shell draws no title bar: the web
 //! view draws the caption buttons in `--caption-zone`, drags the window from its top bars, and calls
 //! the commands below (`SHELL_COMMANDS.window*` in packages/protocol/src/shell.ts). Windows 11's
-//! Snap Layouts get a target of their own over the maximize button (snap.rs). macOS keeps its
-//! native title bar until the Mac pass (M3.8). The platform differences live here and in snap.rs.
+//! Snap Layouts get a target of their own over the maximize button (snap.rs). On macOS the title bar
+//! is see-through and the page runs under it: the system's own three buttons sit in the page's top
+//! bar, which leaves `--lights-zone` free. The platform differences live here and in snap.rs.
 
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
@@ -13,14 +14,12 @@ use tauri::{
 };
 
 use crate::engine::Engine;
+#[cfg(windows)]
+use crate::mode::BROWSER_ARGS;
 use crate::mode::Mode;
+use crate::paths::{log_line, window_files};
 use crate::tray;
 use crate::watch::Watch;
-#[cfg(windows)]
-use crate::{
-    mode::BROWSER_ARGS,
-    paths::{log_line, window_files},
-};
 
 pub const MAIN: &str = "main";
 /// `SHELL_EVENTS.window`.
@@ -29,6 +28,8 @@ const WINDOW_EVENT: &str = "mythra:window";
 /// Runs before any page script: the frame is the web view's to draw (`SHELL_CHROME_GLOBAL`).
 #[cfg(windows)]
 const APP_CHROME: &str = r#"Object.defineProperty(globalThis,"__MYTHRA_CHROME__",{value:"app"});"#;
+#[cfg(target_os = "macos")]
+const APP_CHROME: &str = r#"Object.defineProperty(globalThis,"__MYTHRA_CHROME__",{value:"mac"});"#;
 
 /// `ShellWindowState`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -39,6 +40,8 @@ pub struct WindowState {
     /// The user has the window in front of them (front.rs).
     pub in_front: bool,
     pub maximized: bool,
+    /// macOS takes its three buttons away then.
+    pub fullscreen: bool,
     pub maximize_hover: bool,
     pub maximize_pressed: bool,
 }
@@ -47,6 +50,7 @@ static STATE: Mutex<WindowState> = Mutex::new(WindowState {
     shown: true,
     in_front: false,
     maximized: false,
+    fullscreen: false,
     maximize_hover: false,
     maximize_pressed: false,
 });
@@ -106,6 +110,11 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         let home = app.state::<Engine>().home.clone();
         crate::browser::tame(&window, move |what| log_line(&home, what));
     }
+    #[cfg(target_os = "macos")]
+    {
+        let home = app.state::<Engine>().home.clone();
+        crate::mac::web_view::tame(&window, move |what| log_line(&home, what));
+    }
     start_emitter(app.clone());
     Ok(window)
 }
@@ -143,6 +152,21 @@ fn window_builder(
     let builder = match window_files(&app.config().identifier, &app.state::<Engine>().home) {
         Some(folder) => builder.data_directory(folder),
         None => builder,
+    };
+    #[cfg(target_os = "macos")]
+    let builder = {
+        let builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .traffic_light_position(tauri::LogicalPosition::new(15.0, 24.0))
+            .initialization_script(APP_CHROME);
+        #[cfg(feature = "qa-driver")]
+        let builder = builder.initialization_script(crate::mac::driver::init_script());
+        // By name rather than by folder, and only since macOS 14; before that it shares 1.x's.
+        match window_files(&app.config().identifier, &app.state::<Engine>().home) {
+            Some(_) => builder.profile_identifier(*b"mythra-code-2.0w"),
+            None => builder,
+        }
     };
     Ok(builder)
 }
@@ -187,7 +211,8 @@ pub fn window_event(window: &Window, event: &WindowEvent) {
     }
     if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = event {
         let maximized = window.is_maximized().unwrap_or(false);
-        update(|s| s.maximized = maximized);
+        let fullscreen = window.is_fullscreen().unwrap_or(false);
+        update(|s| (s.maximized, s.fullscreen) = (maximized, fullscreen));
         #[cfg(windows)]
         crate::snap::follow(window);
     }
@@ -196,9 +221,11 @@ pub fn window_event(window: &Window, event: &WindowEvent) {
 #[tauri::command]
 pub fn shell_window_state(window: WebviewWindow) -> WindowState {
     let maximized = window.is_maximized().unwrap_or(false);
+    let fullscreen = window.is_fullscreen().unwrap_or(false);
     let in_front = tray::window_in_front(window.app_handle());
     update(|s| {
         s.maximized = maximized;
+        s.fullscreen = fullscreen;
         s.in_front = in_front;
         *s
     })
@@ -257,6 +284,7 @@ mod tests {
             shown: true,
             in_front: true,
             maximized: true,
+            fullscreen: false,
             maximize_hover: true,
             maximize_pressed: false,
         };

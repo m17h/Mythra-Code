@@ -20,7 +20,9 @@ export const SHELL_EVENTS = {
  * Who draws the window's frame. On Windows the shell creates the main window without a title bar
  * and defines `globalThis[SHELL_CHROME_GLOBAL] = "app"` before any page script runs: the web view
  * then draws the caption buttons in `--caption-zone`, drags the window from its top bars and calls
- * the `window*` commands (layout.md › Platform). Absent (macOS, a browser): the frame is native.
+ * the `window*` commands (layout.md › Platform). On macOS it's `"mac"`: the page drags the window the
+ * same way and leaves `--lights-zone` free for the system's own buttons. Absent (a browser): the frame
+ * is native.
  */
 export const SHELL_CHROME_GLOBAL = "__MYTHRA_CHROME__";
 
@@ -143,6 +145,8 @@ export const ShellWindowState = z.object({
    */
   inFront: z.boolean(),
   maximized: z.boolean(),
+  /** macOS: the window fills a space of its own, and its buttons are gone. */
+  fullscreen: z.boolean(),
   /**
    * The pointer is over the maximize button, or pressing it. The shell's Snap Layouts target lies
    * over that button and gets the pointer instead of the web view, so the shell reports both.

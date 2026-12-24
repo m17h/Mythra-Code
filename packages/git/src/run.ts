@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { GitError } from "./errors.ts";
+import { ASKS_IGNORED, FinderFiles } from "./finder-files.ts";
 import type { GitHubAccess } from "./github-url.ts";
 import { indexLocked, lockIn } from "./index-lock.ts";
 import { toChildPath } from "./paths.ts";
@@ -15,6 +16,8 @@ export interface GitOptions {
   env?: Env;
   /** Default per-command deadline. */
   timeoutMs?: number;
+  /** Default: this computer's. */
+  platform?: NodeJS.Platform;
 }
 
 export interface RunOptions {
@@ -31,6 +34,8 @@ export interface RunOptions {
   signal?: AbortSignal;
   /** Told what stderr says as it comes (a clone's progress); then its end is kept, not its start. */
   onStderr?: (text: string) => void;
+  /** Git's own options, in front of the command. */
+  before?: readonly string[];
 }
 
 export interface RunResult {
@@ -168,8 +173,20 @@ export function createGit(options: GitOptions = {}): Git {
   const baseEnv = options.env ?? process.env;
   const binary = options.binary ?? gitProgram(baseEnv);
   const defaultTimeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const run = (args: readonly string[], o: RunOptions) =>
+  const plain = (args: readonly string[], o: RunOptions) =>
     runGit(binary, baseEnv, defaultTimeout, args, o);
+  const finder =
+    (options.platform ?? process.platform) === "darwin" &&
+    new FinderFiles(baseEnv, async (cwd) => {
+      const key = ["config", "--type=path", "--get", "core.excludesFile"];
+      return dropTrailingNewline(
+        (await plain(key, { cwd, okCodes: [0, 1] })).stdout.toString("utf8"),
+      );
+    });
+  const run: Git["run"] = async (args, o) => {
+    if (!finder || !ASKS_IGNORED.has(args[0] ?? "")) return plain(args, o);
+    return plain(args, { ...o, before: await finder.args(o.cwd).catch(() => []) });
+  };
   return {
     run,
     async text(args, o) {
@@ -188,7 +205,7 @@ function runGit(
   // quirk: GIT-042
   // Git LFS asks Git for its files with a pathspec that's a pattern: taken literally, it finds none.
   const patterns = args[0] === "lfs" ? ["--no-literal-pathspecs"] : [];
-  const argv = [...PLATFORM_ARGS, ...SAFETY_ARGS, ...patterns, ...args];
+  const argv = [...PLATFORM_ARGS, ...SAFETY_ARGS, ...patterns, ...(o.before ?? []), ...args];
   if (
     windowsCommandLineLength([binary, ...argv]) >
     WINDOWS_COMMAND_LINE_LIMIT - COMMAND_LINE_MARGIN

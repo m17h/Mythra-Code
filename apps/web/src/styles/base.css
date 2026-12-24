@@ -60,9 +60,13 @@
     scrollbar-color: var(--line-2) transparent;
   }
   /* A top bar that drags the window, when the app draws the frame (frame/chrome.ts) */
-  [data-caption="app"] [data-window-drag] {
+  [data-caption] [data-window-drag] {
     cursor: default;
     user-select: none;
+  }
+  /* macOS hides the window's buttons in full screen */
+  [data-fullscreen] {
+    --lights-zone: var(--sp-16);
   }
   /* Still: for screenshots and tests. Every transition and loop rests at its end state. */
   [data-still] *,

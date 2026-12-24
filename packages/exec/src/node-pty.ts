@@ -2,6 +2,9 @@
 // it. On Windows a terminal's output crosses two pipes and a worker thread of its own, and an error
 // there that nobody listens for ends the whole engine. It offers no way to listen, so this reaches
 // into its internals (1.1.0); terminal.test.ts fails when an upgrade changes them.
+import { chmodSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import type { Env } from "./spawner.ts";
 
 /** The slice of node-pty this package uses; tests inject a fake. */
@@ -27,8 +30,24 @@ export const loadNodePty: PtyLoader = async () => {
   const mod = (await import("node-pty")) as unknown as PtyModule & { default?: PtyModule };
   const spawn = mod.spawn ?? mod.default?.spawn;
   if (typeof spawn !== "function") throw new Error("node-pty has no spawn()");
+  if (process.platform === "darwin") letHelperRun();
   return { spawn };
 };
+
+/**
+ * On a Mac node-pty starts each shell through a small program of its own, and its npm package leaves out
+ * that it is one, so nothing would start. The packaged app has it right (desktop.mjs).
+ */
+// quirk: PLATFORM-105
+function letHelperRun(): void {
+  const root = dirname(createRequire(import.meta.url).resolve("node-pty/package.json"));
+  const helper = join(root, "prebuilds", `darwin-${process.arch}`, "spawn-helper");
+  try {
+    if (!(statSync(helper).mode & 0o100)) chmodSync(helper, 0o755);
+  } catch {
+    // Built from source: that one runs.
+  }
+}
 
 interface ErrorSource {
   on?(event: "error", listener: (err: unknown) => void): unknown;

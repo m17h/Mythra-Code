@@ -70,7 +70,13 @@ function run(file: string, args: string[]): Promise<string> {
     execFile(
       file,
       args,
-      { timeout: QUERY_TIMEOUT_MS, windowsHide: true, encoding: "utf8" },
+      // `ps` writes dates in the user's language otherwise.
+      {
+        timeout: QUERY_TIMEOUT_MS,
+        windowsHide: true,
+        encoding: "utf8",
+        env: { ...process.env, LC_ALL: "C" },
+      },
       (_err, stdout) => done(String(stdout ?? "")),
     );
   });

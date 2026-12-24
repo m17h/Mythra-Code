@@ -1,4 +1,4 @@
-// M1.9 (PC): a provider's process killed under a running engine, as its own crash or Task Manager
+// M1.9: a provider's process killed under a running engine, as its own crash or Task Manager
 // would. The composed engine runs here, with the fake provider behind mythra-spawn, so a session is
 // a real process tree; the test ends it through the handle the engine started it with. Needs a
 // current mythra-spawn build; skips cleanly without one.

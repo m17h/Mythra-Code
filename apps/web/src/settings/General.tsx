@@ -18,6 +18,7 @@ import { openSetupAgain, openTour } from "../onboarding/progress.ts";
 import { Button } from "../ui/Button.tsx";
 import { Segmented } from "../ui/Field.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { TRAY } from "../ui/keys.ts";
 import { Switch } from "../ui/Switch.tsx";
 import { useUsageShow } from "../usage/data.ts";
 import {
@@ -41,8 +42,8 @@ const CLOSE_OPTIONS = [
   },
   {
     value: "tray",
-    title: "Keep running in the tray",
-    desc: "Agents keep working with the window closed. Open it again or quit from the tray icon.",
+    title: `Keep running in the ${TRAY}`,
+    desc: `Agents keep working with the window closed. Open it again or quit from the ${TRAY} icon.`,
   },
 ] as const satisfies readonly {
   value: WindowCloseBehavior;

@@ -1,6 +1,6 @@
 //! Native notifications. Clicking one opens the window on what it's about: the page takes the target
-//! with `shell_take_navigation` (packages/protocol/src/shell.ts). Windows uses WinRT toasts directly:
-//! the Tauri notification plugin has no click callback on desktop.
+//! with `shell_take_navigation` (packages/protocol/src/shell.ts). Windows uses WinRT toasts directly, and
+//! macOS its notification center: the Tauri notification plugin has no click callback on desktop.
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -93,15 +93,41 @@ pub fn plain(
         .map_err(|e| e.to_string())
 }
 
-/// macOS waits for the Mac milestone (PLAN.md §7); the count still shows in the tray.
-#[cfg(not(windows))]
-pub fn show(_app: &AppHandle, _toast: Toast) -> Result<(), String> {
-    Err("notifications are not built for this platform yet".into())
+/// What a click on the last `plain` one does.
+#[cfg(target_os = "macos")]
+static PLAIN: Mutex<Option<fn(&AppHandle)>> = Mutex::new(None);
+
+/// Clicks come to one place on a Mac, with the notification's id: a `Navigate`, or `PLAIN_ID`.
+#[cfg(target_os = "macos")]
+const PLAIN_ID: &str = "plain";
+
+#[cfg(target_os = "macos")]
+pub fn listen(app: &AppHandle) {
+    crate::mac::notices::listen(app, |app, id| {
+        if let Ok(target) = serde_json::from_str::<Navigate>(id) {
+            return navigate(app, target);
+        }
+        // One from before the app was started again has nothing to do but open it.
+        let clicked = *PLAIN.lock().unwrap_or_else(|p| p.into_inner());
+        clicked.filter(|_| id == PLAIN_ID).unwrap_or(show_main)(app);
+    });
 }
 
-#[cfg(not(windows))]
-pub fn plain(_: &AppHandle, _: &str, _: &str, _: fn(&AppHandle)) -> Result<(), String> {
-    Err("notifications are not built for this platform yet".into())
+#[cfg(target_os = "macos")]
+pub fn show(_app: &AppHandle, toast: Toast) -> Result<(), String> {
+    let id = serde_json::to_string(&toast.target).map_err(|e| e.to_string())?;
+    crate::mac::notices::show(&id, &toast.title, toast.label, &toast.detail)
+}
+
+#[cfg(target_os = "macos")]
+pub fn plain(
+    _: &AppHandle,
+    title: &str,
+    text: &str,
+    clicked: fn(&AppHandle),
+) -> Result<(), String> {
+    *PLAIN.lock().unwrap_or_else(|p| p.into_inner()) = Some(clicked);
+    crate::mac::notices::show(PLAIN_ID, title, "", text)
 }
 
 #[cfg(test)]

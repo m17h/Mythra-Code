@@ -1,4 +1,4 @@
-// M1.9 (PC): the engine killed in the middle of everything at once. One real engine process has a
+// M1.9: the engine killed in the middle of everything at once. One real engine process has a
 // turn with a running tool and an open approval, a queued message, a draft and a Run session; a send
 // its provider hasn't confirmed; an answer the user gave that its provider hasn't got; and a parent
 // agent with four sub-agents (one that has finished, one at work, one whose provider is still
@@ -15,7 +15,7 @@ import type { ProviderId } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call } from "./mcp/testing.ts";
-import { findSpawnHelper, type ProcInfo } from "./testing/engine-process.ts";
+import { findSpawnHelper, HELPER_NAME, type ProcInfo } from "./testing/engine-process.ts";
 import { armHold, clearHolds, heldAt } from "./testing/holds.ts";
 import { KillFixture, type StartedThread } from "./testing/kill-fixture.ts";
 
@@ -203,7 +203,7 @@ describe.skipIf("skip" in helper)("the engine killed in the middle of everything
   it("takes every process it had started with it, and sends nothing when it starts again", () => {
     // Five provider sessions and the Run, each through its own mythra-spawn; what two of the
     // sessions had started themselves; and the Run's own command.
-    expect(tree.filter((p) => p.name === "mythra-spawn.exe").length).toBeGreaterThanOrEqual(6);
+    expect(tree.filter((p) => p.name === HELPER_NAME).length).toBeGreaterThanOrEqual(6);
     expect(tree.filter((p) => p.commandLine.includes("60_000"))).toHaveLength(2);
     expect(tree.some((p) => p.pid === runPid)).toBe(true);
     expect(f.calls(f.engine.pid)).toEqual([]);

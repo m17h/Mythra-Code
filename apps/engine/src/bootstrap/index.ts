@@ -6,6 +6,7 @@ export type {
   Handler,
 } from "./http.ts";
 export { createFileLog, type Log } from "./log.ts";
+export { useLoginEnv } from "./login-env.ts";
 export { type EnginePaths, enginePaths, resolveHome } from "./paths.ts";
 export { type SecureDir, secureDirWith } from "./secure-dir.ts";
 export { createShutdown, type Shutdown } from "./shutdown.ts";

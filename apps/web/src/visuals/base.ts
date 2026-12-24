@@ -19,16 +19,39 @@ const PAGE_TOKENS = [
 
 let cached: { key: string; css: string } | null = null;
 
-/** The app's tokens as they are now, for a frame's document. The same text in either mode. */
+/** Reads the tokens as they are in one mode: a `data-scope` element derives its own (styles/tokens.css). */
+function readIn(mode: "light" | "dark"): (name: string) => string {
+  const probe = document.createElement("i");
+  probe.hidden = true;
+  probe.dataset.scope = mode;
+  document.documentElement.append(probe);
+  const style = getComputedStyle(probe);
+  const values = new Map(
+    PAGE_TOKENS.map((name) => [
+      name,
+      style.getPropertyValue(`--${name}`).replace(/\s+/g, " ").trim(),
+    ]),
+  );
+  probe.remove();
+  return (name) => values.get(name) ?? "";
+}
+
+/**
+ * The app's tokens as they are now, for a frame's document. The same text in either mode: a built
+ * stylesheet has no light-dark() left (Vite lowers it for older browsers), so a colour reads as the one
+ * of the mode the app is in, and the pair is put back together here.
+ */
 export function frameTokens(): string {
   const root = document.documentElement;
   const { theme, accent, density, textSize } = root.dataset;
   const key = [theme, accent, density, textSize, root.style.cssText].join("\n");
   if (cached?.key === key) return cached.css;
-  const style = getComputedStyle(root);
+  const light = readIn("light");
+  const dark = readIn("dark");
   const vars = PAGE_TOKENS.flatMap((name) => {
-    const value = style.getPropertyValue(`--${name}`).replace(/\s+/g, " ").trim();
-    return value ? [`--${name}:${value}`] : [];
+    const [a, b] = [light(name), dark(name)];
+    if (!a) return [];
+    return [`--${name}:${!b || a === b ? a : `light-dark(${a},${b})`}`];
   });
   const css = vars.join(";");
   if (css) cached = { key, css };

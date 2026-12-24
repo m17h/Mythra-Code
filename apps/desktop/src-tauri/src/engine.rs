@@ -18,7 +18,7 @@ pub struct Engine {
     sidecars: Sidecars,
     version: String,
     current: Mutex<Option<EngineJson>>,
-    /// An update is replacing the engine's files.
+    /// The engine is ending for good: the app quits, or an update is replacing the engine's files.
     held: AtomicBool,
 }
 
@@ -53,7 +53,8 @@ impl Engine {
     }
 
     /// While held, `ensure` starts no engine: the updater has drained the old one and is about to
-    /// replace its files (lifecycle.md §10.3). Taking the lock lets a start already under way finish.
+    /// replace its files (lifecycle.md §10.3), or the app is quitting, and the page would ask for a
+    /// new engine as soon as it lost the old one. Taking the lock lets a start already under way finish.
     pub fn hold(&self, held: bool) {
         let _starting = self.current.lock().unwrap_or_else(|p| p.into_inner());
         self.held.store(held, Ordering::SeqCst);
@@ -69,7 +70,7 @@ impl Engine {
             *current = None;
         }
         if self.held.load(Ordering::SeqCst) {
-            return Err("Mythra Code is updating.".into());
+            return Err("Mythra Code is closing or updating.".into());
         }
         let result = attach_or_start(&self.home, &self.sidecars, &self.version);
         if let Err(e) = &result {

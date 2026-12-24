@@ -115,6 +115,34 @@ fn which(name: &str) -> Option<PathBuf> {
     })
 }
 
+/// An editor's command where its own app keeps it. A Mac app started from the Dock has a short PATH, and
+/// most people never install the command.
+#[cfg(target_os = "macos")]
+fn in_app(name: &str) -> Option<PathBuf> {
+    let inside = match name {
+        "code" => "Visual Studio Code.app/Contents/Resources/app/bin/code",
+        "cursor" => "Cursor.app/Contents/Resources/app/bin/cursor",
+        "windsurf" => "Windsurf.app/Contents/Resources/app/bin/windsurf",
+        "codium" => "VSCodium.app/Contents/Resources/app/bin/codium",
+        "zed" => "Zed.app/Contents/MacOS/cli",
+        "subl" => "Sublime Text.app/Contents/SharedSupport/bin/subl",
+        _ => return None,
+    };
+    let own = std::env::var_os("HOME").map(|home| Path::new(&home).join("Applications"));
+    let folders = [Some(PathBuf::from("/Applications")), own];
+    let mut there = folders.into_iter().flatten().map(|f| f.join(inside));
+    there.find(|p| p.is_file())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn in_app(_name: &str) -> Option<PathBuf> {
+    None
+}
+
+fn find_editor(name: &str) -> Option<PathBuf> {
+    which(name).or_else(|| in_app(name))
+}
+
 /// Lets a program that isn't in front bring its window there: the editor or browser about to be
 /// started, or the copy of it that already runs. Windows takes this only from the program the user is
 /// in, and it holds until their next click or key press elsewhere. macOS's `open` activates by itself.
@@ -149,6 +177,8 @@ fn launch(mut cmd: Command, what: &str, console: bool) -> Result<(), ShellError>
             CREATE_NO_WINDOW
         });
     }
+    #[cfg(not(windows))]
+    let _ = console;
     allow_foreground();
     let mut child = cmd
         .spawn()
@@ -172,8 +202,12 @@ pub async fn shell_open_in_editor(
     let (line, column) = (line.or(l), column.or(c));
     let configured = settings(&app)
         .editor
-        .and_then(|e| which(&e).map(|p| (p, goto_for(&e))));
-    let found = configured.or_else(|| EDITORS.iter().find_map(|(n, g)| which(n).map(|p| (p, *g))));
+        .and_then(|e| find_editor(&e).map(|p| (p, goto_for(&e))));
+    let found = configured.or_else(|| {
+        EDITORS
+            .iter()
+            .find_map(|(n, g)| find_editor(n).map(|p| (p, *g)))
+    });
     let Some((editor, goto)) = found else {
         return open_default(&path);
     };
@@ -222,6 +256,7 @@ pub fn open_default(path: &Path) -> Result<(), ShellError> {
     launch(cmd, "the default app", false)
 }
 
+#[cfg(windows)]
 /// `%SystemRoot%\explorer.exe`, never one found on a search path.
 fn system_explorer() -> PathBuf {
     let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());

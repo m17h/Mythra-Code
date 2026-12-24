@@ -106,6 +106,8 @@ The Agents panel starts hidden on first run (its button's count says when agents
 
 - **Windows** (Alpha 1): the app draws the caption buttons in `--caption-zone` (46 px each, red close
   hover). Every header leaves that zone free.
-- **macOS**: traffic lights sit in the sidebar's brand row, which is inset 84 px. Everything else is the
-  same. Use path APIs and keep platform differences behind one small module.
+- **macOS**: traffic lights sit in the sidebar's brand row, which is inset 84 px (`--lights-zone`). With the
+  sidebar hidden, whatever header is at the top left leaves that zone free: the toolbar, a project's layers,
+  Settings, the full-size viewer. In full screen macOS takes the lights away, and the zone with them. Everything
+  else is the same. Use path APIs and keep platform differences behind one small module.
 - Keycaps and shortcuts show Ctrl on Windows, ⌘ on macOS.

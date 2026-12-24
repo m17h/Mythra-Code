@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { engine } from "@mythra/core";
 import type { AgentContext, Turn } from "@mythra/protocol";
+import { relayConfigDir } from "@mythra/relay";
 import { afterEach, describe, expect, it } from "vitest";
 import { FeatureHarness, until } from "./test-harness.ts";
 
@@ -46,14 +47,14 @@ function skill(dir: string, name: string): void {
  * injection), next to the files and skills each provider finds natively.
  */
 function relaySetup(): void {
-  const { home, appData = "" } = h.relayEnv;
+  const { home } = h.relayEnv;
   const agent = (id: string) => ({
     enabled: true,
     skillsDir: join(home, "relay-skills", id),
     globalFilePath: join(home, "relay", `${id}-global.md`),
   });
   write(
-    join(appData, "com.mythra.agentrelay", "settings.json"),
+    join(relayConfigDir(h.relayEnv), "settings.json"),
     JSON.stringify({
       libraryPath: join(home, "no-library"),
       agents: { claude: agent("claude"), codex: agent("codex") },

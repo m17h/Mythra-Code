@@ -1,4 +1,4 @@
-// M1.9 (PC): the engine killed in the middle of a migration, on the start after an update. The home
+// M1.9: the engine killed in the middle of a migration, on the start after an update. The home
 // holds a real conversation whose last turn an earlier engine died in. The updated engine has two
 // migrations more (testing/next-db-worker.ts). It's killed with the second one's transaction open,
 // and the next one finishes: nothing is lost, and what recovery needed to know is still known

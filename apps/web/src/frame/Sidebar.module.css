@@ -54,8 +54,8 @@
   color: var(--text-1);
 }
 
-:global([data-platform="mac"]) .brand {
-  padding-left: 84px;
+:global([data-caption="mac"]) .brand {
+  padding-left: var(--lights-zone);
 }
 
 /* ⌕ opens the palette (Ctrl+K), at the brand row's end */
