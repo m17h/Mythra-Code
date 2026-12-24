@@ -112,4 +112,5 @@
     Follow-ups from the same run: the window waits (up to 20 s) while WebView2 still holds its data folder after
     a quick restart or update instead of closing (PLATFORM-097); the lazily loaded pages no longer log a React
     error at startup; and undoing the turns that began a merge also calls that merge off, while Redo brings it
-    back (GIT-056, schema v19).
+    back (GIT-056, schemas v19 and v20). The same goes for a rebase, cherry-pick or revert a turn began;
+    only `git am` is left, since Git keeps nothing that tells one from the next.
