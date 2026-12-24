@@ -42,6 +42,22 @@ const roleOf = (i: Item) =>
       ? "agent"
       : "system";
 
+/** The thread named by its ID or its link. */
+export const threadIdIn = (a: ThreadReadArgs) => a.threadId.trim().replace(LINK, "");
+
+/** Whether what was read has the last thing the thread's agent said. */
+export async function showsFinalMessage(
+  ctx: DelegationCtx,
+  read: ThreadReadOutcome,
+): Promise<boolean> {
+  const last = await ctx.core.store.get<{ id: string }>(
+    `SELECT id FROM items WHERE thread_id = ? AND type IN ('assistant', 'report')
+       ORDER BY seq DESC LIMIT 1`,
+    [read.thread.id],
+  );
+  return last !== undefined && read.items.some((i) => i.itemId === last.id);
+}
+
 async function rootOf(ctx: DelegationCtx, threadId: string): Promise<string | null> {
   const r = await ctx.core.store.get<{ root_thread_id: string }>(
     "SELECT root_thread_id FROM threads WHERE id = ?",
@@ -56,7 +72,7 @@ export async function readThread(
   a: ThreadReadArgs,
 ): Promise<{ out: ThreadReadOutcome; thread: Thread; lastItemSeq: number | null }> {
   const { store } = ctx.core;
-  const id = a.threadId.trim().replace(LINK, "");
+  const id = threadIdIn(a);
   const [mine, theirs] = await Promise.all([rootOf(ctx, c.threadId), rootOf(ctx, id)]);
   if (c.depth > 0 && (mine === null || mine !== theirs)) {
     throw new ToolError(

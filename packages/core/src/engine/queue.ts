@@ -344,6 +344,9 @@ export function queueCommand(
   step.setQueueEntry(next);
   if (action.type === "move") reorder(step, next, action.toIndex);
   dispatchQueue(step, io);
+  if (action.type === "remove" && step.view.queue.length === 0 && !step.view.activeTurn) {
+    step.tx.afterCommit(() => io.ports.features.delegation.queueCleared?.(entry.threadId));
+  }
 }
 
 /** Renumbers positions so `moved` sits at `toIndex` among the live entries. */

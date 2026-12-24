@@ -256,6 +256,8 @@ export interface DelegationPort extends FeaturePort {
   agentSlot?(a: SlotAsk): boolean;
   /** That run can't start yet for another reason: its slot goes to the next. */
   agentSlotFree?(turnId: TurnId): void;
+  /** The user removed the last message queued in an idle thread: a wake may have waited behind it. */
+  queueCleared?(threadId: ThreadId): void;
   /** A child thread's turn ended (§2.1 step 4). */
   childTurnEnded?(e: TurnEndedEvent): void;
   /** A user Stop on a running turn: stop its descendants (C8, I-C2). */

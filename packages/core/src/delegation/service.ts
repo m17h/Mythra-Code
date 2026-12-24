@@ -22,6 +22,7 @@ import type {
 } from "../engine/ports.ts";
 import { answerInStep } from "../engine/requests.ts";
 import { parseDocs } from "../engine/rows.ts";
+import type { SteerOutcome } from "../engine/steer.ts";
 import { Tx } from "../engine/tx.ts";
 import { toFollowUp } from "../followups/records.ts";
 import { FollowUpService } from "../followups/service.ts";
@@ -51,6 +52,7 @@ import { loadTask, loadTasks, type TaskRecord, updateTask } from "./tasks.ts";
 import {
   dropFromWake,
   onParentTurn,
+  openWake,
   plan,
   type Route,
   route,
@@ -157,7 +159,7 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
   /** The steer is provider I/O: off the lane. Its outcome is recorded on the lane. */
   async #steer(r: Extract<Route, { kind: "steer" }>): Promise<void> {
     const actor = this.core.actor(r.wake.parent_thread_id as ThreadId);
-    let accepted = false;
+    let outcome: SteerOutcome = "refused";
     try {
       const placed = await actor.step((s) => {
         const t = s.view.activeTurn;
@@ -171,14 +173,14 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
         });
         return true;
       });
-      if (placed.value)
-        accepted = (await actor.runner.steerOutcome({ text: r.text })) === "accepted";
+      if (placed.value) outcome = await actor.runner.steerOutcome({ text: r.text });
     } catch (err) {
       this.core.log("delegation: wake steer failed", err);
     }
     this.post("steer outcome", async () => {
-      if (accepted) {
-        await settleWake(this, r.wake.id, "accepted");
+      if (outcome !== "refused") {
+        // Never confirmed: the agent may have it, so only the user sends it again (I-D2).
+        await settleWake(this, r.wake.id, outcome === "accepted" ? "accepted" : "held");
         this.planWake(r.wake.parent_thread_id, false);
       } else if (await settleWake(this, r.wake.id, "back")) {
         // Back to planned: delivered as a new run once the parent's turn ends (or now, if it has).
@@ -219,6 +221,13 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
       }
       if (w.deliver && !lost) this.deliver(w.deliver);
       await this.followUps.onTurnChanged(e.threadId, e.status);
+    });
+  }
+
+  queueCleared(threadId: ThreadId): void {
+    this.post("queue cleared", async () => {
+      const w = await openWake(this, threadId);
+      if (w?.state === "planned") this.deliver(w.id);
     });
   }
 

@@ -47,7 +47,20 @@ function recording(
   adapter: ProviderAdapter,
   opened: McpServerConfig[],
   instructions: string[][],
+  unanswered: () => boolean = () => false,
 ): ProviderAdapter {
+  const session = async (made: ReturnType<ProviderAdapter["open"]>) => {
+    const s = await made;
+    const steer = s.steer?.bind(s);
+    if (steer) {
+      s.steer = async (input) => {
+        const r = await steer(input);
+        if (unanswered()) throw new Error("the provider never answered the steer");
+        return r;
+      };
+    }
+    return s;
+  };
   return {
     ...adapter,
     detect: (ctx) => adapter.detect(ctx),
@@ -56,13 +69,13 @@ function recording(
       const s = o.mcpServers?.[0];
       if (s) opened.push(s);
       instructions.push(o.instructions ?? []);
-      return adapter.open(o);
+      return session(adapter.open(o));
     },
     resume: (id, o) => {
       const s = o.mcpServers?.[0];
       if (s) opened.push(s);
       instructions.push(o.instructions ?? []);
-      return adapter.resume(id, o);
+      return session(adapter.resume(id, o));
     },
   };
 }
@@ -134,6 +147,11 @@ export class McpFixture {
   projectId = "";
   /** Read on every launch, so a test can change it while the engine runs. */
   followUpPolicy: FollowUpPolicy = { ...FOLLOW_UP_POLICY };
+  /** How a launch reads it, on the engine's lane: a test that keeps it waiting keeps the lane busy. */
+  readPolicy = async (): Promise<FollowUpPolicy> => this.followUpPolicy;
+  /** Steers reach the parent's provider, which never says so. */
+  steersUnanswered = false;
+  providers!: core.AdapterProviderPort;
   engine!: core.Engine;
   endpoint!: McpEndpoint;
   url = "";
@@ -168,6 +186,7 @@ export class McpFixture {
           createFakeAdapter({ script: o.parent, closeGraceMs: 300, local: true }),
           this.parentServers,
           this.parentInstructions,
+          () => this.steersUnanswered,
         ),
         claude: recording(
           createFakeAdapter({
@@ -184,6 +203,7 @@ export class McpFixture {
       env: buildProviderEnv({ parent: process.env }),
     });
     await providers.refresh();
+    this.providers = providers;
     const limits = { ...core.DEFAULT_SUBAGENT_LIMITS, ...o.limits };
     this.followUpPolicy = { ...FOLLOW_UP_POLICY, ...o.followUps };
     const dataDir = join(this.root, "data");
@@ -195,7 +215,7 @@ export class McpFixture {
         exec: { isAlive: async () => false, killTree: async () => {} },
         git: leavesFolders(),
         agentTools: this.endpoint.agentTools,
-        agentConfig: { subagents: async () => limits, followUps: async () => this.followUpPolicy },
+        agentConfig: { subagents: async () => limits, followUps: () => this.readPolicy() },
         ...(o.clock ? { clock: o.clock } : {}),
         features: {
           ...(o.checks ? this.#features() : {}),

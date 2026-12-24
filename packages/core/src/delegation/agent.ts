@@ -40,7 +40,7 @@ import { touchDesk } from "./desk-refresh.ts";
 import { findThreads } from "./find.ts";
 import { delegate, taskIdFor } from "./launch.ts";
 import { limitsFor } from "./profile.ts";
-import { inSubtree, readThread } from "./read.ts";
+import { inSubtree, readThread, showsFinalMessage, threadIdIn } from "./read.ts";
 import { queuedText, taskView } from "./results.ts";
 import { createRunGate, type RunGate, type RunGateAsk } from "./run-gate.ts";
 import { checkCeiling, type SendStep, sendToRunning, startIfIdle } from "./send.ts";
@@ -188,17 +188,12 @@ export function createAgentApi(d: Delegation): AgentApi {
     },
 
     async threadRead(c, a) {
+      // As it was before the read: one that ends meanwhile may have said more than was read.
+      const task = await latestTaskOf(d.core.store, threadIdIn(a));
       const r = await readThread(d, c, a);
-      // Reading a child's final message acknowledges its task (§2.3).
-      const task = await latestTaskOf(d.core.store, r.thread.id);
-      if (
-        task &&
-        task.parentThreadId === c.threadId &&
-        isChildTerminal(task.status) &&
-        !r.out.hasMore
-      ) {
-        await d.acknowledge(task);
-      }
+      const ended = task?.parentThreadId === c.threadId && isChildTerminal(task.status);
+      // Reading a child's final message acknowledges its task (§2.3); any other part of it doesn't.
+      if (ended && (await showsFinalMessage(d, r.out))) await d.acknowledge(task);
       return r.out;
     },
 
