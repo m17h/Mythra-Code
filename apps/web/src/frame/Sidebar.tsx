@@ -4,6 +4,7 @@ import { MythraMark } from "../brand/MythraMark.tsx";
 import { userProjects } from "../data/chats.ts";
 import { unseenWords, useInbox } from "../data/frame.ts";
 import { useProjects } from "../data/hooks.ts";
+import type { ThreadRows } from "../inbox/model.ts";
 import { ResumeRow } from "../onboarding/ResumeRow.tsx";
 import { openPalette } from "../palette/store.ts";
 import { useSettingsNav } from "../routes/nav.ts";
@@ -24,6 +25,10 @@ import { ResizeHandle } from "./ResizeHandle.tsx";
 import styles from "./Sidebar.module.css";
 import { SidebarInbox } from "./SidebarInbox.tsx";
 import { useFrame, useSidebarPref } from "./state.tsx";
+import { NOWHERE } from "./threads.ts";
+
+/** The sidebar isn't the inbox, or not now. */
+const NO_ROWS: ThreadRows = { waiting: [], working: [], threads: NOWHERE };
 
 /**
  * The sidebar (layout.md, rule 13: Astra's order): brand · New thread, Inbox, Add project ·
@@ -48,6 +53,8 @@ function SidebarBody() {
   const cover = useCover();
   const { unseen, rows, status: desk } = useInbox();
   const [asInbox] = useSidebarPref("sidebarInbox");
+  // Edit picks from the whole list, so there every thread is in its place.
+  const up = asInbox && !cleanup.editing ? rows : NO_ROWS;
   const { projects, status } = useProjects();
   const addProject = useAddProject();
   const settingsNav = useSettingsNav();
@@ -113,18 +120,11 @@ function SidebarBody() {
         </nav>
       )}
       <ProjectsGlide className={styles.list} ids={live ? own : null}>
-        {/* Edit picks from the whole list, so there every thread is in its place. */}
-        {asInbox && !cleanup.editing ? (
-          <SidebarInbox rows={rows} ready={desk?.phase === "live"}>
-            <ProjectList elsewhere={rows.threads} />
-            <ChatList elsewhere={rows.threads} />
-          </SidebarInbox>
-        ) : (
-          <>
-            <ProjectList />
-            <ChatList />
-          </>
-        )}
+        {/* Around the lists also while it's empty: they'd start over, unfolded, inside a new parent. */}
+        <SidebarInbox rows={up} ready={up === rows && desk?.phase === "live"}>
+          <ProjectList elsewhere={up.threads} />
+          <ChatList elsewhere={up.threads} />
+        </SidebarInbox>
       </ProjectsGlide>
       {cleanup.editing ? (
         <RemoveBar />
