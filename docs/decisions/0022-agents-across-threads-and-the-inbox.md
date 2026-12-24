@@ -27,3 +27,10 @@
    user and haven't been seen.
 8. **I6 · Limits on sub-agents.** Settings set the most sub-agents working at once in one thread and on the whole
    machine; any number, or no limit.
+9. **I7 · A small line, not a panel** (Morgan, 2026-12-24, after seeing I4). The agents card took as much room as
+   the composer, on top of it. Agents at work show as a small indicator in the chat history instead: that agents
+   were started and are working, with the count. The Agents sidebar on the right is where the detail lives. This
+   replaces I4's card.
+10. **I8 · The sidebar as the inbox, as a setting** (Morgan, 2026-12-24). The Inbox stays as it is. A setting, off
+   by default, makes the sidebar itself work like an inbox-style sidebar: threads show up there when they need the
+   user or finished unseen, and fold away while they work.
