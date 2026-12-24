@@ -41,6 +41,12 @@ export function releaseLand(core: EngineCore, s: ThreadStep, c: Checkout): Promi
 export const landNeedsSignIn = (err: unknown): boolean =>
   isGitError(err, "github-sign-in") || (err instanceof GhError && err.code === "signIn");
 
+/** What the user can do about `err` where it's shown: sign in to GitHub, or trust the project. */
+export const landWayOn = (err: unknown): LandPatch => ({
+  signIn: landNeedsSignIn(err) ? true : undefined,
+  trust: isGitError(err, "untrusted") ? true : undefined,
+});
+
 /** Why a step failed, in a sentence for the notice. */
 export function whyStopped(err: unknown): string {
   if (err instanceof LandStop) return err.message;

@@ -10,11 +10,12 @@ import {
   type GitHubAccess,
   type GitHubRepo,
   withGitHub,
+  withTrust,
 } from "@mythra/git";
 import { type CloneProgress, cloneSource } from "@mythra/protocol";
 import { type SignIn, whoAmI } from "./account.ts";
 import { ask, type GitHubSite } from "./http.ts";
-import { type Api, answered, githubSaid, restPullRequests } from "./pulls.ts";
+import { type Api, answered, githubSaid, repoPath, restPullRequests } from "./pulls.ts";
 
 /** The sign-in, as the feature keeps it. */
 export interface Session {
@@ -48,6 +49,8 @@ export class Repositories {
     git: Git;
     site: GitHubSite;
     session: Session;
+    /** For the private repositories of network commands. */
+    privateDir: string;
     canSignIn: boolean;
     /** The clone's progress changed. */
     changed: () => void;
@@ -61,7 +64,9 @@ export class Repositories {
       token: () => this.#token(),
       renew: (token) => this.#renew(token),
     };
-    this.git = withGitHub(o.git, this.access);
+    // It clones, and pushes to a repository just made: neither needs a folder's own Git settings.
+    const trust = { trusts: async () => false, dir: o.privateDir };
+    this.git = withTrust(withGitHub(o.git, this.access), trust);
   }
 
   get cloning(): CloneProgress | null {
@@ -97,7 +102,7 @@ export class Repositories {
     const name = `${repo.owner}/${repo.name}`;
     const who = `@${s.account.login}`;
     try {
-      const r = answered(await this.api({ path: `/repos/${name}` }));
+      const r = answered(await this.api({ path: repoPath(repo) }));
       const { permissions } = r.body as { permissions?: { push?: unknown } };
       if (r.status === 200) {
         return permissions?.push === true

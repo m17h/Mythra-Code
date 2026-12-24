@@ -66,12 +66,13 @@ export class GitHubFeature {
   /** Pull requests, clones and signed-in Git commands. */
   readonly repositories: Repositories;
 
-  constructor(a: Attached, git: Git, o: GitHubDeps) {
+  constructor(a: Attached, git: Git, privateDir: string, o: GitHubDeps) {
     this.#a = a;
     this.#o = o;
     this.#site = o.site ?? GITHUB;
     this.repositories = new Repositories({
       git,
+      privateDir,
       site: this.#site,
       canSignIn: o.app !== null,
       session: {

@@ -47,6 +47,8 @@ export const RemoteStatus = z.object({
   problem: z.string().nullable(),
   /** Signing in to GitHub in Mythra is what's missing. */
   signIn: z.boolean(),
+  /** Trusting the project (`project.trust`) is what's missing: it needs hooks or Git settings of its own. */
+  trust: z.literal(true).optional(),
 });
 export type RemoteStatus = z.infer<typeof RemoteStatus>;
 

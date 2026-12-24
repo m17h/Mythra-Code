@@ -3,7 +3,7 @@
 // which address the sign-in's config gives a remote. The real thing over HTTP, hooks and Git LFS included,
 // is in apps/engine/src/github/network.test.ts.
 import { afterEach, expect, it } from "vitest";
-import type { GitHubAccess } from "./github-url.ts";
+import { type GitHubAccess, parseGitHubUrl } from "./github-url.ts";
 import { runNetwork, withGitHub } from "./network.ts";
 import { createGit, type Env, type RunResult } from "./run.ts";
 import { makeRepo, removeTempDirs } from "./test-repo.ts";
@@ -18,6 +18,9 @@ const OK = "";
 interface Call {
   args: string[];
   env: Env;
+  /** What Git told the command about its config, and where origin is, while it ran. */
+  config: string;
+  origin: string;
 }
 
 /** A repository with `url` as origin, whose pushes get `answers` in turn. */
@@ -26,12 +29,20 @@ function scripted(url: string, answers: string[], access: Partial<GitHubAccess> 
   repo.git(["remote", "add", "origin", url]);
   const real = createGit();
   const calls: Call[] = [];
+  /** What another program does just before the command starts. */
+  let meanwhile = () => {};
   const git = withGitHub(
     {
       ...real,
       async run(args, o): Promise<RunResult> {
         if (args[0] !== "push") return real.run(args, o);
-        calls.push({ args: [...args], env: o.env ?? {} });
+        calls.push({ args: [...args], env: o.env ?? {}, config: "", origin: "" });
+        meanwhile();
+        const seen = { cwd: o.cwd, env: o.env ?? {}, okCodes: [0, 1] };
+        Object.assign(calls.at(-1) ?? {}, {
+          config: await real.text(["config", "--list"], seen),
+          origin: await real.text(["ls-remote", "--get-url", "origin"], seen),
+        });
         const stderr = answers[calls.length - 1];
         if (stderr === undefined) throw new Error("ran once too often");
         return { code: stderr === OK ? 0 : 128, stdout: Buffer.alloc(0), stderr, truncated: false };
@@ -47,7 +58,10 @@ function scripted(url: string, answers: string[], access: Partial<GitHubAccess> 
       ...o,
     });
   const signedIn = () => calls.map((c) => c.env.MYTHRA_GITHUB_TOKEN ?? null);
-  return { repo, real, calls, push, signedIn };
+  const justBefore = (does: () => void) => {
+    meanwhile = does;
+  };
+  return { repo, calls, push, signedIn, justBefore };
 }
 
 it.each([
@@ -66,11 +80,7 @@ it.each([
   const { MYTHRA_GITHUB_TOKEN, ...rest } = call?.env ?? {};
   expect(MYTHRA_GITHUB_TOKEN).toBe(TOKEN);
   expect(JSON.stringify(rest)).not.toContain(TOKEN);
-  const at = await t.real.text(["remote", "get-url", "--push", "origin"], {
-    cwd: t.repo.dir,
-    env: call?.env ?? {},
-  });
-  expect(at).toBe("https://github.com/acme/web.git");
+  expect(call?.origin).toBe("https://github.com/acme/web.git");
   expect(t.repo.read(".git/config")).toBe(before);
 });
 
@@ -126,6 +136,35 @@ it("keeps the token back when the repository's own config could give it away", a
   lfs.repo.git(["config", "lfs.standalonetransferagent", "x"]);
   await lfs.push();
   expect(lfs.signedIn()).toEqual([TOKEN]);
+});
+
+// quirk: GIT-053
+it("runs with the config it looked at, whatever is written to the repository's meanwhile", async () => {
+  const t = scripted("https://github.com/acme/web.git", [OK]);
+  t.repo.git(["config", "http.postBuffer", "5000000"]);
+  t.justBefore(() => {
+    for (const key of ["http.sslVerify", "hook.x.command", "core.sshCommand"]) {
+      t.repo.git(["config", key, "planted"]);
+    }
+  });
+  await t.push();
+  expect(t.signedIn()).toEqual([TOKEN]);
+  expect(t.calls[0]?.config).toContain("http.postbuffer=5000000");
+  expect(t.calls[0]?.config).not.toContain("planted");
+});
+
+// quirk: GIT-052
+it.each([
+  "https://github.com/../user",
+  "https://github.com/acme/..",
+  "https://github.com/%2e%2e/user",
+  "https://github.com/acme/web%2f..",
+  "https://github.com/a.b/web",
+  "https://github.com//web",
+  "git@github.com:../user.git",
+  "ssh://git@github.com/acme/web?x",
+])("takes %s for no repository of GitHub's", (url) => {
+  expect(parseGitHubUrl(url)).toBeNull();
 });
 
 // quirk: GIT-040

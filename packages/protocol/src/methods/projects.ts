@@ -146,6 +146,8 @@ export const projectCommands = {
       state: z.enum(["pushed", "rejected", "unknown", "failed"]),
       problem: z.string().nullable(),
       signIn: z.boolean(),
+      /** Trusting the project is what's missing. */
+      trust: z.literal(true).optional(),
     }),
   ),
   "project.update": command(

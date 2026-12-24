@@ -35,8 +35,8 @@ import { openPullRequest } from "./open-pr.ts";
 import {
   type LandPatch,
   LandStop,
-  landNeedsSignIn,
   landNotice,
+  landWayOn,
   patchLand,
   releaseLand,
   whyStopped,
@@ -133,8 +133,8 @@ export class LandJob {
   fail(err: unknown): Promise<void> {
     const why = whyStopped(err);
     const lock = isGitError(err, "index-locked") ? (err.lockFile ?? undefined) : undefined;
-    const signIn = landNeedsSignIn(err) ? (true as const) : undefined;
-    return this.stop({ state: "failed", error: why, lock, signIn }, landWords.failed(why));
+    const patch = { state: "failed" as const, error: why, lock, ...landWayOn(err) };
+    return this.stop(patch, landWords.failed(why));
   }
 
   /** Before each step that changes something: a closing engine stops the Land here. */

@@ -3,13 +3,14 @@
 // removed and what it kept, with why; and the plan item it was sent from. Only what `Thread.land` and
 // the task say; the timeline has the notices.
 import type { EntityOf } from "@mythra/client";
-import type { ThreadId } from "@mythra/protocol";
+import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { GitFix } from "../git/GitFix.tsx";
 import { RemoveLock } from "../git/RemoveLock.tsx";
 import { SignInHere } from "../github/SignInHere.tsx";
 import { PlanTickRow } from "../plan/PlanTickRow.tsx";
+import { TrustHere } from "../project/TrustHere.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
@@ -32,7 +33,11 @@ export function LandStatus({ thread }: { thread: Thread }) {
         Land <span className={rc.meta}>{how}</span>
       </h2>
       <div className={rc.rows}>
-        <div className={land.lock || land.signIn ? `${styles.line} ${styles.tall}` : styles.line}>
+        <div
+          className={
+            land.lock || land.signIn || land.trust ? `${styles.line} ${styles.tall}` : styles.line
+          }
+        >
           <StateGlyph kind={line.glyph} label={line.word} />
           <span className={styles.lineText} role="status">
             {line.text}
@@ -40,6 +45,11 @@ export function LandStatus({ thread }: { thread: Thread }) {
             {land.signIn && (
               <span className={styles.lineAction}>
                 <SignInHere />
+              </span>
+            )}
+            {land.trust && (
+              <span className={styles.lineAction}>
+                <TrustHere projectId={thread.projectId as ProjectId} />
               </span>
             )}
           </span>

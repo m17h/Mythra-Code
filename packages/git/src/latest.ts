@@ -27,7 +27,7 @@ export type Latest = { commit: string } & (
       /** `unreached`: the branch as it is here; the remote couldn't be asked. */
       from: "unreached";
       upstream: RemoteBranch;
-      why: "timeout" | "refused" | "failed";
+      why: "timeout" | "refused" | "untrusted" | "failed";
     }
 );
 
@@ -60,7 +60,8 @@ export async function latestOf(
     if (!isGitError(err)) throw err;
     const refused =
       err.code === "github-sign-in" || err.code === "github-denied" || REFUSED.test(err.stderr);
-    const why = err.code === "timeout" ? "timeout" : refused ? "refused" : "failed";
+    const said = err.code === "timeout" || err.code === "untrusted" ? err.code : null;
+    const why = said ?? (refused ? "refused" : "failed");
     return { from: "unreached", commit, upstream, why };
   }
 }

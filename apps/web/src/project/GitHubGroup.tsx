@@ -25,6 +25,7 @@ import { Switch } from "../ui/Switch.tsx";
 import { useToast } from "../ui/Toast.tsx";
 import layer from "./Layer.module.css";
 import { Group, Problem, Row, Rows } from "./parts.tsx";
+import { TrustHere } from "./TrustHere.tsx";
 
 type Project = EntityOf<"project">;
 
@@ -43,6 +44,7 @@ export function GitHubGroup({ project }: { project: Project }) {
       </Rows>
       {r.error && <Problem text={r.error} retry={r.refresh} />}
       {r.problem && <Problem text={r.problem} />}
+      {r.trust && <TrustHere projectId={project.id as ProjectId} onTrusted={r.trusted} />}
     </Group>
   );
 }

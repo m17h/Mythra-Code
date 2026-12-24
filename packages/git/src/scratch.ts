@@ -7,18 +7,22 @@ import path from "node:path";
 /** Nothing here is used for longer, not even by a Git command that outlived its engine. */
 const LEFT_AFTER_MS = 24 * 60 * 60_000;
 
-/** Whether this process has looked for what others left: once, with its first folder. */
-let swept = false;
+/** The parents where this process has looked for what others left: once each, with its first folder. */
+const swept = new Set<string>();
 
-/** Runs `task` with a folder of its own, which is gone when this settles. */
-export async function withScratch<T>(task: (dir: string) => Promise<T>): Promise<T> {
-  // One parent for all, as the temp folder itself can hold tens of thousands of others.
-  const parent = path.join(os.tmpdir(), "mythra-scratch");
+/**
+ * Runs `task` with a folder of its own, which is gone when this settles. It's in `parent`, or in one for
+ * all in the temp folder, which itself can hold tens of thousands of others.
+ */
+export async function withScratch<T>(
+  task: (dir: string) => Promise<T>,
+  parent = path.join(os.tmpdir(), "mythra-scratch"),
+): Promise<T> {
   await mkdir(parent, { recursive: true });
   const dir = await mkdtemp(path.join(parent, "git-"));
   try {
-    if (!swept) {
-      swept = true;
+    if (!swept.has(parent)) {
+      swept.add(parent);
       const { mtimeMs } = await stat(dir);
       void sweep(parent, mtimeMs - LEFT_AFTER_MS).catch(() => {});
     }

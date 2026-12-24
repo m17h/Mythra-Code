@@ -6,6 +6,7 @@
 import {
   fetchBranch,
   type GitHubRepo,
+  gitHubRepo,
   isAncestor,
   type PullRequest,
   remoteBranchTip,
@@ -52,7 +53,9 @@ export async function refreshLand(ctx: HandlerCtx, a: { threadId: ThreadId }): P
 /** The pull request's repository: from its URL, else from the pushed-to remote's URL. */
 export async function repoOf(core: EngineCore, cwd: string, land: LandRecord): Promise<GitHubRepo> {
   const m = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/\d+/.exec(land.pr?.url ?? "");
-  if (m?.[1] && m[2] && m[3]) return { host: m[1].toLowerCase(), owner: m[2], name: m[3] };
+  const [, host = "", owner = "", name = ""] = m ?? [];
+  const named = m && gitHubRepo(host.toLowerCase(), owner, name);
+  if (named) return named;
   const { git } = core.ports.land;
   const repo = land.push && gitHubRepoAt(git, await remoteUrl(git, cwd, land.push.remote));
   if (!repo) throw new LandStop("Couldn't tell which GitHub repository the pull request is in.");

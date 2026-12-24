@@ -49,7 +49,7 @@ threads, from its ⋯ menu or in bulk cleanup (§2.22).
 
 | State | Meaning | Allowed |
 | --- | --- | --- |
-| `untrusted` | Added, not trusted. | Conversation and agent turns. **No** setup commands, checks or Run. |
+| `untrusted` | Added, not trusted. | Conversation and agent turns. **No** setup commands, checks or Run. Fetches and pushes leave the project's own Git hooks, programs and credential helpers out. |
 | `trusted` | User confirmed they trust code in this folder. | Everything. |
 | `missing` | Path no longer exists. | Read history; relink path; remove. |
 | `removed` | Out of Mythra, with its threads; the folder stays. | Add the folder again, as a new project. |
@@ -58,6 +58,8 @@ Rules:
 - Non-Git folders get conversation only: no worktrees, snapshots, diffs, checks against trees, Keep or
   rollback. The UI says so once per project.
 - Trust is per project per host and never copied from 1.x.
+- A fetch or push that fails without what was left out, or a push to a folder on this computer, says so and
+  offers "Trust this project" (GIT-053). Trusted, Git has the project's settings and the user's credentials.
 
 ### 2.2 Task [A1 implicit, M4 explicit]
 

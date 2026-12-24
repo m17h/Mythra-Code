@@ -80,7 +80,13 @@ export async function cloneRepository(
   try {
     // Sets the filters and hooks up in this repository, for a computer where nobody ran it.
     await git.run(["lfs", "install", "--local"], { cwd: target, signal });
-    const run = { cwd: target, remote: "origin", signal, timeoutMs: LFS_TIMEOUT_MS };
+    const run = {
+      cwd: target,
+      remote: "origin",
+      inPlace: true,
+      signal,
+      timeoutMs: LFS_TIMEOUT_MS,
+    };
     await runNetwork(git, ["lfs", "pull", "origin"], run);
     return { lfsProblem: null };
   } catch (err) {

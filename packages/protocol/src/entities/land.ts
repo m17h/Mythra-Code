@@ -151,6 +151,8 @@ export const LandRecord = z.object({
   error: z.string().optional(),
   /** On `failed`: signing in to GitHub in Mythra is what's missing. */
   signIn: z.literal(true).optional(),
+  /** On `failed`: trusting the project is what's missing. */
+  trust: z.literal(true).optional(),
   /** On `failed`: the Git lock file that stopped it, until `git.removeLock` takes it away. */
   lock: z.string().optional(),
   startedAt: Iso,

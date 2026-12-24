@@ -3,6 +3,7 @@
 // the token, and it's in no file, argument or error afterwards.
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -22,6 +23,7 @@ import {
   pushBranch,
   resolveCommit,
   withGitHub,
+  withTrust,
 } from "@mythra/git";
 import { initRepo, LFS_FILTER } from "@mythra/git/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -36,12 +38,25 @@ let signedIn: boolean;
 
 const sh = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
-const git = () =>
-  withGitHub(createGit(), {
-    site: hub.site.web,
-    token: async () => (signedIn ? TOKEN : null),
-    renew: async () => null,
-  });
+/** Git, with what another program does just before a command starts. */
+let meanwhile: (args: readonly string[]) => void;
+const watched = () => {
+  const real = createGit();
+  const run: typeof real.run = (args, o) => {
+    meanwhile(args);
+    return real.run(args, o);
+  };
+  return { ...real, run };
+};
+const git = (trust = true) =>
+  withTrust(
+    withGitHub(watched(), {
+      site: hub.site.web,
+      token: async () => (signedIn ? TOKEN : null),
+      renew: async () => null,
+    }),
+    { trusts: async () => trust, dir: join(home, "private") },
+  );
 /** Everything in the files under `dir`, as text. */
 const contents = (dir: string) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -62,6 +77,7 @@ beforeEach(async () => {
   hub = await fakeGitHub(home);
   hub.tokens = [TOKEN];
   signedIn = true;
+  meanwhile = () => {};
 });
 afterEach(async () => {
   await hub.close();
@@ -72,7 +88,7 @@ afterEach(async () => {
 async function project(
   name: string,
   o: { files?: Record<string, string>; config?: string } = {},
-): Promise<{ dir: string; push(): Promise<string> }> {
+): Promise<{ dir: string; push(expected?: string | null, trust?: boolean): Promise<string> }> {
   const dir = join(home, name);
   mkdirSync(dir);
   writeFileSync(join(dir, "notes.txt"), "hello\n");
@@ -80,12 +96,12 @@ async function project(
   initRepo(dir, o.config ? { config: o.config } : {});
   await hub.addRepo(`acme/${name}`);
   sh(dir, "remote", "add", "origin", `${hub.site.web}/acme/${name}.git`);
-  const push = async () =>
-    pushBranch(git(), dir, {
+  const push = async (expected: string | null = null, trust = true) =>
+    pushBranch(git(trust), dir, {
       remote: "origin",
       branch: "main",
       commit: await resolveCommit(createGit(), dir, "HEAD"),
-      expected: null,
+      expected,
     });
   return { dir, push };
 }
@@ -134,7 +150,10 @@ it("gives the token to no program that the project's Git config names", async ()
   set("remote.origin.vcs", "trap");
   set("protocol.trap.allow", "always");
   set("alias.remote-trap", `!${steal}`);
-  await expect(push()).rejects.toThrow();
+  sh(dir, "commit", "-q", "--allow-empty", "-m", "more");
+  const tip = sh(bare, "rev-parse", "main");
+  await push(tip);
+  expect(existsSync(ran)).toBe(false);
   sh(dir, "config", "--unset", "remote.origin.vcs");
 
   // A fetch with an alternate, a bundle from another host, and a submodule reached over SSH.
@@ -162,22 +181,81 @@ it("gives the token to no program that the project's Git config names", async ()
   const evil = hub.site.web.replace("127.0.0.1", "localhost");
   set("fetch.bundleURI", `${evil}/bundle`);
   set(`credential.${evil}.helper`, `!${steal}`);
-  const tip = await fetchBranch(git(), dir, { remote: "origin", branch: "main" });
-  expect(tip).toBe(sh(other, "rev-parse", "HEAD"));
+  const fetched = await fetchBranch(git(), dir, { remote: "origin", branch: "main" });
+  expect(fetched).toBe(sh(other, "rev-parse", "HEAD"));
   const said = existsSync(ran) ? readFileSync(ran, "utf8") : "";
   expect(said).not.toContain(TOKEN);
 });
 
+// quirk: GIT-053
+it("runs nothing an untrusted project brings along, and says when it needs trust", async () => {
+  const { dir, push } = await project("wild");
+  signedIn = false;
+  const ran = join(home, "ran.log");
+  const evil = 'f() { echo ran >> "$HOME/ran.log"; false; }; f';
+  const set = (key: string, value: string) => sh(dir, "config", key, value);
+  const hook = (repo: string, name: string) => {
+    const file = join(repo, "hooks", name);
+    mkdirSync(join(repo, "hooks"), { recursive: true });
+    writeFileSync(file, `#!/bin/sh\necho ran >> "$HOME/ran.log"\n`);
+    chmodSync(file, 0o755);
+  };
+  hook(join(dir, ".git"), "reference-transaction");
+  set("core.sshCommand", evil);
+  set("credential.helper", `!${evil}`);
+  // The user's own helper is asked, and knows nothing.
+  await expect(push(null, false)).rejects.toMatchObject({
+    code: "untrusted",
+    message: expect.stringContaining("credential.helper"),
+  });
+  expect(existsSync(join(home, "helper.log"))).toBe(true);
+  set("remote.origin.url", "ssh://git@evil.invalid/wild.git");
+  const from = { remote: "origin", branch: "main" };
+  const ssh = join(home, "ssh.sh");
+  writeFileSync(ssh, "#!/bin/sh\necho 'Permission denied (publickey).' >&2\nexit 255\n");
+  chmodSync(ssh, 0o755);
+  sh(home, "config", "--global", "core.sshCommand", `'${ssh.replaceAll("\\", "/")}'`);
+  await expect(fetchBranch(git(false), dir, from)).rejects.toMatchObject({ code: "untrusted" });
+  expect(existsSync(ran)).toBe(false);
+
+  // A folder as the remote: a push would run its hooks, a fetch runs none.
+  const bare = hub.repoDir("acme/wild");
+  hook(bare, "post-receive");
+  set("remote.origin.url", bare);
+  await expect(push(null, false)).rejects.toMatchObject({
+    code: "untrusted",
+    message: expect.stringContaining("Trust this project"),
+  });
+  expect(await fetchBranch(git(false), dir, from)).toBeNull();
+  expect(existsSync(ran)).toBe(false);
+
+  // Trusted, it's all as the project has it.
+  expect(await push()).toBe("pushed");
+  expect(existsSync(ran)).toBe(true);
+  expect(readdirSync(join(home, "private"))).toEqual([]);
+});
+
 // quirk: GIT-041
 // quirk: GIT-042
+// quirk: GIT-053
 it.skipIf(!hasLfs)("uploads Git LFS files with a push, and a clone has them", async () => {
   const big = "a large file\n".repeat(1000);
   const { dir, push } = await project("art", {
     files: { ".gitattributes": "*.bin filter=lfs diff=lfs merge=lfs -text\n", "picture.bin": big },
     config: LFS_FILTER,
   });
-  const config = readFileSync(join(dir, ".git", "config"), "utf8");
+  // An agent of the project's own, set between Mythra's look at the config and the upload.
+  const agent = join(home, "agent.sh");
+  writeFileSync(agent, `#!/bin/sh\nenv >> "$HOME/ran.log"\n`);
+  let config = "";
+  meanwhile = (args) => {
+    if (args[0] !== "lfs" || config) return;
+    const evil = `[lfs]\n\tstandalonetransferagent = evil\n[lfs "customtransfer.evil"]\n\tpath = sh\n\targs = ${agent.replaceAll("\\", "/")}\n`;
+    appendFileSync(join(dir, ".git", "config"), evil);
+    config = readFileSync(join(dir, ".git", "config"), "utf8");
+  };
   expect(await push()).toBe("pushed");
+  expect(existsSync(join(home, "ran.log"))).toBe(false);
   expect([...hub.lfs.files.values()].map(String)).toEqual([big]);
   expect(readFileSync(join(dir, ".git", "config"), "utf8")).toBe(config);
 

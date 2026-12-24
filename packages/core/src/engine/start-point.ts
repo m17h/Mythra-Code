@@ -22,6 +22,8 @@ export async function currentBranch(git: GitPort, path: string): Promise<string 
 const UNREACHED = {
   timeout: (remote: string) => `${remote} didn't answer in time`,
   refused: (remote: string) => `${remote} refused the connection or needs a sign-in`,
+  untrusted: (remote: string) =>
+    `${remote} needs Git settings of this project, which you haven't trusted yet`,
   failed: (remote: string) => `${remote} couldn't be reached`,
 };
 
