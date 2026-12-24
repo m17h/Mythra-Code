@@ -50,6 +50,20 @@ describe("subscriptions", () => {
     expect(textOf(c.store.getSnapshot(), "itm_1")).toBe("one more");
   });
 
+  // "Stale" means the last known state is on screen. Without one, the Inbox said nothing was waiting.
+  it("is still opening when the connection drops before its first snapshot", async () => {
+    const engine = new FakeEngine();
+    engine.put("deskEntry", makeDeskEntry({ id: "desk_1" }));
+    ({ client } = connectToFake(engine));
+    await waitFor(client, (s) => s.connection.phase === "ready");
+    client.subscribe("desk");
+    engine.dropConnections();
+    await waitFor(client, (s) => s.connection.phase === "reconnecting");
+    expect(client.store.getSnapshot().topics.get("desk")?.phase).toBe("opening");
+    await waitFor(client, (s) => s.topics.get("desk")?.phase === "live");
+    expect(selectDesk(client.store.getSnapshot()).map((e) => e.id)).toEqual(["desk_1"]);
+  });
+
   it("takes a fresh snapshot after an engine restart and drops what's gone", async () => {
     const engine = new FakeEngine();
     const c = await liveThread(engine);

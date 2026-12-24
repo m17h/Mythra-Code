@@ -82,7 +82,6 @@ function FrameView() {
           {/* Under a layer nothing takes focus or clicks; it stays mounted, so its place is kept. */}
           <div className={styles.under} inert={cover !== undefined}>
             <Toolbar />
-            <EngineBanner />
             <main className={styles.view} aria-label="Conversation">
               <Suspense fallback={null}>
                 <Outlet />
@@ -98,6 +97,10 @@ function FrameView() {
         </div>
       </div>
       <OnboardingHost />
+      {/* Over the layers and the setup too: with the engine away, nothing in them works either. */}
+      <div className={styles.away} data-whole={onboarding || undefined}>
+        <EngineBanner />
+      </div>
       <TooltipLayer />
       <DiskHost />
       <RemoveProjectHost />

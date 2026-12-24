@@ -4,9 +4,9 @@ import { Icon } from "../ui/Icon.tsx";
 import styles from "./EngineBanner.module.css";
 
 /**
- * Engine away (primitives.md › Empty, loading and error states): one banner over the view, and
- * everything under it stays readable. It reads the connection phase the client reports and never
- * guesses from timers; the first connect shows nothing until an attempt has failed.
+ * Engine away (primitives.md › Empty, loading and error states): one banner over the view and any
+ * layer on it, and everything under it stays readable. It reads the connection phase the client
+ * reports and never guesses from timers; the first connect shows nothing until an attempt has failed.
  */
 export function EngineBanner() {
   const { connection, reconnect } = useConnection();

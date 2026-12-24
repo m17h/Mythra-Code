@@ -34,6 +34,7 @@ export interface ItemPaging {
   loadingOlder: boolean;
 }
 
+/** `opening` until the first snapshot; `stale` when the connection went after one (it's still held). */
 export type TopicPhase = "opening" | "live" | "stale" | "closed" | "error";
 
 export interface TopicStatus {
