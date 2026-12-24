@@ -23,6 +23,65 @@ using System.Text;
 
 public class Window { public long Handle; public uint ProcessId; public string Class; public string Title; }
 
+// What Windows' volume mixer knows: which process plays, and how loud. Only the methods used here have
+// their real signatures; the others hold their place in the table.
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class DeviceEnumerator { }
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDeviceEnumerator { void EnumAudioEndpoints(); [PreserveSig] int GetDefault(int flow, int role, out IDevice device); }
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDevice { void Activate(ref Guid type, int context, IntPtr options, [MarshalAs(UnmanagedType.IUnknown)] out object made); }
+[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISessionManager { void GetControl(); void GetVolume(); void GetSessions(out ISessions sessions); }
+[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISessions { void GetCount(out int count); void GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object session); }
+[ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISession {
+  void GetState(); void GetName(); void SetName(); void GetIcon(); void SetIcon(); void GetGroup(); void SetGroup();
+  void Register(); void Unregister(); void GetId(); void GetInstanceId();
+  [PreserveSig] int GetProcessId(out uint pid);
+}
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMeter { void GetPeak(out float peak); }
+
+public static class Sound {
+  // The meters of these processes on the default output. Null when this PC has no output.
+  static List<IMeter> Meters(HashSet<uint> pids) {
+    IDevice device;
+    if (((IDeviceEnumerator)new DeviceEnumerator()).GetDefault(0, 1, out device) != 0) return null;
+    var type = typeof(ISessionManager).GUID;
+    object manager;
+    device.Activate(ref type, 23, IntPtr.Zero, out manager);
+    ISessions sessions;
+    ((ISessionManager)manager).GetSessions(out sessions);
+    int count;
+    sessions.GetCount(out count);
+    var meters = new List<IMeter>();
+    for (int i = 0; i < count; i++) {
+      object session;
+      sessions.GetSession(i, out session);
+      uint pid;
+      if (((ISession)session).GetProcessId(out pid) >= 0 && pids.Contains(pid)) meters.Add((IMeter)session);
+    }
+    return meters;
+  }
+
+  // The loudest these processes get in `wait` ms, in thousandths; -1 without an output.
+  public static int Loudest(HashSet<uint> pids, int wait) {
+    var until = DateTime.UtcNow.AddMilliseconds(wait);
+    var meters = Meters(pids);
+    float loudest = 0;
+    while (DateTime.UtcNow < until) {
+      foreach (var meter in meters ?? new List<IMeter>()) {
+        float peak;
+        meter.GetPeak(out peak);
+        loudest = Math.Max(loudest, peak);
+      }
+      System.Threading.Thread.Sleep(20);
+    }
+    return meters == null ? -1 : (int)Math.Ceiling(loudest * 1000);
+  }
+}
+
 public static class Screen {
   delegate bool Each(IntPtr window, IntPtr extra);
   struct Rect { public int Left, Top, Right, Bottom; }
@@ -95,10 +154,10 @@ public static class Screen {
 
   // Two pictures, `wait` ms apart, of the middle of the window (the buttons in its corner are there
   // even when the page is blank). In thousandths of it: what isn't the background, which is its most
-  // common colour, and what changed in between. Saves the second.
-  public static int[] Look(long handle, int wait, string file) {
+  // common colour, and what changed in between. Last, how loud `players` got meanwhile. Saves the second.
+  public static int[] Look(long handle, int wait, string file, HashSet<uint> players) {
     using (var first = Picture(handle)) {
-      System.Threading.Thread.Sleep(wait);
+      var sound = Sound.Loudest(players, wait);
       using (var second = Picture(handle)) {
         if (file != null) second.Save(file, System.Drawing.Imaging.ImageFormat.Png);
         var colours = new Dictionary<int, int>();
@@ -119,7 +178,7 @@ public static class Screen {
           if (Differ(p[0], p[1])) moved++;
         }
         var all = Math.Max(1, points.Count);
-        return new[] { drawn * 1000 / all, moved * 1000 / all };
+        return new[] { drawn * 1000 / all, moved * 1000 / all, sound };
       }
     }
   }
@@ -136,6 +195,21 @@ $processes = @(Get-CimInstance Win32_Process | Where-Object {
 })
 $pids = [Collections.Generic.HashSet[uint32]]::new()
 $processes | ForEach-Object { [void] $pids.Add($_.ProcessId) }
+
+# Every running process by its ID.
+function Get-AllProcesses {
+  $all = @{}
+  Get-CimInstance Win32_Process | ForEach-Object { $all[[uint32] $_.ProcessId] = $_ }
+  $all
+}
+
+# Whether a process is the app or something it started. The web view's helpers (network, audio) are two
+# levels below the app.
+function Test-Ours($Process, $All) {
+  $above = $Process
+  foreach ($level in 1..3) { if ($above -and !$pids.Contains($above.ProcessId)) { $above = $All[$above.ParentProcessId] } }
+  $above -and $pids.Contains($above.ProcessId)
+}
 
 # What a window shows, as UI Automation has it. Nothing when it has just closed.
 function Read-Parts([long] $Handle) {
@@ -168,15 +242,11 @@ switch ($Action) {
   }
   # The programs connected to a local port, if they're the app or something it started: its web view.
   'clients' {
-    $all = @{}
-    Get-CimInstance Win32_Process | ForEach-Object { $all[[uint32] $_.ProcessId] = $_ }
+    $all = Get-AllProcesses
     $open = Get-NetTCPConnection -State Established -RemoteAddress 127.0.0.1 -RemotePort $Port -ErrorAction SilentlyContinue
     $names = $open.OwningProcess | Sort-Object -Unique | ForEach-Object {
       $process = $all[[uint32] $_]
-      $above = $process
-      # The web view's network process is two levels below the app.
-      foreach ($level in 1..3) { if ($above -and !$pids.Contains($above.ProcessId)) { $above = $all[$above.ParentProcessId] } }
-      if ($above -and $pids.Contains($above.ProcessId)) { $process.Name }
+      if (Test-Ours $process $all) { $process.Name }
     }
     ConvertTo-Json -Compress @($names)
   }
@@ -250,15 +320,20 @@ switch ($Action) {
     if (!$main) { throw 'the app has no window' }
     [Screen]::Capture($main.Handle, $File)
   }
-  # What the app window shows: how much is drawn, how much of it moves, and the names of its parts.
+  # What the app window shows: how much is drawn, how much of it moves, the names of its parts, and how
+  # loud the app is.
   'look' {
     $main = [Screen]::Of($pids) | Where-Object { $_.Class -eq 'Tauri Window' } | Select-Object -First 1
     if (!$main) { 'null'; return }
-    $drawn, $moved = [Screen]::Look($main.Handle, 700, $File)
+    $all = Get-AllProcesses
+    $players = [Collections.Generic.HashSet[uint32]]::new()
+    $all.Values | Where-Object { Test-Ours $_ $all } | ForEach-Object { [void] $players.Add($_.ProcessId) }
+    $drawn, $moved, $sound = [Screen]::Look($main.Handle, 700, $File, $players)
     ConvertTo-Json -Compress @{
       inFront = [Screen]::InFront($main.Handle)
       drawn = $drawn
       moved = $moved
+      sound = $sound
       names = @(Read-Parts $main.Handle | Where-Object { $_.name } | ForEach-Object { $_.name } | Select-Object -Unique)
     }
   }

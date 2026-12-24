@@ -2019,7 +2019,7 @@ dependencies = [
 
 [[package]]
 name = "mythra-code"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "libc",
  "serde",
