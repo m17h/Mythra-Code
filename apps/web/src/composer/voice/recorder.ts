@@ -21,6 +21,9 @@ export interface Clip {
   durationMs: number;
 }
 
+/** What ended a recording that nobody stopped. */
+export type Limit = "time" | "size" | "micLost";
+
 export type MicProblem = "denied" | "noDevice" | "busy" | "unsupported";
 
 /** Why the microphone couldn't be opened, from the DOMException `getUserMedia` threw. */
@@ -67,11 +70,7 @@ export class Recorder {
   #bytes = 0;
   #done = false;
 
-  private constructor(
-    stream: MediaStream,
-    rec: MediaRecorder,
-    onLimit: (why: "time" | "size") => void,
-  ) {
+  private constructor(stream: MediaStream, rec: MediaRecorder, onLimit: (why: Limit) => void) {
     this.#stream = stream;
     this.#rec = rec;
     this.#startedAt = performance.now();
@@ -82,11 +81,15 @@ export class Recorder {
       this.#bytes += event.data.size;
       if (this.#bytes >= MAX_BYTES - SIZE_MARGIN) onLimit("size");
     };
+    // It stops by itself when its microphone goes away (unplugged, switched off).
+    rec.onstop = () => {
+      if (!this.#done) onLimit("micLost");
+    };
     this.#timer = setTimeout(() => onLimit("time"), MAX_MS);
   }
 
   /** Opens the microphone and starts recording. Throws MicError when it can't. */
-  static async start(onLimit: (why: "time" | "size") => void): Promise<Recorder> {
+  static async start(onLimit: (why: Limit) => void): Promise<Recorder> {
     const media = globalThis.navigator?.mediaDevices;
     if (!media?.getUserMedia || !globalThis.MediaRecorder) {
       throw new MicError("unsupported", "this window can't record audio");

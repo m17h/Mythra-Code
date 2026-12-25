@@ -477,7 +477,7 @@ interface Commands {
   // is at its plan limit, or while a turn runs.
   "thread.continueOnAccount": { args: { threadId: ThreadId; accountId: AccountId; continue: boolean }; // thread req send
                           result: { turnId: TurnId | null } };
-  "thread.archive":     { args: { threadId: ThreadId; archived: boolean; stopChildren?: boolean }; result: {} }; // thread req send; INVALID_STATE while descendants are active unless stopChildren
+  "thread.archive":     { args: { threadId: ThreadId; archived: boolean; stopChildren?: boolean }; result: {} }; // thread req send; INVALID_STATE while descendants are active unless stopChildren, or while a terminal or Run would go on unseen (lifecycle.md §7)
   "thread.releaseHold": { args: { threadId: ThreadId }; result: {} };                                 // thread  req  send
   "thread.seen":        { args: { threadId: ThreadId }; result: {} };                                 // thread  req  send; the user looked at it: its `finished` entry leaves the Desk, its others are `seen`. No expectedRev
   "task.update":        { args: { taskId: TaskId; title?: string }; result: {} };                     // task    opt  send

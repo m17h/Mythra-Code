@@ -10,13 +10,14 @@ import { useCanCall } from "../../data/commands.ts";
 import { useClient, useSelector } from "../../data/hooks.ts";
 import {
   callNotice,
+  MIC_LOST,
   NO_KEY,
   NOTHING_HEARD,
   STOPPED_AT_LIMIT,
   TOO_LONG,
   type VoiceNotice,
 } from "./messages.ts";
-import { MAX_BYTES, Recorder, toBase64 } from "./recorder.ts";
+import { type Limit, MAX_BYTES, Recorder, toBase64 } from "./recorder.ts";
 import { insertAt, type KeyCombo, matchesCombo, parseCombo, releasesCombo } from "./text.ts";
 
 /** A press held at least this long is push-to-talk (let go to finish); shorter is a tap (toggle). */
@@ -159,7 +160,7 @@ export function useVoice({
   );
 
   const finish = useCallback(
-    async (limit?: "time" | "size") => {
+    async (limit?: Limit) => {
       const s = session.current;
       const recorder = s?.recorder;
       if (!s || !recorder) return;
@@ -182,7 +183,9 @@ export function useVoice({
         if (session.current?.id !== s.id) return;
         const said = String(result.text ?? "").trim();
         if (said) insert(said);
-        setNotice(limit === "time" ? STOPPED_AT_LIMIT : said ? undefined : NOTHING_HEARD);
+        if (limit === "time") setNotice(STOPPED_AT_LIMIT);
+        else if (!said) setNotice(NOTHING_HEARD);
+        else setNotice(limit === "micLost" ? MIC_LOST : undefined);
       } catch (err) {
         if (session.current?.id !== s.id) return;
         // The draft is never touched on failure; the audio is dropped (product.md §2.16).
@@ -223,13 +226,13 @@ export function useVoice({
   const configured = status?.configured;
 
   const press = useCallback(() => {
-    if (!available) return;
     const s = session.current;
     if (s) {
       // A second press finishes a tapped recording; presses while transcribing do nothing.
       if (s.recorder && s.released && phase === "recording") void finish();
       return;
     }
+    if (!available) return;
     if (configured === false) {
       // The key may have been added since: ask again before explaining.
       void refresh().then((now) => {

@@ -33,7 +33,11 @@ class TerminalHost {
   #started = false;
   #lastBuf: unknown = null;
   #resizeTimer = 0;
-  #exited = false;
+  /** On screen, and xterm knows it is. */
+  #shown = false;
+  #watch: IntersectionObserver | null = null;
+  /** The line that says the shell ended, once it has. */
+  #ending: string | null = null;
   /** Replayed writes in flight: old output, whose queries were answered when it first ran. */
   #replaying = 0;
 
@@ -98,6 +102,8 @@ class TerminalHost {
   /** Copy with a selection, paste through the browser, and leave the app's own keys alone. */
   #key(e: KeyboardEvent): boolean {
     if (e.type !== "keydown") return true;
+    // The app took this one before it got here (the dictation key).
+    if (e.defaultPrevented) return false;
     if (APP_KEYS.some((k) => matches(e, k))) return false;
     const copy = matches(e, "Ctrl+Shift+C") || (matches(e, "Ctrl+C") && this.term.hasSelection());
     if (copy) {
@@ -126,6 +132,8 @@ class TerminalHost {
       this.term.write(buf.tail, () => {
         this.#replaying--;
       });
+      // The shell had ended before this was read (a reload): the reset took its last line.
+      if (this.#ending) this.term.write(this.#ending);
     }
     this.#started = true;
     this.#end = buf.endOffset;
@@ -133,23 +141,31 @@ class TerminalHost {
 
   /** Says once, in the terminal itself, that the shell ended. */
   exited(code: number | undefined): void {
-    if (this.#exited) return;
-    this.#exited = true;
+    if (this.#ending) return;
     const why = code === undefined ? "" : ` with code ${code}`;
-    this.term.write(`\r\n\x1b[2m[The shell exited${why}.]\x1b[22m\r\n`);
+    this.#ending = `\r\n\x1b[2m[The shell exited${why}.]\x1b[22m\r\n`;
+    this.term.write(this.#ending);
     this.term.options.disableStdin = true;
     this.term.options.cursorBlink = false;
   }
 
   attach(parent: HTMLElement): void {
-    if (!this.term.element) this.term.open(parent);
-    else if (this.term.element.parentElement !== parent) parent.appendChild(this.term.element);
+    if (!this.term.element) {
+      this.term.open(parent);
+      // quirk: PLATFORM-111
+      // Made after xterm's own, so xterm hears first that it's on screen.
+      this.#watch = new IntersectionObserver((entries) => {
+        this.#shown = entries.at(-1)?.isIntersecting === true;
+        this.fit();
+      });
+      this.#watch.observe(parent.querySelector(".xterm-screen") ?? parent);
+    } else if (this.term.element.parentElement !== parent) parent.appendChild(this.term.element);
     this.fit();
   }
 
   fit(): void {
     const el = this.term.element?.parentElement;
-    if (!el || el.clientWidth === 0 || el.clientHeight === 0) return; // hidden: keep the size
+    if (!this.#shown || !el || el.clientWidth === 0 || el.clientHeight === 0) return; // hidden: keep the size
     try {
       this.#fit.fit();
     } catch {
@@ -163,6 +179,7 @@ class TerminalHost {
 
   dispose(): void {
     window.clearTimeout(this.#resizeTimer);
+    this.#watch?.disconnect();
     this.#unlisten();
     this.#sub?.unsubscribe();
     this.#sub = null;

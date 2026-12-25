@@ -108,6 +108,24 @@ describe("Run tools", () => {
     expect(await saved()).toHaveLength(1);
   });
 
+  // I-S4: one approval does what the user saw.
+  it("start nothing when the approved command was edited meanwhile", async () => {
+    const { fx, agent, asked, answer, saved, snap, ran } = await started("ask");
+    const edit = (save: object) =>
+      fx.ok("runConfig.edit", { projectId: fx.projectId, save: [save] });
+    await edit({ name: "Dev server", run: "node safe.js", beforeEachRun: null });
+
+    const start = call(agent, "mythra_run_start");
+    const request = await asked("start");
+    expect(request.prompt).toMatchObject({ command: "node safe.js" });
+    const [{ id } = { id: "" }] = await saved();
+    await edit({ id, name: "Dev server", run: "node serve.js", beforeEachRun: null });
+    await answer(request, true);
+    expect((await start).body).toMatchObject({ code: "invalid_state" });
+    expect((await snap()).runSessions).toEqual([]);
+    expect(existsSync(ran)).toBe(false);
+  });
+
   it("with full access save without asking, replace by name, and report a command that fails", async () => {
     const { agent, saved, snap } = await started("full");
     const broken = {

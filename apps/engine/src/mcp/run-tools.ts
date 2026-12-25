@@ -56,6 +56,9 @@ async function savedCommands(e: McpEngine, c: engine.AgentCaller) {
   return { projectId, commands: (await engine.loadRunConfig(e.store, projectId)).commands };
 }
 
+/** What a start runs, as the approval shows it. */
+const whole = (c: RunCommand) => (c.beforeEachRun ? `${c.beforeEachRun} && ${c.run}` : c.run);
+
 function named(commands: readonly RunCommand[], name: string): RunCommand {
   const found = commands.find((x) => same(x.name, name));
   if (found) return found;
@@ -181,13 +184,22 @@ export async function runStart(
         kind: "runControl",
         action: "start",
         name: found.name,
-        command: found.beforeEachRun ? `${found.beforeEachRun} && ${found.run}` : found.run,
+        command: whole(found),
         commandId: found.id,
       },
     };
   }
   const g = await gate(e, c, "start", ask, signal);
   if (g.status !== "go") return g;
+  // The command may have been edited while the user was asked: only what they saw starts (I-S4).
+  const now = (await savedCommands(e, c)).commands.find((x) => x.id === g.act.commandId);
+  if (!now || whole(now) !== g.act.command) {
+    throw fail(
+      "invalid_state",
+      "That Run command was changed or removed while you waited for approval, so it didn't start.",
+      "Call mythra_run_start again to ask for the command as it's saved now.",
+    );
+  }
   const r = await command<{ runSessionId: string }>(e, p, "runSession.start", {
     threadId: c.threadId,
     ...(g.act.commandId ? { commandId: g.act.commandId } : {}),

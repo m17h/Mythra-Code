@@ -68,11 +68,14 @@ let engine: FakeEngine;
 let client: MythraClient | undefined;
 let root: Root;
 let host: HTMLDivElement;
+/** The engine can't be reached until this resolves. */
+let away: Promise<void> | undefined;
 let track: { stop: ReturnType<typeof vi.fn> };
 const drafts = new Map<string, string>();
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  away = undefined;
   track = { stop: vi.fn() };
   vi.stubGlobal("MediaRecorder", FakeRecorder);
   Object.defineProperty(navigator, "mediaDevices", {
@@ -118,7 +121,10 @@ afterEach(async () => {
 
 async function mount() {
   const c = connectWeb(
-    async () => ({ ticket: engine.issueTicket(), wsUrl: "ws://127.0.0.1:5012/ws" }),
+    async () => {
+      await away;
+      return { ticket: engine.issueTicket(), wsUrl: "ws://127.0.0.1:5012/ws" };
+    },
     {
       createSocket: engine.createSocket,
       backoff: { initialMs: 1, jitter: 0 },
@@ -226,4 +232,32 @@ it("a failed transcription keeps the draft as it was and says why", async () => 
   const args = calls("voice.transcribe")[0]?.params.args as { mime: string; audioBase64: string };
   expect(args.mime).toBe("audio/webm");
   expect(atob(args.audioBase64)).toBe("voice-chunk-1voice-chunk-2");
+});
+
+it("ends the recording when its microphone goes away, and keeps what was said", async () => {
+  engine.handle("voice.transcribe", () => ({ text: "hello there" }));
+  await mount();
+  await startRecording();
+  // Unplugged: the browser ends the recorder by itself.
+  await act(async () => FakeRecorder.last?.stop());
+  await until(() => field().value === "hello there");
+  expect(mic().getAttribute("aria-label")).toBe("Dictate");
+  expect(host.textContent).toContain("The microphone was disconnected.");
+});
+
+it("stops listening at the second press while the engine is away, and transcribes once it's back", async () => {
+  engine.handle("voice.transcribe", () => ({ text: "hello there" }));
+  const c = await mount();
+  await startRecording();
+  let back = () => {};
+  away = new Promise((resolve) => {
+    back = resolve;
+  });
+  await act(async () => engine.dropConnections());
+  await act(() => waitFor(c, (s) => s.connection.phase !== "ready"));
+  await tapHotkey();
+  await until(() => track.stop.mock.calls.length > 0);
+  expect(calls("voice.transcribe")).toHaveLength(0);
+  back();
+  await until(() => field().value === "hello there");
 });

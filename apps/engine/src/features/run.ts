@@ -32,6 +32,8 @@ interface Live {
   manager: RunSessionManager;
   /** The manager's own id for the session. */
   managerId: string | null;
+  /** Stopped before it was spawned: it never is. */
+  cancelled: boolean;
   /** Holds the checkout's shared lease (S1); released once when the session ends (S7). */
   leased: boolean;
 }
@@ -198,7 +200,13 @@ export class RunSessions {
       ...(this.#o.env ? { env: this.#o.env } : {}),
       ...(this.#o.stopGraceMs === undefined ? {} : { stopGraceMs: this.#o.stopGraceMs }),
     });
-    this.#live.set(session.id, { session, manager, managerId: null, leased: false });
+    this.#live.set(session.id, {
+      session,
+      manager,
+      managerId: null,
+      cancelled: false,
+      leased: false,
+    });
     return session;
   }
 
@@ -213,9 +221,10 @@ export class RunSessions {
       .lease({ threadId: s.threadId, op: { type: "sharedAcquire", kind: "runSession" } })
       .catch((err) => this.#a.log(`Run session ${id}: shared lease`, err));
     live.leased = !!held?.ok;
-    if (!this.#live.has(id)) {
-      // Stopped while the lease was being taken: it never starts, and the hold goes back.
-      if (live.leased) await this.#releaseShared(s);
+    if (live.cancelled) {
+      // Stopped while the lease was being taken: it never starts, and the hold goes back. Its end may
+      // still be on its way to the store, and then gives the hold back itself.
+      if (live.leased && !this.#live.has(id)) await this.#releaseShared(s);
       return;
     }
     live.manager.on((e) => {
@@ -249,6 +258,7 @@ export class RunSessions {
     if (!live) return;
     if (!live.managerId) {
       // Not spawned yet (a restart waiting for its predecessor): it never starts.
+      live.cancelled = true;
       await this.#finish(id, { status: "exited", stopped: true });
       return;
     }

@@ -1244,3 +1244,17 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Windows 11 (10.0.26300), tao 0.38.0
 - Removal condition: tao or Tauri sets the overlay again on `TaskbarButtonCreated`.
 - Source: tao src/platform_impl/windows/window.rs, `set_overlay_icon`
+
+### PLATFORM-111 — xterm keeps an old height when it's resized before it knows it's on screen
+- Status: active
+- Seen in: xterm.js 6.0.0, Edge/Chrome on Windows 11 (10.0.26300), 2026-12-24
+- Symptom: xterm stops drawing while it's off screen, and learns from an `IntersectionObserver` that it's back. Resized
+  before that, it scrolls by its old height: a terminal whose tab was hidden while the drawer got shorter came back some
+  rows above its prompt, and typing didn't bring the prompt into view.
+- Handling: `TerminalHost` in `apps/web/src/drawer/terminals.ts` watches the same element with an observer made after
+  xterm's, so it hears later in the same step, and fits the terminal only from then on.
+- Proof: `apps/web/src/drawer/terminals.test.tsx`, "is fitted only once it's on screen". By hand: print 300 lines in one
+  terminal, go to another, make the window smaller, go back.
+- Last known versions: xterm.js 6.0.0
+- Removal condition: xterm works out its height again when it's drawn after a resize it held back.
+- Source: xterm.js src/browser/Viewport.ts (`_sync`), src/browser/services/RenderService.ts

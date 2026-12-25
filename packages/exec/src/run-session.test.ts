@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { OutputBuffer } from "./output.ts";
 import { type RunEvent, RunSessionManager } from "./run-session.ts";
-import { createNodeSpawner } from "./spawner.ts";
+import { createNodeSpawner, type ExitInfo, type Spawner } from "./spawner.ts";
 import { until } from "./testing/until.ts";
 
 const dirs: string[] = [];
@@ -77,6 +77,38 @@ describe("RunSessionManager", () => {
     expect(stopped.links.map((l) => l.target)).toEqual(["http://localhost:4321"]);
     const statuses = events.flatMap((e) => (e.type === "status" ? [e.session.status] : []));
     expect(statuses).toEqual(expect.arrayContaining(["running", "stopping", "exited"]));
+  });
+
+  it("keeps a character whole when the other stream speaks in the middle of it", async () => {
+    const dir = tempDir();
+    const [head, tail] = [
+      Buffer.from("caf\u00e9").subarray(0, 4),
+      Buffer.from("\u00e9\n").subarray(1),
+    ];
+    let out = (_: Buffer) => {};
+    let err = (_: Buffer) => {};
+    let end = (_: ExitInfo) => {};
+    const exited = new Promise<ExitInfo>((resolve) => {
+      end = resolve;
+    });
+    const spawner: Spawner = {
+      spawn: () => ({
+        pid: undefined,
+        onStdout: (l) => (out = l),
+        onStderr: (l) => (err = l),
+        exited,
+        interrupt: () => false,
+        killTree: async () => {},
+      }),
+    };
+    const runs = new RunSessionManager({ spawner, outputDir: path.join(dir, "out") });
+    const s = await runs.start({ checkoutKey: dir, cwd: dir, command: "x" });
+    out(head);
+    err(Buffer.from("!"));
+    out(tail);
+    end({ kind: "exit", code: 0, signal: null });
+    await runs.wait(s.id);
+    expect(runs.output(s.id).text).toBe("caf!\u00e9\n");
   });
 
   it("starting again on the same checkout restarts it", async () => {

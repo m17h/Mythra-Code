@@ -346,7 +346,12 @@ Invariants:
 - **I-S5** Run sessions survive window close; the engine does not idle-exit while one is running.
 
 **Terminal sessions:** `opening → open → exited(code) | closed`. `terminal.close` → `closed` (kill pty tree).
-Engine stop → `closed`. Shared lease only. A terminal keeps the engine from idle exit while `open`.
+Engine stop → `closed`, an `exited` one too (at the next start). Shared lease only. A terminal keeps the engine
+from idle exit while `open`. Input and a size that come while it's `opening` are kept for the shell.
+
+**Archiving:** `thread.archive` is refused while the thread has an `opening` or `open` terminal (`terminalOpen`),
+or a live Run session on its checkout that no other thread shows (`runLive`): an archived thread can't be
+opened, so nobody could stop them.
 
 ---
 

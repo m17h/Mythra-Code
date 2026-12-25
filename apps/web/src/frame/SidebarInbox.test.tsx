@@ -148,28 +148,37 @@ it("keeps a project folded, and gives the focus back, after Edit", async () => {
   expect(document.activeElement).toBe(button("Edit"));
 });
 
-it("archives a thread at the last revision this window saw of it, and says when it can't", async () => {
-  engine.handle("thread.archive", () => {
-    throw new FakeRpcError("INVALID_STATE", "stop the running turn first");
-  });
-  // Open for a while, where it changed; the list still has it as it was.
-  const quiet = makeThread({ id: "thr_Quiet", title: "Quiet", rev: 1 });
-  engine.put("thread", quiet);
-  const open = client.subscribe("thread", { threadId: quiet.id });
-  await act(() => waitFor(client, (s) => s.entities.thread.has(quiet.id)));
-  await act(async () => engine.put("thread", { ...quiet, rev: 5 }));
-  await act(() => waitFor(client, (s) => s.entities.thread.get(quiet.id)?.rev === 5));
-  await act(async () => open.unsubscribe());
-  await act(() => waitFor(client, (s) => !s.entities.thread.has(quiet.id)));
+it.each([
+  ["running", "Stop its agent first."],
+  ["terminalOpen", "Close its terminal first."],
+  ["runLive", "Stop its Run first."],
+])(
+  "archives a thread at the last revision this window saw of it, and says why it can't: %s",
+  async (state, why) => {
+    engine.handle("thread.archive", () => {
+      throw new FakeRpcError("INVALID_STATE", "not now", { state });
+    });
+    // Open for a while, where it changed; the list still has it as it was.
+    const quiet = makeThread({ id: "thr_Quiet", title: "Quiet", rev: 1 });
+    engine.put("thread", quiet);
+    const open = client.subscribe("thread", { threadId: quiet.id });
+    await act(() => waitFor(client, (s) => s.entities.thread.has(quiet.id)));
+    await act(async () => engine.put("thread", { ...quiet, rev: 5 }));
+    await act(() => waitFor(client, (s) => s.entities.thread.get(quiet.id)?.rev === 5));
+    await act(async () => open.unsubscribe());
+    await act(() => waitFor(client, (s) => !s.entities.thread.has(quiet.id)));
 
-  await press("More for Quiet");
-  await press("Archive");
-  const said = () => host.querySelector('[role="status"]')?.textContent ?? "";
-  while (!said()) await act(() => new Promise((r) => setTimeout(r, 5)));
-  expect(said()).toContain("Not archived. Stop its agent first.");
-  const sent = engine.requests.filter((r) => r.method === "thread.archive");
-  expect(sent.map((r) => (r.params as { cmd: { expectRev?: number } }).cmd.expectRev)).toEqual([5]);
-});
+    await press("More for Quiet");
+    await press("Archive");
+    const said = () => host.querySelector('[role="status"]')?.textContent ?? "";
+    while (!said()) await act(() => new Promise((r) => setTimeout(r, 5)));
+    expect(said()).toContain(`Not archived. ${why}`);
+    const sent = engine.requests.filter((r) => r.method === "thread.archive");
+    expect(sent.map((r) => (r.params as { cmd: { expectRev?: number } }).cmd.expectRev)).toEqual([
+      5,
+    ]);
+  },
+);
 
 it("gives each thread one row: what waits on top, what works folded, the rest in its project", async () => {
   await act(async () => set(true));

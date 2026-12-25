@@ -208,7 +208,7 @@ did, but it can miss one, and it doesn't check pictures. Read the page over befo
 
 - **Free up disk space** at the bottom of your [Inbox](inbox.md#free-up-disk-space).
 - **Archive** a finished thread from its ⋯ button in the sidebar. **Undo** shows for a moment. After that,
-  2.0 has no list of archived threads yet.
+  2.0 has no list of archived threads yet. Close its terminals and stop its Run first.
 - **Remove many at once** with **Edit**, beside **Projects** in the sidebar. Your project folders stay
   where they are. Mythra deletes only the copies and chat folders it made, and warns you first about
   changes nobody kept.
