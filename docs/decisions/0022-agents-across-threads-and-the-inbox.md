@@ -53,8 +53,10 @@
 - **Not added:** answering those questions from the waiting window.
 11. **I9 · The welcome waits for a click** (Morgan, 2026-12-24). When the app first opens, the welcome scene waits and
    says "Click anywhere to start". Moving the cursor stirs the surface like dragging a stick through a pond. A click
-   drops a drop of water where the user clicked; its ripples spread outward until they're gone, and then the flower is
+   hits the water where the user clicked, like a drop; its ripples spread outward until they're gone, and then the flower is
    sketched and onboarding begins. The click is also the gesture the soundtrack needs to play (PLATFORM-098).
-   - As built: a wave simulation in the scene's own WebGL2, no dependency; 4.1 s from the click to the bare sheet, with a
+   - As built: a wave simulation in the scene's own WebGL2, no dependency; 3.8 s from the click to the bare sheet, with a
      soft plink. The cursor's wake bends the prompt and the first ring washes it away. Enter and Space work too, and
      Reduced motion gets still water and a short fade (design/system/motion.md).
+   - At first a drop fell for 0.3 s before it hit. Morgan, the same day: "it should act like it hit the water right as
+     I click instead of me having to wait". So the press itself is the impact, and everything after it is 0.3 s sooner.

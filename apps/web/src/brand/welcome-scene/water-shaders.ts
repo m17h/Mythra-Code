@@ -1,7 +1,8 @@
 import { HEAD } from "./shaders.ts";
 
-/** How many drops can be in the air at once: the one that falls, and those it throws up. */
-export const DROPS = 10;
+/** How many drops the click throws up, and how many places can be hit in one step: its own, and theirs. */
+export const DROPS = 9;
+export const HITS = DROPS + 1;
 
 /** One step of the water: a height field that waves run over, as on a real pond.
  *  r: height, g: how fast it rises, ba: its slope. Lengths are CSS pixels. */
@@ -11,7 +12,7 @@ uniform float uCell, uMargin, uDt;
 uniform float uSpeed, uDrag, uThick;  // the waves' pace, how fast they die down, how fast the small ones do
 uniform vec4 uStick;                  // the stick's way through the water in this step
 uniform vec2 uStir;                   // how hard it pushes, how wide it is
-uniform vec4 uHits[${DROPS}];         // where, how hard, how wide
+uniform vec4 uHits[${HITS}];         // where, how hard, how wide
 out vec4 next;
 // Pushes down in the middle and up round it, so no water comes or goes.
 float push(float d, float wide) {
@@ -34,7 +35,7 @@ void main() {
   vec2 way = uStick.zw - uStick.xy;
   float along = clamp(dot(here - uStick.xy, way) / max(dot(way, way), 1e-4), 0.0, 1.0);
   v -= uStir.x * push(length(here - uStick.xy - way * along), uStir.y);
-  for (int i = 0; i < ${DROPS}; i++)
+  for (int i = 0; i < ${HITS}; i++)
     if (uHits[i].z != 0.0) v -= uHits[i].z * push(length(here - uHits[i].xy), uHits[i].w);
 
   float h = (c.r + uDt * v) * exp(-0.3 * uDt);
@@ -53,7 +54,7 @@ uniform float uCell, uMargin;
 uniform float uWaves, uDepth;         // how much of the waves is left, and of the water's own colour
 uniform vec4 uLabel;                  // where the words lie: a corner, and their size
 uniform vec3 uInk;
-uniform vec4 uWash;                   // where the drop hit, how far its first ring is, how much of the words shows
+uniform vec4 uWash;                   // where the click hit, how far its first ring is, how much of the words shows
 uniform vec4 uDrops[${DROPS}];        // where, how big, how high
 uniform float uDark;
 out vec4 colour;
@@ -98,7 +99,7 @@ vec3 under(vec2 px) {
   vec2 on = (px - uLabel.xy) / uLabel.zw;
   if (uWash.w > 0.0 && all(greaterThan(on, vec2(0.0))) && all(lessThan(on, vec2(1.0)))) {
     float a = texture(uWords, vec2(on.x, 1.0 - on.y)).a * uWash.w;
-    // The drop's first ring takes the words with it.
+    // The first ring takes the words with it.
     a *= smoothstep(-30.0, 70.0, distance(px, uWash.xy) - uWash.z);
     wet = mix(wet, uInk, a);
   }

@@ -1,4 +1,4 @@
-import { buildPond, FALLS, type Pond } from "./pond.ts";
+import { buildPond, type Pond } from "./pond.ts";
 import { buildScene, type Look, type Scene } from "./scene.ts";
 import { Soundtrack } from "./soundtrack.ts";
 import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
@@ -8,8 +8,8 @@ import type { Point } from "./water.ts";
 export interface Player {
   /** The user came to the window, or left it (`watched`): the clock runs only while they're there. */
   sync(): void;
-  /** Lets a drop fall there (CSS pixels from the canvas's bottom left; its middle without a place). The
-   *  scene plays once its rings are gone. */
+  /** Hits the water there, at once (CSS pixels from the canvas's bottom left; its middle without a
+   *  place). The scene plays once the rings are gone. */
   start(at?: Point): void;
   /** The app's colours or fonts changed: what stands still is drawn again. */
   repaint(): void;
@@ -32,7 +32,7 @@ export interface PlayerOptions {
   look: () => Look;
   /** The user has the window in front of them. */
   watched: () => boolean;
-  /** Reduced motion: still water, and no drop. */
+  /** Reduced motion: still water, and no splash. */
   reduced: boolean;
   /** It no longer waits for the user. */
   onStart: () => void;
@@ -237,16 +237,18 @@ export function play(options: PlayerOptions): Player | null {
   seen.observe(host);
   canvas.addEventListener("webglcontextlost", lost);
   run();
+  // After whoever has seen the scene went to its end, which needs no sound.
+  setTimeout(() => music.prepare());
 
   return {
     sync: run,
     start(at = [host.clientWidth / 2, host.clientHeight / 2]) {
       if (started || ended) return;
       begin();
-      // In the click itself, which is what a browser lets sound start on.
+      // In the press itself, which is what a browser lets sound start on.
       music.open();
-      pond?.drop(at);
-      if (pond && !reduced) music.drop(FALLS);
+      if (pond && !reduced) music.splash();
+      pond?.strike(at);
       run();
     },
     repaint() {

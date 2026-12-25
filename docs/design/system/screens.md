@@ -12,7 +12,7 @@ its start and the way on at its end, always in the same place. Each step has one
 and one thing to do.
 
 1. **Welcome.** The [welcome scene](#welcome-scene) over the whole window. It waits as still water that the cursor stirs, with
-   "Click anywhere to start" in its middle: a click anywhere, Enter or Space starts it. When it settles, the words appear in the clear
+   "Click anywhere to start" in its middle: a click anywhere, Enter or Space hits the water at once and starts it. When it settles, the words appear in the clear
    strip under the mark: "Welcome to Mythra Code", what it does in one line, **Get started** (key) and **Look around
    first**. Once started and until then there is nothing to press and no key does anything: the scene can't be skipped (Esc, Enter and the ×
    of a setup opened again work once it has settled). It plays only while the window is in front. Coming back with **Back**, or

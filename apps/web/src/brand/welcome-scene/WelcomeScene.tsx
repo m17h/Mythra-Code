@@ -28,7 +28,7 @@ const CONTROL = "button, a[href], input, select, textarea";
 
 /**
  * The welcome scene. It waits as still water that the pointer stirs (pond.ts), until a click anywhere, Enter
- * or Space lets a drop fall into it. Its rings run out over the window, and then: a flower is drawn in pencil and coloured in, dances as in an old animated
+ * or Space hits it like a drop. The rings run out over the window, and then: a flower is drawn in pencil and coloured in, dances as in an old animated
  * film, turns real, and a bunch grows up round it. Seen from above, the bunch becomes the Mythra Code mark,
  * which then turns to autumn leaves, the grass they blow off, a circuit, a drawing and at last itself. 21.4 seconds, once; then it idles. It plays only
  * while the window is in front of the user, so whoever comes to it later still sees it from the
@@ -111,12 +111,22 @@ export function WelcomeScene({ onStart, onSettled, onPlayer }: WelcomeSceneProps
     // A screen reader reads the prompt, and what had the focus gets it back.
     const before = document.activeElement;
     el.querySelector("button")?.focus({ preventScroll: true });
+    // The water answers the press, not the release. A finger's press can't start sound yet, so that waits
+    // for its click, and so does the bar along the top, whose press may be the start of moving the window.
+    const down = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.button !== 0) return;
+      if (!(event.target instanceof Node) || !el.contains(event.target)) return;
+      // The prompt is gone by the time the browser moves the focus, which then stays where it was.
+      window.addEventListener("mousedown", (press) => press.preventDefault(), { once: true });
+      const box = el.getBoundingClientRect();
+      player.current?.start([event.clientX - box.left, box.bottom - event.clientY]);
+    };
     // Anywhere in the window, so also on the bar along its top.
     const click = (event: MouseEvent) => {
       const control = event.target instanceof Element ? event.target.closest(CONTROL) : null;
       if (control && !el.contains(control)) return;
       const box = el.getBoundingClientRect();
-      // A screen reader's click has no place, and falls in the middle.
+      // A screen reader's click has no place, and hits the middle.
       const placed = event.detail > 0;
       player.current?.start(
         placed ? [event.clientX - box.left, box.bottom - event.clientY] : undefined,
@@ -131,9 +141,11 @@ export function WelcomeScene({ onStart, onSettled, onPlayer }: WelcomeSceneProps
       event.preventDefault();
       player.current?.start();
     };
+    window.addEventListener("pointerdown", down);
     window.addEventListener("click", click);
     window.addEventListener("keydown", key);
     return () => {
+      window.removeEventListener("pointerdown", down);
       window.removeEventListener("click", click);
       window.removeEventListener("keydown", key);
       if (before instanceof HTMLElement) before.focus({ preventScroll: true });
