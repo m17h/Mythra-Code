@@ -11,9 +11,10 @@ in one plane: the mark and the steps along the top, one centred step, and a bar 
 its start and the way on at its end, always in the same place. Each step has one heading, a line or two
 and one thing to do.
 
-1. **Welcome.** The [welcome scene](#welcome-scene) over the whole window. When it settles, the words appear in the clear
+1. **Welcome.** The [welcome scene](#welcome-scene) over the whole window. It waits as still water that the cursor stirs, with
+   "Click anywhere to start" in its middle: a click anywhere, Enter or Space starts it. When it settles, the words appear in the clear
    strip under the mark: "Welcome to Mythra Code", what it does in one line, **Get started** (key) and **Look around
-   first**. Until then there is nothing to press and no key does anything: the scene can't be skipped (Esc, Enter and the ×
+   first**. Once started and until then there is nothing to press and no key does anything: the scene can't be skipped (Esc, Enter and the ×
    of a setup opened again work once it has settled). It plays only while the window is in front. Coming back with **Back**, or
    with **Finish setting up** in the same window, opens on the settled scene. Someone who used Mythra before reads "Welcome to the
    new Mythra Code" and that it's been rebuilt; the scene is the same.
@@ -51,11 +52,14 @@ The last button is **Start your first thread** (**Start working** for someone wh
 [`#/dev/welcome-scene` in `pnpm dev:ui`, development builds only; `?bare` hides its controls]
 
 `<WelcomeScene onSettled={…} />` from `apps/web/src/brand/welcome-scene` fills its container: onboarding's first
-step gives it the whole window. It holds no text and no controls; the host puts its own over it.
+step gives it the whole window. Its one text and control is the prompt it waits with; the host puts its own over it later.
 
+- **The prompt:** "Click anywhere to start", `--fs-display`, medium, `--text-2`, in the middle, light and dark alike. Nothing
+  round it: no button shape, no icon, no hint about keys. The water draws it, so waves bend it; the page keeps the same words, unseen,
+  on a button the size of the window. `onStart` is called when the user has started it.
 - **Where to put words:** it ends with the mark 54% of the height, a little above the middle, so the bottom quarter is
   clear. Show them from `onSettled`, which is called once: at the end, or at once when the scene can't
-  play. The scene takes no clicks or keys, and nothing skips it.
+  play. Once started the scene takes no clicks or keys, and nothing skips it.
 - **Its edges are the window's own canvas** (`--bg-content`, whatever the theme), with a pool of warm light in the
   middle, so it has no frame. Light and dark can change while it plays.
 - What happens when: [motion.md](motion.md#the-welcome-scene).

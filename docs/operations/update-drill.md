@@ -37,18 +37,19 @@ as that version, and both the window and the tray are connected to it.
 After each step that opens the app, a step of its own checks that **the window shows its screen**, since a
 connected window can still be blank (PLATFORM-048):
 
-- **What it should show:** the welcome, playing, where 2.0 has no data yet (after 1.37.3 and after the fresh
-  install). Otherwise the main window, with the drill's project in the sidebar. The drill ends the first-run setup
+- **What it should show:** the welcome, where 2.0 has no data yet (after 1.37.3 and after the fresh
+  install): first waiting, with "Click anywhere to start" and without a sound or a click, then playing. The drill
+  starts it by pressing the prompt's button the way a screen reader does. Otherwise the main window, with the drill's project in the sidebar. The drill ends the first-run setup
   itself once it has made its thread.
 - **How it looks:** it takes two pictures of the window's own pixels, 0.7 seconds apart, and leaves out the edges,
-  where the window's buttons are. Something other than the background has to be drawn, and in the welcome something
+  where the window's buttons are. Something other than the background has to be drawn, and in the playing welcome something
   has to move. The screen's parts have to be there too, by the names a screen reader gets. The build is a normal
   one, with no debugging port.
-- **What it plays:** in the welcome, Windows' volume mixer has to show sound from the app's own processes, before
-  any click or key (PLATFORM-098). That's the installed build with its real browser arguments. On a PC without a
+- **What it plays:** once the welcome has started, Windows' volume mixer has to show sound from the app's own
+  processes (PLATFORM-098). That's the installed build with its real browser arguments. On a PC without a
   sound output the drill says so and goes on.
 - **In front:** if another program is in front, the drill opens the app a second time, which brings its window
-  forward as it does for a user. It never clicks or types in the page, because a click hid the bug this looks for.
+  forward as it does for a user. It clicks and types nothing in the page before its first screen was seen, because a click hid the bug this looks for.
 - **Which way it opened:** the line under the step says whether it opened behind another window. Only then does it
   prove PLATFORM-048, so keep another program in front (the terminal is enough).
 - **If it fails:** the step stops after a minute. Its log ends with what was missing at each look, and the picture in

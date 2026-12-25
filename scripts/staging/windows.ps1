@@ -317,6 +317,21 @@ switch ($Action) {
     [void] [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
     [Windows.UI.Notifications.ToastNotificationManager]::History.Clear($AppId)
   }
+  # Presses a button in the app's page by its name, as a screen reader does. Does nothing when it isn't there.
+  'begin' {
+    $main = [Screen]::Of($pids) | Where-Object { $_.Class -eq 'Tauri Window' } | Select-Object -First 1
+    if (!$main) { return }
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    try {
+      $element = [Windows.Automation.AutomationElement]::FromHandle([IntPtr] $main.Handle)
+      $name = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Button)
+      $kind = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+      $both = [Windows.Automation.AndCondition]::new($name, $kind)
+      $target = $element.FindFirst([Windows.Automation.TreeScope]::Descendants, $both)
+      if ($target) { $target.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    } catch [Windows.Automation.ElementNotAvailableException] { }
+  }
   # The app window's own pixels.
   'capture' {
     $main = [Screen]::Of($pids) | Where-Object { $_.Class -eq 'Tauri Window' } | Select-Object -First 1

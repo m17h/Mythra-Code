@@ -15,8 +15,8 @@ use crate::paths::log_line;
 /// What Windows would change in the page, switched off: with its "Animation effects" off, WebView2
 /// reports reduced motion and stops scrolling smoothly. Its language is the app's own too: the spelling
 /// checker and the right-click menu follow it (PLATFORM-045). The first argument is wry's own default,
-/// which setting any replaces. The welcome uses Web Audio before the first click. Keep the gesture
-/// requirement for media elements and sandboxed frames. See the WebView2 probe in PLATFORM-098.
+/// which setting any replaces. The last one lets Web Audio play without a click, but keeps the
+/// gesture requirement for media elements and sandboxed frames. See the WebView2 probe in PLATFORM-098.
 // quirk: PLATFORM-098
 #[cfg(windows)]
 pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \

@@ -1068,8 +1068,9 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 ### PLATFORM-098 — WebView2 suspends Web Audio on first launch
 - Status: active
 - Seen in: Windows 11, WebView2 159.0.4402.78, 2026-12-24
-- Symptom: On a fresh profile the welcome plays before any user gesture. A new AudioContext stays
-  suspended at zero and an audio element's play() rejects with NotAllowedError.
+- Symptom: On a fresh profile, before any user gesture, a new AudioContext stays suspended at zero and an audio
+  element's play() rejects with NotAllowedError. The welcome played that way until it waited for a click (I9). That
+  click is a gesture, so the welcome no longer depends on this.
 - Handling: Set `--autoplay-policy=user-gesture-required` in the Windows shell. This lets the top-level
   page use Web Audio. Media elements and sandboxed frames still need a gesture. The more permissive
   `no-user-gesture-required` also starts audio in the sandbox.
@@ -1078,7 +1079,7 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
   allow-scripts iframe. Both stayed at zero with the old arguments. With the new arguments the main
   context ran and the iframe stayed suspended even after resume(). See also `watched.test.tsx` for
   the separate check that playback waits until the user sees the window. `pnpm staging:drill` checks the
-  installed build: Windows' volume mixer shows sound from the app's processes, with no input to the page.
+  installed build: Windows' volume mixer shows sound from the app's processes, once the prompt is pressed.
 - Last known versions: WebView2 159.0.4402.78. WKWebView on macOS 27.0.1 needs nothing: Web Audio runs on first
   launch, before any input
 - Removal condition: The default settings let the welcome play on first launch without enabling audio in frames.

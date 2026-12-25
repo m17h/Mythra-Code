@@ -131,6 +131,7 @@ Enter by reflex allows nothing.
 
 | Keys | Does |
 | --- | --- |
+| Enter, Space ("Click anywhere to start") | start the welcome scene, with the drop in the middle |
 | Any key, while the welcome scene plays | nothing: it can't be skipped. The keys below work once it has settled |
 | Enter | the step's main button, unless focus is on another control |
 | Esc | leave a text field; else finish later (or close, when it was opened again) |

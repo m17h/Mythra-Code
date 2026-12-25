@@ -55,3 +55,6 @@
    says "Click anywhere to start". Moving the cursor stirs the surface like dragging a stick through a pond. A click
    drops a drop of water where the user clicked; its ripples spread outward until they're gone, and then the flower is
    sketched and onboarding begins. The click is also the gesture the soundtrack needs to play (PLATFORM-098).
+   - As built: a wave simulation in the scene's own WebGL2, no dependency; 4.1 s from the click to the bare sheet, with a
+     soft plink. The cursor's wake bends the prompt and the first ring washes it away. Enter and Space work too, and
+     Reduced motion gets still water and a short fade (design/system/motion.md).

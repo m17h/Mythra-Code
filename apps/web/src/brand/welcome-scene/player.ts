@@ -1,11 +1,18 @@
+import { buildPond, FALLS, type Pond } from "./pond.ts";
 import { buildScene, type Look, type Scene } from "./scene.ts";
 import { Soundtrack } from "./soundtrack.ts";
 import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
+import type { Point } from "./water.ts";
 
-/** Plays the scene on a canvas: its clock, its sharpness, and what it does when it can't keep up. */
+/** Plays the scene on a canvas, once the user has started it: its clock, its sharpness, and what it does when it can't keep up. */
 export interface Player {
   /** The user came to the window, or left it (`watched`): the clock runs only while they're there. */
   sync(): void;
+  /** Lets a drop fall there (CSS pixels from the canvas's bottom left; its middle without a place). The
+   *  scene plays once its rings are gone. */
+  start(at?: Point): void;
+  /** The app's colours or fonts changed: what stands still is drawn again. */
+  repaint(): void;
   /** Straight to the settled frame, which goes on idling: for someone who has seen it, and a computer
    *  that can't keep up. */
   finish(): void;
@@ -20,9 +27,15 @@ export interface Player {
 
 export interface PlayerOptions {
   host: HTMLElement;
+  /** The prompt, which waits with the water until `start`. */
+  label: HTMLElement;
   look: () => Look;
   /** The user has the window in front of them. */
   watched: () => boolean;
+  /** Reduced motion: still water, and no drop. */
+  reduced: boolean;
+  /** It no longer waits for the user. */
+  onStart: () => void;
   onSettled: () => void;
   /** The scene can't be shown on this computer any more: show something still instead. */
   onFail: () => void;
@@ -45,7 +58,8 @@ const HOPELESS_WINDOWS = 5;
 const IDLE_GAP_MS = 30;
 
 /** Null when there's no WebGL2, or only a software one, which couldn't play it. */
-export function play({ host, look, watched, onSettled, onFail }: PlayerOptions): Player | null {
+export function play(options: PlayerOptions): Player | null {
+  const { host, label, look, watched, reduced, onStart, onSettled, onFail } = options;
   const canvas = document.createElement("canvas");
   canvas.role = "img";
   canvas.ariaLabel = "Mythra Code";
@@ -59,6 +73,8 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
 
   const music = new Soundtrack();
   let scene: Scene;
+  let pond: Pond | null = null;
+  let started = false;
   let t = STARTS_AT;
   let held: number | null = null;
   let level = 0;
@@ -82,8 +98,24 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     scene.setShadowSize(shadow);
+    pond?.refresh();
   };
   const draw = (at: number) => scene.draw(at, canvas.width, canvas.height, look());
+
+  /** What there is to see now: the water while it's there, else the scene. */
+  const paint = () => {
+    if (pond && held === null) pond.draw(canvas.width, canvas.height, look());
+    else draw(held ?? t);
+  };
+  const drain = () => {
+    pond?.dispose();
+    pond = null;
+  };
+  const begin = () => {
+    if (started) return;
+    started = true;
+    onStart();
+  };
 
   const settle = () => {
     if (settled) return;
@@ -92,10 +124,12 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
   };
   const finish = () => {
     if (settled) return;
+    begin();
+    drain();
     music.dispose();
     t = Math.max(t, SETTLED_AT);
     settle();
-    if (!frame) draw(t);
+    if (!frame) paint();
     // It comes up from the canvas on its last frame, so it isn't a jolt.
     canvas.animate({ opacity: [0, 1] }, { duration: 320, easing: "ease-out" });
   };
@@ -112,14 +146,19 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     if (level < LEVELS.length - 1) {
       level = mean > HOPELESS_MS ? LEVELS.length - 1 : level + 1;
       fit();
-    } else if (mean > HOPELESS_MS && ++hopeless >= HOPELESS_WINDOWS) finish();
+    } else if (!pond && mean > HOPELESS_MS && ++hopeless >= HOPELESS_WINDOWS) finish();
   };
 
   const tick = (now: number) => {
     frame = 0;
     const elapsed = last ? now - last : 0;
     last = now;
-    if (held === null) {
+    if (pond && held === null) {
+      pond.step(elapsed);
+      if (elapsed > 0 && elapsed < 1000) watch(elapsed);
+      // The bare sheet is where the scene's clock starts.
+      if (pond.over()) drain();
+    } else if (held === null) {
       // A long gap (another window, a stall) holds the scene where it was instead of jumping it on.
       t += Math.min(elapsed, 50) / 1000;
       if (!settled && elapsed > 0 && elapsed < 1000) watch(elapsed);
@@ -129,12 +168,13 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     }
     if (!settled || held !== null || now - drawn >= IDLE_GAP_MS) {
       drawn = now;
-      draw(held ?? t);
+      paint();
     }
     run();
   };
   const run = () => {
-    const wanted = !ended && onScreen && watched();
+    const moving = started || (!!pond && !pond.still());
+    const wanted = !ended && onScreen && watched() && moving;
     if (wanted && !frame) frame = requestAnimationFrame(tick);
     if (wanted) return;
     music.pause();
@@ -145,8 +185,10 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
 
   const resized = new ResizeObserver(() => {
     fit();
+    // The words have moved, even if the canvas is no bigger.
+    pond?.refresh();
     // Resizing clears a canvas; drawing now keeps it from flashing.
-    draw(held ?? t);
+    paint();
   });
   const seen = new IntersectionObserver((entries) => {
     onScreen = entries.at(-1)?.isIntersecting ?? true;
@@ -156,6 +198,7 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     if (ended) return;
     ended = true;
     music.dispose();
+    drain();
     run();
     resized.disconnect();
     seen.disconnect();
@@ -176,7 +219,15 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
     // A program is checked the first time it's used: a driver that refuses one is found here, and the
     // bunch's are ready before the drawing needs them.
     draw(0);
-    draw(t);
+    pond = buildPond({
+      gl,
+      host,
+      label,
+      reduced,
+      drawPaper: () => draw(STARTS_AT),
+      onStir: () => run(),
+    });
+    paint();
   } catch (error) {
     console.error("The welcome scene couldn't start", error);
     dispose();
@@ -189,12 +240,26 @@ export function play({ host, look, watched, onSettled, onFail }: PlayerOptions):
 
   return {
     sync: run,
+    start(at = [host.clientWidth / 2, host.clientHeight / 2]) {
+      if (started || ended) return;
+      begin();
+      // In the click itself, which is what a browser lets sound start on.
+      music.open();
+      pond?.drop(at);
+      if (pond && !reduced) music.drop(FALLS);
+      run();
+    },
+    repaint() {
+      pond?.refresh();
+      if (!frame) paint();
+    },
     finish,
     dispose,
     hold(at) {
       held = at;
       if (at !== null) music.pause();
-      if (!frame) draw(at ?? t);
+      if (!frame) paint();
+      run();
     },
     measure(at) {
       const start = performance.now();

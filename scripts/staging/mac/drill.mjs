@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { until } from "../app.mjs";
-import { mainWindow, missing, WELCOME } from "../drawn.mjs";
+import { mainWindow, missing, PROMPT, WAITING, WELCOME } from "../drawn.mjs";
 import * as engine from "../engine.mjs";
 import { diskImage, manifestFor, workDir } from "../kit.mjs";
 import * as app from "./app.mjs";
@@ -33,6 +33,8 @@ export async function drill({ steps, feed, legacy, versions: [FIRST, SECOND, THI
         const wrong = missing(screen, now);
         if (wrong.length === 0) return now;
         step.log.write(`\nmissing: ${wrong.join(", ")}\n`);
+        if (screen === WELCOME && now?.inFront && now.names.includes(PROMPT))
+          await app.begin(PROMPT, step);
         if (now && !now.inFront) {
           behind = true;
           await app.open(step);
@@ -70,7 +72,8 @@ export async function drill({ steps, feed, legacy, versions: [FIRST, SECOND, THI
     return updated(FIRST, step);
   });
   note(`shell ${first.shell.pid}, engine ${first.engine.pid}, window and shell connected`);
-  await drawn(FIRST, WELCOME, "1-updated-from-1x");
+  await drawn(FIRST, WAITING, "1-updated-from-1x");
+  await drawn(FIRST, WELCOME, "1-updated-from-1x-plays");
   const apart = "2.0's window has files of its own, not 1.x's";
   await steps.task(apart, MIN, (step) => until(data.windowsApart, step));
   note(data.ownWindow);
@@ -171,7 +174,8 @@ export async function drill({ steps, feed, legacy, versions: [FIRST, SECOND, THI
     return now;
   });
   note(`shell ${clean.shell.pid}, engine ${clean.engine.pid}, no projects`);
-  await drawn(`${THIRD}, installed fresh,`, WELCOME, "9-fresh-install");
+  await drawn(`${THIRD}, installed fresh,`, WAITING, "9-fresh-install");
+  await drawn(`${THIRD}, installed fresh,`, WELCOME, "9-fresh-install-plays");
 
   await steps.task("remove the staging app", 3 * MIN, async (step) => {
     await app.removeEverything(step);
