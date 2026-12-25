@@ -11,6 +11,7 @@ import { HELLO, isMethod, METHOD_NAMES, paramsSchema, resultSchema } from "./reg
 import { HelloParams, HelloResult, JsonRpcFailure, JsonRpcRequest, JsonRpcSuccess } from "./rpc.ts";
 import {
   ShellCaptionLayout,
+  ShellEngineWait,
   ShellError,
   ShellNavigate,
   ShellUpdates,
@@ -140,6 +141,7 @@ describe(`wire fixtures v${PROTOCOL_VERSION}`, () => {
     expectParses(ShellNavigate, readJson(join(current, "shell", "navigate.json")), "navigate");
     expectParses(ShellError, readJson(join(current, "shell", "error.json")), "shell error");
     expectParses(ShellWindowState, readJson(join(current, "shell", "window.json")), "window");
+    expectParses(ShellEngineWait, readJson(join(current, "shell", "engine-wait.json")), "wait");
     expectParses(ShellCaptionLayout, readJson(join(current, "shell", "caption.json")), "caption");
     expectParses(ShellWindowMode, readJson(join(current, "shell", "mode.json")), "mode");
     expectParses(ShellUpdates, readJson(join(current, "shell", "updates.json")), "updates");

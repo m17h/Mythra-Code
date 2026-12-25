@@ -626,11 +626,16 @@ decisions (an `unresolved` turn, a held queue) do not keep the engine alive; the
 | --- | --- | --- |
 | B1 | Read `engine.json`; `GET /health` | — |
 | B2 | Health ok, same version, `ready` | **attach**: ticket → `hello` |
-| B3 | Health ok, older version | `POST /admin/drain(wait)`; show "Updating engine — waiting for N runs"; wait until the PID from `engine.json` exits **and** its exe path and start time match (verified); then B5 |
+| B3 | Health ok, older version | `POST /admin/drain(wait)`; wait for it as in B8; done when the PID from `engine.json` exits **and** its exe path and start time matched (verified); then B5 |
 | B4 | Health ok, newer version | show "This window is older than the running engine" and connect only if `hello` negotiates a version; never stop the newer engine |
 | B5 | No health response, or no `engine.json` | spawn the engine detached from the window (no console, own process group, null stdio, redacted rotating log); poll `/health` up to 10 s |
 | B6 | Spawned engine exits `LOCKED` | another start won the race: back to B1 |
-| B7 | Lock held but `/health` never answers within 10 s | show "Engine not responding" with **Restart engine**, which terminates only the verified PID from `engine.json` |
+| B7 | The PID is verified but nothing answers for 10 s | the page says that the engine doesn't answer and to restart the computer if it stays like this, with **Retry now**. The shell goes on asking, and never ends that process |
+| B8 | Health ok, `draining` or `stopping` (Quit › Wait, and the app opened again) | wait for its verified exit, then B5. No limit of the shell's own: the engine has one (E9). The page says "Finishing the last session's work…" with the engine's `activeWork`, asked every second |
+
+What B7 and B8 wait for goes to the page as `ShellEngineWait` (`packages/protocol/src/shell.ts`), an event and a
+command, so the banner shows what the shell reports. Closing the window or quitting during B8 ends the wait and the
+shell at once. The old engine hears nothing of it and goes on, and no new one starts (PLATFORM-112).
 
 Tray **Quit** asks: **Wait for running work** (`drain(wait)`, then quit shell), **Stop it** (`drain(stop)`),
 **Leave it running** (quit shell only; the engine sets `background` until idle).

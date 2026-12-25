@@ -14,12 +14,12 @@ use std::time::{Duration, Instant};
 use crate::engine_http::{self, EngineJson, cmp_version, read_engine_json};
 use crate::paths::{Sidecars, log_line};
 use crate::process::{self, Owned};
+use crate::waiting::{self, EngineWait, Host, LEAVING};
 
 /// The engine's exit code when another engine holds the singleton (lifecycle.md E2).
 const EXIT_LOCKED: i64 = 3;
 const LOCK_WAIT: Duration = Duration::from_secs(15);
 const START_WAIT: Duration = Duration::from_secs(10);
-const DRAIN_WAIT: Duration = Duration::from_secs(60);
 
 enum Probe {
     /// B2 (or B4: a newer engine is used as is; `hello` negotiates the protocol).
@@ -38,12 +38,13 @@ pub fn attach_or_start(
     home: &Path,
     sidecars: &Sidecars,
     version: &str,
+    host: &Host,
 ) -> Result<EngineJson, String> {
     let started = Instant::now();
     std::fs::create_dir_all(home).map_err(|e| format!("create {}: {e}", home.display()))?;
-    let _lock = take_lock(&home.join("bootstrap.lock"))?;
+    let _lock = take_lock(&home.join("bootstrap.lock"), host)?;
     for _round in 0..3 {
-        match probe(home, version) {
+        match probe(home, version, host) {
             Probe::Attach(info) => {
                 log_line(
                     home,
@@ -61,14 +62,20 @@ pub fn attach_or_start(
                     &format!("engine {} is older than {version}: draining", info.version),
                 );
                 engine_http::drain(&info, "wait")?;
-                wait_exit(&info, DRAIN_WAIT)?;
+                wait_exit(&info, host)?;
             }
-            Probe::WaitExit(info) => wait_exit(&info, DRAIN_WAIT)?,
+            Probe::WaitExit(info) => wait_exit(&info, host)?,
             Probe::Unresponsive(info) => {
+                (host.say)(Some(EngineWait::NotAnswering));
                 return Err(format!("Engine not responding (pid {}).", info.pid));
             }
             Probe::Nothing => {}
         }
+        // Also after a wait: an engine started now would outlive the app that's quitting.
+        if (host.leaving)() {
+            return Err(LEAVING.into());
+        }
+        (host.say)(None);
         match spawn_and_wait(home, sidecars)? {
             Some(info) => {
                 log_line(
@@ -83,7 +90,7 @@ pub fn attach_or_start(
     Err("could not start or attach to the engine".into())
 }
 
-fn take_lock(path: &Path) -> Result<File, String> {
+fn take_lock(path: &Path, host: &Host) -> Result<File, String> {
     let file = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -95,7 +102,9 @@ fn take_lock(path: &Path) -> Result<File, String> {
     loop {
         match file.try_lock() {
             Ok(()) => return Ok(file),
-            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+            Err(std::fs::TryLockError::WouldBlock)
+                if Instant::now() < deadline && !(host.leaving)() =>
+            {
                 sleep(Duration::from_millis(20))
             }
             Err(e) => return Err(format!("bootstrap lock: {e}")),
@@ -103,7 +112,7 @@ fn take_lock(path: &Path) -> Result<File, String> {
     }
 }
 
-fn probe(home: &Path, version: &str) -> Probe {
+fn probe(home: &Path, version: &str, host: &Host) -> Probe {
     let Some(info) = read_engine_json(home) else {
         return Probe::Nothing;
     };
@@ -115,7 +124,9 @@ fn probe(home: &Path, version: &str) -> Probe {
     let health = loop {
         match engine_http::health(&info, Duration::from_secs(1)) {
             Ok(h) => break h,
-            Err(_) if Instant::now() < deadline => sleep(Duration::from_millis(100)),
+            Err(_) if Instant::now() < deadline && !(host.leaving)() => {
+                sleep(Duration::from_millis(100))
+            }
             Err(_) => return Probe::Unresponsive(info),
         }
     };
@@ -128,18 +139,15 @@ fn probe(home: &Path, version: &str) -> Probe {
     }
 }
 
-fn wait_exit(info: &EngineJson, limit: Duration) -> Result<(), String> {
-    let deadline = Instant::now() + limit;
-    while process::engine_alive(info.pid, &info.process_started_at, &info.exe_path) {
-        if Instant::now() >= deadline {
-            return Err(format!(
-                "Engine (pid {}) is still finishing its work.",
-                info.pid
-            ));
-        }
-        sleep(Duration::from_millis(50));
-    }
-    Ok(())
+fn wait_exit(info: &EngineJson, host: &Host) -> Result<(), String> {
+    let started = Instant::now();
+    waiting::until_gone(
+        || process::engine_alive(info.pid, &info.process_started_at, &info.exe_path),
+        || engine_http::status(info).ok().map(|s| s.active_work),
+        host,
+        || started.elapsed(),
+        sleep,
+    )
 }
 
 /// B5: start the engine through the trampoline, then poll `engine.json` and `/health` every

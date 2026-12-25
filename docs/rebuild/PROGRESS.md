@@ -4342,3 +4342,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     theirs with the row they make. `mythra_task_cancel` and `mythra_followup_cancel` do nothing the second time.
   - **The Git LFS push test** (`github/network.test.ts`) commits the pointer itself instead of through Git LFS, which
     started some 20 Gits: about 4.2 s instead of 5.1 to 6.1 on its own. The rest is the push and the clone it guards.
+- **Opened again after Quit › Wait (2026-12-24, Opus 5.6 agent; from the reconnect bug hunt).** Reproduced in the real
+  window (the perf shell on an engine with fake agents): over a minute with no reason given, and a close that did
+  nothing until the old engine was gone. Now the banner says what the app waits for, the app goes on by itself, and
+  closing takes under 0.1 s and leaves that engine alone (PLATFORM-112, lifecycle.md §10.2 B7 and B8, 0022's follow-up).
+  - **An update meanwhile** counts the old engine's agents too, so it asks before it waits for them or stops them.

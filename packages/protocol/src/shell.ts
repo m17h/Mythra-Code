@@ -14,6 +14,8 @@ export const SHELL_EVENTS = {
   navigate: "mythra:navigate",
   /** Payload `ShellWindowState`, each time it changes. */
   window: "mythra:window",
+  /** Payload `ShellEngineWait` or null, each time it changes. */
+  engineWait: "mythra:engine-wait",
 } as const;
 
 /**
@@ -54,6 +56,8 @@ export type ShellNavigate = z.infer<typeof ShellNavigate>;
 export const SHELL_COMMANDS = {
   /** No args; returns the engine connection and a single-use ticket. */
   engineConnection: "engine_connection",
+  /** No args; returns `ShellEngineWait`, or null when no start is held up. */
+  engineWait: "shell_engine_wait",
   /**
    * Args `ShellActiveThread`. Call on every route change, with `null` when no thread is shown. The
    * shell doesn't notify about the thread the focused window shows.
@@ -131,6 +135,18 @@ export const SHELL_COMMANDS = {
    */
   windowMode: "shell_window_mode",
 } as const;
+
+/**
+ * What holds up the start of this session's engine: the last one, which there's only one of at a time.
+ * `engineConnection` answers once it's over.
+ */
+export const ShellEngineWait = z.discriminatedUnion("state", [
+  /** It goes on until its work is done (Quit › Wait), then the app does. As it reports it itself. */
+  z.object({ state: z.literal("finishing"), activeWork: z.int().min(0) }),
+  /** It runs and answers nothing. Only the end of its process helps. */
+  z.object({ state: z.literal("notAnswering") }),
+]);
+export type ShellEngineWait = z.infer<typeof ShellEngineWait>;
 
 /** The main window: whether it's open, and what the app-drawn caption buttons need. */
 export const ShellWindowState = z.object({

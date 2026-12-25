@@ -23,7 +23,7 @@ use tauri_plugin_updater::{Error, Update, UpdaterExt};
 use crate::engine::Engine;
 use crate::paths::log_line;
 use crate::watch::Watch;
-use crate::{engine_http, installer, notify, tray};
+use crate::{installer, notify, tray};
 
 const FIRST_CHECK: Duration = Duration::from_secs(1);
 const RECHECK: Duration = Duration::from_secs(6 * 60 * 60);
@@ -274,10 +274,7 @@ fn download(app: &AppHandle, update: &Update) -> Result<Vec<u8>, String> {
 
 /// How to drain the engine and for how long, asking when it's working. `None`: the user cancelled.
 fn how_to_stop(app: &AppHandle, engine: &Engine) -> Option<(&'static str, Duration)> {
-    let active = engine
-        .cached()
-        .and_then(|info| engine_http::status(&info).ok())
-        .map_or(0, |s| s.active_work);
+    let active = engine.active_work();
     if active == 0 {
         // Nothing runs, so the engine exits at once. Work that starts meanwhile still finishes.
         return Some(("wait", WAIT_LIMIT));

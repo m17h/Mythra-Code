@@ -34,3 +34,16 @@
 10. **I8 · The sidebar as the inbox, as a setting** (Morgan, 2026-12-24). The Inbox stays as it is. A setting, off
    by default, makes the sidebar itself work like an inbox-style sidebar: threads show up there when they need the
    user or finished unseen, and fold away while they work.
+
+## Follow-up: opened again after Quit › Wait (2026-12-24, an agent's decision)
+
+- **The app waits, and says so.** There's one engine at a time, so a window opened while the last session's engine
+  still works says "Finishing the last session's work…" with how many agents or commands are at work, as that engine
+  reports it. It goes on by itself when they're done. It used to give up after a minute; now it waits for as long as
+  that engine answers.
+- **An engine that doesn't answer** is said to be just that, with what to do: retry, or restart the computer. The app
+  never ends a process it didn't start.
+- **Closing the window just closes it.** The user has already told that engine to finish, so nothing is asked again
+  and nothing is stopped. The next window waits again if it has to.
+- **Not added:** stopping that work, or answering its questions, from the waiting window. An agent that asks for
+  something after Quit › Wait can't be answered, so it holds the app up until the engine's own limit of an hour.

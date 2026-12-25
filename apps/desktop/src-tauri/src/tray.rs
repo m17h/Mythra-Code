@@ -251,8 +251,9 @@ pub fn quit_from_menu(app: &AppHandle) {
 
 fn close_window(app: &AppHandle) {
     let engine = app.state::<Engine>();
-    // No engine known: there's nothing to stop.
-    let Some(info) = engine.cached() else {
+    // No engine: there's nothing to stop. The last session's may still be finishing its work, as the
+    // user told it to, and goes on without us.
+    let Some(info) = engine.when_quitting() else {
         return app.exit(0);
     };
     let active = engine_http::status(&info).map_or(0, |s| s.active_work);
@@ -331,7 +332,7 @@ fn quit_app(app: &AppHandle) {
     // The dialog blocks, so never on the main thread.
     std::thread::spawn(move || {
         let engine = app.state::<Engine>();
-        let info = engine.cached();
+        let info = engine.when_quitting();
         let active = info
             .as_ref()
             .and_then(|i| engine_http::status(i).ok())

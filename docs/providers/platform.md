@@ -1244,3 +1244,22 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Windows 11 (10.0.26300), tao 0.38.0
 - Removal condition: tao or Tauri sets the overlay again on `TaskbarButtonCreated`.
 - Source: tao src/platform_impl/windows/window.rs, `set_overlay_icon`
+
+### PLATFORM-112 — Opened again after Quit › Wait, the app was silent for a minute and wouldn't close
+- Status: active
+- Seen in: Windows 11 (10.0.26300), 2026-12-24
+- Symptom: after Quit › Wait the old engine goes on until its agents are done, and there's one engine at a time. A
+  shell started meanwhile waited up to 60 s for it, holding the lock on its engine: the page loaded with no reason
+  given, then said "Lost the engine". Closing the window took that lock too, so nothing happened until the old
+  engine was gone (17.8 s in the test), and by then the shell had started a new engine it was about to leave behind.
+- Handling: the shell waits for as long as that engine answers `/admin/status`, and tells the page what for
+  (`ShellEngineWait`, `apps/desktop/src-tauri/src/waiting.rs`). An engine that answers nothing for 10 s is said to be
+  unresponsive, and is asked again. A start has a lock of its own (`Engine::starting`), and quitting ends the wait
+  before it takes that lock. The old engine is never told anything.
+- Proof: `waiting.rs`'s tests and `apps/web/src/frame/EngineBanner.test.tsx`. By hand, with the real window and an
+  engine draining with two agents at work: the reason is there about 1 s after opening, closing takes under 0.1 s and
+  the old engine goes on, and the app goes on by itself when that engine ends. With that engine's process frozen for
+  20 s: "doesn't answer", then the count again.
+- Last known versions: Windows 11 (10.0.26300), Tauri 2.13.1
+- Removal condition: Never.
+- Source: the reconnect bug hunt of 2026-12-24
