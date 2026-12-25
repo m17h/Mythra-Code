@@ -41,7 +41,7 @@ export async function finishKeep(
   };
   const free = async (s: ThreadStep) => {
     const c = s.view.checkout;
-    if (c) await releaseGitOp(s, core.store, c, "keep", (id) => core.wakeLeaseWaiters(id));
+    if (c) await releaseGitOp(s, core.store, c, ctx.cmd.id, (id) => core.wakeLeaseWaiters(id));
   };
 
   const { path, unfinished } = (

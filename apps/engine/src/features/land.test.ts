@@ -36,6 +36,15 @@ it("lands on the branch the task started from, whatever is checked out by then",
   // Not trusted, as a fresh clone: no check runs, which mustn't stop it.
   const expectRev = await h.rev("projects", projectId);
   await h.ok("project.trust", { projectId, trusted: false }, { expectRev });
+  // Files Keep left uncommitted in the attempt's folder: Land names them and what to do, and leaves them.
+  writeFileSync(join(a.dir, "mine.txt"), "there before the task\n");
+  const { blocked } = await preview(a.threadId);
+  expect(blocked).toContain("mine.txt");
+  expect(blocked).toContain(`Stash them in ${a.dir} (git stash -u)`);
+  await expect(land(a.threadId, "merge")).rejects.toThrow(/mine\.txt/);
+  expect(readFileSync(join(a.dir, "mine.txt"), "utf8")).toBe("there before the task\n");
+  git(a.dir, "stash", "push", "-q", "-u");
+  expect((await preview(a.threadId)).blocked).toBeNull();
   await land(a.threadId, "merge");
   await settled(a.threadId, "landed");
   expect(git(h.projectDir, "show", "main:new.txt")).toBe("from the attempt");
@@ -60,6 +69,16 @@ it("stops on a conflict before anything changes: both branches and both folders 
   expect(readFileSync(join(h.projectDir, "notes.txt"), "utf8")).toBe("from main\n");
   expect((await snap(a.threadId)).checkout?.lease.state).toBe("free");
   expect((await landNotices(a.threadId)).at(-1)).toMatch(/Nothing was changed\.$/);
+
+  // Another Land that holds the checkout now is freed by itself only, never by one of the same kind.
+  const threadId = a.threadId as never;
+  await h.host.lease({ threadId, op: { type: "acquireGitOp", op: "land", opId: "lnd_other" } });
+  const freed = async (holderId: string) => {
+    await h.host.lease({ threadId, op: { type: "release", holderId } });
+    return (await snap(a.threadId)).checkout?.lease.state;
+  };
+  expect(await freed(l.id)).toBe("held");
+  expect(await freed("lnd_other")).toBe("free");
 });
 
 it("runs the checks first: a failure stops it with main untouched; then it lands and cleans up, though the engine drains", async () => {

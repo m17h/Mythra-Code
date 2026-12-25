@@ -178,6 +178,7 @@ describe("hand-off", () => {
     expect(source.queue).toEqual([]);
     const out = source.items.at(-1);
     expect(out).toMatchObject({ type: "notice", notice: "handoffOut" });
+    expect(out?.type === "notice" && out.text).toContain("Its queued message is in the briefing");
     expect(out?.type === "notice" && out.refs).toEqual([{ type: "thread", id: next }]);
     expect(code(await h.dispatch("turn.send", { threadId, input: { text: "more" } }))).toBe(
       "INVALID_STATE",

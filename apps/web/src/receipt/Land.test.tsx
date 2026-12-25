@@ -3,7 +3,8 @@
 // run: a double click on the start button sends one `land.start`, at the preview and thread
 // revision on screen; a refusal shows the engine's reason and nothing is sent again on its own;
 // with gh signed out the pull request choice is unavailable with gh's reason while merging stays
-// open.
+// open. Files in the attempt's folder that block it can be looked at again once the user moved them, and a
+// pull request the browser can't open gives its link instead.
 import type { MythraClient } from "@mythra/client";
 import {
   connectToFake,
@@ -18,6 +19,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
 import { until } from "../testing/until.ts";
 import { LandDialog } from "./Land.tsx";
+import { LandStatus } from "./LandStatus.tsx";
 import { useLand } from "./useLand.ts";
 
 const kept = makeThread({
@@ -182,4 +184,60 @@ it("offers the pull request as unavailable with gh's reason, and merging stays o
   expect(document.body.textContent).toContain("The GitHub CLI isn't signed in to github.com.");
   expect(document.body.textContent).toContain("Runs first: Typecheck, Unit tests.");
   expect(button("Merge into main")?.disabled).toBe(false);
+});
+
+it("looks again after the user stashed the files in the way, and then it can land", async () => {
+  await showLoaded();
+  engine.handle("land.preview", () => ({
+    ...preview(2),
+    blocked: "The attempt's folder has files that aren't in the kept commit.",
+    dirty: ["a.txt", "b.txt", "c.txt", "d.txt"],
+  }));
+  await act(async () => button("load")?.click());
+  await until(() => button("Look again") !== undefined);
+  expect(button("Merge into main")?.disabled).toBe(true);
+  expect(document.body.textContent).toContain("d.txt");
+  engine.handle("land.preview", () => preview(3));
+  await act(async () => button("Look again")?.click());
+  await until(() => button("Merge into main")?.disabled === false);
+  expect(button("Look again")).toBeUndefined();
+});
+
+it("says why the pull request didn't open in the browser, and gives its link to copy", async () => {
+  const url = "https://github.com/acme/web/pull/4";
+  const at = "2026-12-24T10:00:00.000Z";
+  const thread = {
+    ...kept,
+    land: {
+      id: "lnd_1",
+      mode: "pr" as const,
+      target: "main",
+      state: "prOpen" as const,
+      step: null,
+      source: kept.keptCommit ?? "",
+      pr: { state: "open" as const, repo: "acme/web", base: "main", number: 4, url },
+      startedAt: at,
+      updatedAt: at,
+    },
+  };
+  engine.handle("host.openUrl", () => {
+    throw new FakeRpcError("INVALID_STATE", "couldn't start rundll32.exe");
+  });
+  await act(() => waitFor(client, (s) => s.connection.phase === "ready"));
+  await act(async () => {
+    root.render(
+      <EngineContext value={client}>
+        <LandStatus thread={thread} />
+      </EngineContext>,
+    );
+  });
+  await act(async () => button("Open pull request")?.click());
+  await until(() => document.body.querySelector("[role=alert]") !== null);
+  expect(document.body.querySelector("[role=alert]")?.textContent).toContain("rundll32.exe");
+  expect(document.body.textContent).toContain(url);
+  expect(button("Copy link")).toBeDefined();
+
+  engine.handle("host.openUrl", () => ({}));
+  await act(async () => button("Open pull request")?.click());
+  expect(document.body.querySelector("[role=alert]")).toBeNull();
 });

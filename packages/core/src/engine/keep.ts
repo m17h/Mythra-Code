@@ -185,14 +185,14 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
   } catch (err) {
     await actor.step(async (s) => {
       const c = s.view.checkout;
-      if (c) await releaseGitOp(s, core.store, c, "keep", (id) => core.wakeLeaseWaiters(id));
+      if (c) await releaseGitOp(s, core.store, c, ctx.cmd.id, (id) => core.wakeLeaseWaiters(id));
     });
     throw fromGitError(err);
   }
   const unfinished =
     indexReset || !x.head.head ? null : { commit, parent: x.head.head, staged: staged ?? "" };
   const r = await actor.step(
-    (s) => record(core, s, { commit, branch, stale, unfinished, lock, held }),
+    (s) => record(core, s, { opId: ctx.cmd.id, commit, branch, stale, unfinished, lock, held }),
     ctx.cmd,
   );
   return { tx: r.tx, commit: r.commit };
@@ -203,6 +203,7 @@ async function record(
   core: EngineCore,
   s: ThreadStep,
   o: {
+    opId: string;
     commit: string;
     branch: string | null;
     stale: boolean;
@@ -212,7 +213,7 @@ async function record(
   },
 ): Promise<void> {
   const c = s.view.checkout;
-  if (c) await releaseGitOp(s, core.store, c, "keep", (id) => core.wakeLeaseWaiters(id));
+  if (c) await releaseGitOp(s, core.store, c, o.opId, (id) => core.wakeLeaseWaiters(id));
   const branch = o.branch ?? c?.branch ?? "HEAD";
   s.view.thread = {
     ...s.thread,

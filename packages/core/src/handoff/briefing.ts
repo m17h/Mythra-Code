@@ -1,12 +1,12 @@
 // The hand-off briefing (product.md §2.12): Markdown rendered from the source's facts in a fixed
 // order, sorted by code unit, with no clock and no locale, so the same facts give byte-identical
 // text. Every part has a bound, and whatever is cut says how much.
-import type { HandoffSectionId, Item, Request } from "@mythra/protocol";
+import type { HandoffSectionId, Item, QueueEntry, Request } from "@mythra/protocol";
 import { messageText } from "@mythra/provider-kit";
 import type { Standing } from "../criteria/read.ts";
 import type { CheckFact, RunFact, SourceFacts } from "./facts.ts";
 
-/** The whole briefing, in UTF-16 code units (about 6k tokens). */
+/** The whole briefing but its queued messages, in UTF-16 code units (about 6k tokens). */
 export const MAX_BRIEFING = 24_000;
 const MAX_GOAL = 6_000;
 const MAX_CRITERIA = 30;
@@ -17,7 +17,8 @@ const MAX_CHECKS = 30;
 const MAX_LIST = 10;
 const MAX_SUMMARY = 2_000;
 const MAX_MESSAGE = 2_000;
-const MAX_QUEUED = 1_000;
+/** All the queued messages together: they're the user's words, so they're whole or not there. */
+export const MAX_QUEUED = 12_000;
 const MAX_EXCERPT = 2_000;
 
 export interface Briefing {
@@ -66,9 +67,10 @@ export function renderBriefing(f: SourceFacts): Briefing {
     return { id, title, included: lines !== null };
   });
   const text = `${parts.join("\n\n")}\n`;
-  if (text.length <= MAX_BRIEFING) return { text, sections };
-  const end = safeEnd(text, MAX_BRIEFING);
-  const cut = `${text.slice(0, end)}\n\n… [Briefing cut at ${MAX_BRIEFING} characters; ${text.length - end} more left out.]\n`;
+  const max = MAX_BRIEFING + queuedLines(f.view.queue).join("\n").length;
+  if (text.length <= max) return { text, sections };
+  const end = safeEnd(text, max);
+  const cut = `${text.slice(0, end)}\n\n… [Briefing cut at ${max} characters; ${text.length - end} more left out.]\n`;
   return { text: cut, sections };
 }
 
@@ -200,12 +202,60 @@ function state(f: SourceFacts): string[] | null {
   const queued = f.view.queue;
   if (queued.length > 0) {
     out.push("- Messages queued on the previous thread that were never sent:");
-    const lines = queued.map((q, i) =>
-      indent(`${i + 1}. ${clip(norm(messageText(q.input)), MAX_QUEUED)}`, "   "),
-    );
-    out.push(...list(lines, MAX_LIST, "queued messages"));
+    out.push(...queuedLines(queued));
   }
   return out.length ? out : null;
+}
+
+type Queued = Pick<QueueEntry, "input">;
+
+/** Whole messages in their order until one doesn't fit; then how many are missing. */
+function queuedLines(queue: readonly Queued[]): string[] {
+  const lines: string[] = [];
+  let left = MAX_QUEUED;
+  for (const [i, q] of queue.entries()) {
+    const line = indent(queuedText(q, i), "   ");
+    left -= line.length;
+    if (left < 0) {
+      const n = queue.length - i;
+      lines.push(
+        `… and ${plural(n, "queued message")} too long to fit here. Ask the user for ${n === 1 ? "it" : "them"}.`,
+      );
+      break;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function queuedText(q: Queued, i: number): string {
+  const n = q.input.attachments?.length ?? 0;
+  const files = n > 0 ? `\n(It had ${plural(n, "attachment")}, not included here.)` : "";
+  return `${i + 1}. ${norm(messageText(q.input))}${files}`;
+}
+
+/**
+ * What the source says of its queued messages once they're gone from its queue (`checkout: "same"`):
+ * which ones the briefing has whole, as it was sent, edits included. The others are given here in
+ * full, since nothing else keeps them.
+ */
+export function queuedNotice(briefing: string, queue: readonly Queued[]): string {
+  if (queue.length === 0) return "";
+  const sent = `\n${briefing.replace(/\r\n?/g, "\n")}\n`;
+  const missing = queue
+    .map(queuedText)
+    .filter((text) => !sent.includes(`\n${indent(text, "   ")}\n`));
+  const files = queue.some((q) => q.input.attachments?.length)
+    ? " Attachments weren't carried over."
+    : "";
+  if (missing.length === 0) {
+    const all = queue.length === 1 ? "queued message is" : `${queue.length} queued messages are`;
+    return ` Its ${all} in the briefing and no longer queued here.${files}`;
+  }
+  const carried = queue.length - missing.length;
+  const some = `${carried === 0 ? "None" : carried} of its ${plural(queue.length, "queued message")} ${carried === 1 ? "is" : "are"} in the briefing in full, and nothing is queued here any more.`;
+  const rest = missing.length === 1 ? "This one isn't" : `These ${missing.length} aren't`;
+  return ` ${some}${files} ${rest}, so send what still matters there yourself:\n\n${missing.join("\n\n")}`;
 }
 
 function openQuestions(reqs: readonly Request[]): string[] | null {

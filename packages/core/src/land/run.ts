@@ -108,7 +108,7 @@ export class LandJob {
         const why = whyStopped(err);
         patchLand(s, landId, { state: "failed", step: null, error: why });
         landNotice(s, landWords.failed(why));
-        if (s.view.checkout) await releaseLand(core, s, s.view.checkout);
+        if (s.view.checkout) await releaseLand(core, s, s.view.checkout, landId);
         return null;
       }
     });
@@ -165,8 +165,8 @@ export class LandJob {
       if (!next) return;
       this.land = next;
       landNotice(s, this.said ? `${notice} ${this.said}` : notice, patch.lock);
-      await releaseLand(this.core, s, this.x.checkout);
-      if (folder) await releaseLand(this.core, s, folder);
+      await releaseLand(this.core, s, this.x.checkout, this.land.id);
+      if (folder) await releaseLand(this.core, s, folder, this.land.id);
     });
   }
 
@@ -345,7 +345,9 @@ export class LandJob {
     const folder = this.#folder;
     this.#folder = null;
     if (!folder) return;
-    await this.core.actor(this.x.view.thread.id).step((s) => releaseLand(this.core, s, folder));
+    await this.core
+      .actor(this.x.view.thread.id)
+      .step((s) => releaseLand(this.core, s, folder, this.land.id));
   }
 
   /**

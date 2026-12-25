@@ -241,7 +241,8 @@ export async function landBlocked(
   if (!facts.head || (facts.head !== t.keptCommit && facts.head !== t.land?.commit)) {
     return { busy: null, text: landWords.moved };
   }
-  if (facts.dirty.length > 0) return { busy: null, text: landWords.dirty(facts.dirty) };
+  if (facts.dirty.length > 0)
+    return { busy: null, text: landWords.dirty(x.checkout.path, facts.dirty) };
   return null;
 }
 

@@ -4,7 +4,7 @@
 // when that can tell something (an open pull request, a push or pull request Mythra couldn't
 // confirm), so opening a thread doesn't run gh for nothing.
 import { describe, expect, it } from "vitest";
-import { type Land, landButton, landLine, needsLook } from "./land.ts";
+import { type Land, landButton, landLine, needsLook, openStill } from "./land.ts";
 
 const K1 = "1".repeat(40);
 const K2 = "2".repeat(40);
@@ -54,6 +54,12 @@ describe("looking at the remote again", () => {
     expect(needsLook(land({ state: "landed", step: null }))).toBe(false);
     expect(needsLook(land({ state: "conflict", step: null }))).toBe(false);
     expect(needsLook(undefined)).toBe(false);
+    // An earlier Land's pull request, still open while this one stopped: looked at, and said.
+    const pr = { state: "open" as const, repo: "acme/web", base: "main", number: 2 };
+    const stopped = land({ mode: "pr", state: "checksFailed", step: null, pr });
+    expect(needsLook(stopped)).toBe(true);
+    expect(openStill(stopped)).toBe("Pull request #2 is still open on GitHub.");
+    expect(openStill(land({ mode: "pr", state: "prOpen", step: null, pr }))).toBeNull();
   });
 
   it("finishes a pull request GitHub merged when the rest stopped here, instead of landing it again", () => {

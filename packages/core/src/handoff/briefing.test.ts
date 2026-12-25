@@ -4,7 +4,7 @@ import type { Thread } from "@mythra/protocol";
 import { describe, expect, it } from "vitest";
 import type { Standing } from "../criteria/read.ts";
 import type { ThreadView } from "../engine/view.ts";
-import { clip, MAX_BRIEFING, renderBriefing } from "./briefing.ts";
+import { clip, MAX_BRIEFING, MAX_QUEUED, queuedNotice, renderBriefing } from "./briefing.ts";
 import type { SourceFacts } from "./facts.ts";
 
 function facts(over: Partial<SourceFacts> = {}): SourceFacts {
@@ -64,6 +64,33 @@ describe("briefing", () => {
     expect(text).not.toContain("src/file-080.ts");
     expect(sections.find((s) => s.id === "report")?.included).toBe(true);
     expect(renderBriefing(big).text).toBe(text);
+  });
+
+  it("carries queued messages whole, and the notice gives in full each one that isn't there", () => {
+    const of = (...texts: string[]) => {
+      const queue = texts.map((text) => ({ input: { text } })) as unknown as ThreadView["queue"];
+      const { view } = facts();
+      return { queue, text: renderBriefing(facts({ view: { ...view, queue } })).text };
+    };
+    // More than ten, and longer than a line's usual bound.
+    const long = `Also this:\n\n${"z".repeat(3_000)}`;
+    const all = of(...Array.from({ length: 11 }, (_, i) => `Message ${i}`), long);
+    expect(all.text).toContain("   11. Message 10\n");
+    expect(all.text).toContain("z".repeat(3_000));
+    expect(queuedNotice(all.text, all.queue)).toBe(
+      " Its 12 queued messages are in the briefing and no longer queued here.",
+    );
+
+    const huge = "h".repeat(MAX_QUEUED);
+    const some = of("Fits", huge, "After it");
+    expect(some.text).toContain("… and 2 queued messages too long to fit here.");
+    const notice = queuedNotice(some.text, some.queue);
+    expect(notice).toContain("1 of its 3 queued messages is in the briefing in full");
+    expect(notice).toContain(`\n\n2. ${huge}\n\n3. After it`);
+    // One the user took out of the briefing isn't in it either.
+    expect(queuedNotice(all.text.replace("4. Message 3", ""), all.queue)).toContain(
+      "11 of its 12 queued messages are in the briefing in full",
+    );
   });
 
   it("never splits a character when it cuts", () => {

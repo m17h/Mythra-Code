@@ -22,6 +22,7 @@ import type { ThreadStep, ThreadView } from "../engine/view.ts";
 import { setupWorktree } from "../engine/worktree.ts";
 import { sha256Hex } from "../store/hash.ts";
 import { insertRow } from "../store/sql.ts";
+import { queuedNotice } from "./briefing.ts";
 import { gitCheckoutOf, revisionOf } from "./facts.ts";
 import { refuseSource } from "./preview.ts";
 
@@ -140,9 +141,7 @@ async function start(
     for (const q of queued) queueCommand(s, actor, q.id, q.rev, { type: "remove" });
     // Read-only from now on, so its warm provider session has nothing left to run.
     s.tx.afterCommit(() => actor.dropSession());
-    const moved = queued.length
-      ? ` Its ${queued.length === 1 ? "queued message is" : `${queued.length} queued messages are`} in the briefing and no longer queued here.`
-      : "";
+    const moved = queuedNotice(a.briefing, queued);
     text = `Handed off to ${where}, in this checkout. This thread is now read-only.${moved}`;
   } else {
     text = `Handed off to ${where}, in a new worktree with this checkout's files. This thread stays open.`;

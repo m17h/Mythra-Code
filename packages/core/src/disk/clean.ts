@@ -99,7 +99,7 @@ async function cleanOne(
     throw fromGitError(err);
   } finally {
     await actor.step((s) =>
-      releaseGitOp(s, store, c, "remove", (identity) => core.wakeLeaseWaiters(identity)),
+      releaseGitOp(s, store, c, opId, (identity) => core.wakeLeaseWaiters(identity)),
     );
   }
 }

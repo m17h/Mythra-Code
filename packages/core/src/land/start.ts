@@ -7,7 +7,7 @@
 // command's receipt. The same cmd.id never runs twice (its receipt, or the in-flight join), and a
 // different one finds the Land running and the lease held. The preview must still describe the
 // attempt and the target (else STALE_SOURCE).
-import type { LandMine, LandMode, ThreadId } from "@mythra/protocol";
+import type { LandMine, LandMode, LandRecord, ThreadId } from "@mythra/protocol";
 import { checkRev, EngineError, invalidState, notFound } from "../engine/errors.ts";
 import { acquireGitOp } from "../engine/git-ops.ts";
 import type { Handled, HandlerCtx } from "../engine/handlers/context.ts";
@@ -88,6 +88,7 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
     await acquireGitOp(s, core.store, y.checkout, "land", landId);
     // What an earlier Land couldn't put back stays on the record, so it's still offered.
     const setAside = open?.setAside ?? [];
+    const pr = stillOpen(open);
     s.view.thread = {
       ...s.thread,
       // An earlier Land's merge, when the engine stopped before it said so (`LandJob.landing`).
@@ -99,6 +100,7 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
         state: "checking",
         step: null,
         source: facts.head as string,
+        ...(pr ? { pr } : {}),
         ...(a.mode === "pr" && open?.prWords ? { prWords: open.prWords } : {}),
         ...(a.mode === "merge" && a.tickPlan ? { tickPlan: true as const } : {}),
         ...(a.mine && inTheWay.length > 0 ? { mine: a.mine } : {}),
@@ -111,4 +113,11 @@ export async function startLand(ctx: HandlerCtx, a: StartArgs): Promise<Handled>
     s.tx.afterCommit(() => launchLand(core, a.threadId, landId));
   }, ctx.cmd);
   return { tx: r.tx, commit: r.commit };
+}
+
+/** The pull request an earlier Land left open: the new one shows it until it finds or opens its own. */
+function stillOpen(land: LandRecord | undefined): LandRecord["pr"] {
+  if (land?.pr?.state !== "open") return undefined;
+  const { merge: _, ...pr } = land.pr;
+  return pr;
 }

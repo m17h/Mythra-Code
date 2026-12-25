@@ -51,7 +51,7 @@ function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
     item.notice === "snapshotFailed" ||
     needsFix(item) ||
     UNSETTLED.has(item.undo?.state ?? "");
-  const tall = item.notice === "snapshotFailed" || needsFix(item);
+  const tall = item.notice === "snapshotFailed" || needsFix(item) || item.text.includes("\n");
   return (
     <div
       className={`${styles.rec} ${warn ? styles.recWarn : ""} ${tall ? styles.recTall : ""}`}

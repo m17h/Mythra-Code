@@ -84,12 +84,12 @@ async function remove(ctx: HandlerCtx, a: RemoveArgs): Promise<Handled> {
       // Already gone from Git (a retry after a crash, or removed by hand): record it.
       removed = { freedBytes: 0, branch: { name: c.branch ?? "", deleted: false } };
     } else {
-      await actor.step((s) => releaseGitOp(s, core.store, c, "remove", wake));
+      await actor.step((s) => releaseGitOp(s, core.store, c, opId, wake));
       throw fromGitError(err);
     }
   }
   const r = await actor.step(async (s) => {
-    await releaseGitOp(s, core.store, c, "remove", wake);
+    await releaseGitOp(s, core.store, c, opId, wake);
     const now = s.view.checkout?.id === c.id ? s.view.checkout : c;
     s.setCheckout({ ...now, removedAt: s.at });
     const kept = removed.branch.deleted ? "" : ` The branch ${removed.branch.name} was kept.`;

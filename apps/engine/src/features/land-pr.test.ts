@@ -1,8 +1,9 @@
 // Land by pull request, through `dispatch`, with a throwaway local bare repository as the remote (behind a
 // GitHub URL, GIT-014) and a fake `gh`: a double click pushes once and opens one pull request; a merged
-// one (squashed) fast-forwards the local base, and cleanup removes the attempt.
+// one (squashed) fast-forwards the local base, and cleanup removes the attempt. An open pull request stays
+// on the record while a later Land stops before it, and what becomes of it never counts as that Land's.
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git, tipOf } from "@mythra/git/testing";
@@ -10,8 +11,11 @@ import { afterEach, expect, it } from "vitest";
 import { fakeGh } from "../dev/fake-gh.ts";
 import {
   closeEngine,
+  gateCheck,
   h,
   keptAttempt,
+  land,
+  landNotices,
   preview,
   settled,
   slash,
@@ -112,6 +116,34 @@ it("pushes once and opens one pull request for a double click; once squash-merge
     expect(landed?.inventory?.removed.map((e) => e.kind)).toEqual(["worktree", "branch"]);
     expect(landed?.inventory?.kept.map((e) => e.label)).toContain(`origin/${a.branch}`);
     expect(fake.calls().filter((c) => c.startsWith("pr create"))).toHaveLength(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+it("keeps showing the open pull request while a later Land stops before it, and never takes its merge for that Land's", async () => {
+  const dir = join(tmpdir(), `mythra-gh-${randomUUID().slice(0, 8)}`);
+  const fake = fakeGh(dir);
+  try {
+    const projectId = await start({ land: { gh: fake.gh } });
+    bareRemote();
+    const { threadId } = await keptAttempt(projectId, { "notes.txt": "from the attempt\n" });
+    await land(threadId, "pr");
+    const first = (await settled(threadId, "prOpen", "failed")).pr;
+    expect(first).toMatchObject({ state: "open", number: 1 });
+
+    const { flag } = await gateCheck(projectId);
+    writeFileSync(flag, "");
+    for (const mode of ["merge", "pr"] as const) {
+      await land(threadId, mode);
+      expect((await settled(threadId, "checksFailed", "landed", "prOpen")).pr).toEqual(first);
+    }
+
+    // It merges without what this Land was for: said, and nothing here counts as landed.
+    fake.merge(1);
+    expect(await h.ok("land.refresh", { threadId })).toEqual({ state: "checksFailed" });
+    expect((await snap(threadId)).thread.land?.pr).toBeUndefined();
+    expect((await landNotices(threadId)).at(-1)).toContain("#1 merged with this attempt's earlier");
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }

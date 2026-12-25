@@ -50,9 +50,8 @@ export async function withFolderLease<T>(
   try {
     return await fn();
   } finally {
-    // The row records a Git op by its name, which is its holder id once read back.
     await step(core, async (s) => {
-      const r = await applyLease(s, store, at, { type: "release", holderId: op });
+      const r = await applyLease(s, store, at, { type: "release", holderId: opId });
       if (r.effects.some((e) => e.type === "wakeWaiters")) {
         s.tx.afterCommit(() => core.wakeLeaseWaiters(at.identity));
       }

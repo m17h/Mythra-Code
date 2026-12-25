@@ -60,6 +60,8 @@ const mergedUnfinished = (l: Land): boolean =>
 export function needsLook(land: Land | undefined): boolean {
   if (!land || landRunning(land)) return false;
   if (land.state === "prOpen" || mergedUnfinished(land)) return true;
+  // An earlier Land's, still open while this one didn't get to it.
+  if (land.mode === "pr" && land.pr?.state === "open") return true;
   const push = land.push?.state;
   const pr = land.pr?.state;
   return push === "unknown" || push === "intent" || pr === "intent" || pr === "unknown";
@@ -160,6 +162,12 @@ function stepWords(l: Land): string {
       return "Landing";
   }
 }
+
+/** The pull request an earlier Land left open, while this one says something else; or null. */
+export const openStill = (l: Land): string | null =>
+  l.pr?.state === "open" && l.state !== "prOpen" && !landRunning(l)
+    ? `Pull request${l.pr.number ? ` #${l.pr.number}` : ""} is still open on GitHub.`
+    : null;
 
 /** One line for the Receipt: a glyph, its spoken word, and what happened in plain words. */
 export function landLine(l: Land): { glyph: GlyphKind; word: string; text: string } {

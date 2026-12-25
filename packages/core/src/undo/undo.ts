@@ -79,7 +79,7 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
     }
     if (plan.callOff) saved = await core.ports.git.saveOperation(c.path);
   } catch (err) {
-    await actor.step((s) => release(core, s));
+    await actor.step((s) => release(core, s, ctx.cmd.id));
     throw fromGitError(err);
   }
 
@@ -120,7 +120,7 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
     const partial = isGitError(err, "restore-partial");
     const e = undoError(err);
     await actor.step(async (s) => {
-      await release(core, s);
+      await release(core, s, ctx.cmd.id);
       const text = partial ? undoWords.partial(q, e.why) : undoWords.failed(q, e.why);
       settle(s, intent, partial ? "partial" : "failed", text);
     });
@@ -136,7 +136,7 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
     core.log(`finding the Receipt after undoing ${x.turn.id} failed`, err);
   }
   const r = await actor.step(async (s) => {
-    await release(core, s);
+    await release(core, s, ctx.cmd.id);
     const done = {
       files: restored.changed,
       later: plan.laterTurns,
@@ -195,9 +195,9 @@ export async function refuseBusy(core: EngineCore, s: ThreadStep, c: Checkout): 
 }
 
 /** Frees the undo's Git-op lease and wakes turns waiting for it. */
-export async function release(core: EngineCore, s: ThreadStep): Promise<void> {
+export async function release(core: EngineCore, s: ThreadStep, opId: string): Promise<void> {
   const c = s.view.checkout;
-  if (c) await releaseGitOp(s, core.store, c, "undo", (id) => core.wakeLeaseWaiters(id));
+  if (c) await releaseGitOp(s, core.store, c, opId, (id) => core.wakeLeaseWaiters(id));
 }
 
 /** The undo notice, settled. */
