@@ -205,6 +205,14 @@ async function inFront(step) {
   return (await processes(step)).some((p) => p.pid === pid);
 }
 
+/** Presses the button with this name in the app's page, as a screen reader does. */
+export const begin = (name, step) =>
+  driver.inPage(
+    `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(name)})?.click();
+     return true;`,
+    step,
+  );
+
 /** What the app window shows now, for `missing` in drawn.mjs, and its picture. */
 export async function look(step, shot) {
   const names = await driver.inPage(

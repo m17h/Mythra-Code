@@ -71,6 +71,9 @@ export const capture = (name, step) => windows("capture", step, picture(name));
 /** What the app window shows now (drawn.mjs), and its picture. `null` without a window. */
 export const look = (step, shot) => windows("look", step, picture(shot));
 
+/** Presses the button with this name in the app's page, as a screen reader does. */
+export const begin = (name, step) => windows("begin", step, { Button: name });
+
 /** Presses `button` if a message box with it is open now. Returns what the box said. */
 export async function press(button, step, shot) {
   const box = await windows("dialog", step, { Button: button, ...picture(shot) });

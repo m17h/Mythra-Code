@@ -12,14 +12,17 @@ declare global {
 }
 
 /**
- * `#/dev/welcome-scene`: the scene alone, with a clock to drag (`?bare` hides the controls).
+ * `#/dev/welcome-scene`: the scene alone, waiting for its click, with a clock to drag (`?bare` hides
+ * the controls). Replay waits again.
  * Development builds only (main.tsx).
  */
 export function DevPage() {
   const [run, setRun] = useState(0);
   const [player, setPlayer] = useState<Player | null>(null);
+  const [started, setStarted] = useState(false);
   const [settled, setSettled] = useState(false);
   const replay = () => {
+    setStarted(false);
     setSettled(false);
     setRun(run + 1);
   };
@@ -31,6 +34,7 @@ export function DevPage() {
     <div className={styles.page}>
       <WelcomeScene
         key={run}
+        onStart={() => setStarted(true)}
         onSettled={() => setSettled(true)}
         onPlayer={(made) => {
           window.welcomeScene = made;
@@ -57,7 +61,7 @@ export function DevPage() {
             defaultValue={STARTS_AT}
             onChange={(event) => player?.hold(Number(event.target.value))}
           />
-          <span>{settled ? "Settled" : "Playing"}</span>
+          <span>{settled ? "Settled" : started ? "Playing" : "Waiting"}</span>
         </div>
       )}
     </div>

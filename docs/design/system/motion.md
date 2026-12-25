@@ -97,7 +97,7 @@ is one switch.
 
 | Moment | Motion |
 | --- | --- |
-| The welcome | [the scene](#the-welcome-scene), 21.4 s, with no controls over it: nothing skips it. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Coming back shows the settled scene and the words at once |
+| The welcome | still water with "Click anywhere to start" in it, for as long as the user likes. A click there drops a drop, and its rings run out ([4.1 s](#the-water-before-it)). Then [the scene](#the-welcome-scene), 21.4 s, with no controls over it: nothing skips it. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Coming back shows the settled scene and the words at once |
 | Welcome → first step | the big mark travels to the top corner and becomes the small one (560 ms, eased in and out): a long way, so slower than a step |
 | Step to step | the old step fades and moves `--nudge`; the new one comes in from `--push`, `--dur-4` glide, its parts `--stagger` apart. Back mirrors it. The top and the foot stay still |
 | A tour stop | the names make room with FLIP; the picture plays once, on 260 ms beats, and rests on a frame that says it all. Nothing loops |
@@ -109,7 +109,7 @@ is one switch.
   the big mark that shrinks into New thread's. On a page other than New thread the page rises as one piece and no mark travels.
 - Ctrl+B, or opening the setup again, drops what still runs.
 
-Under Reduced the scene still plays (decisions/0017) and the words fade in whole; the marks don't travel, the setup only fades away at its end, and each picture starts on its last frame.
+Under Reduced the water lies still and a click only fades it away, the scene still plays (decisions/0017), the words fade in whole; the marks don't travel, the setup only fades away at its end, and each picture starts on its last frame.
 
 ## Moments inside a thread
 
@@ -148,7 +148,8 @@ the motion setting (decisions/0017).
 
 ## The welcome scene
 
-`brand/welcome-scene/`, the first thing onboarding shows. It plays once, 21.4 s, then idles. It never reads the
+`brand/welcome-scene/`, the first thing onboarding shows. It waits for the user in [still water](#the-water-before-it),
+plays once, 21.4 s, then idles. It never reads the
 motion setting (decisions/0017). `timeline.ts` holds every time below. Its clock starts at −8: a flower is drawn
 and dances before 0, and the bunch it becomes part of plays from there. The camera is still over the paper, then moves without a break.
 
@@ -175,17 +176,46 @@ and dances before 0, and the bunch it becomes part of plays from there. The came
   so the mark is read before its outline is. Each change crosses it its own way.
 - **The drawing is made from the flower's own shapes** (`hero.ts`, `sketch.ts`), seen by the opening's camera, so it isn't
   crossfaded; the film's drawings use the same poses as the real flower (`cel.ts`): the flower's surface first carries the drawing, then its own colour and light.
-- **Nothing skips it:** no click, no key, no button, and the setup's own keys and × wait until it has settled. Someone who
+- **Nothing skips it** once it has started: no click, no key, no button, and the setup's own keys and × wait until it has settled. Someone who
   has seen it in this window gets the settled frame (a 320 ms fade).
 - **It gives way before it stutters:** when 24 frames average 21 ms or more it lowers its sharpness, then its shadows,
   in three steps; still over 55 ms for five such windows in a row (over 6 s), it goes to the settled frame. Settled, it draws about 30 frames a second.
 - **It stops** while the window isn't in front of the user (behind another program, minimized, in the tray) or it's off
   screen, and carries on from the same moment. A window that opens behind another plays it when the user gets there.
-- **Paper Waltz** starts on the blank sheet. The music and effects follow the scene clock, including pauses.
+- **Paper Waltz** starts on the blank sheet, once the drop's rings are gone. The click that starts it all lets the
+  browser play it, and it's loaded and decoded while the rings run. The music and effects follow the scene clock, including pauses.
   The final note dies away under the welcome text. The idle mark, a return to the settled scene and the
   fallback mark are silent. If audio can't play, the picture and controls keep their usual timing.
 - **Without WebGL2 on a real graphics card,** or if the card is lost, the animated mark stands in its place.
+- **Before the click** nothing plays and no sound is loaded.
 - It isn't bound by rule 1 (`transform` and `opacity`): it's one canvas, and nothing in the page moves.
+
+### The water before it
+
+`pond.ts` (what happens when), `water.ts` and `water-shaders.ts` (how it's done), `plink.ts` (its one sound).
+
+| From the click | What happens |
+| --- | --- |
+| before it | the sheet the scene starts on, under a little water: slightly cooler, a touch deeper at the edges. The prompt lies under it and bends as waves pass over it |
+| the pointer moves | a stick through the water: it leaves a V of small waves that spreads behind it and dies away in about 2 s |
+| 0 s | a drop appears where the user clicked and falls away from the eye, its shadow closing in on it |
+| 0.32 s | it hits, with a soft plink. It throws up nine droplets, each landing with a ring of its own, and the surface swings up and down a few times, which makes the rings |
+| 0.4 to 2.5 s | the rings spread at 280 px a second. The first one washes the prompt away |
+| 2 to 4.1 s | the rings run out and the water goes from the sheet. The scene's clock starts at −8 on exactly that sheet |
+
+- **It's a real surface.** A field of heights, one point for every 4 px, follows the wave equation in steps of at most 1/120 s:
+  two float textures, each step drawn from one into the other. Stick, drop and droplets only push it; the wake and the
+  rings come by themselves. It goes on 16 points past the window, where waves run out instead of coming back.
+- **What's seen** is a photo of the scene's own blank sheet, bent by the slope of the surface and lit from the upper left, as
+  the drawing is. A flat surface shows it unchanged but for the water's colour, so the scene begins without a seam.
+- **Still, it costs nothing.** 3 s after the pointer stops the surface is flat and no frame is drawn until it moves
+  again. It stops with the scene when the window isn't in front, and its textures are freed before the first pencil.
+- **Starting it.** A click anywhere but on the window's own buttons, or Enter or Space, which drop it in the middle. For a screen reader
+  the prompt is a button. A click that also brings the window forward counts, on Windows; on a Mac the system keeps that one
+  to itself, as it does in any app, and the next starts it.
+- **Reduced motion:** no wake, no drop and no plink. The click fades the water from the sheet in 700 ms.
+- **Where the graphics card can't draw into float textures,** the prompt lies on the plain sheet and a click starts the scene at once.
+- Someone who has seen the scene in this window doesn't meet the water again; **Open setup** shows it from the start.
 
 ## Reduced motion
 

@@ -14,7 +14,7 @@ import { isMain } from "../lib/proc.mjs";
 import { createSteps, runMain } from "../lib/steps.mjs";
 import * as app from "./app.mjs";
 import * as data from "./data.mjs";
-import { mainWindow, showsScreen, WELCOME } from "./drawn.mjs";
+import { mainWindow, showsScreen, WAITING, WELCOME } from "./drawn.mjs";
 import * as engine from "./engine.mjs";
 import { startFeed } from "./feed.mjs";
 import { ensureBuild, ensureLegacy, IDENTITY, manifestFor, removeBuilds, workDir } from "./kit.mjs";
@@ -100,7 +100,8 @@ async function drill({ steps, feed, legacy, fresh }) {
     return running(FIRST, step);
   });
   note(`shell ${first.shell.pid}, engine ${first.engine.pid}, window and tray connected`);
-  await drawn(FIRST, WELCOME, "2-updated-from-1x");
+  await drawn(FIRST, WAITING, "2-updated-from-1x");
+  await drawn(FIRST, WELCOME, "2-updated-from-1x-plays");
   const apart = "2.0's window has files of its own, not 1.x's";
   await steps.task(apart, MIN, (step) => app.until(data.windowsApart, step));
   note(data.ownWindow);
@@ -203,7 +204,8 @@ async function drill({ steps, feed, legacy, fresh }) {
     return now;
   });
   note(`shell ${clean.shell.pid}, engine ${clean.engine.pid}, no projects`);
-  await drawn(`${THIRD}, installed fresh,`, WELCOME, "12-fresh-install");
+  await drawn(`${THIRD}, installed fresh,`, WAITING, "12-fresh-install");
+  await drawn(`${THIRD}, installed fresh,`, WELCOME, "12-fresh-install-plays");
   const extra = updated.filter((file) => !installedFiles().includes(file));
   note(
     extra.length

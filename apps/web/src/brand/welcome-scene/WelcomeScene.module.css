@@ -16,8 +16,38 @@
   opacity: 0;
   transition: opacity 500ms ease-out;
 }
-.scene[data-state="playing"] canvas {
+.scene:is([data-state="waiting"], [data-state="playing"]) canvas {
   opacity: 1;
+}
+
+/* The whole window is the button, so it needs no ring of its own: Enter and Space work wherever the focus is. */
+.prompt {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  cursor: default;
+}
+
+/* In the scene the words lie under the water, which draws them itself (pond.ts). These are for a screen
+ * reader, and for a graphics card that can't do the water. */
+.label {
+  font-family: var(--font-display);
+  font-size: var(--fs-display);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.012em;
+  color: var(--text-2);
+}
+
+.scene[data-state="loading"] .label,
+.label[data-drawn] {
+  opacity: 0;
 }
 
 /* The app's own mark, where and as large as the scene leaves its own. */

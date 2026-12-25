@@ -4,6 +4,7 @@ export type Vec3 = readonly [number, number, number];
 export interface Program {
   use(): void;
   at(name: string): WebGLUniformLocation | null;
+  remove(): void;
 }
 
 /** Starts compiling at once and asks for the result only in `use`, so programs compile side by side. */
@@ -17,6 +18,8 @@ export function program(gl: WebGL2RenderingContext, vertex: string, fragment: st
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     gl.attachShader(handle, shader);
+    // It goes with the program.
+    gl.deleteShader(shader);
   }
   gl.linkProgram(handle);
   const places = new Map<string, WebGLUniformLocation | null>();
@@ -41,6 +44,7 @@ export function program(gl: WebGL2RenderingContext, vertex: string, fragment: st
       }
       return place;
     },
+    remove: () => gl.deleteProgram(handle),
   };
 }
 

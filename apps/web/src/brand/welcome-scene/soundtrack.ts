@@ -1,4 +1,5 @@
 import paperWaltz from "./paper-waltz.m4a?url";
+import { plink } from "./plink.ts";
 import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
 
 /** Paper Waltz includes the pencil, leaves and tools. Zero is the blank sheet. Only a watched
@@ -10,6 +11,16 @@ export class Soundtrack {
   #origin = 0;
   #closed = false;
   #load = new AbortController();
+
+  /** The user's click: the browser lets it play from here on, and it's ready when the sheet is bare. */
+  open() {
+    if (!this.#context && !this.#closed) void this.#open();
+  }
+
+  /** The drop hitting the water, `after` seconds from now. */
+  drop(after: number) {
+    if (this.#context && !this.#closed) plink(this.#context, after);
+  }
 
   async #open() {
     try {
@@ -36,7 +47,7 @@ export class Soundtrack {
     if (this.#closed) return;
     const context = this.#context;
     if (!context) {
-      void this.#open();
+      this.open();
       return;
     }
     const buffer = this.#buffer;
