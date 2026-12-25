@@ -714,6 +714,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] I6 Settings limit sub-agents working at once per thread and on the whole machine, to any number or none.
   - [x] I7 The transcript shows agents at work as a small line in the chat history, not a panel over the composer; the Agents sidebar on the right has the detail.
   - [x] I8 A setting turns the sidebar into the inbox: threads that need the user or finished unseen show there, working ones fold away. Off by default; the Inbox page stays as it is.
+  - [ ] I9 The welcome waits for a click: "Click anywhere to start" over still water that the cursor stirs like a stick through a pond; the click drops a drop of water there, its ripples spread until they're gone, and then the flower is sketched.
 - [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
   - At release, refresh the README, release notes and user guide, Mythra Work's info tab about Mythra Code, and the mythra.work website (Morgan, 2026-12-23).

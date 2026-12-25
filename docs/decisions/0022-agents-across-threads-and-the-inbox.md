@@ -51,3 +51,7 @@
   killed: if it can't be reached, the dialog says that nothing was stopped.
 - **When a question or approval waits**, the banner says so first, in the accent's colour, with a stronger button.
 - **Not added:** answering those questions from the waiting window.
+11. **I9 · The welcome waits for a click** (Morgan, 2026-12-24). When the app first opens, the welcome scene waits and
+   says "Click anywhere to start". Moving the cursor stirs the surface like dragging a stick through a pond. A click
+   drops a drop of water where the user clicked; its ripples spread outward until they're gone, and then the flower is
+   sketched and onboarding begins. The click is also the gesture the soundtrack needs to play (PLATFORM-098).
