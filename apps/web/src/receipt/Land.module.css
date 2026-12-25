@@ -52,14 +52,6 @@
   color: var(--negative);
 }
 
-.address {
-  display: block;
-  margin-top: var(--sp-2);
-  font: var(--fs-code) / var(--lh-code) var(--font-mono);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
 .lineAction {
   display: block;
   margin-top: var(--sp-6);

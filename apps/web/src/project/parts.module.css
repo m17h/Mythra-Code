@@ -145,6 +145,10 @@
   color: var(--negative);
 }
 
+.notOpened {
+  padding: var(--sp-12) var(--sp-16);
+}
+
 .calm {
   margin: var(--sp-8) 0 0;
   font-size: var(--fs-ui);

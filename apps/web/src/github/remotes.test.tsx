@@ -2,12 +2,14 @@
 // Pushing and merging on GitHub from the app. Guards what would send something the user didn't choose: a
 // push goes out only for a press, once for a double one, with exactly the commit the words were about;
 // it isn't offered when the remote has commits the branch doesn't; and a pull request is merged only once
-// its dialog is confirmed, at the commit shown, GitHub's own way of merging first.
+// its dialog is confirmed, at the commit shown, GitHub's own way of merging first. And a link the browser
+// doesn't open says so, here and beside a provider's key.
 import type { EntityOf, MythraClient } from "@mythra/client";
 import {
   connectToFake,
   FAKE_CAPABILITIES,
   FakeEngine,
+  FakeRpcError,
   makeThread,
   waitFor,
 } from "@mythra/client/test-support";
@@ -15,8 +17,10 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EngineContext } from "../data/hooks.ts";
+import { GitHubGroup } from "../project/GitHubGroup.tsx";
 import { MergePullRequest } from "../receipt/MergePullRequest.tsx";
 import { PushLanded } from "../receipt/PushLanded.tsx";
+import { ProviderKey } from "../settings/ProviderKey.tsx";
 import { until } from "../testing/until.ts";
 import { ToastProvider } from "../ui/Toast.tsx";
 import { canPush, type Remote, remoteWords } from "./remote.ts";
@@ -117,6 +121,30 @@ it("offers to trust the project where a push was refused over that", async () =>
     args: { projectId: "prj_1", trusted: true },
   });
   expect(sent("git.push")).toHaveLength(1);
+});
+
+it("says why a link didn't open in the browser, and shows it to copy", async () => {
+  engine.handle("git.remote", () => ahead);
+  engine.handle("host.openUrl", () => {
+    throw new FakeRpcError("INVALID_STATE", "couldn't start rundll32.exe");
+  });
+  const project = { id: "prj_1", kind: "git", state: "ready" } as EntityOf<"project">;
+  const keys = "https://console.example.com/keys";
+  const apiKey = { label: "API key", saved: false, getKeyUrl: keys };
+  const provider = { id: "claude", displayName: "Claude Code", status: "ready", apiKey };
+  const cases = [
+    ["Open on GitHub", ahead.url, <GitHubGroup key="github" project={project} />],
+    ["Get a key", keys, <ProviderKey key="key" provider={provider as EntityOf<"provider">} />],
+  ] as const;
+  for (const [label, url, node] of cases) {
+    await show(node);
+    await until(() => button(label));
+    await act(async () => button(label)?.click());
+    await until(() => button("Copy link"));
+    const said = document.body.querySelector("[role=alert]")?.textContent;
+    expect(said).toContain("rundll32.exe");
+    expect(said).toContain(url);
+  }
 });
 
 it("offers no push over someone else's commits, or when the remote couldn't be asked", () => {

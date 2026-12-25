@@ -4355,3 +4355,15 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **A Git op's lease** is stored with the op's id and freed only by it. The row knew a Git op by its name, so
     finishing a merged pull request freed any other Land's hold on that folder. The same went for Keep, Undo, a
     tick and removal. No schema change: `member_ids` holds it.
+- **The suite's time again, and links that don't open (2026-12-24, Opus 5.6 agent).**
+  - **Snapshots ask Git less:** the tree's id is worked out from the index, and `write-tree` runs only for a tree the
+    repository doesn't have (GIT-001). Keep reads a new commit from its own file. `write-tree` starts went from 540 to 285.
+  - **Tests:** a test repository's first commit is written without starting Git (`first-commit.ts`), and test checks
+    name Node by its path, so no `node --version` runs before each. In all about 5,900 process starts became 5,490,
+    before the last two of these changes.
+  - **Order:** the page tests waited for the last of the others to end. They now run beside them (`SlowFirst`), in
+    processes: as threads they're in the test run's own process, and the leak guard ended other workers.
+  - **45 s isn't reached.** Eleven `pnpm check` runs each in turn with `main`, on a PC other sessions were using: median
+    71 s against 80 s, best 54 s against 57 s, stopped at the limit twice against four times. Runs vary by more than that.
+  - **Open on GitHub** and **Get a key** say why the browser didn't open, with the link and Copy link, as Open pull
+    request does; all three use `useOpenLink` and `NotOpened`.

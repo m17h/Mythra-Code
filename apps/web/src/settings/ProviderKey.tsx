@@ -9,7 +9,9 @@ import { useEffect, useRef, useState } from "react";
 import { providerName } from "../composer/ProviderLogo.tsx";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
+import { useOpenLink } from "../data/openLink.ts";
 import { Button } from "../ui/Button.tsx";
+import { NotOpened } from "../ui/NotOpened.tsx";
 import { callFailure } from "./data.ts";
 import { Line } from "./Fold.tsx";
 import { Problem, StatusLine } from "./parts.tsx";
@@ -39,7 +41,7 @@ export function ProviderKey({
   const client = useClient();
   const canSet = useCanCall("providers.setKey");
   const canClear = useCanCall("providers.clearKey");
-  const canOpen = useCanCall("host.openUrl");
+  const keyPage = useOpenLink();
   const field = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(begin === true);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -198,8 +200,8 @@ export function ProviderKey({
         <Button type="submit" variant="key" busy={busy} disabled={!canSet || !typed}>
           Save key
         </Button>
-        {getKey && canOpen && (
-          <Button variant="ghost" onClick={() => void client.call("host.openUrl", { url: getKey })}>
+        {getKey && keyPage.allowed && (
+          <Button variant="ghost" onClick={() => keyPage.open(getKey)}>
             Get a key
           </Button>
         )}
@@ -209,6 +211,7 @@ export function ProviderKey({
           </Button>
         )}
       </form>
+      {getKey && keyPage.notOpened && <NotOpened url={getKey} why={keyPage.notOpened} />}
     </div>
   );
 }

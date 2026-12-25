@@ -232,7 +232,7 @@ function gated(a: Attempt): string {
       "process.stdin.pipe(process.stdout);",
     ].join("\n"),
   );
-  return `node "${script.replaceAll("\\", "/")}"`;
+  return `"${process.execPath}" "${script.replaceAll("\\", "/")}"`;
 }
 
 /** An approved check that waits at the attempt's gate. */

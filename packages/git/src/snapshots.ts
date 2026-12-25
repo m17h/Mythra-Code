@@ -4,7 +4,7 @@ import path from "node:path";
 import { addAll, storing } from "./add-all.ts";
 import { indexDigest, knownClean, knownSeed, rememberClean, rememberSeed } from "./clean-index.ts";
 import { GitError, isGitError } from "./errors.ts";
-import { notedTree } from "./index-tree.ts";
+import { hasFreshTree, notedTree, treeOfIndex } from "./index-tree.ts";
 import { knownPin, rememberPin } from "./known-pin.ts";
 import { gitlinks } from "./nested.ts";
 import { toGitEnvPath } from "./paths.ts";
@@ -90,14 +90,24 @@ async function scratchObjects(tmp: string, loc: RepoLocation) {
   return { GIT_OBJECT_DIRECTORY: toGitEnvPath(dir), GIT_ALTERNATE_OBJECT_DIRECTORIES: real };
 }
 
+/** The tree of an index with this content when the repository has it already, or null: Git has to write it. */
+async function storedTree(loc: HeadLocation, content: Buffer): Promise<string | null> {
+  const tree = treeOfIndex(content, loc.objectFormat);
+  if (tree === null || tree === loc.headTree) return tree;
+  return (await hasFreshTree(loc.commonDir, tree)) ? tree : null;
+}
+
 /** The tree of an index with this content, or null while it has unmerged entries. */
 async function stagedTree(
   git: Git,
-  cwd: string,
+  loc: HeadLocation,
   copy: string,
-  content: Uint8Array | null,
+  content: Buffer | null,
   objects: Env,
 ): Promise<string | null> {
+  const tree = content && (await storedTree(loc, content));
+  if (tree) return tree;
+  const cwd = loc.root;
   // A copy, so even write-tree's cache-tree update lands in the copy, not the user's index.
   if (content) await writeFile(copy, content);
   const env = { ...objects, GIT_INDEX_FILE: toGitEnvPath(copy) };
@@ -142,7 +152,7 @@ export function captureTrees(
         notedTree(content, loc.objectFormat) === loc.headTree);
     const indexTree = clean
       ? loc.headTree
-      : await stagedTree(git, cwd, path.join(tmp, "staged.index"), content, objects);
+      : await stagedTree(git, loc, path.join(tmp, "staged.index"), content, objects);
     if (!seen && digest !== null && indexTree !== null && indexTree === loc.headTree) {
       rememberClean(loc.indexFile, digest, indexTree);
     }
@@ -162,13 +172,16 @@ export function captureTrees(
     if (sparse) await markSkipped(git, { cwd, staged: {}, work: env });
     // When nothing changes, the files are exactly what the index was filled with, whose tree is known.
     const { changed, unborn } = await addAll(git, { cwd, env, sparse });
-    const tree =
-      changed || seedTree === null
-        ? await storing(() => git.text(["write-tree"], { cwd, env }))
-        : seedTree;
+    const filled = changed || seedTree === null || o.nested ? await readFile(work) : null;
+    let tree = changed ? null : seedTree;
+    if (tree === null && filled) {
+      // For the id alone nobody has to write the tree.
+      tree = o.discard ? treeOfIndex(filled, loc.objectFormat) : await storedTree(loc, filled);
+    }
+    tree ??= await storing(() => git.text(["write-tree"], { cwd, env }));
     const trees = { objectFormat: loc.objectFormat, head, indexTree, tree };
-    if (!o.nested) return trees;
-    return { ...trees, nested: [...gitlinks(await readFile(work), loc.objectFormat), ...unborn] };
+    if (!o.nested || !filled) return trees;
+    return { ...trees, nested: [...gitlinks(filled, loc.objectFormat), ...unborn] };
   });
 }
 

@@ -2,6 +2,11 @@
 // new checkout has no last time: then it goes by file size, and small files that take long (they kill
 // engines) start last and are waited for alone. So the slow files lead by name there, slowest first.
 // A file that is gone does no harm here, and one that is missing only starts later.
+//
+// Vitest also puts one project's files after the other's. The page tests need workers of another kind, so
+// they'd all wait for the last of the others to end, and most workers with them: 3 to 4 s of every run.
+// Here they come as soon as the first slow files are taken: whichever worker is free first does most of
+// them. All together, because a worker ends when the next file in line is the other kind's.
 import { relative } from "node:path";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
@@ -55,6 +60,14 @@ const SLOW = [
 
 export class SlowFirst extends BaseSequencer {
   override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const sorted = await this.#slowFirst(files);
+    const pages = sorted.filter((f) => f.project.name === "web");
+    const others = sorted.filter((f) => f.project.name !== "web");
+    others.splice(this.ctx.config.maxWorkers, 0, ...pages);
+    return others;
+  }
+
+  async #slowFirst(files: TestSpecification[]): Promise<TestSpecification[]> {
     const sorted = await super.sort(files);
     if (files.some((f) => this.ctx.cache.getTestSpecificationResult(f))) return sorted;
     const rank = (f: TestSpecification) => {

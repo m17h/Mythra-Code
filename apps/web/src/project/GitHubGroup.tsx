@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { useOnce } from "../data/once.ts";
+import { useOpenLink } from "../data/openLink.ts";
 import { signInNote, useGitHub } from "../github/GitHubSignIn.tsx";
 import {
   canPush,
@@ -21,10 +22,11 @@ import { useCapability } from "../thread-about/data.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { TextField } from "../ui/Field.tsx";
+import { NotOpened } from "../ui/NotOpened.tsx";
 import { Switch } from "../ui/Switch.tsx";
 import { useToast } from "../ui/Toast.tsx";
 import layer from "./Layer.module.css";
-import { Group, Problem, Row, Rows } from "./parts.tsx";
+import { Group, Problem, parts, Row, Rows } from "./parts.tsx";
 import { TrustHere } from "./TrustHere.tsx";
 
 type Project = EntityOf<"project">;
@@ -50,44 +52,43 @@ export function GitHubGroup({ project }: { project: Project }) {
 }
 
 function PushRow({ r, remote }: { r: ProjectRemote; remote: Remote }) {
-  const client = useClient();
   const toast = useToast();
-  const canOpen = useCanCall("host.openUrl");
+  const page = useOpenLink();
   const { url } = remote;
   const place = placeOf(remote);
   const push = async () => {
     if (await r.push()) toast({ text: `Pushed ${remote.branch} to ${place}` });
   };
   return (
-    <Row title={remote.repo ?? remote.remote} desc={remoteWords(remote)}>
-      {r.signIn && <SignInHere onSignedIn={r.refresh} />}
-      {url && (
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={!canOpen}
-          onClick={() => void client.call("host.openUrl", { url }).catch(() => {})}
-        >
-          Open on GitHub
-        </Button>
+    <>
+      <Row title={remote.repo ?? remote.remote} desc={remoteWords(remote)}>
+        {r.signIn && <SignInHere onSignedIn={r.refresh} />}
+        {url && (
+          <Button size="sm" variant="ghost" disabled={!page.allowed} onClick={() => page.open(url)}>
+            Open on GitHub
+          </Button>
+        )}
+        {remote.problem && !r.signIn && (
+          <Button size="sm" busy={r.loading} onClick={r.refresh}>
+            Try again
+          </Button>
+        )}
+        {canPush(remote) && (
+          <Button
+            size="sm"
+            variant="key"
+            busy={r.pushing}
+            disabled={!r.allowed || r.pushing || r.loading}
+            onClick={() => void push()}
+          >
+            Push to {place}
+          </Button>
+        )}
+      </Row>
+      {url && page.notOpened && (
+        <NotOpened url={url} why={page.notOpened} className={parts.notOpened} />
       )}
-      {remote.problem && !r.signIn && (
-        <Button size="sm" busy={r.loading} onClick={r.refresh}>
-          Try again
-        </Button>
-      )}
-      {canPush(remote) && (
-        <Button
-          size="sm"
-          variant="key"
-          busy={r.pushing}
-          disabled={!r.allowed || r.pushing || r.loading}
-          onClick={() => void push()}
-        >
-          Push to {place}
-        </Button>
-      )}
-    </Row>
+    </>
   );
 }
 

@@ -27,6 +27,8 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
   serves every capture that starts from the same tree, in any worktree of the repository (`clean-index.ts`):
   it holds no stat data, so every file is still hashed. `add` runs with `-v`, which names each entry it sets
   or removes: when it names none, the tree is the one the index was filled from, without a `write-tree`.
+  Otherwise the tree's id is worked out from the index (`treeOfIndex`), and `write-tree` runs only when the
+  repository doesn't have that tree, or the index holds something the reader leaves to Git.
 - Proof: Git safety test on a temp repo: snapshot, rewrite a file with the same size and restore its mtime
   with `utimes`, snapshot again → trees differ. `packages/git/src/snapshots.test.ts`, "sees what's staged
   when HEAD moves under an index that stays the same".
