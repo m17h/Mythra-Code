@@ -187,19 +187,19 @@ and dances before 0, and the bunch it becomes part of plays from there. The came
   The final note dies away under the welcome text. The idle mark, a return to the settled scene and the
   fallback mark are silent. If audio can't play, the picture and controls keep their usual timing.
 - **Without WebGL2 on a real graphics card,** or if the card is lost, the animated mark stands in its place.
-- **Before the click** nothing plays and no sound is loaded. The computer's sound is opened, suspended: opening it on the click
+- **Before the click** nothing plays. Only the recorded water drop is loaded and decoded (unless motion is reduced). The computer's sound is opened, suspended: opening it on the click
   would hold back the first frame of the splash by some 70 ms.
 - It isn't bound by rule 1 (`transform` and `opacity`): it's one canvas, and nothing in the page moves.
 
 ### The water before it
 
-`pond.ts` (what happens when), `water.ts` and `water-shaders.ts` (how it's done), `plink.ts` (its one sound).
+`pond.ts` (what happens when), `water.ts` and `water-shaders.ts` (how it's done), `water-drop.m4a` (its one sound).
 
 | From the click | What happens |
 | --- | --- |
 | before it | the sheet the scene starts on, under a little water: slightly cooler, a touch deeper at the edges. The prompt lies under it and bends as waves pass over it |
 | the pointer moves | a stick through the water: it leaves a V of small waves that spreads behind it and dies away in about 2 s |
-| 0 s | the click is the impact, as if a drop hit there, with a soft plink. The next frame shows it. It throws up nine droplets, each landing with a ring of its own, and the surface swings up and down a few times, which makes the rings |
+| 0 s | the click is the impact, as if a drop hit there, with the sound of a single recorded drop. The next frame shows it. It throws up nine droplets, each landing with a ring of its own, and the surface swings up and down a few times, which makes the rings |
 | 0.1 to 2.2 s | the rings spread at 280 px a second. The first one washes the prompt away |
 | 1.7 to 3.8 s | the rings run out and the water goes from the sheet. The scene's clock starts at −8 on exactly that sheet |
 
@@ -214,7 +214,7 @@ and dances before 0, and the bunch it becomes part of plays from there. The came
   button goes down; a finger, and a click on the bar along the top (which also moves the window), as it comes up. For a screen reader
   the prompt is a button. A click that also brings the window forward counts, on Windows; on a Mac the system keeps that one
   to itself, as it does in any app, and the next starts it.
-- **Reduced motion:** no wake, no splash and no plink. The click fades the water from the sheet in 700 ms.
+- **Reduced motion:** no wake, no splash and no drop sound. The click fades the water from the sheet in 700 ms.
 - **Where the graphics card can't draw into float textures,** the prompt lies on the plain sheet and a click starts the scene at once.
 - Someone who has seen the scene in this window doesn't meet the water again; **Open setup** shows it from the start.
 

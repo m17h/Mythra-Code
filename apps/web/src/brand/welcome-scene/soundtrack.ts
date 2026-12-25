@@ -1,11 +1,12 @@
 import paperWaltz from "./paper-waltz.m4a?url";
-import { plink } from "./plink.ts";
 import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
+import waterDrop from "./water-drop.m4a?url";
 
 /** Paper Waltz includes the pencil, leaves and tools. Zero is the blank sheet. Only a watched
  * frame can start it, so a late decode or a window opening behind another can never play alone. */
 export class Soundtrack {
   #context?: AudioContext;
+  #drop: AudioBuffer | undefined;
   #buffer: AudioBuffer | undefined;
   #source: AudioBufferSourceNode | undefined;
   #origin = 0;
@@ -14,14 +15,26 @@ export class Soundtrack {
   #load = new AbortController();
 
   /** While the water waits: opening the computer's sound holds the page up for some 70 ms, which the
-   *  press can't spare. It stays suspended, and nothing is loaded. */
-  prepare() {
+   *  press can't spare. Decode only the drop while the context is suspended. */
+  prepare(withDrop = false) {
     if (this.#context || this.#closed) return;
     try {
       this.#context = new AudioContext();
       void this.#context.suspend().catch(() => {});
+      if (withDrop) void this.#prepareDrop(this.#context);
     } catch {
       this.dispose();
+    }
+  }
+
+  async #prepareDrop(context: AudioContext) {
+    try {
+      const response = await fetch(waterDrop, { signal: this.#load.signal });
+      if (!response.ok) return;
+      const drop = await context.decodeAudioData(await response.arrayBuffer());
+      if (!this.#closed && !this.#opened) this.#drop = drop;
+    } catch {
+      // A missing drop must never cost the sketch its music.
     }
   }
 
@@ -35,7 +48,13 @@ export class Soundtrack {
 
   /** The click hitting the water, now. */
   splash() {
-    if (this.#context && !this.#closed) plink(this.#context);
+    // A press that beats decoding gets the rings alone. Never play a late impact.
+    if (!this.#context || !this.#drop || this.#closed) return;
+    const source = this.#context.createBufferSource();
+    source.buffer = this.#drop;
+    this.#drop = undefined;
+    source.connect(this.#context.destination);
+    source.start();
   }
 
   async #open() {
@@ -94,6 +113,7 @@ export class Soundtrack {
     this.#closed = true;
     this.pause();
     this.#load.abort();
+    this.#drop = undefined;
     this.#buffer = undefined;
     void this.#context?.close().catch(() => {});
   }

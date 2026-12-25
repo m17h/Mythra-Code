@@ -6,6 +6,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { followWindow } from "../../frame/chrome.ts";
+import { until } from "../../testing/until.ts";
 import { WelcomeScene } from "./index.ts";
 import type { Player } from "./player.ts";
 import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
@@ -44,8 +45,7 @@ vi.mock("./water.ts", () => ({
     dispose: () => water.gone++,
   }),
 }));
-const plink = vi.hoisted(() => vi.fn());
-vi.mock("./plink.ts", () => ({ plink }));
+const splash = vi.fn();
 
 const start = vi.fn();
 const stop = vi.fn();
@@ -122,7 +122,12 @@ beforeEach(async () => {
         return { duration: 26 };
       }
       createBufferSource() {
-        return { start, stop, connect() {}, disconnect() {} };
+        return {
+          start: (...args: number[]) => (args.length ? start(...args) : splash()),
+          stop,
+          connect() {},
+          disconnect() {},
+        };
       }
     },
   );
@@ -152,7 +157,9 @@ it("waits for a click in still water, then plays with its music, and nothing ski
   await press("x");
   await play(60_000);
   expect(played()).toBe(0);
-  expect(load).not.toHaveBeenCalled();
+  await until(() => load.mock.calls.length);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(splash).not.toHaveBeenCalled();
   // Nothing moves, so nothing is drawn, until the pointer does.
   expect(next).toBeNull();
   await move(10);
@@ -166,12 +173,12 @@ it("waits for a click in still water, then plays with its music, and nothing ski
   await mouse("pointerdown");
   // The press itself hits the water (Morgan: no waiting for a drop to fall).
   expect(splashed()).toBe(true);
-  expect(plink).toHaveBeenCalledTimes(1);
+  expect(splash).toHaveBeenCalledTimes(1);
   // The music gets ready behind the rings, and waits for them.
-  expect(load).toHaveBeenCalledTimes(1);
+  expect(load).toHaveBeenCalledTimes(2);
   await mouse("pointerup", "click");
   await play(2000);
-  expect(plink).toHaveBeenCalledTimes(1);
+  expect(splash).toHaveBeenCalledTimes(1);
   expect(played()).toBe(0);
   expect(start).not.toHaveBeenCalled();
   while (water.gone === 0) await play(16);
@@ -225,6 +232,6 @@ it("has no wake and no splash with reduced motion", async () => {
   await click();
   await play(1500);
   expect(water.pushes).toEqual([]);
-  expect(plink).not.toHaveBeenCalled();
+  expect(splash).not.toHaveBeenCalled();
   expect(played()).toBeGreaterThan(0.5);
 });
