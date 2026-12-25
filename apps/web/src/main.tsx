@@ -11,6 +11,7 @@ import {
   onWindowState,
   windowState,
 } from "./frame/chrome.ts";
+import { followEngineWait } from "./frame/engineWait.ts";
 import { followClicks } from "./frame/notifications.ts";
 import "./styles/index.css";
 import { startAppearance } from "./theme/persist.ts";
@@ -37,6 +38,7 @@ if (isTauri()) {
   // Without it the caption buttons still work, Restore just reads Maximize, and the app stays where it
   // was when its window comes back from the tray.
   followWindow().catch(() => {});
+  followEngineWait().catch(() => {});
   // Asked before the page draws: a notification's click may be what opened this window.
   void followClicks();
 }

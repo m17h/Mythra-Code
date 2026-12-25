@@ -2,8 +2,8 @@
 //! The bootstrap secret stays here; the webview only ever gets a single-use ticket.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -12,12 +12,18 @@ use tauri::{AppHandle, Manager};
 use crate::bootstrap::{attach_or_start, plain_path};
 use crate::engine_http::{self, EngineJson};
 use crate::paths::{Sidecars, data_root, log_line};
+use crate::waiting::{self, EngineWait, Host, LEAVING};
 
 pub struct Engine {
     pub home: PathBuf,
     sidecars: Sidecars,
     version: String,
+    app: AppHandle,
+    /// Held for as long as a start takes, which can be long: what the app does when it quits only
+    /// takes it after `held` is set.
+    starting: Mutex<()>,
     current: Mutex<Option<EngineJson>>,
+    waiting: Mutex<Option<EngineWait>>,
     /// The engine is ending for good: the app quits, or an update is replacing the engine's files.
     held: AtomicBool,
 }
@@ -35,6 +41,10 @@ pub struct Connection {
     pub protocols: Vec<u32>,
 }
 
+fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 impl Engine {
     pub fn from_app(app: &AppHandle) -> Result<Engine, String> {
         let path = app.path();
@@ -47,45 +57,100 @@ impl Engine {
             home: data_root(&app.config().identifier, &home_dir),
             sidecars: Sidecars::locate(&resources)?,
             version: app.package_info().version.to_string(),
+            app: app.clone(),
+            starting: Mutex::new(()),
             current: Mutex::new(None),
+            waiting: Mutex::new(None),
             held: AtomicBool::new(false),
         })
     }
 
     /// While held, `ensure` starts no engine: the updater has drained the old one and is about to
     /// replace its files (lifecycle.md §10.3), or the app is quitting, and the page would ask for a
-    /// new engine as soon as it lost the old one. Taking the lock lets a start already under way finish.
+    /// new engine as soon as it lost the old one. A start that waits for the last session's engine
+    /// gives up; one already under way finishes first.
     pub fn hold(&self, held: bool) {
-        let _starting = self.current.lock().unwrap_or_else(|p| p.into_inner());
         self.held.store(held, Ordering::SeqCst);
+        if held {
+            drop(lock(&self.starting));
+        }
     }
 
     /// The engine we're attached to, starting one if needed. Serialized: concurrent callers wait.
     pub fn ensure(&self) -> Result<EngineJson, String> {
-        let mut current = self.current.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(info) = current.as_ref() {
-            if engine_http::health(info, Duration::from_secs(1)).is_ok_and(|h| h.state == "ready") {
-                return Ok(info.clone());
+        let _starting = lock(&self.starting);
+        if let Some(info) = self.cached() {
+            if engine_http::health(&info, Duration::from_secs(1)).is_ok_and(|h| h.state == "ready")
+            {
+                return Ok(info);
             }
-            *current = None;
+            *lock(&self.current) = None;
         }
         if self.held.load(Ordering::SeqCst) {
-            return Err("Mythra Code is closing or updating.".into());
+            return Err(LEAVING.into());
         }
-        let result = attach_or_start(&self.home, &self.sidecars, &self.version);
+        let result = attach_or_start(
+            &self.home,
+            &self.sidecars,
+            &self.version,
+            &Host {
+                say: &|wait| self.say(wait),
+                leaving: &|| self.held.load(Ordering::SeqCst),
+            },
+        );
         if let Err(e) = &result {
             log_line(&self.home, &format!("bootstrap failed: {e}"));
         }
-        *current = result.clone().ok();
+        if result.is_ok() {
+            self.say(None);
+        }
+        *lock(&self.current) = result.clone().ok();
         result
     }
 
-    /// The last engine we attached to, without probing it.
+    /// The last engine we attached to, without probing it or waiting for a start.
     pub fn cached(&self) -> Option<EngineJson> {
-        self.current
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone()
+        lock(&self.current).clone()
+    }
+
+    /// The engine the app has to think of when it quits. Without one, nothing waits or starts any
+    /// more; an engine whose start was under way counts, or it would be left running.
+    pub fn when_quitting(&self) -> Option<EngineJson> {
+        self.cached().or_else(|| {
+            self.hold(true);
+            let info = self.cached();
+            // The user may still cancel.
+            self.hold(info.is_none());
+            info
+        })
+    }
+
+    /// What start-up is waiting for.
+    pub fn waiting(&self) -> Option<EngineWait> {
+        *lock(&self.waiting)
+    }
+
+    fn say(&self, wait: Option<EngineWait>) {
+        if std::mem::replace(&mut *lock(&self.waiting), wait) != wait {
+            let what = match wait {
+                Some(EngineWait::Finishing { active_work }) => {
+                    format!("waiting for the last engine: {active_work} at work")
+                }
+                Some(EngineWait::NotAnswering) => "the last engine isn't answering".into(),
+                None => "no longer waiting for the last engine".into(),
+            };
+            log_line(&self.home, &format!("start: {what}"));
+            waiting::tell(&self.app, wait);
+        }
+    }
+
+    /// The agents and commands at work, in this session's engine or the last one's.
+    pub fn active_work(&self) -> u32 {
+        match (self.cached(), self.waiting()) {
+            (Some(info), _) => engine_http::status(&info).map_or(0, |s| s.active_work),
+            (None, Some(EngineWait::Finishing { active_work })) => active_work,
+            _ => 0,
+        }
     }
 
     /// A fresh single-use ticket. If the engine went away since, bootstrap again once.
@@ -94,7 +159,7 @@ impl Engine {
         let (info, ticket) = match engine_http::ticket(&info) {
             Ok(t) => (info, t),
             Err(_) => {
-                *self.current.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                *lock(&self.current) = None;
                 let info = self.ensure()?;
                 let t = engine_http::ticket(&info)?;
                 (info, t)

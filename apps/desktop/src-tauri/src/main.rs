@@ -31,6 +31,7 @@ mod save;
 mod snap;
 mod tray;
 mod updater;
+mod waiting;
 mod watch;
 
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -67,6 +68,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             engine::engine_connection,
+            waiting::shell_engine_wait,
             watch::shell_set_active_thread,
             notify::shell_take_navigation,
             open::shell_open_in_editor,

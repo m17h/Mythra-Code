@@ -4355,3 +4355,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **A Git op's lease** is stored with the op's id and freed only by it. The row knew a Git op by its name, so
     finishing a merged pull request freed any other Land's hold on that folder. The same went for Keep, Undo, a
     tick and removal. No schema change: `member_ids` holds it.
+- **Opened again after Quit › Wait (2026-12-24, Opus 5.6 agent; from the reconnect bug hunt).** Reproduced in the real
+  window (the perf shell on an engine with fake agents): over a minute with no reason given, and a close that did
+  nothing until the old engine was gone. Now the banner says what the app waits for, the app goes on by itself, and
+  closing takes under 0.1 s and leaves that engine alone (PLATFORM-112, lifecycle.md §10.2 B7 and B8, 0022's follow-up).
+  - **An update meanwhile** counts the old engine's agents too, so it asks before it waits for them or stops them.
