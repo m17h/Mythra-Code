@@ -238,7 +238,7 @@ export function play(options: PlayerOptions): Player | null {
   canvas.addEventListener("webglcontextlost", lost);
   run();
   // After whoever has seen the scene went to its end, which needs no sound.
-  setTimeout(() => music.prepare());
+  setTimeout(() => music.prepare(!reduced));
 
   return {
     sync: run,
