@@ -20,7 +20,7 @@ import { disposeHost, loadTerminals, openingSize } from "./terminalHost.ts";
  * "run", "term:<id>", or "terminal", which this resolves to a terminal (opening one if there's none).
  */
 const lastTerminal = new Map<string, string>();
-/** Terminals whose tab you closed after they ended (the engine keeps them as `exited`). */
+/** Terminals whose tab you closed, until the engine says so too. */
 const dismissed = new Set<string>();
 
 export function DrawerContent({ threadId, hide }: { threadId: string; hide: ReactNode }) {
@@ -91,8 +91,8 @@ export function DrawerContent({ threadId, hide }: { threadId: string; hide: Reac
     if (lastTerminal.get(threadId) === t.id) lastTerminal.delete(threadId);
     if (pref.tab === `term:${t.id}`) select(next ? `term:${next.id}` : "run");
     else setCleared((n) => n + 1);
-    if (t.status !== "exited")
-      void client.call("terminal.close", { terminalId: t.id }).catch(() => {});
+    // An ended one too: the engine keeps it, and would show its tab again after a reload.
+    void client.call("terminal.close", { terminalId: t.id }).catch(() => {});
   };
 
   // Resolve the remembered tab: "terminal" means one (opened if there's none); a closed one falls back.

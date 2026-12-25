@@ -92,6 +92,26 @@ export async function pickCheckout(
 const IN_THE_FOLDER =
   "Working in the project folder: this repository has no commits yet, so there's nothing to make a separate copy from.";
 
+/**
+ * An archived thread can't be opened, so nobody could stop what still runs in it: its terminals, and
+ * the Run in its checkout when no other thread shows that one.
+ */
+async function refuseLeftRunning({ store }: EngineCore, thread: Thread): Promise<void> {
+  const terminal = await store.get(
+    "SELECT 1 FROM terminal_sessions WHERE thread_id = ? AND status IN ('opening', 'open')",
+    [thread.id],
+  );
+  if (terminal) throw invalidState("terminalOpen", "close this thread's terminals first");
+  const run = await store.get(
+    `SELECT 1 FROM run_sessions WHERE checkout_id = ?
+        AND status IN ('awaitingApproval', 'preparing', 'running', 'stopping')
+        AND NOT EXISTS (SELECT 1 FROM threads WHERE checkout_id = ? AND id <> ?
+          AND state <> 'archived' AND json_extract(doc, '$.lineage.kind') <> 'child')`,
+    [thread.checkoutId, thread.checkoutId, thread.id],
+  );
+  if (run) throw invalidState("runLive", "stop what Run started here first");
+}
+
 interface Placed {
   choice: CheckoutChoice;
   note?: string;
@@ -308,6 +328,7 @@ export const threadHandlers: HandlerTable = {
       const t = s.view.activeTurn;
       if (a.archived) {
         if (t && t.status !== "queued") throw invalidState(t.status, "stop the running turn first");
+        await refuseLeftRunning(ctx.core, s.thread);
         // Archived first, so ending the queued turn (T4) doesn't hand over to the queue.
         s.view.thread = { ...withoutAllowed(s.thread), state: "archived" };
         if (t) await turnEvent(s, actor, t, { type: "threadArchived" }, { strict: true });

@@ -3,13 +3,7 @@
 // in the client (protocol.md §5.8). Input and resize are stream commands: no receipt, dropped
 // silently when the terminal is gone.
 import type { engine } from "@mythra/core";
-import {
-  type Env,
-  type PtyLoader,
-  type TerminalEvent,
-  TerminalManager,
-  TerminalUnavailableError,
-} from "@mythra/exec";
+import { type Env, type PtyLoader, type TerminalEvent, TerminalManager } from "@mythra/exec";
 import type { Settings, TerminalSession, ThreadId } from "@mythra/protocol";
 import {
   type Attached,
@@ -32,6 +26,8 @@ export interface TerminalOptions {
 interface Live {
   session: TerminalSession;
   managerId: string | null;
+  /** Typed before the shell was there; it gets it first. */
+  typed: string;
   /** Holds the checkout's shared lease while open; released once at the end. */
   leased: boolean;
 }
@@ -57,11 +53,11 @@ export class Terminals {
     this.#manager.on((e) => this.#onEvent(e));
   }
 
-  /** Engine stop closes every terminal; a terminal left open by a crash is closed at the next start. */
+  /** No terminal outlives its engine: at the next start the ones it left, ended ones too, are closed. */
   async recover(): Promise<void> {
     const rows = parseAll<TerminalSession>(
       await this.#a.store.all(
-        "SELECT doc FROM terminal_sessions WHERE status IN ('opening', 'open')",
+        "SELECT doc FROM terminal_sessions WHERE status IN ('opening', 'open', 'exited')",
       ),
     );
     if (rows.length === 0) return;
@@ -100,7 +96,7 @@ export class Terminals {
       spill: false,
     });
     this.#put(tx, session, true);
-    this.#live.set(session.id, { session, managerId: null, leased: false });
+    this.#live.set(session.id, { session, managerId: null, typed: "", leased: false });
     tx.afterCommit(() => this.#spawn(session.id, shellFile || null));
     return { terminalId: session.id, outputId: session.outputId };
   }
@@ -139,8 +135,15 @@ export class Terminals {
   }
 
   stream(method: string, params: unknown): void {
-    const { terminalId } = params as { terminalId: string };
-    streamToPty(this.#manager, this.#live.get(terminalId)?.managerId, method, params);
+    const p = params as { terminalId: string; data?: string; cols?: number; rows?: number };
+    const live = this.#live.get(p.terminalId);
+    if (live?.session.status === "opening" && !live.managerId) {
+      // The window is there before the shell: what it says now is kept for the start.
+      if (p.data) live.typed += p.data;
+      if (p.cols && p.rows) live.session = { ...live.session, cols: p.cols, rows: p.rows };
+      return;
+    }
+    streamToPty(this.#manager, live?.managerId, method, params);
   }
 
   async dispose(): Promise<void> {
@@ -170,18 +173,24 @@ export class Terminals {
     try {
       const st = await this.#manager.open({
         cwd: s.cwd,
-        cols: s.cols,
-        rows: s.rows,
+        cols: live.session.cols,
+        rows: live.session.rows,
         checkoutKey: s.checkoutId,
         ...(shellFile ? { shell: { file: shellFile } } : {}),
       });
       live.managerId = st.id;
       this.#byManagerId.set(st.id, id);
       this.#outputs.attachReader(s.outputId, ptyReader(this.#manager, st.id));
+      if (live.typed) this.#manager.input(st.id, live.typed);
       await this.#update(id, { status: "open", shell: st.shell });
     } catch (err) {
-      const message = err instanceof TerminalUnavailableError ? err.message : String(err);
+      const message = err instanceof Error ? err.message : String(err);
       this.#a.log(`terminal ${id} didn't open: ${message}`);
+      // The user reads why where the shell would have been.
+      const text = `${message}\r\n`;
+      const size = Buffer.byteLength(text);
+      this.#outputs.attachReader(s.outputId, { tail: () => ({ text, size, retainedFrom: 0 }) });
+      this.#outputs.append(s.outputId, 0, text);
       await this.#end(id, { status: "exited", exitCode: -1 });
     }
   }

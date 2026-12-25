@@ -48,6 +48,11 @@ export const STOPPED_AT_LIMIT: VoiceNotice = {
   text: "Recording stops at 5 minutes. What you said so far was transcribed.",
 };
 
+export const MIC_LOST: VoiceNotice = {
+  kind: "info",
+  text: "The microphone was disconnected. What you said so far was transcribed.",
+};
+
 export const NOTHING_HEARD: VoiceNotice = {
   kind: "info",
   text: "No speech was recognized, so nothing was added.",

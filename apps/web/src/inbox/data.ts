@@ -101,8 +101,11 @@ export function useArchive() {
       if (pathname.split("/").includes(threadId)) void router.navigate({ to: "/new" });
       return;
     } catch (err) {
-      // The engine archives nothing while a turn runs.
+      // The engine archives nothing while something still runs in it.
       if (err instanceof CallError && err.code === "INVALID_STATE") {
+        const state = (err.details as { state?: unknown } | null | undefined)?.state;
+        if (state === "terminalOpen") return "Not archived. Close its terminal first.";
+        if (state === "runLive") return "Not archived. Stop its Run first.";
         return "Not archived. Stop its agent first.";
       }
       return `Not archived. ${callFailure(err)}`;

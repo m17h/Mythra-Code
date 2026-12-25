@@ -1,6 +1,6 @@
 // One shell command line, run to its end: what a check of either kind starts, and what a
 // reproduction check sets its copy up with. The whole tree is killed at the time limit or an abort.
-import { TextDecoder } from "node:util";
+import { readText } from "../decode.ts";
 import type { Env, ExitInfo, Spawner } from "../spawner.ts";
 
 export type CheckRunOutcome = "passed" | "failed" | "errored" | "timedOut" | "cancelled";
@@ -34,13 +34,7 @@ export async function runLine(req: LineRequest): Promise<LineEnd> {
     cwd: req.cwd,
     env: req.env ?? process.env,
   });
-  const decoder = new TextDecoder("utf-8");
-  const onData = (chunk: Buffer) => {
-    const text = decoder.decode(chunk, { stream: true });
-    if (text) req.onText(text);
-  };
-  proc.onStdout(onData);
-  proc.onStderr(onData);
+  const endText = readText(proc, req.onText);
 
   let ended: LineEnd["ended"] = null;
   const stop = (why: "timedOut" | "cancelled") => {
@@ -59,8 +53,7 @@ export async function runLine(req: LineRequest): Promise<LineEnd> {
   if (req.signal?.aborted) onAbort();
   try {
     const info = await proc.exited;
-    const tail = decoder.decode();
-    if (tail) req.onText(tail);
+    endText();
     return { info, ended };
   } finally {
     cancelTimer();

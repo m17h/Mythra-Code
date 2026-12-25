@@ -2,8 +2,8 @@
 // checkout, at most one active per checkout. The engine maps these onto `RunSession` rows.
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { TextDecoder } from "node:util";
 import type { DetectedLink, RunSession } from "@mythra/protocol";
+import { readText } from "./decode.ts";
 import { LinkDetector, type LinkSpan } from "./links.ts";
 import { OutputBuffer } from "./output.ts";
 import type { Env, ExitInfo, SpawnedProcess, Spawner } from "./spawner.ts";
@@ -65,7 +65,6 @@ interface Live {
   state: RunState;
   output: OutputBuffer;
   links: LinkDetector;
-  decoder: TextDecoder;
   proc: SpawnedProcess | null;
   stopRequested: boolean;
   done: Promise<void>;
@@ -152,7 +151,6 @@ export class RunSessionManager {
         cwd: o.cwd,
         ...(this.#o.homeDir ? { homeDir: this.#o.homeDir } : {}),
       }),
-      decoder: new TextDecoder("utf-8"),
       proc: null,
       stopRequested: false,
       done: Promise.resolve(),
@@ -227,7 +225,6 @@ export class RunSessionManager {
   }
 
   #write(live: Live, data: string): void {
-    if (!data) return;
     const offset = live.output.append(data);
     this.#emit({ type: "output", sessionId: live.state.id, offset, data });
     this.#addLinks(live, live.links.push(data));
@@ -248,13 +245,11 @@ export class RunSessionManager {
     });
     live.proc = proc;
     if (proc.pid !== undefined) this.#set(live, { pid: proc.pid });
-    const onData = (chunk: Buffer) =>
-      this.#write(live, live.decoder.decode(chunk, { stream: true }));
-    proc.onStdout(onData);
-    proc.onStderr(onData);
+    const endText = readText(proc, (text) => this.#write(live, text));
     // A stop that raced the spawn still reaches this process.
     if (live.stopRequested) await proc.killTree();
     const info = await proc.exited;
+    endText();
     live.proc = null;
     return info;
   }
@@ -293,8 +288,6 @@ export class RunSessionManager {
   }
 
   #finish(live: Live, patch: Partial<RunState>): void {
-    const tail = live.decoder.decode();
-    if (tail) this.#write(live, tail);
     this.#addLinks(live, live.links.flush());
     this.#set(live, { ...patch, endedAt: this.#o.now() });
   }

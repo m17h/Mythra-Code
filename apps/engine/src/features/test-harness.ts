@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engine } from "@mythra/core";
 import { DB_WORKER, leavesFolders, newStore } from "@mythra/core/testing";
-import { createNodeSpawner } from "@mythra/exec";
+import { createNodeSpawner, type PtyLoader } from "@mythra/exec";
 import { initRepo } from "@mythra/git/testing";
 import { type CommandName, type Principal, type ProviderId, Scope } from "@mythra/protocol";
 import {
@@ -53,6 +53,8 @@ export interface HarnessOptions {
   agentTools?: engine.AgentToolsPort;
   /** Starts programs for `host.open*` (the real detached launcher otherwise). */
   launcher?: Launcher;
+  /** Stands in for node-pty (the real one otherwise). */
+  loadPty?: PtyLoader;
   /** The voice key's store (a fresh in-memory one otherwise), and what a key change calls. */
   voice?: { backend?: SecretBackend; keyChanged?: () => Promise<void> };
   /** The entries of the keys Claude and Codex can bill (none otherwise). */
@@ -175,6 +177,7 @@ export class FeatureHarness {
       dataDir: this.dataDir,
       spawner: createNodeSpawner(),
       stopGraceMs: 300,
+      ...(this.#o.loadPty ? { terminal: { loadPty: this.#o.loadPty } } : {}),
       voice: {
         backend: this.#o.voice?.backend ?? memoryBackend(),
         fetch: fetch as typeof globalThis.fetch,
