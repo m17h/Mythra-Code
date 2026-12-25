@@ -56,13 +56,13 @@ export async function tickPlan(ctx: HandlerCtx, a: TickArgs): Promise<Handled> {
   try {
     if (write) commit = await writeTick(core, write);
   } catch (err) {
-    if (held) await actor.step((s) => release(core, s, held));
+    if (held) await actor.step((s) => release(core, s, held, ctx.cmd.id));
     if (isGitError(err, "dirty")) throw invalidState("dirty", planWords.dirty(write?.path ?? ""));
     if (isGitError(err, "head-moved")) throw new EngineError("STALE_SOURCE", planWords.stale);
     throw fromGitError(err, landing.threadId);
   }
   return onThread(ctx, landing.threadId, async (s) => {
-    if (held) await release(core, s, held);
+    if (held) await release(core, s, held, ctx.cmd.id);
     await settle(core, s, task, commit);
     s.tx.result = { commit };
   });
@@ -86,8 +86,8 @@ async function claim(
   return r.value;
 }
 
-function release(core: EngineCore, s: ThreadStep, c: Checkout): Promise<void> {
-  return releaseGitOp(s, core.store, c, "tick", (id) => core.wakeLeaseWaiters(id));
+function release(core: EngineCore, s: ThreadStep, c: Checkout, opId: string): Promise<void> {
+  return releaseGitOp(s, core.store, c, opId, (id) => core.wakeLeaseWaiters(id));
 }
 
 async function unsettled(core: EngineCore, taskId: TaskId): Promise<PlanTask> {

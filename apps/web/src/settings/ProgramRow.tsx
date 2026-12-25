@@ -11,6 +11,7 @@ import { age } from "../frame/threads.ts";
 import { useElapsed } from "../timeline/RunRow.tsx";
 import { Button } from "../ui/Button.tsx";
 import { CodeBlock } from "../ui/CodeBlock/CodeBlock.tsx";
+import { CopyText } from "../ui/CopyText.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { callFailure } from "./data.ts";
 import foldStyles from "./Fold.module.css";
@@ -110,7 +111,7 @@ export function ProgramRow({ program: p, checking }: { program: Program; checkin
       >
         {p.note && (byHand || !p.command) && <Line label="Good to know">{p.note}</Line>}
         {p.command && !running && (
-          <Line label="Update it by hand" end={<CopyCommand command={p.command} />}>
+          <Line label="Update it by hand" end={<CopyText text={p.command} />}>
             <span className={styles.mono}>{p.command}</span>
           </Line>
         )}
@@ -164,19 +165,5 @@ export function ProgramRow({ program: p, checking }: { program: Program; checkin
         }
       />
     </>
-  );
-}
-
-function CopyCommand({ command }: { command: string }) {
-  const [said, setSaid] = useState("Copy");
-  const copy = () =>
-    navigator.clipboard.writeText(command).then(
-      () => setSaid("Copied"),
-      () => setSaid("Couldn't copy"),
-    );
-  return (
-    <Button size="sm" variant="ghost" onClick={() => void copy()}>
-      {said}
-    </Button>
   );
 }

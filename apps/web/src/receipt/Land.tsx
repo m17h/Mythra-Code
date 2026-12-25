@@ -93,7 +93,7 @@ export function LandActions({
           disabled={!h.canLook || h.busy !== null}
           onClick={() => void h.refresh()}
         >
-          {land?.state === "prOpen" ? "Check pull request" : "Look again"}
+          {land?.pr?.state === "open" ? "Check pull request" : "Look again"}
         </Button>
       )}
       {h.error && !open && (
@@ -242,7 +242,14 @@ function Body({
               <code className={styles.paths}>{p.conflicts.slice(0, 6).join("  ")}</code>
             </Notice>
           )}
-          {p.blocked && <Notice title="Land can't start now" body={p.blocked} />}
+          {p.blocked && (
+            <Notice title="Land can't start now" body={p.blocked}>
+              {p.dirty.length > 3 && <code className={styles.paths}>{p.dirty.join("\n")}</code>}
+              <Button size="sm" busy={h.loading} onClick={() => void h.load()}>
+                Look again
+              </Button>
+            </Notice>
+          )}
         </>
       )}
       {h.error && (

@@ -4,18 +4,21 @@
 // the task say; the timeline has the notices.
 import type { EntityOf } from "@mythra/client";
 import type { ProjectId, ThreadId } from "@mythra/protocol";
+import { useState } from "react";
 import { useCanCall } from "../data/commands.ts";
 import { useClient } from "../data/hooks.ts";
 import { GitFix } from "../git/GitFix.tsx";
 import { RemoveLock } from "../git/RemoveLock.tsx";
 import { SignInHere } from "../github/SignInHere.tsx";
 import { PlanTickRow } from "../plan/PlanTickRow.tsx";
+import { message } from "../project/data.ts";
 import { TrustHere } from "../project/TrustHere.tsx";
 import { Button } from "../ui/Button.tsx";
+import { CopyText } from "../ui/CopyText.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import styles from "./Land.module.css";
-import { inventoryLines, type Land, landLine } from "./land.ts";
+import { inventoryLines, type Land, landLine, openStill } from "./land.ts";
 import { PushLanded } from "./PushLanded.tsx";
 import rc from "./Receipt.module.css";
 
@@ -23,7 +26,10 @@ type Thread = EntityOf<"thread">;
 
 export function LandStatus({ thread }: { thread: Thread }) {
   const land = thread.land;
+  const [notOpened, setNotOpened] = useState<string | null>(null);
   if (!land) return null;
+  const url = land.pr?.url;
+  const still = openStill(land);
   const line = landLine(land);
   const inv = inventoryLines(land);
   const how = land.mode === "pr" ? "Pull request" : `Merge into ${land.target}`;
@@ -41,6 +47,7 @@ export function LandStatus({ thread }: { thread: Thread }) {
           <StateGlyph kind={line.glyph} label={line.word} />
           <span className={styles.lineText} role="status">
             {line.text}
+            {still && ` ${still}`}
             {land.lock && <RemoveLock threadId={thread.id} lock={land.lock} />}
             {land.signIn && (
               <span className={styles.lineAction}>
@@ -53,8 +60,18 @@ export function LandStatus({ thread }: { thread: Thread }) {
               </span>
             )}
           </span>
-          <PullRequestLink land={land} />
+          {url && <OpenPullRequest url={url} failed={setNotOpened} />}
         </div>
+        {url && notOpened && (
+          <div className={`${styles.line} ${styles.tall}`}>
+            <StateGlyph kind="failed" label="Not opened" />
+            <span className={styles.lineText} role="alert">
+              Not opened in your browser: {notOpened.replace(/\.$/, "")}. Here's the link to copy:
+              <code className={styles.address}>{url}</code>
+            </span>
+            <CopyText text={url} label="Copy link" />
+          </div>
+        )}
         {land.state === "conflict" && (land.conflicts?.length ?? 0) > 0 && (
           <List title="Both change" items={land.conflicts ?? []} mono />
         )}
@@ -108,18 +125,16 @@ function SetAside({
   );
 }
 
-function PullRequestLink({ land }: { land: Land }) {
+/** Opens it in the browser. `failed` gets why it couldn't, and null once another try begins. */
+function OpenPullRequest({ url, failed }: { url: string; failed: (why: string | null) => void }) {
   const client = useClient();
   const canOpen = useCanCall("host.openUrl");
-  const url = land.pr?.url;
-  if (!url) return null;
+  const open = () => {
+    failed(null);
+    client.call("host.openUrl", { url }).catch((err: unknown) => failed(message(err)));
+  };
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      disabled={!canOpen}
-      onClick={() => void client.call("host.openUrl", { url }).catch(() => {})}
-    >
+    <Button size="sm" variant="ghost" disabled={!canOpen} onClick={open}>
       Open pull request
       <Icon name="arrow-right" size={14} />
     </Button>

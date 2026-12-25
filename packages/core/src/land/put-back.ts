@@ -43,7 +43,7 @@ export async function putMineBack(
     })
   ).value;
   const free = async (s: ThreadStep) => {
-    if (held) await releaseLand(core, s, held);
+    if (held) await releaseLand(core, s, held, ctx.cmd.id);
   };
 
   let marked: string[] = [];

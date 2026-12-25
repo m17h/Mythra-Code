@@ -291,7 +291,7 @@ Holders:
 | L1 | `free` | writer acquire (turn T2, check K2, git op) | — | `held(writer)` | persisted in the acquiring transaction |
 | L2 | `held(turnGroup g)` | member of `g` acquires (next turn, shared child) | — | `held(g)` | the turn joins the stored members |
 | L3 | `held(turnGroup g)` | member terminal (the thread's own turn or a shared child's, in any order) | members > 1 | `held(g)` | the turn leaves the stored members |
-| L4 | `held(writer)` | last member/holder done | — | `free` | wake waiting turns (T3) |
+| L4 | `held(writer)` | last member/holder done | the id that took it (a Git op's own, stored with the lease) | `free` | wake waiting turns (T3); a release by anyone else, also by another op of the same kind, changes nothing |
 | L5 | `held(checkRun)` | a turn (of any thread) wants to dispatch | — | `held(checkRun)`, then `held(turnGroup)` after the check releases (L4) | cancel check (`superseded`, K8); the turn waits and the check's release wakes it |
 | L6 | `held(x)` | different writer acquires | — | unchanged | requester waits (`waitingFor = lease`) or gets `LEASE_BUSY` (git ops, Keep) |
 | L7 | — | engine recovery finds a recorded writer process alive (pid + start time + exe path verified) | — | `quarantined` | thread hold `checkoutQuarantined`; Desk entry; arm `T_quarantinePoll` |

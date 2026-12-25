@@ -43,17 +43,17 @@ export async function acquireGitOp(
 }
 
 /**
- * Frees the Git-op lease (a no-op when recovery already freed it); wakes turns waiting for it.
- * The lease row records a Git op by its name, so that is its holder id once read back.
+ * Frees the Git-op lease `opId` took, and only that one: a no-op when recovery already freed it, or
+ * when another op (also one of the same kind) holds the checkout now. Wakes turns waiting for it.
  */
 export async function releaseGitOp(
   s: ThreadStep,
   store: Store,
   c: Checkout,
-  op: GitOp,
+  opId: string,
   wake: (identity: string) => void,
 ): Promise<void> {
-  const r = await applyLease(s, store, c, { type: "release", holderId: op }).catch(() => null);
+  const r = await applyLease(s, store, c, { type: "release", holderId: opId }).catch(() => null);
   if (r?.effects.some((e) => e.type === "wakeWaiters")) {
     s.tx.afterCommit(() => wake(c.identity));
   }

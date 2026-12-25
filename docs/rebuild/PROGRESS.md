@@ -4342,3 +4342,16 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     theirs with the row they make. `mythra_task_cancel` and `mythra_followup_cancel` do nothing the second time.
   - **The Git LFS push test** (`github/network.test.ts`) commits the pointer itself instead of through Git LFS, which
     started some 20 Gits: about 4.2 s instead of 5.1 to 6.1 on its own. The rest is the push and the clone it guards.
+- **Land and hand-off leftovers (2026-12-24, Opus 5.6 agent; follow-up to the landing and handoff bug hunt).** The five
+  bugs that hunt only read about were all real.
+  - **Uncommitted files in the attempt's folder** stopped Land with "Keep or discard them first", and neither was
+    possible. It now names the files and the folder and says to stash them there, and the dialog has Look again.
+    It doesn't say to commit them: Land refuses commits after Keep, so that was a second dead end.
+  - **Queued messages** go into a "This checkout" briefing whole, 12,000 characters together instead of ten of 1,000
+    each. The old thread's notice counts what the briefing that was sent has in full, and gives the rest in full.
+  - **Open pull request** says why the browser didn't open, with the link and Copy link.
+  - **An open pull request** stays on the Receipt through a later Land. If it's merged or closed meanwhile, that never
+    counts as the later Land's.
+  - **A Git op's lease** is stored with the op's id and freed only by it. The row knew a Git op by its name, so
+    finishing a merged pull request freed any other Land's hold on that folder. The same went for Keep, Undo, a
+    tick and removal. No schema change: `member_ids` holds it.

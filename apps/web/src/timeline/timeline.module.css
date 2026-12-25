@@ -397,6 +397,9 @@ code.wlText {
 
 .recText {
   min-width: 0;
+  /* A hand-off's notice may give whole messages, with their own lines. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .rec code {

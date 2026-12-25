@@ -109,6 +109,10 @@ Your changes in other files stay as they are. If yours no longer fit after the m
 Receipt says where they are and has a **Put them back** button. Where both of you changed the same lines, the
 file then shows both versions, marked, so you can pick.
 
+**Land can't start because of files in the attempt's folder?** They were there before the task, or changed after
+you kept it, so they aren't in the kept commit. Land names them and the folder. Stash them there with
+`git stash -u`, then press **Look again**. Mythra never moves them for you.
+
 Your checks run first, on exactly what would land. If a check fails, or your branch changed the same lines,
 nothing lands. **Hand to the agent** asks the agent to sort out a conflict.
 

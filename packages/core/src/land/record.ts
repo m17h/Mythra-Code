@@ -32,9 +32,14 @@ export function landNotice(s: ThreadStep, text: string, lock?: string): void {
   s.addItem({ type: "notice", turnId: null, notice: "land", text, ...(lock ? { lock } : {}) });
 }
 
-/** Frees Land's Git-op lease on a checkout (a no-op once recovery freed it) and wakes waiters. */
-export function releaseLand(core: EngineCore, s: ThreadStep, c: Checkout): Promise<void> {
-  return releaseGitOp(s, core.store, c, "land", (id) => core.wakeLeaseWaiters(id));
+/** Frees the Git-op lease `opId` (a Land) took on a checkout, if it still holds it, and wakes waiters. */
+export function releaseLand(
+  core: EngineCore,
+  s: ThreadStep,
+  c: Checkout,
+  opId: string,
+): Promise<void> {
+  return releaseGitOp(s, core.store, c, opId, (id) => core.wakeLeaseWaiters(id));
 }
 
 /** Whether signing in to GitHub in Mythra is what `err` asks for. */

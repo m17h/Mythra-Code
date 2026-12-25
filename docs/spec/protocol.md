@@ -2274,7 +2274,10 @@ interface PlanTickPreview {                                // a pure read: pins 
   changed since `previewId`, → `STALE_SOURCE`. The new thread joins the source's task (next label, `A2`),
   carries lineage `handoff`, and its first message is the briefing verbatim. `checkout:"same"` needs the
   writer lease free (`LEASE_BUSY` otherwise), transfers it to the new thread's turn atomically, sets the source
-  `handedOff` and moves the source's queued messages out (the briefing lists them). `checkout:"newWorktree"`
+  `handedOff` and moves the source's queued messages out. The preview's briefing has them whole, in order, up to
+  12,000 characters together, on top of the briefing's own 24,000; then it says how many are missing. The `handoffOut`
+  notice says how many the briefing has in full, as it was sent (edits included), and gives the text of every other
+  one. Attachments aren't carried over, and both say so. `checkout:"newWorktree"`
   restores the pinned snapshot, uncommitted edits included, into a new managed worktree and leaves the source
   open; without a commit there it's `INVALID_STATE` (`unborn`), and the preview says `newWorktreeAllowed: false`.
   Child threads can't be handed off (`INVALID_STATE`).
@@ -2350,9 +2353,13 @@ interface PlanTickPreview {                                // a pure read: pins 
     lifecycle.md I-L6), another holder (`LEASE_BUSY`), `CHECKOUT_QUARANTINED`, `NOT_GIT`, and
     `INVALID_STATE` for a thread that isn't open, a sub-agent's thread (`child`), an attempt in the project
     folder (`notWorktree`; Keep already put it on the branch), a removed worktree (`checkoutRemoved`), an
-    attempt not kept (`notKept`), commits after Keep or uncommitted files (`notLandable`), nothing to
+    attempt not kept (`notKept`), commits after Keep or uncommitted files in its worktree (`notLandable`), nothing to
     merge (`upToDate`), `pr` unavailable (`prUnavailable`, with the reason) and a pull request already
     open for this kept commit (`prOpen`).
+  - **Uncommitted files in the attempt's worktree.** It can start with the user's own (a follow-up or a hand-off
+    from a folder with some), and Keep leaves those uncommitted. Land never commits, stashes or moves them.
+    `LandPreview.blocked` names them and the folder and says to stash them there, not to commit them, since a
+    commit after Keep doesn't land either; `dirty` lists up to 20. The dialog's **Look again** asks for the preview again.
   - **Merge.** The merge is planned in memory (`git merge-tree --write-tree`). A conflict ends it
     `conflict` with the paths, and nothing has changed: no ref, index or file moved in either folder.
     When the target has commits the attempt lacks, the merge of the target into the attempt is committed
@@ -2388,6 +2395,10 @@ interface PlanTickPreview {                                // a pure read: pins 
     committed and it's opened, asked once (GIT-026). GitHub's "already exists" returns that pull request; a
     timeout is recorded `unknown`. It ends `prOpen`. One that was open already gets the new commit's title and body,
     unless someone changed the ones Mythra gave it (`prWords`).
+  - **A pull request an earlier Land left open** stays in `Thread.land.pr` when the attempt is landed again, either way,
+    until this Land finds it or opens its own. When this one stops before that, its state says why and `pr` is still
+    `open`. `land.refresh` then makes it `prOpen` if this Land's commits were pushed. If the pull request was
+    merged or closed, `pr` goes, a notice says so, and nothing counts as landed: it didn't have this commit.
   - **Who is asked.** GitHub's REST API, with Mythra's sign-in. The `gh` on PATH is used only when Mythra isn't signed in or
     its account can't get at that repository; its prompts and update checks are off and every call has a limit.
     Mythra never signs gh in and never changes gh's or Git's config.

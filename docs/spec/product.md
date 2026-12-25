@@ -465,6 +465,9 @@ other still works. When signing in is what's missing, the button for it is right
   branch moves, and back right after, whether it landed or not. **Commit my changes** commits those files, and
   nothing else, on your branch with a message you can edit; the checks then run with it included. Files Git
   ignores are never committed. Changes in other files stay as they are, and Land says so.
+- **Files in the attempt's own folder that Keep left uncommitted** (yours from before the task, or changed after the
+  Receipt) stop Land before it starts. It names them and the folder, and says to stash them there yourself; **Look
+  again** then checks. Mythra never commits, stashes or moves them.
 - **Your changes are never lost.** When they no longer fit after the merge, they stay in the stash, and the
   Receipt names it and offers **Put them back**: files changed on both sides then get both versions, marked,
   and the stash stays. After a crash they go back when Mythra starts again.
@@ -473,7 +476,8 @@ other still works. When signing in is what's missing, the button for it is right
 - **Merge pull request** merges the open one on GitHub from the Receipt. It asks first, with the ways the
   repository allows and GitHub's default chosen. When GitHub doesn't allow it yet, it says why.
 - **Once the pull request merges**, there or on GitHub's page, the local branch fast-forwards to it (never a reset) when you come
-  back to the thread or choose Check pull request. Nothing polls.
+  back to the thread or choose Check pull request. Nothing polls. An open pull request stays on the Receipt when you
+  land again, also when that Land stops. If the browser can't be opened for it, the Receipt says why and gives the link to copy.
 - **Then cleanup.** The worktree and its branch are removed only when nothing in it is uncommitted or
   saved only there, the branch is really merged (squash and rebase merges count) and nothing works in the
   folder. The **retention inventory** lists what was removed (and the space freed) and what was kept, and why.
@@ -528,6 +532,9 @@ snapshot** (source stays open); send.
 | `drafting` | Briefing generated, editable. |
 | `refused` | Source changed since the briefing (tree hash or a new run): "Source changed — regenerate". |
 | `started` | New attempt `A2` created with the briefing as its first run. |
+
+With **same checkout**, messages still queued on the source go into the briefing whole. The source's notice says how many are
+there, and gives the full text of any that isn't (too long, or edited out).
 
 **Another provider's model, picked under the message box.** No agent can read another provider's
 conversation. So in a thread that has one, picking a model of another provider changes nothing yet; Mythra

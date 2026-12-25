@@ -26,7 +26,7 @@ export interface LeaseRow extends Row {
   writer_kind: string | null;
   writer_ref: string | null;
   members: number;
-  /** A turn group's member turn ids, as JSON; `[]` for a check run or Git op. */
+  /** A turn group's member turn ids, or a Git op's own id, as JSON; `[]` for a check run. */
   member_ids: string;
   shared_run_sessions: number;
   shared_terminals: number;
@@ -41,8 +41,9 @@ export function loadLeaseRow(store: Store, identity: string): Promise<LeaseRow |
 }
 
 /**
- * The reducer's state from a row. A turn group's members are its stored turn ids. A check run or
- * Git op is the writer's one member, read back by its `writer_ref` (a Git op by its name).
+ * The reducer's state from a row. A turn group's members are its stored turn ids, and a Git op's
+ * one member its stored id, so only the op that took the lease can free it. A check run is read
+ * back by its `writer_ref`.
  */
 export function leaseState(row: LeaseRow | undefined): LeaseState {
   if (!row) return FREE_LEASE;
@@ -67,7 +68,7 @@ export function leaseState(row: LeaseRow | undefined): LeaseState {
       : row.writer_kind === "checkRun"
         ? { kind: "checkRun" as const, checkRunId: ref as never }
         : { kind: "gitOp" as const, op: ref as "keep" };
-  const members = writer.kind === "turnGroup" ? memberIds(row.member_ids) : [ref];
+  const members = writer.kind === "checkRun" ? [ref] : memberIds(row.member_ids);
   return { ...base, writer, members };
 }
 
@@ -151,7 +152,7 @@ export async function applyLease(
     writer_kind: next.writer?.kind ?? null,
     writer_ref: writerRef,
     members: next.members.length,
-    member_ids: JSON.stringify(next.writer?.kind === "turnGroup" ? next.members : []),
+    member_ids: JSON.stringify(next.writer?.kind === "checkRun" ? [] : next.members),
     shared_run_sessions: next.shared.runSessions,
     shared_terminals: next.shared.terminals,
     process_pid: next.quarantine?.pid ?? (keep ? (row?.process_pid ?? null) : null),

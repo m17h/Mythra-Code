@@ -103,6 +103,20 @@ async function look(core: EngineCore, v: ThreadView, land: LandRecord): Promise<
   }
   const { merge, ...rest } = pr;
   const seen = { ...rest, url: now.url, number: now.number };
+  // An earlier Land's, which this one stopped before it got to: once it's over, this commit isn't in it.
+  if (pr.state === "open" && land.state !== "prOpen") {
+    if (now.state !== "OPEN") {
+      const over = now.state === "MERGED" ? landWords.prMergedEarlier : landWords.prClosed;
+      return { patch: { pr: undefined }, notice: over(now.number) };
+    }
+    if (!push) return null;
+    // This one's commits were pushed to it, so it's this one's now.
+    const patch = { state: "prOpen" as const, error: undefined, pr: seen };
+    return {
+      patch: { ...patch, push: { ...push, state: "pushed" } },
+      notice: landWords.prOpened(now.number, pr.base, true),
+    };
+  }
   if (now.state === "MERGED") return { merged: now };
   if (now.state === "CLOSED") {
     const patch = { state: "prClosed" as const, pr: { ...seen, state: "closed" as const } };

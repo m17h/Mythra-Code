@@ -74,7 +74,7 @@ async function takeLeases(core: EngineCore, plan: ThreadPlan, opId: string): Pro
       held.push(f);
     }
   } catch (err) {
-    await freeLeases(core, held, new Set());
+    await freeLeases(core, held, new Set(), opId);
     const code = toEngineError(err).code;
     if (code === "LEASE_BUSY" || code === "CHECKOUT_QUARANTINED") {
       throw stays(...BLOCKED[code === "LEASE_BUSY" ? "busy" : "quarantined"]);
@@ -85,11 +85,16 @@ async function takeLeases(core: EngineCore, plan: ThreadPlan, opId: string): Pro
 }
 
 /** Frees the Git-op leases; a folder that's gone gets its checkout marked removed. */
-async function freeLeases(core: EngineCore, held: readonly Folder[], gone: ReadonlySet<Folder>) {
+async function freeLeases(
+  core: EngineCore,
+  held: readonly Folder[],
+  gone: ReadonlySet<Folder>,
+  opId: string,
+) {
   const wake = (identity: string) => core.wakeLeaseWaiters(identity);
   for (const f of held) {
     await core.actor(f.owner).step(async (s) => {
-      await releaseGitOp(s, core.store, f.checkout, "remove", wake);
+      await releaseGitOp(s, core.store, f.checkout, opId, wake);
       if (!gone.has(f)) return;
       const inView = s.view.checkout?.id === f.checkout.id;
       const now = inView ? s.view.checkout : await loadCheckout(core.store, f.checkout.id);
@@ -195,7 +200,7 @@ async function removeThread(core: EngineCore, opId: string, t: ThreadTarget, tal
     }
     await markRemoved(core, plan);
   } finally {
-    await freeLeases(core, held, gone);
+    await freeLeases(core, held, gone, opId);
   }
 }
 

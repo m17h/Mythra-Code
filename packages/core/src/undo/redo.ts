@@ -65,7 +65,7 @@ export async function redoUndo(
   try {
     changed = (await putBack(core, x)).changed;
   } catch (err) {
-    await actor.step((s) => release(core, s));
+    await actor.step((s) => release(core, s, ctx.cmd.id));
     if (isGitError(err, "dirty")) {
       throw invalidState(
         "filesChanged",
@@ -82,7 +82,7 @@ export async function redoUndo(
   const turn = await loadTurn(core.store, x.item.undo.turnId);
   const q = turn ? quoteOf(turn) : "this turn";
   const r = await actor.step(async (s) => {
-    await release(core, s);
+    await release(core, s, ctx.cmd.id);
     s.updateItem({ ...x.item, undo: { ...x.item.undo, state: "redone" } });
     if (before) standOn(s, before);
     const item = s.addItem({

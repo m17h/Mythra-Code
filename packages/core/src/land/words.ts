@@ -18,8 +18,9 @@ export const landWords = {
   running: "Land is already running for this attempt.",
   prAlreadyOpen: (url: string) => `A pull request is already open for this kept commit: ${url}`,
   moved: "The attempt has commits after Keep. Keep it again, then Land.",
-  dirty: (paths: readonly string[]) =>
-    `The attempt's folder has uncommitted changes (${list(paths)}). Keep or discard them first.`,
+  /** Its own folder, not the user's: files that were uncommitted before the task, or changed after Keep. */
+  dirty: (folder: string, paths: readonly string[]) =>
+    `The attempt's folder has files that aren't in the kept commit: ${list(paths)}. They won't land, and Mythra leaves them alone. Stash them in ${folder} (git stash -u) rather than commit them there, then Land.`,
   detached: "Your project folder isn't on a branch, so there's no branch to merge into.",
   targetGone: (target: string) =>
     `This task started from ${target}, and that branch isn't here any more. Bring it back to land there.`,
@@ -94,6 +95,8 @@ export const landWords = {
     `Pull request #${n} merged. ${update}${cleaned ? " The worktree and its branch were removed." : " The worktree was kept (see What was kept)."}`,
   mergeUnknown: (n: number) =>
     `GitHub didn't say whether it merged pull request #${n}. Check it again before you merge it.`,
+  prMergedEarlier: (n: number) =>
+    `Pull request #${n} merged with this attempt's earlier commit, not this one. Land again to add it.`,
   prClosed: (n: number) => `Pull request #${n} was closed without merging. Nothing was cleaned up.`,
   failed: (why: string) => `Land stopped: ${why}`,
   interrupted: "Land was interrupted when the engine stopped. Check the attempt, then Land again.",
