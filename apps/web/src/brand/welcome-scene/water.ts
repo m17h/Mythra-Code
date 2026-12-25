@@ -1,6 +1,6 @@
 import { program, type Vec3 } from "./gl.ts";
 import { GROUND_VERTEX } from "./shaders.ts";
-import { DROPS, STEP_FRAGMENT, WATER_FRAGMENT } from "./water-shaders.ts";
+import { DROPS, HITS, STEP_FRAGMENT, WATER_FRAGMENT } from "./water-shaders.ts";
 
 /** CSS pixels, up from the bottom left: as the shaders count. */
 export type Point = readonly [x: number, y: number];
@@ -29,7 +29,7 @@ export interface Sight {
   waves: number;
   depth: number;
   words: number;
-  /** The drop's first ring, which washes the words away. */
+  /** The click's first ring, which washes the words away. */
   ring: { at: Point; far: number } | null;
   drops: readonly Drop[];
 }
@@ -148,7 +148,7 @@ export function buildWater(gl: WebGL2RenderingContext): Water | null {
         const one = hits[i];
         return one && [...one.at, one.hard * dt, one.wide];
       };
-      gl.uniform4fv(stepping.at("uHits"), lists(DROPS, hit));
+      gl.uniform4fv(stepping.at("uHits"), lists(HITS, hit));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       [now, next] = [next, now];

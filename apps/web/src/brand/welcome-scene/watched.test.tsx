@@ -8,7 +8,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { followWindow } from "../../frame/chrome.ts";
 import { WelcomeScene } from "./index.ts";
 import type { Player } from "./player.ts";
-import { FALLS } from "./pond.ts";
 import { SETTLED_AT, STARTS_AT } from "./timeline.ts";
 import type { Push } from "./water.ts";
 
@@ -74,18 +73,19 @@ const press = (key: string) =>
   act(async () => {
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   });
-const click = () =>
+const mouse = (...types: string[]) =>
   act(async () => {
     const on = host.querySelector("button") ?? host.querySelector("canvas");
-    for (const type of ["pointerdown", "pointerup", "click"])
-      on?.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1, clientX: 40 }));
+    const at = { bubbles: true, detail: 1, clientX: 40, pointerType: "mouse" };
+    for (const type of types) on?.dispatchEvent(new PointerEvent(type, at));
   });
+const click = () => mouse("pointerdown", "pointerup", "click");
 const move = (clientX: number) =>
   act(async () => {
     window.dispatchEvent(new MouseEvent("pointermove", { clientX }));
   });
 const stirred = () => water.pushes.some((push) => push.stick);
-const dropped = () => water.pushes.some((push) => push.hits.length > 0);
+const splashed = () => water.pushes.some((push) => push.hits.length > 0);
 async function mount() {
   host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -113,6 +113,8 @@ beforeEach(async () => {
     class {
       state = "running";
       close = close;
+      async suspend() {}
+      async resume() {}
       get currentTime() {
         return now / 1000;
       }
@@ -161,12 +163,15 @@ it("waits for a click in still water, then plays with its music, and nothing ski
   expect(next).toBeNull();
   expect(played()).toBe(0);
 
-  await click();
+  await mouse("pointerdown");
+  // The press itself hits the water (Morgan: no waiting for a drop to fall).
+  expect(splashed()).toBe(true);
+  expect(plink).toHaveBeenCalledTimes(1);
   // The music gets ready behind the rings, and waits for them.
   expect(load).toHaveBeenCalledTimes(1);
-  expect(plink).toHaveBeenCalledWith(expect.anything(), FALLS);
+  await mouse("pointerup", "click");
   await play(2000);
-  expect(dropped()).toBe(true);
+  expect(plink).toHaveBeenCalledTimes(1);
   expect(played()).toBe(0);
   expect(start).not.toHaveBeenCalled();
   while (water.gone === 0) await play(16);
@@ -211,7 +216,7 @@ it.each([
   expect(played()).toBeGreaterThan(0.5);
 });
 
-it("has no wake and no drop with reduced motion", async () => {
+it("has no wake and no splash with reduced motion", async () => {
   document.documentElement.dataset.motion = "reduced";
   await mount();
   front(true);

@@ -9,29 +9,46 @@ export class Soundtrack {
   #buffer: AudioBuffer | undefined;
   #source: AudioBufferSourceNode | undefined;
   #origin = 0;
+  #opened = false;
   #closed = false;
   #load = new AbortController();
 
-  /** The user's click: the browser lets it play from here on, and it's ready when the sheet is bare. */
-  open() {
-    if (!this.#context && !this.#closed) void this.#open();
+  /** While the water waits: opening the computer's sound holds the page up for some 70 ms, which the
+   *  press can't spare. It stays suspended, and nothing is loaded. */
+  prepare() {
+    if (this.#context || this.#closed) return;
+    try {
+      this.#context = new AudioContext();
+      void this.#context.suspend().catch(() => {});
+    } catch {
+      this.dispose();
+    }
   }
 
-  /** The drop hitting the water, `after` seconds from now. */
-  drop(after: number) {
-    if (this.#context && !this.#closed) plink(this.#context, after);
+  /** The user's press: the browser lets it play from here on, and it's ready when the sheet is bare. */
+  open() {
+    if (this.#opened || this.#closed) return;
+    this.#opened = true;
+    this.prepare();
+    void this.#open();
+  }
+
+  /** The click hitting the water, now. */
+  splash() {
+    if (this.#context && !this.#closed) plink(this.#context);
   }
 
   async #open() {
+    const context = this.#context;
+    if (!context) return;
     try {
-      const context = new AudioContext();
-      this.#context = context;
       const { signal } = this.#load;
       // A browser can require a gesture even when the desktop shell doesn't (PLATFORM-098).
       if (context.state === "suspended") {
         const resume = () => void context.resume().catch(() => this.dispose());
-        window.addEventListener("pointerdown", resume, { once: true, signal });
-        window.addEventListener("keydown", resume, { once: true, signal });
+        resume();
+        for (const gesture of ["pointerdown", "click", "keydown"])
+          window.addEventListener(gesture, resume, { once: true, signal });
       }
       const response = await fetch(paperWaltz, { signal });
       if (!response.ok) return this.dispose();
@@ -45,11 +62,9 @@ export class Soundtrack {
 
   follow(seconds: number) {
     if (this.#closed) return;
+    this.open();
     const context = this.#context;
-    if (!context) {
-      this.open();
-      return;
-    }
+    if (!context) return;
     const buffer = this.#buffer;
     if (!buffer || context.state !== "running") {
       if (seconds >= SETTLED_AT - STARTS_AT) this.dispose();

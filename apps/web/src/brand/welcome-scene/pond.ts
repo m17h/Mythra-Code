@@ -11,33 +11,34 @@ import {
 } from "./water.ts";
 import { DROPS } from "./water-shaders.ts";
 
-/** The drop falls, its rings run out, and the last of the water is gone: seconds after the click. */
-export const FALLS = 0.32;
+/** The click's rings run out and the last of the water is gone: seconds after it. */
 const RIPPLES = 3.8;
-/** With reduced motion there is no drop: the water only fades from the paper. */
+/** With reduced motion there is no splash: the water only fades from the paper. */
 const FADES = 0.7;
 
 /** Not stirred for this long, the water is still again and nothing is drawn any more. */
 const RESTS = 3;
 const CALMS = 0.9;
-/** Waves behind the stick die down sooner than the drop's rings, which have the window to cross. */
+/** Waves behind the stick die down sooner than the click's rings, which have the window to cross. */
 const [WAKE_DRAG, RING_DRAG] = [1.7, 0.45];
 /** The stick lags a little behind the pointer, which smooths the corners of its path. */
 const FOLLOWS = 26;
 const FASTEST = 1500;
 const STIRS = 23000;
+/** The frame that answers the click already shows this much of the splash, in ms. */
+const FIRST = 1000 / 60;
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (v: number) => clamp(v) ** 2 * (3 - 2 * clamp(v));
 const TURN = Math.PI * 2;
 
-/** What the drop throws up: which way, how far, how big, and for how long. */
-const THROWN = Array.from({ length: DROPS - 1 }, (_, i) => {
+/** What the click throws up: which way, how far, how big, and for how long. */
+const THROWN = Array.from({ length: DROPS }, (_, i) => {
   const odd = (n: number) => {
     const v = Math.sin((i + 1) * n) * 43758.5453;
     return v - Math.floor(v);
   };
-  const turn = ((i + 0.75 * odd(12.9)) / (DROPS - 1)) * TURN;
+  const turn = ((i + 0.75 * odd(12.9)) / DROPS) * TURN;
   return {
     way: [Math.cos(turn), Math.sin(turn)] as const,
     far: 34 + 62 * odd(78.2),
@@ -48,8 +49,8 @@ const THROWN = Array.from({ length: DROPS - 1 }, (_, i) => {
 
 /**
  * The welcome before it starts: still water over the sheet of paper, with the prompt under it. The pointer
- * is a stick drawn through it. `drop` ends it: a drop falls where the user clicked, and once its rings
- * are gone the bare sheet is there, exactly as the scene starts on it.
+ * is a stick drawn through it. `strike` ends it: the water is hit where the user clicked, and once the
+ * rings are gone the bare sheet is there, exactly as the scene starts on it.
  */
 export interface Pond {
   /** Nothing moves: no frame is needed until `onStir`. */
@@ -59,7 +60,8 @@ export interface Pond {
   draw(width: number, height: number, look: Look): void;
   /** The look, the words or the window's size changed: draws the paper and the words afresh. */
   refresh(): void;
-  drop(at: Point): void;
+  /** Hits the water there, at once. */
+  strike(at: Point): void;
   dispose(): void;
 }
 
@@ -117,10 +119,9 @@ export function buildPond(options: PondOptions): Pond | null {
     return { from, to, hard: STIRS * Math.sqrt(Math.min(speed, FASTEST) / FASTEST) };
   }
 
-  /** The drop breaks the surface, which swings back up and down a few times: that makes the rings. */
+  /** The surface breaks, and swings back up and down a few times: that makes the rings. */
   function hits(at: Point, dt: number): Hit[] {
-    const t = since - FALLS;
-    if (t < 0) return [];
+    const t = since;
     const list: Hit[] = [];
     if (t < 1.1)
       list.push({ at, hard: 27000 * Math.cos(t * TURN * 5) * Math.exp(-t * 3), wide: 19 });
@@ -132,42 +133,38 @@ export function buildPond(options: PondOptions): Pond | null {
 
   /** Every drop in the air. */
   function flying(at: Point): Drop[] {
-    const left = FALLS - since;
-    if (left > 0) {
-      // Seen from above, it falls away from the eye, faster and faster.
-      const high = 1 - (since / FALLS) ** 2;
-      return [{ at, size: (7 + 17 * high) * smooth(since / 0.07), high: 190 * high }];
-    }
-    return THROWN.filter((drop) => -left < drop.flies).map((drop) => {
-      const k = -left / drop.flies;
+    return THROWN.filter((drop) => since < drop.flies).map((drop) => {
+      const k = since / drop.flies;
       const high = 4 * k * (1 - k);
       return { at: landing(at, drop, k), size: drop.size * (1 + 0.7 * high), high: 34 * high };
     });
   }
 
+  const step = (ms: number) => {
+    const time = Math.min(ms, 50) / 1000;
+    if (time <= 0) return;
+    if (reduced) {
+      since += time;
+      return;
+    }
+    water.fit(...size());
+    const steps = Math.ceil(time / LONGEST);
+    const dt = time / steps;
+    for (let i = 0; i < steps; i++) {
+      if (hit) since += dt;
+      const drag = hit ? RING_DRAG : WAKE_DRAG;
+      water.step({ dt, drag, stick: stir(dt), hits: hit ? hits(hit, dt) : [] });
+    }
+    quiet += time;
+    if (hit || quiet < RESTS) return;
+    resting = true;
+    water.still();
+  };
+
   return {
     still: () => resting && !hit,
-    over: () => !!hit && since >= (reduced ? FADES : FALLS + RIPPLES),
-    step(ms) {
-      const time = Math.min(ms, 50) / 1000;
-      if (time <= 0) return;
-      if (reduced) {
-        since += time;
-        return;
-      }
-      water.fit(...size());
-      const steps = Math.ceil(time / LONGEST);
-      const dt = time / steps;
-      for (let i = 0; i < steps; i++) {
-        if (hit) since += dt;
-        const drag = hit && since > FALLS ? RING_DRAG : WAKE_DRAG;
-        water.step({ dt, drag, stick: stir(dt), hits: hit ? hits(hit, dt) : [] });
-      }
-      quiet += time;
-      if (hit || quiet < RESTS) return;
-      resting = true;
-      water.still();
-    },
+    over: () => !!hit && since >= (reduced ? FADES : RIPPLES),
+    step,
     draw(width, height, look) {
       water.fit(...size());
       if (stale) {
@@ -176,7 +173,7 @@ export function buildPond(options: PondOptions): Pond | null {
         water.takePaper(width, height);
         lay(water, label, host, width);
       }
-      const t = hit ? since - (reduced ? 0 : FALLS) : 0;
+      const t = hit ? since : 0;
       const gone = smooth(reduced ? t / FADES : (t - 1.7) / (RIPPLES - 1.7));
       water.draw(width, height, {
         dark: look.dark,
@@ -192,8 +189,10 @@ export function buildPond(options: PondOptions): Pond | null {
     refresh() {
       stale = true;
     },
-    drop(at) {
-      hit ??= at;
+    strike(at) {
+      if (hit) return;
+      hit = at;
+      if (!reduced) step(FIRST);
     },
     dispose() {
       window.removeEventListener("pointermove", move);

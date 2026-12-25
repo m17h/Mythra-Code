@@ -97,7 +97,7 @@ is one switch.
 
 | Moment | Motion |
 | --- | --- |
-| The welcome | still water with "Click anywhere to start" in it, for as long as the user likes. A click there drops a drop, and its rings run out ([4.1 s](#the-water-before-it)). Then [the scene](#the-welcome-scene), 21.4 s, with no controls over it: nothing skips it. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Coming back shows the settled scene and the words at once |
+| The welcome | still water with "Click anywhere to start" in it, for as long as the user likes. A click hits it right there, and the rings run out ([3.8 s](#the-water-before-it)). Then [the scene](#the-welcome-scene), 21.4 s, with no controls over it: nothing skips it. When it settles, the heading's words rise 70 ms apart, then the line (340 ms) and the buttons (460 ms). Coming back shows the settled scene and the words at once |
 | Welcome → first step | the big mark travels to the top corner and becomes the small one (560 ms, eased in and out): a long way, so slower than a step |
 | Step to step | the old step fades and moves `--nudge`; the new one comes in from `--push`, `--dur-4` glide, its parts `--stagger` apart. Back mirrors it. The top and the foot stay still |
 | A tour stop | the names make room with FLIP; the picture plays once, on 260 ms beats, and rests on a frame that says it all. Nothing loops |
@@ -182,12 +182,13 @@ and dances before 0, and the bunch it becomes part of plays from there. The came
   in three steps; still over 55 ms for five such windows in a row (over 6 s), it goes to the settled frame. Settled, it draws about 30 frames a second.
 - **It stops** while the window isn't in front of the user (behind another program, minimized, in the tray) or it's off
   screen, and carries on from the same moment. A window that opens behind another plays it when the user gets there.
-- **Paper Waltz** starts on the blank sheet, once the drop's rings are gone. The click that starts it all lets the
+- **Paper Waltz** starts on the blank sheet, once the click's rings are gone. The click that starts it all lets the
   browser play it, and it's loaded and decoded while the rings run. The music and effects follow the scene clock, including pauses.
   The final note dies away under the welcome text. The idle mark, a return to the settled scene and the
   fallback mark are silent. If audio can't play, the picture and controls keep their usual timing.
 - **Without WebGL2 on a real graphics card,** or if the card is lost, the animated mark stands in its place.
-- **Before the click** nothing plays and no sound is loaded.
+- **Before the click** nothing plays and no sound is loaded. The computer's sound is opened, suspended: opening it on the click
+  would hold back the first frame of the splash by some 70 ms.
 - It isn't bound by rule 1 (`transform` and `opacity`): it's one canvas, and nothing in the page moves.
 
 ### The water before it
@@ -198,22 +199,22 @@ and dances before 0, and the bunch it becomes part of plays from there. The came
 | --- | --- |
 | before it | the sheet the scene starts on, under a little water: slightly cooler, a touch deeper at the edges. The prompt lies under it and bends as waves pass over it |
 | the pointer moves | a stick through the water: it leaves a V of small waves that spreads behind it and dies away in about 2 s |
-| 0 s | a drop appears where the user clicked and falls away from the eye, its shadow closing in on it |
-| 0.32 s | it hits, with a soft plink. It throws up nine droplets, each landing with a ring of its own, and the surface swings up and down a few times, which makes the rings |
-| 0.4 to 2.5 s | the rings spread at 280 px a second. The first one washes the prompt away |
-| 2 to 4.1 s | the rings run out and the water goes from the sheet. The scene's clock starts at −8 on exactly that sheet |
+| 0 s | the click is the impact, as if a drop hit there, with a soft plink. The next frame shows it. It throws up nine droplets, each landing with a ring of its own, and the surface swings up and down a few times, which makes the rings |
+| 0.1 to 2.2 s | the rings spread at 280 px a second. The first one washes the prompt away |
+| 1.7 to 3.8 s | the rings run out and the water goes from the sheet. The scene's clock starts at −8 on exactly that sheet |
 
 - **It's a real surface.** A field of heights, one point for every 4 px, follows the wave equation in steps of at most 1/120 s:
-  two float textures, each step drawn from one into the other. Stick, drop and droplets only push it; the wake and the
+  two float textures, each step drawn from one into the other. Stick, click and droplets only push it; the wake and the
   rings come by themselves. It goes on 16 points past the window, where waves run out instead of coming back.
 - **What's seen** is a photo of the scene's own blank sheet, bent by the slope of the surface and lit from the upper left, as
   the drawing is. A flat surface shows it unchanged but for the water's colour, so the scene begins without a seam.
 - **Still, it costs nothing.** 3 s after the pointer stops the surface is flat and no frame is drawn until it moves
   again. It stops with the scene when the window isn't in front, and its textures are freed before the first pencil.
-- **Starting it.** A click anywhere but on the window's own buttons, or Enter or Space, which drop it in the middle. For a screen reader
+- **Starting it.** A click anywhere but on the window's own buttons, or Enter or Space, which hit the middle. A mouse starts it as its
+  button goes down; a finger, and a click on the bar along the top (which also moves the window), as it comes up. For a screen reader
   the prompt is a button. A click that also brings the window forward counts, on Windows; on a Mac the system keeps that one
   to itself, as it does in any app, and the next starts it.
-- **Reduced motion:** no wake, no drop and no plink. The click fades the water from the sheet in 700 ms.
+- **Reduced motion:** no wake, no splash and no plink. The click fades the water from the sheet in 700 ms.
 - **Where the graphics card can't draw into float textures,** the prompt lies on the plain sheet and a click starts the scene at once.
 - Someone who has seen the scene in this window doesn't meet the water again; **Open setup** shows it from the start.
 

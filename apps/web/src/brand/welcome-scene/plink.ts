@@ -1,11 +1,11 @@
-/** A drop of water: a low knock as it hits, then the bubble it leaves, whose note rises as it closes. */
+/** The click hitting the water: a low knock, then the bubble it leaves, whose note rises as it closes. */
 const NOTES = [
   { at: 0, from: 190, to: 85, lasts: 0.09, loud: 0.16 },
   { at: 0.028, from: 520, to: 1180, lasts: 0.13, loud: 0.13 },
   { at: 0.15, from: 860, to: 1650, lasts: 0.08, loud: 0.035 },
 ] as const;
 
-export function plink(context: AudioContext, after: number) {
+export function plink(context: AudioContext) {
   const out = context.createGain();
   out.connect(context.destination);
   // A little of it comes back, softer, as over open water.
@@ -19,7 +19,7 @@ export function plink(context: AudioContext, after: number) {
   out.connect(echo).connect(soft).connect(again).connect(context.destination);
   again.connect(echo);
   for (const { at, from, to, lasts, loud } of NOTES) {
-    const start = context.currentTime + after + at;
+    const start = context.currentTime + at;
     const note = context.createOscillator();
     note.frequency.setValueAtTime(from, start);
     note.frequency.exponentialRampToValueAtTime(to, start + lasts);
