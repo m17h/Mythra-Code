@@ -1,7 +1,8 @@
 // Repositories for tests, for this package and the ones above it (`@mythra/git/testing`). A test
 // drives real Git, but how its repository came to be is the same every time: `init`, `add` and
-// `commit` are four processes, a fifth of a second. So each worker makes a repository with Git once
-// and writes its `.git` folder out again for the next test that wants the same one.
+// `commit` are four processes, a fifth of a second. So each worker makes an empty repository with Git once
+// and writes its `.git` folder out again for the next test, and the first commit takes no Git (`first-commit.ts`)
+// unless it holds something only Git can judge.
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -16,6 +17,7 @@ import {
 import { join, relative, resolve } from "node:path";
 import { rememberLocation } from "../known-repo.ts";
 import { normalizePath } from "../paths.ts";
+import { writeFirstCommit } from "./first-commit.ts";
 
 /** Files by path; null is a folder, which Git may need even when it's empty. */
 type Folder = Map<string, Buffer | null>;
@@ -58,6 +60,7 @@ function fromTemplate(dir: string, key: string, make: () => void): void {
 /** `git commit` starts `git maintenance` each time otherwise. */
 const QUIET = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n";
 
+export const WHO = "Test <test@example.invalid>";
 const IDENTITY = `[user]
 	email = test@example.invalid
 	name = Test
@@ -96,23 +99,21 @@ function remember(dir: string): void {
 /** Makes `dir` a repository on `main`. */
 export function initRepo(dir: string, o: InitOptions = {}): void {
   const config = `${o.identity === false ? "" : IDENTITY}${QUIET}${o.config ?? "[core]\n\tautocrlf = false\n"}`;
-  const commit = o.commit ?? true;
-  const files = commit
-    ? [...readFolder(dir)].map(([path, content]) => [path, content?.toString("base64")])
-    : null;
-  fromTemplate(dir, JSON.stringify([config, files]), () => {
-    const git = (...args: string[]) =>
-      execFileSync("git", args, {
-        cwd: dir,
-        stdio: "pipe",
-        env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
-      });
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      stdio: "pipe",
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
+    });
+  fromTemplate(dir, config, () => {
     git("init", "-q", "--template=", "-b", "main");
     appendFileSync(join(dir, ".git", "config"), config);
-    if (!commit) return;
+  });
+  const own = o.identity !== false;
+  if (o.commit !== false && !(own && writeFirstCommit(dir, WHO, "init"))) {
     git("add", ".");
     git("commit", "-q", "-m", "init");
-  });
+  }
   if (o.known !== false) remember(dir);
 }
 

@@ -9,7 +9,7 @@ import path from "node:path";
 import { GitError, isGitError } from "./errors.ts";
 import { type GitIdentity, identityVars } from "./identity.ts";
 import { onceIndexIsFree } from "./index-lock.ts";
-import { knownLocation, rememberTree } from "./known-repo.ts";
+import { knownHead, knownLocation, newCommit, rememberTree } from "./known-repo.ts";
 import { normalizePath, toGitEnvPath } from "./paths.ts";
 import { locateHead } from "./repo.ts";
 import type { Env, Git } from "./run.ts";
@@ -22,16 +22,18 @@ export interface CommitInfo {
   parents: string[];
 }
 
+const FULL_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
 /** A commit's id, tree and parents, from the object itself (plumbing: runs no repository program). */
 export async function readCommit(git: Git, cwd: string, rev: string): Promise<CommitInfo> {
   if (rev === "" || rev.startsWith("-") || /[\r\n]/.test(rev)) {
     throw new GitError("invalid", `Not a revision: ${rev}`);
   }
-  const out = await git.text(["cat-file", "--batch"], { cwd, input: `${rev}^{commit}\n` });
-  // `<id> commit <size>`, then the commit; or that it's missing.
-  const id = /^([0-9a-f]{40}|[0-9a-f]{64}) commit \d+\n/.exec(out)?.[1];
-  if (!id) throw new GitError("not-found", `No such commit: ${rev}`);
-  const body = out.slice(out.indexOf("\n") + 1);
+  const loc = await knownLocation(normalizePath(cwd));
+  const named = rev === "HEAD" && loc ? (await knownHead(loc))?.head : rev;
+  const own = loc && named && FULL_ID.test(named) ? await newCommit(loc, named) : null;
+  const { id, body } =
+    named && own !== null ? { id: named, body: own } : await askCommit(git, cwd, rev);
   const head = body.slice(0, body.indexOf("\n\n") === -1 ? body.length : body.indexOf("\n\n"));
   let tree = "";
   const parents: string[] = [];
@@ -40,9 +42,16 @@ export async function readCommit(git: Git, cwd: string, rev: string): Promise<Co
     else if (line.startsWith("parent ")) parents.push(line.slice(7).trim());
   }
   if (!tree) throw new GitError("invalid", `Not a commit: ${rev}`);
-  const loc = await knownLocation(normalizePath(cwd));
   if (loc) rememberTree(loc, id, tree);
   return { id, tree, parents };
+}
+
+async function askCommit(git: Git, cwd: string, rev: string) {
+  const out = await git.text(["cat-file", "--batch"], { cwd, input: `${rev}^{commit}\n` });
+  // `<id> commit <size>`, then the commit; or that it's missing.
+  const id = /^([0-9a-f]{40}|[0-9a-f]{64}) commit \d+\n/.exec(out)?.[1];
+  if (!id) throw new GitError("not-found", `No such commit: ${rev}`);
+  return { id, body: out.slice(out.indexOf("\n") + 1) };
 }
 
 /**

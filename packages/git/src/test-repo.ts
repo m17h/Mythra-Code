@@ -4,7 +4,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import os from "node:os";
 import path from "node:path";
 import { gitChildEnv } from "./run.ts";
-import { initRepo, tipOf } from "./testing/repo-template.ts";
+import { writeFirstCommit } from "./testing/first-commit.ts";
+import { initRepo, tipOf, WHO } from "./testing/repo-template.ts";
 
 const IDENTITY = {
   GIT_AUTHOR_NAME: "Test",
@@ -80,6 +81,8 @@ function repoAt(dir: string): TestRepo {
     write,
     read: (rel) => readFileSync(path.join(dir, rel), "utf8"),
     commitAll(message) {
+      const first = writeFirstCommit(dir, WHO, message);
+      if (first) return first;
       git(["add", "-A"]);
       git(["commit", "-q", "--no-verify", "-m", message]);
       return tipOf(dir);

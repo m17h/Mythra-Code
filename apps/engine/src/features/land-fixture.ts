@@ -126,7 +126,11 @@ export async function gateCheck(projectId: string) {
   );
   await h.ok("checks.save", {
     projectId,
-    draft: { name: "gate", command: `node "${slash(script)}"`, kind: "candidate" },
+    draft: {
+      name: "gate",
+      command: `"${slash(process.execPath)}" "${slash(script)}"`,
+      kind: "candidate",
+    },
   });
   return { flag, scratch, hold };
 }

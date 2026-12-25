@@ -51,10 +51,11 @@ export default defineConfig({
         test: {
           // The tests that need a page are the `.test.tsx` files of apps/web. Each gets a page
           // and modules of its own (a VM context), because listeners and React outlive a file. They
-          // share the workers with the others, and being short they fill the end of the run.
+          // run beside the others (`SlowFirst`), so in processes of their own: a thread is part of the test
+          // run's process, and the leak guard would take every other worker for something it left behind.
           name: "web",
           include: ["apps/web/src/**/*.test.tsx"],
-          pool: "vmThreads",
+          pool: "vmForks",
         },
       },
     ],

@@ -138,20 +138,26 @@ async function branchCommit(loc: RepoLocation, ref: string): Promise<string | nu
 }
 
 /**
- * The tree of a commit nobody asked about before, read from its own file: one just made (the agent's, or
- * the user's) is always in one. Null when it's packed, or isn't what its name says.
+ * What a commit says, read from its own file: one just made (the agent's, the user's or Mythra's) is
+ * always in one. Null when it's packed, or isn't what its name says.
  */
-async function newCommitTree(loc: RepoLocation, commit: string): Promise<string | null> {
+export async function newCommit(loc: RepoLocation, commit: string): Promise<string | null> {
   try {
     const file = path.join(loc.commonDir, "objects", commit.slice(0, 2), commit.slice(2));
     const object = await inflated(await readFile(file), { maxOutputLength: MAX_COMMIT_BYTES });
     if (createHash(loc.objectFormat).update(object).digest("hex") !== commit) return null;
-    const tree = /^commit \d+\0tree ([0-9a-f]+)\n/.exec(object.toString("latin1", 0, 128))?.[1];
-    if (tree) rememberTree(loc, commit, tree);
-    return tree ?? null;
+    const head = /^commit \d+\0/.exec(object.toString("latin1", 0, 32))?.[0];
+    return head ? object.toString("utf8", head.length) : null;
   } catch {
     return null;
   }
+}
+
+/** The tree of a commit nobody asked about before. */
+async function newCommitTree(loc: RepoLocation, commit: string): Promise<string | null> {
+  const tree = /^tree ([0-9a-f]+)\n/.exec((await newCommit(loc, commit)) ?? "")?.[1];
+  if (tree) rememberTree(loc, commit, tree);
+  return tree ?? null;
 }
 
 export interface KnownHead {

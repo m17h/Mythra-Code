@@ -44,7 +44,7 @@ const twoRuns: FakeScript = {
   ],
 };
 /** Passes once `ok.txt` exists in the checkout. */
-const OK_CHECK = `node -e "process.exit(require('fs').existsSync('ok.txt') ? 0 : 1)"`;
+const OK_CHECK = `"${process.execPath}" -e "process.exit(require('fs').existsSync('ok.txt') ? 0 : 1)"`;
 
 let f: McpFixture | null = null;
 afterEach(async () => {

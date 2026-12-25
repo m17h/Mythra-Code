@@ -64,10 +64,10 @@ describe("the end of a run", () => {
   it("is announced under the run's own id: after its last check, or at its first failure", async () => {
     h = await FeatureHarness.start({ git: true });
     const projectId = await h.project();
-    const unlessBroken = `node -e "process.exit(require('fs').existsSync('broken') ? 1 : 0)"`;
+    const unlessBroken = `"${process.execPath}" -e "process.exit(require('fs').existsSync('broken') ? 1 : 0)"`;
     for (const [name, command] of [
       ["tests", unlessBroken],
-      ["types", "node -e 0"],
+      ["types", `"${process.execPath}" -e 0`],
     ]) {
       await h.ok("checks.save", { projectId, draft: { name, command, kind: "candidate" } });
     }
