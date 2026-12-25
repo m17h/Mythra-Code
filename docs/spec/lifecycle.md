@@ -636,11 +636,12 @@ decisions (an `unresolved` turn, a held queue) do not keep the engine alive; the
 | B5 | No health response, or no `engine.json` | spawn the engine detached from the window (no console, own process group, null stdio, redacted rotating log); poll `/health` up to 10 s |
 | B6 | Spawned engine exits `LOCKED` | another start won the race: back to B1 |
 | B7 | The PID is verified but nothing answers for 10 s | the page says that the engine doesn't answer and to restart the computer if it stays like this, with **Retry now**. The shell goes on asking, and never ends that process |
-| B8 | Health ok, `draining` or `stopping` (Quit › Wait, and the app opened again) | wait for its verified exit, then B5. No limit of the shell's own: the engine has one (E9). The page says "Finishing the last session's work…" with the engine's `activeWork`, asked every second |
+| B8 | Health ok, `draining` or `stopping` (Quit › Wait, and the app opened again) | wait for its verified exit, then B5. No limit of the shell's own: the engine has one (E9). The page says "Finishing the last session's work…" with the engine's `activeWork` and `openRequests`, asked every second. **Stop them**, once confirmed, sends that engine `drain(stop)` (E8), and the wait goes on until it's gone |
 
 What B7 and B8 wait for goes to the page as `ShellEngineWait` (`packages/protocol/src/shell.ts`), an event and a
 command, so the banner shows what the shell reports. Closing the window or quitting during B8 ends the wait and the
-shell at once. The old engine hears nothing of it and goes on, and no new one starts (PLATFORM-112).
+shell at once. The old engine hears nothing of it and goes on, and no new one starts (PLATFORM-112). Stop them goes
+only to the engine that's waited for, with its own secret, so its successor can't get it. It's asked, never killed.
 
 Tray **Quit** asks: **Wait for running work** (`drain(wait)`, then quit shell), **Stop it** (`drain(stop)`),
 **Leave it running** (quit shell only; the engine sets `background` until idle).

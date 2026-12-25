@@ -97,6 +97,7 @@ describe("engine lifecycle", () => {
     expect((await e.http("GET", "/admin/status", { secret: true })).body).toEqual({
       state: "ready",
       activeWork: 1,
+      openRequests: 0,
     });
 
     const drained = await e.http("POST", "/admin/drain", { secret: true, body: { mode: "wait" } });
@@ -130,6 +131,25 @@ describe("engine lifecycle", () => {
     await until(async () => (await turnOf(e, threadId, turnId))?.status === "interrupted");
     await until(() => e.stops.includes("drain(stop)"));
     expect(Date.now() - t0).toBeLessThan(5_000);
+  });
+
+  // The reopened app's Stop them: after drain(wait) no window gets in to answer.
+  it("drain(stop) after drain(wait) ends a turn that waits for an answer, and status counts it", async () => {
+    const e = await start({
+      script: { turns: [turn().approval("a1", "Run it", "echo hi").text("done").end()] },
+      timings: { drainPollMs: 20 },
+    });
+    const { threadId, turnId } = await threadWithTurn(e);
+    const status = async () => (await e.http("GET", "/admin/status", { secret: true })).body;
+    await until(async () => ((await status()) as { openRequests: number }).openRequests === 1);
+    await e.http("POST", "/admin/drain", { secret: true, body: { mode: "wait" } });
+    expect(await status()).toEqual({ state: "draining", activeWork: 1, openRequests: 1 });
+
+    await e.http("POST", "/admin/drain", { secret: true, body: { mode: "stop" } });
+    await until(() => e.stops.includes("drain(stop)"));
+    await e.stop();
+    const after = await start({ script: { turns: [] }, home: e.home });
+    expect(await turnOf(after, threadId, turnId)).toMatchObject({ status: "interrupted" });
   });
 
   it("exits when idle, but not while a client is connected", async () => {

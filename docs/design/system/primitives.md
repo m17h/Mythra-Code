@@ -306,4 +306,4 @@ takes ↑/↓ (16 px steps) when focused.
 | Empty | one sentence saying what will appear and the one action that makes it appear |
 | Loading | skeleton bars in the shape of what's coming (a 1.6 s pulse). Titles and the crumb show at once; only the body waits. Never a centred spinner |
 | Error | one quiet card: what happened, in words; the exact detail in mono; the actions that help |
-| Engine away | a banner ("Reconnecting in 3 s…", Retry now); Run disabled ("Waiting for the engine"); sending pauses ("Nothing you type is lost"); everything stays readable. When the last session's engine still has work (Quit › Wait), the banner says that instead, with how many are at work and no button |
+| Engine away | a banner ("Reconnecting in 3 s…", Retry now); Run disabled ("Waiting for the engine"); sending pauses ("Nothing you type is lost"); everything stays readable. When the last session's engine still has work (Quit › Wait), the banner says that instead, with how many are at work and a ghost **Stop them**, which asks once in a dialog. When one of them waits for an answer, the icon takes the accent and the button its default look |

@@ -59,6 +59,11 @@ export const SHELL_COMMANDS = {
   /** No args; returns `ShellEngineWait`, or null when no start is held up. */
   engineWait: "shell_engine_wait",
   /**
+   * No args. Has the engine `engineWait` is about stop its work and exit, as Quit › Stop does; does
+   * nothing when it's gone. Call once the user confirmed. Rejects when that engine can't be reached.
+   */
+  stopLastEngine: "shell_stop_last_engine",
+  /**
    * Args `ShellActiveThread`. Call on every route change, with `null` when no thread is shown. The
    * shell doesn't notify about the thread the focused window shows.
    */
@@ -142,7 +147,14 @@ export const SHELL_COMMANDS = {
  */
 export const ShellEngineWait = z.discriminatedUnion("state", [
   /** It goes on until its work is done (Quit › Wait), then the app does. As it reports it itself. */
-  z.object({ state: z.literal("finishing"), activeWork: z.int().min(0) }),
+  z.object({
+    state: z.literal("finishing"),
+    activeWork: z.int().min(0),
+    /** Questions and approvals nobody can answer any more: that engine lets no window in. */
+    openRequests: z.int().min(0),
+    /** The user had it stop its work (`stopLastEngine`). */
+    stopping: z.boolean(),
+  }),
   /** It runs and answers nothing. Only the end of its process helps. */
   z.object({ state: z.literal("notAnswering") }),
 ]);

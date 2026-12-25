@@ -6,6 +6,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-8);
+  width: max-content;
   max-width: calc(100% - 2 * var(--sp-16));
   margin-top: var(--sp-8);
   padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-12);
@@ -25,8 +26,24 @@
   color: var(--text-3);
 }
 
+/* Something in it needs the user: the one thing the accent means. */
+.banner[data-asked] {
+  color: var(--text-1);
+}
+
+.banner[data-asked] > svg {
+  color: var(--accent);
+}
+
 .text {
   min-width: 0;
+}
+
+.error {
+  margin: var(--sp-8) 0 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--negative);
 }
 
 @keyframes banner-in {

@@ -4360,3 +4360,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   nothing until the old engine was gone. Now the banner says what the app waits for, the app goes on by itself, and
   closing takes under 0.1 s and leaves that engine alone (PLATFORM-112, lifecycle.md §10.2 B7 and B8, 0022's follow-up).
   - **An update meanwhile** counts the old engine's agents too, so it asks before it waits for them or stops them.
+- **Stop them, in the banner after Quit › Wait (2026-12-24, Opus 5.6 agent).** An agent that asked for something after
+  Quit › Wait held the reopened app up for an hour. The banner's Stop them asks once, then sends the old engine
+  `drain(stop)`, as Quit's own Stop does. `/admin/status` also says how many questions and approvals wait
+  (`openRequests`, a count it read already), and the banner puts that first. Seen in the real window, with one agent on
+  an approval and one at work: that engine was gone 0.2 s after the confirmation and the app went on 0.3 s later.

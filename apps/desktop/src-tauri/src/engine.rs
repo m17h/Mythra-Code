@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager};
 use crate::bootstrap::{attach_or_start, plain_path};
 use crate::engine_http::{self, EngineJson};
 use crate::paths::{Sidecars, data_root, log_line};
-use crate::waiting::{self, EngineWait, Host, LEAVING};
+use crate::waiting::{self, EngineWait, Host, LEAVING, LastEngine};
 
 pub struct Engine {
     pub home: PathBuf,
@@ -24,6 +24,8 @@ pub struct Engine {
     starting: Mutex<()>,
     current: Mutex<Option<EngineJson>>,
     waiting: Mutex<Option<EngineWait>>,
+    /// The engine that start-up waits for.
+    pub last: LastEngine,
     /// The engine is ending for good: the app quits, or an update is replacing the engine's files.
     held: AtomicBool,
 }
@@ -61,6 +63,7 @@ impl Engine {
             starting: Mutex::new(()),
             current: Mutex::new(None),
             waiting: Mutex::new(None),
+            last: LastEngine::default(),
             held: AtomicBool::new(false),
         })
     }
@@ -96,6 +99,7 @@ impl Engine {
             &Host {
                 say: &|wait| self.say(wait),
                 leaving: &|| self.held.load(Ordering::SeqCst),
+                last: &self.last,
             },
         );
         if let Err(e) = &result {
@@ -133,8 +137,13 @@ impl Engine {
     fn say(&self, wait: Option<EngineWait>) {
         if std::mem::replace(&mut *lock(&self.waiting), wait) != wait {
             let what = match wait {
-                Some(EngineWait::Finishing { active_work }) => {
-                    format!("waiting for the last engine: {active_work} at work")
+                Some(EngineWait::Finishing {
+                    active_work,
+                    open_requests,
+                    stopping,
+                }) => {
+                    let how = if stopping { "stopping" } else { "waiting for" };
+                    format!("{how} the last engine: {active_work} at work, {open_requests} asking")
                 }
                 Some(EngineWait::NotAnswering) => "the last engine isn't answering".into(),
                 None => "no longer waiting for the last engine".into(),
@@ -148,7 +157,7 @@ impl Engine {
     pub fn active_work(&self) -> u32 {
         match (self.cached(), self.waiting()) {
             (Some(info), _) => engine_http::status(&info).map_or(0, |s| s.active_work),
-            (None, Some(EngineWait::Finishing { active_work })) => active_work,
+            (None, Some(EngineWait::Finishing { active_work, .. })) => active_work,
             _ => 0,
         }
     }

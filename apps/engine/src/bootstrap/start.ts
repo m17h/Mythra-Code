@@ -75,7 +75,7 @@ function bare(shutdown: Shutdown): Prepared {
   let state: EngineState = "ready";
   return {
     state: () => state,
-    status: async () => ({ state, activeWork: 0 }),
+    status: async () => ({ state, activeWork: 0, openRequests: 0 }),
     drain(mode) {
       if (state !== "ready") return;
       state = "stopping";
@@ -128,7 +128,9 @@ export async function startEngine(options: StartOptions): Promise<StartResult> {
     sendJson(res, 200, tickets.issue());
   });
   http.route("GET", "/admin/status", "bootstrap", async (_req, res) => {
-    const status = stopping ? { state: state(), activeWork: 0 } : await prepared.status();
+    const status = stopping
+      ? { state: state(), activeWork: 0, openRequests: 0 }
+      : await prepared.status();
     sendJson(res, 200, status);
   });
   http.route("POST", "/admin/drain", "bootstrap", async (req, res) => {

@@ -1,9 +1,11 @@
 import type { ShellEngineWait } from "@mythra/protocol";
+import { useState } from "react";
 import { useConnection } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import styles from "./EngineBanner.module.css";
-import { useEngineWait } from "./engineWait.ts";
+import { stillGoing, stoppable, useEngineWait } from "./engineWait.ts";
+import { StopLastWork } from "./StopLastWork.tsx";
 
 /**
  * Engine away (primitives.md › Empty, loading and error states): one banner over the view and any
@@ -13,11 +15,13 @@ import { useEngineWait } from "./engineWait.ts";
  */
 export function EngineBanner() {
   const { connection, reconnect } = useConnection();
-  const wait = useEngineWait();
+  const reported = useEngineWait();
   const { phase, attempt } = connection;
+  const [asking, setAsking] = useState(false);
+  const wait = phase === "connecting" || phase === "reconnecting" ? reported : null;
   let text: string | null = null;
   let retry = true;
-  if (wait && (phase === "connecting" || phase === "reconnecting")) {
+  if (wait) {
     text = waitText(wait);
     // The app goes on by itself, the moment the shell sees that engine end.
     retry = wait.state === "notAnswering";
@@ -31,17 +35,36 @@ export function EngineBanner() {
   } else if (phase === "closed") {
     text = "Disconnected from the engine.";
   }
-  if (!text) return null;
+  const work = stoppable(wait);
   return (
-    <div className={styles.banner} role="status">
-      <Icon name="plug" size={14} />
-      <span className={styles.text}>{text}</span>
-      {retry && (
-        <Button size="sm" variant="ghost" onClick={reconnect}>
-          Retry now
-        </Button>
+    <>
+      {text && (
+        <div
+          className={styles.banner}
+          role="status"
+          data-asked={(work && work.openRequests > 0) || undefined}
+        >
+          <Icon name="plug" size={14} />
+          <span className={styles.text}>{text}</span>
+          {work && (
+            <Button
+              size="sm"
+              variant={work.openRequests > 0 ? "default" : "ghost"}
+              onClick={() => setAsking(true)}
+            >
+              Stop them
+            </Button>
+          )}
+          {retry && (
+            <Button size="sm" variant="ghost" onClick={reconnect}>
+              Retry now
+            </Button>
+          )}
+        </div>
       )}
-    </div>
+      {/* Beside the banner, so it plays its exit when that work ends by itself. */}
+      <StopLastWork work={asking ? work : null} onClose={() => setAsking(false)} />
+    </>
   );
 }
 
@@ -49,8 +72,13 @@ function waitText(wait: ShellEngineWait): string {
   if (wait.state === "notAnswering") {
     return "The engine is running but doesn't answer, so a new one can't start. If it stays like this, restart the computer.";
   }
-  const n = wait.activeWork;
-  if (n === 0) return "Finishing the last session's work…";
-  const working = n === 1 ? "1 agent or command is" : `${n} agents or commands are`;
+  if (wait.activeWork === 0) return "Finishing the last session's work…";
+  if (wait.stopping) return "Stopping the last session's work… The app continues when that's done.";
+  const working = stillGoing(wait.activeWork);
+  const asks = wait.openRequests;
+  if (asks > 0) {
+    const what = asks === 1 ? "1 question or approval" : `${asks} questions or approvals`;
+    return `${what} from the last session can't be answered here. ${working} still going, and the app waits for that.`;
+  }
   return `Finishing the last session's work… ${working} still going. The app continues when that's done.`;
 }

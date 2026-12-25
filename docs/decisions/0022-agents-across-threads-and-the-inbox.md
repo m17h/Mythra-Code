@@ -45,5 +45,9 @@
   never ends a process it didn't start.
 - **Closing the window just closes it.** The user has already told that engine to finish, so nothing is asked again
   and nothing is stopped. The next window waits again if it has to.
-- **Not added:** stopping that work, or answering its questions, from the waiting window. An agent that asks for
-  something after Quit › Wait can't be answered, so it holds the app up until the engine's own limit of an hour.
+- **Stop them** (added the same day): the banner can end that work, or an agent that asked for something after Quit ›
+  Wait would hold the app up until the engine's own limit of an hour. It asks once, then sends that engine what Quit's
+  own Stop does. The engine stops its agents, keeps their work so far and exits, and the app goes on. It's never
+  killed: if it can't be reached, the dialog says that nothing was stopped.
+- **When a question or approval waits**, the banner says so first, in the accent's colour, with a stronger button.
+- **Not added:** answering those questions from the waiting window.
