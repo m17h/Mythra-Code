@@ -25,9 +25,14 @@ export type DrainRequest = z.infer<typeof DrainRequest>;
 /**
  * `GET /admin/status` (bootstrap secret): what tray Quit needs to decide whether to ask first.
  * `activeWork` counts what a drain(wait) would wait for (lifecycle.md E9): turns starting, running
- * or stopping, running checks and live Run sessions.
+ * or stopping, running checks and live Run sessions. `openRequests` counts the questions and approvals
+ * that running turns wait on.
  */
-export const AdminStatus = z.object({ state: EngineState, activeWork: z.int().min(0) });
+export const AdminStatus = z.object({
+  state: EngineState,
+  activeWork: z.int().min(0),
+  openRequests: z.int().min(0),
+});
 export type AdminStatus = z.infer<typeof AdminStatus>;
 
 /** `~/.mythra/code/engine.json`, readable only by the user. Never sent to a webview. */

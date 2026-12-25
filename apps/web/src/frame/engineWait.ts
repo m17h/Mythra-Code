@@ -9,6 +9,19 @@ const wait = newValue<ShellEngineWait | null>(null);
 
 export const useEngineWait = () => useValue(wait);
 
+/** The work the user can still have stopped, or null: it's over, being stopped, or its engine is silent. */
+export function stoppable(wait: ShellEngineWait | null) {
+  return wait?.state === "finishing" && wait.activeWork > 0 && !wait.stopping ? wait : null;
+}
+
+export type LastWork = NonNullable<ReturnType<typeof stoppable>>;
+
+export const stillGoing = (n: number) =>
+  n === 1 ? "1 agent or command is" : `${n} agents or commands are`;
+
+/** Has the last session's engine stop its work. What comes of it arrives as the wait changes. */
+export const stopLastEngine = () => invoke(SHELL_COMMANDS.stopLastEngine);
+
 export async function followEngineWait(): Promise<void> {
   let heard = false;
   const take = (payload: unknown) => {

@@ -37,10 +37,13 @@ pub struct Ticket {
 }
 
 /// `GET /admin/status`: whether tray Quit has to ask first.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub active_work: u32,
+    /// Questions and approvals that wait for the user. An older engine doesn't say.
+    #[serde(default)]
+    pub open_requests: u32,
 }
 
 pub fn read_engine_json(home: &Path) -> Option<EngineJson> {

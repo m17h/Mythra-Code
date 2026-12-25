@@ -1269,8 +1269,9 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Handling: the shell waits for as long as that engine answers `/admin/status`, and tells the page what for
   (`ShellEngineWait`, `apps/desktop/src-tauri/src/waiting.rs`). An engine that answers nothing for 10 s is said to be
   unresponsive, and is asked again. A start has a lock of its own (`Engine::starting`), and quitting ends the wait
-  before it takes that lock. The old engine is never told anything.
-- Proof: `waiting.rs`'s tests and `apps/web/src/frame/EngineBanner.test.tsx`. By hand, with the real window and an
+  before it takes that lock. The old engine is told nothing, unless the user confirms the banner's Stop them: then it
+  gets `drain(stop)`, or an agent waiting for an answer would hold the app up for an hour.
+- Proof: `waiting.rs`'s tests, `apps/web/src/frame/EngineBanner.test.tsx` and `apps/engine/src/lifecycle.test.ts`. By hand, with the real window and an
   engine draining with two agents at work: the reason is there about 1 s after opening, closing takes under 0.1 s and
   the old engine goes on, and the app goes on by itself when that engine ends. With that engine's process frozen for
   20 s: "doesn't answer", then the count again.

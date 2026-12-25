@@ -141,13 +141,16 @@ fn probe(home: &Path, version: &str, host: &Host) -> Probe {
 
 fn wait_exit(info: &EngineJson, host: &Host) -> Result<(), String> {
     let started = Instant::now();
-    waiting::until_gone(
+    host.last.wait_for(Some(info.clone()));
+    let result = waiting::until_gone(
         || process::engine_alive(info.pid, &info.process_started_at, &info.exe_path),
-        || engine_http::status(info).ok().map(|s| s.active_work),
+        || engine_http::status(info).ok(),
         host,
         || started.elapsed(),
         sleep,
-    )
+    );
+    host.last.wait_for(None);
+    result
 }
 
 /// B5: start the engine through the trampoline, then poll `engine.json` and `/health` every

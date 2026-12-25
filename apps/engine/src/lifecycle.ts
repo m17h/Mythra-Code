@@ -169,11 +169,17 @@ export function createLifecycle(o: LifecycleOptions): Lifecycle {
       return state;
     },
     async status() {
-      if (state === "stopping") return { state, activeWork: 0 };
+      const none = { state, activeWork: 0, openRequests: 0 };
+      if (state === "stopping") return none;
       try {
-        return { state, activeWork: core.drainWork(await o.engine.activity()) };
+        const activity = await o.engine.activity();
+        return {
+          state,
+          activeWork: core.drainWork(activity),
+          openRequests: activity.openRequests,
+        };
       } catch {
-        return { state, activeWork: 0 };
+        return none;
       }
     },
     drain(m) {
