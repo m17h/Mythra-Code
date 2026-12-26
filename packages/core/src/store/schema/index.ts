@@ -26,6 +26,7 @@ import { V20_OPERATIONS } from "./v20-operations.ts";
 import { V21_ATTENTION } from "./v21-attention.ts";
 import { V22_SLOT_WAITS } from "./v22-slot-waits.ts";
 import { V23_AGENT_SENDS } from "./v23-agent-sends.ts";
+import { V24_USAGE_COUNTS } from "./v24-usage-counts.ts";
 
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "schema_v1", sql: V1_PROJECTS + V1_THREADS + V1_ENGINE },
@@ -51,4 +52,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 21, name: "attention", sql: V21_ATTENTION },
   { version: 22, name: "slot_waits", sql: V22_SLOT_WAITS },
   { version: 23, name: "agent_sends", sql: V23_AGENT_SENDS },
+  { version: 24, name: "usage_counts", sql: V24_USAGE_COUNTS },
 ];

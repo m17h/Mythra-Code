@@ -68,6 +68,7 @@ try {
     paths,
     version: ENGINE_VERSION,
     dev: DEV_BUILD,
+    appId: APP_ID,
     secureDir: secureHome,
     shutdown,
     log,

@@ -10,6 +10,7 @@ import { type ModelRef, same } from "../model-picker/favorites.ts";
 import { ModelPopover } from "../model-picker/ModelPopover.tsx";
 import { Preview, Swatches } from "../settings/Appearance.tsx";
 import { type Settings, useEngineSettings } from "../settings/data.ts";
+import { UsageCountsSetup } from "../settings/Privacy.tsx";
 import { Group, Problem, Row, SelectOpener } from "../settings/parts.tsx";
 import { useQueuedSetting } from "../settings/useQueuedSetting.ts";
 import { MODES } from "../theme/appearance.ts";
@@ -65,6 +66,7 @@ export function LookStep({ current }: { current: boolean }) {
         </Row>
         <DefaultModel />
       </Group>
+      <UsageCountsSetup />
       <Actions current={current}>
         <Button variant="key" size="lg" data-primary="" onClick={next}>
           Continue

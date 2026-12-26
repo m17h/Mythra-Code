@@ -15,6 +15,7 @@ export {
 } from "../findings/add.ts";
 export { clip, criteriaLines } from "../handoff/briefing.ts";
 export { indexText } from "../search/index-text.ts";
+export type { UsageCountsPort } from "../usage-counts/reporter.ts";
 export {
   drainWork,
   isIdle,

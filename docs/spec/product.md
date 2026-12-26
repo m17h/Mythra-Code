@@ -909,6 +909,19 @@ one statement criterion.
 See PLAN §1 "Not planned" for the authoritative list: no editor/file browser; no crews or workflow
 language; OpenRouter/LM Studio/custom endpoints only via the user's own Codex config; providers own sign-in
 (Mythra refuses ambiguous billing); no automatic second opinions, no Race at dispatch, no hidden provider
-names; no theme editor, language servers, spell check, preference learning, i18n, telemetry, Linux, Intel
+names; no theme editor, language servers, spell check, preference learning, i18n, Linux, Intel
 Macs, home-made LAN discovery or pairing crypto, or native mobile app. Adding anything outside the plan
 needs a deferral or Morgan's sign-off in `docs/decisions/`.
+
+No telemetry, with one exception: the anonymous usage counts
+([0023](../decisions/0023-anonymous-usage-counts.md)). On by default, with a switch in Settings › Privacy and in
+setup; `DO_NOT_TRACK=1` turns them off too.
+
+- **What is sent** is `UsageReport` (`packages/protocol/src/usage-report.ts`), once per install and UTC day the app
+  was used, after that day is over: a random install ID, the day, the version and channel, the OS with its major
+  version, the processor type, and how many turns ran on each provider and model.
+- **A model that isn't known to be public** counts as `other`: a custom endpoint's or a fine-tuned model's name can
+  hold a company's.
+- **Off** also forgets what was counted and not sent yet. On again, turns count from then.
+- **Nothing goes before the first-run setup** was finished or left, since that's where a new user is told.
+- **The server** is `services/usage`. Dev, staging and perf builds never send to it.

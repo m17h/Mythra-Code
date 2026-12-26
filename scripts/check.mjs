@@ -14,6 +14,7 @@ const steps = () => [
       binPath("dependency-cruiser", "depcruise"),
       "apps",
       "packages",
+      "services",
       "scripts",
       "--config",
       ".dependency-cruiser.cjs",

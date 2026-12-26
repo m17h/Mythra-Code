@@ -1,6 +1,7 @@
 # Privacy and your data
 
-Mythra keeps your work on your own computer. There's no Mythra account, and the app doesn't track you.
+Mythra keeps your work on your own computer. There's no Mythra account. The only thing
+Mythra tells its makers is [anonymous usage counts](#anonymous-usage-counts), and you can turn that off.
 
 ## What leaves your computer
 
@@ -10,6 +11,7 @@ Mythra keeps your work on your own computer. There's no Mythra account, and the 
 | Your first message in a thread | The provider that writes the thread's title: Codex when it's ready, otherwise Claude Code, unless you choose another | Once per thread. To turn it off, use **Name new threads for me** in **Settings › General** |
 | Your voice | OpenAI or OpenRouter, whichever key you saved | Only when you dictate |
 | Your API key | The provider it belongs to | When you save it, and when it's used |
+| Anonymous usage counts | Mythra's own server | Once a day, unless you turn it off |
 | Your changes | GitHub | Only when you choose **Push and open a pull request** or **Push to GitHub** |
 | A project with its history | GitHub | Only when you choose **Publish to GitHub** |
 | A new project's name and its empty first commit, with your name and email | GitHub | Only when you turn on **Make a private repository on GitHub** |
@@ -31,6 +33,22 @@ Good to know:
   sign-in still works. You sign in on GitHub's own page, so Mythra never sees your password.
 - With that sign-in Mythra also fetches from your projects' repositories, lists your repositories when you
   clone one, and opens and merges pull requests when you ask.
+
+## Anonymous usage counts
+
+Once a day, Mythra sends these for each day you used it:
+
+- a random ID for this install, made on your computer and not based on anything about you or it
+- the date, Mythra's version, and whether it's the beta
+- Windows or macOS, its version, and the type of processor
+- how many turns ran on each provider and model, such as `claude-opus-5-6: 14`
+
+Never your chats, prompts or replies, your code or files, project or file names, account names or e-mail addresses,
+or keys. The server doesn't keep your IP address.
+A model that isn't a well-known public one is only counted as "other".
+
+To turn it off, use **Share anonymous usage counts** in **Settings › Privacy**. Setting the environment variable
+`DO_NOT_TRACK=1` turns it off too.
 
 ## Where your data is
 

@@ -40,6 +40,7 @@ export default defineConfig({
           include: [
             "apps/*/src/**/*.test.ts",
             "packages/*/src/**/*.test.{ts,tsx}",
+            "services/*/src/**/*.test.ts",
             "scripts/**/*.test.mjs",
           ],
           // Files share the workers, and the setup file gives each one a clean start in them.

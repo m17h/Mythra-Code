@@ -7,6 +7,7 @@
 // before the move still shows and changes without losing the others.
 import type { MythraClient } from "@mythra/client";
 import { FakeEngine, FakeRpcError, makeSettings, waitFor } from "@mythra/client/test-support";
+import { UsageReport } from "@mythra/protocol/usage-report";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -14,6 +15,7 @@ import { connectWeb } from "../data/connect.ts";
 import { EngineContext } from "../data/hooks.ts";
 import { General } from "./General.tsx";
 import { GUIDANCE_MAX, guidanceReducer, initialGuidance } from "./guidance.ts";
+import { Privacy, RECEIVED, UsageCountsSetup } from "./Privacy.tsx";
 import { Providers } from "./Providers.tsx";
 import { Subagents } from "./Subagents.tsx";
 import { VoiceKey } from "./VoiceKey.tsx";
@@ -399,4 +401,46 @@ it("keeps a limit set before the move, and changes it without dropping the other
   });
   // The revision the client holds: the choice above moved it to 2.
   expect((sent[0]?.params.cmd as { expectRev?: number } | undefined)?.expectRev).toBe(2);
+});
+
+it("shares usage counts until the switch is off, and DO_NOT_TRACK turns it off and says so", async () => {
+  engine.doNotTrack = true;
+  await mount(<Privacy />);
+  await settle();
+  const toggle = () => host.querySelector<HTMLButtonElement>('[role="switch"]');
+  expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+  expect(toggle()?.disabled).toBe(true);
+  expect(host.textContent).toContain("DO_NOT_TRACK");
+
+  engine.doNotTrack = false;
+  client?.close();
+  await mount(<Privacy />);
+  await settle();
+  expect(toggle()?.getAttribute("aria-checked")).toBe("true");
+  expect(host.textContent).not.toContain("DO_NOT_TRACK");
+  await act(async () => toggle()?.click());
+  expect(calls("settings.update").at(-1)?.params.args).toEqual({
+    patch: { usageCounts: { enabled: false } },
+  });
+});
+
+it("says every field of the usage report, and the setup says the same behind What's shared", async () => {
+  expect(Object.keys(RECEIVED).sort()).toEqual(Object.keys(UsageReport.shape).sort());
+  // The words for `turns` are about these three.
+  expect(Object.keys(UsageReport.shape.turns.element.shape)).toEqual([
+    "provider",
+    "model",
+    "count",
+  ]);
+  await mount(<Privacy />);
+  const lists = () => [...host.querySelectorAll("li")].map((li) => li.textContent);
+  const inSettings = lists();
+  expect(inSettings).toEqual(expect.arrayContaining(Object.values(RECEIVED)));
+  expect(host.textContent).toContain("What we never receive");
+
+  client?.close();
+  await mount(<UsageCountsSetup />);
+  expect(lists()).toEqual([]);
+  await act(async () => button("What's shared").click());
+  expect(lists()).toEqual(inSettings);
 });

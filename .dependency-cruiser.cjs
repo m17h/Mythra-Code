@@ -103,6 +103,20 @@ module.exports = {
       to: { path: "^(apps/|packages/(?!protocol/))" },
     },
     {
+      name: "services-import-only-protocol",
+      comment:
+        "A service runs on a server of its own and shares only the wire contract with the app.",
+      severity: "error",
+      from: { path: "^services/([^/]+)/" },
+      to: { path: "^(apps|packages|services)/", pathNot: "^(packages/protocol/|services/$1/)" },
+    },
+    {
+      name: "nothing-imports-a-service",
+      severity: "error",
+      from: { path: "^(apps|packages)/" },
+      to: { path: "^services/" },
+    },
+    {
       name: "no-circular",
       severity: "error",
       from: {},
@@ -118,7 +132,7 @@ module.exports = {
       name: "not-to-dev-dep",
       comment: "Shipped source must not import a devDependency (tests and configs may).",
       severity: "error",
-      from: { path: "^(apps|packages)/[^/]+/src/", pathNot: "\\.test\\.tsx?$" },
+      from: { path: "^(apps|packages|services)/[^/]+/src/", pathNot: "\\.test\\.tsx?$" },
       to: { dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only"] },
     },
   ],

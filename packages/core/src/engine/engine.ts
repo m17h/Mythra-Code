@@ -17,6 +17,7 @@ import { pruneBackups } from "../store/migrate.ts";
 import { packBackups } from "../store/pack-backups.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
+import { scheduleUsageCounts, type UsageCountsPort } from "../usage-counts/reporter.ts";
 import { scheduleBlobGc } from "../visuals/blob-gc.ts";
 import type { CheckListener } from "../visuals/check.ts";
 import { type EngineActivity, readActivity } from "./activity.ts";
@@ -80,6 +81,8 @@ export interface EngineOptions {
   maxPendingBytes?: number;
   /** The DB worker entry; the bundled engine passes its own built file (0001 §2.3). */
   storeWorkerUrl?: URL;
+  /** Sends the anonymous usage counts (decisions/0023); without it nothing is counted or sent. */
+  usageCounts?: UsageCountsPort;
   onError?: (message: string, err?: unknown) => void;
 }
 
@@ -236,6 +239,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     periodic(core, "backup packing", PACK_BACKUPS, () =>
       packBackups(join(o.dataDir, "backups"), () => core.state !== "ready"),
     ),
+    ...(o.usageCounts ? [scheduleUsageCounts(core, o.usageCounts)] : []),
   ];
   const stopUpkeep = () => Promise.all(upkeep.map((u) => u.stop()));
   const closeFeatures = () =>

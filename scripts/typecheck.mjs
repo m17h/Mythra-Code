@@ -1,4 +1,4 @@
-// Type-check every TypeScript project in the repo (root tooling config, apps/*, packages/*).
+// Type-check every TypeScript project in the repo (root tooling config, apps/*, packages/*, services/*).
 // Each project runs `tsc -p` with its own options; projects run in parallel.
 import { existsSync, readdirSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -10,7 +10,7 @@ const TIMEOUT_MS = 60_000;
 export function findProjects(root = repoRoot) {
   const projects = [];
   if (existsSync(join(root, "tsconfig.json"))) projects.push(root);
-  for (const group of ["apps", "packages"]) {
+  for (const group of ["apps", "packages", "services"]) {
     const groupDir = join(root, group);
     if (!existsSync(groupDir)) continue;
     for (const entry of readdirSync(groupDir, { withFileTypes: true })) {

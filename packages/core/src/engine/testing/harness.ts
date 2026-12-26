@@ -28,6 +28,7 @@ import {
   type TurnSend,
 } from "@mythra/provider-kit";
 import { DB_WORKER, newStore } from "../../store/testing/new-store.ts";
+import type { UsageCountsPort } from "../../usage-counts/reporter.ts";
 import type { DispatchReply } from "../bus.ts";
 import { createEngine, type Engine } from "../engine.ts";
 import type { ClockPort } from "../ports.ts";
@@ -163,6 +164,7 @@ export class Harness {
   /** The GitHub CLI; without one, every call fails (never the real `gh`). */
   readonly #gh: Gh;
   readonly #clock: ClockPort | undefined;
+  readonly #usageCounts: UsageCountsPort | undefined;
   #setsUpGit: boolean;
   #gate: Promise<void> = Promise.resolve();
 
@@ -176,10 +178,12 @@ export class Harness {
       gh?: Gh | undefined;
       clock?: ClockPort | undefined;
       setsUpGit?: boolean | undefined;
+      usageCounts?: UsageCountsPort | undefined;
     },
   ) {
     this.#setsUpGit = o.setsUpGit ?? false;
     this.#clock = o.clock;
+    this.#usageCounts = o.usageCounts;
     this.#script = script;
     this.#extra = typeof o.accounts === "object" ? o.accounts : undefined;
     this.#gh = o.gh ?? { run: () => Promise.reject(new Error("no gh in this test")) };
@@ -205,6 +209,7 @@ export class Harness {
       clock?: ClockPort;
       /** Makes added folders repositories, as Mythra does. Off, a test's plain folder stays one. */
       setsUpGit?: boolean;
+      usageCounts?: UsageCountsPort;
     } = {},
   ): Promise<Harness> {
     const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o);
@@ -250,6 +255,7 @@ export class Harness {
       land: { gh: this.#gh },
       ...(this.#setsUpGit ? {} : { git: leavesFolders() }),
       ...(this.#clock ? { clock: this.#clock } : {}),
+      ...(this.#usageCounts ? { usageCounts: this.#usageCounts } : {}),
       exec: { isAlive: async () => false, killTree: async () => {} },
       storeWorkerUrl: DB_WORKER,
       onError: (message, err) => this.errors.push({ message, err }),

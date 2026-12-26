@@ -1,0 +1,18 @@
+{
+  "name": "@mythra/usage-service",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The server of the anonymous usage counts: a Cloudflare Worker, its D1 database and the private dashboard (decisions/0023).",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "migrate": "wrangler d1 migrations apply mythra-usage",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@mythra/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
+  }
+}
