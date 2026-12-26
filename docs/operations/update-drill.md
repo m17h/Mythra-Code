@@ -60,6 +60,8 @@ connected window can still be blank (PLATFORM-048):
 - **It uses the screen** and the speakers for about two minutes: the app opens, comes to the front, updates and closes by
   itself, and its messages are answered for you. If you go to another window during a check, it comes forward
   again. Pictures go to `%LOCALAPPDATA%\mythra-dev\staging\shots\`.
+- **Minimize any window that runs as administrator,** such as Task Manager. Windows doesn't let a normal app come in
+  front of it, and the welcome's step stops at "missing: the front".
 - **Close the real app and the beta first.** Whatever they write meanwhile counts as changed in the last
   step.
 - **If a step fails**, it prints its name and log and leaves everything as it was at that moment.
