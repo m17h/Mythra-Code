@@ -59,6 +59,7 @@ packages/plans            plan parser, item identity, tick-after-land
 packages/project-config   instruction files, per-project agent settings and presets
 packages/relay            Agent Relay detection, skills and instructions
 packages/usage            pricing table, cost estimates, usage history, spending limits
+services/usage            the usage counts' server and dashboard (its README; never part of the app)
 packages/voice            dictation: the key in the OS keychain, transcription
 scripts/                  repo tooling: check runner, size and quirk checks, clean, cargo env, release, staging
 docs/                     guide, plan, specs, provider quirks, decisions, design (see docs/README.md)

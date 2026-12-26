@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - services/*
 
 # TypeScript 7 (native) has no classic compiler API. dependency-cruiser parses .ts with that API,
 # so it gets its own TypeScript 5.9 while the repo type-checks with 7.x.
@@ -16,6 +17,9 @@ packageExtensions:
 allowBuilds:
   esbuild: false
   node-pty: false
+  # Wrangler's (services/usage): their binaries come from optional packages too.
+  sharp: false
+  workerd: false
 
 # The Agent SDK's optional platform packages each carry a bundled `claude` (~300 MB). Mythra always
 # passes `pathToClaudeCodeExecutable` (the user's install), so they're never used (decisions/0001).

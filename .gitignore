@@ -12,6 +12,7 @@ apps/desktop/src-tauri/gen/schemas/
 # Caches
 .vite/
 .cache/
+.wrangler/
 coverage/
 .eslintcache
 

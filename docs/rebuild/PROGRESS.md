@@ -4377,3 +4377,15 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     71 s against 80 s, best 54 s against 57 s, stopped at the limit twice against four times. Runs vary by more than that.
   - **Open on GitHub** and **Get a key** say why the browser didn't open, with the link and Copy link, as Open pull
     request does; all three use `useOpenLink` and `NotOpened`.
+- **Anonymous usage counts (2026-12-26, Opus 5.6 agent; I10, decision 0023).** `UsageReport` in protocol is all that is
+  sent, and a test holds its fields. The turns come from the `turns` table when a day is over (schema v24 adds the
+  install ID, the days used and an index), so nothing on the way of a turn counts anything.
+  - **Added to what 0023 says:** a model not known to be public goes as `other`, since a custom endpoint's name can hold
+    a company's; and nothing is sent while the first-run setup is still open, which is where people are told.
+  - **The server** (`services/usage`: Worker, D1, dashboard) runs at `usage.mythra.work`. Wrangler stays at 4.168.0 until
+    the repo's Node is 22.19 or newer.
+    `GET /api/stats`, behind the dashboard's password, gives its numbers as JSON for Morgan's MC Analytics app; the
+    answer's shape is in the service's README.
+  - **What we receive and never receive** stands in full under the switch in Settings, and behind "What's shared" in
+    the setup (Morgan). A test holds the first list to the report's fields.
+  - **At release:** the README still says "no tracking"; 0023, 7 lists what changes with it.

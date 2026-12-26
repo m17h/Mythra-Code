@@ -5,6 +5,7 @@ import { Appearance } from "./Appearance.tsx";
 import { General } from "./General.tsx";
 import { GitHub } from "./GitHub.tsx";
 import { Keyboard } from "./Keyboard.tsx";
+import { Privacy } from "./Privacy.tsx";
 import { Providers } from "./Providers.tsx";
 import { Relay } from "./Relay.tsx";
 import { Subagents } from "./Subagents.tsx";
@@ -18,6 +19,7 @@ const SECTIONS: Record<SettingsSection, () => React.JSX.Element> = {
   subagents: Subagents,
   relay: Relay,
   keyboard: Keyboard,
+  privacy: Privacy,
   updates: Updates,
 };
 

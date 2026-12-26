@@ -43,6 +43,7 @@ import { createLifecycle, type Lifecycle, type LifecycleTimings } from "./lifecy
 import { createMcpEndpoint } from "./mcp/index.ts";
 import { openRouterKey, pricingWith } from "./openrouter.ts";
 import { ProgramWatch } from "./program-watch.ts";
+import { createUsageCounts, doNotTrack } from "./usage-counts.ts";
 import { attachWsServer, type WsServer } from "./ws/server.ts";
 import type { Versions, WsLimits } from "./ws/types.ts";
 
@@ -89,6 +90,8 @@ export interface ComposeOptions {
    * Without one, that provider offers no billing choice and bills the user's sign-in.
    */
   providerKeys?: Partial<Record<KeyedProvider, SecretBackend>>;
+  /** The app's identity, for the anonymous usage counts (usage-counts.ts); without it none are sent. */
+  appId?: string;
   // Test seams.
   adapters?: Partial<Record<ProviderId, ProviderAdapter>>;
   /** The engine's Git, wrapped by the kill-and-reopen tests to stop it at one step. */
@@ -256,6 +259,17 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         version: o.version,
         log: o.log,
       });
+      let windows = () => 0;
+      const usageCounts = o.appId
+        ? createUsageCounts({
+            appId: o.appId,
+            version: o.version,
+            dev: o.dev,
+            env: process.env,
+            pricing,
+            inUse: () => windows() > 0,
+          })
+        : null;
       // E3–E4: open (and migrate) the store, then recover in-flight work, before the port opens.
       const engine = await core.createEngine({
         dataDir: o.paths.home,
@@ -267,6 +281,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         agentTools: mcp.agentTools,
         instanceId,
         ...(o.usedBefore ? { usedBefore: true } : {}),
+        ...(usageCounts ? { usageCounts } : {}),
         ...(o.git ? { git: o.git } : {}),
         ...(o.land ? { land: o.land } : {}),
         ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
@@ -291,6 +306,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostId: engine.hostId,
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
+          doNotTrack: doNotTrack(process.env),
           // createEngine installs delegation and the disk budget, and core serves hand-off, other
           // attempts, visuals, chats, undo, bulk cleanup, file mentions, message search, feedback, Land, Plans,
           // done criteria, staleness and findings, so those are added by hand.
@@ -323,6 +339,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         accepting: () => !o.shutdown.started && lifecycle?.state !== "stopping",
         log: o.log,
       });
+      windows = () => ws.clients();
       engine.onVisualCheck((ask) => ws.visualCheck(ask));
       // E10: clients hear `stopping` and get 4009 before the store closes (hooks run newest first).
       o.shutdown.onShutdown(async () => {

@@ -13,7 +13,7 @@
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "boundaries": "depcruise apps packages services --config .dependency-cruiser.cjs",
     "size": "node scripts/check-size.mjs",
     "quirks": "node scripts/check-quirks.mjs",
     "live:smoke": "node apps/engine/src/live/smoke.ts",

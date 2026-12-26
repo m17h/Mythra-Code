@@ -32,6 +32,12 @@ the accounts in people's Claude and Codex sign-in files.
    saying exactly what is sent. Setup says it once, in a sentence, with the switch right there. Off means nothing
    is sent, including the report for the current day. The standard `DO_NOT_TRACK=1` environment variable turns it
    off as well and the switch says why.
+
+   **"Anonymous" alone is not enough** (Morgan, 2026-12-26). Next to the switch, two lists say what we receive once a
+   day and what we never receive: chats, prompts or replies, code or files, project or file names, account names or
+   e-mail addresses, keys. Settings shows both in full; setup has one sentence and the same lists behind "What's
+   shared". The first list names every field of the report, and a test fails when it and the schema differ. The IP
+   address is said as "never stored": a server always sees where a request comes from, and this one doesn't keep it.
 4. **Dev builds never send.** Betas send, marked as beta.
 5. **Sending is safe to repeat.** A report for an install and a day replaces the previous one for that day, so a
    retry can't count twice. A failed send waits for the next day's attempt; days not sent within 7 days are

@@ -1,0 +1,60 @@
+/* What the usage counts hold (decisions/0023). Tokens only. */
+.more {
+  padding: var(--sp-12) var(--sp-16);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.shared {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-12) var(--sp-24);
+}
+
+.title {
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.list {
+  display: grid;
+  gap: var(--sp-4);
+  margin: var(--sp-6) 0 0;
+  padding-left: var(--sp-16);
+  list-style: disc;
+}
+
+.list ::marker {
+  color: var(--text-3);
+}
+
+.address {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.opener {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  border-radius: var(--r-xs);
+  color: var(--text-1);
+}
+
+.opener:hover {
+  text-decoration: underline;
+}
+
+.opener svg {
+  transition: transform var(--dur-3) var(--spring-snap);
+}
+
+.opener[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.opener + .shared {
+  scroll-margin-bottom: var(--sp-24);
+  margin-top: var(--sp-12);
+}
