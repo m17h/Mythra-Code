@@ -717,7 +717,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - [x] I9 The welcome waits for a click: "Click anywhere to start" over still water that the cursor stirs like a stick through a pond; the click hits the water there at once, like a drop, its ripples spread until they're gone, and then the flower is sketched.
   - Asked for by Morgan, 2026-12-26 ([0023](../decisions/0023-anonymous-usage-counts.md)):
   - [x] I10 Anonymous usage counts: a random install ID and one report a day (version, OS, turns per provider and model), on by default with a switch in Settings › Privacy and a line in setup, sent to Morgan's own Cloudflare Worker with a private dashboard.
-- [ ] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
+- [x] M7.9 Push to `m17h/Mythra-Code` without a force push: `git merge --allow-unrelated-histories -s ours origin/main` keeps the new tree and the 1.x history. Tag `v1-final`.
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
   - At release, refresh the README, release notes and user guide, Mythra Work's info tab about Mythra Code, and the mythra.work website (Morgan, 2026-12-23).
 
