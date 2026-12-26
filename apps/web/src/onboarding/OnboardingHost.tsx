@@ -5,7 +5,7 @@ import { useFrame } from "../frame/state.tsx";
 import { usePresence } from "../ui/presence.ts";
 import { stopEntering } from "./enter.ts";
 import styles from "./Onboarding.module.css";
-import { type Rerun, useHoldingBack, useOnboarding } from "./progress.ts";
+import { type Rerun, useHoldingBack, useKeepSeen, useOnboarding } from "./progress.ts";
 
 const load = () => import("./Onboarding.tsx").then((m) => ({ default: m.Onboarding }));
 const Onboarding = lazy(load);
@@ -13,6 +13,7 @@ const Onboarding = lazy(load);
 export function OnboardingHost() {
   const flow = useOnboarding();
   const hold = useHoldingBack();
+  useKeepSeen();
   const { step } = flow;
   // Set as the setup is left for the app: where the app goes meanwhile (enter.ts). Closing it any other
   // way (a tour opened from Settings, another window finishing it) only fades.
@@ -35,10 +36,13 @@ export function OnboardingHost() {
   // and comes back to it. Opening the setup again plays it anew.
   const seen = useRef(false);
 
-  if (hold) return <div className={styles.hold} />;
+  // Its background, over the app until the setup is there or the engine says there is none. Someone who
+  // asked for the setup keeps seeing the app until then.
+  const background = <div className={styles.hold} data-window-drag="" />;
+  if (hold) return background;
   if (!mounted || !last.current) return null;
   return (
-    <Suspense fallback={<div className={styles.hold} />}>
+    <Suspense fallback={flow.asked ? null : background}>
       <Onboarding flow={flow} state={state} {...last.current} seen={seen} into={into} />
     </Suspense>
   );

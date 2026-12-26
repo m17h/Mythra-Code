@@ -2,7 +2,7 @@ import { Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, Suspense, useEffect } from "react";
 import { DiskHost } from "../disk/DiskDialog.tsx";
 import { OnboardingHost } from "../onboarding/OnboardingHost.tsx";
-import { useOnboardingOpen } from "../onboarding/progress.ts";
+import { useSetupCovers } from "../onboarding/progress.ts";
 import { Palette } from "../palette/Palette.tsx";
 import { rememberLocation } from "../routes/last.ts";
 import { SettingsLayer } from "../routes/SettingsLayer.tsx";
@@ -52,7 +52,7 @@ function FrameView() {
   const { pathname } = useLocation();
   const cover = useCover();
   const settled = useSettled();
-  const onboarding = useOnboardingOpen();
+  const onboarding = useSetupCovers();
   useFrameKeys();
 
   // Going somewhere closes a peeked sidebar, and the app reopens where you were.

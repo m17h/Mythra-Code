@@ -31,8 +31,8 @@ export default defineConfig({
     sequence: { sequencer: SlowFirst },
     // Flaky tests are deleted or quarantined the same day, never retried.
     retry: 0,
-    // Vitest empties CSS files; this one's text is read by apps/web's theme/fontFaces.ts.
-    css: { include: [/fonts\.css/] },
+    // Vitest empties CSS files, but not the fonts (apps/web's theme/fontFaces.ts reads them) and what a test reads as text.
+    css: { include: [/fonts\.css/, /\.module\.css\?raw/] },
     projects: [
       {
         test: {

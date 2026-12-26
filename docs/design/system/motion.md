@@ -91,7 +91,7 @@ is one switch.
 | **Toast** | rises `--rise` and fades, `--dur-3` out | fades, 120 ms; the rest close the gap after `--delay-room` |
 | **Tooltip** | fades in, `--dur-1`, after 450 ms; instantly while warm | disappears at once |
 | **Disclosure** (work log, answered requests, project fold) | the chevron turns (`--dur-3`, snap); rows fade in (`--dur-2`, 24 ms apart) and what follows moves down (FLIP, `--dur-4` glide) | the reverse |
-| **First-run setup, and the tour** | fades in over the window, `--dur-2` | left for the app: [the way in](#the-first-run). Closed over what was under it (the tour, or a setup opened again): fades, `--dur-layer-exit` |
+| **First-run setup, and the tour** | on the app's start: there whole, with no fade, since the app would show through it. Opened over the app: fades in over the window, `--dur-2` | left for the app: [the way in](#the-first-run). Closed over what was under it (the tour, or a setup opened again): fades, `--dur-layer-exit` |
 
 ## The first run
 

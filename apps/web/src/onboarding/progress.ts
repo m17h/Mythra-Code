@@ -2,13 +2,7 @@
 // (`settings.onboarding`) and starts it once for everyone, new here or upgrading. A move shows at
 // once and is saved behind it. Going through it again from Settings or Ctrl+K is this
 // window's own business: it starts at the beginning and saves nothing.
-import {
-  CallError,
-  type EntityOf,
-  type MythraClient,
-  selectConnection,
-  selectSettings,
-} from "@mythra/client";
+import { CallError, type EntityOf, type MythraClient, selectSettings } from "@mythra/client";
 import { ONBOARDING_STEPS, type OnboardingState, type OnboardingStep } from "@mythra/protocol";
 import { useEffect, useMemo } from "react";
 import { useClient, useSelector } from "../data/hooks.ts";
@@ -91,6 +85,8 @@ export function useOnboarding() {
     /** The first run as it stands: null until the engine says, or when it doesn't have one. */
     at,
     rerun,
+    /** The user went to it in this window. Otherwise the engine opened it, as the app starts. */
+    asked: rerun !== null || moved !== null,
     /** The step on screen, or null while nothing of this is open. */
     step: rerun?.step ?? (at?.state === "active" ? at.step : null),
     go: (step: OnboardingStep) =>
@@ -100,13 +96,6 @@ export function useOnboarding() {
     finish: () => (rerun ? set({ rerun: null }) : at && move({ state: "finished", step: "tour" })),
     resume: () => at && move({ state: "active", step: at.step }),
   };
-}
-
-/** Whether it's open, for what must hold still behind it. */
-export function useOnboardingOpen(): boolean {
-  const { moved, rerun } = useLocal();
-  const saved = useSelector(selectSettings)?.onboarding;
-  return rerun !== null || current(saved, moved)?.state === "active";
 }
 
 /** Set once this window has seen the setup left or finished. */
@@ -130,19 +119,30 @@ function keepSeen(seen: boolean) {
 }
 
 /**
- * The setup may be about to open and the engine hasn't said yet: the app holds its page back, so it
- * doesn't flash before the welcome. Only until the setup has been left or finished here. A first
- * connection that fails ends the wait, for the engine banner to say so.
+ * The setup may be about to open and the engine hasn't said yet: nothing of the app shows, so it doesn't
+ * flash before the welcome. Only until the setup has been left or finished here. A first connection that
+ * fails doesn't end it, since the next one may still bring the welcome: the engine banner lies over it.
  */
 export function useHoldingBack(): boolean {
   const fresh = useMemo(() => !wasSeen(), []);
   const settings = useSelector(selectSettings);
+  return fresh && !settings;
+}
+
+/** Remembers for the next start whether the setup was left or finished. */
+export function useKeepSeen() {
   const { moved } = useLocal();
+  const settings = useSelector(selectSettings);
   const open = settings ? current(settings.onboarding, moved)?.state === "active" : undefined;
   useEffect(() => {
     if (open !== undefined) keepSeen(!open);
   }, [open]);
-  const { phase, attempt } = useSelector(selectConnection);
-  const failed = phase !== "ready" && (phase !== "connecting" || attempt > 0);
-  return fresh && !settings && !failed;
+}
+
+/** Whether it covers the app, or may be about to, for what must hold still behind it. */
+export function useSetupCovers(): boolean {
+  const { moved, rerun } = useLocal();
+  const saved = useSelector(selectSettings)?.onboarding;
+  const hold = useHoldingBack();
+  return hold || rerun !== null || current(saved, moved)?.state === "active";
 }
