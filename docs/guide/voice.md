@@ -17,8 +17,8 @@ key, it replaces an OpenAI one.
 ## Talk
 
 - Press the microphone in the message box, speak, and press it again. Or hold it while you talk.
-- Or hold `Ctrl+Space` while you talk. This is for Windows: on a Mac, ⌘Space opens Spotlight, so use the
-  microphone.
+- Or hold `Ctrl+Space` while you talk. On a Mac it's ⌃Space (Control and Space), because ⌘Space opens
+  Spotlight.
 - Press `Esc` to cancel.
 
 Your words appear in the message box. Read them, change what you like, and send. Nothing is sent to an agent

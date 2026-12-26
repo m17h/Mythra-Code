@@ -1,7 +1,7 @@
 # Privacy and your data
 
-Mythra keeps your work on your own computer. There's no Mythra account. The only thing
-Mythra tells its makers is [anonymous usage counts](#anonymous-usage-counts), and you can turn that off.
+Mythra keeps your work on your own computer. There's no Mythra account. The only thing Mythra tells us is
+[anonymous usage counts](#anonymous-usage-counts), once a day, and you can turn that off.
 
 ## What leaves your computer
 
@@ -36,19 +36,28 @@ Good to know:
 
 ## Anonymous usage counts
 
-Once a day, Mythra sends these for each day you used it:
+It tells us how many people use Mythra Code, how often, and with which models. **Settings › Privacy** lists
+exactly what we receive and what we never receive, and the setup says it once too.
 
-- a random ID for this install, made on your computer and not based on anything about you or it
-- the date, Mythra's version, and whether it's the beta
-- Windows or macOS, its version, and the type of processor
-- how many turns ran on each provider and model, such as `claude-opus-5-6: 14`
+**What we receive, once a day**, for each day you used Mythra:
 
-Never your chats, prompts or replies, your code or files, project or file names, account names or e-mail addresses,
-or keys. The server doesn't keep your IP address.
-A model that isn't a well-known public one is only counted as "other".
+- a random ID, made on this computer. It isn't based on you, your accounts or your computer
+- the date
+- the app version, and whether it's the beta
+- Windows or macOS, and its version, such as Windows 11
+- the type of processor
+- how many turns ran on each provider and model, for example "Opus 5.6: 14". A model that isn't a well-known
+  public one only counts as "other"
 
-To turn it off, use **Share anonymous usage counts** in **Settings › Privacy**. Setting the environment variable
-`DO_NOT_TRACK=1` turns it off too.
+**What we never receive:** your chats, prompts or replies, your code or files, project or file names, account
+names or e-mail addresses, or keys. We never store your IP address.
+
+It goes to Mythra's own server. If a day's counts can't be sent, Mythra tries again the next day, for up to a
+week, and never shows you an error about it.
+
+**To turn it off**, switch off **Share anonymous usage counts** in **Settings › Privacy** (or on the setup's
+**Look** step). From then on nothing is sent, not even today's counts. Setting the environment variable
+`DO_NOT_TRACK=1` turns it off too, and the switch then says so.
 
 ## Where your data is
 
@@ -96,7 +105,8 @@ Code 2 threads, settings and keys (1.x data is kept)**. That deletes:
 - Mythra's copies of your projects, with any changes in them that nobody kept;
 - the accounts you added;
 - the API keys you saved in Mythra, and your GitHub sign-in;
-- the window's own files, which hold how Mythra looks, what you had open last, and what was in your Inbox then.
+- the window's own files, which hold how Mythra looks, what you had open last, and what was in your Inbox then;
+- the random ID for usage counts. A new install makes a new one.
 
 You can't undo it. If you want to go on with an empty Mythra, install it again.
 

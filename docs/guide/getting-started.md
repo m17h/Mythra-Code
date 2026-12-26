@@ -4,7 +4,8 @@ Install Mythra Code, connect an agent, and get your first piece of work done.
 
 ## What you need
 
-- **A Mac with Apple silicon, or a PC with 64-bit Windows.** We test on Windows 11.
+- **A Mac with Apple silicon and macOS 14.5 or later, or a PC with 64-bit Windows.** We test on Windows 11.
+  To see your version of macOS, open the Apple menu and choose **About This Mac**.
 - **A coding agent.** Claude Code or Codex, with a subscription or an API key.
 - **[Git](https://git-scm.com/downloads).** It keeps track of changes to files. Mythra uses it to give each
   thread its own copy of your project, and to show you exactly what changed. You don't have to know Git, but it
@@ -20,7 +21,8 @@ computer.
 
 1. Download the file that ends in `.dmg`, and open it.
 2. Drag **Mythra Code** into **Applications**.
-3. Open it from Applications, or with Spotlight.
+3. Open it from Applications, or with Spotlight. The first time, macOS asks whether you're sure you want to
+   open an app downloaded from the Internet. Choose **Open**.
 
 **On Windows:**
 
@@ -34,16 +36,19 @@ Using 1.x already? Read [Coming from 1.x](updates.md#coming-from-1x) first.
 
 ### The first time you open it
 
-Mythra Code 2 takes you through a short setup, whether you're new or used 1.x before. It opens with a short
-animated scene, with music, that plays to the end (about 20 seconds). Then press **Get started**. If you used
-Mythra before, it says "Welcome to the new Mythra Code", and steps you've already done show a tick.
+Mythra Code 2 takes you through a short setup, whether you're new or used 1.x before. It starts on still water
+that says "Click anywhere to start". Move the pointer and the water stirs. Click, or press Enter or Space, and
+it lands like a drop of water, with its sound. When the ripples are gone, a short animated scene with music plays
+to the end (about 25 seconds in all). Then press **Get started**. If you used Mythra before, it says "Welcome to
+the new Mythra Code", and steps you've already done show a tick.
 
 ![The setup, on its Agents step: Claude Code and Codex are ready](images/setup.png)
 
 1. **Agents**: shows which ones are ready. You need one to go on.
 2. **GitHub**: only if you want it. Press **Skip for now** if you don't.
 3. **Project**: your first one.
-4. **Look**: light or dark, an accent color, and the model new threads start with.
+4. **Look**: light or dark, an accent color, and the model new threads start with. It also has the switch for
+   [anonymous usage counts](privacy.md#anonymous-usage-counts), with **What's shared** to see exactly what.
 5. **Tour**: how Mythra works, in six pictures.
 
 Press **Finish later** to stop, and **Finish setting up** in the sidebar to go on. To see it again, open
@@ -134,6 +139,14 @@ project. [Tasks, attempts and the Receipt](receipts.md) explains each step.
 
 For a question that isn't about a project, press **New thread** and choose **Chat**. A chat gets a
 private folder of its own.
+
+## Make it look your way
+
+**Settings › Appearance** sets light or dark, the accent color, the fonts, the size of conversation text and how
+tall rows are. They stay as you set them, whatever your computer's own settings say.
+
+**Motion** is **Full** or **Reduced**. With **Reduced**, nothing slides or scales: changes fade quickly instead,
+and the welcome's water stays still.
 
 ## Words you'll see
 
