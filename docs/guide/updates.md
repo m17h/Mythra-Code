@@ -47,6 +47,14 @@ do them yourself:
 
 2.0 needs a Mac with Apple silicon, so it isn't offered on an Intel Mac. 1.x keeps working there.
 
+**On a Mac, 2.0 needs macOS 14.5 or later.** 1.x can't tell which macOS you have, so it offers 2.0 on an older
+one too. If you update there, 2.0 won't open until you update macOS. So check first: open the Apple menu and
+choose **About This Mac**. If it's older than 14.5, update macOS in **System Settings › General › Software
+Update** before you update Mythra, or stay on 1.x for now.
+
+The first time 2.0 opens on a Mac, macOS may ask whether you're sure you want to open an app downloaded from the
+Internet. Choose **Open**.
+
 What's new, and what's gone, is in the [release notes](../releases/2.0.0.md).
 
 ## Uninstall

@@ -1,8 +1,9 @@
 # Inbox
 
 The threads that want something from you, from all your projects. A thread shows up when it has a question, needs
-your approval or has finished, and it goes away once you've dealt with it. The number beside **Inbox** in the
-sidebar is how many are waiting that you haven't seen yet.
+your approval, or has finished and you haven't looked yet. It goes away once you've answered or looked at it
+anywhere, and while it's working again. The number beside **Inbox** in the sidebar is how many are waiting that
+you haven't seen yet.
 
 ![The Inbox: a question, more threads with a question or an approval, then finished work](images/inbox.png)
 
@@ -32,7 +33,7 @@ After a restart or a crash, two things can be held for you:
 ## Use the sidebar as your inbox
 
 Want to see what waits for you without opening the Inbox? Turn on **Use the sidebar as your inbox** in
-**Settings › General**. It's off until you do.
+**Settings › General**, under **Sidebar**. It's off until you do.
 
 - **Waiting for you** is then at the top of the sidebar: threads that need you, and finished ones you haven't seen.
 - **Working** is under it, folded. Press it to see the threads that work.
@@ -77,12 +78,14 @@ would go over it, and agents can't start helpers that need a new copy. It never 
 
 ## Get told when something needs you
 
-On Windows, Mythra shows a notification for questions, approvals, failed checks and finished work, not for every
-message. They come while Mythra's window is closed too, as long as you left your agents running. The thread
-you're looking at doesn't send any. On a Mac, Mythra doesn't show notifications yet: the number beside **Inbox**
-tells you when something waits.
+Mythra shows a notification for questions, approvals, failed checks and finished work, not for every message.
+They come while Mythra's window is closed too, as long as you left your agents running. The thread you're looking
+at doesn't send any.
 
-Click one to go straight to the question or the result. That works while it's on your screen. Later, open your
-Inbox: what needs you is there.
+On a Mac, macOS asks the first time whether Mythra may show notifications. Choose **Allow**. If you said no, turn
+them on in **System Settings › Notifications › Mythra Code**.
+
+Click one to go straight to the question or the result. On a Mac that works from Notification Center too. On
+Windows it works while the notification is on your screen; later, open your Inbox: what needs you is there.
 
 Don't want them? Turn off **Notify me when something is waiting on me** in **Settings › General**.

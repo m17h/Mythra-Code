@@ -148,15 +148,21 @@ Just ask, in your own words:
 - "Open a chat that looks into venues for the offsite."
 - "What did we decide in the thread about the login page?"
 
-Where an agent starts helpers, the conversation shows one line, such as "3 agents working · 1 waiting". Press it to
-see what each is doing. The list opens on the right, and **Agents** at the top right opens it too. You see the ones of the thread you're in.
-Press one to follow its work. They ask the agent
-that started them for permission, never you, and never get more access than it has. In
-**Settings › Sub-agents** you can say how and when to use other models, and how many may work at once, in one
-thread and on your computer. More than that wait, and start by themselves when another finishes.
+Where an agent starts helpers, the conversation shows one line, such as "3 agents working · 1 waiting", and later
+"4 agents finished". Press it to see what each is doing. The list opens on the right, and **Agents** at the top
+right opens it too. You see the ones of the thread you're in. Press one to follow its work. They ask the agent
+that started them for permission, never you, and never get more access than it has.
 
-Threads and chats an agent starts are in the sidebar like your own. They ask you, not the agent that started
-them, and their agents can have helpers too.
+When Mythra passes the helpers' results back to the agent, that's one quiet line too, such as "Agent updates went
+to Opus 5.6 · 3 times". The number counts the times, not the agents.
+
+In **Settings › Sub-agents** you can say how and when to use other models, and how many helpers may work at once:
+in one thread, and on your whole computer. Each can be any number, or **No limit**. Helpers over the limit wait,
+say which limit holds them, and start by themselves when another finishes.
+
+When you ask, an agent can also start agents in other threads and chats. Those are in the sidebar like your own.
+They ask you, not the agent that started them, and their agents can have helpers too. And when you ask about
+another thread, the agent can find it and read it.
 
 ## See what the agent knows
 
@@ -178,6 +184,20 @@ If something finished, failed or needs you when you open Mythra again, you start
 
 With **Keep running in the tray** in **Settings › General**, closing the window always leaves them running,
 without asking.
+
+### Quit while agents work
+
+**Quit** in the menu of Mythra's icon (beside the clock on Windows, in the menu bar on a Mac) asks too:
+
+- **Wait for running work**: no new work starts. The agents finish what they're doing, and then everything exits.
+- **Stop it**: running work stops now.
+- **Leave it running**: only the window closes.
+
+If you open Mythra again before that work is done, a bar at the top says "Finishing the last session's work…",
+with how much is still going. Mythra carries on by itself as soon as it's done. If an agent asked a question in
+the meantime, the bar says so: it can't be answered from there. **Stop them** ends that work: Mythra asks once,
+then the agents stop and keep what they did so far. If the bar says the engine doesn't answer, press
+**Retry now**, or restart your computer. Mythra never ends a program it didn't start.
 
 ## If Mythra or your computer stopped
 
@@ -208,7 +228,8 @@ did, but it can miss one, and it doesn't check pictures. Read the page over befo
 
 - **Free up disk space** at the bottom of your [Inbox](inbox.md#free-up-disk-space).
 - **Archive** a finished thread from its ⋯ button in the sidebar. **Undo** shows for a moment. After that,
-  2.0 has no list of archived threads yet. Close its terminals and stop its Run first.
+  2.0 has no list of archived threads yet. Mythra won't archive a thread while its agent works, its terminal is
+  open or its Run is going, and says which: close or stop that first.
 - **Remove many at once** with **Edit**, beside **Projects** in the sidebar. Your project folders stay
   where they are. Mythra deletes only the copies and chat folders it made, and warns you first about
   changes nobody kept.

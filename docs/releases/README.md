@@ -19,21 +19,24 @@ update window doesn't show it.) So:
 
 ## Before 2.0.0 is published
 
-A few lines depend on things that aren't settled yet:
+Settled in the final docs pass of 2026-12-26, and now in the notes, the [README](../../README.md) and the
+[guide](../guide/README.md):
 
-- **The Mac.** The notes, the [README](../../README.md) and the [guide](../guide/README.md) were
-  written on 2026-12-24 while the Mac pass was still under way. Checked against the Mac build later that day:
-  - Wrong: "Notifications are for Windows only for now" (Known limits), and "On a Mac, Mythra doesn't show
-    notifications yet" in the [Inbox](../guide/inbox.md) page. The Mac has them, and macOS asks first.
-  - Wrong: holding a key to talk is "for Windows" ([voice](../guide/voice.md)). On a Mac it's ⌃Space.
-  - Missing: 2.0 needs **macOS 14.5 or later** (README, Getting started, Known limits, [updates](../guide/updates.md)).
-  - "Opens without a warning" is right, but the first time macOS asks its usual question about an app from the Internet.
-  - Right: the menu bar icon, the microphone's permission, uninstalling through the Trash, the folders in
-    [Delete your data](../guide/privacy.md#delete-your-data).
-- **1.x on a Mac below macOS 14.5.** 1.x runs there and its updater doesn't look at the version of macOS, so
-  it would install a 2.0 that can't open. It has to be decided before promoting whether that's accepted.
+- **The Mac.** Notifications work on a Mac, and macOS asks first. Holding a key to talk is ⌃Space there. 2.0
+  needs **macOS 14.5 or later**. The first time it opens, macOS asks its usual question about an app from the
+  Internet. The menu bar icon, the microphone's permission, uninstalling through the Trash and the folders in
+  [Delete your data](../guide/privacy.md#delete-your-data) were already right.
+- **1.x on a Mac below macOS 14.5.** Morgan accepted on 2026-12-24
+  ([0022](../decisions/0022-agents-across-threads-and-the-inbox.md), item 1) that 1.x installs a 2.0 there that
+  won't open until macOS is updated. The notes say so at the top, and so do the README and
+  [updates](../guide/updates.md#coming-from-1x).
+- **Usage counts** ([0023](../decisions/0023-anonymous-usage-counts.md)). Every "no tracking" claim is replaced by
+  what is sent once a day, what is never received, and how to turn it off, in the app's own words.
+
+Still true when this was written, and wrong if they change:
+
 - **"It isn't signed with a Windows certificate."** Morgan put Windows signing off (D6 in the
-  [plan](../rebuild/PLAN.md#9-decisions-for-morgan)), so 2.0 ships unsigned. Wrong if that changes.
-  Getting started and the README say it too.
+  [plan](../rebuild/PLAN.md#9-decisions-for-morgan)), so 2.0 ships unsigned. Getting started and the README say
+  it too.
 - **"OpenRouter and Cursor have had less testing."** Neither had been tried with a real account when this
   was written.
