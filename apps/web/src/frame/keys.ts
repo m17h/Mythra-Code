@@ -2,7 +2,7 @@ import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-ro
 import { useEffect, useRef } from "react";
 import { goBack, trailOf } from "../agents/back.ts";
 import { useIsChat } from "../data/chats.ts";
-import { useOnboardingOpen } from "../onboarding/progress.ts";
+import { useSetupCovers } from "../onboarding/progress.ts";
 import { togglePalette } from "../palette/store.ts";
 import { useProjectLayerOpen, useProjectNav } from "../project/nav.ts";
 import { useSettingsNav } from "../routes/nav.ts";
@@ -33,7 +33,7 @@ export function useFrameKeys() {
   // A chat has no Run or terminal, so no drawer (decisions/0010).
   const chat = useIsChat(params.projectId);
   // The first-run setup covers the app and has keys of its own.
-  const covered = useOnboardingOpen();
+  const covered = useSetupCovers();
   const now = { frame, params, settings, projectLayer, navigate, router, settingsNav, projectNav };
   const live = useRef({ ...now, chat, covered });
   live.current = { ...now, chat, covered };

@@ -18,8 +18,15 @@ import { parseProjectSearch, useProjectLayerOpen, useProjectNav } from "../proje
 import { useFrameKeys } from "./keys.ts";
 import { FrameProvider, useFrame } from "./state.tsx";
 
-beforeEach(() => void vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true));
-afterEach(() => void vi.unstubAllGlobals());
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  // Past the first-run setup, whose background would keep the keys to itself.
+  localStorage.setItem("mythra.setup-seen.v1", "1");
+});
+afterEach(() => {
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
 
 function Page() {
   useFrameKeys();

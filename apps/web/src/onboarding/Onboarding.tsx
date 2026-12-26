@@ -96,6 +96,9 @@ export function Onboarding({
   const { projects } = useProjects();
   const { providers } = useProviders();
   const cover = useRef<HTMLDivElement>(null);
+  // Over the app, which the user was looking at, it fades in. On the app's start it's there whole: a fade
+  // would show the app through it first.
+  const [fades] = useState(at.asked);
   const box = useRef<HTMLElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
@@ -228,6 +231,7 @@ export function Onboarding({
         ref={cover}
         className={styles.cover}
         data-state={state}
+        data-fades={fades ? "" : undefined}
         data-into={state === "closed" && into.current ? "" : undefined}
         inert={state === "closed"}
       >

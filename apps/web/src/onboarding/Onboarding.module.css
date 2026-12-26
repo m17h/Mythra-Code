@@ -1,6 +1,7 @@
 /* The first-run setup (screens.md › First run). Tokens only; transform and opacity only. */
 
-/* Until the engine says whether this is a first run (progress.ts, useHoldingBack) */
+/* Until the engine says whether this is a first run (progress.ts, useHoldingBack), and until the
+ * setup's code is there */
 .hold,
 .cover {
   position: absolute;
@@ -10,7 +11,8 @@
   background: var(--bg-content);
 }
 
-.cover[data-state="open"] {
+/* Only over an app the user was looking at (Onboarding.tsx) */
+.cover[data-state="open"][data-fades] {
   animation: fade var(--dur-2) linear backwards;
 }
 

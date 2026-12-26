@@ -4389,3 +4389,11 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **What we receive and never receive** stands in full under the switch in Settings, and behind "What's shared" in
     the setup (Morgan). A test holds the first list to the report's fields.
   - **At release:** the README still says "no tracking"; 0023, 7 lists what changes with it.
+- **No app before the welcome (2026-12-26, Opus 5.6 agent; Morgan saw it in the staging build).** On a first start the
+  whole app showed for a moment before "Click anywhere to start". The plain background went away when the engine said
+  there is a setup, and the setup faded in over the app from nothing. It's now there whole; only a setup or tour opened
+  over the app fades in, and its code no longer blanks the app while it loads.
+  - **A first connection that fails** showed the app too, until the next one. The background now stays until the engine
+    has answered, with the engine banner over it, and the app under it takes no keys or focus.
+  - **Someone past the setup** waits for nothing, as before. Recorded frame by frame in `dev:ui`: 3 of 114 frames had
+    the app before (17 of 306 with a late engine), none after. `start.test.tsx` guards both.

@@ -41,6 +41,8 @@ The last button is **Start your first thread** (**Start working** for someone wh
 
 - **Who sees it.** Everyone, once: the engine starts it on the first start that has it, for a new data folder and for one
   from before it, and keeps the step (`settings.onboarding`). A restart opens on the same step until it's left or finished.
+- **Nothing of the app shows before it.** Until the engine says whether there is a setup, a window that never saw one left or
+  finished draws only the app's background, also when the first connection fails: the engine banner lies over it.
 - **Who is back** (`returning`): a data folder from before the setup, or a new one on a computer with 1.x's database.
   The engine only looks whether that file exists.
 - **Leaving.** Esc, **Finish later** or **Look around first**. **Finish setting up** then waits in the sidebar's foot,
