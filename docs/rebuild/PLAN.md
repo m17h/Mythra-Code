@@ -727,7 +727,7 @@ Asked for by Morgan, 2026-12-29 ([0024](../decisions/0024-always-on-counts-and-s
 
 - [x] U1 [P] Usage counts for everyone: no switch in Settings or setup and no `DO_NOT_TRACK`; both still say exactly what is sent.
 - [x] U2 [P] Sign in and Sign in again for the user's own Claude Code, Codex and Cursor sign-in: one click opens the browser, from Settings › Providers, setup, and a thread stopped by a signed-out provider.
-- [ ] U3 The user guide, README and release notes say both.
+- [x] U3 The user guide, README and release notes say both.
 
 ### After 2.0 (planned, not cut)
 - Other machine and phone access, M6 below (decisions/0008).

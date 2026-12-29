@@ -1,7 +1,7 @@
 # Privacy and your data
 
 Mythra keeps your work on your own computer. There's no Mythra account. The only thing Mythra tells us is
-[anonymous usage counts](#anonymous-usage-counts), once a day, and you can turn that off.
+[anonymous usage counts](#anonymous-usage-counts), once a day.
 
 ## What leaves your computer
 
@@ -11,7 +11,7 @@ Mythra keeps your work on your own computer. There's no Mythra account. The only
 | Your first message in a thread | The provider that writes the thread's title: Codex when it's ready, otherwise Claude Code, unless you choose another | Once per thread. To turn it off, use **Name new threads for me** in **Settings › General** |
 | Your voice | OpenAI or OpenRouter, whichever key you saved | Only when you dictate |
 | Your API key | The provider it belongs to | When you save it, and when it's used |
-| Anonymous usage counts | Mythra's own server | Once a day, unless you turn it off |
+| Anonymous usage counts | Mythra's own server | Once a day |
 | Your changes | GitHub | Only when you choose **Push and open a pull request** or **Push to GitHub** |
 | A project with its history | GitHub | Only when you choose **Publish to GitHub** |
 | A new project's name and its empty first commit, with your name and email | GitHub | Only when you turn on **Make a private repository on GitHub** |
@@ -55,9 +55,8 @@ names or e-mail addresses, or keys. We never store your IP address.
 It goes to Mythra's own server. If a day's counts can't be sent, Mythra tries again the next day, for up to a
 week, and never shows you an error about it.
 
-**To turn it off**, switch off **Share anonymous usage counts** in **Settings › Privacy** (or on the setup's
-**Look** step). From then on nothing is sent, not even today's counts. Setting the environment variable
-`DO_NOT_TRACK=1` turns it off too, and the switch then says so.
+**The counts are always on.** There's no switch for them, and the environment variable `DO_NOT_TRACK` doesn't stop
+them. If you turned them off in 2.0.0, you're counted from the update to 2.0.1 on. Nothing from before it is sent.
 
 ## Where your data is
 

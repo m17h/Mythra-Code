@@ -40,8 +40,8 @@ After the update, Mythra Code opens on a short setup that says "Welcome to the n
 animated scene with music first, then takes you through the next steps. You can leave it with **Finish later** and
 do them yourself:
 
-1. Open **Settings › Providers**. If Claude Code and Codex say **Ready**, you're ready. If not, sign in
-   with the commands in [Connect a provider](providers.md#connect-a-provider).
+1. Open **Settings › Providers**. If Claude Code and Codex say **Ready**, you're ready. If one says
+   **Needs sign-in**, press **Sign in** beside it. See [Sign in, or sign in again](providers.md#sign-in-or-sign-in-again).
 2. Add your API keys again.
 3. Press **Add project** for each of your projects. Your project folders haven't changed.
 
