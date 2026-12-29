@@ -35,6 +35,7 @@ Record a decision here when:
 | 0021 | [Scrolling, long threads, the Run button and first frames](0021-threads-run-and-first-frames.md) | 2026-12-23 |
 | 0022 | [Agents across threads, the Inbox, and the macOS floor](0022-agents-across-threads-and-the-inbox.md) | 2026-12-24 |
 | 0023 | [Anonymous usage counts](0023-anonymous-usage-counts.md) | 2026-12-26 |
+| 0024 | [Usage counts for everyone, and signing in again from the app](0024-always-on-counts-and-sign-in-again.md) | 2026-12-29 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.

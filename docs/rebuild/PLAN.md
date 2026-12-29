@@ -722,6 +722,13 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
   - 2026-12-26: published, tried over Morgan's own 1.37.3 on the PC and the Mac (Morgan's choice instead of a second account), promoted, and a real 1.37.3 updated itself over the live feed. Ticked once 72 hours pass without trouble.
   - At release, refresh the README, release notes and user guide, Mythra Work's info tab about Mythra Code, and the mythra.work website (Morgan, 2026-12-23).
 
+### First update after 2.0
+Asked for by Morgan, 2026-12-29 ([0024](../decisions/0024-always-on-counts-and-sign-in-again.md)).
+
+- [ ] U1 [P] Usage counts for everyone: no switch in Settings or setup and no `DO_NOT_TRACK`; both still say exactly what is sent.
+- [ ] U2 [P] Sign in and Sign in again for the user's own Claude Code, Codex and Cursor sign-in: one click opens the browser, from Settings › Providers, setup, and a thread stopped by a signed-out provider.
+- [ ] U3 The user guide, README and release notes say both.
+
 ### After 2.0 (planned, not cut)
 - Other machine and phone access, M6 below (decisions/0008).
 - Automations and schedules, running in the background engine.

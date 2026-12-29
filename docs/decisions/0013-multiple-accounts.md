@@ -1,6 +1,6 @@
 # 0013 · More than one Claude or Codex account, switched by the user
 
-- **Status:** accepted
+- **Status:** accepted; [0024](0024-always-on-counts-and-sign-in-again.md) lets the user renew their own sign-in from Mythra (item 3)
 - **Date:** 2026-12-21
 - **Decided by:** Morgan
 - **Changes:** PLAN.md M3.38 added

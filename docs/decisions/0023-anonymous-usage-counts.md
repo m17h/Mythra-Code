@@ -1,6 +1,6 @@
 # 0023 · Anonymous usage counts
 
-- **Status:** accepted
+- **Status:** accepted; the switch (items 1, 3 and 7) was removed by [0024](0024-always-on-counts-and-sign-in-again.md)
 - **Date:** 2026-12-26
 - **Decided by:** Morgan, 2026-12-26: on by default with a clear switch, in 2.0, sent to a server on Morgan's own
   Cloudflare account. The details are the coordinator's and the agents', and Morgan may overrule any of them.
