@@ -20,7 +20,8 @@
 2. **The app keeps saying what it sends.** Settings › Privacy shows both lists in full, and setup says it in one
    sentence with "What's shared" behind it. No text may still say or suggest that it can be turned off. Nothing is sent
    before a new user has been through that page of the setup, as before.
-3. **Someone who had turned it off counts from the update on.** Nothing from before is counted or sent.
+3. **Someone who had turned it off counts from the update on.** Nothing from before is counted or sent. There is no
+   note in the app about it (Morgan, 2026-12-29: there are hardly any users yet); the release notes say it.
 4. **Every provider the user signs in to has Sign in and Sign in again in the app,** for the user's own sign-in as
    well as extra accounts: Claude Code, Codex and Cursor. It's in Settings › Providers, in setup, and in a thread whose
    turn stopped because the provider is signed out. "Sign in again" is there while the provider looks ready
