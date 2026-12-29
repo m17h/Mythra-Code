@@ -8,7 +8,7 @@ the version is the one in `apps/desktop/src-tauri/tauri.conf.json`, and refuses 
 | --- | --- |
 | 2.0.0 | [2.0.0.md](2.0.0.md) |
 | 2.0.1 | [2.0.1.md](2.0.1.md) |
-| 2.1.0 | [2.1.0.md](2.1.0.md), a draft until it's released |
+| 2.1.0 | [2.1.0.md](2.1.0.md) |
 
 The text goes out exactly as written, on the GitHub release page and in 1.x's update notice. (2.0's own
 update window doesn't show it.) So:

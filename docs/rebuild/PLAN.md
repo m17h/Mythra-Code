@@ -741,6 +741,7 @@ Asked for by Morgan, 2026-12-29 ([0025](../decisions/0025-sidebar-usage-follows-
 - [x] U8 The user guide, README and release notes say all three.
 - [ ] U9 Cursor's usage on a Mac, and Cursor builds that ship as one program. Waits for a signed-in, updated Cursor on Morgan's Mac;
   the read is written but unproven on the local branch `t3/cursor-usage-macos-untested` (CURSOR-001, CURSOR-034). It doesn't hold up the release.
+- [ ] U10 Release 2.1.0, with mythra.work and the About page in Mythra Work.
 
 ### After 2.0 (planned, not cut)
 - Other machine and phone access, M6 below (decisions/0008).

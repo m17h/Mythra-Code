@@ -1,6 +1,6 @@
 [package]
 name = "mythra-code"
-version = "2.0.1"
+version = "2.1.0"
 description = "Mythra Code desktop shell: window, tray and engine bootstrap. Kept thin (PLAN.md section 2)."
 edition.workspace = true
 rust-version.workspace = true
