@@ -6,7 +6,7 @@ build, sign, upload and publish, and run no tests: run `pnpm check` and the
 [update drill](update-drill.md) before you start. Every step has a hard time limit, and one that hits
 it stops and prints its name and its log.
 
-Both halves work. Nothing has been published with them yet, only dry-run.
+2.0.0 and 2.0.1 went out with them.
 
 ## Commands
 
@@ -142,6 +142,9 @@ It takes everything from the Mac's login keychain, and prints none of it:
 
 The first step fails within a minute if the certificate or the profile isn't there. **Over SSH the login keychain is
 locked**: run `security unlock-keychain ~/Library/Keychains/login.keychain-db` first, in the same session.
+
+An old pnpm on the Mac can't switch itself to the version `package.json` names ("Failed to switch pnpm"). Put that version
+in a folder of its own and first on the PATH: `npm install -g --prefix <folder> pnpm@<version>`.
 
 To check a finished half: `spctl -a -t open --context context:primary-signature -vv <dmg>` and, on the app in it,
 `spctl -a -t exec -vv <app>` both say `source=Notarized Developer ID`; `syspolicy_check distribution <app>` says it's ready.

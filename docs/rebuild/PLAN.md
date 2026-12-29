@@ -728,11 +728,9 @@ Asked for by Morgan, 2026-12-29 ([0024](../decisions/0024-always-on-counts-and-s
 - [x] U1 [P] Usage counts for everyone: no switch in Settings or setup and no `DO_NOT_TRACK`; both still say exactly what is sent.
 - [x] U2 [P] Sign in and Sign in again for the user's own Claude Code, Codex and Cursor sign-in: one click opens the browser, from Settings › Providers, setup, and a thread stopped by a signed-out provider.
 - [x] U3 The user guide, README and release notes say both.
-- [ ] U4 Release 2.0.1: Morgan signs in once for real with Claude Code and Codex in a test build, then it goes out when Morgan says so.
-  - The same day, not before, the pages that still say how to turn the counts off change to "The counts are always on, and
-    Settings › Privacy shows exactly what they hold.": Mythra-About's `mythra-code/about.json` (`appliesFrom` 2.0.1), and on
-    mythra.work the Mythra Code card and the FAQ answers "Do you track me?" (which then can't open with a flat "No.") and
-    "I use Mythra Code 1.x".
+- [x] U4 Release 2.0.1, with mythra.work and the About page in Mythra Work saying the counts are always on.
+  - 2026-12-29: out on Morgan's word, without a real sign-in in a test build first. The staging drill passed. No real sign-in
+    has been completed with 2.0.1 yet, for any of the three providers, and Cursor's login has never been run.
 
 ### After 2.0 (planned, not cut)
 - Other machine and phone access, M6 below (decisions/0008).
