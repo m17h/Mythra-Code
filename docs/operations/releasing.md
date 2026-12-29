@@ -6,7 +6,7 @@ build, sign, upload and publish, and run no tests: run `pnpm check` and the
 [update drill](update-drill.md) before you start. Every step has a hard time limit, and one that hits
 it stops and prints its name and its log.
 
-2.0.0 and 2.0.1 went out with them.
+2.0.0, 2.0.1 and 2.1.0 went out with them.
 
 ## Commands
 
