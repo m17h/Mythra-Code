@@ -4397,3 +4397,10 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     has answered, with the engine banner over it, and the app under it takes no keys or focus.
   - **Someone past the setup** waits for nothing, as before. Recorded frame by frame in `dev:ui`: 3 of 114 frames had
     the app before (17 of 306 with a late engine), none after. `start.test.tsx` guards both.
+- **Usage counts for everyone (2026-12-29, Opus 5.6 agent; U1, decision 0024).** The switch, its setting and
+  `DO_NOT_TRACK` are gone. What is sent hasn't changed.
+  - **Settings › Privacy** says why, over one box with both lists. The setup's sentence is a note under its settings,
+    with the same box behind "What's shared".
+  - **Someone who had it off in 2.0.0** counts from the update on: 2.0.0 left no `since` for them, so the first pass sets
+    it to now. A test walks through it. The engine drops the saved setting as it loads, so an older window doesn't show a
+    switch that's off, and ignores that window's changes to it.

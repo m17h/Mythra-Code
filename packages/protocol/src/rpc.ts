@@ -83,8 +83,6 @@ export const HelloResult = z.object({
     hostId: HostId,
     hostName: z.string(),
     platform: z.enum(["win32", "darwin"]),
-    /** `DO_NOT_TRACK` is set where it runs, so it shares no usage counts (decisions/0023). */
-    doNotTrack: z.boolean().optional(),
   }),
   principal: Principal,
   capabilities: z.array(EngineCapability),

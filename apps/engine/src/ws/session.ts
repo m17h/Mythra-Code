@@ -192,7 +192,6 @@ export class Session {
         hostId: h.hostId,
         hostName: h.hostName,
         platform: h.platform,
-        ...(h.doNotTrack ? { doNotTrack: true } : {}),
       },
       principal: this.#principal,
       capabilities: h.capabilities,

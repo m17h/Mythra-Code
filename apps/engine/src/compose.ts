@@ -43,7 +43,7 @@ import { createLifecycle, type Lifecycle, type LifecycleTimings } from "./lifecy
 import { createMcpEndpoint } from "./mcp/index.ts";
 import { openRouterKey, pricingWith } from "./openrouter.ts";
 import { ProgramWatch } from "./program-watch.ts";
-import { createUsageCounts, doNotTrack } from "./usage-counts.ts";
+import { createUsageCounts } from "./usage-counts.ts";
 import { attachWsServer, type WsServer } from "./ws/server.ts";
 import type { Versions, WsLimits } from "./ws/types.ts";
 
@@ -306,7 +306,6 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostId: engine.hostId,
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
-          doNotTrack: doNotTrack(process.env),
           // createEngine installs delegation and the disk budget, and core serves hand-off, other
           // attempts, visuals, chats, undo, bulk cleanup, file mentions, message search, feedback, Land, Plans,
           // done criteria, staleness and findings, so those are added by hand.

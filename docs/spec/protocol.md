@@ -95,8 +95,7 @@ interface HelloParams {
 }
 interface HelloResult {
   protocol: number;                          // max(common(client.protocols, [N-1, N]))
-  engine: { version: string; instanceId: string; hostId: HostId; hostName: string; platform: "win32" | "darwin";
-            doNotTrack?: boolean };          // DO_NOT_TRACK is set where it runs: no usage counts (decisions/0023)
+  engine: { version: string; instanceId: string; hostId: HostId; hostName: string; platform: "win32" | "darwin" };
   principal: Principal;
   capabilities: EngineCapability[];          // features this engine build implements
   limits: { maxInboundFrame: number; maxSubscriptions: number /* 64 */; maxOutboundBuffer: number };
@@ -917,7 +916,6 @@ interface Settings {
                                                            // never patched: the user had 1.x or an older 2.0. "active" opens with the
                                                            // app, "later" was left and can be gone back to. "finished" is for
                                                            // good: later patches to `onboarding` change nothing
-  usageCounts?: { enabled: boolean };                      // "Share anonymous usage counts" (decisions/0023); absent = on
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```

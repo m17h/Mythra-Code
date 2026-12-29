@@ -914,14 +914,15 @@ Macs, home-made LAN discovery or pairing crypto, or native mobile app. Adding an
 needs a deferral or Morgan's sign-off in `docs/decisions/`.
 
 No telemetry, with one exception: the anonymous usage counts
-([0023](../decisions/0023-anonymous-usage-counts.md)). On by default, with a switch in Settings › Privacy and in
-setup; `DO_NOT_TRACK=1` turns them off too.
+([0023](../decisions/0023-anonymous-usage-counts.md), [0024](../decisions/0024-always-on-counts-and-sign-in-again.md)).
+They have no off switch. Settings › Privacy says why and lists what is sent and what never is; setup says it in one
+sentence, with the same lists behind **What's shared**.
 
 - **What is sent** is `UsageReport` (`packages/protocol/src/usage-report.ts`), once per install and UTC day the app
   was used, after that day is over: a random install ID, the day, the version and channel, the OS with its major
   version, the processor type, and how many turns ran on each provider and model.
 - **A model that isn't known to be public** counts as `other`: a custom endpoint's or a fine-tuned model's name can
   hold a company's.
-- **Off** also forgets what was counted and not sent yet. On again, turns count from then.
+- **Someone who had turned them off in 2.0.0** counts from the update on. No turn from before it is counted.
 - **Nothing goes before the first-run setup** was finished or left, since that's where a new user is told.
 - **The server** is `services/usage`. Dev, staging and perf builds never send to it.

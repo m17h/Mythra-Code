@@ -11,7 +11,6 @@ export interface HelloInfo {
   hostId: HostId;
   hostName: string;
   platform: "win32" | "darwin";
-  doNotTrack?: boolean;
   capabilities: EngineCapability[];
 }
 

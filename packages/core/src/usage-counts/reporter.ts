@@ -7,12 +7,9 @@ import { OTHER_MODEL, USAGE_DAYS_KEPT, UsageReport } from "@mythra/protocol/usag
 import type { EngineCore } from "../engine/core.ts";
 import { type Periodic, periodic } from "../engine/periodic.ts";
 import { loadSettings } from "../engine/rows.ts";
-import { sharesUsageCounts, stopCounting } from "./switch.ts";
 
 /** What the engine process gives the reports. An engine without it (a dev build's) sends none. */
 export interface UsageCountsPort {
-  /** `DO_NOT_TRACK` is set: as if the switch were off. */
-  blocked: boolean;
   app: Pick<UsageReport, "version" | "channel" | "os" | "osVersion" | "arch">;
   /** A window is connected. */
   inUse(): boolean;
@@ -30,25 +27,17 @@ type Core = Pick<EngineCore, "store" | "worktreeRoots" | "log"> & {
   ports: Pick<EngineCore["ports"], "clock">;
 };
 
-const settingsOf = async (core: Core) =>
-  (await loadSettings(core.store, core.worktreeRoots)).settings;
-
 /** One pass. `opened`: the first since the engine started, which the app being opened does. */
 async function pass(core: Core, port: UsageCountsPort, opened: boolean, signal: AbortSignal) {
   const { store } = core;
   const now = core.ports.clock.now();
   const [today, oldest] = [dayOf(now), dayOf(now - USAGE_DAYS_KEPT * DAY)];
-  const settings = await settingsOf(core);
-  if (port.blocked || !sharesUsageCounts(settings)) {
-    await store.transact({ writes: stopCounting });
-    return;
-  }
-
   const at = new Date(now).toISOString();
   await store.transact({
     writes: [
       {
-        // A clock that was ahead doesn't hold the counting back.
+        // No `since`: 2.0.0 had it turned off, and turns count from now (decisions/0024). A clock that
+        // was ahead doesn't hold the counting back.
         sql: `INSERT INTO usage_install (id, install_id, since) VALUES (1, :id, :at)
               ON CONFLICT (id) DO UPDATE SET since = min(coalesce(since, :at), :at)`,
         params: { id: randomUUID(), at },
@@ -78,8 +67,10 @@ async function pass(core: Core, port: UsageCountsPort, opened: boolean, signal: 
   const install = await store.get<{ install_id: string; tried_day: string | null }>(
     "SELECT install_id, tried_day FROM usage_install",
   );
+  if (!install || install.tried_day === today) return;
   // Nothing goes before a new user has been through the setup, or left it: it tells them about this.
-  if (!install || install.tried_day === today || settings.onboarding?.state === "active") return;
+  const { settings } = await loadSettings(store, core.worktreeRoots);
+  if (settings.onboarding?.state === "active") return;
   const due = await store.all<{ day: string; version: string }>(
     "SELECT day, version FROM usage_days WHERE sent = 0 AND day < ? ORDER BY day",
     [today],
@@ -97,8 +88,7 @@ async function pass(core: Core, port: UsageCountsPort, opened: boolean, signal: 
       version,
       turns,
     });
-    // Turned off meanwhile: this one doesn't go either.
-    if (signal.aborted || !sharesUsageCounts(await settingsOf(core))) return;
+    if (signal.aborted) return;
     if (!(await port.send(report, signal))) continue;
     await store.transact({
       writes: [{ sql: "UPDATE usage_days SET sent = 1 WHERE day = ?", params: [day] }],

@@ -2,7 +2,7 @@
 // sends, and no private model name leaves the computer.
 import { PRICING_TABLE } from "@mythra/usage";
 import { expect, it } from "vitest";
-import { createUsageCounts, doNotTrack, osMajor, publicModel } from "./usage-counts.ts";
+import { createUsageCounts, osMajor, publicModel } from "./usage-counts.ts";
 
 const RELEASE = "com.kiwi.harness";
 const make = (o: { appId?: string; dev?: boolean; env?: NodeJS.ProcessEnv }) =>
@@ -24,12 +24,6 @@ it("sends from the release and the beta, never from a dev build or another flavo
   expect(make({ dev: true, env })).toBeNull();
   for (const flavor of ["dev", "staging", "perf"])
     expect(make({ appId: `com.mythra.code.${flavor}` })).toBeNull();
-});
-
-it("goes by DO_NOT_TRACK", () => {
-  expect(make({ env: { DO_NOT_TRACK: "1" } })?.blocked).toBe(true);
-  expect(doNotTrack({ DO_NOT_TRACK: "0" })).toBe(false);
-  expect(doNotTrack({})).toBe(false);
 });
 
 it.each([

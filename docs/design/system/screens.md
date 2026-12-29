@@ -27,8 +27,8 @@ and one thing to do.
    project's setup waits in its settings. Someone with projects already reads "You already have 2 projects" and goes on
    with **Continue**; someone back without any is told that 1.x projects don't come along.
 5. **Look.** Light (a new install starts in it) or dark, as pictures, the accent, and the default model (the first favorite).
-   Under them, on its own, the switch **Share anonymous usage counts** with one
-   sentence, and **What's shared**, which opens the two lists of Settings › Privacy under it (decisions/0023).
+   Under their box, as a note and not a setting, one sentence says what is sent once a day and what never is, ending in
+   **What's shared**, which opens the box of Settings › Privacy under it (decisions/0023, 0024).
 6. **Tour.** "How it works": six names, the current one with its two or three lines and its keys, beside a picture
    made of the app's own parts: start a thread, decide what it may do, sub-agents, Feedback, Keep and Land, the
    Inbox. The pictures show the user's own models. Under 980 px the words go over the picture, one stop at a time.
@@ -857,10 +857,9 @@ version, "Check for updates", and "Update to 2.0.1…" as the row's key button o
 and **Push to GitHub** when there's something to push. A project that isn't there has **Publish to GitHub…**, a dialog
 with the repository's name (the folder's at first) and **Private repository**, on by default.
 
-**Privacy** (decisions/0023) is one switch, **Share anonymous usage counts**, on by default. Under it, side by side:
-"What we receive, once a day", which names everything it sends, and "What we never receive"; then "We never store your IP
-address." With `DO_NOT_TRACK` set where the engine runs, it's off, can't be turned on, and says "Off because
-DO_NOT_TRACK is set on this computer."
+**Privacy** (decisions/0023, 0024) has nothing to set, and nothing in it may read as if it could be turned off. Under the
+title, a sentence says what Mythra sends and why. One box holds, side by side, "What we receive, once a day", which names
+everything it sends, and "What we never receive"; its last line, ruled off, is "We never store your IP address."
 
 **Agent Relay** has Relay's own icon (28 px, the same in light and dark) before its name. It shows what Relay set up here: the sync and **Sync now**, the library folder, the skills, what each
 agent gets, and at the end **About Agent Relay** (small ghost), which opens the dialog below.
