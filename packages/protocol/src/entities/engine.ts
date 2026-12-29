@@ -269,12 +269,15 @@ export type UsageShow = z.infer<typeof UsageShow>;
 export const DEFAULT_USAGE_SHOW: UsageShow = "remaining";
 
 /**
- * The figure the user pinned to the sidebar's Usage row (decisions/0017, F2): a plan limit's entity id
- * ("claude:5h", "codex@acc_1:weekly"), or `apiSpend` for what API keys were billed today. Null or
- * absent: none, so clients show their default; they do too while the pinned one isn't reported.
+ * The figure the user pinned to the sidebar's Usage row (decisions/0017, F2; 0025): a plan limit's
+ * entity id ("claude:5h", "codex@acc_1:weekly"), `credits/<provider>` for the credits left on that
+ * provider's key, or `apiSpend` for what API keys were billed today. A limit's id always has a colon
+ * and the other two never do, so none can be taken for another. Null or absent: none, so the row
+ * switches automatically; it does too while the pinned one isn't reported, and the pin stays.
  */
 export const UsagePin = z.string().min(1).max(200);
 export const API_SPEND_PIN = "apiSpend";
+export const creditsPin = (provider: string) => `credits/${provider}`;
 
 /** At most this many threads pinned in the Inbox, and this many put in an order by hand. */
 export const INBOX_PINS_MAX = 50;

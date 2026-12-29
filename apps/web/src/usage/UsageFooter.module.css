@@ -74,6 +74,17 @@
   }
 }
 
+.auto {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--row-h);
+  padding: var(--sp-4) var(--sp-8);
+  border-bottom: 1px solid var(--line-1);
+  color: var(--text-1);
+}
+
 .group {
   display: grid;
   grid-column: 1 / -1;

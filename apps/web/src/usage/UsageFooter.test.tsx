@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// A limit picked in a thread is for that thread (0019, G11): it stays under Settings, ends when the
-// user goes to another thread, and never changes the pin the engine keeps.
+// What the row follows (0025). It showed the provider of a sub-agent that was open, and a sub-agent's page
+// opened directly has no parent on screen to follow: the row has to ask for it. Switching off keeps what
+// the row shows at that moment, also after the user goes elsewhere.
 import {
   connectToFake,
   FakeEngine,
@@ -38,7 +39,7 @@ const thread = (id: string, on: string) => {
   return { ...t, binding: { ...t.binding, provider: on, billing: "subscription" } } as typeof t;
 };
 
-it("keeps a limit picked in a thread until the user goes to another one", async () => {
+it("follows the parent of a sub-agent opened on its own, and stays put once switched off", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const engine = new FakeEngine({ capabilities: ["usage"] });
   engine.put("settings", makeSettings());
@@ -47,10 +48,13 @@ it("keeps a limit picked in a thread until the user goes to another one", async 
   engine.put("providerLimit", limit("codex", 10));
   engine.put("thread", thread("thr_A", "claude"));
   engine.put("thread", thread("thr_B", "codex"));
-  const patched = vi.fn(() => ({}));
+  const lineage = { kind: "child", parentThreadId: "thr_A", childTaskId: "chd_1" };
+  engine.put("thread", { ...thread("thr_sub", "codex"), lineage } as never);
+  const patched = vi.fn((_: unknown) => ({}));
   engine.handle("settings.update", patched);
   const { client } = connectToFake(engine);
-  for (const id of ["thr_A", "thr_B"]) client.subscribe("thread", { threadId: id as never });
+  // The pages open their own thread, never the sub-agent's parent.
+  for (const id of ["thr_sub", "thr_B"]) client.subscribe("thread", { threadId: id as never });
 
   const top = createRootRoute({
     component: () => <UsageFooter>{(f) => <button type="button">{f}</button>}</UsageFooter>,
@@ -61,7 +65,7 @@ it("keeps a limit picked in a thread until the user goes to another one", async 
   });
   const router = createRouter({
     routeTree: top.addChildren([page]),
-    history: createMemoryHistory({ initialEntries: ["/projects/p/threads/thr_A"] }),
+    history: createMemoryHistory({ initialEntries: ["/projects/p/threads/thr_sub"] }),
   });
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -78,26 +82,21 @@ it("keeps a limit picked in a thread until the user goes to another one", async 
       ),
     );
     await until("60% left");
+    await go("/projects/p/threads/thr_B");
+    await until("90% left");
     await act(async () => {
       const row = host.querySelector("button");
       if (row) vi.spyOn(row, "matches").mockReturnValue(true); // happy-dom has no :focus-visible
       row?.focus();
     });
-    const line = [...document.querySelectorAll<HTMLElement>("[aria-label=Limits] button")].find(
-      (b) => b.textContent?.includes("90% left"),
-    );
-    await act(async () => line?.click());
+    await act(async () => document.querySelector<HTMLElement>("[role=switch]")?.click());
+    expect(patched.mock.calls[0]?.[0]).toEqual({ patch: { usage: { pinned: "codex:5h" } } });
+    await act(async () => {
+      engine.put("settings", makeSettings({ usage: { show: "remaining", pinned: "codex:5h" } }));
+    });
+    await go("/projects/p/threads/thr_sub");
     await until("90% left");
-
-    await go("/projects/p/threads/thr_A?settings=general");
-    await until("60% left"); // off the thread: the tightest
-    await go("/projects/p/threads/thr_A");
-    await until("90% left");
-
-    await go("/projects/p/threads/thr_B");
-    await go("/projects/p/threads/thr_A");
-    await until("60% left");
-    expect(patched).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain("60% left");
   } finally {
     await act(async () => root.unmount());
     client.close();

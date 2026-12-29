@@ -4420,3 +4420,11 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   app (providers.md, "Sign in, or sign in again"). Getting started and Coming from 1.x send people to **Sign in**
   instead of a terminal. `docs/releases/2.0.1.md` leads with signing in again, then says the switch is gone, also for
   anyone who had it off or set `DO_NOT_TRACK`. 2.0.0's notes stay as they were.
+- **The sidebar's usage follows the thread or stays put, and a quieter new chat (2026-12-29, Opus 5.6 agent; U5 and U6,
+  decision 0025).** A new chat has no row under its composer. The Usage card starts with *Switch automatically*, a
+  pinned line holds in threads too, and OpenRouter's credits are in the row and the card.
+  - **Always the parent:** the row walks up from a sub-agent's thread and opens the topics of the threads above it that
+    aren't here, since a sub-agent's page opened directly brings only its own.
+  - **Credits are read when a window opens** (not again within a minute) and when OpenRouter becomes ready. Before, a
+    first key saved showed nothing until the Usage page opened or a run ended.
+  - **Found on the way:** a press beside the card's buttons took the focus out of it, which closed it.

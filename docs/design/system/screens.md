@@ -100,9 +100,8 @@ Centred in the main area, nothing else on screen:
    - **No Git yet**, for a project added before every project was a repository, or one without a commit: what Git
      gives, with **Set up Git** (or **Make the first commit**) and **Not now**, which is for good. The project's
      General settings keep the offer.
-5. **A chat** (M3.27) has no chip. The heading is "What should we talk about?", the placeholder "Ask a
-   question, or think something through", and the row under the composer one calm line: the chat icon,
-   "Its own private folder", and in `--text-3` "Run, checks and worktrees need a project".
+5. **A chat** (M3.27) has no chip and no row under the composer (decisions/0025). The heading is "What should
+   we talk about?" and the placeholder "Ask a question, or think something through".
 
 **Chat or project is chosen at New thread** (decisions/0017), never on this screen. Every New thread button
 (the sidebar's row, the toolbar's while the sidebar is hidden, the Inbox's when it's calm) opens a menu:
@@ -783,33 +782,45 @@ draws on a canvas with a font it names. A shared page's visuals carry the same f
 
 ## Usage in the sidebar
 
-One quiet figure at the end of the **Usage** row in the sidebar's foot (decisions/0017, F2), `--fs-meta` in
+One quiet figure at the end of the **Usage** row in the sidebar's foot (decisions/0017, F2; 0025), `--fs-meta` in
 `--text-3`. A press on the row opens the Usage page.
 
-- **A plan limit:** the provider's logo, then "5-hour · 62% left", "Weekly · 30% left" or "5-hour · at
-  limit". With several accounts of one provider signed in, the account's name leads ("Work · 5-hour · 62% left") and
-  is cut in a narrow sidebar, never the figure.
+- **A plan limit:** the provider's logo, then "5-hour · 62% left", "Weekly · 30% left", "Monthly · 75% left" or
+  "5-hour · at limit". With several accounts of one provider signed in, the account's name leads ("Work · 5-hour ·
+  62% left") and is cut in a narrow sidebar, never the figure.
+- **Credits:** the provider's logo, then "$4.20 left", or "none left". When the last read failed, "Credits unavailable".
 - **API spend:** "API · $1.20 today", only when more than $0 was billed to an API key today. It moves as runs are
   billed and starts over at midnight.
-- **In a thread** (decisions/0019, G11) the row follows the provider of the thread on screen (a sub-agent's, when
-  one is open), on the account the thread runs on: the kind of limit the user pinned if the pin is that
-  provider's, else its 5-hour limit, else its weekly one. If the provider reports no plan limit, a thread billed to an
-  API key shows API spend, when there is any; otherwise the row says "No plan usage" after the provider's logo.
-- **Picking in a thread:** a press in the card shows that limit for as long as the user stays on the thread.
-  Settings, the Receipt and a sub-agent opened from it don't end that; going to another thread or page does, and
-  so does a second press. The saved pin doesn't change.
-- **Off a thread** (New thread, Inbox, Usage, a plan, and under Settings): the one the user pinned. Without a pin, or
-  while the pinned one isn't reported (signed out, plan changed, nothing billed yet today), the tightest 5-hour
-  limit; if no plan has one, the tightest weekly limit; if none has that either, API spend; else nothing. Never "$0.00": work on a plan isn't billed by the token.
-- **The card** opens above the row on hover (after `--tip-delay`) or keyboard focus: a group per signed-in plan
-  (logo, name, account, and "as of 3 min ago" once the figures are a minute old) with a line each for **5-hour** and
-  **Weekly**, only those it reports: a meter, what's left, when it resets. Then "API keys · $1.20 billed today", when
-  there is any. Each line is a button that pins it (the pin shows), or in a thread picks it for that thread; a second
-  press undoes it. The last line says which. Tab goes from the row into the card and on; Esc closes it. The pin is a setting the engine keeps, so every window shows the same.
-- **Changing:** another figure fades in over `--dur-2` in the same place. While a thread loads, the row keeps the
-  figure it had.
-- Limits read as **left**, as everywhere, or as used when that's the choice on the Usage page or in Settings ›
-  General. The row takes no accent, even at a limit; in the card a limit near its end does, like every meter.
+- **Switching automatically** (no pin, the default), the row follows the model the user is working with, on the account
+  it runs on:
+  - In a thread, the thread's. With a sub-agent open it's still the thread the user started, however deep the
+    sub-agent is and also when its page was opened directly. Sub-agents at work never change it.
+  - On New thread, the model chosen in the composer, as it's chosen.
+  - Anywhere else (Inbox, Usage, a plan), what it followed last in this window. Settings changes nothing.
+  - Before there was anything to follow, the tightest 5-hour limit of all; without any the tightest weekly one, then
+    monthly, then credits, then API spend; else nothing.
+- **What it shows for a provider:** its 5-hour limit, else weekly, else monthly, else its credits, else API spend when
+  the thread is billed to a key, else "No plan usage" after the logo. Never "$0.00": work on a plan isn't billed by the
+  token. Other windows, such as one model's week, are only on the Usage page.
+- **Staying:** the line the user pinned, everywhere, in threads too. While it isn't reported (signed out, plan
+  changed, nothing billed yet today) the row shows what it would automatically, and the pin stays.
+- **The card** opens above the row on hover (after `--tip-delay`) or keyboard focus:
+  - First **Switch automatically**, a switch. On clears the pin; off pins what the row shows (with "No plan usage",
+    what it would show with nothing to follow).
+  - Then a group per signed-in plan (logo, name, account, and "as of 3 min ago" once the figures are a minute old)
+    with a line each for **5-hour**, **Weekly** and **Monthly**, only those it reports: a meter, what's left, when it
+    resets. A provider that reports credits has a line for them (**Credits**, or **Key limit** when the key's own limit
+    is the lower one), with a meter when what they're out of is known. Then "API keys · $1.20 billed today", when there
+    is any.
+  - Each line is a button that pins it, which turns the switch off; the pin shows, and a second press unpins it.
+  - The last line says which it is: "Follows the model you're using. Pick one to keep it.", "Stays in the sidebar
+    wherever you are." or "What you picked isn't reported now, so this follows your model."
+  - Tab goes from the row to the switch, the lines, and on to Settings; Esc closes it. The pin is a setting the engine
+    keeps, so every window shows the same.
+- **Changing:** another figure fades in over `--dur-2` in the same place. While a thread loads, or a provider's credits
+  are read the first time, the row keeps the figure it had.
+- Limits and credits read as **left**, as everywhere, or as used when that's the choice on the Usage page or in
+  Settings › General. The row takes no accent, even at a limit; in the card a limit near its end does, like every meter.
 
 ## Settings
 

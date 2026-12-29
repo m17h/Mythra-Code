@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AnimatedMythraLogo } from "../brand/AnimatedMythraLogo.tsx";
 import { startsIn } from "../composer/startsIn.ts";
-import { CHAT_NOTE, userProjects } from "../data/chats.ts";
+import { userProjects } from "../data/chats.ts";
 import { useProjects } from "../data/hooks.ts";
 import { useAddProject } from "../frame/AddProject.tsx";
 import { bumpThreads } from "../frame/clock.ts";
@@ -46,8 +46,8 @@ function remember(choice: string): void {
 /**
  * New thread (screens.md › New thread): centred in the main area, nothing else on screen. The
  * animated mark, "What should we build?", the composer, and the context row: the project chip and
- * where it works. A chat has no project: it works in a private folder the engine makes
- * (decisions/0010). New thread chose between them (frame/NewThreadMenu.tsx, decisions/0017); with no
+ * where it works. A chat has no project, so no such row: it works in a private folder the engine
+ * makes (decisions/0010), which the screen doesn't mention (decisions/0025). New thread chose between them (frame/NewThreadMenu.tsx, decisions/0017); with no
  * choice in the URL (Ctrl+N), it's the last one. With no projects: the welcome, Add project and
  * Start a chat.
  */
@@ -154,29 +154,15 @@ export function NewThreadPage() {
                 )
               )}
             </div>
-            {(chat || project) && (
+            {!chat && project && (
               <div className={styles.context} data-glide-part="clear">
-                {chat ? (
-                  <>
-                    <span className={styles.where}>
-                      <Icon name="chat" size={14} />
-                      Its own private folder
-                    </span>
-                    <span className={styles.path} data-tip-overflow="">
-                      {CHAT_NOTE}
-                    </span>
-                  </>
-                ) : (
-                  project && (
-                    <ProjectContext
-                      project={project}
-                      start={start}
-                      list={list}
-                      choose={choose}
-                      add={addProject.open}
-                    />
-                  )
-                )}
+                <ProjectContext
+                  project={project}
+                  start={start}
+                  list={list}
+                  choose={choose}
+                  add={addProject.open}
+                />
               </div>
             )}
           </>

@@ -656,15 +656,19 @@ recording. Audio is not stored.
 
 **Usage panel sees** (order since M3.36): first one compact row with each subscription plan's
 provider-reported limits (window usage and reset time), the prepaid credits left on a key that reports them
-(OpenRouter: the account's balance or the key's own limit, whichever is lower, read when the panel opens and
-after each of its runs; a read that fails shows "unavailable", never an old number, M3.34), and the spending
-limit closest to its end. Then, as the panel's main part, the usage history (M3.35, decisions/0012): every
+(OpenRouter: the account's balance or the key's own limit, whichever is lower, read when a window
+or the panel opens and after each of its runs; a read that fails shows "unavailable", never an
+old number, M3.34), and the spending limit closest to its end. Then, as the panel's main part, the usage history (M3.35, decisions/0012): every
 request the AI tools on this computer logged plus Mythra's runs, over any range, by provider, model, project
 and Mythra thread, with input, output, reasoning and cache tokens and the **estimated cost** from a maintained
 pricing table (dated; an unpriced model is counted but never shown as $0). A billing filter splits it: **All**,
 **Subscription** (plan use; its cost is labelled an equivalent at API prices, never spend) or **API key**
 (money billed by the token: Mythra's runs on a key, and providers that bill only a key). Subscription and API
 key add up to All.
+
+**The sidebar's Usage row** ([0025](../decisions/0025-sidebar-usage-follows-or-stays.md)) shows one of these figures: the
+provider's of the thread the user is in (never a sub-agent's), or the one they picked, everywhere. Its card has the
+switch between the two, *Switch automatically* ([screens.md](../design/system/screens.md#usage-in-the-sidebar)).
 
 **Spending limits** (in Settings › Providers, under the providers, since M3.36): off by default, only for
 API-key billing, and shown only while a provider is billed to a key (or a limit is still set, so it can be
