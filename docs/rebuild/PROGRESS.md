@@ -4440,3 +4440,10 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     Mac. It asks the keychain now, for the entry's description and never for the key.
   - **At most every five minutes,** across restarts too. Anything unexpected on the screen is no value, never a guess.
   - **Only read in the code, not seen live:** a used-up month, a team's plan, a signed-out CLI and its start-up questions.
+- **The public words for the next version (2026-12-29, Opus 5.5 agent; U8, decision 0025).** Usage and limits has a
+  section on the sidebar's row: *Switch automatically*, a picked line that holds in threads too, and a pick from before
+  kept. It says OpenRouter's credits are in the row, and how Cursor's month is read, on Windows only, with nothing sent
+  to a model. Providers no longer says Cursor reports no usage; Privacy says Mythra runs Cursor's tool to read it.
+  `docs/releases/2.1.0.md` is a draft: no version bump, no date. Getting started's "a chat gets a private folder" stays,
+  since it's still true; only the app stopped saying it. No guide image shows the card, a new chat or Cursor, so none is
+  out of date.

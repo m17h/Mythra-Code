@@ -27,6 +27,9 @@ Good to know:
 
 - Claude Code, Codex and Cursor are programs of the providers themselves. Their own privacy rules apply, and
   they keep their own records on your computer.
+- To show how much of your Cursor plan is used, Mythra opens Cursor's command-line tool out of sight, at most
+  every five minutes, reads its usage screen and closes it. Cursor's tool asks Cursor for the numbers. No message
+  goes to a model.
 - Agents can use the internet, for example to look something up or install a package.
 - With OpenRouter, a few technical details go along, such as the path of your project folder.
 - If you sign in to GitHub, Mythra asks GitHub for your account's name and number, and now and then whether the

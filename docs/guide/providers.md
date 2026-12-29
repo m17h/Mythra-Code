@@ -42,7 +42,8 @@ Press **Cancel** and nothing changes: the sign-in you had stays as it was. Mythr
 starts a sign-in by itself, and never signs you out.
 
 **Cursor works a little differently.** It has no **Ask first**, can't take a message in the middle of a
-turn, and doesn't report how much you've used.
+turn, and reports only its plan's monthly usage, on Windows. See
+[Cursor](usage.md#cursor) in Usage and limits.
 
 ## Pay with your plan or with a key
 
