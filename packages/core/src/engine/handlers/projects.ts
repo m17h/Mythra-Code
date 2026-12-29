@@ -18,7 +18,6 @@ import {
 import { cloneProject, publishProject } from "../../remotes/projects.ts";
 import { gitProject } from "../../remotes/status.ts";
 import { upsertRow } from "../../store/sql.ts";
-import { switchWrites } from "../../usage-counts/switch.ts";
 import { applyBillingChoices, billingChoices } from "../billing-choice.ts";
 import { insideChats } from "../chats.ts";
 import { checkRev, EngineError, invalidState, notFound, unsupported } from "../errors.ts";
@@ -71,7 +70,6 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
     favoriteModels: p.favoriteModels ?? s.favoriteModels ?? [],
     defaultEffort: p.defaultEffort ?? s.defaultEffort ?? DEFAULT_EFFORT,
     ...mergeOnboarding(s.onboarding, p.onboarding),
-    usageCounts: patch(s.usageCounts ?? { enabled: true }, p.usageCounts),
   };
 }
 
@@ -290,7 +288,6 @@ export const projectHandlers: HandlerTable = {
       const { settings, stored } = await loadSettings(ctx.core.store, ctx.core.worktreeRoots);
       checkRev(settings.rev, ctx.expectRev);
       const next = putSettings(tx, mergeSettings(settings, a.patch), stored, ctx.core.hostId, at);
-      tx.write(...switchWrites(settings, next, at));
       // A new billing choice applies to the sessions opened after it: the provider is detected
       // again, so the next binding captures it (decisions/0011).
       const was = JSON.stringify(billingChoices(settings));

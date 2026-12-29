@@ -1,5 +1,7 @@
-// The anonymous usage counts keep their promises (decisions/0023): one report per finished day, nothing
-// with the switch off or DO_NOT_TRACK set, a retry that can't count twice, and nothing after 7 days.
+// The anonymous usage counts keep their promises (decisions/0023, 0024): one report per finished day, a
+// retry that can't count twice, nothing after 7 days, and nothing from while 2.0.0's switch was off.
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { Settings } from "@mythra/protocol";
 import type { UsageReport } from "@mythra/protocol/usage-report";
 import { turn } from "@mythra/provider-kit";
@@ -14,7 +16,7 @@ afterEach(() => h.close());
 const DAY = 24 * 60 * 60_000;
 
 /** An engine whose day and upkeep passes the test moves on, and the server its reports go to. */
-async function start(o: { blocked?: boolean } = {}) {
+async function start() {
   let now = Date.parse("2026-12-26T12:00:00Z");
   let due: (() => void) | null = null;
   const sent: UsageReport[] = [];
@@ -36,7 +38,6 @@ async function start(o: { blocked?: boolean } = {}) {
     {
       clock,
       usageCounts: {
-        blocked: o.blocked ?? false,
         app: { version: "2.0.0", channel: "stable", os: "windows", osVersion: 11, arch: "x64" },
         inUse: () => true,
         publicModel: () => "gpt-6-sol",
@@ -55,14 +56,15 @@ async function start(o: { blocked?: boolean } = {}) {
     await until(() => due);
   };
   const set = async (patch: object) => {
-    const { settings } = await h.snapshot<{ settings: Settings }>("settings");
-    await h.ok("settings.update", { patch }, { expectRev: settings.rev });
+    await h.ok("settings.update", { patch }, { expectRev: (await settings()).rev });
   };
   const later = (days: number) => {
     now += days * DAY;
   };
   return { sent, server, pass, set, later };
 }
+
+const settings = async () => (await h.snapshot<{ settings: Settings }>("settings")).settings;
 
 const SETUP_DONE = { onboarding: { state: "finished" } };
 
@@ -111,28 +113,33 @@ it("reports a day once it's over, and a retry replaces it", async () => {
   expect(sent).toHaveLength(4);
 });
 
-it("sends nothing with the switch off, nor later what was counted before or meanwhile", async () => {
+it("counts someone who had it turned off in 2.0.0 from the update on, and keeps their settings", async () => {
   const { sent, pass, set, later } = await start();
-  await set(SETUP_DONE);
+  await set({ ...SETUP_DONE, defaultEffort: "high", notifications: { enabled: false } });
   await pass();
   await runTurn();
-  await set({ usageCounts: { enabled: false } });
-  later(1);
-  await pass();
-  await set({ usageCounts: { enabled: true } });
-  await pass();
-  expect(sent).toEqual([]);
-  later(1);
-  await pass();
-  expect(sent.map((r) => [r.day, r.turns])).toEqual([["2026-12-27", []]]);
-});
+  const before = await settings();
 
-it("sends nothing with DO_NOT_TRACK set", async () => {
-  const { sent, pass, set, later } = await start({ blocked: true });
-  await set(SETUP_DONE);
+  // As 2.0.0 left it: the switch off, and with it no `since` and no days.
+  await h.engine.halt();
+  const db = new DatabaseSync(join(h.dataDir, "mythra.db"));
+  db.exec(`UPDATE settings SET doc = json_set(doc, '$.usageCounts', json('{"enabled":false}'));
+           UPDATE usage_install SET since = NULL; DELETE FROM usage_days`);
+  db.close();
+  later(1 / 24);
+  await h.boot();
+  expect(await settings()).toEqual(before);
+  // A window from before the update can still send the switch: nothing comes of it.
+  await set({ usageCounts: { enabled: false } });
+  expect(await settings()).toEqual({ ...before, rev: before.rev + 1 });
+
   await pass();
+  later(1);
+  await pass();
+  // The day of the update, without the turn from before it.
+  expect(sent.map((r) => [r.day, r.turns])).toEqual([["2026-12-26", []]]);
   await runTurn();
   later(1);
   await pass();
-  expect(sent).toEqual([]);
+  expect(sent.map((r) => [r.day, r.turns[0]?.count]).slice(1)).toEqual([["2026-12-27", 1]]);
 });

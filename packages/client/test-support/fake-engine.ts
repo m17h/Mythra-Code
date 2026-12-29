@@ -59,8 +59,6 @@ export class FakeEngine {
   protocols: number[];
   readonly capabilities: readonly EngineCapability[] | undefined;
   instanceId = "inst1";
-  /** `DO_NOT_TRACK` is set where it runs. */
-  doNotTrack = false;
   changeSeq = 0;
   /** Every request after hello, in arrival order. */
   readonly requests: { method: string; params: Record<string, unknown> }[] = [];
@@ -240,9 +238,11 @@ export class FakeEngine {
       return;
     }
     conn.principal = `local:${this.world.hostId}`;
-    const hello = helloResult(protocol, this.instanceId, this.world.hostId, this.capabilities);
-    const engine = { ...hello.engine, doNotTrack: this.doNotTrack };
-    this.reply(conn, id, { ...hello, engine });
+    this.reply(
+      conn,
+      id,
+      helloResult(protocol, this.instanceId, this.world.hostId, this.capabilities),
+    );
   }
 
   private dispatch(

@@ -16,11 +16,6 @@ const CHANNELS: Record<string, UsageReport["channel"]> = {
   "com.mythra.code.beta": "beta",
 };
 
-/** `DO_NOT_TRACK=1`, the environment variable many tools go by. */
-export function doNotTrack(env: NodeJS.ProcessEnv): boolean {
-  return !["", "0", "false"].includes(env.DO_NOT_TRACK?.trim().toLowerCase() ?? "");
-}
-
 /** The server, or null: this build sends nothing. A dev build sends only to one on this computer. */
 function endpoint(o: { dev: boolean; appId: string; env: NodeJS.ProcessEnv }): string | null {
   if (!o.dev) return CHANNELS[o.appId] ? ENDPOINT : null;
@@ -77,7 +72,6 @@ export function createUsageCounts(o: UsageCountsOptions): UsageCountsPort | null
   const url = endpoint(o);
   if (!url) return null;
   return {
-    blocked: doNotTrack(o.env),
     app: {
       // Run from source, the version isn't one the server takes.
       version: o.version.replace(/^0\.0\.0-.*/, "0.0.0-dev"),

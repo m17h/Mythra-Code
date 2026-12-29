@@ -1,5 +1,5 @@
 // Anonymous usage counts (decisions/0023). `usage_install` is one row: the random install ID, since when
-// turns count (null while sharing is off), and the day sending was last tried. `usage_days` are the UTC
+// turns count (null where 2.0.0 had sharing turned off, until the next pass), and the day sending was last tried. `usage_days` are the UTC
 // days the app was used. How many turns ran is read from `turns` when a day is sent.
 export const V24_USAGE_COUNTS = `
 CREATE TABLE usage_install (

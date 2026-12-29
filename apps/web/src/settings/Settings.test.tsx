@@ -403,27 +403,6 @@ it("keeps a limit set before the move, and changes it without dropping the other
   expect((sent[0]?.params.cmd as { expectRev?: number } | undefined)?.expectRev).toBe(2);
 });
 
-it("shares usage counts until the switch is off, and DO_NOT_TRACK turns it off and says so", async () => {
-  engine.doNotTrack = true;
-  await mount(<Privacy />);
-  await settle();
-  const toggle = () => host.querySelector<HTMLButtonElement>('[role="switch"]');
-  expect(toggle()?.getAttribute("aria-checked")).toBe("false");
-  expect(toggle()?.disabled).toBe(true);
-  expect(host.textContent).toContain("DO_NOT_TRACK");
-
-  engine.doNotTrack = false;
-  client?.close();
-  await mount(<Privacy />);
-  await settle();
-  expect(toggle()?.getAttribute("aria-checked")).toBe("true");
-  expect(host.textContent).not.toContain("DO_NOT_TRACK");
-  await act(async () => toggle()?.click());
-  expect(calls("settings.update").at(-1)?.params.args).toEqual({
-    patch: { usageCounts: { enabled: false } },
-  });
-});
-
 it("says every field of the usage report, and the setup says the same behind What's shared", async () => {
   expect(Object.keys(RECEIVED).sort()).toEqual(Object.keys(UsageReport.shape).sort());
   // The words for `turns` are about these three.

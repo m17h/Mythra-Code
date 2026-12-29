@@ -141,6 +141,8 @@ export async function loadSettings(
     const onboarding = await newOnboarding(s);
     return { settings: { rev: 0, ...defaultSettings(roots.root), onboarding }, stored: false };
   }
+  // 2.0.0's switch for the usage counts (decisions/0024): gone, so an older window doesn't show it off.
+  delete (row as { usageCounts?: unknown }).usageCounts;
   // Settings saved before there was a first-run setup: it starts now, and the next save keeps it.
   row.onboarding ??= await newOnboarding(s);
   // Saving any setting stored the old default too. It follows the new default, so new worktrees

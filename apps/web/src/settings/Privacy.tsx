@@ -1,17 +1,12 @@
-// Settings › Privacy (decisions/0023): the one thing Mythra sends about how it's used, its switch, and what
-// is received and what never is. The first-run setup has the same switch and lists, the lists behind
-// "What's shared" (onboarding/LookStep). A test holds RECEIVED to the report's fields.
-import { selectConnection } from "@mythra/client";
+// Settings › Privacy (decisions/0023, 0024): the one thing Mythra sends about how it's used, why, and what
+// is received and what never is. It has no switch, so nothing here may read as if it had one. The first-run
+// setup says it in a sentence, with the same lists behind "What's shared" (onboarding/LookStep). A test
+// holds RECEIVED to the report's fields.
 import type { UsageReport } from "@mythra/protocol/usage-report";
-import { type ReactNode, useId, useState } from "react";
-import { useSelector } from "../data/hooks.ts";
+import { useId, useState } from "react";
 import { Icon } from "../ui/Icon.tsx";
-import { Switch } from "../ui/Switch.tsx";
-import { useEngineSettings, useSettingsWrite } from "./data.ts";
 import styles from "./Privacy.module.css";
-import { Group, Problem, Row, SectionHead } from "./parts.tsx";
-
-const LABEL = "Share anonymous usage counts";
+import { Group, SectionHead } from "./parts.tsx";
 
 /** Every field of the report, in words. */
 export const RECEIVED: Record<keyof UsageReport, string> = {
@@ -55,41 +50,15 @@ function SharedLists({ id, opened }: { id?: string; opened?: boolean }) {
   );
 }
 
-function UsageCountsRow({ children }: { children: ReactNode }) {
-  const { settings } = useEngineSettings();
-  const w = useSettingsWrite<boolean>(settings);
-  const blocked = useSelector(selectConnection).hello?.engine.doNotTrack === true;
-  return (
-    <Row
-      title={LABEL}
-      desc={
-        <>
-          {blocked ? "Off because DO_NOT_TRACK is set on this computer." : children}
-          <Problem>{w.error}</Problem>
-        </>
-      }
-    >
-      <Switch
-        checked={!blocked && w.shown(settings?.usageCounts?.enabled !== false)}
-        label={LABEL}
-        disabled={blocked || w.disabled}
-        onChange={(next) => void w.write(next, { usageCounts: { enabled: next } })}
-      />
-    </Row>
-  );
-}
-
 /** For the setup: one sentence, and the lists for whoever wants them. */
 export function UsageCountsSetup() {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <Group>
-      <UsageCountsRow>
-        Once a day, Mythra counts how many turns ran on each model, never what's in your chats or
-        code.
-      </UsageCountsRow>
-      <div className={styles.more}>
+    <section className={styles.note} aria-label="Anonymous usage counts">
+      <p className={styles.sentence}>
+        Once a day, Mythra sends us anonymous counts, such as how many turns ran on each model, and
+        never what's in your chats or code.{" "}
         <button
           type="button"
           className={styles.opener}
@@ -100,23 +69,21 @@ export function UsageCountsSetup() {
           What's shared
           <Icon name="chevron-down" size={12} />
         </button>
-        {open && <SharedLists id={id} opened />}
-      </div>
-    </Group>
+      </p>
+      {open && <SharedLists id={id} opened />}
+    </section>
   );
 }
 
 export function Privacy() {
   return (
     <>
-      <SectionHead title="Privacy" sub="What Mythra tells us about how it's used." />
+      <SectionHead
+        title="Privacy"
+        sub="Once a day, Mythra sends us anonymous counts. They tell us how many people use it, how often, and with which models."
+      />
       <Group>
-        <UsageCountsRow>
-          It tells us how many people use Mythra Code, how often, and with which models.
-        </UsageCountsRow>
-        <div className={styles.more}>
-          <SharedLists />
-        </div>
+        <SharedLists />
       </Group>
     </>
   );

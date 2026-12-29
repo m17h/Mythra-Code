@@ -359,8 +359,6 @@ const settingsShape = {
    * for one from before it; absent = an engine that doesn't have it.
    */
   onboarding: OnboardingState.optional(),
-  /** "Share anonymous usage counts" (decisions/0023). Absent (never changed) = on. */
-  usageCounts: z.object({ enabled: z.boolean() }).optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -390,7 +388,6 @@ export const SettingsPatch = z
     favoriteModels: z.array(FavoriteModel).max(FAVORITE_MODELS_MAX),
     defaultEffort: EffortLevel,
     onboarding: OnboardingState.omit({ returning: true }).partial(),
-    usageCounts: z.object({ enabled: z.boolean() }).partial(),
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;
