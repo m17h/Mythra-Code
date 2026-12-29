@@ -15,6 +15,7 @@ import {
   type DetectContext,
   type DetectResult,
   isProviderError,
+  type OpenHiddenTerminal,
   type OpenOptions,
   type ProcessLauncher,
   type ProviderAdapter,
@@ -37,6 +38,8 @@ import { ProviderSignIns } from "./provider-sign-ins.ts";
 export interface AdapterProviderOptions {
   adapters: Partial<Record<ProviderId, ProviderAdapter>>;
   launcher: ProcessLauncher;
+  /** For a provider that says something only on its screen. Absent: it goes without. */
+  terminal?: OpenHiddenTerminal;
   /** The provider child environment, already scrubbed (`buildProviderEnv`). */
   env: Record<string, string>;
   minVersion?: Partial<Record<ProviderId, string>>;
@@ -80,6 +83,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     platform: process.platform,
     homeDir: homedir(),
     launcher: o.launcher,
+    ...(o.terminal ? { terminal: o.terminal } : {}),
     ...(billing[provider] ? { billing: billing[provider] } : {}),
   });
   const entries = () =>
@@ -337,6 +341,8 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     },
 
     limitProviders: () => entries().flatMap(([id, a]) => (a.limits ? [id] : [])),
+
+    limitsMinReadMs: (provider) => o.adapters[provider]?.limits?.minReadMs,
 
     async readLimits(provider, account = MAIN_ACCOUNT) {
       const source = o.adapters[provider]?.limits;

@@ -97,27 +97,28 @@ export function headroomText(
 
 const UNIT: Record<string, string> = { m: "minute", h: "hour", d: "day" };
 
-/** A window's name as a row label: "5-hour", "This week", "This week · Fable", "Today". */
+/** A window's name as a row label: "5-hour", "This week", "This week · Fable", "This month · Auto". */
 export function windowLabel(window: string): string {
   if (window === "5h") return "5-hour";
   if (window === "weekly") return "This week";
   if (window === "daily") return "Today";
   if (window === "monthly") return "This month";
-  const scoped = /^weekly (.+)$/.exec(window);
-  if (scoped) return `This week · ${scoped[1]}`;
+  const scoped = /^(weekly|monthly) (.+)$/.exec(window);
+  if (scoped) return `${scoped[1] === "weekly" ? "This week" : "This month"} · ${scoped[2]}`;
   const span = /^(\d+)([mhd])$/.exec(window);
   if (span) return `${span[1]}-${UNIT[span[2] ?? ""] ?? span[2]}`;
   return window;
 }
 
-/** The order windows stand in, the same for every plan: short ones first, a model's after its week. */
+/** The order windows stand in, the same for every plan: short ones first, a part after its whole. */
 function windowRank(window: string): number {
   if (/^\d+[mh]$/.test(window)) return 0;
   if (window === "daily" || /^\d+d$/.test(window)) return 1;
   if (window === "weekly") return 2;
   if (window.startsWith("weekly ")) return 3;
   if (window === "monthly") return 4;
-  return 5;
+  if (window.startsWith("monthly ")) return 5;
+  return 6;
 }
 
 export function byWindow<T extends { window: string }>(windows: readonly T[]): T[] {

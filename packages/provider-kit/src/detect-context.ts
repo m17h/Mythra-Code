@@ -1,6 +1,7 @@
 // What an adapter is given to look at its provider, and to sign the user in: the environment and the
 // ways to run its program. The account it's for is in the environment (accounts.ts).
 import type { BillingChoice } from "@mythra/protocol";
+import type { OpenHiddenTerminal } from "./hidden-terminal.ts";
 import type { ProcessLauncher } from "./process/spawn.ts";
 
 export interface DetectContext {
@@ -9,6 +10,8 @@ export interface DetectContext {
   platform: NodeJS.Platform;
   homeDir: string;
   launcher: ProcessLauncher;
+  /** Opens a terminal nobody sees. Absent: this engine has none. */
+  terminal?: OpenHiddenTerminal;
   signal?: AbortSignal;
   /**
    * The user's billing choice for this provider (settings), when it offers one (`billingOptions`).

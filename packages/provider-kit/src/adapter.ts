@@ -234,6 +234,11 @@ export interface ProviderAdapter {
  * the engine reads rarely and relies on pushes between reads.
  */
 export interface ProviderLimitsSource {
+  /**
+   * The least time between two reads of one sign-in, for a read that costs more than a question (it
+   * starts a program). Nothing shortens it, not even a restart. Absent: the engine's own floor.
+   */
+  readonly minReadMs?: number;
   /** The plan's limits now. Null: the account has none (API-key billing, signed out). */
   read(ctx: DetectContext): Promise<LimitsReport | null>;
   /** Pushes the provider sends on its own (during turns). Returns the unsubscribe. */

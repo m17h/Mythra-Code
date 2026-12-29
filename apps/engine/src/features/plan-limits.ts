@@ -10,7 +10,8 @@
 // provider comes back to its sign-in, and after each turn on it ends; never two reads of one sign-in
 // within a minute, and one at a time. There is no longer a five-minute gate on top: the minute
 // floor already bounds how often a provider is asked, and a read starts no model request. At a
-// window's reset time it shows as reset (0% used) at once, and a read follows 30 s later.
+// window's reset time it shows as reset (0% used) at once, and a read follows 30 s later. A provider whose
+// read starts a whole program (Cursor, U7) names a longer time, which nothing shortens.
 import { MAIN_ACCOUNT, type ProviderId, type ProviderLimit } from "@mythra/protocol";
 import type { LimitsReport, LimitWindowReport } from "@mythra/provider-kit";
 import type { Attached, Tx } from "./base.ts";
@@ -195,8 +196,10 @@ export class PlanLimits {
     const signIn = info.auth.fingerprint;
     const floor = `${slotKey(slot)}\n${signIn}`;
     const now = this.#a.host.ports.clock.now();
-    const last = this.#readAt.get(floor);
-    if (!force && last !== undefined && now - last < MIN_READ_MS) return;
+    const own = providers.limitsMinReadMs?.(slot.provider);
+    const last = this.#readAt.get(floor) ?? (own ? this.#lastKept(slot, signIn) : undefined);
+    const skips = own !== undefined || !force;
+    if (skips && last !== undefined && now - last < Math.max(MIN_READ_MS, own ?? 0)) return;
     this.#readAt.set(floor, now);
     // A failed read throws: the last values stay, and the next read waits its turn.
     const report =
@@ -204,6 +207,15 @@ export class PlanLimits {
         ? await providers.readLimits(slot.provider)
         : await providers.readLimits(slot.provider, slot.account);
     await this.#apply(slot, signIn, report);
+  }
+
+  /** When a sign-in's kept windows were read, so a restart doesn't ask again at once. */
+  #lastKept(slot: Slot, signIn: string): number | undefined {
+    const times = [...this.#kept.values()].flatMap(({ account, limit: l }) => {
+      const mine = account === signIn && slotKey(slotOf(l)) === slotKey(slot);
+      return mine && l.asOf && !l.reset ? [Date.parse(l.asOf)] : [];
+    });
+    return times.length > 0 ? Math.max(...times) : undefined;
   }
 
   #push(slot: Slot, report: LimitsReport): void {

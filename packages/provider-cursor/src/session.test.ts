@@ -377,6 +377,7 @@ describe("detection", () => {
       ...theirs,
       approvalMode: "allowlist",
       sandbox: { mode: "disabled", networkAccess: "allow" },
+      showSandboxIntro: false,
     });
   });
 });

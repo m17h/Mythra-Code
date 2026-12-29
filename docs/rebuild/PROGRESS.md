@@ -4420,3 +4420,11 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   app (providers.md, "Sign in, or sign in again"). Getting started and Coming from 1.x send people to **Sign in**
   instead of a terminal. `docs/releases/2.0.1.md` leads with signing in again, then says the switch is gone, also for
   anyone who had it off or set `DO_NOT_TRACK`. 2.0.0's notes stay as they were.
+- **Cursor's plan usage (2026-12-29, Opus 5.6 agent; U7, decision 0025).** The month, and its Auto and API parts, on the
+  Usage page like any other plan's limits, read from the CLI's own `/usage` screen (CURSOR-034).
+  - **How:** a hidden terminal in the engine (`packages/exec`, with a small screen of its own instead of a new
+    dependency), an empty home folder and no tools on the `PATH`, everything deleted afterwards. Tried for real on this PC:
+    right every time, about 2 s each, no window, nothing left running, and the user's own Cursor files as they were.
+  - **Windows only:** elsewhere Cursor's sign-in is in the home folder the read has to leave empty.
+  - **At most every five minutes,** across restarts too. Anything unexpected on the screen is no value, never a guess.
+  - **Only read in the code, not seen live:** a used-up month, a team's plan, a signed-out CLI and its start-up questions.

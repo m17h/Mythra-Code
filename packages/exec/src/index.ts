@@ -22,6 +22,7 @@ export {
   scriptCommand,
   suggestChecks,
 } from "./checks/suggest.ts";
+export { HiddenTerminals } from "./hidden-terminal.ts";
 export type { PtyLoader } from "./node-pty.ts";
 export { OutputBuffer } from "./output.ts";
 export {

@@ -184,6 +184,8 @@ export interface ProviderPort {
   models?(provider: ProviderId): Promise<ModelInfo[]>;
   /** The providers that report their plan's limits. */
   limitProviders?(): ProviderId[];
+  /** The least time between two reads of one sign-in, when the provider's take more than most. */
+  limitsMinReadMs?(provider: ProviderId): number | undefined;
   /** Reads one sign-in's plan limits now (main when `account` is absent); null when it has none. */
   readLimits?(provider: ProviderId, account?: string): Promise<LimitsReport | null>;
   /** Limit pushes from every provider, with the account they came from; returns the unsubscribe. */

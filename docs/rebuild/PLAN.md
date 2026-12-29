@@ -737,7 +737,7 @@ Asked for by Morgan, 2026-12-29 ([0025](../decisions/0025-sidebar-usage-follows-
 
 - [ ] U5 [P] A new chat no longer says it has its own private folder or what needs a project.
 - [ ] U6 [P] The sidebar's Usage row: *Switch automatically* or a picked line, always by the parent thread's model, with OpenRouter's credits.
-- [ ] U7 [P] Cursor's plan usage, read from its CLI's `/usage` screen, on the Usage page and in the sidebar.
+- [x] U7 [P] Cursor's plan usage, read from its CLI's `/usage` screen, on the Usage page and in the sidebar.
 - [ ] U8 The user guide, README and release notes say all three.
 
 ### After 2.0 (planned, not cut)

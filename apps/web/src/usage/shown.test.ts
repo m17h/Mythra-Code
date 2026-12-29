@@ -78,15 +78,23 @@ describe("remaining or used", () => {
 
 describe("plan windows", () => {
   it("label each window the same way for every plan, short ones first", () => {
-    const windows = ["weekly Fable", "weekly", "5h", "monthly", "daily"].map((window) => ({
-      window,
-    }));
+    const windows = [
+      "monthly Auto",
+      "monthly API",
+      "weekly Fable",
+      "weekly",
+      "5h",
+      "monthly",
+      "daily",
+    ].map((window) => ({ window }));
     expect(byWindow(windows).map((w) => windowLabel(w.window))).toEqual([
       "5-hour",
       "Today",
       "This week",
       "This week · Fable",
       "This month",
+      "This month · API",
+      "This month · Auto",
     ]);
     expect(windowLabel("90m")).toBe("90-minute");
   });

@@ -101,12 +101,17 @@ function readUserConfig(userDir: string, platform: NodeJS.Platform): JsonObject 
  * The copy Mythra's processes read. Two of the user's settings would let Cursor act without the
  * approvals a Mythra access level promises, so they're pinned: `approvalMode` "allowlist" (not
  * "unrestricted" or "auto-review") and the sandbox off, so every level behaves the same whatever
- * the user chose for their own Cursor.
+ * the user chose for their own Cursor. Its first-run question about the sandbox is off with it.
  * quirk: CURSOR-016
  */
 function sanitizeConfig(config: JsonObject): JsonObject {
   const sandbox = isObject(config.sandbox) ? config.sandbox : {};
-  return { ...config, approvalMode: "allowlist", sandbox: { ...sandbox, mode: "disabled" } };
+  return {
+    ...config,
+    approvalMode: "allowlist",
+    showSandboxIntro: false,
+    sandbox: { ...sandbox, mode: "disabled" },
+  };
 }
 
 /**

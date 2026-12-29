@@ -27,7 +27,7 @@ Citations: enforced (since M3.26 landed `packages/provider-cursor`).
 
 ACP entries that don't apply: ACP-010 (Mythra starts the turn on Cursor's first output, since
 ACP has no start reply), ACP-011 (Cursor cancels the running prompt instead, CURSOR-006), ACP-012
-(this build sends no usage, CURSOR-009), ACP-015 (the engine opens a new session whenever the
+(this build sends no usage over ACP, CURSOR-009), ACP-015 (the engine opens a new session whenever the
 binding changes), ACP-018 (no WSL support), ACP-019 (engine-level Stop).
 
 ## What each access level allows
@@ -53,7 +53,8 @@ Each process gets `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` in Mythra's own Curs
 the model list). Before each start, Mythra copies the user's `cli-config.json` into it, with
 `approvalMode` and the sandbox pinned (CURSOR-002, CURSOR-016). Session stores
 (`config/acp-sessions/<id>`) live there too, so Mythra's sessions never mix with the user's own,
-and a one-off session's store is deleted when it closes. The user's `~/.cursor` is read and never
+and a one-off session's store is deleted when it closes. The plan's usage is read in a folder of its own there,
+`usage/`, which is deleted after each read (CURSOR-034). The user's `~/.cursor` is read and never
 written. Their saved sign-in (`%APPDATA%\Cursor\auth.json` on Windows) is only checked for an API
 key (CURSOR-004), and nothing from it is kept or shown.
 
@@ -185,13 +186,14 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Removal condition: Never.
 - Source: `911.index.js` `persistAllowlistEntry`; harvested as ACP-002
 
-### CURSOR-009 — No usage is reported
+### CURSOR-009 — No usage is reported over ACP
 - Status: active
 - Seen in: CLI
 - Symptom: This build sends no `usage_update` and no usage in the prompt's reply, so a turn has no
   token counts. ACP-012's cumulative snapshots never arrive.
 - Handling: No `usage` events. The contract harness sets `reportsUsage: false`, and Cursor
-  turns don't count toward Mythra's token totals.
+  turns don't count toward Mythra's token totals. How much of the plan is used comes from another place
+  (CURSOR-034); it is a share, without tokens or cost, and says nothing about one turn.
 - Proof: the contract suite with the fake; `fixtures/cursor/plain.jsonl` (hand-written) has none.
 - Last known versions: cursor-agent 2026.08.11-e8db854 (code)
 - Removal condition: Cursor reports usage. Then handle it as ACP-012 says.
@@ -393,6 +395,7 @@ key (CURSOR-004), and nothing from it is kept or shown.
   usage either (CURSOR-009).
 - Handling: The usage history reads nothing of Cursor's. Its source says "doesn't keep a usage
   record on this computer" instead of showing zero, unless Mythra recorded turns of it with tokens.
+  That is about requests, tokens and cost; the plan's limits are shown, read from Cursor's screen (CURSOR-034).
 - Proof: `apps/engine/src/features/usage-history.test.ts`: Cursor's source is `none` with no
   requests.
 - Last known versions: Cursor agent CLI, December 2026
@@ -514,3 +517,36 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Last known versions: cursor-agent 2026.08.11-e8db854 (code)
 - Removal condition: Never.
 - Source: `packages/provider-cursor/src/sign-in.ts`
+
+### CURSOR-034 — How much of the plan is used stands only on the CLI's own screen
+- Status: active
+- Seen in: cursor-agent 2026.08.11-e8db854, live on Windows 11, 2026-12-29
+- Symptom: For individuals, Cursor gives the plan's usage in no API, in no command that prints it, and nowhere in ACP:
+  only on the screen of the interactive CLI, after `/usage`. The screen names the reset day without a year or an
+  hour, shows 0% for a part its server left out, and rounds anything above 0% up to 1%. And the interactive CLI does more
+  than `acp`: it asks about trusting the folder, about MCP servers and about how commands run; it updates itself
+  in the background; it starts the MCP servers and hooks from the user's home folder, and fetches the account's
+  plugins with Git and starts theirs. On its signed-out screen **any key starts a login in the browser**.
+- Handling: Mythra opens the CLI in a hidden terminal, waits for the prompt, types `/usage`, presses Enter only once the
+  menu says that is the command (else it could go to a model as a prompt), reads the panel once its last line stands
+  there, and ends the program. 30 s for all of it, though it takes 2 to 3. The saved sign-in is only Cursor's to
+  read (decisions/0025), and one with an API key is never started (CURSOR-004).
+  - It runs in `usage/` in Mythra's Cursor folder: its own settings, data and empty working folder, so no chat gets into
+    the user's history. All of it is deleted after the read.
+  - It gets an empty home folder and a `PATH` with only `System32`, so no MCP server, hook or plugin starts. On macOS and
+    Linux the sign-in is in the home folder too, so there **the usage isn't read: Windows only**.
+  - `--trust` and `showSandboxIntro: false` answer two of its questions beforehand, `--disable-auto-update` (not in its help)
+    stops the update, and `NO_OPEN_BROWSER=1` keeps a browser shut.
+  - Any other question, the signed-out screen, an unknown share, a failed load or the time limit ends the read with no
+    value: nothing is typed, and the last known values stay with their age. A plan without included usage (a team
+    billed by spending) shows none.
+  - The reset time is the end of the next day with that name. The two parts are left out when both say 0% and the
+    total doesn't. On-demand spending isn't shown.
+  - At most one read in five minutes per sign-in, across restarts too (`minReadMs`).
+- Proof: `packages/provider-cursor/fixtures/cursor/usage-screen.json` (live recording, scrubbed, its numbers changed),
+  played through the real terminal code and adapter in `apps/engine/src/features/cursor-usage.test.ts`;
+  `packages/provider-cursor/src/usage-screen.test.ts` for the other answers, whose texts are from the CLI's code.
+- Last known versions: cursor-agent 2026.08.11-e8db854 (live). It already says on screen that the CLI is becoming "Grok Build"
+  with its next update, which may change all of this; then Cursor's usage just stays away.
+- Removal condition: Cursor gives individuals their usage in a command that prints it, in ACP or in an API.
+- Source: `packages/provider-cursor/src/usage.ts`, `usage-screen.ts`; `packages/exec/src/hidden-terminal.ts`

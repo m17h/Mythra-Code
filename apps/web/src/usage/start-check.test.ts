@@ -47,6 +47,8 @@ describe("on a plan", () => {
     ["the engine says it started over", [w("5h", 0, { reset: true, resetsAt: at(-1) })], 1, []],
     ["another model's window", [w("weekly Fable", 100)], 1, []],
     ["this model's window", [w("weekly Opus", 100)], 1, ["full:weekly Opus"]],
+    // Cursor's API models have a part of their own; another model isn't stopped by it.
+    ["another part of the month", [w("monthly", 60), w("monthly API", 100)], 1, []],
     ["never reported", [w("5h", null)], 1, []],
     ["nothing to start", [w("5h", 100)], 0, []],
   ])("%s", (_, windows, runs, expected) => {

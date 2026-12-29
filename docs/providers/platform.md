@@ -444,8 +444,10 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Handling: after an exit, `releaseAfterExit` frees those handles through node-pty's internals, with no
   `kill()`. For a close, `guardPty` takes the shell's PID out of the helper's answer once node-pty has seen
   the shell end; what else the helper finds is still ended at once, also a program that ignores the
-  close (Windows alone needs five seconds for one).
-- Proof: `packages/exec/src/terminal.test.ts`, "runs a real shell through node-pty" (the shell exits by
+  close (Windows alone needs five seconds for one). A hidden terminal, which comes and goes by itself
+  (CURSOR-034), is closed without the helper: `killWithoutHelper` names only the program it started, while that
+  still runs.
+- Proof: `packages/exec/src/hidden-terminal.test.ts`; `packages/exec/src/terminal.test.ts`, "runs a real shell through node-pty" (the shell exits by
   itself) and "never signals the shell's PID once the shell has ended".
 - Last known versions: node-pty 1.1.0
 - Removal condition: node-pty releases its handles on exit by itself, and signals no PID after its process
