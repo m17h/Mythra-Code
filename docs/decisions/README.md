@@ -36,6 +36,7 @@ Record a decision here when:
 | 0022 | [Agents across threads, the Inbox, and the macOS floor](0022-agents-across-threads-and-the-inbox.md) | 2026-12-24 |
 | 0023 | [Anonymous usage counts](0023-anonymous-usage-counts.md) | 2026-12-26 |
 | 0024 | [Usage counts for everyone, and signing in again from the app](0024-always-on-counts-and-sign-in-again.md) | 2026-12-29 |
+| 0025 | [The sidebar's usage follows the thread or stays put, with OpenRouter and Cursor in it](0025-sidebar-usage-follows-or-stays.md) | 2026-12-29 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.

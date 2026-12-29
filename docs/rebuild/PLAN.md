@@ -732,6 +732,14 @@ Asked for by Morgan, 2026-12-29 ([0024](../decisions/0024-always-on-counts-and-s
   - 2026-12-29: out on Morgan's word, without a real sign-in in a test build first. The staging drill passed. No real sign-in
     has been completed with 2.0.1 yet, for any of the three providers, and Cursor's login has never been run.
 
+### Next version
+Asked for by Morgan, 2026-12-29 ([0025](../decisions/0025-sidebar-usage-follows-or-stays.md)). Released only on Morgan's word.
+
+- [ ] U5 [P] A new chat no longer says it has its own private folder or what needs a project.
+- [ ] U6 [P] The sidebar's Usage row: *Switch automatically* or a picked line, always by the parent thread's model, with OpenRouter's credits.
+- [ ] U7 [P] Cursor's plan usage, read from its CLI's `/usage` screen, on the Usage page and in the sidebar.
+- [ ] U8 The user guide, README and release notes say all three.
+
 ### After 2.0 (planned, not cut)
 - Other machine and phone access, M6 below (decisions/0008).
 - Automations and schedules, running in the background engine.
