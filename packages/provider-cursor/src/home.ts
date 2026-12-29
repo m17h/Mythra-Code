@@ -49,7 +49,10 @@ export function userConfigDir(env: Env, platform: NodeJS.Platform, homeDir: stri
   return xdg ? p.join(xdg, "cursor") : p.join(homeDir, ".cursor");
 }
 
-/** Where the CLI keeps the saved sign-in. */
+/**
+ * The file the CLI keeps the saved sign-in in. On macOS it's in the login keychain (keychain.ts); there the
+ * file is only used when `AGENT_CLI_CREDENTIAL_STORE=file` is set, which Mythra never passes on.
+ */
 export function authFilePath(env: Env, platform: NodeJS.Platform, homeDir: string): string {
   if (platform === "win32") {
     const appData = lookup(env, "APPDATA") ?? win32.join(homeDir, "AppData", "Roaming");

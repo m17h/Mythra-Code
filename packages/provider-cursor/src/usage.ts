@@ -11,6 +11,7 @@ import {
   envValue,
   type HiddenTerminal,
   type LimitsReport,
+  type ProcessLauncher,
   ProviderError,
   type ProviderLimitsSource,
 } from "@mythra/provider-kit";
@@ -30,13 +31,14 @@ export interface CursorUsageOptions {
   /** The user's own Cursor config folder, for the settings copy. */
   userDir: string;
   /** The CLI and its arguments up to the command. Throws when Cursor must not be started. */
-  command(): { file: string; args: readonly string[] };
+  command(launcher: ProcessLauncher): Promise<{ file: string; args: readonly string[] }>;
   limitMs?: number;
 }
 
 /**
  * Windows only. The program gets an empty home folder, or it would start the MCP servers and hooks the
- * user has in their own; on macOS and Linux the saved sign-in is in that home too.
+ * user has in their own. On macOS the login keychain, which holds the sign-in, is looked for in that home
+ * too, and what gives it back isn't tried to the end yet (CURSOR-034); on Linux the sign-in is a file there.
  */
 export function cursorUsage(o: CursorUsageOptions): ProviderLimitsSource {
   const platform = "win32";
@@ -52,7 +54,7 @@ export function cursorUsage(o: CursorUsageOptions): ProviderLimitsSource {
     subscribe: () => () => {},
     async read(ctx) {
       if (!ctx.terminal) return null;
-      const { file, args } = o.command();
+      const { file, args } = await o.command(ctx.launcher);
       const limit = AbortSignal.timeout(o.limitMs ?? LIMIT_MS);
       const signal = ctx.signal ? AbortSignal.any([ctx.signal, limit]) : limit;
       await clear();

@@ -4433,6 +4433,10 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **How:** a hidden terminal in the engine (`packages/exec`, with a small screen of its own instead of a new
     dependency), an empty home folder and no tools on the `PATH`, everything deleted afterwards. Tried for real on this PC:
     right every time, about 2 s each, no window, nothing left running, and the user's own Cursor files as they were.
-  - **Windows only:** elsewhere Cursor's sign-in is in the home folder the read has to leave empty.
+  - **Windows only for now:** on a Mac the sign-in is in the login keychain, not in a file. A link to it in the empty home
+    is enough for the CLI to find it (tried on Morgan's Mac), but Cursor's sign-in there had run out, so no
+    figures were seen. CURSOR-034 says what is left to try.
+  - **Found on the way:** the check for a saved API key (CURSOR-004) only looked at a file, which Cursor doesn't use on a
+    Mac. It asks the keychain now, for the entry's description and never for the key.
   - **At most every five minutes,** across restarts too. Anything unexpected on the screen is no value, never a guess.
   - **Only read in the code, not seen live:** a used-up month, a team's plan, a signed-out CLI and its start-up questions.

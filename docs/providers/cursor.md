@@ -55,8 +55,11 @@ the model list). Before each start, Mythra copies the user's `cli-config.json` i
 (`config/acp-sessions/<id>`) live there too, so Mythra's sessions never mix with the user's own,
 and a one-off session's store is deleted when it closes. The plan's usage is read in a folder of its own there,
 `usage/`, which is deleted after each read (CURSOR-034). The user's `~/.cursor` is read and never
-written. Their saved sign-in (`%APPDATA%\Cursor\auth.json` on Windows) is only checked for an API
-key (CURSOR-004), and nothing from it is kept or shown.
+written. Their saved sign-in is only checked for an API key (CURSOR-004), and nothing from it is kept or
+shown. It's in `%APPDATA%\Cursor\auth.json` on Windows and in `~/.config/cursor/auth.json` on Linux. On macOS
+it's in the login keychain: account `cursor-user`, services `cursor-access-token`, `cursor-refresh-token` and
+`cursor-api-key`. The CLI reads and writes those with `/usr/bin/security`. Only with
+`AGENT_CLI_CREDENTIAL_STORE=file` does it use `~/.cursor/auth.json` there, and Mythra doesn't pass that on.
 
 ---
 
@@ -68,8 +71,10 @@ key (CURSOR-004), and nothing from it is kept or shown.
   and run its own `node.exe index.js`. Starting a `.cmd` goes through `cmd.exe`, which brings
   quoting trouble and a console window. A build that is still downloading can be the newest folder.
 - Handling: Launch `<build>\node.exe <build>\index.js acp` directly, using the newest build that has
-  both files. Builds order by date, then build time. Elsewhere the root is assumed to be
-  `~/.local/share/cursor-agent` (unverified).
+  both files. Builds order by date, then build time. On macOS the root is `~/.local/share/cursor-agent`, with
+  the same layout (seen with 2026.07.23-e383d2b). **A newer Mac build may not have it:** an unfinished download
+  of 2026.09.10-fd3934a there has one program, `cursor-agent-sea`, and no `node` or `index.js`. Mythra wouldn't
+  find such a build. Not checked with a finished one.
 - Proof: `install.test.ts`.
 - Last known versions: cursor-agent 2026.08.11-e8db854 (launcher scripts read, handshake run)
 - Removal condition: Cursor ships a native executable.
@@ -113,16 +118,18 @@ key (CURSOR-004), and nothing from it is kept or shown.
 ### CURSOR-004 — A saved API key makes ACP start-up delete the user's saved sign-in
 - Status: active
 - Seen in: CLI (code only; not run, because running it would delete the sign-in)
-- Symptom: When the saved sign-in (`auth.json`) holds an `apiKey`, the ACP server's start-up check
-  in login mode calls `clearAuthentication()`, which removes the user's whole saved sign-in.
-  `CURSOR_API_KEY` or `--api-key` would also switch the CLI to API-key billing.
-- Handling: Before any Cursor process starts, check `auth.json` for a non-empty `apiKey`, looking
-  at nothing else. If there is one, detection reports `billingAmbiguous` and opening fails without
-  starting Cursor. The child environment drops every `CURSOR_*` variable, and `--api-key` is never
-  passed.
+- Symptom: When the saved sign-in (`auth.json`, or the login keychain on macOS) holds an API key, the ACP
+  server's start-up check in login mode calls `clearAuthentication()`, which removes the user's whole saved
+  sign-in. `CURSOR_API_KEY` or `--api-key` would also switch the CLI to API-key billing.
+- Handling: Before any Cursor process starts, check `auth.json` for a non-empty `apiKey`, looking at nothing
+  else. On macOS also ask the login keychain whether it has an entry `cursor-api-key`: its description only,
+  never the key, so macOS shows no dialog. If there is one, detection reports `billingAmbiguous` and opening
+  fails without starting Cursor. The child environment drops every `CURSOR_*` variable, and `--api-key` is
+  never passed.
 - Proof: `session.test.ts` ("never starts Cursor while its saved sign-in holds an API key", "runs
-  in the session's folder … no key from the environment"); `home.test.ts`.
-- Last known versions: cursor-agent 2026.08.11-e8db854 (code)
+  in the session's folder … no key from the environment", "asks a Mac's keychain for an API key too");
+  `home.test.ts`.
+- Last known versions: cursor-agent 2026.08.11-e8db854 (code); 2026.07.23-e383d2b on macOS (code)
 - Removal condition: Cursor stops clearing the sign-in at ACP start-up.
 - Source: `index.js` start-up auth check (`clearAuthentication` in login mode)
 
@@ -533,8 +540,14 @@ key (CURSOR-004), and nothing from it is kept or shown.
   read (decisions/0025), and one with an API key is never started (CURSOR-004).
   - It runs in `usage/` in Mythra's Cursor folder: its own settings, data and empty working folder, so no chat gets into
     the user's history. All of it is deleted after the read.
-  - It gets an empty home folder and a `PATH` with only `System32`, so no MCP server, hook or plugin starts. On macOS and
-    Linux the sign-in is in the home folder too, so there **the usage isn't read: Windows only**.
+  - It gets an empty home folder and a `PATH` with only `System32`, so no MCP server, hook or plugin starts.
+  - **Windows only**, because no read elsewhere has shown figures yet. On macOS an empty home hides the login keychain,
+    and with it the sign-in. A link in it to the user's `Library/Keychains` is enough: tried on macOS 27.0 with
+    2026.07.23-e383d2b in the user's own session, 2026-12-29, the CLI got its token every time, with no dialog, and wrote
+    nothing. But that Mac's sign-in had run out, so it stopped at the sign-in screen, and the screens after it
+    are only known to be the same from its code. Left to do: a read with a valid sign-in, seeing what the CLI starts
+    then; and a keychain that locks itself (that Mac's does after two hours), for which macOS may ask for the password.
+    On Linux the sign-in is a file in the home folder; nobody has tried.
   - `--trust` and `showSandboxIntro: false` answer two of its questions beforehand, `--disable-auto-update` (not in its help)
     stops the update, and `NO_OPEN_BROWSER=1` keeps a browser shut.
   - Any other question, the signed-out screen, an unknown share, a failed load or the time limit ends the read with no
