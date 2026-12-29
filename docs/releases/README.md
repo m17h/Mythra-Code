@@ -7,6 +7,7 @@ the version is the one in `apps/desktop/src-tauri/tauri.conf.json`, and refuses 
 | Version | Notes |
 | --- | --- |
 | 2.0.0 | [2.0.0.md](2.0.0.md) |
+| 2.0.1 | [2.0.1.md](2.0.1.md) |
 
 The text goes out exactly as written, on the GitHub release page and in 1.x's update notice. (2.0's own
 update window doesn't show it.) So:
@@ -31,7 +32,9 @@ Settled in the final docs pass of 2026-12-26, and now in the notes, the [README]
   won't open until macOS is updated. The notes say so at the top, and so do the README and
   [updates](../guide/updates.md#coming-from-1x).
 - **Usage counts** ([0023](../decisions/0023-anonymous-usage-counts.md)). Every "no tracking" claim is replaced by
-  what is sent once a day, what is never received, and how to turn it off, in the app's own words.
+  what is sent once a day, what is never received, and how to turn it off, in the app's own words. 2.0.1 took
+  the switch away ([0024](../decisions/0024-always-on-counts-and-sign-in-again.md)), and the README and the guide
+  now say the counts are always on. 2.0.0's notes still describe the switch, as history.
 
 Still true when this was written, and wrong if they change:
 

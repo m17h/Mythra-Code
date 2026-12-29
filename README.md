@@ -83,8 +83,8 @@ the provider you chose.
 Once a day, Mythra sends us anonymous usage counts: a random ID made on your computer, the date, the app
 version and whether it's the beta, Windows or macOS and its version, the type of processor, and how many turns
 ran on each provider and model. Never your chats, prompts or replies, your code or files, project or file names,
-account names or e-mail addresses, or keys, and we never store your IP address. To turn it off, use **Share
-anonymous usage counts** in **Settings › Privacy**, or set `DO_NOT_TRACK=1`.
+account names or e-mail addresses, or keys, and we never store your IP address. The counts are always on, and
+**Settings › Privacy** shows exactly what they hold.
 [Privacy and your data](docs/guide/privacy.md) has the details.
 
 ## For developers

@@ -47,8 +47,8 @@ the new Mythra Code", and steps you've already done show a tick.
 1. **Agents**: shows which ones are ready. You need one to go on.
 2. **GitHub**: only if you want it. Press **Skip for now** if you don't.
 3. **Project**: your first one.
-4. **Look**: light or dark, an accent color, and the model new threads start with. It also has the switch for
-   [anonymous usage counts](privacy.md#anonymous-usage-counts), with **What's shared** to see exactly what.
+4. **Look**: light or dark, an accent color, and the model new threads start with. It also says what the
+   [anonymous usage counts](privacy.md#anonymous-usage-counts) are, with **What's shared** to see exactly what.
 5. **Tour**: how Mythra works, in six pictures.
 
 Press **Finish later** to stop, and **Finish setting up** in the sidebar to go on. To see it again, open
@@ -58,18 +58,21 @@ The rest of this page explains the same steps in more detail.
 
 ## 2. Connect an agent
 
-Mythra uses the agents on your computer, with the sign-in they already have. You need at least one:
+Mythra uses the agents on your computer. You need at least one:
 
 | Agent | Works with | Set it up |
 | --- | --- | --- |
-| Claude Code | A Claude subscription or an Anthropic API key | [Install it](https://code.claude.com/docs/en/setup), then run `claude auth login` |
-| Codex | A ChatGPT plan or an OpenAI API key | [Install it](https://developers.openai.com/codex/cli), then run `codex login` |
+| Claude Code | A Claude subscription or an Anthropic API key | [Install it](https://code.claude.com/docs/en/setup), then sign in from Mythra |
+| Codex | A ChatGPT plan or an OpenAI API key | [Install it](https://developers.openai.com/codex/cli), then sign in from Mythra |
 
-To run a command on Windows, press the Windows key, type `powershell` and press Enter. On a Mac, open
-**Terminal**: press ⌘Space, type `terminal` and press Return. Then type the command and press Enter again.
+Installing one may ask you to run a command. To run one on Windows, press the Windows key, type `powershell` and
+press Enter. On a Mac, open **Terminal**: press ⌘Space, type `terminal` and press Return. Then type the command
+and press Enter again.
 
-When you're signed in, press **Settings** at the bottom of Mythra's sidebar, choose **Providers** and press
-**Check all**. It should say **Ready**.
+Once it's installed, press **Check all again** on the setup's **Agents** step. Or press **Settings** at the bottom
+of Mythra's sidebar, choose **Providers** and press **Check all**. An agent you're already signed in to says **Ready**.
+If it says **Needs sign-in**, press **Sign in** beside it and finish in your browser. See
+[Sign in, or sign in again](providers.md#sign-in-or-sign-in-again).
 
 OpenRouter and Cursor work too. See [Providers, accounts and API keys](providers.md).
 

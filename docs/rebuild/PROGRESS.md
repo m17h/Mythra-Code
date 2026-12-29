@@ -4415,3 +4415,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Never tried for real:** no real sign-in was completed, for any of the three, and Cursor's login wasn't run at all.
     The rest was tried in throwaway folders and with fakes. In `dev:ui`, files in the run's folder sign a provider out or
     make a sign-in wait, ask or fail (`dev/sign-in-slot.ts`).
+- **The public words for 2.0.1 (2026-12-29, Opus 5.5 agent; U3, decision 0024).** The README and the guide say the
+  usage counts are always on, with both lists kept in full, and that Claude Code, Codex and Cursor sign in from the
+  app (providers.md, "Sign in, or sign in again"). Getting started and Coming from 1.x send people to **Sign in**
+  instead of a terminal. `docs/releases/2.0.1.md` leads with signing in again, then says the switch is gone, also for
+  anyone who had it off or set `DO_NOT_TRACK`. 2.0.0's notes stay as they were.
