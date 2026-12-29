@@ -102,6 +102,20 @@ export function guardPty(proc: PtyProcess, failed: (err: unknown) => void): void
 }
 
 /**
+ * For a terminal nobody watches that comes and goes by itself: `kill()` ends the program it started,
+ * which takes its children along, and starts no helper. The helper is a console program of its own, one
+ * more for each close, and prints to the engine's stderr when the console closed first. Called after
+ * `guardPty`. No-op elsewhere or if node-pty's internals change shape.
+ */
+// quirk: PLATFORM-027
+export function killWithoutHelper(proc: PtyProcess): void {
+  const agent = (proc as PtyProcess & Internals)._agent;
+  const pid = agent?._innerPid;
+  if (!agent?._getConsoleProcessList || !pid) return;
+  agent._getConsoleProcessList = async () => (agent._exitCode === undefined ? [pid] : []);
+}
+
+/**
  * For a terminal node-pty says has exited: lets go of what 1.1.0 keeps open on Windows then, its
  * worker thread and the input pipe. `kill()` would do that too, but it also starts the helper. It's
  * for a terminal that lost its pipe while the shell runs: that ends the shell and its console.

@@ -18,7 +18,7 @@ type Who = { billing: "subscription" | "apiKey"; account?: string; accounts?: Ex
 type Row = { id: string; provider: string; account: string; doc: string };
 
 /** A PlanLimits on a fake clock and a fake `provider_limits` table that outlives restarts. */
-function rig(start: Partial<Record<ProviderId, Who>>) {
+function rig(start: Partial<Record<ProviderId, Who>>, minReadMs?: number) {
   let now = T0;
   const who = { ...start };
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
@@ -71,6 +71,7 @@ function rig(start: Partial<Record<ProviderId, Who>>) {
           },
           providers: {
             info,
+            limitsMinReadMs: () => minReadMs,
             limitProviders: () => Object.keys(start) as ProviderId[],
             readLimits: async (id: ProviderId, account?: string) => {
               const key = account ? `${id}@${account}` : id;
@@ -120,6 +121,7 @@ function rig(start: Partial<Record<ProviderId, Who>>) {
 }
 
 const shown = (l: PlanLimits) => l.list().map((x) => `${x.provider}:${x.window}:${x.usedPercent}`);
+const FIVE_MIN = 5 * 60_000;
 const one = (l: PlanLimits, id: string) =>
   l.list().find((x) => `${x.provider}:${x.window}` === id) as ProviderLimit;
 
@@ -311,5 +313,26 @@ describe("plan limits", () => {
     limits.providersChanged();
     await r.settle();
     expect(slots().map(([account]) => account)).toEqual(["main"]);
+  });
+
+  it("a read that starts a program keeps to its own floor, also after a restart or a sign-in", async () => {
+    const r = rig({ cursor: { billing: "subscription" } }, FIVE_MIN);
+    r.answers.set("cursor", {
+      kind: "snapshot",
+      windows: [{ window: "monthly", usedPercent: 38 }],
+    });
+    const limits = await r.boot();
+    await r.advance(FIVE_MIN - 1);
+    limits.turnEnded("cursor");
+    limits.signedIn("cursor", "main");
+    await r.settle();
+    limits.close();
+    const again = await r.boot();
+    expect(shown(again)).toEqual(["cursor:monthly:38"]);
+    expect(r.reads).toEqual(["cursor"]);
+    await r.advance(1);
+    again.turnEnded("cursor");
+    await r.settle();
+    expect(r.reads).toEqual(["cursor", "cursor"]);
   });
 });

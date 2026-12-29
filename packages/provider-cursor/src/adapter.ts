@@ -32,6 +32,7 @@ import { acpMode, CURSOR_PERMISSION_MODES, cursorModeId } from "./permissions.ts
 import { AcpProcess } from "./process.ts";
 import { CursorSession } from "./session.ts";
 import { cursorSignIn } from "./sign-in.ts";
+import { cursorUsage } from "./usage.ts";
 import {
   errorText,
   isAuthRequired,
@@ -55,6 +56,8 @@ export interface CursorAdapterOptions {
   userEnv?: Readonly<Record<string, string | undefined>>;
   /** How long the catalog read at detection serves `models()`. Default 60 s. */
   catalogTtlMs?: number;
+  /** How long one usage read may take. Default 30 s. */
+  usageLimitMs?: number;
 }
 
 export interface CursorAdapter extends ProviderAdapter {
@@ -141,12 +144,17 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
   };
 
   /**
-   * Everything checked before any Cursor process may start.
+   * The CLI, once everything checked before any Cursor process may start is.
    * quirk: CURSOR-004
    */
-  const prepare = (env: Readonly<Record<string, string>>, cwd: string) => {
+  const startable = () => {
     const cmd = install();
     if (hasStoredApiKey(authFile)) throw new ProviderError("billingAmbiguous", API_KEY_SAVED);
+    return cmd;
+  };
+
+  const prepare = (env: Readonly<Record<string, string>>, cwd: string) => {
+    const cmd = startable();
     const copy = refreshConfigCopy(userDir, home, platform);
     return {
       cmd,
@@ -154,6 +162,12 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
       spec: { command: cmd.node, args: cmd.args, cwd, env: cursorEnv(env, home, platform) },
     };
   };
+
+  /** The CLI itself: `args` ends with "acp", its server. */
+  const program = (cmd: ReturnType<typeof install>) => ({
+    file: cmd.node,
+    args: cmd.args.slice(0, -1),
+  });
 
   const readCatalog = (ctx: DetectContext): Promise<Catalog> => {
     if (reading) return reading;
@@ -285,9 +299,8 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
     signIn: cursorSignIn({
       platform,
       command: () => {
-        const cmd = install();
-        // `args` ends with "acp", the server; the login is the same program's.
-        return { file: cmd.node, args: [...cmd.args.slice(0, -1), "login"] };
+        const cmd = program(install());
+        return { ...cmd, args: [...cmd.args, "login"] };
       },
       // A read that began before the sign-in would still say what was true then.
       renewed: async () => {
@@ -295,6 +308,17 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
         catalog = null;
       },
     }),
+
+    ...(platform === "win32"
+      ? {
+          limits: cursorUsage({
+            root: home.root,
+            userDir,
+            command: () => program(startable()),
+            ...(options.usageLimitMs ? { limitMs: options.usageLimitMs } : {}),
+          }),
+        }
+      : {}),
 
     open: (o) => begin(o, null),
 

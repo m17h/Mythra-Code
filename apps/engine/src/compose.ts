@@ -8,7 +8,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { engine as core } from "@mythra/core";
-import { createJobSpawner, createNodeSpawner, type Spawner } from "@mythra/exec";
+import { createJobSpawner, createNodeSpawner, HiddenTerminals, type Spawner } from "@mythra/exec";
 import type { EngineCapability, ProviderId } from "@mythra/protocol";
 import { createClaudeAdapter, MIN_CLAUDE_VERSION } from "@mythra/provider-claude";
 import {
@@ -201,10 +201,14 @@ function catalogOf(adapter: ProviderAdapter | undefined) {
 export async function startComposedEngine(o: ComposeOptions): Promise<ComposeResult> {
   const launcher = createProcessLauncher({ helperPath: o.spawnHelper });
   const spawner = o.spawnHelper ? createJobSpawner({ binary: o.spawnHelper }) : createNodeSpawner();
+  const hidden = new HiddenTerminals({
+    log: (m, e) => o.log(`${m}: ${(e as Error)?.message ?? e}`),
+  });
   const adapters = o.adapters ?? realAdapters(o.version, o.paths, o.keyStore, o.providerKeys);
   const providers = core.createAdapterProviderPort({
     adapters,
     launcher,
+    terminal: (t) => hidden.open(t),
     // The user's own config folders, when they set them: detection and sign-in follow them, so
     // sessions do too. quirk: CLAUDE-008, CODEX-047
     env: buildProviderEnv({ parent: process.env, allow: ["CLAUDE_CONFIG_DIR", "CODEX_HOME"] }),
@@ -288,6 +292,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
       });
       mcp.attach(engine);
       o.shutdown.onShutdown(async () => {
+        await hidden.dispose();
         await engine.close();
         for (const a of Object.values(adapters)) {
           await (a as { dispose?: () => Promise<void> }).dispose?.();

@@ -39,17 +39,17 @@ function roomNeeded(window: string, runs: number): number {
   const need = (each: number, atLeast: number) => Math.max(atLeast, each * runs);
   if (/^\d+[mh]$/.test(window)) return need(5, 20);
   if (window === "daily" || /^\d+d$/.test(window)) return need(3, 10);
-  if (window === "monthly") return need(0.5, 3);
+  if (window.startsWith("monthly")) return need(0.5, 3);
   return need(1, 5);
 }
 
-/** The model of a window for one model only: "Fable" of "weekly Fable". */
-const scopeOf = (window: string) => /^weekly (.+)$/.exec(window)?.[1];
+/** The model of a window for one model only: "Fable" of "weekly Fable", "Auto" of "monthly Auto". */
+const scopeOf = (window: string) => /^(?:weekly|monthly) (.+)$/.exec(window)?.[1];
 
 /** "5-hour limit", "weekly limit", "weekly limit for Fable". */
 function limitName(window: string): string {
   const scope = scopeOf(window);
-  if (scope) return `weekly limit for ${scope}`;
+  if (scope) return `${window.split(" ")[0]} limit for ${scope}`;
   return `${/^[a-z]+$/.test(window) ? window : windowLabel(window)} limit`;
 }
 

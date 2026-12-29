@@ -1,0 +1,56 @@
+{
+  "about": "The screen of `cursor-agent` 2026.08.11-e8db854 in a hidden terminal (120 x 40) during one usage read (CURSOR-034): what it printed and, as `in`, what Mythra typed when. Recorded live on 2026-12-29. Scrubbed: folders, the plan's name, the shares and the reset date are made up.",
+  "steps": [
+    {
+      "out": "\u001b[?9001h\u001b[?1004h"
+    },
+    {
+      "out": "\u001b[?25l\u001b[2J\u001b[m\u001b[36m\u001b[HTip: You can start the Cursor CLI with `agent` (same as `cursor-agent`).\r\n\u001b]0;C:\\Users\\sam\\AppData\\Local\\cursor-agent\\versions\\2026.08.11-e8db854\\node.exe\u0007\u001b[?25h"
+    },
+    {
+      "out": "\u001b[>1u\u001b[m"
+    },
+    {
+      "out": "\u001b[?25l\u001b[K\u001b[4;1H  Cursor Agent\r\n  \u001b[2mv2026.08.11-e8db854\u001b[22m\r\n  \u001b[2mTip: Cursor CLI is now Grok Build! Run `cursor-agent update` to switch.\u001b[22m\u001b[10;1H \u001b[48;2;21;21;21m\u001b[118X\u001b[m\r\n \u001b[48;2;21;21;21m \u001b[2m→ \u001b[22m\u001b[7mP\u001b[2m\u001b[27mlan, search, build anything\u001b[22m\u001b[87X\u001b[m\r\n \u001b[48;2;21;21;21m\u001b[118X\u001b[m\u001b[14;1H  \u001b[2mGrok 4.6 High Fast\u001b[22m\r\n  \u001b[2mC:\\Users\\sam\\.mythra\\code-cursor\\\u001b[22m\r\n  \u001b[2musage\\catalog\r\n\u001b[?25h"
+    },
+    {
+      "in": "/usage"
+    },
+    {
+      "out": "\u001b[?2004h"
+    },
+    {
+      "out": "\u001b[?2031h"
+    },
+    {
+      "out": "\u001b[?1004h"
+    },
+    {
+      "out": "\u001b[22m\u001b]0;Cursor Agent\u0007\u001b[?25l"
+    },
+    {
+      "out": "\u001b[11;1H \u001b[48;2;21;21;21m → \u001b[36m\u001b[1m/usage\u001b[39m\u001b[22m\u001b[7m \u001b[27m\u001b[108X\u001b[m\u001b[108C \r\n \u001b[48;2;21;21;21m\u001b[118X\u001b[m\u001b[118C \r\n\u001b[K\r\n  \u001b[2mGrok 4.6 High Fast\u001b[22m\u001b[K\r\n  \u001b[2mC:\\Users\\sam\\.mythra\\code-cursor\\\u001b[22m \r\n  \u001b[2musage\\catalog\u001b[22m\u001b[K\r\n\u001b[K\u001b[120C"
+    },
+    {
+      "out": "\u001b[14;1H   → \u001b[1m/usage\u001b[22m\u001b[20X\u001b[1m\u001b[20CShow plan and on-demand usage\u001b[22m\u001b[K\r\n   \u001b[2m  /context\u001b[22m\u001b[18X\u001b[2m\u001b[18CShow context usage breakdown\u001b[22m\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[120C"
+    },
+    {
+      "in": "\r"
+    },
+    {
+      "out": "\u001b[11;1H \u001b[48;2;21;21;21m \u001b[2m→ \u001b[22m\u001b[7mP\u001b[2m\u001b[27mlan, search, build anything\u001b[22m\u001b[87X\u001b[m\u001b[87C \r\n \u001b[48;2;21;21;21m\u001b[118X\u001b[m\u001b[118C \r\n\u001b[K\r\n   → \u001b[1m/usage\u001b[22m\u001b[20X\u001b[1m\u001b[20CShow plan and on-demand usage\u001b[22m\u001b[K\r\n   \u001b[2m  /context\u001b[22m\u001b[18X\u001b[2m\u001b[18CShow context usage breakdown\u001b[22m\u001b[K\r\n\u001b[K\r\n  \u001b[36mLoading usage data..."
+    },
+    {
+      "out": "\u001b[m\u001b[14;1H  \u001b[2mGrok 4.6 High Fast\u001b[22m\u001b[K\r\n  \u001b[2mC:\\Users\\sam\\.mythra\\code-cursor\\\u001b[22m \r\n  \u001b[2musage\\catalog\u001b[22m\u001b[K\r\n\u001b[K\r\n  \u001b[36mLoading usage data...\u001b[K\u001b[97C"
+    },
+    {
+      "out": "\u001b[m\u001b[38;2;244;231;161m\u001b[8;1H────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\u001b[m\r\n \u001b[38;2;244;231;161m\u001b[1mUsage\u001b[m\u001b[2m • \u001b[22mPro\u001b[88X\u001b[2m\u001b[88CResets Jan 12\u001b[22m   \r\n \u001b[2mMonthly plan and on-demand usage\u001b[22m\u001b[K\r\n\u001b[K\r\n \u001b[2mCategory\u001b[22m        \u001b[2mCurrent\u001b[22m\u001b[13X\u001b[2m\u001b[13CUsage\u001b[22m\u001b[K\r\n Included        42% used\u001b[12X\u001b[36m\u001b[12C██████████\u001b[m\u001b[2m░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░\u001b[22m   \r\n \u001b[2m  Auto\u001b[22m\u001b[10X\u001b[2m\u001b[10C57% used\u001b[22m\u001b[12X\u001b[34m\u001b[12C██████████\u001b[m\u001b[2m░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░\u001b[22m   \r\n \u001b[2m  API\u001b[22m\u001b[11X\u001b[2m\u001b[11C8% used\u001b[22m\u001b[13X\u001b[2m\u001b[13C░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░\u001b[22m   \r\n On-Demand       $0\u001b[18X\u001b[2m\u001b[18C————————————————————————————————————————————————————————————————————————————————\u001b[22m   \r\n\u001b[K\r\n \u001b[2mNo monthly limit\u001b[22m\u001b[K\r\n\u001b[K\r\n \u001b[2mView in dashboard: \u001b[34m\u001b]8;id=37084-1;https://cursor.com/dashboard?tab=usage\u001b\\\u001b[22m\u001b[4mcursor.com/dashboard?tab=usage\u001b[m\u001b]8;;\u001b\\\u001b[22;1H \u001b[2mEsc to close"
+    },
+    {
+      "out": "\u001b[?2004l\u001b[22m"
+    },
+    {
+      "out": "\u001b[?9001l\u001b[?1004l"
+    }
+  ]
+}

@@ -641,8 +641,8 @@ interface Commands {
   // Asks each ready provider with capabilities.credits for the credits left on its key, now (M3.34).
   // The answers arrive as providerCredits on the usage topic; the reply waits for none.
   "usage.refreshCredits": { args: {}; result: {} };                                                   // —      —    host
-  // Asks each plan Mythra is on for its limits, unless it answered in the last minute (M3.37). The
-  // answers arrive as providerLimit on the usage topic; the reply waits for none.
+  // Asks each plan Mythra is on for its limits, unless it answered in the last minute (Cursor: five
+  // minutes) (M3.37). The answers arrive as providerLimit on the usage topic; the reply waits for none.
   "usage.refreshLimits": { args: {}; result: {} };                                                    // —      —    host
 
   // ── Settings, providers, relay, engine [A1] ──
@@ -1919,8 +1919,9 @@ read at a time per provider; a failed read publishes `remainingUsd: null`, never
 on start, so a limit never goes blank while it is read again. It reads a plan again on start, on
 `usage.refreshLimits` (Usage and Settings ask when they open), when billing switches back to the
 sign-in, after a turn on that provider ends, and 30 s after a window's reset passes; at most once a
-minute per sign-in (the read after a reset aside) and one read at a time per provider. A push merges
-into the kept windows; a read replaces them; a failed read keeps them, `asOf` saying how old they are.
+minute per sign-in (the read after a reset aside) and one read at a time per provider. A provider whose
+read starts a whole program names a longer time (Cursor: five minutes, U7), which also holds for the read
+after a reset and across a restart. A push merges into the kept windows; a read replaces them; a failed read keeps them, `asOf` saying how old they are.
 A reset that passes shows at once as `usedPercent: 0`, `reset: true`. Windows show only while the
 provider bills that sign-in: under a key they are kept but hidden, and another account never sees them.
 Each extra account (M3.38) is read from its own folder and kept and published apart; a push says which

@@ -40,7 +40,7 @@ function endOfCsi(raw: string, i: number): number {
 }
 
 /** Index just past the escape sequence at `i` (raw[i] is ESC or a C1 introducer), or -1. */
-function endOfEscape(raw: string, i: number): number {
+export function endOfEscape(raw: string, i: number): number {
   const c = raw.charCodeAt(i);
   if (c === C1_CSI) return endOfCsi(raw, i + 1);
   if (c === C1_OSC) return endOfString(raw, i + 1, true);
