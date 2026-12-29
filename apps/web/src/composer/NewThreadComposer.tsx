@@ -17,6 +17,7 @@ import { unavailable } from "./binding.ts";
 import styles from "./Composer.module.css";
 import { BindingChips, useNewBinding } from "./NewBinding.tsx";
 import { Note, Notices, SendButton, Thumbs, UploadFailed } from "./parts.tsx";
+import { SignedOutNote, signedOut } from "./SignedOutNote.tsx";
 import { startsIn } from "./startsIn.ts";
 import { describe, Gate, isEmpty, toInput } from "./submit.ts";
 import { useUploads } from "./uploads.ts";
@@ -152,6 +153,9 @@ export function NewThreadComposer({
       <Notices>
         <VoiceNote voice={voice} />
         {!live && <Note>Reconnecting to the engine. Nothing you type is lost.</Note>}
+        {live && provider && signedOut(provider, binding?.account) && (
+          <SignedOutNote provider={provider} account={binding?.account} />
+        )}
         {project && start && (
           <UncommittedNote
             projectId={project.id}

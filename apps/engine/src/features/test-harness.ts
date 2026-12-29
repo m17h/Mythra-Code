@@ -72,6 +72,8 @@ export interface HarnessOptions {
   /** Each fake's program and its updates (none otherwise). */
   programs?: Partial<Record<"codex" | "claude", UpdateSupport>>;
   updateTimeoutMs?: number;
+  /** Parts of the claude fake's adapter that a test plays itself: its sign-in, its detection. */
+  claudeAdapter?: Partial<Pick<ProviderAdapter, "signIn" | "detect">>;
   /** Gets the done criteria of items sent from a plan (`criteria.pin` otherwise). */
   criteria?: engine.CriteriaSeeder;
 }
@@ -149,6 +151,7 @@ export class FeatureHarness {
         ...(provider === "codex" && this.#o.credits ? { credits: this.#o.credits } : {}),
         ...(this.#o.programs?.[provider] ? { updates: this.#o.programs[provider] } : {}),
         ...(provider === "claude" && this.#o.limits ? { limits: this.#o.limits } : {}),
+        ...(provider === "claude" ? this.#o.claudeAdapter : {}),
         open: (o) => {
           this.opened.push({ provider, resumeId: null, options: o });
           return a.open(o);

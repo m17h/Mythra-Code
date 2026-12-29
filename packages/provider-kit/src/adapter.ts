@@ -13,33 +13,16 @@ import type {
 import type { AccountSupport } from "./accounts.ts";
 import type { AdapterCapabilities } from "./capabilities.ts";
 import type { CreditsReport } from "./credits.ts";
+import type { DetectContext } from "./detect-context.ts";
 import type { NormalizedEvent, ProviderAnswer } from "./events.ts";
 import type { LimitsListener, LimitsReport } from "./limits.ts";
 import type { ProcessLauncher } from "./process/spawn.ts";
 import type { FrameRecorder } from "./recorder.ts";
+import type { SignInSupport } from "./sign-in.ts";
 
 export { isProviderError, ProviderError, type ProviderErrorCode } from "./errors.ts";
 
 // ── Detection and catalog ──────────────────────────────────────────────────────────────────────
-
-export interface DetectContext {
-  /** The engine's environment; adapters read it, never mutate it. */
-  env: Readonly<Record<string, string | undefined>>;
-  platform: NodeJS.Platform;
-  homeDir: string;
-  launcher: ProcessLauncher;
-  signal?: AbortSignal;
-  /**
-   * The user's billing choice for this provider (settings), when it offers one (`billingOptions`).
-   * Absent: the user's sign-in. Never inferred from the environment.
-   */
-  billing?: BillingChoice;
-  /**
-   * How long the program may take to answer `--version`, when the adapter's own limit is too short:
-   * the first start after an update waits for the virus scanner. quirk: PLATFORM-049
-   */
-  startMs?: number;
-}
 
 /**
  * Passive detection: find the binary, read its version and auth source. It must never start MCP
@@ -240,6 +223,8 @@ export interface ProviderAdapter {
   readonly credits?: ProviderCreditsSource;
   /** Present when the provider can run more than one sign-in, each from its own folder (M3.38). */
   readonly accounts?: AccountSupport;
+  /** Present when Mythra can start the provider's own subscription sign-in (U2). */
+  readonly signIn?: SignInSupport;
   /** Present when Mythra can tell how the program was installed, and update it that way. */
   readonly updates?: UpdateSupport;
 }

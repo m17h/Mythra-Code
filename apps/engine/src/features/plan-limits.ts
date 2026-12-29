@@ -141,6 +141,13 @@ export class PlanLimits {
     this.refresh();
   }
 
+  /** An account was signed in: read now, after a read that may have begun on the sign-in before. */
+  signedIn(provider: ProviderId, account: string): void {
+    if (!this.#a.host.ports.providers.limitProviders?.().includes(provider)) return;
+    const before = this.#reading.get(slotKey({ provider, account })) ?? Promise.resolve();
+    void before.then(() => this.read(provider, true, account));
+  }
+
   /** Whether an account is at its limit now: a window it reported full that hasn't reset. */
   atLimit(provider: ProviderId, account: string): boolean {
     const now = this.#a.host.ports.clock.now();

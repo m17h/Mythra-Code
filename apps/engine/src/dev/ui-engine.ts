@@ -2,7 +2,7 @@
 // with the scripted fake provider in every slot and `dev: true`, so the Vite dev origin is allowed.
 // OpenRouter's slot needs a key first, as the real one does (the harness's in-memory keychain), and
 // Claude's and Codex's offer the billing choice with a key entry each (billing-slot.ts), and take
-// a second sign-in each, "Work", whose fake sign-in and windows are account-slot.ts's.
+// a second sign-in each, "Work", whose windows are account-slot.ts's; signing in is sign-in-slot.ts's.
 // Cursor isn't installed, unless `--all-providers` sets it and OpenRouter up from the start.
 // It seeds sample data, prints MYTHRA_DEV_UI_READY, and stops when its stdin closes (the harness
 // exited or was killed), ending its own provider processes on the way out.
@@ -116,6 +116,7 @@ if (allProviders)
 const cursor = cursorDevAdapter(
   base("subscription", "auto", CLAUDE_PERMISSION_MODES, "Cursor Pro"),
   allProviders,
+  { run, home: join(run, "user-home", ".cursor") },
 );
 const openrouter = openRouterDevAdapter(
   base("apiKey", "anthropic/claude-sonnet-4.5", CODEX_PERMISSION_MODES),
@@ -132,6 +133,7 @@ const stale = process.env.MYTHRA_DEV_LIMITS === "stale";
 const soon = new Date(Date.now() + 90_000).toISOString();
 // The user's own sign-ins are the fake home's; the Work accounts' folders are the run's (M3.38).
 const userHome = join(run, "user-home");
+const codexHome = join(userHome, ".codex");
 const claudeSlot: ProviderAdapter = {
   ...slots.claude.slot.adapter,
   async detect(ctx) {
@@ -157,7 +159,8 @@ const adapters = {
       once: stale,
     }),
     {
-      mainHome: join(userHome, ".codex"),
+      mainHome: codexHome,
+      signIn: { run, kind: "browser" },
       email: "sam@example.com",
       profiles: [
         {
@@ -189,6 +192,7 @@ const adapters = {
     }),
     {
       mainHome: join(userHome, ".claude"),
+      signIn: { run, kind: "terminal" },
       email: "sam@example.com",
       // Work's plan has no Fable window, so the Usage page pools that one for Personal only.
       profiles: [
@@ -211,7 +215,11 @@ const adapters = {
 if (process.env.MYTHRA_DEV_NO_AGENTS === "1") {
   const missing = (a: ProviderAdapter, found: DetectResult): ProviderAdapter => ({
     ...a,
-    detect: async (ctx) => (existsSync(join(run, "agents-ready")) ? a.detect(ctx) : found),
+    // Signing in from Mythra makes Codex ready too.
+    detect: async (ctx) => {
+      const signedIn = found.status === "signedOut" && existsSync(join(codexHome, "signed-in"));
+      return signedIn || existsSync(join(run, "agents-ready")) ? a.detect(ctx) : found;
+    },
   });
   adapters.claude = missing(adapters.claude, {
     status: "notInstalled",
@@ -296,7 +304,11 @@ const result = await startComposedEngine({
       stopGraceMs: 300,
       voice: { backend: keyStore, keyChanged: ctx.keyChanged },
       providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
-      accounts: { changed: ctx.accountChanged },
+      accounts: {
+        changed: ctx.providersChanged,
+        // No browser opens for a sign-in here (sign-in-slot.ts).
+        launcher: async () => {},
+      },
       github: {
         backend: memoryBackend(),
         app: githubAs === "off" ? null : github.app,

@@ -30,11 +30,6 @@ export interface AccountSupport {
    */
   prepare(home: string, mainHome: string): void;
   /**
-   * The provider's own sign-in for an account's folder, run in a terminal with `homeEnv` set to
-   * it. Subscription sign-in only: never an API-key login.
-   */
-  signIn(binaryPath: string): { file: string; args: string[] };
-  /**
    * Copies a session's own record from one account's folder to another's, so it resumes there.
    * False: there was nothing to copy. Absent: the provider can't carry a session between sign-ins,
    * and the engine starts the other account's session from a briefing instead.

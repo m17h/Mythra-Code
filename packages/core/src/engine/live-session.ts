@@ -1,6 +1,6 @@
 // A thread's live provider session: what its next turn needs, and opening (or resuming) one that
 // gives it. The runner keeps it and decides when it's reused or let go.
-import type { Binding, ProviderId } from "@mythra/protocol";
+import { type Binding, MAIN_ACCOUNT, type ProviderId } from "@mythra/protocol";
 import type { TokenUsage } from "@mythra/provider-kit";
 import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 import { sessionProfile } from "../delegation/profile.ts";
@@ -16,6 +16,8 @@ export interface LiveSession {
   /** What the session was opened for; empty once it mustn't be used for another turn. */
   key: string;
   provider: ProviderId;
+  /** The sign-in it runs on. */
+  account: string;
   generation: number;
   /** The mode it was opened in: what the user allows in it counts for that one only. */
   permissionMode: string;
@@ -152,6 +154,7 @@ export async function openSession(
   const live: LiveSession = {
     key,
     provider: b.provider,
+    account: b.account ?? MAIN_ACCOUNT,
     generation,
     permissionMode: b.permissionMode,
     opened,

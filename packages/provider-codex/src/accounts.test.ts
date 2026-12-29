@@ -87,6 +87,4 @@ it("builds an account's folder without the user's sign-in, and never writes thei
   expect(lstatSync(join(home, "prompts")).isSymbolicLink()).toBe(true);
   expect(readdirSync(join(home, "skills"))).toEqual(["mine"]);
   expect(snapshot(main)).toEqual(before);
-  // ChatGPT's own sign-in, never an API-key login.
-  expect(codexAccounts.signIn("codex").args).toEqual(["login"]);
 });

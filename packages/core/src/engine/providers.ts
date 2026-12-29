@@ -27,10 +27,12 @@ import type {
   ProviderAccountsPort,
   ProviderPort,
   ProviderProgramsPort,
+  ProviderSignInsPort,
 } from "./ports.ts";
 import { ProviderAccounts } from "./provider-accounts.ts";
 import { ProviderModels } from "./provider-models.ts";
 import { ProviderPrograms } from "./provider-programs.ts";
+import { ProviderSignIns } from "./provider-sign-ins.ts";
 
 export interface AdapterProviderOptions {
   adapters: Partial<Record<ProviderId, ProviderAdapter>>;
@@ -48,6 +50,7 @@ export interface AdapterProviderPort extends ProviderPort {
   setBilling(choices: Partial<Record<ProviderId, BillingChoice>>): void;
   accounts: ProviderAccountsPort;
   programs: ProviderProgramsPort;
+  signIns: ProviderSignInsPort;
 }
 
 const SIGNED_OUT: DetectResult = { status: "signedOut" };
@@ -103,19 +106,44 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     const info = infos.get(provider);
     if (!info) return;
     const accounts = accountsOf(provider, info);
-    const { accounts: _old, ...rest } = info;
-    infos.set(provider, accounts ? { ...rest, accounts } : rest);
+    const { accounts: _old, signIns: _runs, ...rest } = info;
+    infos.set(provider, {
+      ...rest,
+      ...(accounts ? { accounts } : {}),
+      ...signIns.runsOf(provider),
+    });
+  }
+
+  const signIns = new ProviderSignIns({
+    adapter: (provider) => o.adapters[provider],
+    has: (provider, account) => registry.has(provider, account),
+    context: ctx,
+    folder: prepareFolder,
+    free: (provider) => programs.free(provider),
+    async detect(provider, account) {
+      if (account === MAIN_ACCOUNT) return detect(provider);
+      await detectAccount(provider, account);
+      republish(provider);
+    },
+    detected: (provider, account) => detected.get(provider)?.get(account) ?? null,
+    changed: republish,
+  });
+
+  /** Brings an extra account's shared settings up to date, and names its folder. Null for main. */
+  function prepareFolder(provider: ProviderId, account: string): string | null {
+    const s = support(provider);
+    const home = s && account !== MAIN_ACCOUNT ? registry.home(provider, s, account) : null;
+    if (s && home) s.prepare(home, s.mainHome(process.env, homedir()));
+    return home;
   }
 
   async function detectAccount(provider: ProviderId, account: string): Promise<void> {
     const adapter = o.adapters[provider];
-    const s = support(provider);
-    if (!adapter || !s || !registry.has(provider, account)) return;
+    if (!adapter || !support(provider) || !registry.has(provider, account)) return;
     await programs.free(provider);
     let d: DetectResult;
     try {
-      const home = registry.home(provider, s, account);
-      if (home && account !== MAIN_ACCOUNT) s.prepare(home, s.mainHome(process.env, homedir()));
+      prepareFolder(provider, account);
       d = await adapter.detect(ctx(provider, account));
     } catch (err) {
       d = { status: "error", error: err instanceof Error ? err.message : String(err) };
@@ -147,12 +175,10 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     lists.keep(id, on.billing, d.status === "ready" ? models : null);
     const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
     const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
-    if (support(id)) {
-      const mine = detected.get(id) ?? new Map<string, DetectResult>();
-      mine.set(MAIN_ACCOUNT, d);
-      detected.set(id, mine);
-      for (const a of registry.records(id)) await detectAccount(id, a.id);
-    }
+    const mine = detected.get(id) ?? new Map<string, DetectResult>();
+    mine.set(MAIN_ACCOUNT, d);
+    detected.set(id, mine);
+    if (support(id)) for (const a of registry.records(id)) await detectAccount(id, a.id);
     infos.set(id, {
       id,
       displayName: adapter.displayName,
@@ -166,6 +192,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       capabilities: {
         ...toProtocolCapabilities(adapter.capabilities(model, auth)),
         ...(adapter.credits ? { credits: true } : {}),
+        ...(adapter.signIn ? { signIn: true } : {}),
       },
       ...(d.error === undefined ? {} : { error: d.error }),
       ...(d.apiKey === undefined ? {} : { apiKey: d.apiKey }),
@@ -196,10 +223,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
     const bills = req.billing ?? billing[req.provider];
     const s = support(req.provider);
     const home = s ? registry.home(req.provider, s, account) : null;
-    if (s && account !== MAIN_ACCOUNT && home) {
-      // The shared settings are brought up to date before each session (M3.38).
-      s.prepare(home, s.mainHome(process.env, homedir()));
-    }
+    prepareFolder(req.provider, account);
     const opts: OpenOptions = {
       ...(bills ? { billing: bills } : {}),
       cwd: req.cwd,
@@ -271,15 +295,6 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         }
       }
     },
-    signIn(provider, id) {
-      const s = support(provider);
-      const info = infos.get(provider);
-      const home = s && id !== MAIN_ACCOUNT ? registry.home(provider, s, id) : null;
-      if (!s || !home || !info?.binaryPath) return null;
-      s.prepare(home, s.mainHome(process.env, homedir()));
-      const cmd = s.signIn(info.binaryPath);
-      return { ...cmd, env: { ...o.env, [s.homeEnv]: home }, cwd: home };
-    },
     async refresh(provider, id) {
       const list = id ? [id] : registry.records(provider).map((a) => a.id);
       for (const a of list) await detectAccount(provider, a);
@@ -307,6 +322,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
 
     accounts,
     programs,
+    signIns,
 
     async open(req): Promise<OpenedSession> {
       const adapter = o.adapters[req.provider];

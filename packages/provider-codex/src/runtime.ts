@@ -64,6 +64,8 @@ export class CodexRuntime {
   readonly exited: Promise<ExitInfo>;
   readonly health: RuntimeHealth = { configWarnings: [], rateLimits: null, runtimeNotices: [] };
   readonly startedAt = Date.now();
+  /** How a sign-in started on this process ended, set by the one that started it. */
+  onLogin: ((p: JsonObject) => void) | null = null;
   /** Rate-limit pushes, set by the supervisor. */
   onRateLimits: ((r: RateLimits) => void) | null = null;
   version = "";
@@ -247,6 +249,7 @@ export class CodexRuntime {
       }
       case "account/updated":
       case "account/login/completed": {
+        if (method === "account/login/completed") this.onLogin?.(p);
         // Sign-out is `authMode: null`; anything else is confirmed by reading the account.
         // quirk: CODEX-027
         if (method === "account/updated" && signedOutByUpdate(p)) {

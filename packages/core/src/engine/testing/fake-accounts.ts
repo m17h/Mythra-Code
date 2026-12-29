@@ -3,7 +3,13 @@
 // CODEX_HOME. Nothing here signs in for real.
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { OpenOptions, ProviderAdapter } from "@mythra/provider-kit";
+import type {
+  BrowserSignIn,
+  DetectContext,
+  OpenOptions,
+  ProviderAdapter,
+  SignInSupport,
+} from "@mythra/provider-kit";
 
 /** The folder variable of the fake's extra accounts (M3.38); main runs without it. */
 export const FAKE_HOME_ENV = "MYTHRA_FAKE_ACCOUNT_HOME";
@@ -17,6 +23,7 @@ export function withAccounts(
   adapter: ProviderAdapter,
   mainHome: string,
   extra: ProviderAdapter | null,
+  signIns: SignInSupport,
 ): ProviderAdapter {
   const on = (o: OpenOptions) => (extra && o.env[FAKE_HOME_ENV] !== undefined ? extra : adapter);
   return {
@@ -49,7 +56,38 @@ export function withAccounts(
       prepare: (home) => {
         mkdirSync(home, { recursive: true });
       },
-      signIn: (binaryPath) => ({ file: binaryPath, args: ["--version"] }),
     },
+    signIn: signIns,
   };
+}
+
+/** A login the test finishes itself; it waits in the browser until then, and signs nothing in. */
+export class FakeSignIn implements SignInSupport {
+  /** The environment each login was given. */
+  readonly envs: DetectContext["env"][] = [];
+  /** How often what held the sign-in before was let go of. */
+  letGo = 0;
+  #end: (o: { ok: true } | { ok: false; problem: string }) => void = () => {};
+
+  async prepare(ctx: DetectContext): Promise<BrowserSignIn> {
+    this.envs.push(ctx.env);
+    return {
+      kind: "browser",
+      run: ({ signal, onUrl }) =>
+        new Promise((resolve) => {
+          this.#end = resolve;
+          signal.addEventListener("abort", () => resolve({ ok: false, problem: "Cancelled." }));
+          onUrl("https://sign-in.example.com/start");
+        }),
+    };
+  }
+
+  async renewed(): Promise<void> {
+    this.letGo++;
+  }
+
+  /** The login ends: signed in, or with why it isn't. */
+  finish(problem?: string): void {
+    this.#end(problem === undefined ? { ok: true } : { ok: false, problem });
+  }
 }

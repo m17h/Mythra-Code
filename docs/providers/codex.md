@@ -1578,3 +1578,35 @@ Edit files has writable roots.
 - Last known versions: codex-cli 0.180.0
 - Removal condition: Codex keeps a thread's approvals across a resume, or takes them in `thread/resume`.
 - Source: `packages/provider-codex/src/approvals.ts`, `session.ts` (`#answered`); `packages/provider-kit/src/grants.ts`
+
+### CODEX-084 — `codex login` deletes the sign-in there is before the new one is done
+- Status: active
+- Seen in: codex-cli 0.180.0, throwaway `CODEX_HOME` with made-up credentials (2026-12-29)
+- Symptom: `codex login` (run with `--device-auth`, against a stand-in) removed `auth.json` as it started, so
+  cancelling it signs the user out. And a running app-server keeps the sign-in it read when it started.
+- Handling: Mythra never runs `codex login`. A `codex app-server` of its own, in the home that sign-in's threads run
+  from (Isolated mode's too), gets `account/login/start` with `type: "chatgpt"`. It answers with a page, which the
+  engine opens, and leaves `auth.json` alone while it waits. `account/login/completed` ends it; Cancel sends
+  `account/login/cancel` and ends the process. Afterwards no process that read the old sign-in serves anything new:
+  idle ones stop, and one with a turn stops after it. The page comes back to a fixed port (1455), so another Codex
+  sign-in that waits on this computer gets in the way, and the failure says so.
+- Proof: `packages/provider-codex/src/sign-in.test.ts` with `fixtures/codex/sign-in.json`. The reply to
+  `account/login/start` is as the real app-server gave it, scrubbed; the two `completed` frames are hand-written.
+  Live: `auth.json` was unchanged while it waited and after the process ended. No sign-in was completed.
+- Last known versions: codex-cli 0.180.0
+- Removal condition: `codex login` keeps the old sign-in until the new one is saved, and app-servers read it again.
+- Source: `packages/provider-codex/src/sign-in.ts`, `supervisor.ts` (`retireHome`)
+
+### CODEX-085 — A refused sign-in often has no code of its own
+- Status: active
+- Seen in: Codex's code; not seen live
+- Symptom: Codex has the code `unauthorized`, but a request refused with a 401 can come as how it was sent
+  (`{"httpConnectionFailed": {"httpStatusCode": 401}}`), and a token that can't be renewed as text ("Your access token
+  could not be refreshed because your refresh token was revoked. Please log out and sign in again."). The turn then
+  failed like any other.
+- Handling: The code, a 401 inside it, and those texts all end the turn with the kind `auth`, so the thread offers
+  **Sign in**.
+- Proof: `packages/provider-codex/src/sign-in.test.ts` with `fixtures/codex/sign-in.json` (hand-written errors).
+- Last known versions: codex-cli 0.180.0 (code)
+- Removal condition: Codex reports every refused sign-in as `unauthorized`.
+- Source: `packages/provider-codex/src/items.ts` (`turnFailure`)

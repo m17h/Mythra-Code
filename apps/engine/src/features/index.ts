@@ -61,8 +61,12 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...(deps.env ? { env: deps.env } : {}),
     ...deps.terminal,
   });
+  const launcher = deps.launcher ?? nodeLauncher;
   const signIns = new AccountSignIns(a, outputs, {
     ...(deps.terminal?.loadPty ? { loadPty: deps.terminal.loadPty } : {}),
+    launcher,
+    platform: hostPlatform(),
+    signedIn: (provider, accountId) => usage.signedIn(provider, accountId),
     ...deps.accounts,
   });
   // Read when first needed: it loads the language data, 17 ms of a start.
@@ -125,7 +129,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
   });
 
   const hostActions = new HostActions(a, {
-    launcher: deps.launcher ?? nodeLauncher,
+    launcher,
     platform: hostPlatform(),
   });
   const toolOutputs = new ToolOutputs(a, outputs);
@@ -153,12 +157,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       if (m === "runSession.restart") return run.restart(call, tx);
       if (m === "terminal.open") return terminals.open(call, tx);
       if (m === "accounts.signIn") return signIns.start(call, tx);
-      if (
-        m === "terminal.close" &&
-        signIns.owns((call.args as { terminalId: string }).terminalId)
-      ) {
-        return signIns.close(call, tx);
-      }
+      if (m === "accounts.cancelSignIn") return signIns.cancel(call, tx);
       if (m === "terminal.close") return terminals.close(call, tx);
       if (keys.owns(call)) return keys.command(call, tx);
       if (m.startsWith("voice.") || VoiceFeature.ownsKey(m)) return voice.command(call, tx);

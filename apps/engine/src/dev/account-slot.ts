@@ -1,12 +1,11 @@
 // The UI dev harness's extra sign-ins (M3.38): the Claude and Codex slots take more than one account
-// the way the real adapters do, each from a folder of its own named by a variable. The sign-in that
-// Settings runs is a short script that marks that folder signed in, never the provider's own login,
-// and each extra account reports a plan and windows of its own, so the Usage page pools them and a
-// thread can stop at one account's limit while another has room. The user's own folder is the
-// harness's fake home, which nothing here writes.
-import { mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+// the way the real adapters do, each from a folder of its own named by a variable. The sign-in is
+// sign-in-slot.ts's, for the user's own (the harness's fake home) and for an extra one alike, and
+// each extra account reports a plan and windows of its own, so the Usage page pools them and a
+// thread can stop at one account's limit while another has room.
+import { mkdirSync } from "node:fs";
 import type { LimitWindowReport, ProviderAdapter } from "@mythra/provider-kit";
+import { type DevSignIn, devSignedIn, devSignIn } from "./sign-in-slot.ts";
 
 /** Names an extra account's folder for the fake provider, as `CLAUDE_CONFIG_DIR` does for Claude. */
 const DEV_ACCOUNT_HOME = "MYTHRA_DEV_ACCOUNT_HOME";
@@ -24,30 +23,14 @@ export interface DevAccounts {
   email: string;
   /** Who each extra account turns out to be, in the order the accounts sign in. */
   profiles: DevProfile[];
+  signIn: Omit<DevSignIn, "homeOf">;
 }
-
-/** What the fake sign-in prints while it "waits for the browser", then the mark it leaves. */
-const SIGN_IN = `
-const home = process.env.${DEV_ACCOUNT_HOME};
-const say = (s) => process.stdout.write(s + "\\r\\n");
-say("Opening the sign-in page in your browser…");
-say("UI dev harness: nothing signs in for real, and no browser opens.");
-setTimeout(() => {
-  require("node:fs").writeFileSync(require("node:path").join(home, "signed-in"), "subscription\\n");
-  say("");
-  say("Signed in.");
-}, 800);
-`;
 
 export function withDevAccounts(adapter: ProviderAdapter, o: DevAccounts): ProviderAdapter {
   const given = new Map<string, DevProfile>();
   /** The profile a signed-in folder stands for; null while it isn't signed in. */
   const profileOf = (home: string): DevProfile | null => {
-    try {
-      readFileSync(join(home, "signed-in"), "utf8");
-    } catch {
-      return null;
-    }
+    if (!devSignedIn(home, false)) return null;
     const known = given.get(home);
     if (known) return known;
     const next = o.profiles[given.size % o.profiles.length];
@@ -61,7 +44,15 @@ export function withDevAccounts(adapter: ProviderAdapter, o: DevAccounts): Provi
     async detect(ctx) {
       const found = await adapter.detect(ctx);
       const home = ctx.env[DEV_ACCOUNT_HOME];
-      if (home === undefined) return { ...found, email: o.email };
+      if (home === undefined) {
+        const out = !devSignedIn(o.mainHome, true);
+        // A key pays whatever the sign-in is.
+        if (out && (ctx.billing ?? "subscription") === "subscription") {
+          const { auth: _, ...rest } = found;
+          return { ...rest, status: "signedOut" };
+        }
+        return { ...found, email: o.email };
+      }
       const p = profileOf(home);
       if (!p) return { status: "signedOut" };
       // Who pays stays the provider's choice: under its key, every account bills the key.
@@ -78,7 +69,9 @@ export function withDevAccounts(adapter: ProviderAdapter, o: DevAccounts): Provi
           limits: {
             read: async (ctx) => {
               const home = ctx.env[DEV_ACCOUNT_HOME];
-              if (home === undefined) return limits.read(ctx);
+              if (home === undefined) {
+                return devSignedIn(o.mainHome, true) ? limits.read(ctx) : null;
+              }
               if ((ctx.billing ?? "subscription") !== "subscription") return null;
               const p = profileOf(home);
               return p ? { kind: "snapshot", windows: p.windows() } : null;
@@ -93,7 +86,7 @@ export function withDevAccounts(adapter: ProviderAdapter, o: DevAccounts): Provi
       prepare: (home) => {
         mkdirSync(home, { recursive: true });
       },
-      signIn: (binaryPath) => ({ file: binaryPath, args: ["-e", SIGN_IN] }),
     },
+    signIn: devSignIn({ ...o.signIn, homeOf: (ctx) => ctx.env[DEV_ACCOUNT_HOME] ?? o.mainHome }),
   };
 }

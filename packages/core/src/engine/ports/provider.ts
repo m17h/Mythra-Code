@@ -9,6 +9,7 @@ import type {
   ModelInfo,
   ProviderId,
   ProviderInfo,
+  SignInRun,
   SubagentLimits,
   ThreadId,
 } from "@mythra/protocol";
@@ -19,6 +20,7 @@ import type {
   McpServerConfig,
   ProviderSession,
   SessionEvent,
+  SignIn,
 } from "@mythra/provider-kit";
 import type { AccountLists } from "../provider-accounts.ts";
 import type { VerifiedProcess } from "./basics.ts";
@@ -88,12 +90,35 @@ export interface OpenedSession {
   resumed?: true;
 }
 
-/** A provider's own sign-in command for an extra account, ready to run in a terminal (M3.38). */
-interface SignInCommand {
-  file: string;
-  args: string[];
-  env: Record<string, string>;
-  cwd: string;
+/** What a sign-in left behind, by a detection made after it ended. */
+export interface SignedIn {
+  /** The sign-in can be used: whoever pays now, this is about the sign-in alone. */
+  ready: boolean;
+  /** Tells two sign-ins apart (`AuthSource.fingerprint`); null while there's none. */
+  fingerprint: string | null;
+  /** The address or plan the provider gives for it, for the user to see only. */
+  who?: string;
+  /** Why it can't be used, in the provider's words. */
+  problem?: string;
+}
+
+/** Signing in to a provider from Mythra, its own sign-in or an extra account (U2). */
+export interface ProviderSignInsPort {
+  /** Whether Mythra can sign this account in: false for one that isn't there. */
+  supports(provider: ProviderId, accountId: string): boolean;
+  /**
+   * How to sign it in, in the environment its sessions run in, and the folder to do it from. Rejects with
+   * a ProviderError when it can't.
+   */
+  prepare(provider: ProviderId, accountId: string): Promise<{ signIn: SignIn; cwd: string }>;
+  /** The provider's idle processes that hold the sign-in before this one are let go of. */
+  renewed(provider: ProviderId, accountId: string): Promise<void>;
+  /** Detects the account again, and says what its sign-in is now. */
+  check(provider: ProviderId, accountId: string): Promise<SignedIn>;
+  /** What the last detection said about the account's sign-in. */
+  current(provider: ProviderId, accountId: string): string | null;
+  /** The runs clients see (`ProviderInfo.signIns`), from now on. */
+  show(provider: ProviderId, runs: readonly SignInRun[]): void;
 }
 
 /** Extra sign-ins of the providers that can run more than one (M3.38, decisions/0013). */
@@ -107,8 +132,6 @@ export interface ProviderAccountsPort {
   remove(provider: ProviderId, accountId: string): Promise<void>;
   /** Deletes folders that no account names any more (a removal that failed earlier). */
   sweep(): Promise<void>;
-  /** The provider's own sign-in for an extra account's folder; null for main or an unknown one. */
-  signIn(provider: ProviderId, accountId: string): SignInCommand | null;
   /** Detects the accounts of one provider again (all of them, or one). */
   refresh(provider: ProviderId, accountId?: string): Promise<void>;
   /** Whether a session's own transcript can move between this provider's accounts. */
@@ -169,6 +192,8 @@ export interface ProviderPort {
   ): () => void;
   /** More than one sign-in per provider (M3.38). Absent: each provider has one. */
   accounts?: ProviderAccountsPort;
+  /** Signing in from Mythra (U2). Absent: no provider can. */
+  signIns?: ProviderSignInsPort;
   /** The programs behind the providers; absent when no adapter can update its own. */
   programs?: ProviderProgramsPort;
   /** The providers that report the prepaid credits left on their key (M3.34). */

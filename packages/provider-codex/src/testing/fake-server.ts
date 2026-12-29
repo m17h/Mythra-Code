@@ -94,6 +94,13 @@ function handle(msg: Record<string, unknown>): undefined {
           workspaceRouting: { chatgptAccountId: "acct-fake" },
         },
       );
+    case "account/login/start":
+      if (!script.login) return fail("no sign-in in this script");
+      reply(script.login.started);
+      if (script.login.completed) write(script.login.completed);
+      return;
+    case "account/login/cancel":
+      return reply({ status: "canceled" });
     case "account/rateLimits/read":
       return reply(
         script.rateLimits ?? {

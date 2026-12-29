@@ -31,6 +31,7 @@ import { type CodexRoute, checkRoutedProvider, nativeProvider } from "./route.ts
 import type { CodexRuntime, RuntimeProfile } from "./runtime.ts";
 import { defaultServerFolder, prepareServerFolder } from "./sandbox.ts";
 import { CodexSession } from "./session.ts";
+import { codexSignIn } from "./sign-in.ts";
 import { startThread } from "./start.ts";
 import { CodexSupervisor, type Lease, type SupervisorOptions } from "./supervisor.ts";
 import { codexUpdates } from "./updates.ts";
@@ -282,6 +283,9 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
     logo: "codex",
     supervisor,
     accounts: { ...codexAccounts, release: (home) => supervisor.stopIdleHome(home) },
+    // Its environment is the one threads get, so it lands in the home they run from, the private
+    // one of Isolated mode too.
+    signIn: codexSignIn(supervisor, detectProfile),
 
     updates: codexUpdates({ homeDir, platform, release: () => supervisor.stopIdle() }),
 

@@ -1,6 +1,6 @@
 // The Cursor adapter: the Cursor Agent CLI's ACP server (`cursor-agent acp`) over stdio, one
 // process per session (PLAN §2 "Provider layer", decisions/0010). Shared mode only: Cursor runs on
-// the user's own sign-in, which Mythra never signs in or out.
+// the user's own sign-in. Mythra signs it in only when the user asks (sign-in.ts), and never out.
 import { homedir } from "node:os";
 import type { AuthSource } from "@mythra/protocol";
 import {
@@ -31,6 +31,7 @@ import { catalogModels, configOptions, effortOption } from "./models.ts";
 import { acpMode, CURSOR_PERMISSION_MODES, cursorModeId } from "./permissions.ts";
 import { AcpProcess } from "./process.ts";
 import { CursorSession } from "./session.ts";
+import { cursorSignIn } from "./sign-in.ts";
 import {
   errorText,
   isAuthRequired,
@@ -104,12 +105,10 @@ function acpMcpServers(list: readonly McpServerConfig[] | undefined): JsonObject
   }));
 }
 
-const SIGNED_OUT =
-  "Cursor is signed out. Run `cursor-agent login` in a terminal, then refresh providers.";
+const SIGNED_OUT = "Cursor is signed out. Sign in, then try again.";
 const API_KEY_SAVED =
   "Cursor's saved sign-in holds an API key, and Cursor's ACP server deletes that saved sign-in " +
-  "when it starts, so Mythra won't start it. Sign in with your Cursor account instead " +
-  "(`cursor-agent login`).";
+  "when it starts, so Mythra won't start it. Sign in with your Cursor account instead.";
 
 interface Catalog {
   at: number;
@@ -282,6 +281,20 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
     },
 
     capabilities: (model) => cursorCapabilities({ efforts: effortsOf(model) }),
+
+    signIn: cursorSignIn({
+      platform,
+      command: () => {
+        const cmd = install();
+        // `args` ends with "acp", the server; the login is the same program's.
+        return { file: cmd.node, args: [...cmd.args.slice(0, -1), "login"] };
+      },
+      // A read that began before the sign-in would still say what was true then.
+      renewed: async () => {
+        await reading?.catch(() => {});
+        catalog = null;
+      },
+    }),
 
     open: (o) => begin(o, null),
 

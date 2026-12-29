@@ -317,7 +317,7 @@ describe("detection", () => {
     const a = fake.adapter({ logPath, signedOut: true, turns: [] });
     const d = await a.detect(ctx());
     expect(d).toMatchObject({ status: "signedOut", version: FAKE_VERSION });
-    expect(d.error).toContain("cursor-agent login");
+    expect(d.error).toContain("signed out");
     await expect(a.open(fakeOpenOptions(fake))).rejects.toSatisfy((e) =>
       isProviderError(e, "signedOut"),
     );

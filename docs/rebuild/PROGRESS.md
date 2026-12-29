@@ -4404,3 +4404,14 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Someone who had it off in 2.0.0** counts from the update on: 2.0.0 left no `since` for them, so the first pass sets
     it to now. A test walks through it. The engine drops the saved setting as it loads, so an older window doesn't show a
     switch that's off, and ignores that window's changes to it.
+- **Signing in from the app (2026-12-29, Opus 5.6 agent; U2, decision 0024).** Claude Code, Codex and Cursor sign in
+  from Settings, setup, a thread whose message the provider refused, and the message box, for the user's own account too.
+  - **One engine flow, two kinds of login.** Claude Code's and Cursor's are commands in a pty; Codex's is a page from its
+    app-server, because `codex login` deletes the old sign-in before the new one is done (CODEX-084).
+  - **Refused mid-turn:** "Please run /login" and Codex's 401s failed like anything else. They are `auth` now (CLAUDE-094,
+    CODEX-085), and the provider is detected again, so Settings agrees with the thread.
+  - **Found on the way:** detection followed a `CLAUDE_CONFIG_DIR` or `CODEX_HOME` the user had set, and sessions didn't.
+    They do now.
+  - **Never tried for real:** no real sign-in was completed, for any of the three, and Cursor's login wasn't run at all.
+    The rest was tried in throwaway folders and with fakes. In `dev:ui`, files in the run's folder sign a provider out or
+    make a sign-in wait, ask or fail (`dev/sign-in-slot.ts`).

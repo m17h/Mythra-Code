@@ -63,6 +63,8 @@ export interface FakeServerScript {
   cwdPath?: string;
   /** What `thread/backgroundTerminals/list` reports; `terminate` removes one. quirk: CODEX-051 */
   backgroundTerminals?: { itemId: string; processId: string; command?: string }[];
+  /** What `account/login/start` answers, and how that sign-in ends; without an end it waits. */
+  login?: { started: unknown; completed?: unknown };
   /** Exit (code 3) this long after starting. */
   exitAfterMs?: number;
   /** Exit when this method arrives, once per `crashOnceFile`. */

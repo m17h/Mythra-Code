@@ -21,7 +21,7 @@ import { scheduleUsageCounts, type UsageCountsPort } from "../usage-counts/repor
 import { scheduleBlobGc } from "../visuals/blob-gc.ts";
 import type { CheckListener } from "../visuals/check.ts";
 import { type EngineActivity, readActivity } from "./activity.ts";
-import { applyBillingChoices, publishProviders } from "./billing-choice.ts";
+import { applyBillingChoices } from "./billing-choice.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
 import { EngineCore, type EngineState } from "./core.ts";
 import { FirstCommits } from "./first-commits.ts";
@@ -268,7 +268,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       if (core.state === "ready") core.state = "draining";
     },
     activity: () => readActivity(store),
-    providersChanged: () => publishProviders(core),
+    providersChanged: () => core.publishProviders(),
     collectSnapshotGarbage: (gcOptions) => collectSnapshotGarbage(core, gcOptions),
     async settle() {
       await core.settle();

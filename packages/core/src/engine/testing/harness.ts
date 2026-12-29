@@ -33,7 +33,7 @@ import type { DispatchReply } from "../bus.ts";
 import { createEngine, type Engine } from "../engine.ts";
 import type { ClockPort } from "../ports.ts";
 import { type AdapterProviderPort, createAdapterProviderPort } from "../providers.ts";
-import { FAKE_HOME_ENV, withAccounts } from "./fake-accounts.ts";
+import { FAKE_HOME_ENV, FakeSignIn, withAccounts } from "./fake-accounts.ts";
 import { leavesFolders } from "./leaves-folders.ts";
 
 export { until } from "./until.ts";
@@ -150,6 +150,8 @@ export class Harness {
   };
   /** With `accounts`: where extra accounts' folders go, and the user's own sign-in's folder. */
   readonly accountsRoot: string | null;
+  /** With `accounts`: the login `codex` runs when the user signs in. */
+  readonly signIn = new FakeSignIn();
   readonly mainHome: string;
   providers!: AdapterProviderPort;
   readonly errors: unknown[] = [];
@@ -234,7 +236,9 @@ export class Harness {
     const extra = this.#extra
       ? createFakeAdapter({ script: this.#extra, closeGraceMs: 300, local: true })
       : null;
-    const codex = this.accountsRoot ? withAccounts(choice, this.mainHome, extra) : choice;
+    const codex = this.accountsRoot
+      ? withAccounts(choice, this.mainHome, extra, this.signIn)
+      : choice;
     const providers = createAdapterProviderPort({
       adapters: {
         codex: counted(codex, this.counts, () => this.#gate),

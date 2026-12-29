@@ -232,6 +232,7 @@ const provider = (id: string, displayName: string, extra: object = {}) => ({
     ...{ steer: true, interrupt: true, resume: true, approvals: true, questions: true },
     ...{ images: true, efforts: [], mythraTools: true, nativeSubagents: true, skills: "native" },
     permissionModes: [{ id: "ask", label: "Ask", level: "ask" }],
+    signIn: true,
   },
   ...extra,
 });

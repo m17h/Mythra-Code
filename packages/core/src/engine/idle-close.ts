@@ -12,6 +12,11 @@ import type { ThreadStep } from "./view.ts";
  */
 export const IDLE_CLOSE_MS = 65 * 60_000;
 
+/** An idle session still works on something; one that can't say counts as working. */
+export async function atWork({ opened: { session } }: LiveSession): Promise<boolean> {
+  return session.backgroundWork ? session.backgroundWork().catch(() => true) : false;
+}
+
 export interface IdleHost {
   readonly io: ActorIo;
   /** The live session while no turn is starting or running on it. */
@@ -57,10 +62,7 @@ export class IdleClose {
   async #due(): Promise<void> {
     const live = this.#host.idleSession();
     if (!live) return;
-    // A session that can't say whether it still works on something counts as working.
-    const { session } = live.opened;
-    const busy = session.backgroundWork ? await session.backgroundWork().catch(() => true) : false;
-    const closed = !busy && (await this.#host.step((s) => this.#close(s, live)));
+    const closed = !(await atWork(live)) && (await this.#host.step((s) => this.#close(s, live)));
     if (!closed && !this.#cancel) this.arm();
   }
 

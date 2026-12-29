@@ -5,7 +5,7 @@
     },
     "args": {
       "provider": "codex",
-      "accountId": "p4w8n2cd",
+      "accountId": "main",
       "cols": 100,
       "rows": 28
     }
@@ -17,8 +17,7 @@
     "watermark": "inst-7f3a.1042",
     "revs": {},
     "result": {
-      "terminalId": "trm_01JFX0TERM1NAL0000000002",
-      "outputId": "out_01JFX0OVTPVT000000000009"
+      "signInId": "trm_01JFX0TERM1NAL0000000002"
     }
   }
 }

@@ -12,6 +12,7 @@ import { RedoButton } from "../undo/RedoButton.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { LimitOffer } from "./LimitOffer.tsx";
 import { clockTime, type ItemOf, type Turn } from "./rows.ts";
+import { SignInOffer } from "./SignInOffer.tsx";
 import styles from "./timeline.module.css";
 
 const NOTICE_ICON: Record<string, IconName> = {
@@ -121,6 +122,7 @@ export function EndedRow({ turn }: { turn: Turn }) {
           </p>
         )}
         {turn.error?.kind === "usageLimit" && <LimitOffer turn={turn} />}
+        {turn.error?.kind === "auth" && <SignInOffer turn={turn} />}
       </div>
     );
   }

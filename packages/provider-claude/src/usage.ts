@@ -75,14 +75,19 @@ export interface FailureContext {
   rejected: boolean;
 }
 
+/** What signing in again can fix: a sign-in that ended, was revoked, or isn't the right one. */
 const AUTH_ERRORS = new Set([
   "authentication_failed",
   "oauth_org_not_allowed",
-  "account_on_hold",
   "verification_required",
-  "billing_error",
-  "cloud_credential_error",
 ]);
+
+/**
+ * The CLI's own words for a sign-in it can't use ("Login expired · Please run /login", "OAuth token
+ * revoked · Please run /login", "Not logged in"), for a result that carries no code.
+ * quirk: CLAUDE-094
+ */
+const AUTH_TEXT = /please run \/login|^not logged in\b/i;
 
 /**
  * The reason text of an error result: `result` if non-empty, else the string entries of
@@ -136,5 +141,6 @@ export function classifyFailure(result: Rec, ctx: FailureContext): TurnFailure {
   if (result.api_error_status === 401 || result.api_error_status === 403) {
     return { kind: "auth", message };
   }
+  if (AUTH_TEXT.test(message)) return { kind: "auth", message };
   return { kind: "unknown", message };
 }

@@ -1,10 +1,12 @@
 // The UI dev harness's accounts (M3.38): Claude and Codex each get a second sign-in, "Work", signed
 // in through Settings' own flow (the fake sign-in in account-slot.ts), and the user's own is called
 // "Personal". Claude's Personal is at its 5-hour limit (ui-engine.ts), and a thread on it stopped
-// there, so that thread offers to continue on Work. Nothing here moves a thread.
+// there, so that thread offers to continue on Work. Another of its threads stopped because the sign-in
+// was refused, so that one offers to sign in. Nothing here moves a thread.
 import type { engine } from "@mythra/core";
 import type { ProviderInfo } from "@mythra/protocol";
-import { limitTurn } from "./scripts.ts";
+import type { FakeTurn } from "@mythra/provider-kit";
+import { authTurn, limitTurn } from "./scripts.ts";
 import { askFirst, ok, poll, type Slots, until } from "./seed-kit.ts";
 
 interface Scene {
@@ -25,28 +27,51 @@ export async function seedAccounts(s: Scene): Promise<void> {
       name: "Work",
     });
     const signIn = { provider, accountId, cols: 100, rows: 24 };
-    const { terminalId } = await ok<{ terminalId: string }>(s.e, "accounts.signIn", signIn);
+    const { signInId } = await ok<{ signInId: string }>(s.e, "accounts.signIn", signIn);
     await until(`${provider}'s Work account signed in`, async () => {
       const p = (await s.e.snapshot("providers", {})).snapshot as { providers: ProviderInfo[] };
       const info = p.providers.find((x) => x.id === provider);
-      return info?.accounts?.find((a) => a.id === accountId)?.status === "ready";
+      const run = info?.signIns?.find((x) => x.id === signInId);
+      if (run?.state === "failed") throw new Error(`the sign-in failed: ${run.problem}`);
+      return run?.state === "done";
     });
-    await ok(s.e, "terminal.close", { terminalId });
+    await ok(s.e, "accounts.cancelSignIn", { signInId });
     s.log(`seeded: ${provider} account Work`);
   }
 
-  const opened = s.slots.claude.slot.next({ turns: [limitTurn(s.retryAt)] });
-  const title = "Write the 2.0 migration guide";
+  const guide = "Write the 2.0 migration guide";
+  const limited = await stopped(
+    s,
+    "claude",
+    limitTurn(s.retryAt),
+    guide,
+    "One section per breaking change.",
+  );
+  s.log(`seeded: ${guide} (stopped at a plan limit) ${limited}`);
+  const totals = "Round totals to the cent";
+  const refused = await stopped(s, "claude", authTurn(), totals, "Banker's rounding, please.");
+  s.log(`seeded: ${totals} (stopped at a refused sign-in) ${refused}`);
+}
+
+/** A thread whose only turn fails; returns its address. */
+async function stopped(
+  s: Scene,
+  provider: keyof Slots,
+  turn: FakeTurn,
+  title: string,
+  more: string,
+): Promise<string> {
+  const opened = s.slots[provider].slot.next({ turns: [turn] });
   const { threadId } = await ok<{ threadId: string }>(s.e, "thread.create", {
     projectId: s.projectId,
     title,
-    binding: askFirst(s, "claude"),
+    binding: askFirst(s, provider),
     checkout: { kind: "projectFolder" },
-    message: { text: `${title}. One section per breaking change.` },
+    message: { text: `${title}. ${more}` },
   });
   await opened;
   await poll(s.e, threadId, (t) => t.turns.some((x) => x.status === "failed"));
-  s.log(`seeded: ${title} (stopped at a plan limit) /projects/${s.projectId}/threads/${threadId}`);
+  return `/projects/${s.projectId}/threads/${threadId}`;
 }
 
 /** A settings command, against the settings' current revision. */

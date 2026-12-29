@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { ProviderInfo, Settings, Thread, Turn } from "@mythra/protocol";
 import { turn } from "@mythra/provider-kit";
 import { afterEach, expect, it } from "vitest";
+import { FAKE_HOME_ENV } from "./testing/fake-accounts.ts";
 import { BINDING, Harness, until } from "./testing/harness.ts";
 
 const TERMINAL = ["completed", "failed", "interrupted", "cancelled", "abandoned"];
@@ -107,6 +108,11 @@ it("runs an extra account from its own folder and resumes a session only on its 
   expect((await thread(onMain)).binding.account).toBeUndefined();
   expect((await thread(onWork)).binding.account).toBe(work.id);
   expect((await thread(onWork)).providerSession?.account).toBe(work.id);
+
+  // A sign-in lands where that account's sessions look: main's is given no folder at all (U2).
+  await engine().providers.signIns.prepare("codex", "main");
+  await engine().providers.signIns.prepare("codex", work.id);
+  expect(engine().signIn.envs.map((env) => env[FAKE_HOME_ENV])).toEqual([undefined, work.folder]);
 
   // A thread with a session doesn't change account by a binding change.
   const t = await thread(onMain);

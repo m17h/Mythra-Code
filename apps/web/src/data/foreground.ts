@@ -8,7 +8,7 @@ const OPENS_A_WINDOW: ReadonlySet<MethodName> = new Set<MethodName>([
   "host.openUrl",
   "host.openInEditor",
   "host.reveal",
-  // Both sign-ins open the provider's page in the browser.
+  // Both sign-ins open a page in the browser.
   "github.signIn",
   "accounts.signIn",
 ]);
