@@ -1,14 +1,18 @@
-// The sidebar's Usage figure (decisions/0017, F2). It read "$0.00 today" for everyone on a Claude or
+// The sidebar's Usage figure (decisions/0017, F2; 0025). It read "$0.00 today" for everyone on a Claude or
 // ChatGPT plan, whose work isn't billed by the token.
 import { describe, expect, it } from "vitest";
 import {
   API_SPEND_PIN,
   apiSpend,
+  automaticFigure,
+  creditsGroups,
   type FooterProvider,
-  footerFigure,
+  lineOf,
+  pinnedFigure,
+  pinOf,
   planGroups,
-  threadFigure,
 } from "./footer.ts";
+import type { Credits } from "./math.ts";
 import type { PoolLimit } from "./pooled.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -34,14 +38,15 @@ const says = (
   } = {},
 ) => {
   const providers = o.providers ?? [{ id: "claude" }, { id: "codex" }];
-  const groups = planGroups(limits, providers, o.show ?? "remaining", NOW);
-  const f = footerFigure(groups, o.usd ?? null, o.pinned ?? null);
-  if (f?.kind !== "plan") return f && `api ${f.usd}`;
+  const plans = planGroups(limits, providers, o.show ?? "remaining", NOW);
+  const reported = { plans, credits: [], usd: o.usd ?? null };
+  const f = pinnedFigure(reported, o.pinned ?? null) ?? automaticFigure(reported, null);
+  if (f?.kind !== "plan") return f && pinOf(f);
   const who = [f.group.provider, f.group.account].filter(Boolean).join(" ");
   return `${who} ${f.line.label} ${f.line.share.text}`;
 };
 
-describe("the sidebar's Usage figure", () => {
+describe("the sidebar's Usage figure, with no thread to follow", () => {
   it("counts only what an API key was billed as spend, never a plan's price or a $0", () => {
     expect(apiSpend({ billing: "subscription", estimatedCostUsd: 31.5 })).toBeNull();
     expect(apiSpend({ billing: "apiKey", estimatedCostUsd: 0 })).toBeNull();
@@ -58,7 +63,7 @@ describe("the sidebar's Usage figure", () => {
     expect(says(plans, { usd: 1.2 })).toBe("codex 5-hour 62% left");
     expect(says(plans, { show: "used" })).toBe("codex 5-hour 38% used");
     expect(says([claudeWeek, codexWeek], { usd: 1.2 })).toBe("claude Weekly 30% left");
-    expect(says([], { usd: 1.2 })).toBe("api 1.2");
+    expect(says([], { usd: 1.2 })).toBe(API_SPEND_PIN);
     expect(says([])).toBeNull();
     expect(says([limit("claude", "5h", null)])).toBeNull();
     expect(says([limit("claude", "5h", 100), codex5h])).toBe("claude 5-hour at limit");
@@ -66,7 +71,7 @@ describe("the sidebar's Usage figure", () => {
 
   it("is the pinned one while it's reported, else the default", () => {
     expect(says(plans, { pinned: "claude:weekly" })).toBe("claude Weekly 30% left");
-    expect(says(plans, { pinned: API_SPEND_PIN, usd: 1.2 })).toBe("api 1.2");
+    expect(says(plans, { pinned: API_SPEND_PIN, usd: 1.2 })).toBe(API_SPEND_PIN);
     expect(says(plans, { pinned: API_SPEND_PIN })).toBe("codex 5-hour 62% left");
     expect(says([codex5h, codexWeek], { pinned: "claude:weekly" })).toBe("codex 5-hour 62% left");
   });
@@ -85,38 +90,97 @@ describe("the sidebar's Usage figure", () => {
   });
 });
 
-describe("the figure in a thread", () => {
-  const inThread = (
-    provider: string,
+describe("the figure that follows a thread, or stays", () => {
+  const providers: FooterProvider[] = [
+    ...[{ id: "claude" }, { id: "codex" }, { id: "cursor" }],
+    { id: "openrouter", status: "ready", capabilities: { credits: true } },
+  ];
+  const left = (remainingUsd: number | null, more: Partial<Credits> = {}): Credits => ({
+    ...{ provider: "openrouter", remainingUsd, readAt: "2026-12-22T11:00:00Z", ...more },
+  });
+  const shows = (
+    on: string | null,
     o: {
       limits?: PoolLimit[];
+      credits?: Credits[];
       usd?: number;
       billing?: string;
       pinned?: string;
-      picked?: string;
+      show?: "remaining" | "used";
     } = {},
   ) => {
-    const groups = planGroups(o.limits ?? plans, [{ id: "claude" }, { id: "codex" }], "used", NOW);
-    const thread = { provider, billing: o.billing ?? "subscription" };
-    const f = threadFigure(groups, o.usd ?? null, thread, o.pinned ?? null, o.picked ?? null);
-    if (f.kind === "plan") return f.line.id;
-    return f.kind === "api" ? `api ${f.usd}` : `none ${f.provider}`;
+    const show = o.show ?? "remaining";
+    const reported = {
+      plans: planGroups(o.limits ?? plans, providers, show, NOW),
+      credits: creditsGroups(o.credits ?? [], providers, show),
+      usd: o.usd ?? null,
+    };
+    const followed = on === null ? null : { provider: on, billing: o.billing ?? "subscription" };
+    const f = pinnedFigure(reported, o.pinned ?? null) ?? automaticFigure(reported, followed);
+    if (!f) return f;
+    if (f.kind === "credits") return `${pinOf(f)} ${f.line.share.text}`;
+    return f.kind === "none" ? `none ${f.provider}` : pinOf(f);
   };
 
-  it("is its own provider's, unless the user picked another there", () => {
-    expect(inThread("codex")).toBe("codex:5h");
-    expect(inThread("claude")).toBe("claude:5h");
-    expect(inThread("codex", { pinned: "claude:weekly" })).toBe("codex:5h");
-    expect(inThread("claude", { pinned: "claude:weekly" })).toBe("claude:weekly");
-    expect(inThread("codex", { limits: [claude5h, codexWeek] })).toBe("codex:weekly");
-    expect(inThread("codex", { picked: "claude:weekly" })).toBe("claude:weekly");
+  it("is the followed provider's 5-hour limit, else weekly, else monthly", () => {
+    const month = limit("cursor", "monthly", 90);
+    expect(shows("codex")).toBe("codex:5h");
+    expect(shows("codex", { limits: [claude5h, codexWeek] })).toBe("codex:weekly");
+    expect(shows("cursor", { limits: [...plans, month] })).toBe("cursor:monthly");
+    // Another window is for the Usage page, not for the row.
+    const api = limit("cursor", "monthly API", 95);
+    expect(shows("cursor", { limits: [...plans, api] })).toBe("none cursor");
+    // Nothing followed yet: a month, however full, comes after a week and 5 hours.
+    expect(shows(null, { limits: [month, claudeWeek] })).toBe("claude:weekly");
+    expect(shows(null, { limits: [month] })).toBe("cursor:monthly");
+  });
+
+  it("stays on the pinned line in any thread, and follows again only while it isn't reported", () => {
+    expect(shows("codex", { pinned: "claude:weekly" })).toBe("claude:weekly");
+    expect(shows("codex", { pinned: API_SPEND_PIN, usd: 1.2 })).toBe(API_SPEND_PIN);
+    const pinned = "credits/openrouter";
+    expect(shows("codex", { pinned, credits: [left(4.2)] })).toBe("credits/openrouter $4.20 left");
+    expect(shows("codex", { pinned })).toBe("codex:5h");
+    expect(shows("codex", { pinned: "claude:weekly", limits: [codexWeek] })).toBe("codex:weekly");
+  });
+
+  it("shows credits before API spend, says a failed read failed, and waits for the first", () => {
+    const key = { billing: "apiKey", usd: 1.2 };
+    const of20 = { totalUsd: 20 };
+    const credits = [left(4.2, of20)];
+    expect(shows("openrouter", { ...key, credits })).toBe("credits/openrouter $4.20 left");
+    expect(shows("openrouter", { ...key, credits, show: "used" })).toBe(
+      "credits/openrouter $15.80 used",
+    );
+    expect(shows("openrouter", { ...key, credits: [left(0, of20)] })).toBe(
+      "credits/openrouter none left",
+    );
+    expect(shows("openrouter", { ...key, credits: [left(null)] })).toBe(
+      "credits/openrouter unavailable",
+    );
+    // Not read yet isn't "none", nor API spend for a moment.
+    expect(shows("openrouter", key)).toBeUndefined();
   });
 
   it("says there's no plan usage, never another provider's or $0", () => {
     const limits = [claude5h, claudeWeek];
-    expect(inThread("codex", { limits })).toBe("none codex");
-    expect(inThread("codex", { limits, usd: 1.2 })).toBe("none codex");
-    expect(inThread("codex", { limits, billing: "apiKey" })).toBe("none codex");
-    expect(inThread("codex", { limits, billing: "apiKey", usd: 1.2 })).toBe("api 1.2");
+    expect(shows("codex", { limits })).toBe("none codex");
+    expect(shows("codex", { limits, usd: 1.2 })).toBe("none codex");
+    expect(shows("codex", { limits, billing: "apiKey" })).toBe("none codex");
+    expect(shows("codex", { limits, billing: "apiKey", usd: 1.2 })).toBe(API_SPEND_PIN);
+  });
+
+  it("follows the thread the user started, however deep the sub-agent", () => {
+    const child = (parentThreadId: string) => ({ lineage: { kind: "child", parentThreadId } });
+    const root = { lineage: { kind: "root" } };
+    const threads = new Map([
+      ["root", root],
+      ["child", child("root")],
+      ["nested", child("child")],
+      ["early", child("not-here-yet")],
+    ]);
+    expect(lineOf(threads, "root").at(-1)).toBe("root");
+    expect(lineOf(threads, "nested").at(-1)).toBe("root");
+    expect(lineOf(threads, "early").at(-1)).toBe("not-here-yet");
   });
 });

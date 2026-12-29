@@ -144,6 +144,7 @@ export class UsageFeature {
   /** Detection was published: who bills what may have changed (a switch back to a sign-in). */
   providersChanged(): void {
     this.#limits.providersChanged();
+    this.#credits.providersChanged();
   }
 
   /** The user signed an account in (U2): its limits are read now, however fresh the last ones. */
@@ -211,6 +212,7 @@ export class UsageFeature {
     // Provider-reported plan limits: the last known, at once; a read over a minute old follows.
     this.#limits.refresh();
     const limits = this.#limits.list();
+    this.#credits.topicOpened();
     const credits = this.#credits.list();
     return {
       snapshot: { summary, budgets: this.#budgets, limits, credits },

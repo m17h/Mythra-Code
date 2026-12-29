@@ -174,8 +174,9 @@ The script's `--live` mode records the same turn against OpenRouter with a key f
   both: the account's balance is `total_credits - total_usage`, a key limit's remainder is
   `limit_remaining`, and the lower is shown, with which one it is. `/key` must answer, or the read
   fails and the Usage page says "Credits unavailable", never an older number. The engine reads them
-  when the Usage page opens, after each turn on OpenRouter ends, and after the key changes, one read
-  at a time and never on a timer. The key never reaches a message, a log line or an event.
+  when a window opens (the sidebar shows them; not again within a minute), when the Usage page opens,
+  when OpenRouter becomes ready, after each turn on it ends, and after the key changes, one read at a
+  time and never on a timer. The key never reaches a message, a log line or an event.
 - Proof: `key-credits.test.ts` against a loopback stand-in: a 401; a 403 while a kept list answers;
   an accepted key and a `/key` outage, both still ready; the credits bounded by the account, by the
   key, by whichever is lower, with `/credits` refused, and with `/key` down or refusing.

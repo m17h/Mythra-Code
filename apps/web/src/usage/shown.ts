@@ -85,6 +85,13 @@ export function creditsShare(c: Credits, show: UsageShow): Share {
     : { text: `${formatUsd(left)} left of ${formatUsd(total)}`, fill: 100 - usedPct, near: empty };
 }
 
+/** What the credits are: the key's own spending limit, when that's the lower one, or the balance. */
+export const creditsLabel = (c: Credits) => (c.bound === "key" ? "Key limit" : "Credits");
+
+/** When a key's own limit starts over: "resets monthly". */
+export const creditsReset = (c: Credits): string | null =>
+  c.bound === "key" && c.resets ? `resets ${c.resets}` : null;
+
 /** A budget's headroom where only what's left is known (a launch prompt), unless its budget is. */
 export function headroomText(
   remainingUsd: number,

@@ -1,6 +1,6 @@
-// The credits left on a provider's key, on the `usage` topic (M3.34): read when the Usage page asks
-// and after each turn on that provider ends, never for another provider's turn and never before
-// anything asks; asks during a read share one more read, so the number shown is never older than
+// The credits left on a provider's key, on the `usage` topic (M3.34): read when the topic opens (the
+// sidebar shows them, 0025), when the Usage page asks and after each turn on that provider ends, never
+// for another provider's turn and never before anything asks; asks during a read share one more read, so the number shown is never older than
 // the last ask; a failed read says "unavailable" (null) and never keeps the last number.
 import type { ProviderCredits, ThreadSnapshot } from "@mythra/protocol";
 import type { CreditsReport } from "@mythra/provider-kit";
@@ -38,17 +38,15 @@ async function turnDone(f: FeatureHarness, threadId: string): Promise<void> {
 }
 
 describe("credits on the usage topic", () => {
-  it("are read when the Usage page asks, and asks during a read share one more read", async () => {
+  it("are read when the topic opens and when asked, and asks during a read share one more", async () => {
     const c = heldCredits();
     const f = await FeatureHarness.start({ credits: c.source });
     h = f;
     // The UI finds them by capability: only the provider with a credits source has one.
     expect(f.host.ports.providers.info("codex")?.capabilities.credits).toBe(true);
     expect(f.host.ports.providers.info("claude")?.capabilities.credits).toBeUndefined();
-    expect(await shown(f)).toEqual([]);
     expect(c.reads).toHaveLength(0);
-
-    await f.ok("usage.refreshCredits", {});
+    expect(await shown(f)).toEqual([]);
     await until(() => c.reads.length === 1);
     await f.ok("usage.refreshCredits", {});
     await f.ok("usage.refreshCredits", {});
@@ -63,6 +61,7 @@ describe("credits on the usage topic", () => {
       resets: "monthly",
       readAt: expect.any(String),
     });
+    // Another window opened the topic each time `shown` looked: what's fresh isn't read again.
     expect(c.reads).toHaveLength(2);
   });
 

@@ -10,9 +10,6 @@ type Project = EntityOf<"project">;
 export const NO_PROJECT_TOOLS =
   "Chats have no project, so Run, the terminal, checks and worktrees aren't here. Add a project to use them.";
 
-/** The same, short, beside a new chat's composer. */
-export const CHAT_NOTE = "Run, checks and worktrees need a project";
-
 /** Why the palette's Run, terminal and drawer actions are off in a chat (one line in its footer). */
 export const CHAT_NO_RUN = "Chats have no Run or terminal";
 

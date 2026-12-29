@@ -25,6 +25,8 @@ import {
   ageText,
   budgetShare,
   byWindow,
+  creditsLabel,
+  creditsReset,
   creditsShare,
   resetText,
   type Share,
@@ -101,13 +103,12 @@ function pooledLines(pooled: readonly Pooled[], of: number, show: UsageShow, now
 }
 
 function creditsLine(c: Credits, show: UsageShow): Line {
-  const resets = c.bound === "key" && c.resets ? `resets ${c.resets}` : null;
   const empty = c.remainingUsd !== null && c.remainingUsd <= 0;
   return {
     key: "credits",
-    label: c.bound === "key" ? "Key limit" : "Credits",
+    label: creditsLabel(c),
     share: creditsShare(c, show),
-    detail: empty ? "New paid runs can't start" : resets,
+    detail: empty ? "New paid runs can't start" : creditsReset(c),
     urgent: empty,
   };
 }

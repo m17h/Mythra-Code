@@ -15,6 +15,7 @@ import { useCapability } from "../thread-about/data.ts";
 import { Box } from "./Box.tsx";
 import { unavailable } from "./binding.ts";
 import styles from "./Composer.module.css";
+import { useSayComposing } from "./composing.ts";
 import { BindingChips, useNewBinding } from "./NewBinding.tsx";
 import { Note, Notices, SendButton, Thumbs, UploadFailed } from "./parts.tsx";
 import { SignedOutNote, signedOut } from "./SignedOutNote.tsx";
@@ -48,6 +49,7 @@ export function NewThreadComposer({
   const connection = useSelector(selectConnection);
   const choice = useNewBinding(project);
   const { provider, binding } = choice;
+  useSayComposing(choice);
   const canCreate = useCanCall(project ? "thread.create" : "chat.create");
   const chats = useCapability("chats");
   const fileMentions = useCapability("fileMentions");

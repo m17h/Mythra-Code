@@ -1,8 +1,8 @@
-// The sidebar's Usage row (decisions/0017, F2): the figure at its end, and the card that opens over it
-// on hover or keyboard focus. The card lists each signed-in plan's 5-hour and weekly limits and
-// today's API spend; pressing one pins it to the row, pressing it again unpins it. In a thread the row
-// follows the thread's provider, and a press picks for that thread only (followed.ts). Tab goes from the
-// row into the card and on to the next row; Esc closes it. A press on the row opens the Usage page.
+// The sidebar's Usage row (decisions/0025): the figure at its end, and the card that opens over it on
+// hover or keyboard focus. The row follows the model the user is working with (followed.ts), or stays on
+// the line they pinned: the pin is the one stored value, and none means automatic. The card has the
+// switch between the two, then a line per limit, credit and spend to pin. Tab goes from the row into the
+// card and on to the next row; Esc closes it. A press on the row opens the Usage page.
 import {
   type FocusEvent,
   type KeyboardEvent,
@@ -19,45 +19,57 @@ import { useMinute } from "../frame/clock.ts";
 import { readNumber } from "../theme/tokens.ts";
 import { useRefreshLimits, useUsage, useUsagePin, useUsageShow } from "./data.ts";
 import { useFollowed } from "./followed.ts";
-import { apiSpend, type Figure, footerFigure, planGroups, threadFigure } from "./footer.ts";
+import {
+  apiSpend,
+  automaticFigure,
+  creditsGroups,
+  type Figure,
+  pinnedFigure,
+  pinOf,
+  planGroups,
+  type Reported,
+} from "./footer.ts";
 import { formatUsd } from "./math.ts";
-import { UsageCard } from "./UsageCard.tsx";
+import { type CardPin, UsageCard } from "./UsageCard.tsx";
 import s from "./UsageFooter.module.css";
 
 /** Time to cross the gap between the row and the card. */
 const LEAVE_MS = 160;
 
 export function UsageFooter({ children }: { children: (figure: ReactNode) => ReactNode }) {
-  const { summary, limits } = useUsage();
+  const { summary, limits, credits } = useUsage();
   const { providers } = useProviders();
   const { show } = useUsageShow();
   const saved = useUsagePin();
-  const { thread, loading, picked, pick } = useFollowed();
+  const { followed, loading } = useFollowed();
   const now = useMinute();
-  const groups = useMemo(() => {
-    const list = [...providers.values()].map((p) => ({ id: String(p.id), accounts: p.accounts }));
-    return planGroups(limits, list, show, now);
-  }, [limits, providers, show, now]);
   const usd = apiSpend(summary?.today);
+  const reported = useMemo((): Reported => {
+    const list = [...providers.values()].map((p) => ({ ...p, id: String(p.id) }));
+    const plans = planGroups(limits, list, show, now);
+    return { plans, credits: creditsGroups(credits, list, show), usd };
+  }, [limits, credits, providers, show, now, usd]);
   const last = useRef<Figure | null>(null);
-  const figure = loading
-    ? last.current
-    : // Before the first figures arrive, a provider without any isn't known to have none.
-      thread && summary
-      ? threadFigure(groups, usd, thread, saved.pinned, picked)
-      : footerFigure(groups, usd, saved.pinned);
+  const pinned = pinnedFigure(reported, saved.pinned);
+  // Before the first figures arrive, a provider without any isn't known to have none.
+  const automatic = loading || !summary ? undefined : automaticFigure(reported, followed);
+  // Not known yet: the row keeps what it shows.
+  const figure = pinned ?? (automatic === undefined ? last.current : automatic);
   useEffect(() => {
     last.current = figure;
   }, [figure]);
-  const pin = pick
-    ? { pinned: picked, pin: pick, disabled: false, error: undefined, here: true }
-    : { ...saved, here: false };
+  const pin: CardPin = {
+    ...saved,
+    reported: pinned !== null,
+    // What the row shows; when that's "No plan usage", what it would with nothing to follow.
+    stay: () => saved.pin(pinOf(figure) ?? pinOf(automaticFigure(reported, null))),
+  };
 
   const row = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
   const [wanted, setWanted] = useState(false);
-  const open = wanted && (groups.length > 0 || usd !== null);
+  const open = wanted && pinOf(automaticFigure(reported, null)) !== null;
   useRefreshLimits(open);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -124,8 +136,7 @@ export function UsageFooter({ children }: { children: (figure: ReactNode) => Rea
         open={open}
         box={card}
         opener={row}
-        groups={groups}
-        usd={usd}
+        reported={reported}
         providers={providers}
         now={now}
         pin={pin}
@@ -136,10 +147,9 @@ export function UsageFooter({ children }: { children: (figure: ReactNode) => Rea
 }
 
 /** Another figure fades in; the same one with a new number doesn't. */
-const figureKey = (f: Figure) =>
-  f.kind === "plan" ? f.line.id : f.kind === "none" ? `none:${f.provider}` : f.kind;
+const figureKey = (f: Figure) => (f.kind === "none" ? `none:${f.provider}` : (pinOf(f) ?? ""));
 
-/** "[logo] 5-hour · 62% left". With several accounts, the account's name, which is cut before the figure. */
+/** "[logo] 5-hour · 62% left", "[logo] $4.20 left". With several accounts, the account's name, which is cut before the figure. */
 function FigureText({
   figure,
   providers,
@@ -150,7 +160,7 @@ function FigureText({
   if (figure.kind === "api") {
     return <span className={s.figure}>API · {formatUsd(figure.usd)} today</span>;
   }
-  const id = figure.kind === "none" ? figure.provider : figure.group.provider;
+  const id = figure.kind === "plan" ? figure.group.provider : figure.provider;
   const provider = [...providers.values()].find((p) => p.id === id);
   if (figure.kind === "none") {
     return (
@@ -158,6 +168,20 @@ function FigureText({
         <ProviderLogo provider={provider} size={12} />
         <span className={s.account}>
           No plan usage<span className={s.hidden}> for {providerName(provider)}</span>
+        </span>
+      </span>
+    );
+  }
+  if (figure.kind === "credits") {
+    const { line, known } = figure;
+    return (
+      <span className={s.figure}>
+        <ProviderLogo provider={provider} size={12} />
+        <span className={s.hidden}>{providerName(provider)} </span>
+        <span className={s.value}>
+          {/* Dollars say what they are; a word on its own doesn't. */}
+          <span className={known ? s.hidden : undefined}>{line.label} </span>
+          {line.share.text}
         </span>
       </span>
     );
