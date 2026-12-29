@@ -80,9 +80,10 @@ export interface FeatureHost {
   ): Promise<{ receipts: Receipt[]; checkRuns: CheckRun[] }>;
   /**
    * The provider's program changed: idle sessions on it close, and every other thread's next turn
-   * opens a new one, so it runs the program as it is then. Running turns go on.
+   * opens a new one, so it runs the program as it is then. Running turns go on. With `account`, its
+   * sign-in changed: the same for that account's sessions alone.
    */
-  renewSessions(providers: readonly ProviderId[]): Promise<void>;
+  renewSessions(providers: readonly ProviderId[], account?: string): Promise<void>;
   /** The thread's checks settled (followups.md §4.3); call after the results committed. */
   checksSettled(threadId: ThreadId, passed: boolean): void;
   log(message: string, err?: unknown): void;
@@ -306,7 +307,7 @@ export interface FeaturePorts {
   reviews: FeaturePort;
   runSessions: FeaturePort;
   terminal: FeaturePort;
-  /** Signing extra Claude and Codex accounts in (`accounts.signIn`, M3.38). */
+  /** Signing in to a provider (`accounts.signIn`, U2). */
   accounts: FeaturePort;
   voice: FeaturePort;
   usage: UsagePort;

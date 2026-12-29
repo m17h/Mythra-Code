@@ -1,7 +1,13 @@
 // The engine core: owns the store, the publish bus, the thread actors and the global lane, and
 // commits every transaction. Changes are published only after their transaction commits, and the
 // transaction's after-commit hooks (provider I/O, timers, wake-ups) run only then.
-import type { HostId, ThreadId } from "@mythra/protocol";
+import {
+  type Binding,
+  type HostId,
+  MAIN_ACCOUNT,
+  ProviderId,
+  type ThreadId,
+} from "@mythra/protocol";
 import type { LiveTrees } from "../evidence/live-trees.ts";
 import { withFreshness } from "../evidence/read.ts";
 import type { Store, TransactionResult } from "../store/store.ts";
@@ -15,7 +21,7 @@ import { PublishBus } from "./publish.ts";
 import { loadSettings, type WorktreeRoots } from "./rows.ts";
 import { readTopic } from "./snapshots.ts";
 import { iso, Mailbox } from "./support.ts";
-import { putSettings, type Tx } from "./tx.ts";
+import { putSettings, Tx } from "./tx.ts";
 
 export type EngineState = "ready" | "draining" | "stopped";
 
@@ -160,6 +166,38 @@ export class EngineCore implements ActorHost {
     for (const threadId of set) this.actor(threadId).kick();
   }
 
+  /**
+   * The `providers` topic hears the last detection, queued turns retry T2, and the usage feature
+   * learns who bills what now (plan limits, M3.37).
+   */
+  async publishProviders(): Promise<void> {
+    const tx = new Tx();
+    for (const id of ProviderId.options) {
+      const value = this.ports.providers.info(id);
+      if (value) tx.change({ op: "upsert", ref: { type: "provider", id }, value }, ["providers"]);
+    }
+    await this.commit(tx);
+    this.ports.features.usage.providersChanged?.();
+    const rows = await this.store.all<{ id: ThreadId }>(
+      "SELECT thread_id AS id FROM turns WHERE status = 'queued'",
+    );
+    for (const { id } of rows) this.actor(id).kick();
+  }
+
+  /**
+   * A provider refused a sign-in during a turn: it's looked at again, so Settings and the composer
+   * say what the turn found out. Nothing is signed in or sent by that.
+   */
+  signInRefused({ provider, billing, account }: Binding): void {
+    if (billing !== "subscription") return;
+    const { accounts, refresh } = this.ports.providers;
+    void (async () => {
+      if (account && account !== MAIN_ACCOUNT) await accounts?.refresh(provider, account);
+      else await refresh?.(provider);
+      if (!this.#halted) await this.publishProviders();
+    })().catch((err) => this.log("looking at a refused sign-in failed", err));
+  }
+
   /** What feature ports get to write and publish outside a command (ports.ts). */
   featureHost(): FeatureHost {
     return {
@@ -177,9 +215,9 @@ export class EngineCore implements ActorHost {
       lease: (req) => featureLease(this, req),
       thread: async (threadId, fn) => (await this.actor(threadId).step(fn)).value,
       withFreshness: (threadId, r) => withFreshness(this, threadId, r),
-      renewSessions: async (providers) => {
+      renewSessions: async (providers, account) => {
         const actors = [...this.#actors.values()];
-        await Promise.all(actors.map((a) => a.runner.renew(providers)));
+        await Promise.all(actors.map((a) => a.runner.renew(providers, account)));
       },
       checksSettled: (threadId, passed) =>
         this.ports.features.delegation.checksSettled?.({ threadId, passed }),

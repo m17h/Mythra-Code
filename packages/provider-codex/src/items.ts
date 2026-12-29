@@ -198,6 +198,14 @@ export class SummaryParts {
   }
 }
 
+/**
+ * Codex's own words for a sign-in it can't use any more ("Your access token could not be refreshed
+ * because your refresh token was already used. Please log out and sign in again."), which can come
+ * without a code. quirk: CODEX-085
+ */
+const SIGNED_OUT_TEXT =
+  /access token could not be refreshed|please (?:log out and )?sign in again|^unexpected status 401\b/i;
+
 /** Classifies a failed turn's error; `other` is the kind of one Codex gives no known code. */
 export function turnFailure(
   error: unknown,
@@ -208,11 +216,14 @@ export function turnFailure(
   const message = str(e.message) ?? fallback;
   const info = e.codexErrorInfo;
   const code = typeof info === "string" ? info : isObject(info) ? (Object.keys(info)[0] ?? "") : "";
+  // A request refused with a 401 names how it was sent instead, with the HTTP status inside.
+  const detail = isObject(info) ? info[code] : undefined;
+  const refused = isObject(detail) && detail.httpStatusCode === 401;
   const kind: TurnFailure["kind"] = /usageLimit|SpendLimit|sessionBudget|rateLimitExceeded/.test(
     code,
   )
     ? "usageLimit"
-    : code === "unauthorized"
+    : code === "unauthorized" || refused || SIGNED_OUT_TEXT.test(message)
       ? "auth"
       : other;
   return { kind, message };

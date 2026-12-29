@@ -841,6 +841,26 @@ Rules:
 - The board shows the file as the project folder has it, uncommitted edits included. Without Git it can
   be read but nothing can be sent. A chat has no plans.
 
+### 2.24 Signing in to a provider [U2]
+
+Claude Code, Codex and Cursor each have a sign-in of their own. Mythra runs that sign-in for the user, for
+their own account and for an extra one alike (decisions/0024). It never sees a password, never signs out, never
+uses an API-key login, and never changes who pays.
+
+- **Only the user's click starts one:** **Sign in** on a provider that's signed out (Settings › Providers and
+  setup), under a message that stopped because the provider refused the sign-in, and under the message box while
+  its account is signed out. **Sign in again…** is on every account in Settings, also one that looks ready.
+- **One dialog shows it.** The click opens the browser; the dialog waits and then says who is signed in. The
+  login's terminal, or its link, is folded behind "Browser didn't open?" and opens by itself only when the login
+  needs the user or failed.
+- **"Signed in" means this sign-in finished:** the provider's login ended well, and a fresh check agrees.
+- **Cancel, a failure or 10 minutes without an answer change nothing.** The sign-in there was stays, and the
+  dialog says so.
+- **Afterwards** the next message uses the new sign-in, without a restart. A run that's working finishes on the one
+  it started with. Plan limits and models are read again.
+- **A message that stopped on a refused sign-in isn't sent again by itself.** Messages still waiting in the queue go
+  once the provider is ready, as always.
+
 ## 3. Alpha 1 scope
 
 Windows only, installed as `com.mythra.code.beta` next to 1.x.

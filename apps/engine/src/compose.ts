@@ -118,8 +118,8 @@ interface FeatureContext {
   providerKeyChanged: (provider: ProviderId) => Promise<void>;
   /** Re-detects a provider after an update of its program (Settings › Updates). */
   programChanged: (provider: ProviderId) => Promise<void>;
-  /** Re-detects one extra account after its sign-in ended (M3.38). */
-  accountChanged: (provider: ProviderId, accountId: string) => Promise<void>;
+  /** Publishes the providers after an account was detected again (its sign-in ended, U2). */
+  providersChanged: () => Promise<void>;
 }
 
 export interface ComposedEngine {
@@ -205,7 +205,9 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
   const providers = core.createAdapterProviderPort({
     adapters,
     launcher,
-    env: buildProviderEnv({ parent: process.env }),
+    // The user's own config folders, when they set them: detection and sign-in follow them, so
+    // sessions do too. quirk: CLAUDE-008, CODEX-047
+    env: buildProviderEnv({ parent: process.env, allow: ["CLAUDE_CONFIG_DIR", "CODEX_HOME"] }),
     accountsRoot: o.paths.accounts,
     minVersion: {
       claude: MIN_CLAUDE_VERSION,
@@ -232,10 +234,6 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
       };
       const keyChanged = () => refresh("openrouter");
       const providerKeyChanged = (provider: ProviderId) => refresh(provider);
-      const accountChanged = async (provider: ProviderId, accountId: string) => {
-        await providers.accounts.refresh(provider, accountId);
-        await engine.providersChanged();
-      };
       const features = {
         engineControl: engineControl({ drain: (mode) => lifecycle?.drain(mode), refresh }),
         ...(typeof o.features === "function"
@@ -249,7 +247,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
               keyChanged,
               providerKeyChanged,
               programChanged: refresh,
-              accountChanged,
+              providersChanged: () => engine.providersChanged(),
             })
           : o.features),
       };

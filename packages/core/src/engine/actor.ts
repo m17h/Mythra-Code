@@ -3,6 +3,7 @@
 // snapshot, runs the lifecycle reducers, and commits one transaction. Effects with I/O run after
 // the commit, through the runner.
 import type {
+  Binding,
   HostId,
   ItemId,
   Principal,
@@ -56,6 +57,8 @@ export interface ActorHost {
   gateOpen(): boolean;
   waitForLease(identity: string, threadId: ThreadId): void;
   wakeLeaseWaiters(identity: string): void;
+  /** A turn ended because its provider refused the sign-in it ran on. */
+  signInRefused(binding: Binding): void;
   log(message: string, err?: unknown): void;
 }
 
@@ -205,6 +208,9 @@ export class ThreadActor implements ActorIo {
   }
 
   workEnded(ended: WorkEnded): void {
+    if ("turn" in ended && ended.turn.error?.kind === "auth") {
+      this.#host.signInRefused(ended.turn.binding);
+    }
     this.#post((s) => announceFinished(this.store, s, ended));
   }
 

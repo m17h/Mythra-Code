@@ -10,7 +10,6 @@ import {
   type Settings,
   type ThreadId,
 } from "@mythra/protocol";
-import { publishProviders } from "../billing-choice.ts";
 import type { EngineCore } from "../core.ts";
 import { checkRev, EngineError, invalidState } from "../errors.ts";
 import { accountLists } from "../provider-accounts.ts";
@@ -70,7 +69,7 @@ function applied(core: EngineCore, tx: Tx, next: Settings, provider: ProviderId,
     core.ports.providers.accounts?.set(accountLists(next));
     void (async () => {
       if (detect) await core.ports.providers.accounts?.refresh(provider, detect);
-      await publishProviders(core);
+      await core.publishProviders();
     })().catch((err) => core.log("accounts: publishing a change failed", err));
   });
 }
@@ -167,7 +166,7 @@ export const accountHandlers: HandlerTable = {
         void accounts
           .remove(a.provider, a.accountId)
           .catch((err) => core.log("accounts: deleting a removed account's folder failed", err))
-          .then(() => publishProviders(core))
+          .then(() => core.publishProviders())
           .catch((err) => core.log("accounts: publishing a removal failed", err));
       });
     }),

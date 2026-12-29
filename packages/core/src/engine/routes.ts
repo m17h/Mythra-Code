@@ -16,8 +16,9 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   ["runSession.", "runSessions"],
   ["output.", "runSessions"],
   ["terminal.", "terminal"],
-  // The sign-in terminal; the rest of `accounts.*` and `thread.continueOnAccount` are core's.
+  // Signing in; the rest of `accounts.*` and `thread.continueOnAccount` are core's.
   ["accounts.signIn", "accounts"],
+  ["accounts.cancelSignIn", "accounts"],
   ["voice.", "voice"],
   ["usage.history", "usageHistory"],
   ["usage.", "usage"],

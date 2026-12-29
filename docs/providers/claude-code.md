@@ -226,24 +226,28 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Source: T3 `provider/Drivers/ClaudeHome.ts:37-50`, T3 `docs/user/providers-claude.md` ("Multiple accounts").
 
 ### CLAUDE-009 — Subscription sign-in flow
-- Status: active (M3.38: extra accounts sign in from Settings)
-- Seen in: 1.x 1.37.3; T3 f04f0d90; 2.0 live check on the PC (M3.38), CLI 2.1.346
+- Status: active (M3.38 extra accounts; U2 the user's own sign-in too)
+- Seen in: 1.x 1.37.3; T3 f04f0d90; 2.0 checks on the PC, CLI 2.1.346 (M3.38) and 2.1.357 (U2)
 - Symptom: `claude auth login` is interactive. On Windows a GUI process has no console, so the CLI's
-  prompts and diagnostics are invisible unless it gets one. The browser flow can hang forever: with a
-  fresh `CLAUDE_CONFIG_DIR` the CLI opens the browser, prints the link, and waits at "Paste code here
-  if prompted >". Billing must not change during the flow.
-- Handling: 2.0 signs in only extra accounts (decisions/0013), each in a folder of its own
-  (`CLAUDE_CONFIG_DIR`, CLAUDE-008), so the flow can't reach the user's own sign-in or the billing
-  choice, and it is offered whatever that choice is. It runs `claude --setting-sources "" auth login
-  --claudeai` (never `--console`) with the provider env in a pty the user sees in Settings, which
-  takes the browser flow or a pasted code; Cancel closes it, and one nobody finishes is asked to stop
-  (Ctrl+C) after 10 minutes. When it exits, the account is detected again from its own folder, so no
-  probe taken during the login decides it. 1.x used a 300 s deadline and held the billing write
-  lock; T3 sets `BROWSER=true` and pipes a pasted code to stdin.
-- Proof: `packages/provider-claude/src/accounts.test.ts` (the arguments); live check 2026-12-21 with
-  CLI 2.1.346: started in a throwaway folder, waiting for the browser, then cancelled; no sign-in
+  prompts and diagnostics are invisible unless it gets one. The browser flow can hang forever: the CLI
+  opens the browser, prints the link, and waits at "Paste code here if prompted >". Billing must not
+  change during the flow.
+- Handling: Mythra runs `claude --setting-sources "" auth login --claudeai` (never `--console`, never a
+  logout) in a pty with the environment that sign-in's sessions get. An extra account's has its
+  `CLAUDE_CONFIG_DIR` (CLAUDE-008). The user's own has none unless the user set it: naming the default
+  folder moves `.claude.json` and the macOS keychain entry. The pty's text is folded behind "Browser
+  didn't open?", where a code can be pasted. The sign-in is offered whatever pays, and changes nothing
+  about it. It counts as done only when the login exited with 0 and a detection made after that says
+  ready: an account that was fine all along proves nothing. Cancel closes the pty, and one nobody
+  finishes stops after 10 minutes. The CLI writes its credentials only at the end, so either leaves the
+  sign-in there was. 1.x used a 300 s deadline and held the billing write lock; T3 sets `BROWSER=true`
+  and pipes a pasted code to stdin.
+- Proof: `packages/provider-claude/src/sign-in.test.ts` (arguments and environment);
+  `apps/engine/src/features/account-signin.test.ts` (done, failed, cancelled). Live check 2026-12-29 with
+  CLI 2.1.357 in a throwaway `CLAUDE_CONFIG_DIR` with made-up credentials and no browser: it printed the
+  link, refused a wrong code, and after Ctrl+C (exit 130) the credentials were unchanged. No sign-in was
   completed.
-- Last known versions: CLI 2.1.346.
+- Last known versions: CLI 2.1.357.
 - Removal condition: if the SDK gains a login API.
 - Source: 1x `src-tauri/src/lib.rs:7234-7300`, `src-tauri/src/process_launch.rs:28-46`;
   T3 `provider/ClaudeAuth.ts:24-30`, `ClaudeAuth.ts:176-240`.
@@ -1766,3 +1770,18 @@ or Linux; Mythra doesn't set or read it, so it never claims one.
 - Last known versions: CLI 2.1.357
 - Removal condition: Claude Code keeps a session's permissions across a resume.
 - Source: `packages/provider-claude/src/session-grants.ts`
+
+### CLAUDE-094 — A sign-in that ended says so only in words
+- Status: active
+- Seen in: CLI 2.1.357 (texts read in the program; not seen live)
+- Symptom: When the sign-in expires or is revoked, a run ends with "Login expired · Please run /login", "OAuth token
+  revoked · Please run /login" or "Not logged in · Please run /login". Without an error code or an HTTP status beside
+  it, that was a failure like any other, and `/login` means nothing in Mythra.
+- Handling: A failed result whose text asks for `/login`, or begins with "Not logged in", ends the turn with the kind
+  `auth`, as the codes `authentication_failed`, `oauth_org_not_allowed` and `verification_required` and a 401 or 403 do.
+  The thread then offers **Sign in**. What signing in can't fix (`billing_error`, `account_on_hold`,
+  `cloud_credential_error`) isn't `auth`.
+- Proof: `packages/provider-claude/src/sign-in.test.ts`, with the CLI's texts.
+- Last known versions: CLI 2.1.357
+- Removal condition: Claude Code always gives such a result an error code.
+- Source: `packages/provider-claude/src/usage.ts` (`classifyFailure`)

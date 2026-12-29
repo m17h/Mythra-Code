@@ -662,10 +662,15 @@ interface Commands {
   "accounts.setDefault": { args: { provider: ProviderId; accountId: AccountId }; result: {} };             // settings req host
   "accounts.remove":    { args: { provider: ProviderId; accountId: AccountId }; result: {} };             // settings req host
                           // deletes the account's folder and nothing it links to; INVALID_STATE {state:"busy"} while a turn runs on it
-  // The provider's own subscription sign-in for an extra account (never an API-key login), in a terminal
-  // driven like terminal.open's; the account is detected again when it exits. Mythra never sees a password.
+  // The provider's own subscription sign-in (never an API-key login), for the user's own ("main") or an
+  // extra account, where Capabilities.signIn is set. It answers at once; how it goes is in
+  // ProviderInfo.signIns. One waits per provider: a new one ends the one before. INVALID_STATE
+  // {state:"checking"} while the last one is still being checked. Mythra never sees a password.
   "accounts.signIn":    { args: { provider: ProviderId; accountId: AccountId; cols: number; rows: number };     // —      —    host
-                          result: { terminalId: TerminalId; outputId: OutputId } };
+                          result: { signInId: TerminalId } };
+  // Ends one that waits, which leaves the sign-in there was, or puts away one that failed. No effect on
+  // one that's being checked, is done, or is gone.
+  "accounts.cancelSignIn": { args: { signInId: TerminalId }; result: {} };                            // —      —    host
   "relay.syncNow":      { args: {}; result: { exitCode: number; report: string } };                   // —      —    host
   "relay.dismissHint":  { args: {}; result: {} };                                                     // settings opt host
 
@@ -827,13 +832,26 @@ interface ProviderInfo {
   apiKey?: ProviderKeyInfo; // a key Mythra keeps in the OS keychain; set with providers.setKey/clearKey
   billingOptions?: BillingOptions; // the user chooses who pays: their sign-in or the key above
   accounts?: ProviderAccount[];    // M3.38: it runs more than one sign-in; the user's own first. status and auth above are its
+  signIns?: SignInRun[];           // U2: sign-ins started from Mythra since the engine started, the last of each account
 }
 // One sign-in, as last detected (M3.38, decisions/0013). "main" is the user's own (~/.claude, ~/.codex,
-// or what CLAUDE_CONFIG_DIR / CODEX_HOME name), which Mythra never changes or signs out. email is shown
+// or what CLAUDE_CONFIG_DIR / CODEX_HOME name). Mythra never signs it out, and only the
+// user's click signs it in again. email is shown
 // to the user only and never logged.
 type AccountId = string;          // "main", or [a-z0-9]{1,32}: an extra account, named after its folder
 interface ProviderAccount { id: AccountId; name: string; main: boolean; default: boolean; status: ProviderInfo["status"]; auth: AuthSource; email?: string; error?: string }
 interface AccountRecord { id: AccountId; name: string /* 1–40 */ }
+// A sign-in the user started from Mythra (U2). "done" only once the provider's login finished well and a
+// detection made after that says ready. A cancelled one is gone from the list.
+interface SignInRun {
+  id: TerminalId; accountId: AccountId; startedAt: Iso; endedAt?: Iso;
+  state: "starting" | "browser" /* the user signs in there */ | "checking" /* detecting it again */ | "done" | "failed";
+  who?: string;          // with "done": who is signed in now, as the provider says it
+  problem?: string;      // with "failed": why
+  outputId?: OutputId;   // the login runs in a terminal: its text; terminal.input and terminal.resize take the run's id
+  url?: string;          // the page to sign in on, for a login without a terminal
+  needsUser?: boolean;   // it can't go on by itself: no browser opened, or it asks for something
+}
 // Never the key. "note" says who else uses the key and what saving or removing it changes (the
 // OpenRouter key is the dictation key: the keychain keeps one). "rejected": the provider answered
 // 401 or 403 to the saved key, and the user has to replace it.
@@ -849,6 +867,7 @@ interface Capabilities {
   skills: "native" | "injected" | "none";
   mythraAsk?: boolean; // its own question tool can't be relied on, so its agents also get `mythra_ask`
   credits?: boolean; // M3.34: it reports the prepaid credits left on its key (ProviderCredits)
+  signIn?: boolean; // U2: it can be signed in from Mythra (accounts.signIn)
 }
 interface PermissionMode {
   id: string /* provider-native */; label: string; level: AccessLevel;

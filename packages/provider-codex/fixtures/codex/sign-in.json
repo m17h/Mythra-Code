@@ -1,0 +1,38 @@
+{
+  "started": {
+    "type": "chatgpt",
+    "loginId": "00000000-0000-7000-8000-000000000001",
+    "authUrl": "https://auth.openai.com/oauth/authorize?response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback"
+  },
+  "completed": {
+    "method": "account/login/completed",
+    "params": { "loginId": "00000000-0000-7000-8000-000000000001", "success": true, "error": null }
+  },
+  "refused": {
+    "method": "account/login/completed",
+    "params": {
+      "loginId": "00000000-0000-7000-8000-000000000001",
+      "success": false,
+      "error": "Login was not completed"
+    }
+  },
+  "signedOutErrors": [
+    { "message": "Signed out.", "codexErrorInfo": "unauthorized" },
+    {
+      "message": "The request was refused.",
+      "codexErrorInfo": { "httpConnectionFailed": { "httpStatusCode": 401 } }
+    },
+    {
+      "message": "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again.",
+      "codexErrorInfo": "other"
+    },
+    { "message": "unexpected status 401 Unauthorized: Missing bearer", "codexErrorInfo": null }
+  ],
+  "otherErrors": [
+    {
+      "message": "The connection was lost.",
+      "codexErrorInfo": { "httpConnectionFailed": { "httpStatusCode": 502 } }
+    },
+    { "message": "The server is overloaded.", "codexErrorInfo": "serverOverloaded" }
+  ]
+}

@@ -1,6 +1,6 @@
 // Extra sign-ins behind the provider port (M3.38, decisions/0013). An extra account is the
 // provider's own sign-in in `<accountsRoot>/<provider>/<id>`, a folder only Mythra uses. The user's
-// own sign-in (`main`) runs as it always did, from their folder, and Mythra never changes it. Which
+// own sign-in (`main`) runs as it always did, from their folder. Which
 // accounts exist and what they're called is Settings' (`settings.providers.<id>.accounts`); this
 // keeps the folders, the detections and the sessions open on each.
 import { readdirSync } from "node:fs";

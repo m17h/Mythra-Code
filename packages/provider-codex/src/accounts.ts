@@ -48,9 +48,6 @@ export const codexAccounts: AccountSupport = {
     if (after !== before) writeFileSync(file, after);
   },
 
-  // ChatGPT's own browser sign-in. Never `--with-api-key`: a key is the "Who pays" choice.
-  signIn: (binaryPath) => ({ file: binaryPath, args: ["login"] }),
-
   // No `carry`: a rollout resumed in another home needs Codex's unstable `path` resume, and whether
   // OpenAI accepts the encrypted reasoning one ChatGPT account wrote from another is unverified
   // (CODEX-064 leaves it open even between billings). The other account starts from a briefing.

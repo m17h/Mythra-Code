@@ -87,14 +87,6 @@ it("builds an account's folder without the user's sign-in or any key, and never 
   expect(lstatSync(join(home, "skills")).isSymbolicLink()).toBe(true);
   expect(readFileSync(join(home, "skills", "mine", "SKILL.md"), "utf8")).toBe("mine\n");
   expect(snapshot(main)).toEqual(before);
-  // The subscription sign-in (claude.ai), never the Console's API-key one.
-  expect(claudeAccounts.signIn("claude").args).toEqual([
-    "--setting-sources",
-    "",
-    "auth",
-    "login",
-    "--claudeai",
-  ]);
 });
 
 it("drops a settings copy it can't read rather than keep a key in it", () => {

@@ -88,15 +88,6 @@ export const claudeAccounts: AccountSupport = {
     for (const name of CLAUDE_SHARED_FOLDERS) shareFolder(join(mainHome, name), join(home, name));
   },
 
-  // The provider's own subscription sign-in (claude.ai): never `--console`, which bills a key. No
-  // settings file is read while it runs, so none can force another login or inject a credential.
-  // The folder is the account's own (CLAUDE_CONFIG_DIR); HOME stays the user's.
-  // quirk: CLAUDE-008, CLAUDE-009
-  signIn: (binaryPath) => ({
-    file: binaryPath,
-    args: ["--setting-sources", "", "auth", "login", "--claudeai"],
-  }),
-
   /**
    * Claude Code keeps a conversation in one transcript, `projects/<folder>/<session>.jsonl`, named
    * after the working folder, and resumes it from there; its own `/login` keeps a conversation

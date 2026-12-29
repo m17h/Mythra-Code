@@ -319,6 +319,27 @@ export function limitTurn(retryAt: string): FakeTurn {
   };
 }
 
+/** The provider refuses the sign-in partway through, as when it expired or was revoked. */
+export function authTurn(): FakeTurn {
+  return {
+    steps: [
+      ...tool("r1", "read", "Read src/invoice.ts", ["src/invoice.ts"]),
+      text(
+        "Totals are summed as floats. Rounding each line first would drift, so I'll round once.",
+      ),
+      usage(9_400, 310, null),
+      {
+        op: "end",
+        status: "failed",
+        error: {
+          kind: "auth",
+          message: "Login expired · Please run /login",
+        },
+      },
+    ],
+  };
+}
+
 /** A chat's plain answer: no project, no files. It has every inline mark a reply can use. */
 export const CHAT_FLAGS_TURN: FakeTurn = {
   steps: [

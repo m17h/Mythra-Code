@@ -101,8 +101,27 @@
               "efforts": ["low", "medium", "high"],
               "mythraTools": true,
               "nativeSubagents": true,
-              "skills": "native"
-            }
+              "skills": "native",
+              "signIn": true
+            },
+            "signIns": [
+              {
+                "id": "trm_01JFX0TERM1NAL0000000002",
+                "accountId": "main",
+                "state": "browser",
+                "startedAt": "2026-12-21T10:07:00.000Z",
+                "url": "https://auth.example.com/oauth/authorize?state=abc"
+              },
+              {
+                "id": "trm_01JFX0TERM1NAL0000000003",
+                "accountId": "p4w8n2cd",
+                "state": "failed",
+                "startedAt": "2026-12-21T10:01:00.000Z",
+                "endedAt": "2026-12-21T10:02:00.000Z",
+                "problem": "Codex's sign-in stopped before it finished.",
+                "outputId": "out_01JFX0OVTPVT000000000009"
+              }
+            ]
           }
         }
       ]

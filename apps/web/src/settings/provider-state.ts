@@ -2,9 +2,9 @@
 // that means for the user, and the one thing that fixes it. Read from what the engine reports
 // (status, key, billing, accounts), never from which provider it is, and never a guess from a timer.
 import type { EntityOf } from "@mythra/client";
+import { MAIN } from "../composer/accounts.ts";
 
 type Provider = EntityOf<"provider">;
-type Account = NonNullable<Provider["accounts"]>[number];
 
 export interface ProviderState {
   tone: "ok" | "todo" | "bad";
@@ -13,7 +13,7 @@ export interface ProviderState {
   /** Beside the word: who pays, or why it isn't ready. */
   detail: string;
   /** What gets it working again; absent: nothing to do. */
-  fix?: "addKey" | "replaceKey" | "check" | { signIn: Account };
+  fix?: "addKey" | "replaceKey" | "check" | { signIn: string /* the account */ };
 }
 
 export function providerState(p: Provider): ProviderState {
@@ -50,12 +50,9 @@ export function providerState(p: Provider): ProviderState {
         fix: "check",
       };
     case "signedOut":
-      return {
-        tone: "bad",
-        word: "Needs sign-in",
-        detail: "Sign in with its own app, then check again",
-        fix: "check",
-      };
+      return p.capabilities.signIn
+        ? { tone: "bad", word: "Needs sign-in", detail: "Signed out", fix: { signIn: MAIN } }
+        : { tone: "bad", word: "Needs sign-in", detail: "Sign in, then check again", fix: "check" };
     case "billingAmbiguous":
       return {
         tone: "bad",
@@ -92,7 +89,7 @@ function ready(p: Provider): ProviderState {
     };
   }
   const detail = `New threads use ${used.name}`;
-  return used.status === "signedOut" && !used.main
-    ? { tone: "todo", word: "Needs sign-in", detail, fix: { signIn: used } }
+  return used.status === "signedOut" && p.capabilities.signIn
+    ? { tone: "todo", word: "Needs sign-in", detail, fix: { signIn: used.id } }
     : { tone: "bad", word: "Not working", detail: used.error || detail, fix: "check" };
 }

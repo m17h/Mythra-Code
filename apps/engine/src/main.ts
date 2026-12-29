@@ -83,7 +83,7 @@ try {
         spawner: ctx.spawner,
         voice: { backend: keyStore, keyChanged: ctx.keyChanged },
         providerKeys: { backends: providerKeys, changed: ctx.providerKeyChanged },
-        accounts: { changed: ctx.accountChanged },
+        accounts: { changed: ctx.providersChanged },
         github,
         programUpdates: { changed: ctx.programChanged },
         pricing: ctx.pricing,

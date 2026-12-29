@@ -9,6 +9,7 @@ import { composerGlide } from "../frame/composerGlide.ts";
 import { useCapability } from "../thread-about/data.ts";
 import { glow } from "../ui/glow.ts";
 import { AccountPicker } from "./AccountPicker.tsx";
+import { MAIN } from "./accounts.ts";
 import { Box } from "./Box.tsx";
 import { isLevel } from "./binding.ts";
 import styles from "./Composer.module.css";
@@ -16,6 +17,7 @@ import { ProviderChange } from "./ProviderChange.tsx";
 import { providerName } from "./ProviderLogo.tsx";
 import { Note, Notices, QueueRow, SendButton, StopButton, Thumbs, UploadFailed } from "./parts.tsx";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
+import { SignedOutNote, signedOut } from "./SignedOutNote.tsx";
 import { useStopKey } from "./stopKey.ts";
 import { useUploads } from "./uploads.ts";
 import { type ThreadComposerModel, useThreadComposer } from "./useThreadComposer.ts";
@@ -259,7 +261,11 @@ function Notes({
         conversation, which is with {providerName(c.providers.get(c.conversation as never))}.
       </Note>,
     );
-  if (c.provider && c.provider.status !== "ready")
+  // A thread made before it had a choice is on the user's own sign-in.
+  const account = c.thread?.binding.account ?? MAIN;
+  if (c.live && c.provider && signedOut(c.provider, account))
+    notes.push(<SignedOutNote key="signIn" provider={c.provider} account={account} queues />);
+  else if (c.provider && c.provider.status !== "ready")
     notes.push(
       <Note key="provider">
         {c.agent} isn't available right now ({String(c.provider.status)}). Messages wait in the

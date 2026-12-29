@@ -101,8 +101,8 @@ key (CURSOR-004), and nothing from it is kept or shown.
   `authenticate(cursor_login)` opens a browser. `agent status` can still say "authenticated" from
   cached credentials.
 - Handling: Never call `authenticate`. Detection reads the model catalog in Mythra's empty folder,
-  and "Authentication required" reports `signedOut` with "Run `cursor-agent login`". Opening a
-  session then fails as `signedOut`.
+  and "Authentication required" reports `signedOut` and the user signs in from Mythra (CURSOR-033).
+  Opening a session then fails as `signedOut`.
 - Proof: `fixtures/cursor/signed-out.jsonl` (recorded 2026-12-21, saved sign-in expired);
   `session.test.ts` ("reports a signed-out Cursor and never signs in").
 - Last known versions: cursor-agent 2026.08.11-e8db854 (recorded)
@@ -499,3 +499,18 @@ key (CURSOR-004), and nothing from it is kept or shown.
 - Last known versions: cursor-agent 2026.08.11-e8db854 (code)
 - Removal condition: Cursor takes a session's rules in `session/load`, or keeps them with the session.
 - Source: `packages/provider-cursor/src/permissions.ts` (`requestGrant`), `session.ts` (`#allowed`)
+
+### CURSOR-033 — Signing in has to run on the user's own Cursor folders, without an API key
+- Status: active
+- Seen in: cursor-agent 2026.08.11-e8db854 (code); not run
+- Symptom: `cursor-agent login` opens the browser and saves the sign-in where every Cursor of this user looks, and who
+  signed in into `cli-config.json`. In Mythra's settings copy (CURSOR-008) that second part would be lost, and with
+  `CURSOR_API_KEY` in the environment Cursor would use the key instead.
+- Handling: Mythra runs `cursor-agent login` in a pty with the user's own folders (`CURSOR_CONFIG_DIR` only when the
+  user set it) and no key. When Cursor says it couldn't open a browser, the pty with the link opens by itself. It
+  saves only once the sign-in succeeded, so cancelling keeps the old one. Never `authenticate` over ACP (CURSOR-003).
+- Proof: none by a run: read in the program's code. The dialog and the engine's side are the same as for the others
+  (`apps/engine/src/features/account-signin.test.ts`).
+- Last known versions: cursor-agent 2026.08.11-e8db854 (code)
+- Removal condition: Never.
+- Source: `packages/provider-cursor/src/sign-in.ts`

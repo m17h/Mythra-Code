@@ -834,12 +834,19 @@ version, "Check for updates", and "Update to 2.0.1…" as the row's key button o
   Claude Max · Personal", "Ready · Billed to your OpenAI API key"). The name in it is the account new threads use, when
   there are several. **Sign-in | API key** (who pays) is at the row's end for a provider that offers the choice.
 - **Not ready** says so in a word, with the one button that fixes it: "Needs a key" **Add key** · "Key rejected"
-  **Replace key** · "Needs sign-in", "Not installed", "Update needed", "Check its sign-in", "Not working" **Check again**
-  · an added account that new threads use and isn't signed in, **Sign in**. A step nobody has taken yet (a key to add, a
+  **Replace key** · "Needs sign-in" **Sign in** (the key button; for the account new threads use) · "Not installed",
+  "Update needed", "Check its sign-in", "Not working" **Check again**. A step nobody has taken yet (a key to add, a
   program to install) is a dashed ring in the quiet ink; a fault is red.
 - **It opens onto**, in this order: what's wrong or what to do, with **Setup guide**; the key (**Replace**, **Remove**, or
-  the field); **Accounts** with **Add account** and a ⋯ on each; version, program and **Check again**. Choosing API key
-  with none saved opens the row on the key's field, and nothing changes until it's saved.
+  the field); **Accounts** with **Add account**, and on each a **Sign in again…** button (**Sign in** while it's signed
+  out) and a ⋯, or one **Sign-in** line for a provider that has just one; version, program and **Check again**. Choosing
+  API key with none saved opens the row on the key's field, and nothing changes until it's saved.
+- **Signing in** (product.md 2.24) is a [dialog](primitives.md#dialogs), "Sign in to Claude Code (Work)", the same
+  from everywhere. The click that opened it started the sign-in: "Finish signing in in your browser" with the working
+  arc, what stays if you cancel, and **Cancel**. Then "Signed in as sam@example.com" with **Done**, or "The sign-in
+  didn't go through", why, and what you're still signed in as, with **Try again**. "Browser didn't open?" folds out the
+  login's terminal, or its link with **Open again** and **Copy link**. It opens by itself when the login needs you, and
+  as "What it said" when it failed.
 - **Check all**, at the top right, looks at every provider again.
 - **A second group** has **Spending limits** (only while a provider is billed to a key, or a limit is still set; it's
   open already when a limit is near, reached or holding a run back) and the **Dictation key**.

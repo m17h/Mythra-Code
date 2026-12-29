@@ -56,6 +56,8 @@ export interface FeatureDeps {
    * so tests never read the real ones; the app and `pnpm dev:ui --real-usage` turn it on.
    */
   usageHistory?: UsageHistoryOptions | undefined;
-  /** Signing extra Claude and Codex accounts in (M3.38): compose's `accountChanged`. */
-  accounts?: Pick<SignInOptions, "changed"> | undefined;
+  /** Signing in to a provider (M3.38, U2): compose's `providersChanged`. */
+  accounts?:
+    | (Pick<SignInOptions, "changed"> & Partial<Pick<SignInOptions, "launcher">>)
+    | undefined;
 }

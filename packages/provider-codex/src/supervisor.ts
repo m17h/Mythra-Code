@@ -33,6 +33,8 @@ interface Entry {
   restart: boolean;
   /** Until when nothing is started, after a replacement died too. */
   pausedUntil: number;
+  /** The CODEX_HOME its process runs from. */
+  home: string | undefined;
 }
 
 export type SupervisorStatus = "idle" | "running" | "paused";
@@ -48,6 +50,8 @@ export class CodexSupervisor {
   readonly #entries = new Map<string, Entry>();
   /** Runtimes made for one session only (a thread loaded elsewhere with other bindings). */
   readonly #dedicated = new Set<CodexRuntime>();
+  /** Set aside by `retireHome`: they finish what they're doing, and then stop. */
+  readonly #retired = new Set<Entry>();
   /** Shutdowns in progress, so dispose() waits for every process to be gone. */
   readonly #stopping = new Set<Promise<void>>();
   /** Rate-limit pushes from every runtime: the account's quota is one, whichever process saw it. */
@@ -85,7 +89,7 @@ export class CodexSupervisor {
         },
       };
     }
-    const e = this.#entry(profile.key);
+    const e = this.#entry(profile);
     e.refs++;
     clearTimeout(e.idle);
     try {
@@ -101,6 +105,7 @@ export class CodexSupervisor {
       };
     } catch (err) {
       e.refs--;
+      if (e.refs === 0 && this.#retired.has(e)) this.#retire(e);
       throw err;
     }
   }
@@ -154,6 +159,28 @@ export class CodexSupervisor {
     await Promise.all(keys.map((key) => this.restartWhenIdle(key)));
   }
 
+  /**
+   * The sign-in in `home` changed: a running process keeps the one it read when it started, so
+   * nothing new uses it. Idle ones stop now; a busy one finishes its work first.
+   * quirk: CODEX-084
+   */
+  retireHome(home: string): void {
+    for (const [key, e] of [...this.#entries]) {
+      if (e.home !== home) continue;
+      this.#entries.delete(key);
+      clearTimeout(e.idle);
+      this.#retired.add(e);
+      if (e.refs === 0) this.#retire(e);
+    }
+  }
+
+  #retire(e: Entry): void {
+    this.#retired.delete(e);
+    const rt = e.runtime;
+    e.runtime = null;
+    if (rt) this.#stop(rt);
+  }
+
   /** Stops every idle process now, so an update can replace the program's files. quirk: CODEX-046 */
   async stopIdle(): Promise<void> {
     await Promise.all([...this.#entries.keys()].map((key) => this.restartWhenIdle(key)));
@@ -162,12 +189,13 @@ export class CodexSupervisor {
 
   async dispose(): Promise<void> {
     const all = [...this.#dedicated];
-    for (const e of this.#entries.values()) {
+    for (const e of [...this.#entries.values(), ...this.#retired]) {
       clearTimeout(e.idle);
       if (e.runtime) all.push(e.runtime);
       e.runtime = null;
     }
     this.#dedicated.clear();
+    this.#retired.clear();
     for (const rt of all) this.#stop(rt);
     await Promise.all([...this.#stopping]);
   }
@@ -177,8 +205,8 @@ export class CodexSupervisor {
     this.#stopping.add(p);
   }
 
-  #entry(key: string): Entry {
-    let e = this.#entries.get(key);
+  #entry(profile: RuntimeProfile): Entry {
+    let e = this.#entries.get(profile.key);
     if (!e) {
       e = {
         runtime: null,
@@ -188,8 +216,9 @@ export class CodexSupervisor {
         crashedAt: null,
         restart: false,
         pausedUntil: 0,
+        home: profile.home,
       };
-      this.#entries.set(key, e);
+      this.#entries.set(profile.key, e);
     }
     return e;
   }
@@ -262,6 +291,10 @@ export class CodexSupervisor {
 
   #release(e: Entry, rt: CodexRuntime): void {
     e.refs = Math.max(0, e.refs - 1);
+    if (e.refs === 0 && this.#retired.has(e)) {
+      this.#retire(e);
+      return;
+    }
     if (e.refs > 0 || e.runtime !== rt) return;
     clearTimeout(e.idle);
     const stop = () => {

@@ -37,6 +37,7 @@ import { autoDecision, CLAUDE_PERMISSION_MODES, takeMode } from "./permissions.t
 import { probeClaude } from "./probe.ts";
 import { ClaudeSession } from "./session.ts";
 import { restoreGrants } from "./session-grants.ts";
+import { claudeSignIn } from "./sign-in.ts";
 import { claudeUpdates } from "./updates.ts";
 import { isSupportedVersion, MIN_CLAUDE_VERSION, outdatedCliMessage } from "./version.ts";
 
@@ -349,6 +350,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     resume: (id, o) => start(id, o),
     limits: { read: readLimits, subscribe: (l) => limits.subscribe(l) },
     accounts: claudeAccounts,
+    signIn: claudeSignIn(findBinary, platform),
     updates: claudeUpdates(findBinary, platform),
   };
 }

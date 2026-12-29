@@ -14,7 +14,7 @@ import type { Turn } from "./rows.ts";
 import styles from "./timeline.module.css";
 
 /** Whether `turn` is its thread's last: only the last one's stop is the thread's state now. */
-function useIsLatest(turn: Turn): boolean {
+export function useIsLatest(turn: Turn): boolean {
   return useSelector((s) => {
     for (const t of s.entities.turn.values()) {
       if (t.threadId === turn.threadId && t.seq > turn.seq) return false;

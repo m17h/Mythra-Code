@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { HostId, ThreadId } from "../ids.ts";
 import { AccessLevel, Billing, BillingChoice, Count, ProviderId, Rev } from "../primitives.ts";
-import { AccountId, AccountName, AccountRecord } from "./accounts.ts";
+import { AccountId, AccountName, AccountRecord, SignInRun } from "./accounts.ts";
 
 export const EngineState = z.enum(["ready", "draining", "stopping"]);
 
@@ -75,6 +75,8 @@ export const Capabilities = z.object({
    * its `ProviderCredits`. Absent: it reports none.
    */
   credits: z.boolean().optional(),
+  /** Mythra can start the provider's own sign-in (`accounts.signIn`), whoever pays. Absent: no. */
+  signIn: z.boolean().optional(),
 });
 export type Capabilities = z.infer<typeof Capabilities>;
 
@@ -119,7 +121,7 @@ export const ProviderAccount = z.object({
   id: AccountId,
   /** "Work", "Personal": the user's name for it. */
   name: z.string().min(1),
-  /** The user's own sign-in (`~/.claude`, `~/.codex`), which Mythra never changes. */
+  /** The user's own sign-in (`~/.claude`, `~/.codex`). */
   main: z.boolean(),
   /** New threads of this provider use it. */
   default: z.boolean(),
@@ -169,6 +171,8 @@ export const ProviderInfo = z.object({
    * the extra ones in the order they were added. `status` and `auth` above are the first one's.
    */
   accounts: z.array(ProviderAccount).optional(),
+  /** The sign-ins the user started, at most one per account. Absent: none. */
+  signIns: z.array(SignInRun).optional(),
 });
 export type ProviderInfo = z.infer<typeof ProviderInfo>;
 

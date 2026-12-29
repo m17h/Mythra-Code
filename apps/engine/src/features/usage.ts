@@ -146,6 +146,11 @@ export class UsageFeature {
     this.#limits.providersChanged();
   }
 
+  /** The user signed an account in (U2): its limits are read now, however fresh the last ones. */
+  signedIn(provider: ProviderId, account: string): void {
+    this.#limits.signedIn(provider, account);
+  }
+
   /** A provider key was saved or removed, and detection ran again. */
   keyChanged(): void {
     this.#credits.keyChanged();

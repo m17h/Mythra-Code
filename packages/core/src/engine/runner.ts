@@ -19,7 +19,7 @@ import { isProviderError } from "@mythra/provider-kit";
 import { readTurnImages } from "../visuals/attachments.ts";
 import { keepAllowed, sessionStarted } from "./account-session.ts";
 import { isResolved } from "./binding.ts";
-import { IdleClose } from "./idle-close.ts";
+import { atWork, IdleClose } from "./idle-close.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
 import { endSession, type LiveSession, openSession, wantedSession } from "./live-session.ts";
@@ -48,6 +48,8 @@ export class Runner implements PipelineHost {
   /** Sessions let go of whose processes may still be ending. */
   #closing: Promise<unknown> = Promise.resolve();
   #halted = false;
+  /** Counts `renew`: a session that was being opened meanwhile isn't kept for another turn. */
+  #renewals = 0;
   readonly #beginning = new Set<TurnId>();
   readonly #idle: IdleClose;
   stream: TurnStream | null = null;
@@ -136,12 +138,19 @@ export class Runner implements PipelineHost {
     return this.#beginning.size > 0 ? Promise.resolve() : this.drop();
   }
 
-  /** Sessions on `providers` don't outlive their turn: an idle one closes, a busy one isn't reused. */
-  renew(providers: readonly ProviderId[]): Promise<void> {
+  /**
+   * Sessions on `providers` (of one `account`) don't outlive their turn: an idle one closes, a busy
+   * one isn't reused. With an account, its sign-in changed: work an idle session still has in the
+   * background goes on until the next message.
+   */
+  async renew(providers: readonly ProviderId[], account?: string): Promise<void> {
+    this.#renewals++;
     const live = this.#live;
-    if (!live || !providers.includes(live.provider)) return Promise.resolve();
+    if (!live || !providers.includes(live.provider)) return;
+    if (account !== undefined && live.account !== account) return;
     live.key = "";
-    return this.closeIdle();
+    if (this.#beginning.size > 0 || (account !== undefined && (await atWork(live)))) return;
+    if (this.#live === live) await this.closeIdle();
   }
 
   /** Stops all provider I/O without writing anything (engine stop or a simulated crash). */
@@ -268,6 +277,7 @@ export class Runner implements PipelineHost {
   /** Nothing was written: `send` refused before it returned a stream, or the adapter says so. */
   async #refused(stream: TurnStream, err: ProviderError): Promise<void> {
     const message = err.code === "busy" ? "The provider was busy; nothing was sent." : err.message;
+    const kind = err.code === "signedOut" ? "auth" : "protocol";
     stream.ended = true;
     await this.step(async (s) => {
       const t = s.view.activeTurn;
@@ -275,10 +285,10 @@ export class Runner implements PipelineHost {
       const event = {
         type: "startRejected",
         generation: stream.generation,
-        errorKind: "protocol",
+        errorKind: kind,
         provesNotAccepted: true,
       } as const;
-      await turnEvent(s, this.io, t, event, { failure: { kind: "protocol", message } });
+      await turnEvent(s, this.io, t, event, { failure: { kind, message } });
     });
   }
 
@@ -314,10 +324,12 @@ export class Runner implements PipelineHost {
     this.drop();
     // Two processes never write one session's transcript. quirk: CLAUDE-015
     await this.#idle.ended;
+    const renewals = this.#renewals;
     const { live, record } = await openSession(this.io, v, want, {
       halted: () => this.#halted,
       active: () => this.#idle.touch(),
     });
+    if (renewals !== this.#renewals) live.key = "";
     this.#record = record;
     this.#live = live;
     return live;
