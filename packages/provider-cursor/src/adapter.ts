@@ -11,6 +11,7 @@ import {
   MCP_INSTRUCTIONS_HEADER,
   type McpServerConfig,
   type OpenOptions,
+  type ProcessLauncher,
   type ProviderAdapter,
   ProviderError,
   type ProviderModel,
@@ -27,6 +28,7 @@ import {
   userConfigDir,
 } from "./home.ts";
 import { type CursorInstall, findCursor, MIN_CURSOR_VERSION, versionLess } from "./install.ts";
+import { keychainHasApiKey } from "./keychain.ts";
 import { catalogModels, configOptions, effortOption } from "./models.ts";
 import { acpMode, CURSOR_PERMISSION_MODES, cursorModeId } from "./permissions.ts";
 import { AcpProcess } from "./process.ts";
@@ -147,14 +149,23 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
    * The CLI, once everything checked before any Cursor process may start is.
    * quirk: CURSOR-004
    */
-  const startable = () => {
+  const startable = async (launcher: ProcessLauncher) => {
     const cmd = install();
-    if (hasStoredApiKey(authFile)) throw new ProviderError("billingAmbiguous", API_KEY_SAVED);
+    if (
+      hasStoredApiKey(authFile) ||
+      (platform === "darwin" && (await keychainHasApiKey(homeDir, launcher)))
+    ) {
+      throw new ProviderError("billingAmbiguous", API_KEY_SAVED);
+    }
     return cmd;
   };
 
-  const prepare = (env: Readonly<Record<string, string>>, cwd: string) => {
-    const cmd = startable();
+  const prepare = async (
+    env: Readonly<Record<string, string>>,
+    cwd: string,
+    launcher: ProcessLauncher,
+  ) => {
+    const cmd = await startable(launcher);
     const copy = refreshConfigCopy(userDir, home, platform);
     return {
       cmd,
@@ -175,7 +186,7 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
       const env = buildProviderEnv({ parent: ctx.env, platform });
       // An empty folder of Mythra's, so no project's rules or MCP servers load.
       // quirk: CURSOR-013
-      const { cmd, copy, spec } = prepare(env, home.catalog);
+      const { cmd, copy, spec } = await prepare(env, home.catalog, ctx.launcher);
       const proc = new AcpProcess({ ...spec, launcher: ctx.launcher });
       try {
         await proc.initialize(clientVersion);
@@ -214,7 +225,7 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
 
   const begin = async (o: OpenOptions, resumeId: string | null): Promise<ProviderSession> => {
     const mode = cursorModeId(o.permissionMode);
-    const { cmd, copy, spec } = prepare(o.env, o.cwd);
+    const { cmd, copy, spec } = await prepare(o.env, o.cwd, o.launcher);
     const proc = new AcpProcess({ ...spec, launcher: o.launcher });
     const session = new CursorSession({ proc, options: o, mode, home, platform });
     live.add(session);
@@ -314,7 +325,7 @@ export function createCursorAdapter(options: CursorAdapterOptions = {}): CursorA
           limits: cursorUsage({
             root: home.root,
             userDir,
-            command: () => program(startable()),
+            command: async (launcher) => program(await startable(launcher)),
             ...(options.usageLimitMs ? { limitMs: options.usageLimitMs } : {}),
           }),
         }

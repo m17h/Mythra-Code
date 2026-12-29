@@ -10,6 +10,9 @@ import {
   type FrameRecorder,
   isProviderError,
   MCP_INSTRUCTIONS_HEADER,
+  type ProcessLauncher,
+  type ProcessSpec,
+  type ProviderProcess,
   type ProviderSession,
   type RawFrame,
   TurnReader,
@@ -339,6 +342,29 @@ describe("detection", () => {
     );
     expect(existsSync(logPath)).toBe(false);
     expect(JSON.parse(readFileSync(auth, "utf8"))).toEqual({ apiKey: "crsr_test" });
+  });
+
+  it("asks a Mac's keychain for an API key too, but never for what it is", async () => {
+    // quirk: CURSOR-004
+    const homeDir = fake.path("mac-home");
+    const started: ProcessSpec[] = [];
+    const launcher: ProcessLauncher = {
+      contained: false,
+      spawn(spec) {
+        started.push(spec);
+        const exited = Promise.resolve({ code: 0, signal: null });
+        return { exited, endInput() {}, kill() {} } as unknown as ProviderProcess;
+      },
+    };
+    const a = fake.adapter({ turns: [] }, { userEnv: {}, homeDir, platform: "darwin" });
+    expect((await a.detect({ ...ctx(), launcher })).status).toBe("billingAmbiguous");
+    expect(started).toMatchObject([
+      {
+        command: "/usr/bin/security",
+        args: ["find-generic-password", "-a", "cursor-user", "-s", "cursor-api-key"],
+        env: { HOME: homeDir },
+      },
+    ]);
   });
 
   it("lists models with reasoning levels, marks the user's own, and applies the pick to a copy", async () => {
